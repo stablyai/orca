@@ -1,4 +1,7 @@
-import { createFreshInputAdmission } from './structured-agent-session-fresh-input-admission'
+import {
+  accountSwitchRefreshDue,
+  createFreshInputAdmission
+} from './structured-agent-session-fresh-input-admission'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -41,13 +44,15 @@ export async function beginStructuredAgentSessionInputHandover(
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
-  let recorder = deps.recordRanOptions?.(sessionId, binding.fence)
+  let recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = async () =>
     (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
   const toolsDue = async () => (await toolsRefresh()) === 'due'
+  const accountDue = (signal?: AbortSignal) =>
+    accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({
       deps,
@@ -82,6 +87,20 @@ export async function beginStructuredAgentSessionInputHandover(
       failureTextContext: failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
+      ...(deps.clearProviderHandoff
+        ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
+        : {}),
+      ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
+      ...(deps.captureTurnBaseline
+        ? {
+            captureTurnBaseline: (
+              clientMessageId: string,
+              signal?: AbortSignal,
+              skipSnapshot?: boolean
+            ) => deps.captureTurnBaseline!(sessionId, clientMessageId, signal, skipSnapshot)
+          }
+        : {}),
+      ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {}),
 
       admitFreshInput: createFreshInputAdmission(
         deps,
@@ -111,7 +130,7 @@ export async function beginStructuredAgentSessionInputHandover(
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
-              return reason === 'tools' || reason === 'replaced'
+              return reason === 'tools' || reason === 'replaced' || reason === 'account'
                 ? null
                 : deps.immediatePermission?.(sessionId)
             }),
@@ -161,7 +180,11 @@ export async function beginStructuredAgentSessionInputHandover(
                     latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
-                reason === 'tools' ? await toolsDue() : reason === 'replaced' || permissionAcquire
+                reason === 'tools'
+                  ? await toolsDue()
+                  : reason === 'account'
+                    ? await accountDue(signal)
+                    : reason === 'replaced' || permissionAcquire
               if (!acquire) {
                 return null
               }
@@ -221,7 +244,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
-              recorder = deps.recordRanOptions?.(sessionId, binding.fence)
+              recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)
               return null

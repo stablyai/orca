@@ -4,6 +4,7 @@ import type { ActivityEvent } from '../threads/activity-thread-types'
 export const EVENTS_PER_PANE_CAP = 5
 
 const ACTIVITY_EVENTS_CAP = 80
+const NO_EVENTS: ActivityEvent[] = []
 
 const newestFirst = (a: ActivityEvent, b: ActivityEvent): number => b.observedAt - a.observedAt
 
@@ -56,6 +57,8 @@ function mergeNewestFirst(first: ActivityEvent[], second: ActivityEvent[]): Acti
 
 export type CappedActivityEvents = {
   events: ActivityEvent[]
+  /** Read pane heads past the budget, newest first: only the inbox lists them, since it keeps read rows. */
+  readOverflow: ActivityEvent[]
   /** Capped non-working events in newest-first order, reusable when only working events change. */
   history: ActivityEvent[]
   /** Working events in source order before sorting. */
@@ -77,11 +80,16 @@ export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedAct
     // The reserve pass fills the history budget with pane heads, so older history needs no sorting.
     heads.sort((a, b) => events[b].observedAt - events[a].observedAt || a - b)
     // Unread pane heads must remain reachable even after read panes fill the history budget.
-    const history = heads
-      .filter((index, rank) => rank < ACTIVITY_EVENTS_CAP || events[index].unread)
-      .map((index) => events[index])
+    const history: ActivityEvent[] = []
+    const readOverflow: ActivityEvent[] = []
+    heads.forEach((index, rank) => {
+      ;(rank < ACTIVITY_EVENTS_CAP || events[index].unread ? history : readOverflow).push(
+        events[index]
+      )
+    })
     return {
       events: mergeActivityEventsWithHistory(history, working),
+      readOverflow,
       history,
       working
     }
@@ -124,6 +132,7 @@ export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedAct
   const history = capped.sort(newestFirst)
   return {
     events: mergeActivityEventsWithHistory(history, working),
+    readOverflow: NO_EVENTS,
     history,
     working
   }

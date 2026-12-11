@@ -2,9 +2,11 @@ import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
 } from '../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+import type { PairedDesktopMobileOffersRpcContext } from '../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { DeclareOrcaAccountParams } from '../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
 import type { RuntimeClientCapabilities } from './callers/runtime-client-capabilities'
-import type { ZodError, ZodType } from 'zod'
+import type { ZodType } from 'zod'
+import type { AgentLaunchResult } from '../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TerminalStreamFrame } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RelayPhoneReader } from '../mobile-desktop-relay/mobile-relay-host-rows-announcer'
@@ -17,9 +19,11 @@ import type {
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import type {
   MobileRelayHostsListResult,
-  MobileRelayHostWorktreesResult
+  MobileRelayHostWorktreesResult,
+  RelayHostWorktreesOptions
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   DelegatedPhone,
@@ -30,8 +34,10 @@ import type { OrchestrationEntryCaller } from '../orchestration/addressing/orche
 import type { RpcCallerIdentity } from './callers/rpc-caller-identity'
 import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
+import type { RpcConnectionLifetimeContext } from './rpc-connection-lifetime'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
+import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
   runsOrchestrationAccessCheck,
@@ -45,6 +51,10 @@ import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+import type {
+  PairingListDevicesResult,
+  PairingRevokeDeviceResult
+} from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
@@ -70,14 +80,16 @@ export type PairingRpcContext = {
   provisionRelay(params: PairingProvisionRelayParams): Promise<DeviceCredentialInstalled>
 }
 
-// Mints new pairing credentials, so only the host owner's local transport provides it.
-export type PairingOffersRpcContext = {
+// Only the host owner's local transport provides pairing administration.
+export type PairingAdminRpcContext = {
   create(
     params: PairingCreateOfferParams,
     createdByDeviceId?: string,
     /** The desktop installation whose terminal asked: the phone that pairs is named by it. */
     createdByClientInstanceId?: string
   ): Promise<PairingCreateOfferResult>
+  listDevices(): PairingListDevicesResult
+  revokeDevice(deviceId: string): PairingRevokeDeviceResult
 }
 
 export type RpcEnvelopeMeta = {
@@ -120,6 +132,10 @@ export type RpcRequest = {
   expectedRuntimeSource?: unknown
   // Phone-supplied runtime target; validate at its point of use.
   executionHost?: unknown
+  // Untrusted: the binary channel this stream's frames ride (runtime-binary-channel.ts).
+  binaryChannel?: unknown
+  // What the stream on that channel would have declared on a socket of its own.
+  binaryChannelCapabilities?: unknown
 }
 
 export type LegacyCoordinatorAuthorityProof = Readonly<{
@@ -130,11 +146,8 @@ export type LegacyCoordinatorAuthorityProof = Readonly<{
   consumerGeneration: number
 }>
 
-export type RpcContext = {
+export type RpcContext = RpcConnectionLifetimeContext & {
   runtime: OrcaRuntimeService
-  // Release long-poll handlers immediately when the client disconnects.
-  signal?: AbortSignal
-  retainConnectionLifetime?: () => { signal: AbortSignal; dispose: () => void }
   // Cleanup is socket-scoped so sibling sockets sharing a device token survive.
   connectionId?: string
   // An unsubscribe cannot retire a registration created after its dispatch began.
@@ -151,7 +164,12 @@ export type RpcContext = {
   // Host-assigned transport identity; absent means the caller could not be established.
   caller?: RpcCallerIdentity
   // Set only by the in-process plugin host: the plugin a call acts for, kept as provenance.
-  plugin?: { key: string; name: string; assertActive?: () => void }
+  plugin?: {
+    key: string
+    name: string
+    assertActive?: () => void
+    onAgentLaunchPublished?: (surface: AgentLaunchResult) => void
+  }
   // Only phones receive truncated payloads; undefined in-process callers remain unclipped.
   clientKind?: 'mobile' | 'runtime'
   /** What the transport proved this caller may do; absent means this host's owner. */
@@ -194,14 +212,20 @@ export type RpcContext = {
   pairing?: PairingRpcContext
   // Authenticated phones only: this host's current direct endpoints, so a moved address can be followed.
   pairingDirectEndpoints?: () => Promise<string[]>
-  pairingOffers?: PairingOffersRpcContext
+  pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {
     list(
       reader?: RelayPhoneReader
     ): MobileRelayHostsListResult | Promise<MobileRelayHostsListResult>
-    worktrees(hostId: string, reader?: RelayPhoneReader): Promise<MobileRelayHostWorktreesResult>
+    worktrees(
+      hostId: string,
+      reader?: RelayPhoneReader,
+      options?: RelayHostWorktreesOptions
+    ): Promise<MobileRelayHostWorktreesResult>
+    projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
+    pauseProjectCatalogs?(): void
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.
@@ -222,6 +246,8 @@ export type RpcContext = {
   delegatedPhoneServerOffers?: {
     create(params: DelegatedPhoneServerOfferParams): Promise<DelegatedPhoneServerOfferResult>
   }
+  // A top-level runtime-paired desktop only: mint phone offers on this host and manage phones it added.
+  pairedDesktopMobileOffers?: PairedDesktopMobileOffersRpcContext
   // Binary terminal transport is absent on Unix and non-E2EE WebSocket paths.
   sendBinary?: RpcBinarySender
   // Register only handler-owned stream ids; binary frames arrive outside JSON-RPC.
@@ -245,11 +271,17 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   readonly name: TName
   // Every new method must explicitly choose caller permissions.
   readonly permission: RpcMethodPermission
+  // And whether a shared agent's teammate may call it, and under which check.
+  readonly share: RpcMethodShare
   readonly params: TSchema
   // Startup phases this method needs; the dispatcher waits for them, bounded (orcad only).
   readonly requires?: OrcadFeatureRequirement<RpcParsedParams<TSchema>>
+  /** Set only by defineLayoutWriteMethod. */
+  readonly answersLayoutWrite?: true
   readonly handler: (params: RpcParsedParams<TSchema>, ctx: RpcContext) => TResult
 }
+
+export { notShared, sharedByBot } from './callers/rpc-method-share-decisions'
 
 export function defineMethod<TName extends string, TSchema extends ZodType | null, TResult>(
   spec: RpcTypedMethod<TName, TSchema, TResult>
@@ -261,6 +293,7 @@ export function defineMethod<TName extends string, TSchema extends ZodType | nul
 export type RpcTypedStreamingMethod<TName extends string, TSchema extends ZodType | null> = {
   readonly name: TName
   readonly permission: RpcMethodPermission
+  readonly share: RpcMethodShare
   readonly params: TSchema
   readonly requires?: OrcadFeatureRequirement<RpcParsedParams<TSchema>>
   readonly stream: true
@@ -280,16 +313,19 @@ export function defineStreamingMethod<TName extends string, TSchema extends ZodT
 type RpcMethodWithParams<P> = {
   readonly name: string
   readonly permission: RpcMethodPermission
+  readonly share: RpcMethodShare
   readonly params: ZodType | null
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.
   readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+  readonly answersLayoutWrite?: true
   readonly handler: (params: P, ctx: RpcContext) => unknown
 }
 
 type RpcStreamingMethodWithParams<P> = {
   readonly name: string
   readonly permission: RpcMethodPermission
+  readonly share: RpcMethodShare
   readonly params: ZodType | null
   readonly requires?: OrcadFeatureRequirement<P>
   readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
@@ -323,13 +359,11 @@ export function eraseRpcMethods(
 }
 
 // Unsubscribes that must not retire a registration created after their dispatch began.
-export function isRegistrationFencedUnsubscribe(method: string): boolean {
-  return method === 'terminal.unsubscribe' || method === 'session.tabs.unsubscribe'
-}
+export const isRegistrationFencedUnsubscribe = (method: string): boolean =>
+  method === 'terminal.unsubscribe' || method === 'session.tabs.unsubscribe'
 
-export function isStreamingMethod(method: RpcAnyMethod): method is RpcStreamingMethod {
-  return 'stream' in method && method.stream === true
-}
+export const isStreamingMethod = (method: RpcAnyMethod): method is RpcStreamingMethod =>
+  'stream' in method && method.stream === true
 
 export type RpcRegistry = ReadonlyMap<string, RpcAnyMethod>
 
@@ -348,15 +382,4 @@ export function buildRegistry(methods: readonly RpcAnyMethodDeclaration[]): RpcR
   return registry
 }
 
-export class InvalidArgumentError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'InvalidArgumentError'
-  }
-}
-
-// CLI displays the first schema-authored user-facing validation message.
-export function formatZodError(error: ZodError): string {
-  const first = error.issues[0]
-  return first?.message ?? 'invalid_argument'
-}
+export { formatZodError, InvalidArgumentError } from './rpc-argument-errors'

@@ -1,8 +1,8 @@
 // Validate every holder before any partition writes a renderer-requested detach.
 
 import { randomUUID } from 'node:crypto'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   collectLayoutLeafIdsInOrder,
   layoutContainsLeafId
@@ -13,7 +13,7 @@ import type {
   LayoutRefusalCode,
   WindowPaneDetach
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { leafHeldByOtherTab } from './terminal-leaf-move'
 import {
@@ -37,7 +37,7 @@ export type ResolvedWindowPaneDetach =
 
 export function resolveWindowPaneDetach(
   partitions: readonly TerminalSessionPartition[],
-  holderIds: readonly ExecutionHostId[],
+  holderIds: readonly WorkspaceSessionPartitionId[],
   command: WindowPaneDetachCommand
 ): ResolvedWindowPaneDetach {
   const { leafId } = command
@@ -45,8 +45,8 @@ export function resolveWindowPaneDetach(
     if (!holderIds.includes(hostId)) {
       return []
     }
-    const workspace = loadWorkspaceLayout(hostId, session, nameBasedLoadContext()).layout
-      .workspaces[command.workspace]
+    const workspace = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+      .layout.workspaces[command.workspace]
     const tab = workspace && findTerminal(workspace, command.tabId)
     return tab && layoutContainsLeafId(tab.panes.root, leafId)
       ? [

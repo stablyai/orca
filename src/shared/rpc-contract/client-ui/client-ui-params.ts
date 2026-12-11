@@ -2,6 +2,7 @@ import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ClientUiStatusBarFields } from './client-ui-status-bar-params'
+import { BotItemActivityMarksParam, BotSidebarViewParam } from './client-ui-bot-params'
 import { isFeatureTipSeenId } from '../../feature-education/feature-tips'
 import {
   WORKTREE_CARD_PROPERTIES,
@@ -16,6 +17,7 @@ import { isFeatureInteractionId } from '../../feature-education/interactions/fea
 import type { FeatureInteractionId } from '../../feature-education/interactions/feature-interaction-catalog'
 import {
   ACTIVITY_GROUP_BY_VALUES,
+  ACTIVITY_INBOX_STATUS_FILTER_VALUES,
   THREAD_READ_FILTER_VALUES
 } from '../../agent-status/presentation/agents-view-thread-filters'
 import { isReleaseChannel } from '../../updater/release-channel'
@@ -23,7 +25,11 @@ import type { ReleaseChannel } from '../../updater/release-channel'
 import { ClientUiWorkspaceFilterFields } from './client-ui-workspace-filter-fields-params'
 import { TaskResumeState } from './task-resume-state-params'
 import { WorkspaceCleanup } from '../workspace-cleanup/workspace-cleanup-ui-params'
-import { omitUndefinedValues, tolerateUnknownValues } from './ui-update-value-tolerance-params'
+import {
+  dropRetiredUiUpdateKeys,
+  omitUndefinedValues,
+  tolerateUnknownValues
+} from './ui-update-value-tolerance-params'
 
 export const NullableString = lazyZodSchema(() => z.string().nullable())
 
@@ -150,19 +156,17 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsHideAutomationGeneratedWorkspaces: z.boolean().optional(),
       agentsHideCliCreatedWorkspaces: z.boolean().optional(),
       hideBotCreatedWorkspaces: z.boolean().optional(),
-      botSidebarView: z
-        .object({
-          sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
-          hidePausedBots: z.boolean(),
-          hideSleepingWorkers: z.boolean()
-        })
-        .optional(),
+      botSidebarView: BotSidebarViewParam.optional(),
+      botsVisibleHostIds: z.array(z.string()).nullable().optional(),
       botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
+      botItemActivityMarks: BotItemActivityMarksParam.optional(),
+      activityMarkSeeds: StringArray.optional(),
       agentsShowChildAgents: z.boolean().optional(),
       agentsCompactMode: z.boolean().optional(),
       agentsShowSearch: z.boolean().optional(),
       agentsReadFilter: z.enum(THREAD_READ_FILTER_VALUES).optional(),
       agentsGroupBy: z.enum(ACTIVITY_GROUP_BY_VALUES).optional(),
+      activityInboxStatusFilter: z.enum(ACTIVITY_INBOX_STATUS_FILTER_VALUES).optional(),
       workspaceHostOrder: z.array(z.string()).optional(),
       automationHostFilter: z
         .union([
@@ -262,7 +266,8 @@ export const UiUpdateFields = lazyZodSchema(() =>
       codexSharedSettingsNoticeSeen: z.boolean().optional(),
       worktreeCardsUpdateNoticeSeen: z.boolean().optional(),
       worktreeCardsIntroNoticeSeen: z.boolean().optional(),
-      defaultBranchHiddenNoticeSeen: z.boolean().optional(),
+      worktreeCardsV2IntroNoticeSeen: z.boolean().optional(),
+      worktreeCardsMinimalDisplayIntroSeen: z.boolean().optional(),
       speechModelUpdateNoticeSeen: z.boolean().optional(),
       claudeDiffPanelNoticeSeen: z.boolean().optional(),
       claudeAccountSignInNoticeSeen: z.boolean().optional(),
@@ -285,9 +290,12 @@ export const UiUpdateFields = lazyZodSchema(() =>
 )
 
 export const UiUpdate = lazyZodSchema(() =>
-  z
-    .object(tolerateUnknownValues(UiUpdateFields.shape))
-    .strict()
-    .default({})
-    .transform(omitUndefinedValues)
+  z.preprocess(
+    dropRetiredUiUpdateKeys,
+    z
+      .object(tolerateUnknownValues(UiUpdateFields.shape))
+      .strict()
+      .default({})
+      .transform(omitUndefinedValues)
+  )
 )

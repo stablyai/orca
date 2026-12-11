@@ -29,6 +29,33 @@ const PROFILES: BrowserSessionProfile[] = [
   }
 ]
 
+const LONG_PROFILE_ID = 'fixture-long'
+
+const PROFILES_WITH_LONG: BrowserSessionProfile[] = [
+  ...PROFILES,
+  {
+    id: LONG_PROFILE_ID,
+    scope: 'isolated',
+    partition: 'persist:orca-browser-fixture-long',
+    label: 'Work — Engineering Staging Account 2026-long',
+    source: null
+  }
+]
+
+const MANY_PROFILES: BrowserSessionProfile[] = [
+  PROFILES[0],
+  ...Array.from({ length: 24 }, (_, index) => ({
+    id: `fixture-profile-${index + 1}`,
+    scope: 'isolated' as const,
+    partition: `persist:orca-browser-fixture-profile-${index + 1}`,
+    label:
+      index === 11
+        ? 'Work — Engineering Staging Account 2026-long'
+        : `Workspace Profile ${index + 1}`,
+    source: null
+  }))
+]
+
 const CHROME_PROFILE_NAMES = [
   'Person 1',
   'Work',
@@ -111,12 +138,16 @@ function Toolbar({
   detectedBrowsers = MANY_BROWSERS,
   detectedBrowsersLoaded = true,
   onFetchDetectedBrowsers = noop,
-  pageRoute = LOCAL_PAGE_ROUTE
+  pageRoute = LOCAL_PAGE_ROUTE,
+  profiles = PROFILES,
+  effectiveProfileId = 'default'
 }: {
   detectedBrowsers?: DetectedBrowserEntry[]
   detectedBrowsersLoaded?: boolean
   onFetchDetectedBrowsers?: () => void
   pageRoute?: BrowserPageCookieImportRoute
+  profiles?: BrowserSessionProfile[]
+  effectiveProfileId?: string
 }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
@@ -126,7 +157,6 @@ function Toolbar({
   return (
     <div className="h-[560px]">
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
         controls={{
           canGoBack: true,
           canGoForward: false,
@@ -163,14 +193,14 @@ function Toolbar({
             onMenuOpenChange={setOpen}
             profile={{
               browserPageId: 'fixture-page',
-              allProfiles: PROFILES,
-              effectiveProfileId: 'default',
+              allProfiles: profiles,
+              effectiveProfileId,
               onSwitchProfile: noop,
               onNewProfile: noop
             }}
             cookieImport={{
               browserPageId: 'fixture-page',
-              effectiveProfileId: 'default',
+              effectiveProfileId,
               detectedBrowsers,
               detectedBrowsersLoaded,
               onFetchDetectedBrowsers,
@@ -194,6 +224,7 @@ function Toolbar({
             siteDisplay={null}
             onZoomPage={noop}
             onSetSiteColorScheme={noop}
+            onSetSiteFitWidth={noop}
             overflow={overflow}
           />
         )}
@@ -355,5 +386,23 @@ export const narrowImportPickerOpen = defineFixture({
 export const narrowProfileSubOpen = defineFixture({
   width: 320,
   render: () => <Toolbar />,
+  interact: (frame) => openSub(frame, 'Profile')
+})
+
+export const menuOpenLongProfile = defineFixture({
+  width: 640,
+  render: () => <Toolbar profiles={PROFILES_WITH_LONG} effectiveProfileId={LONG_PROFILE_ID} />,
+  interact: openMenu
+})
+
+export const narrowMenuOpenLongProfile = defineFixture({
+  width: 320,
+  render: () => <Toolbar profiles={PROFILES_WITH_LONG} effectiveProfileId={LONG_PROFILE_ID} />,
+  interact: openMenu
+})
+
+export const profileSubManyProfiles = defineFixture({
+  width: 640,
+  render: () => <Toolbar profiles={MANY_PROFILES} effectiveProfileId="default" />,
   interact: (frame) => openSub(frame, 'Profile')
 })

@@ -1,6 +1,6 @@
 // Page until the target renders, checking committed state after each page; stop on no progress, omission, page bound or aborted navigation.
 
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
 
@@ -165,7 +165,7 @@ export function useNativeChatHistoryJump({
     [run]
   )
 
-  useEffect(() => abort, [abort, sessionKey, isVisible])
+  useLayoutEffect(() => abort, [abort, sessionKey, isVisible])
 
   return { pending, start, abort }
 }

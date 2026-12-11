@@ -1,4 +1,3 @@
-import { DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE } from '../../../../../shared/workspace-view/default-branch-visibility'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -11,6 +10,7 @@ import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspac
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   normalizeActivityGroupBy,
+  normalizeActivityInboxStatusFilter,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
@@ -21,7 +21,7 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds'>,
+  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -44,8 +44,7 @@ export function hydrateWorkspaceFilters(
     manualRepoOrder,
     // Why: apply the desktop-owned overlay immediately since UI state can arrive after a catalog or from another client.
     repos: orderedRepos,
-    hideDefaultBranchWorkspace:
-      ui.hideDefaultBranchWorkspace ?? DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE,
+    hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace ?? false,
     hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
@@ -64,6 +63,10 @@ export function hydrateWorkspaceFilters(
       s.agentsVisibleHostIds,
       normalizeVisibleExecutionHostIds(ui.agentsVisibleHostIds)
     ),
+    botsVisibleHostIds: preserveStringArrayIdentity(
+      s.botsVisibleHostIds,
+      normalizeVisibleExecutionHostIds(ui.botsVisibleHostIds)
+    ),
     agentsFilterRepoIds: preserveStringArrayIdentity(
       s.agentsFilterRepoIds,
       validRepoIds.size === 0
@@ -77,6 +80,7 @@ export function hydrateWorkspaceFilters(
     agentsCompactMode: ui.agentsCompactMode !== false,
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
-    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy)
+    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
   }
 }

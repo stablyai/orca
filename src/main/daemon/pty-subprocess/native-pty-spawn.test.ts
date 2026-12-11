@@ -29,15 +29,22 @@ vi.mock('./daemon-pty-physical-owner', () => ({
 }))
 
 const originalPlatform = process.platform
+const originalUseRustPtyHost = process.env.ORCA_USE_RUST_PTY_HOST
 
 describe('spawnNativeDaemonPty on Windows', () => {
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    process.env.ORCA_USE_RUST_PTY_HOST = '0'
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    if (originalUseRustPtyHost === undefined) {
+      delete process.env.ORCA_USE_RUST_PTY_HOST
+    } else {
+      process.env.ORCA_USE_RUST_PTY_HOST = originalUseRustPtyHost
+    }
     vi.restoreAllMocks()
     ptySpawn.mockReset()
   })

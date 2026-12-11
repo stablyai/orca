@@ -38,9 +38,15 @@ export async function importChromiumCookies(
           return preparation.result
         }
         context = preparation.context
+        if (options.signal?.aborted) {
+          return { ok: false, reason: 'Import was canceled.' }
+        }
         const scanResult = scanChromiumCookieRows(context)
         if (scanResult) {
           return scanResult
+        }
+        if (options.signal?.aborted) {
+          return { ok: false, reason: 'Import was canceled.' }
         }
         return await finalizeChromiumCookieImport(context, targetPartition)
       } catch (err) {

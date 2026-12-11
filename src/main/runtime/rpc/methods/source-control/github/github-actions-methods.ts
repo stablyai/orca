@@ -10,6 +10,7 @@ export const GITHUB_ACTIONS_METHODS = [
   defineMethod({
     name: 'github.actionsRuns',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsRuns,
     /** Read the selected run page on its execution host with caller cancellation. */
     handler: (params, { runtime, signal }) =>
@@ -18,6 +19,7 @@ export const GITHUB_ACTIONS_METHODS = [
   defineMethod({
     name: 'github.actionsWorkflows',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsWorkflows,
     /** Read workflow paging on the execution host with caller cancellation. */
     handler: (params, { runtime, signal }) =>
@@ -26,6 +28,7 @@ export const GITHUB_ACTIONS_METHODS = [
   defineMethod({
     name: 'github.actionsRunDetails',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsRunDetails,
     /** Read attempt-specific job details on the execution host with caller cancellation. */
     handler: (params, { runtime, signal }) =>

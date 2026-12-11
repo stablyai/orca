@@ -241,7 +241,8 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
             repoPath: repo.path,
             repoId: repo.id,
             iid: activeReview.number,
-            ownerHostId
+            ownerHostId,
+            projectRef: activeReview.gitlabProject
           }
         : undefined
     const commentResolution = {

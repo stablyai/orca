@@ -8,6 +8,7 @@ export const GITHUB_ACTIONS_ARTIFACT_METHODS = [
   defineMethod({
     name: 'github.actionsArtifacts',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsArtifacts,
     /** List artifacts on the execution host with caller cancellation propagated to GitHub reads. */
     handler: (params, { runtime, signal }) =>
@@ -16,6 +17,7 @@ export const GITHUB_ACTIONS_ARTIFACT_METHODS = [
   defineMethod({
     name: 'github.startActionsArtifactDownload',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsArtifactDownload,
     /** Retain disconnect cancellation across chunk requests; dispose the lifetime immediately if acquisition fails. */
     handler: async (params, { runtime, signal, retainConnectionLifetime }) => {
@@ -40,6 +42,7 @@ export const GITHUB_ACTIONS_ARTIFACT_METHODS = [
   defineMethod({
     name: 'github.readActionsArtifactChunk',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsArtifactTransfer,
     /** Revalidate execution-host transfer ownership before returning a bounded archive chunk. */
     handler: (params, { runtime }) => runtime.readRepoActionsArtifactChunk(params.repo, params)
@@ -47,6 +50,7 @@ export const GITHUB_ACTIONS_ARTIFACT_METHODS = [
   defineMethod({
     name: 'github.releaseActionsArtifactDownload',
     permission: 'workspace',
+    share: 'not-shared',
     params: ActionsArtifactTransfer,
     /** Release the owner-matching archive and its retained disconnect lifetime. */
     handler: async (params, { runtime }) => {

@@ -1,8 +1,6 @@
 import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
-
-export type { AcpRelayedProcess }
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
 import type { AcpPendingCalls } from '../transport/acp-pending-calls'
 import {
@@ -16,8 +14,21 @@ import {
   type AcpKeptAgent,
   type AcpRelayedProcess
 } from './acp-kept-agent'
+import type { AcpRelayTurns } from './acp-relay-turns'
+import type { KeptAcpAdoptedPrompt } from './acp-structured-connection'
 
 const SESSION_STARTS = new Set(['session/new', 'session/load', 'session/resume'])
+const initializedChildren = new WeakSet<RelayedProviderChild>()
+
+type AdoptedEntry = {
+  id: number
+  promise: Promise<PromptResponse>
+  settled?: { ok: true; value: PromptResponse } | { ok: false; error: unknown }
+  onReceived?: (response: PromptResponse) => void
+  onRejected?: (error: unknown) => void
+  fail: (error: unknown) => void
+  whole: boolean
+}
 
 /**
  * An ACP agent kept running under the terminal daemon from before this app started. It is
@@ -27,19 +38,80 @@ const SESSION_STARTS = new Set(['session/new', 'session/load', 'session/resume']
 export class AcpKeptSession {
   private readonly kept: AcpKeptAgent
   private readonly child: RelayedProviderChild
+  private readonly adopted: AdoptedEntry[] = []
   private startTaken = false
+  private updatesTaken = false
+  private owedFresh: boolean
+  private onRelease?: () => void
 
   constructor(
-    private readonly relayed: AcpRelayedProcess,
+    relayed: { child: RelayedProviderChild; turns: AcpRelayTurns; freshOwed?: boolean },
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
-    private readonly notify: (method: string, params: unknown) => void
+    private readonly notify: (method: string, params: unknown) => void,
+    options?: { sessionId?: string; settleVia?: (run: () => void) => boolean }
   ) {
-    const { child } = relayed
+    const { child, turns } = relayed
     this.child = child
-    this.kept = acpKeptAgent(child)
-    child.kept.drop()
-    calls.startAbove(this.kept.requestFloor)
+    this.owedFresh = relayed.freshOwed === true
+    this.kept = acpKeptAgent(child, options?.sessionId)
+    if (!initializedChildren.has(child)) {
+      initializedChildren.add(child)
+      child.kept.drop()
+      calls.startAbove(this.kept.requestFloor)
+    }
+    const baseSettle = settleAcpSessionCall('session/prompt', PromptResponseSchema, undefined)
+    for (const id of this.kept.earlierPromptIds) {
+      const { promise, resolve, reject } = Promise.withResolvers<PromptResponse>()
+      promise.catch(() => undefined)
+      const finish = (outcome: NonNullable<AdoptedEntry['settled']>): void => {
+        if (entry.settled) {
+          return
+        }
+        entry.settled = outcome
+        if (outcome.ok) {
+          entry.onReceived?.(outcome.value)
+          resolve(outcome.value)
+        } else {
+          entry.onRejected?.(outcome.error)
+          reject(outcome.error)
+        }
+      }
+      const entry: AdoptedEntry = {
+        id,
+        promise,
+        fail: (error) => finish({ ok: false, error }),
+        whole: this.kept.wholePromptIds.includes(id)
+      }
+      let sent = false
+      const send = (outcome: NonNullable<AdoptedEntry['settled']>): void => {
+        if (sent) {
+          return
+        }
+        sent = true
+        const run = () => finish(outcome)
+        if (!options?.settleVia?.(run)) {
+          run()
+        }
+      }
+      void turns.track((onId) => {
+        onId(id)
+        void calls
+          .adoptEarlier(id, 'session/prompt', (res) => {
+            try {
+              const value = baseSettle(res)
+              send({ ok: true, value })
+              return value
+            } catch (error) {
+              send({ ok: false, error })
+              throw error
+            }
+          })
+          .catch((error) => send({ ok: false, error }))
+        return promise
+      }, true)
+      this.adopted.push(entry)
+    }
   }
 
   /** The agent is initialized already; a second `initialize` is not part of the protocol. Its live
@@ -55,6 +127,16 @@ export class AcpKeptSession {
         ? initialize
         : { ...initialize, agentCapabilities: { ...capabilities, loadSession: true } }
     )
+  }
+
+  takeKeptUpdates(sessionId: string): { method: string; params: unknown }[] {
+    if (this.updatesTaken) {
+      return []
+    }
+    this.updatesTaken = true
+    return this.kept.updates
+      .filter(({ sessionId: updated }) => updated === undefined || updated === sessionId)
+      .map(({ update }) => ({ method: 'session/update', params: { sessionId, update } }))
   }
 
   /** Session starts answer from the kept session, once, then its state since; never reaches the
@@ -87,10 +169,8 @@ export class AcpKeptSession {
         value: started.response
       })
       // Mode, config and commands changed since the start apply before anything new.
-      for (const { sessionId: updated, update } of this.kept.updates) {
-        if (updated === undefined || updated === started.sessionId) {
-          this.notify('session/update', { sessionId: started.sessionId, update })
-        }
+      for (const { method: m, params: p } of this.takeKeptUpdates(started.sessionId)) {
+        this.notify(m, p)
       }
       return Promise.resolve(answer)
     } catch (error) {
@@ -105,7 +185,15 @@ export class AcpKeptSession {
 
   /** Reattached for a launch whose app-bound tools it lacks: the next send acquires afresh. */
   get freshOwed(): boolean {
-    return this.relayed.freshOwed === true
+    return this.owedFresh
+  }
+
+  markFreshOwed(): void {
+    this.owedFresh = true
+  }
+
+  setOnRelease(fn: () => void): void {
+    this.onRelease = fn
   }
 
   /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
@@ -138,18 +226,40 @@ export class AcpKeptSession {
     return this.kept.earlierPromptWhole
   }
 
+  earlierPrompts(count?: number): readonly KeptAcpAdoptedPrompt[] {
+    const entries = count === undefined ? this.adopted : this.adopted.slice(-count)
+    return entries.map((entry) => ({
+      whole: entry.whole,
+      answered: (received, rejected) => {
+        if (entry.settled) {
+          if (entry.settled.ok) {
+            received?.(entry.settled.value)
+          } else {
+            rejected?.(entry.settled.error)
+          }
+        } else {
+          entry.onReceived = received
+          entry.onRejected = rejected
+        }
+        return entry.promise
+      }
+    }))
+  }
+
   /** The answer to the earlier app's prompt, by its id; none listed means it never reached the
    *  agent (the earlier app quit before writing it), so its turn fails instead of hanging. */
   earlierPrompt(): Promise<PromptResponse> {
-    const id = this.kept.earlierPromptId
-    if (id === null) {
-      return Promise.reject(new Error('The message did not reach the agent before Orca restarted'))
+    return (
+      this.adopted.at(-1)?.promise ??
+      Promise.reject(new Error('The message did not reach the agent before Orca restarted'))
+    )
+  }
+
+  rejectAdopted(error: Error): void {
+    for (const entry of this.adopted) {
+      this.calls.abandon(entry.id, error)
+      entry.fail(error)
     }
-    const settle = settleAcpSessionCall('session/prompt', PromptResponseSchema, undefined)
-    return this.relayed.turns.track((onId) => {
-      onId(id)
-      return this.calls.adoptEarlier(id, 'session/prompt', settle)
-    }, true)
   }
 
   /** Background work the daemon still counted open at this attach, or saw end while no app was
@@ -159,8 +269,15 @@ export class AcpKeptSession {
     return (work?.[group] ?? []).flatMap((key) => key[0] ?? [])
   }
 
+  /** True when the daemon did not carry a tracked open-work snapshot from the prior detach. */
+  get openWorkUntracked(): boolean {
+    const result = this.child.attachResult
+    return !result?.openWork || result.openWorkTracked !== true || !('task' in result.openWork)
+  }
+
   /** Lets the held output through once the chat can route it. */
   releaseOutput(): void {
+    this.onRelease?.()
     this.child.releaseOutput()
   }
 }

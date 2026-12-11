@@ -6,7 +6,6 @@ import { isAskUserQuestionTool } from '../agent-status/lifecycle/agent-question-
 import { CODEX_ASYNC_QUESTION_TOOL } from '../native-chat/input/questions/codex-async-question-input'
 import { reportsToCoordinator } from '../orchestration/workers/dispatched-worker-attention'
 import type { CrossStoreWorkspaceLineage } from '../worktree/lineage-types'
-import { nearestBotHome } from './bot-workspace-owner'
 
 /** A bot's home, a workspace nested below one, or neither. */
 export type BotWorkspacePlace = 'home' | 'below-home' | null
@@ -16,18 +15,6 @@ export function isCrossStoreParentBotOwned(
   lineage: Pick<CrossStoreWorkspaceLineage, 'capture' | 'parent'> | undefined
 ): boolean {
   return lineage?.capture.source === 'bot-hand-over' || lineage?.parent.botOwned === true
-}
-
-export function botWorkspacePlace(
-  identity: string,
-  parentIdentityOf: (identity: string) => string | undefined,
-  homeIdentities: ReadonlySet<string>
-): BotWorkspacePlace {
-  const isHome = (candidate: string): boolean => homeIdentities.has(candidate)
-  if (isHome(identity)) {
-    return 'home'
-  }
-  return nearestBotHome(identity, parentIdentityOf, isHome) === undefined ? null : 'below-home'
 }
 
 /** An alert without a host narrows to a place only when every same-id copy agrees. */

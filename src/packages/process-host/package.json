@@ -70,6 +70,11 @@
       "types": "./dist/growing-byte-buffer.d.ts",
       "default": "./dist/growing-byte-buffer.js"
     },
+    "./spawn-resolution": {
+      "orca-source": "./src/spawn-resolution.ts",
+      "types": "./dist/spawn-resolution.d.ts",
+      "default": "./dist/spawn-resolution.js"
+    },
     "./windows-command-line": {
       "orca-source": "./src/windows-command-line.ts",
       "types": "./dist/windows-command-line.d.ts",
@@ -138,7 +143,6 @@
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
-    "proper-lockfile": "4.1.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "5.1.0"

@@ -52,8 +52,12 @@ export function createAutomationRunWriter(
     automationId: string,
     run: AutomationRun | null
   ): Promise<AutomationRun | null> => {
-    if (run) {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    if (!run || (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run))) {
+      return run
+    }
+    markAutomationRunUnflushed(run)
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    if (clearAutomationRunUnflushed(run)) {
       announce(automationId, 'run')
     }
     return run
@@ -67,7 +71,7 @@ export function createAutomationRunWriter(
       return { run, committed: false }
     }
     markAutomationRunUnflushed(run)
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
       announce(run.automationId, result.usage ? 'usage' : 'run')
@@ -77,12 +81,12 @@ export function createAutomationRunWriter(
   return {
     advanceNextRun: async (id, now) => {
       const automation = store.advanceAutomationNextRun(id, now)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return automation
     },
     createRun: async (automation, scheduledFor, trigger, event, id): Promise<AutomationRun> => {
       const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
       return run
     },

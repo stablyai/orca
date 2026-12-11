@@ -168,11 +168,17 @@ async function run(ctx) {
   const serve = await startOrcaServe(installed.exePath, userDataDir)
   ctx.serve = serve
   const daemon = serve.readiness.health?.terminalDaemon
-  check(
-    'orcad adopted the relocated daemon',
-    daemon?.state === 'live' && daemon.pid === before.pid,
-    `${daemon?.state} pid ${daemon?.pid}`
-  )
+  const adoptedOk = daemon?.state === 'live' && daemon.pid === before.pid
+  check('orcad adopted the relocated daemon', adoptedOk, `${daemon?.state} pid ${daemon?.pid}`)
+  if (!adoptedOk) {
+    log('orcad-stderr', serve.stderr().slice(-1500))
+    try {
+      const daemonLog = readFileSync(path.join(userDataDir, 'logs', 'daemon.log'), 'utf8')
+      log('daemon-log', daemonLog.slice(-1500))
+    } catch {
+      /* no daemon log */
+    }
+  }
   check('terminal keeps running under orcad', await probeHeartbeatAdvancing(heartbeatFile))
   log('acl', execFileSync('icacls', [userDataDir], { encoding: 'utf8' }).trim())
   stopOrcaServe(serve, userDataDir)
@@ -220,6 +226,12 @@ async function main() {
     }
     // The daemon's tree holds the marker loop the terminal ran.
     killPid(ctx.daemonPid, { tree: true })
+    if (ctx.userDataDir) {
+      const currentDaemonPid = scopedDaemon(ctx.userDataDir).pid
+      if (currentDaemonPid && currentDaemonPid !== ctx.daemonPid) {
+        killPid(currentDaemonPid, { tree: true })
+      }
+    }
     if (ctx.installDir) {
       try {
         silentUninstall(ctx.installDir, { allowDefaultLocation: true })
@@ -233,4 +245,4 @@ async function main() {
   return passed ? 0 : 1
 }
 
-process.exitCode = await main()
+process.exit(await main())

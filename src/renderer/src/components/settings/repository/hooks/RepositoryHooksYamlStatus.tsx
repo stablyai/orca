@@ -145,9 +145,8 @@ function YamlScriptsDisclosure({
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="flex items-center gap-1.5 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
-              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform in-data-[state=open]:rotate-90" />
               <span>
                 <Trans
                   i18n={i18n}
@@ -165,10 +164,11 @@ function YamlScriptsDisclosure({
                   components={YAML_CODE_COMPONENTS}
                 />
               </span>
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none in-data-[state=open]:rotate-90" />
             </button>
           </CollapsibleTrigger>
           {loaded ? null : (
-            <p className="pl-5.5 text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.RepositoryHooksSection.yamlNotDetectedDescription',
                 'Add one to share scripts with your team.'
@@ -184,8 +184,8 @@ function YamlScriptsDisclosure({
           </Button>
         )}
       </div>
-      <CollapsibleContent>
-        <pre className="mt-2 ml-5.5 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 text-foreground">
+      <CollapsibleContent animation="height">
+        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 text-foreground">
           {loaded ? renderYamlScriptPreview(yamlHooks, presentation) : presentation.template}
         </pre>
       </CollapsibleContent>

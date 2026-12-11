@@ -10,6 +10,7 @@ import {
   ORCAD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
 
 export class OrcadBundledRuntimeError extends Error {}
@@ -21,8 +22,13 @@ export function resolveBundledOrcadRuntime(directory: string): string | null {
   const targetPath = join(directory, ORCAD_SERVER_TARGET_FILENAME)
   const hasMarker = existsSync(markerPath)
   const hasTarget = existsSync(targetPath)
-  if (!hasMarker && !hasTarget && !existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
-    return null
+  if (!hasMarker && isBunCompiledExecutable()) {
+    return join(directory, orcadStandaloneExecutable(process.platform))
+  }
+  if (!hasMarker && !hasTarget) {
+    if (!existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
+      return null
+    }
   }
   if (!hasTarget) {
     throw new OrcadBundledRuntimeError('The bundled Orca runtime target is missing')

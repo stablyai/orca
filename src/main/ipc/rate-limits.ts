@@ -2,13 +2,17 @@ import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
-  RuntimeTargetUsageProvider
+  RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
+  UseClaudeResetGrantRequest
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { withCodexUsageRetry } from '../rate-limits/providers/codex/codex-usage-refresh-retry'
 
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
@@ -17,37 +21,57 @@ export function registerRateLimitHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
+  ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
+    rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
+  )
+  // The status bar's Refresh button: a held Codex login may send once more.
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
-    rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
+    withCodexUsageRetry(() =>
+      rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
+    )
   )
   ipc.handle('rateLimits:refreshOnOwnerReturn', () => rateLimits.refreshOnOwnerReturn())
   ipc.handle('rateLimits:refreshCodexForTarget', (_event, target: RateLimitRuntimeTarget) =>
-    rateLimits.refreshCodexForTarget(target, true)
+    rateLimits.refreshCodexForUser(target)
   )
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
   )
+  ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) =>
+    rateLimits.useClaudeResetGrant(UseClaudeResetGrantParams.parse(rawRequest))
+  )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
   )
-  ipc.handle('rateLimits:fetchInactiveClaudeAccounts', (_event, nativeChatPreview?: boolean) =>
-    rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true)
+  ipc.handle(
+    'rateLimits:fetchInactiveClaudeAccounts',
+    (_event, nativeChatPreview?: boolean, force?: boolean) =>
+      rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true, force === true)
   )
-  ipc.handle('rateLimits:fetchInactiveCodexAccounts', () =>
-    rateLimits.fetchInactiveCodexAccountsOnOpen()
+  ipc.handle('rateLimits:fetchInactiveCodexAccounts', (_event, force?: boolean) =>
+    rateLimits.fetchInactiveCodexAccountsOnOpen(force === true)
+  )
+  ipc.handle('rateLimits:fetchInactiveAntigravityAccounts', (_event, force?: boolean) =>
+    rateLimits.fetchInactiveAntigravityAccountsOnOpen(force === true)
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
+  ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
+  ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
+  ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
+  ipc.handle('rateLimits:refreshAntigravity', () =>
+    rateLimits.refreshAntigravity({ allowDisabled: false })
+  )
   // Why: a focused WSL host's distro usage is read without switching the desktop's own target.
   ipc.handle(
     'rateLimits:readUsageForRuntimeTarget',
     (
       _event,
       target: RateLimitRuntimeTarget,
-      providers: RuntimeTargetUsageProvider[],
+      providers: TargetUsageReadProvider[],
       explicit?: boolean
     ) =>
       rateLimits.readUsageForRuntimeTarget(
@@ -62,5 +86,11 @@ export function registerRateLimitHandlers(
         },
         explicit === true
       )
+  )
+  // Isolated from Claude/Codex so slow WSL agy probes never delay fast OAuth/account reads.
+  ipc.handle(
+    'rateLimits:readAntigravityUsageForTarget',
+    (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
+      rateLimits.readAntigravityUsageForTarget(target, explicit === true)
   )
 }

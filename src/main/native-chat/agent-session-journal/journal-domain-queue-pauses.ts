@@ -1,6 +1,9 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalQueuePauseMarks } from './queued-messages/queued-message-pause-marks'
+import type {
+  JournalQueuePauseMarks,
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
 import {
   createQueuePauseContext,
   failedQueueTurnSequence,
@@ -16,11 +19,45 @@ import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
 
+/** Reads only stop/acceptance head fields without scanning failed-turn usage-limit status rows. */
+export function readJournalDomainQueueStopState(
+  db: Database.Database,
+  target: Target
+): {
+  marks: JournalQueuePauseMarks
+  latestAcceptedTurnSequence: number
+  latestPersonAcceptedTurnSequence: number
+} {
+  const head = db
+    .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json, queue_resumed_sequence,
+    ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
+    FROM journal_chat_state head WHERE session_id=? AND epoch=?`)
+    .get(target.sessionId, target.epoch)
+  if (!head) {
+    throw new Error('journal queue pause targets a retired chat epoch')
+  }
+  return {
+    marks: {
+      latestStop:
+        head.queue_latest_stop_json === null
+          ? null
+          : JSON.parse(String(head.queue_latest_stop_json)),
+      ...(head.queue_manual_stop_json === null
+        ? {}
+        : { manualStop: JSON.parse(String(head.queue_manual_stop_json)) }),
+      resumedSequence: Number(head.queue_resumed_sequence),
+      reopenedSequence: 0
+    },
+    latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
+    latestPersonAcceptedTurnSequence: Number(head.latest_person_accepted ?? 0)
+  }
+}
+
 /** Clear membership is selected only for the caller's bounded current-card page. */
 export function readJournalDomainQueuePauseContext(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null,
+  reopenFloor: JournalReopenFloor | null,
   messageIds: readonly string[],
   snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
 ): QueuePauseContext {
@@ -29,7 +66,8 @@ export function readJournalDomainQueuePauseContext(
     snapshot?.head ??
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
-    queue_resumed_sequence, queue_reopened_sequence, queue_clear_sequence,
+    queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,
+    queue_restart_released_sequence, queue_clear_sequence,
     queue_clear_operation_id, queue_clear_lifted, ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
     FROM journal_chat_state head
     WHERE session_id=? AND epoch=?`)
@@ -45,6 +83,9 @@ export function readJournalDomainQueuePauseContext(
       : { manualStop: JSON.parse(String(head.queue_manual_stop_json)) }),
     resumedSequence: Number(head.queue_resumed_sequence),
     reopenedSequence: Number(head.queue_reopened_sequence),
+    // A snapshot head from an older reader may lack the hold columns.
+    heldSequence: Number(head.queue_held_sequence ?? 0),
+    restartReleasedSequence: Number(head.queue_restart_released_sequence ?? 0),
     ...(head.queue_clear_operation_id === null
       ? {}
       : {
@@ -95,20 +136,26 @@ export function readJournalDomainQueuePauseContext(
   )
 }
 
-/** The command appends its own reopen event before the admission event. */
+/** The command appends its own reopen event before the admission event. Every cause raises the
+ *  reopen boundary, which older builds read; a close or split also raises the held one, which a
+ *  restart release never lifts. */
 export function writeJournalDomainQueueReopenMark(
   db: Database.Database,
   target: Target,
   sequence: number,
-  since: number
+  since: number,
+  cause: JournalQueueReopenCause
 ): void {
   if (!db.isTransaction) {
     throw new Error('journal queue reopen requires its writer transaction')
   }
+  const start = since > 0 && since <= sequence ? since : sequence
+  const held = cause === 'restart' ? 0 : start
   const changed = db
     .prepare(`UPDATE journal_chat_state
-    SET queue_reopened_sequence=MAX(queue_reopened_sequence,?) WHERE session_id=? AND epoch=?`)
-    .run(since > 0 && since <= sequence ? since : sequence, target.sessionId, target.epoch)
+    SET queue_reopened_sequence=MAX(queue_reopened_sequence,?),
+      queue_held_sequence=MAX(queue_held_sequence,?) WHERE session_id=? AND epoch=?`)
+    .run(start, held, target.sessionId, target.epoch)
   if (Number(changed.changes) !== 1) {
     throw new Error('journal queue reopen targets a retired chat epoch')
   }

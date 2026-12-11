@@ -157,7 +157,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
       chats: { sendToSession, sendToChat },
       chatTakingMail: (targetBot, chatId) => botChatTakingMail(runtime, targetBot, chatId),
       startSession: async () => HOME,
-      nameSession: async () => {},
+      homeOf: () => 'owner',
       sendToGroupRoom: async () => {
         throw new Error('unexpected group room send')
       }
@@ -183,12 +183,12 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendToBotChat only reads id, name, folderWorkspaceId, and chatSessionId.
     const fullBot = bot as unknown as Bot
-    await sessions.sendToBotChat(fullBot, THREAD, 'CI finished', run, true)
+    await sessions.sendToBotChat(fullBot, THREAD, 'CI finished', run, 'owner')
     expect(sendToSession).toHaveBeenCalledWith(bot.id, CLEARED_THREAD, 'CI finished', run)
 
     await store.setSessionTabVisibility(CLEARED_THREAD, false)
-    await sessions.sendToBotChat(fullBot, THREAD, 'CI finished', run, true)
-    expect(sendToChat).toHaveBeenCalledWith(bot.id, 'CI finished', undefined, {
+    await sessions.sendToBotChat(fullBot, THREAD, 'CI finished', run, 'owner')
+    expect(sendToChat).toHaveBeenCalledWith(bot.id, 'owner', 'CI finished', undefined, {
       automationRun: {
         runId: 'run-1',
         automation,

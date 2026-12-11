@@ -12,6 +12,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { formatRelativeTime } from '../../task-page-source-context'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 export function TaskPageLinearIssueTable({
   model
 }: {
@@ -54,13 +55,16 @@ export function TaskPageLinearIssueTable({
               }}
               className="flex h-9 w-full cursor-pointer items-center justify-start gap-2 rounded-md bg-muted/35 rail-page-row-gutter py-2 text-left text-sm font-medium whitespace-nowrap transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-accent/50"
             >
-              <ChevronDown
-                className={cn('size-3 shrink-0 text-muted-foreground', collapsed && '-rotate-90')}
-              />
               <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                 {row.label}
               </span>
               <span className="shrink-0 text-[11px] text-muted-foreground">{row.count}</span>
+              <ChevronDown
+                className={cn(
+                  'size-3 shrink-0 text-muted-foreground transition-transform',
+                  collapsed && '-rotate-90'
+                )}
+              />
             </button>
           )
         }
@@ -204,7 +208,7 @@ export function TaskPageLinearIssueTable({
                           className="size-5 rounded-full"
                         />
                       ) : (
-                        (issue.assignee?.displayName?.slice(0, 1) ?? '-')
+                        (avatarInitialFor(issue.assignee?.displayName) ?? '-')
                       )}
                     </div>
                   </TooltipTrigger>

@@ -20,11 +20,14 @@ export function rejectUnreadableAcpReply(record: unknown, rejectPending: RejectP
 export function settleAcpReply(input: {
   record: unknown
   frame: AcpJsonRpcMessage
-  pending: Map<number, AcpPendingResponse>
+  calls: {
+    pending: Map<number, AcpPendingResponse>
+    consumeLateReply(id: number, result: unknown, hasResult: boolean): void
+  }
   rejectPending: RejectPending
   diagnose: (message: string) => void
 }): void {
-  const { frame } = input
+  const { frame, calls } = input
   if ('result' in frame === 'error' in frame) {
     input.diagnose('Ignored invalid ACP response')
     if (typeof frame.id === 'number') {
@@ -32,11 +35,14 @@ export function settleAcpReply(input: {
     }
     return
   }
-  const pending = typeof frame.id === 'number' ? input.pending.get(frame.id) : undefined
+  const pending = typeof frame.id === 'number' ? calls.pending.get(frame.id) : undefined
   if (!pending || typeof frame.id !== 'number') {
+    if (typeof frame.id === 'number') {
+      calls.consumeLateReply(frame.id, frame.result, 'result' in frame)
+    }
     return
   }
-  input.pending.delete(frame.id)
+  calls.pending.delete(frame.id)
   clearTimeout(pending.timer)
   settleAcpResponse(frame, pending, input.diagnose)
 }

@@ -1,176 +1,411 @@
 import { useEffect } from 'react'
-import { LoaderCircle, RotateCcw, Sparkles, X } from 'lucide-react'
-import { Trans } from 'react-i18next'
+import { Check, LoaderCircle, SlidersHorizontal, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { i18n } from '@/i18n/i18n'
+import { PopoverArrow, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import {
+  isWorktreeCardStyleInSettings,
+  selectSavedWorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorktreeCardsIntroChoice } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
 import { keepNewWorktreeCards, useWorktreeCardsKeepPending } from './worktree-cards-intro-keep'
-import { WorktreeCardStyleTiles } from './WorktreeCardStyleTiles'
+import { WorktreeCardStyleTiles, type WorktreeCardStyleTilesMode } from './WorktreeCardStyleTiles'
+import { WorktreeCardDisplayTiles } from './WorktreeCardDisplayTiles'
 import { WorktreeCardsIntroPanel } from './WorktreeCardsIntroPanel'
+import { selectWorktreeCardIdentityScope } from './worktree-card-identity-scope'
 
-/** Opens the note once for Classic users; the open note's switch lives in the store so it survives remounts. */
-function useWorktreeCardsIntroNotice(): WorktreeCardsIntroChoice | null {
-  // Why no hydration check: the flag defaults to true until the persisted value arrives.
-  const seen = useAppStore((s) => s.worktreeCardsIntroNoticeSeen)
-  const saved = useAppStore((s) =>
-    s.settings ? s.settings.experimentalNewWorktreeCardStyle === true : null
+const KEPT_HINT_MS = 8000
+
+type IntroNoticeState =
+  | {
+      kind: 'style-upgrade'
+      mode: WorktreeCardStyleTilesMode
+      choice: WorktreeCardsIntroChoice
+    }
+  | {
+      kind: 'minimal-display'
+    }
+
+/**
+ * Opens once for:
+ * - Existing Classic users (Classic vs Minimal + live card display toggles)
+ * - Existing PR focused users (PR focused vs Minimal + live card display toggles)
+ * - New Minimal-only users after their first agent run (live card display toggles only; no style choice)
+ */
+function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
+  // Why no hydration check: the flags default to true until persisted values arrive.
+  const classicSeen = useAppStore((s) => s.worktreeCardsIntroNoticeSeen)
+  const v2Seen = useAppStore((s) => s.worktreeCardsV2IntroNoticeSeen)
+  const minimalDisplaySeen = useAppStore((s) => s.worktreeCardsMinimalDisplayIntroSeen)
+  const savedStyle = useAppStore((s) =>
+    s.settings ? selectSavedWorktreeCardStyle(s.settings) : null
+  )
+  const canSwitchCardStyle = useAppStore((s) =>
+    s.settings ? isWorktreeCardStyleInSettings(s.settings) : null
   )
   const hasProjects = useAppStore((s) => s.repos.length > 0 || selectFolderWorkspaces(s).length > 0)
+  const hasRanAgent = useAppStore(
+    (s) =>
+      s.agentStatusByPaneKey.size > 0 ||
+      s.settings?.telemetry?.protectedMilestones?.firstAgentInteractionDay !== undefined
+  )
   const choice = useAppStore((s) => s.worktreeCardsIntroChoice)
+  const minimalDisplayOpen = useAppStore((s) => s.worktreeCardsMinimalDisplayIntroOpen)
 
   useEffect(() => {
     // Why skip paired web clients: local defaults can land before the host's setting; the desktop window decides.
-    if (seen || saved === null || isPairedWebClientWindow()) {
+    if (savedStyle === null || canSwitchCardStyle === null || isPairedWebClientWindow()) {
       return
     }
     const store = useAppStore.getState()
-    // A repeated effect run may still hold the stale flag.
-    if (store.worktreeCardsIntroNoticeSeen) {
+    if (savedStyle === 'v2') {
+      if (!store.worktreeCardsIntroNoticeSeen) {
+        store.markWorktreeCardsIntroNoticeSeen()
+      }
+      if (!store.worktreeCardsV2IntroNoticeSeen) {
+        store.markWorktreeCardsV2IntroNoticeSeen()
+      }
+      // Existing profiles already on v2 need nothing; new Minimal-only profiles wait for their first agent run.
+      if (canSwitchCardStyle) {
+        if (!store.worktreeCardsMinimalDisplayIntroSeen) {
+          store.markWorktreeCardsMinimalDisplayIntroSeen()
+        }
+        return
+      }
+      if (!hasProjects || !hasRanAgent || store.worktreeCardsMinimalDisplayIntroSeen) {
+        return
+      }
+      store.markWorktreeCardsMinimalDisplayIntroSeen()
+      store.setWorktreeCardsMinimalDisplayIntroOpen(true)
+      trackWorktreeCardsIntroAction('shown', 'v2', 'v2')
       return
     }
-    if (saved) {
-      // Why mark: people already on the new cards have nothing to try, even if they switch back later.
-      store.markWorktreeCardsIntroNoticeSeen()
-      return
-    }
-    // Why wait: the note previews the person's own cards, so it needs some to show.
     if (!hasProjects) {
       return
     }
-    store.markWorktreeCardsIntroNoticeSeen()
-    store.setWorktreeCardsIntroChoice('new')
-    trackWorktreeCardsIntroAction('shown', 'new')
-  }, [seen, saved, hasProjects])
+    if (savedStyle === 'classic') {
+      if (!store.worktreeCardsV2IntroNoticeSeen) {
+        store.markWorktreeCardsV2IntroNoticeSeen()
+      }
+      if (!store.worktreeCardsMinimalDisplayIntroSeen) {
+        store.markWorktreeCardsMinimalDisplayIntroSeen()
+      }
+      if (store.worktreeCardsIntroNoticeSeen) {
+        return
+      }
+      store.markWorktreeCardsIntroNoticeSeen()
+      store.setWorktreeCardsIntroChoice('v2')
+      trackWorktreeCardsIntroAction('shown', 'v2', 'classic')
+      return
+    }
+    // savedStyle === 'v1'
+    if (!store.worktreeCardsIntroNoticeSeen) {
+      store.markWorktreeCardsIntroNoticeSeen()
+    }
+    if (!store.worktreeCardsMinimalDisplayIntroSeen) {
+      store.markWorktreeCardsMinimalDisplayIntroSeen()
+    }
+    if (store.worktreeCardsV2IntroNoticeSeen) {
+      return
+    }
+    store.markWorktreeCardsV2IntroNoticeSeen()
+    store.setWorktreeCardsIntroChoice('v2')
+    trackWorktreeCardsIntroAction('shown', 'v2', 'v1')
+  }, [
+    classicSeen,
+    v2Seen,
+    minimalDisplaySeen,
+    savedStyle,
+    canSwitchCardStyle,
+    hasProjects,
+    hasRanAgent
+  ])
 
   useEffect(() => {
-    // Why: switching in the options menu or Settings while the note is open answers it.
-    if (saved && choice !== null) {
+    // Why: switching to v2 (or another style) in the options menu or Settings while open answers it.
+    if (
+      choice !== null &&
+      (savedStyle === 'v2' ||
+        (savedStyle === 'classic' && choice === 'v1') ||
+        (savedStyle === 'v1' && choice === 'classic'))
+    ) {
       useAppStore.getState().setWorktreeCardsIntroChoice(null)
     }
-  }, [saved, choice])
+  }, [savedStyle, choice])
 
-  return saved === false ? choice : null
+  useEffect(() => {
+    // Why: moving off Minimal while the display note is open answers it; switching back must not reopen it.
+    if (minimalDisplayOpen && savedStyle !== null && (savedStyle !== 'v2' || canSwitchCardStyle)) {
+      useAppStore.getState().setWorktreeCardsMinimalDisplayIntroOpen(false)
+    }
+  }, [minimalDisplayOpen, savedStyle, canSwitchCardStyle])
+
+  if (savedStyle === null) {
+    return null
+  }
+  if (savedStyle === 'v2') {
+    return minimalDisplayOpen && !canSwitchCardStyle ? { kind: 'minimal-display' } : null
+  }
+  if (choice === null) {
+    return null
+  }
+  return {
+    kind: 'style-upgrade',
+    mode: savedStyle === 'v1' ? 'v1-to-v2' : 'classic-to-v2',
+    choice
+  }
 }
 
 const HEADING_ID = 'worktree-cards-intro-notice-heading'
 
 export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
   const t = useTranslate()
-  const choice = useWorktreeCardsIntroNotice()
+  const notice = useWorktreeCardsIntroNotice()
   const saving = useWorktreeCardsKeepPending()
-  if (choice === null) {
+  const identityScope = useAppStore(selectWorktreeCardIdentityScope)
+
+  if (notice === null) {
     return null
   }
+
   const store = useAppStore.getState
-  const dismiss = (withToast: boolean): void => {
-    // Why: Keep new is the commitment point; nothing may answer Classic while its write is in flight.
-    if (saving) {
-      return
-    }
-    trackWorktreeCardsIntroAction('dismissed', choice)
-    store().setWorktreeCardsIntroChoice(null)
-    if (withToast) {
+
+  if (notice.kind === 'minimal-display') {
+    const finish = (showHint: boolean): void => {
+      store().setWorktreeCardsMinimalDisplayIntroOpen(false)
+      if (showHint) {
+        trackWorktreeCardsIntroAction('kept', 'v2', 'v2')
+        store().setWorktreeCardsIntroKeptHintOpen(true)
+        return
+      }
+      trackWorktreeCardsIntroAction('dismissed', 'v2', 'v2')
       toast(
         t(
-          'sidebar.worktreeCardsIntroNotice.laterToast',
-          'Try the new cards any time from Workspace options › Card style'
+          'sidebar.worktreeCardsIntroNotice.minimalLaterToast',
+          'Customize cards any time from Workspace options › Card display'
         )
       )
     }
+
+    const body =
+      identityScope === 'folder'
+        ? t(
+            'sidebar.worktreeCardsIntroNotice.minimalBodyFolder',
+            'Pick which details show on your workspace cards — like agent statuses, folder paths, ports, or notes.'
+          )
+        : identityScope === 'both'
+          ? t(
+              'sidebar.worktreeCardsIntroNotice.minimalBodyMixed',
+              'Pick which details show on your workspace cards — like agent statuses, PRs, or paths.'
+            )
+          : t(
+              'sidebar.worktreeCardsIntroNotice.minimalBodyGit',
+              'Pick which details show on your workspace cards — like agent statuses, PRs, or branch names.'
+            )
+
+    return (
+      <WorktreeCardsIntroPanel labelledBy={HEADING_ID} onEscape={() => finish(false)}>
+        <div className="flex items-start justify-between gap-2">
+          <p
+            id={HEADING_ID}
+            className="min-w-0 flex-1 text-[13px] font-semibold leading-snug tracking-[-0.01em]"
+          >
+            {t('sidebar.worktreeCardsIntroNotice.minimalTitle', 'Customize your cards')}
+          </p>
+          <Button
+            variant="muted-field-icon"
+            size="icon-xs"
+            className="-mt-0.5 -mr-1 shrink-0"
+            onClick={() => finish(false)}
+            aria-label={t('sidebar.worktreeCardsIntroNotice.dismiss', 'Not now')}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground dark:text-foreground/75">
+          {body}
+        </p>
+        <WorktreeCardDisplayTiles identityScope={identityScope} />
+        <div className="mt-3.5 flex items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => finish(true)}
+            className="-ml-1.5 inline-flex h-[26px] cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground dark:text-foreground/70 dark:hover:bg-foreground/[0.08] dark:hover:text-foreground"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-3 shrink-0" />
+            <span>
+              {t(
+                'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
+                'Workspace options'
+              )}
+            </span>
+          </button>
+          <Button size="toolbar" className="shrink-0" onClick={() => finish(true)}>
+            {t('sidebar.worktreeCardsIntroNotice.gotIt', 'Got it')}
+          </Button>
+        </div>
+      </WorktreeCardsIntroPanel>
+    )
+  }
+
+  const { mode, choice } = notice
+  const isV1Upgrade = mode === 'v1-to-v2'
+  const fromStyle = isV1Upgrade ? 'v1' : 'classic'
+
+  const dismiss = (): void => {
+    // Why: Keep is the commitment point; nothing may answer Classic/v1 while its write is in flight.
+    if (saving) {
+      return
+    }
+    trackWorktreeCardsIntroAction('dismissed', choice, fromStyle)
+    store().setWorktreeCardsIntroChoice(null)
+    toast(
+      t(
+        'sidebar.worktreeCardsIntroNotice.laterToast',
+        'Try Minimal cards any time from Workspace options › Card style'
+      )
+    )
+  }
+  const keepCurrent = (): void => {
+    if (saving) {
+      return
+    }
+    trackWorktreeCardsIntroAction('kept', choice, fromStyle)
+    store().setWorktreeCardsIntroChoice(null)
   }
   // Why no local close: the saved setting closes the note, so a failed save leaves it open to retry.
-  const keep = (): void => void keepNewWorktreeCards()
+  const keep = (): void => void keepNewWorktreeCards(fromStyle)
+
   return (
-    <WorktreeCardsIntroPanel labelledBy={HEADING_ID} onEscape={() => dismiss(true)}>
-      <div className="flex items-center gap-2">
-        <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-unread" />
-        <p id={HEADING_ID} className="min-w-0 flex-1 text-sm font-semibold leading-snug">
-          {t('sidebar.worktreeCardsIntroNotice.title', 'Try the new cards')}
+    <WorktreeCardsIntroPanel labelledBy={HEADING_ID} onEscape={dismiss}>
+      <div className="flex items-start justify-between gap-2">
+        <p
+          id={HEADING_ID}
+          className="min-w-0 flex-1 text-[13.5px] font-semibold leading-snug tracking-[-0.012em]"
+        >
+          {isV1Upgrade
+            ? t('sidebar.worktreeCardsIntroNotice.v1Title', 'Meet Minimal cards')
+            : t('sidebar.worktreeCardsIntroNotice.classicTitle', 'Try Minimal cards')}
         </p>
         <Button
           variant="muted-field-icon"
           size="icon-xs"
-          className="-my-1 -mr-1"
-          onClick={() => dismiss(true)}
+          className="-mt-0.5 -mr-1 shrink-0"
+          onClick={dismiss}
           aria-disabled={saving || undefined}
           aria-label={t('sidebar.worktreeCardsIntroNotice.dismiss', 'Not now')}
         >
           <X className="size-3.5" />
         </Button>
       </div>
-      <p className="mt-1 mb-3 leading-snug text-muted-foreground">
-        {t(
-          'sidebar.worktreeCardsIntroNotice.body',
-          'Agent status, unread dots and child summaries on every card.'
-        )}
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground dark:text-foreground/70">
+        {isV1Upgrade
+          ? t(
+              'sidebar.worktreeCardsIntroNotice.v1Body',
+              'A lighter take on PR focused, previewing live. Compare styles or tailor card details.'
+            )
+          : t(
+              'sidebar.worktreeCardsIntroNotice.classicBody',
+              'Previewing live in your sidebar. Compare with Classic, or pick what each card shows.'
+            )}
       </p>
       <WorktreeCardStyleTiles
+        mode={mode}
         value={choice}
         disabled={saving}
         onChange={(next) => {
           if (next === choice || saving) {
             return
           }
-          trackWorktreeCardsIntroAction('flipped', next)
+          trackWorktreeCardsIntroAction('flipped', next, fromStyle)
           store().setWorktreeCardsIntroChoice(next)
         }}
       />
-      <p className="mt-3 flex items-start gap-1.5 text-xs leading-snug text-muted-foreground">
-        <RotateCcw aria-hidden="true" className="mt-px size-3 shrink-0" />
-        <span>
-          <Trans
-            i18n={i18n}
-            defaults={t(
-              'sidebar.worktreeCardsIntroNotice.switchBack',
-              'Switch back anytime in <path>Workspace options › Card style</path>'
+      <WorktreeCardDisplayTiles identityScope={identityScope} disabled={saving} />
+      <div className="mt-3.5 flex items-center justify-between gap-2.5">
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground dark:text-foreground/70">
+          <SlidersHorizontal aria-hidden="true" className="size-3 shrink-0" />
+          <span>
+            {t(
+              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
+              'Workspace options'
             )}
-            components={{
-              path: <span className="font-semibold whitespace-nowrap text-foreground" />
-            }}
-          />
+          </span>
         </span>
-      </p>
-      <div className="mt-3.5 flex flex-wrap justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7"
-          onClick={() => dismiss(true)}
-          aria-disabled={saving || undefined}
-        >
-          {t('sidebar.worktreeCardsIntroNotice.dismiss', 'Not now')}
-        </Button>
-        {choice === 'new' ? (
+        {choice === 'v2' ? (
           // Why aria-disabled, not disabled: the pressed button keeps focus while the save runs.
           <Button
-            size="sm"
-            className="h-7"
+            size="toolbar"
+            className="shrink-0"
             onClick={keep}
             aria-disabled={saving || undefined}
             aria-busy={saving || undefined}
           >
             {/* Why equal side slots: the spinner appears without changing the button's width. */}
-            <span className="grid grid-cols-[12px_auto_12px] items-center gap-1">
+            <span className="grid grid-cols-[10px_auto_10px] items-center gap-1">
               <span aria-hidden="true" className="flex">
                 {saving ? (
-                  <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" />
+                  <LoaderCircle className="size-2.5 animate-spin motion-reduce:animate-none" />
                 ) : null}
               </span>
-              {t('sidebar.worktreeCardsIntroNotice.keep', 'Keep new')}
+              {t('sidebar.worktreeCardsIntroNotice.keepMinimal', 'Keep Minimal')}
             </span>
           </Button>
         ) : (
-          <Button size="sm" className="h-7" onClick={() => dismiss(false)}>
-            {t('sidebar.worktreeCardsIntroNotice.useClassic', 'Use classic')}
+          <Button size="toolbar" className="shrink-0" onClick={keepCurrent}>
+            {isV1Upgrade
+              ? t('sidebar.worktreeCardsIntroNotice.keepPrFocused', 'Keep PR focused')
+              : t('sidebar.worktreeCardsIntroNotice.keepClassic', 'Keep Classic')}
           </Button>
         )}
       </div>
     </WorktreeCardsIntroPanel>
+  )
+}
+
+/** Shown under Workspace options once someone finishes the card intro, so they know where to adjust it later. */
+export function WorktreeCardsKeptHintContent(): React.JSX.Element {
+  const t = useTranslate()
+  const showCardStyle = useAppStore((s) => isWorktreeCardStyleInSettings(s.settings))
+  const close = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
+  useEffect(() => {
+    const timer = window.setTimeout(close, KEPT_HINT_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return (
+    <PopoverContent
+      side="bottom"
+      align="end"
+      alignOffset={-6}
+      sideOffset={8}
+      tone="inverted"
+      className="w-60 cursor-default"
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      onClick={close}
+    >
+      <PopoverArrow tone="inverted" />
+      <div className="flex items-center gap-1.5 font-semibold">
+        <Check aria-hidden="true" className="size-3.5 shrink-0" />
+        {showCardStyle
+          ? t('sidebar.worktreeCardsIntroNotice.keptTitleMinimal', 'Minimal cards are on')
+          : t('sidebar.worktreeCardsIntroNotice.keptTitleDisplay', 'Customize cards anytime')}
+      </div>
+      <p className="mt-0.5 pl-5 leading-snug opacity-75">
+        {showCardStyle
+          ? t(
+              'sidebar.worktreeCardsIntroNotice.keptBodyWithStyle',
+              'Change Card style or Card display here anytime.'
+            )
+          : t(
+              'sidebar.worktreeCardsIntroNotice.keptBodyDisplayOnly',
+              'Choose what appears under Card display here.'
+            )}
+      </p>
+    </PopoverContent>
   )
 }

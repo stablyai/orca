@@ -1,6 +1,6 @@
 import {
   USER_KEPT_WORKER_TERMINAL_SQL,
-  type WorkerTerminalRetainedReason
+  type WorkerKeepOpenReason
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
 import { bumpWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
@@ -11,7 +11,7 @@ export function retainTerminalResourceInTransaction(
   resourceId: string,
   dispatchId: string,
   retainableSql = "release_state IN ('not_requested', 'retained', 'requested')",
-  reason: Extract<WorkerTerminalRetainedReason, 'user_requested' | 'user_kept'> = 'user_requested'
+  reason: WorkerKeepOpenReason = 'user_requested'
 ): boolean {
   const { changes } = database.db
     .prepare(

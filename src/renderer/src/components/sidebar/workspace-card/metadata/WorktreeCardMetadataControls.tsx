@@ -70,10 +70,13 @@ export function MetadataActionIcon({
   href,
   workspaceId,
   onClick,
+  tooltip = true,
   children
 }: {
   label: string
   href?: string
+  /** False when a details hover over the icon replaces the tooltip. */
+  tooltip?: boolean
   /** The card's workspace hosts the link, not whichever one is selected. */
   workspaceId?: string
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -110,6 +113,9 @@ export function MetadataActionIcon({
     </Button>
   )
 
+  if (!tooltip) {
+    return trigger
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>

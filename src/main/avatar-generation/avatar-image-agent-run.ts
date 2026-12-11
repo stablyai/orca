@@ -1,13 +1,12 @@
 // One short, separate agent run that makes a single avatar image, outside the user's chats.
-import { mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { extname, isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   GeneratedAvatarImage
 } from '../../shared/avatar-generation/avatar-generation-contract'
-import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
 import {
   grokEncodedCwdDirName,
   resolveGrokSessionsDir
@@ -16,8 +15,21 @@ import { removeTree } from '../../shared/file-write/windows-transient-lock-remov
 import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 import {
+  cleanupOwnedAntigravityConversations,
+  readOwnedAntigravityAvatarImage
+} from './antigravity-avatar-conversation-cleanup'
+import {
+  ownedAntigravityConversationIds,
+  snapshotAntigravityPreRun,
+  type AntigravityPreRunSnapshot
+} from './antigravity-avatar-conversation-containment'
+import {
+  containedAvatarImagesInDirectory,
+  isStrictDescendant,
+  readContainedAvatarImage
+} from './avatar-image-file-read'
+import {
   agentErrorText,
-  antigravityConversationIds,
   agentReplyText,
   classifyAvatarAgentFailure,
   codexThreadId,
@@ -29,13 +41,6 @@ const PROMPT_FILE = 'prompt.txt'
 // Image tools take 30 to 60 s; a stuck run is stopped well before the user gives up on it.
 const AVATAR_RUN_TIMEOUT_MS = 4 * 60_000
 const MAX_OUTPUT_CHARS = 2 * 1024 * 1024
-
-const IMAGE_MIME_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp'
-}
 
 type AgentExit =
   | { kind: 'exit'; code: number | null; stdout: string; stderr: string }
@@ -107,19 +112,6 @@ function agentArgs(agent: AvatarImageAgent, cwd: string, prompt: string): string
   ]
 }
 
-/** agy keeps each conversation's files under brain/<id> and its record in conversations/<id>.db. */
-function antigravityHome(): string {
-  return join(homedir(), '.gemini', 'antigravity-cli')
-}
-
-function antigravityRunFiles(stdout: string): string[] {
-  const home = antigravityHome()
-  return antigravityConversationIds(stdout).flatMap((id) => [
-    join(home, 'brain', id),
-    ...['.db', '.db-wal', '.db-shm'].map((suffix) => join(home, 'conversations', `${id}${suffix}`))
-  ])
-}
-
 function codexImagesDir(stdout: string, env: NodeJS.ProcessEnv | undefined): string | null {
   const threadId = codexThreadId(stdout)
   // The child's own env decides its home: a prepared env may drop an inherited CODEX_HOME.
@@ -144,36 +136,14 @@ async function grokRunSessionDirs(
   )
 }
 
-function isInside(directory: string, path: string): boolean {
-  const inside = relative(directory, path)
-  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
-}
-
-async function newestImageIn(directory: string): Promise<string | null> {
-  let names: string[]
-  try {
-    names = await readdir(directory)
-  } catch {
-    return null
-  }
-  const images = names.filter((name) => IMAGE_MIME_TYPES[extname(name).toLowerCase()])
-  let newest: { path: string; mtime: number } | null = null
-  for (const name of images) {
-    const path = join(directory, name)
-    const mtimeMs = (await stat(path).catch(() => null))?.mtimeMs ?? 0
-    if (!newest || mtimeMs > newest.mtime) {
-      newest = { path, mtime: mtimeMs }
-    }
-  }
-  return newest?.path ?? null
-}
-
-async function imagePath(
+async function readGeneratedImage(
   agent: AvatarImageAgent,
   stdout: string,
   env: NodeJS.ProcessEnv | undefined,
-  grokSessionDirs: string[]
-): Promise<string | null> {
+  grokSessionDirs: string[],
+  antigravitySnapshot: AntigravityPreRunSnapshot | null,
+  antigravityOwnedIds: readonly string[]
+): Promise<GeneratedAvatarImage | null> {
   if (agent === 'grok') {
     const path = grokImagePaths(stdout).at(-1)
     if (!path || !isAbsolute(path)) {
@@ -181,32 +151,27 @@ async function imagePath(
     }
     // Read only what this run saved in its own session folder, whatever a reply claims.
     const real = await realpath(path).catch(() => null)
-    return real && grokSessionDirs.some((dir) => isInside(dir, real)) ? real : null
+    const matchedDir = real ? grokSessionDirs.find((dir) => isStrictDescendant(dir, real)) : null
+    const realRoot = matchedDir ? await realpath(matchedDir).catch(() => null) : null
+    if (!real || !realRoot || !isStrictDescendant(realRoot, real)) {
+      return null
+    }
+    return readContainedAvatarImage({ path: real, rootDir: realRoot }).catch(() => null)
   }
   if (agent === 'antigravity') {
-    // The main conversation holds the image; its subagents' folders are a fallback.
-    for (const id of antigravityConversationIds(stdout)) {
-      const path = await newestImageIn(join(antigravityHome(), 'brain', id))
-      if (path) {
-        return path
-      }
-    }
-    return null
+    return antigravitySnapshot
+      ? readOwnedAntigravityAvatarImage(antigravitySnapshot, antigravityOwnedIds)
+      : null
   }
   const directory = codexImagesDir(stdout, env)
-  return directory ? newestImageIn(directory) : null
-}
-
-async function readImage(path: string): Promise<GeneratedAvatarImage | null> {
-  const mimeType = IMAGE_MIME_TYPES[extname(path).toLowerCase()]
-  if (!mimeType) {
-    return null
+  const candidates = directory ? await containedAvatarImagesInDirectory(directory) : []
+  for (const candidate of candidates) {
+    const image = await readContainedAvatarImage(candidate).catch(() => null)
+    if (image) {
+      return image
+    }
   }
-  const { size } = await stat(path)
-  if (size === 0 || size > MAX_BOT_AVATAR_SOURCE_BYTES) {
-    return null
-  }
-  return { mimeType, base64: (await readFile(path)).toString('base64') }
+  return null
 }
 
 /** Runs the agent once in an empty temp folder; `signal` stops it and its process tree. */
@@ -222,12 +187,21 @@ export async function runAvatarImageAgent(input: {
   }
   const cwd = await mkdtemp(join(tmpdir(), 'orca-avatar-'))
   let cleanup: string[] = []
+  let antigravitySnapshot: AntigravityPreRunSnapshot | null = null
+  let antigravityOwnedIds: string[] = []
   try {
     if (agent === 'grok') {
       // A file keeps the prompt out of argv: no Windows shim quoting, nothing in `ps`.
       await writeFile(join(cwd, PROMPT_FILE), prompt, 'utf-8')
     }
-    // An abort while the folder was made has no listener to hear it.
+    if (agent === 'antigravity') {
+      // Snapshot pre-existing conversations before spawning agy so only newly created ones are owned.
+      antigravitySnapshot = await snapshotAntigravityPreRun(env)
+      if (!antigravitySnapshot.ok) {
+        return { ok: false, error: 'failed' }
+      }
+    }
+    // An abort while the folder or snapshot was made has no listener to hear it.
     if (signal.aborted) {
       return { ok: false, error: 'canceled' }
     }
@@ -301,12 +275,10 @@ export async function runAvatarImageAgent(input: {
     // must not pile up or show in session history.
     const grokSessionDirs = agent === 'grok' ? await grokRunSessionDirs(cwd, env) : []
     const codexDir = agent === 'codex' ? codexImagesDir(exit.stdout, env) : null
-    cleanup =
-      agent === 'antigravity'
-        ? antigravityRunFiles(exit.stdout)
-        : codexDir
-          ? [codexDir]
-          : grokSessionDirs
+    if (agent === 'antigravity' && antigravitySnapshot) {
+      antigravityOwnedIds = ownedAntigravityConversationIds(exit.stdout, antigravitySnapshot)
+    }
+    cleanup = agent === 'antigravity' ? [] : codexDir ? [codexDir] : grokSessionDirs
     if (signal.aborted) {
       return { ok: false, error: 'canceled' }
     }
@@ -316,8 +288,14 @@ export async function runAvatarImageAgent(input: {
     if (exit.kind === 'timed-out') {
       return { ok: false, error: 'timed-out' }
     }
-    const path = await imagePath(agent, exit.stdout, env, grokSessionDirs).catch(() => null)
-    const image = path ? await readImage(path).catch(() => null) : null
+    const image = await readGeneratedImage(
+      agent,
+      exit.stdout,
+      env,
+      grokSessionDirs,
+      antigravitySnapshot,
+      antigravityOwnedIds
+    ).catch(() => null)
     if (image) {
       return { ok: true, image }
     }
@@ -331,6 +309,11 @@ export async function runAvatarImageAgent(input: {
     const failure = classifyAvatarAgentFailure(errorText)
     return { ok: false, error: failure === 'failed' ? 'no-image' : failure }
   } finally {
+    if (agent === 'antigravity' && antigravitySnapshot && antigravityOwnedIds.length > 0) {
+      await cleanupOwnedAntigravityConversations(antigravitySnapshot, antigravityOwnedIds).catch(
+        () => {}
+      )
+    }
     for (const directory of [cwd, ...cleanup]) {
       void removeTree(directory).catch(() => {})
     }

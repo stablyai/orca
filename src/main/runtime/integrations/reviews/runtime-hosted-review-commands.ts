@@ -29,10 +29,12 @@ import {
   type HostedReviewCreationEligibility,
   type HostedReviewCreationEligibilityArgs,
   type HostedReviewForBranchReply,
+  type HostedReviewProvider,
   hostedReviewForBranchReply
 } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
+import { detectHostedReviewProvider } from '../../../source-control/forge-provider-detection'
 import { readHostedReviewForBranch } from '../../../source-control/hosted-review'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
@@ -68,12 +70,7 @@ export class RuntimeHostedReviewCommands {
     const repo = await this.deps.resolveRepo(repoSelector)
     const options = this.deps.getExecutionOptions(repo)
     const connectionId = hostedReviewSshConnectionId(getStoredRepoExecutionHostId(repo))
-    if (probeOptions?.requireVerifiedSshProbe) {
-      return getRepoSlug(repo.path, connectionId, { ...options, ...probeOptions })
-    }
-    return options
-      ? getRepoSlug(repo.path, connectionId, options)
-      : getRepoSlug(repo.path, connectionId)
+    return getRepoSlug(repo.path, connectionId, { ...options, ...probeOptions })
   }
 
   async getRepoUpstream(repoSelector: string): Promise<GitHubOwnerRepo | null> {
@@ -173,6 +170,22 @@ export class RuntimeHostedReviewCommands {
       )
     }
     return recordOutcome(await runHostedPRRead(candidate, prepared))
+  }
+
+  async detectHostedReviewProvider(repoSelector: string): Promise<HostedReviewProvider> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const executionOptions = this.deps.getExecutionOptions(repo)
+    // Mobile probes on mount; do not wake a stopped WSL distro just to detect the forge.
+    return guardWslUncPathAccess(
+      repo.path,
+      () =>
+        detectHostedReviewProvider({
+          repoPath: repo.path,
+          executionHostId: getStoredRepoExecutionHostId(repo),
+          ...executionOptions
+        }),
+      { wslDistro: executionOptions?.localGitExecOptions?.wslDistro }
+    )
   }
 
   async getHostedReviewForBranch(args: {

@@ -43,14 +43,17 @@ type UsageProviderKey = {
 const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider']> = {
   claude: 'claude',
   codex: 'codex',
+  gemini: 'gemini',
   opencodeGo: 'opencode-go',
   kimi: 'kimi',
   minimax: 'minimax',
   grok: 'grok',
   antigravity: 'antigravity',
   cursor: 'cursor',
+  copilot: 'copilot',
   zcode: 'zcode',
-  muse: 'muse'
+  muse: 'muse',
+  deepseek: 'deepseek'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -78,6 +81,13 @@ export function describeUnverifiableOwner(
       { server: ownerLabel }
     )
   }
+  if (reason === 'accounts-managed-by-desktop') {
+    return t(
+      'auto.components.status.bar.tooltip.remoteOwnerManagedByDesktop',
+      'Accounts for {{server}} are managed by its host desktop.',
+      { server: ownerLabel }
+    )
+  }
   return reason === 'usage-not-published'
     ? t(
         'auto.components.status.bar.tooltip.remoteOwnerNoUsage',
@@ -102,11 +112,15 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
     grokAuthConfigured: partial.grokAuthConfigured === true,
     cursorAuthConfigured: partial.cursorAuthConfigured === true,
+    copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
+    deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
+    antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
     inactiveClaudeAccounts: partial.inactiveClaudeAccounts ?? [],
-    inactiveCodexAccounts: partial.inactiveCodexAccounts ?? []
+    inactiveCodexAccounts: partial.inactiveCodexAccounts ?? [],
+    antigravityAccounts: partial.antigravityAccounts ?? []
   }
 }
 
@@ -126,19 +140,28 @@ export function isOwnerNotSetUpPlaceholder(provider: ProviderRateLimits): boolea
   return provider.usageMetadata?.ownerNotSetUp !== undefined
 }
 
-function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
+export function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
   const provider = local[key]
+  // Spend alone (an API-key login) is not a setup the owning host could be missing.
   return (
-    (provider != null && (isProviderConfigured(provider) || hasUsageData(provider))) ||
+    (provider != null &&
+      ((isProviderConfigured(provider) &&
+        provider.status !== 'unavailable' &&
+        provider.status !== 'fetching') ||
+        hasUsageData(provider))) ||
     hasUsageProviderSettingsForProvider(USAGE_PROVIDER_IDS[key], local)
   )
 }
 
 // Why: these credentials live in this device's safe storage, so the host cannot reuse them.
 function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): boolean {
-  return key === 'minimax'
-    ? local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
-    : key === 'zcode' && local.zcodePlanApiKeyConfigured === true
+  if (key === 'minimax') {
+    return local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
+  }
+  if (key === 'zcode') {
+    return local.zcodePlanApiKeyConfigured === true
+  }
+  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -152,13 +175,15 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'zcode',
   'antigravity',
   'cursor',
-  'muse'
+  'copilot',
+  'muse',
+  'deepseek'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */
 function isMissingOnHost(remote: RateLimitState, key: UsageProviderKey): boolean {
   const provider = remote[key]
-  if (provider?.status !== 'unavailable') {
+  if (provider?.status !== 'unavailable' || provider.apiSpend) {
     return false
   }
   const failureKind = provider.usageMetadata?.failureKind
@@ -169,7 +194,7 @@ function isMissingOnHost(remote: RateLimitState, key: UsageProviderKey): boolean
   )
 }
 
-// API-key billing and absent Claude login share a response, so describe missing usage without claiming missing setup.
+// Older hosts report API-key billing and absent Claude login alike, so describe missing usage without claiming missing setup.
 function isClaudeUnknownOnHost(remote: RateLimitState): boolean {
   return (
     remote.claude?.status === 'unavailable' &&

@@ -468,6 +468,61 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
     expect(storedCookies('a').map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
       ['p1-token', 'https://a.example']
     ])
+
+    // Case 3: CHIPS twin swap (A: p1->p2, B: p2->p1) within <30s before quit drops both stale rows.
+    const partA: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      value: 'p1-token',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    }
+    const partB: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      value: 'p2-token',
+      partitionKey: { topLevelSite: 'https://b.example', hasCrossSiteAncestor: false }
+    }
+    partitionedLive.length = 0
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [partA, partB])
+    const swapLaunch = await launchProfiles(['a'])
+    const swapJar = swapLaunch.jars.get('a')!
+    attachPartitionedLive(swapJar)
+    const liveA = { ...partitionedLive[0] }
+    const liveB = { ...partitionedLive[1] }
+    // Emulate Chromium's paired (overwrite, inserted) events for A: p1->p2 and B: p2->p1.
+    partitionedLive[0] = { ...liveA, value: 'p2-token' }
+    swapJar.emitChanged(liveA, 'overwrite', true)
+    swapJar.emitChanged(partitionedLive[0], 'inserted', false)
+    partitionedLive[1] = { ...liveB, value: 'p1-token' }
+    swapJar.emitChanged(liveB, 'overwrite', true)
+    swapJar.emitChanged(partitionedLive[1], 'inserted', false)
+    await settle()
+    await swapLaunch.restore.flushBrowserSessionCookiesOnQuit()
+    expect(existsSync(fileFor('a'))).toBe(false)
+
+    // Case 4: No-change overwrite on B plus rotation of A with a new partition C carrying A's old
+    // value drops A (overwritten) while preserving B (no-op overwrite left it untouched).
+    partitionedLive.length = 0
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [partA, partB])
+    const mixedLaunch = await launchProfiles(['a'])
+    const mixedJar = mixedLaunch.jars.get('a')!
+    attachPartitionedLive(mixedJar)
+    const mixedA = { ...partitionedLive[0] }
+    const mixedB = { ...partitionedLive[1] }
+    // B receives a no-change overwrite (same value and attributes).
+    mixedJar.emitChanged(mixedB, 'overwrite', true)
+    mixedJar.emitChanged(mixedB, 'inserted-no-change-overwrite', false)
+    // A rotates to p3-token while a third partition C is inserted carrying p1-token.
+    partitionedLive[0] = { ...mixedA, value: 'p3-token' }
+    mixedJar.emitChanged(mixedA, 'overwrite', true)
+    mixedJar.emitChanged(partitionedLive[0], 'inserted', false)
+    const partCLive = { ...mixedA, value: 'p1-token' }
+    partitionedLive.push(partCLive)
+    mixedJar.emitChanged(partCLive, 'inserted', false)
+    await settle()
+    await mixedLaunch.restore.flushBrowserSessionCookiesOnQuit()
+
+    expect(storedCookies('a').map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
+      ['p2-token', 'https://b.example']
+    ])
   })
 })
 
@@ -602,5 +657,57 @@ describe('held CDP read authorization, unread clear recovery, and retry bounds (
 
     expect(lastTrackers?.sessionCookieTrackers.size).toBe(0)
     expect(lastTrackers?.pendingSnapshotRemovals().length).toBe(0)
+  })
+
+  it('reopened still-bound route jar resumes tracking after a failed retirement', async () => {
+    const { retire } = await launchProfiles(['a'])
+    const { deriveBrowserRoutePartition, deriveBrowserRoutePartitionStorageScope } =
+      await import('../../routing/partitions/browser-route-identity')
+    const { BrowserRoutePartitionBindingStore } =
+      await import('../../routing/partitions/browser-route-partition-binding-store')
+    const { releaseBrowserRoutePartitionStorage } =
+      await import('../../routing/partitions/browser-route-partition-storage-lifecycle')
+    const derived = deriveBrowserRoutePartition({
+      orcaProfileId: 'orca-profile-1',
+      browserProfileId: 'default',
+      authorityConnectionIdentity: 'conn-1',
+      executionHostIdentity: 'host-1'
+    })
+    const scope = deriveBrowserRoutePartitionStorageScope({
+      orcaProfileId: 'orca-profile-1',
+      environmentId: 'env-1'
+    })
+    const bindingStore = new BrowserRoutePartitionBindingStore({
+      filePath: join(directory, 'bindings.json'),
+      isPartitionRetained: () => false
+    })
+    bindingStore.set(derived.partition, derived.bindingFingerprint, scope)
+    sessions.set(derived.partition, fakeSession())
+    const tracked = () => lastTrackers?.sessionCookieTrackers.size
+
+    await retire.restoreBrowserRoutePartitionSessionCookies(derived.partition)
+    expect(tracked()).toBe(2)
+
+    const result = await releaseBrowserRoutePartitionStorage(
+      {
+        bindings: bindingStore,
+        partitionDataRoot: join(directory, 'partitions'),
+        isPartitionLive: () => false,
+        clearPartitionStorage: async (partition) => {
+          await retire.forgetBrowserRoutePartitionSessionCookies(partition)
+          throw new Error('clearStorageData failed')
+        },
+        removePartitionDirectory: async () => {},
+        releaseRetiredPartitions: retire.releaseRetiredRoutePartitions
+      },
+      [derived.partition]
+    )
+
+    expect(result.failures).toHaveLength(1)
+    expect(bindingStore.get(derived.partition)).toBe(derived.bindingFingerprint)
+    expect(tracked()).toBe(1)
+
+    await retire.restoreBrowserRoutePartitionSessionCookies(derived.partition)
+    expect(tracked()).toBe(2)
   })
 })

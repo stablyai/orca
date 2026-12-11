@@ -66,11 +66,13 @@ const MISSING = {
 } as const
 const UNREADABLE =
   'Orca can’t open this server’s saved sign-in or key on this computer. Sign in again, or enter its key again, in Orca’s MCP servers settings.'
+const HOST_LOST_LOGIN =
+  'Orca can’t find this server’s saved sign-in or key on this computer. Sign in again, or enter its key again, in Orca’s MCP servers settings.'
 
 /**
  * A tool its folder no longer names gets a 404, as before. One whose saved entry won't open here,
- * or (a tools list) isn't stored here at all, is answered per request, as a sign-in is, so the
- * agent shows why and its row offers to sign in or enter the key again.
+ * or isn't stored here at all, is answered per request, as a sign-in is, so the agent shows why
+ * and its row offers to sign in or enter the key again.
  */
 export function answerToolGone(
   req: IncomingMessage,
@@ -79,8 +81,14 @@ export function answerToolGone(
   scope: 'bot' | 'host',
   kind: 'missing' | 'unreadable' | 'lost'
 ): void {
-  if (kind === 'unreadable' && scope === 'host') {
-    answerEachRequest(req, res, body, UNAVAILABLE_CODE, UNREADABLE)
+  if (kind !== 'missing' && scope === 'host') {
+    answerEachRequest(
+      req,
+      res,
+      body,
+      UNAVAILABLE_CODE,
+      kind === 'lost' ? HOST_LOST_LOGIN : UNREADABLE
+    )
     return
   }
   if (kind !== 'missing' && scope === 'bot') {

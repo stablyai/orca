@@ -4,25 +4,26 @@ import type { AgentSessionPromptResult } from '../../../../../../src/shared/agen
 import type { AgentJournalQuestionItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH,
+  agentSessionPromptQuestions,
   decodeAgentSessionQuestionAnswers,
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionSelectedOptionId,
   type AgentSessionQuestionAnswer
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import {
   actionableStructuredApproval,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
-import {
-  structuredApprovalResponseTarget,
-  structuredQuestionResponseTarget
-} from './mobile-structured-agent-prompts'
+import { structuredApprovalResponseTarget } from './mobile-structured-agent-prompts'
 import type {
   StructuredAgentSessionMutate,
   StructuredAgentSessionMutationResult
 } from '../../agent-session/mobile-structured-agent-session-rpc'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
+import type { MobileComposerWriter } from '../../composer/drafts/mobile-native-chat-draft-store'
+import type { useMobileStructuredSendWithOutcome } from '../../composer/delivery/use-mobile-structured-send-with-outcome'
 
 export function useMobileStructuredPromptResponses(args: {
   approvalItemId?: string
@@ -32,8 +33,13 @@ export function useMobileStructuredPromptResponses(args: {
   // Older hosts require answers packed into optionId.
   questionAnswersSupported: boolean | null
   onSendError: (message: string) => void
+  /** Where a decline's words go when its agent takes none: sent next, or back to the draft. */
+  composer?: {
+    send: ReturnType<typeof useMobileStructuredSendWithOutcome>
+    append: MobileComposerWriter | undefined
+  }
 }): {
-  respondPermission: (optionId: string) => Promise<boolean>
+  respondPermission: (optionId: string, words?: string) => Promise<boolean>
   respondQuestion: (answer: string, rendered?: MobileChatQuestion['prompt']) => Promise<boolean>
 } {
   const {
@@ -42,32 +48,47 @@ export function useMobileStructuredPromptResponses(args: {
     mutate,
     onSendError,
     questionAnswersSupported,
-    stateRef
+    stateRef,
+    composer
   } = args
 
   // Only a newer Orca on this chat's computer takes an answer this long.
   const hostUpdateLine = useHostUpdateToast().message
   const respondPermission = useCallback(
-    async (optionId: string): Promise<boolean> => {
-      const target = structuredApprovalResponseTarget(
-        optionId,
-        actionableStructuredApproval(stateRef.current, approvalItemId)
-      )
+    async (optionId: string, words?: string): Promise<boolean> => {
+      if (awaitingCurrentRequestsAuthority(stateRef.current)) {
+        return false
+      }
+      const approval = actionableStructuredApproval(stateRef.current, approvalItemId)
+      const target = structuredApprovalResponseTarget(optionId, approval)
       if (!target) {
         return false
       }
+      const text = words?.trim() || undefined
+      const feedback = approval?.body.declineFeedback ? text : undefined
+      const handBack = composer?.append?.captureOrigin?.() ?? composer?.append
       const result = await mutate<AgentSessionPromptResult>(
         'agentSession.respondToApproval',
         'agentSession.respondTo:approval',
-        target
+        feedback === undefined ? target : { ...target, feedback }
       )
       if (result.status === 'unknown') {
         onSendError('Response unconfirmed — check chat before retrying')
         return false
       }
+      if (result.status === 'accepted' && text !== undefined && feedback === undefined) {
+        // Left running: the accepted decline clears notices, which must not take this send's.
+        void composer
+          ?.send(text, undefined, undefined, undefined, undefined, { message: true })
+          .then((outcome) => {
+            if (outcome === 'rejected') {
+              handBack?.(text)
+            }
+          })
+      }
       return result.status === 'accepted'
     },
-    [approvalItemId, mutate, onSendError, stateRef]
+    [approvalItemId, composer, mutate, onSendError, stateRef]
   )
 
   const sendAnswers = useCallback(
@@ -82,7 +103,11 @@ export function useMobileStructuredPromptResponses(args: {
           'agentSession.respondTo:question',
           { ...target, ...fields }
         )
-      if (questionAnswersSupported === true) {
+      // Files were offered only by a host that takes them; packing would drop them.
+      if (
+        questionAnswersSupported === true ||
+        answers.some((answer) => answer.attachments?.length)
+      ) {
         return send({ answers })
       }
       const optionId = legacyAgentSessionSelectedOptionId(body, answers)
@@ -104,40 +129,25 @@ export function useMobileStructuredPromptResponses(args: {
 
   const respondQuestion = useCallback(
     async (answer: string, rendered?: MobileChatQuestion['prompt']): Promise<boolean> => {
-      const prompt = actionableStructuredQuestion(stateRef.current, questionItemId)
-      if (prompt?.body.questions) {
-        // Claude reuses question ids across prompts, so answers must match the prompt they were picked on.
-        const answers = decodeAgentSessionQuestionAnswers(answer)
-        if (
-          !answers ||
-          rendered?.itemId !== prompt.itemId ||
-          rendered.expectedRevision !== prompt.revision ||
-          !isValidAgentSessionQuestionAnswers(prompt.body.questions, answers)
-        ) {
-          return false
-        }
-        const result = await sendAnswers(
-          { itemId: prompt.itemId, expectedRevision: prompt.revision },
-          prompt.body,
-          answers
-        )
-        if (!result) {
-          return false
-        }
-        if (result.status === 'unknown') {
-          onSendError('Answer unconfirmed — check chat before retrying')
-          return false
-        }
-        return result.status === 'accepted'
+      if (awaitingCurrentRequestsAuthority(stateRef.current)) {
+        return false
       }
-      const target = structuredQuestionResponseTarget(answer, prompt)
-      if (!target) {
+      const prompt = actionableStructuredQuestion(stateRef.current, questionItemId)
+      // Claude reuses question ids across prompts, so answers must match the prompt they were picked on.
+      const answers = decodeAgentSessionQuestionAnswers(answer)
+      if (
+        !prompt ||
+        !answers ||
+        rendered?.itemId !== prompt.itemId ||
+        rendered.expectedRevision !== prompt.revision ||
+        !isValidAgentSessionQuestionAnswers(agentSessionPromptQuestions(prompt.body), answers)
+      ) {
         return false
       }
       const result = await sendAnswers(
-        { itemId: target.itemId, expectedRevision: target.expectedRevision },
-        prompt?.itemId === target.itemId ? prompt.body : {},
-        [target.answer]
+        { itemId: prompt.itemId, expectedRevision: prompt.revision },
+        prompt.body,
+        answers
       )
       if (!result) {
         return false

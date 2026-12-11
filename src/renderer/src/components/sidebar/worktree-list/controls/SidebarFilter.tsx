@@ -28,7 +28,6 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { FilterToggleRow } from './FilterToggleRow'
-import { setDefaultBranchHiddenByUser } from '../../workspace-visibility/default-branch-visibility-actions'
 import {
   clearSidebarFiltersKeepingActiveRow,
   setShowSleepingWorkspacesKeepingActiveRow
@@ -71,6 +70,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const allRepos = useAppStore((s) => s.repos)
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
   const {
+    setHideDefaultBranchWorkspace,
     setHideAutomationGeneratedWorkspaces,
     setHideCliCreatedWorkspaces,
     setHideDetachedHeadWorkspaces,
@@ -143,7 +143,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="ghost-muted"
               size="icon-xs"
               type="button"
               aria-label={
@@ -155,19 +155,9 @@ const SidebarFilter = React.memo(function SidebarFilter({
                     )
                   : t('auto.components.sidebar.SidebarFilter.f506a1262a', 'Filter workspaces')
               }
-              className="relative text-muted-foreground"
               data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
             >
               <ListFilter className="size-3.5" strokeWidth={2.25} />
-              {hasAnyFilter && (
-                // Expose active filters so silently hidden workspaces have an at-a-glance explanation.
-                <span
-                  aria-hidden
-                  className="absolute -top-0.5 -right-0.5 flex h-3 min-w-3 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-medium leading-none text-primary-foreground"
-                >
-                  {activeFilterCount > 9 ? '9+' : activeFilterCount}
-                </span>
-              )}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -212,7 +202,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           icon={<GitBranch className="size-3.5" />}
           label={t('auto.components.sidebar.SidebarFilter.e5cb32a898', 'Hide default branch')}
           checked={hideDefaultBranchWorkspace}
-          onChange={setDefaultBranchHiddenByUser}
+          onChange={setHideDefaultBranchWorkspace}
         />
         <FilterToggleRow
           icon={<CalendarClock className="size-3.5" />}

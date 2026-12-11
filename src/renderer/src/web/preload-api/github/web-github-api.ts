@@ -16,7 +16,9 @@ import { noopUnsubscribe } from '../web-storage'
 
 export type WebGitHubApi = NonNullable<PreloadApi['gh']>
 
-export type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<ReturnType<WebGitHubApi[K]>>
+export type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<
+  ReturnType<NonNullable<WebGitHubApi[K]>>
+>
 
 /** Expose the same GitHub/Actions API surface to web clients through authenticated runtime RPC. */
 export function createGitHubApi(): WebGitHubApi {

@@ -3,22 +3,21 @@
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import type { GoogleDefaultAccount } from './google-credential-store'
 import { calendarChangedSince, upcomingEvents, type UpcomingEvent } from './google-calendar-changes'
+import { runCurrentCalendarTimer, timerTarget } from './google-calendar-timers'
 import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
 import {
   accountlessRulesPausedBy,
   calendarDueAt,
   calendarRunEvent,
+  currentGoogleRuleTargets,
   gmailRuleMatches,
   gmailRunEvent,
-  googleRuleTargets,
   googleTargetStillAllowed,
   isCalendarTarget,
   isGmailTarget,
+  type GoogleRuleSources,
   type GoogleRuleTarget
 } from './google-trigger-match'
 import { listenerKey, type GoogleTriggerState } from './google-trigger-state'
@@ -33,20 +32,14 @@ const MAX_REMEMBERED_FIRES = 500
 
 type Timer = ReturnType<typeof setTimeout>
 
-export type GoogleTriggerCheckerDeps = {
-  automations(): readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
-  bots(): readonly Pick<Bot, 'id' | 'google' | 'googleAccounts'>[]
-  /** Accounts signed in here that Google still accepts. */
-  accounts(): string[] | Promise<string[]>
-  /** Where a rule without an account listens. */
-  defaultAccount(): Promise<GoogleDefaultAccount>
+export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
   api(account: string): GoogleApi | Promise<GoogleApi>
   runForEvent(automationId: string, event: AutomationRunEvent): Promise<unknown>
   readState(): GoogleTriggerState
   writeState(state: GoogleTriggerState): void
   now(): number
   tickMs: number
-  setTimer?(run: () => void, ms: number): Timer
+  setTimer?(run: () => void | Promise<void>, ms: number): Timer
   clearTimer?(timer: Timer): void
 }
 
@@ -85,20 +78,13 @@ export class GoogleTriggerChecker {
   }
 
   private async check(): Promise<void> {
-    const automations = this.deps.automations()
-    const fallback = await this.deps.defaultAccount()
+    const { fallback, targets } = await currentGoogleRuleTargets(this.deps)
     // Once per stretch, not every tick: rules without an account wait for a readable default.
-    const paused = accountlessRulesPausedBy(fallback, automations, this.deps.bots())
+    const paused = accountlessRulesPausedBy(fallback, this.deps.automations(), this.deps.bots())
     if (paused && !this.warnedUnreadableDefault) {
       console.warn(`[google] rules without an account are paused: ${paused}`)
     }
     this.warnedUnreadableDefault = paused !== null
-    const targets = googleRuleTargets(
-      automations,
-      this.deps.bots(),
-      await this.deps.accounts(),
-      fallback
-    )
     const state = this.deps.readState()
     const before = JSON.stringify(state)
     const now = this.deps.now()
@@ -131,7 +117,7 @@ export class GoogleTriggerChecker {
 
   // A rule that moved to another account (its own, or the default changed) stops its old timers.
   private dropStaleTimers(targets: GoogleRuleTarget[]): void {
-    const current = new Set(targets.map(timerTarget))
+    const current = new Set(targets.filter(isCalendarTarget).map(timerTarget))
     for (const [id, entry] of this.timers) {
       if (!current.has(entry.target)) {
         ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
@@ -268,10 +254,8 @@ export class GoogleTriggerChecker {
     if (saved.syncToken || now - (this.seedFailedAt.get(key) ?? -Infinity) >= SEED_RETRY_MS) {
       const synced = await calendarChangedSince(api, calendarId, saved.syncToken)
       changed = synced.changed
-      if (synced.syncToken) {
-        saved.syncToken = synced.syncToken
-      } else {
-        delete saved.syncToken
+      saved.syncToken = synced.syncToken
+      if (!synced.syncToken) {
         this.seedFailedAt.set(key, now)
       }
     }
@@ -279,6 +263,8 @@ export class GoogleTriggerChecker {
     if (built && !changed && now - built.builtAt < SCHEDULE_MAX_AGE_MS) {
       return built.events
     }
+    // A failed refresh must not make the old schedule reusable with the advanced sync token.
+    this.schedules.delete(key)
     const events = await upcomingEvents(api, calendarId, now)
     this.schedules.set(key, { builtAt: now, events })
     return events
@@ -295,7 +281,9 @@ export class GoogleTriggerChecker {
     }
     const dueAt = calendarDueAt(target.rule, event)
     const runEvent = calendarRunEvent(target, event)
-    if (dueAt <= now) {
+    // Measured after the reads, so their time comes off the wait instead of making the run late.
+    const wait = dueAt - this.deps.now()
+    if (wait <= 0) {
       await this.fire(target, runEvent)
       return
     }
@@ -304,12 +292,15 @@ export class GoogleTriggerChecker {
     if (this.stopped || dueAt - now > this.deps.tickMs || this.timers.has(id)) {
       return
     }
+    const expected = timerTarget(target)
     const timer = (this.deps.setTimer ?? setTimeout)(() => {
       this.timers.delete(id)
-      void this.fire(target, runEvent)
-    }, dueAt - now)
+      return runCurrentCalendarTimer(this.deps, expected, () =>
+        this.stopped ? undefined : this.fire(target, runEvent)
+      )
+    }, wait)
     timer.unref?.()
-    this.timers.set(id, { timer, target: timerTarget(target) })
+    this.timers.set(id, { timer, target: expected })
   }
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */
@@ -333,6 +324,3 @@ export class GoogleTriggerChecker {
     }
   }
 }
-
-// Per rule: one automation's rules can listen on different accounts.
-const timerTarget = (t: GoogleRuleTarget): string => `${t.automationId} ${t.rule.id} ${t.account}`

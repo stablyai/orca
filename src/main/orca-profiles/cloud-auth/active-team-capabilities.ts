@@ -27,8 +27,19 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
   return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
 }
 
+/** The active profile's authenticated account, fenced by the session owner's clear. */
+export function getActiveOrcaSessionAccount(): string | null {
+  return getActiveCloudSession() ? (active?.profile.cloud?.userId ?? null) : null
+}
+
 export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
   return getGoverningTeamCapabilities(getActiveCloudSession()?.capabilities)
+}
+
+/** A flag of the signed-in account's own session (not only a governing team's). */
+export function isActiveCloudFlagOn(flag: string): boolean {
+  const flags = getActiveCloudSession()?.capabilities?.flags
+  return flags !== undefined && flags !== null && Object.hasOwn(flags, flag) && flags[flag] === true
 }
 
 export function getActivePolicyRefreshState(): 'governed' | 'member' | 'personal' | undefined {
@@ -142,6 +153,19 @@ export function getActiveManagedAuthGate(now = Date.now()): OrcaManagedAuthGateS
 
 export function isActiveManagedAuthBlocked(now = Date.now()): boolean {
   return getActiveManagedAuthGate(now)?.blocked === true
+}
+
+/** Epoch ms when the active managed session's offline grace window expires, if currently unblocked. */
+export function getActiveManagedOfflineGraceExpiryAt(now = Date.now()): number | undefined {
+  const gate = getActiveManagedAuthGate(now)
+  if (!gate || gate.blocked) {
+    return undefined
+  }
+  const refreshedAt = getActiveCloudSession()?.capabilities?.refreshedAt
+  if (typeof refreshedAt !== 'number' || !Number.isFinite(refreshedAt)) {
+    return undefined
+  }
+  return refreshedAt + gate.offlineGraceHours * 60 * 60 * 1000
 }
 
 export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {

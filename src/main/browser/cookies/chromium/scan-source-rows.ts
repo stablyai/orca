@@ -10,14 +10,30 @@ import { databaseSameSite } from '../sources/browser-cookie-validation'
 import {
   buildUndecryptableWarning,
   cookieEncryptionVersion,
-  decryptCookieValueRaw
+  decodeCookieValueBytes,
+  decryptChromiumCookieValue
 } from '../sources/browser-cookie-decryption'
 import { diag } from '../browser-cookie-import-diagnostics'
 import type { ChromiumImportContext } from './import-context'
+import type { CookiePriority } from '../storage/cookie-store-contracts'
+
+// Chromium stores net::CookiePriority as 0 (low), 1 (medium) or 2 (high).
+const CHROMIUM_COOKIE_PRIORITIES: readonly CookiePriority[] = ['Low', 'Medium', 'High']
+
+export type ChromiumRowScanContext = Omit<
+  ChromiumImportContext,
+  | 'browser'
+  | 'targetSession'
+  | 'sourceSnapshot'
+  | 'nativePlan'
+  | 'memoryLoaded'
+  | 'memoryFailed'
+  | 'domainSet'
+> & { browser: { label: string } }
 
 /** Decrypt readable source rows for the live merge. */
 export function scanChromiumCookieRows(
-  context: ChromiumImportContext
+  context: ChromiumRowScanContext
 ): BrowserCookieImportResult | null {
   const { sourceRows, sourceKey, plannedSourceRows, partitionBySourceRow } = context
 
@@ -38,7 +54,7 @@ export function scanChromiumCookieRows(
     // node:sqlite returns BLOBs as Uint8Array, rather than Buffer.
     const encBuf = encRaw instanceof Uint8Array ? Buffer.from(encRaw) : null
     const plainRaw = sourceRow.value
-    let decryptedValue: Buffer
+    let value: string
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
       const appBoundIneligible = version === 'v20'
@@ -46,11 +62,11 @@ export function scanChromiumCookieRows(
         version === 'v11' &&
         sourceKey?.mode === 'aes-128-cbc' &&
         sourceKey.keyringUnavailable === true
-      const raw =
+      const decrypted =
         sourceKey && !appBoundIneligible && !keyringIneligible
-          ? decryptCookieValueRaw(encBuf, sourceKey, domain)
+          ? decryptChromiumCookieValue(encBuf, sourceKey, domain, context.sourceSchemaVersion)
           : null
-      if (!raw) {
+      if (decrypted === null) {
         // Attribute failures while the encryption version is still available.
         context.decryptFailed++
         if (appBoundIneligible) {
@@ -58,16 +74,30 @@ export function scanChromiumCookieRows(
         } else if (keyringIneligible) {
           context.keyringUnavailableFailed++
         }
+        // Keep an existing live cookie at this slot if the source row is live and readable-partitioned.
+        if (plannedSourceRows.has(sourceRow)) {
+          const expiresUtc = chromiumTimestampToUnix(sourceRow.expires_utc as bigint)
+          if (!isExpiredImportRow({ expirationDate: expiresUtc > 0 ? expiresUtc : undefined })) {
+            const path =
+              typeof sourceRow.path === 'string' && sourceRow.path.length > 0 ? sourceRow.path : '/'
+            context.protectedSlots.push({
+              name,
+              domain,
+              path,
+              partition: partitionBySourceRow.get(sourceRow)!
+            })
+          }
+        }
         context.skipped++
         continue
       }
-      decryptedValue = raw
+      value = decrypted
     } else if (plainRaw instanceof Uint8Array) {
-      decryptedValue = Buffer.from(plainRaw)
+      value = decodeCookieValueBytes(Buffer.from(plainRaw))
     } else if (typeof plainRaw === 'string') {
-      decryptedValue = Buffer.from(plainRaw, 'latin1')
+      value = plainRaw
     } else {
-      decryptedValue = Buffer.alloc(0)
+      value = ''
     }
 
     let validDomain = context.sourceDomainValidity.get(domain)
@@ -96,8 +126,7 @@ export function scanChromiumCookieRows(
       continue
     }
     const partition = partitionBySourceRow.get(sourceRow)!
-    // latin1 preserves raw cookie bytes without UTF-8 replacement.
-    const value = decryptedValue.toString('latin1')
+    const priority = CHROMIUM_COOKIE_PRIORITIES[Number(sourceRow.priority ?? 1)]
     context.decryptedCookies.push({
       value,
       domain,
@@ -107,6 +136,7 @@ export function scanChromiumCookieRows(
       httpOnly,
       sameSite,
       expirationDate: expiresUtc > 0 ? expiresUtc : undefined,
+      ...(priority ? { priority } : {}),
       partition
     })
   }
@@ -114,7 +144,7 @@ export function scanChromiumCookieRows(
   diag(
     `  skipped ${context.integritySkipped} Google integrity cookies (SIDCC/STRP/AEC) and ${context.nonTransplantableSkipped} non-transplantable-domain cookies`
   )
-  context.googleCookiesSkipped = context.integritySkipped + context.nonTransplantableSkipped
+  context.googleCookiesSkipped = context.nonTransplantableSkipped
   context.undecryptableWarning = buildUndecryptableWarning({
     decryptFailed: context.decryptFailed,
     appBoundFailed: context.appBoundFailed,

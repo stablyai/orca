@@ -24,12 +24,13 @@ import {
 } from './browser-session-cookie-scopes'
 import {
   canSealSessionCookies,
-  readSessionCookieSnapshot,
+  readSessionCookieSnapshotState,
   snapshotPath,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
 import {
   cancelPendingSave,
+  commitPendingOverwrite,
   createSessionCookieTracker,
   pendingSnapshotRemoval,
   pendingSnapshotRemovals,
@@ -99,13 +100,15 @@ async function runRestoreSnapshotTargets(
     prepared.map(async ({ label, filePath, target, tracker, priorRemoval }) => {
       // A retirement still removing the file finishes first, so this reads nothing it removed.
       await priorRemoval
-      const snapshot = await readSessionCookieSnapshot(filePath)
-      const saved = snapshot ?? []
+      const snapshot = await readSessionCookieSnapshotState(filePath)
+      const saved = snapshot?.cookies ?? []
       tracker.saved = groupByScope(saved, cdpCookieScopeKey)
+      tracker.alternates = snapshot?.alternates ?? []
       tracker.savedFile = snapshot === null ? 'unread' : 'same'
       if (snapshot === null) {
         // Nothing is saved over it this launch, so changes seen so far have nowhere to go.
         tracker.changedScopes.clear()
+        tracker.pendingOverwrite = null
         console.warn(
           '[browser-session-cookies] Could not read saved cookies for',
           label,
@@ -164,10 +167,12 @@ async function runRestoreSnapshotTargets(
 /** Writes the file, then records what it holds: a failed write must leave the next save something to write. */
 export async function writeTrackedSnapshot(
   tracker: SessionCookieTracker,
-  cookies: CdpCookie[]
+  cookies: CdpCookie[],
+  alternates: readonly string[] = tracker.alternates
 ): Promise<void> {
-  await writeSessionCookieSnapshot(tracker.filePath, cookies)
+  await writeSessionCookieSnapshot(tracker.filePath, cookies, alternates)
   tracker.saved = groupByScope(cookies, cdpCookieScopeKey)
+  tracker.alternates = [...alternates]
   tracker.savedFile = 'same'
 }
 
@@ -191,7 +196,7 @@ export function scheduleSave(tracker: SessionCookieTracker): void {
   }
 }
 
-async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
+export async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
   tracker.timer = null
   if (tracker.savedFile === 'unread') {
     return
@@ -231,6 +236,7 @@ async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> 
         await writeTrackedSnapshot(tracker, cookies)
       }
       // Only after the write: a save that fails or is fenced off must not forget them.
+      // Overwrites seen before the read settled stay here too (fail-closed if quit runs next).
       tracker.unrestored = nextUnrestored
       tracker.fullRead = false
       tracker.captureFailures = 0
@@ -306,14 +312,19 @@ async function readSessionCookies(
 }
 
 async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> {
+  commitPendingOverwrite(tracker)
   // A file still being read, or that could not be read, is left as it is: this keeps only
   // saved scopes, so it would replace that file with nothing. A failed clear gets a last try.
   const unchanged = tracker.changedScopes.size === 0 && tracker.savedFile === 'same'
   if (unchanged || tracker.reading || tracker.savedFile === 'unread') {
+    tracker.quitFlushed = true
     return
   }
   // Nothing saved means nothing to keep: a failed clear's removal needs no live read.
   const live = tracker.saved.size === 0 ? [] : await tracker.target.cookies.get({})
+  // Include any in-flight overwrite observed before the live read settled, then stop recording.
+  commitPendingOverwrite(tracker)
+  tracker.quitFlushed = true
   const projected = savedCookiesAfterChanges(tracker.saved, tracker.changedScopes, live, {
     preserveUncertain: true,
     unrestored: tracker.unrestored
@@ -324,7 +335,11 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
   })
   // Checked after the read: a jar retired meanwhile has its file gone or going.
   const current = trackers.get(tracker.filePath) === tracker
-  if (current && (cookies.length === 0 || canSealSessionCookies())) {
+  if (
+    current &&
+    (cookies.length > 0 || tracker.saved.size > 0 || tracker.savedFile !== 'same') &&
+    (cookies.length === 0 || canSealSessionCookies())
+  ) {
     // Tracked, so a clear queued after quit edits what quit wrote, not what it replaced.
     await writeTrackedSnapshot(tracker, cookies)
   }
@@ -334,9 +349,10 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
  * Final save on quit, without a CDP target (not safe this late). Unchanged scopes keep what was
  * saved. A changed scope keeps its one cookie with the live value when only that cookie was set
  * again; other restored scopes that only saw session inserts/overwrites keep only saved rows whose
- * value and protections still appear unambiguously live; anything else is dropped, so sign-outs and
- * rotations stick. Each jar's write is queued at the cutoff, so it lands after any clear or save
- * already writing, and a retirement still removing another jar's file holds none up.
+ * value and protections were never overwritten and still appear unambiguously live; anything else
+ * is dropped, so sign-outs, rotations, and twin swaps stick. Each jar's write is queued at the
+ * cutoff, so it lands after any clear or save already writing, and a retirement still removing
+ * another jar's file holds none up.
  */
 export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   quitting = true

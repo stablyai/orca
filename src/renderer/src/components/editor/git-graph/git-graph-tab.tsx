@@ -15,7 +15,7 @@ import { GitHistoryGraphSvg } from '@/components/right-sidebar/source-control/sy
 import { useGitHistoryCommitActions } from '@/components/right-sidebar/source-control/sync/use-git-history-commit-actions'
 import { formatGitHistoryTimestamp } from '@/components/right-sidebar/source-control/sync/git-history-format'
 import { GitGraphModel } from './git-graph-model'
-import { useGitGraphViewport } from './use-git-graph-viewport'
+import { GIT_GRAPH_HEADER_HEIGHT, useGitGraphViewport } from './use-git-graph-viewport'
 import { useGitGraphHistory, gitGraphFilterSupported } from './use-git-graph-history'
 import { GitGraphFilter } from './git-graph-filter'
 import { loadMoreInView } from './git-graph-viewport-paging'
@@ -144,10 +144,19 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
         <div className="shrink-0 px-3 py-2 text-xs text-destructive">{history.error}</div>
       )}
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col overflow-x-auto scrollbar-sleek">
+        <div
+          ref={scrollRef}
+          className="min-w-0 flex-1 overflow-auto scrollbar-sleek"
+          style={{ scrollPaddingTop: GIT_GRAPH_HEADER_HEIGHT }}
+          onScroll={onScroll}
+        >
           <div
-            className="grid h-7 shrink-0 items-center border-b border-border px-3 text-2xs text-muted-foreground"
-            style={{ gridTemplateColumns: columns, minWidth: draftGraphWidth + 604 }}
+            className="sticky top-0 z-10 grid items-center border-b border-border bg-background px-3 text-2xs text-muted-foreground"
+            style={{
+              height: GIT_GRAPH_HEADER_HEIGHT,
+              gridTemplateColumns: columns,
+              minWidth: draftGraphWidth + 604
+            }}
           >
             <span>{t('gitGraph.branchTag', 'Branch / Tag')}</span>
             <div ref={graphHeader} className="relative flex h-full items-center">
@@ -187,92 +196,83 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             <span>{t('gitGraph.date', 'Date')}</span>
           </div>
           <div
-            ref={scrollRef}
-            className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
-            onScroll={onScroll}
+            className="relative min-w-max"
+            style={{ height: virtualHeight, minWidth: draftGraphWidth + 604 }}
           >
-            <div
-              className="relative min-w-max"
-              style={{ height: virtualHeight, minWidth: draftGraphWidth + 604 }}
-            >
-              {virtualRows.map((virtualRow) => {
-                const viewModel = rows[virtualRow.index]!
-                const item = viewModel.historyItem
-                return (
-                  <ContextMenu key={item.id}>
-                    <ContextMenuTrigger asChild>
-                      <div
-                        className={cn(
-                          'absolute left-0 top-0 grid h-6 w-full items-center px-3 text-xs hover:bg-accent',
-                          selected?.id === item.id && 'bg-accent'
-                        )}
-                        style={{
-                          transform: `translateY(${virtualRow.start}px)`,
-                          gridTemplateColumns: columns
-                        }}
-                        data-current={selected?.id === item.id}
-                        onClick={() => controller.select(item.id)}
-                      >
-                        <div className="flex min-w-0 gap-1 overflow-hidden pr-2">
-                          <GitGraphRefs
-                            controller={controller.actions}
-                            support={commitActionSupport}
-                            onCheckout={(ref) => controller.actions.requestBranch(item, ref)}
-                            workspaces={workspaces}
-                            references={item.references ?? []}
-                            onSwitch={controller.switchToWorkspace}
-                            currentRefId={result?.currentRef?.id}
-                          />
-                        </div>
-                        <div className="min-w-0 overflow-hidden">
-                          <GitHistoryGraphSvg
-                            viewModel={viewModel}
-                            visibleWidth={draftGraphWidth}
-                          />
-                        </div>
-                        <button
-                          className="min-w-0 truncate pr-3 text-left"
-                          title={item.message}
-                          onClick={() => controller.select(item.id)}
-                          onDoubleClick={() => void actions.openHistoryCommitDiff(item)}
-                        >
-                          {item.subject}
-                        </button>
-                        <span className="truncate pr-2 text-muted-foreground">{item.author}</span>
-                        <span className="truncate text-2xs text-muted-foreground">
-                          {formatGitHistoryTimestamp(item.timestamp, intlLocale)}
-                        </span>
+            {virtualRows.map((virtualRow) => {
+              const viewModel = rows[virtualRow.index]!
+              const item = viewModel.historyItem
+              return (
+                <ContextMenu key={item.id}>
+                  <ContextMenuTrigger asChild>
+                    <div
+                      className={cn(
+                        'absolute left-0 top-0 grid h-6 w-full items-center px-3 text-xs hover:bg-accent',
+                        selected?.id === item.id && 'bg-accent'
+                      )}
+                      style={{
+                        transform: `translateY(${virtualRow.start}px)`,
+                        gridTemplateColumns: columns
+                      }}
+                      data-current={selected?.id === item.id}
+                      onClick={() => controller.select(item.id)}
+                    >
+                      <div className="flex min-w-0 gap-1 overflow-hidden pr-2">
+                        <GitGraphRefs
+                          controller={controller.actions}
+                          support={commitActionSupport}
+                          onCheckout={(ref) => controller.actions.requestBranch(item, ref)}
+                          workspaces={workspaces}
+                          references={item.references ?? []}
+                          onSwitch={controller.switchToWorkspace}
+                          currentRefId={result?.currentRef?.id}
+                        />
                       </div>
-                    </ContextMenuTrigger>
-                    <GitHistoryCommitContextMenu item={item} onAction={actions.handleCommitAction}>
-                      <GitGraphCommitActionControls
-                        item={item}
-                        controller={controller.actions}
-                        support={commitActionSupport}
-                        menu
-                      />
-                    </GitHistoryCommitContextMenu>
-                  </ContextMenu>
-                )
-              })}
-            </div>
-            {result?.hasMore && (
-              <Button
-                className="m-2"
-                variant="ghost"
-                size="sm"
-                disabled={history.loading}
-                onClick={() => void history.loadMore()}
-              >
-                {t('gitGraph.loadMore', 'Load more')}
-              </Button>
-            )}
-            {result && !result.items.length && (
-              <div className="p-4 text-xs text-muted-foreground">
-                {t('gitGraph.noCommits', 'No commits yet')}
-              </div>
-            )}
+                      <div className="min-w-0 overflow-hidden">
+                        <GitHistoryGraphSvg viewModel={viewModel} visibleWidth={draftGraphWidth} />
+                      </div>
+                      <button
+                        className="min-w-0 truncate pr-3 text-left"
+                        title={item.message}
+                        onClick={() => controller.select(item.id)}
+                        onDoubleClick={() => void actions.openHistoryCommitDiff(item)}
+                      >
+                        {item.subject}
+                      </button>
+                      <span className="truncate pr-2 text-muted-foreground">{item.author}</span>
+                      <span className="truncate text-2xs text-muted-foreground">
+                        {formatGitHistoryTimestamp(item.timestamp, intlLocale)}
+                      </span>
+                    </div>
+                  </ContextMenuTrigger>
+                  <GitHistoryCommitContextMenu item={item} onAction={actions.handleCommitAction}>
+                    <GitGraphCommitActionControls
+                      item={item}
+                      controller={controller.actions}
+                      support={commitActionSupport}
+                      menu
+                    />
+                  </GitHistoryCommitContextMenu>
+                </ContextMenu>
+              )
+            })}
           </div>
+          {result?.hasMore && (
+            <Button
+              className="m-2"
+              variant="ghost"
+              size="sm"
+              disabled={history.loading}
+              onClick={() => void history.loadMore()}
+            >
+              {t('gitGraph.loadMore', 'Load more')}
+            </Button>
+          )}
+          {result && !result.items.length && (
+            <div className="p-4 text-xs text-muted-foreground">
+              {t('gitGraph.noCommits', 'No commits yet')}
+            </div>
+          )}
         </div>
         <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
           <GitGraphCommitConfirmStrip controller={controller.actions} />

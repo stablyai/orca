@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { rotateMobileRelayCredential } from '../relay/mobile-relay-credential-rotation'
-import { RelayDirectorHttpError } from '../relay/mobile-relay-resume-director'
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import {
   FakeLogicalClient,

@@ -5,7 +5,10 @@
 
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { buildAgentStartupPlan, type AgentStartupPlan } from './tui-agent-startup'
+import { hasControlByte } from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
+
+export { hasControlByte }
 
 /** Half of macOS MAX_CANON: a single typed line this long survived every canonical-mode write
  *  measured, and 1 KiB did not. Also the cap on each line of a multi-line one. */
@@ -56,17 +59,6 @@ function zshReadsMultiLineWhole(line: string): boolean {
         !hasControlByte(part) && typedLineBytes(part) <= TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES
     ) && typedLineBytes(line) <= ZSH_MULTI_LINE_STARTUP_LINE_BUDGET_BYTES
   )
-}
-
-/** Raw C0/DEL bytes edit the line (TAB completion, ESC sequences, Ctrl-C/U/W), even without CR/LF. */
-export function hasControlByte(line: string): boolean {
-  for (let i = 0; i < line.length; i += 1) {
-    const code = line.charCodeAt(i)
-    if (code < 0x20 || code === 0x7f) {
-      return true
-    }
-  }
-  return false
 }
 
 type StartupPlanInputs = Omit<

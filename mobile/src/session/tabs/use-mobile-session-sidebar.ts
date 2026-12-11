@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { Gesture } from 'react-native-gesture-handler'
 import {
@@ -109,7 +109,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   )
 
   // The card follows the finger 1:1 from where it was caught, and the release carries its speed.
-  // One set of phases for every drag: the bar and card (gesture handler) and the page's own swipe.
+  // One set of phases for every drag: the card (gesture handler) and the page's own swipe.
   const dragBegin = () => {
     cancelAnimation(progress)
     dragStart.value = progress.value
@@ -141,15 +141,33 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     }
     settle(target, velocity)
   }
-  const drag = (activeOffsetX: number | [number, number]) =>
+  const dragHandlersRef = useRef({ begin: dragBegin, follow: dragFollow, end: dragEnd })
+  useEffect(() => {
+    dragHandlersRef.current = { begin: dragBegin, follow: dragFollow, end: dragEnd }
+  })
+  const makeDrag = (activeOffsetX: number | [number, number], enabled: boolean) =>
     Gesture.Pan()
       .runOnJS(true)
-      .enabled(!docked)
+      .enabled(enabled)
       .activeOffsetX(activeOffsetX)
       .failOffsetY([-DRAG_SLOP, DRAG_SLOP])
-      .onStart(dragBegin)
-      .onUpdate((event) => dragFollow(event.translationX))
-      .onEnd((event, success) => dragEnd(event.velocityX, success))
+      .onStart(() => dragHandlersRef.current.begin())
+      .onUpdate((event) => dragHandlersRef.current.follow(event.translationX))
+      .onEnd((event, success) => dragHandlersRef.current.end(event.velocityX, success))
+  // Memoized so toggling shown/open on drag start never tears down RNGH handlers or re-renders chat content.
+  const cardDrag = useMemo(() => makeDrag([-DRAG_SLOP, DRAG_SLOP], !docked), [docked])
+  const pageDrag = useMemo(
+    () =>
+      docked
+        ? null
+        : {
+            begin: () => dragHandlersRef.current.begin(),
+            follow: (translationX: number) => dragHandlersRef.current.follow(translationX),
+            end: (velocityX: number, success: boolean) =>
+              dragHandlersRef.current.end(velocityX, success)
+          },
+    [docked]
+  )
 
   return {
     docked,
@@ -168,12 +186,10 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     reducedMotion,
     toggle,
     close,
-    /** Dragging the top bar left opens it; there's nothing else sideways in the bar. */
-    barDrag: drag(-DRAG_SLOP),
     /** Dragging the card either way, once it's aside. */
-    cardDrag: drag([-DRAG_SLOP, DRAG_SLOP]),
+    cardDrag,
     /** A drag the page recognised itself (a swipe across the chat), driven through the same phases. */
-    pageDrag: docked ? null : { begin: dragBegin, follow: dragFollow, end: dragEnd },
+    pageDrag,
     /** A tap on the card that isn't the end of a drag. */
     tapIsDragEnd: () => Date.now() - dragEndedAtRef.current < DRAG_CLICK_WINDOW_MS
   }

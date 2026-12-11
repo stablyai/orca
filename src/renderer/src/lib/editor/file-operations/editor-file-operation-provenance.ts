@@ -11,10 +11,10 @@ import {
 } from '../../workspace/ownership/worktree-operation-generation'
 import type { WorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import {
-  getFloatingWorkspaceOperationRoute,
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteResultForHost
 } from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import type {
   WorktreeOperationRoute,
   WorktreeOperationRouteResolution,
@@ -151,9 +151,9 @@ export function resolveEditorOwnerRoute(
 ): WorktreeOperationRouteResolution & {
   ownershipProjection: EditorFileOperationProvenance['ownershipProjection']
 } {
-  const floatingRoute = getFloatingWorkspaceOperationRoute(worktreeId)
-  if (floatingRoute) {
-    return { kind: 'resolved', route: floatingRoute, ownershipProjection: 'explicit' }
+  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId)
+  if (fixedRoute) {
+    return { kind: 'resolved', route: fixedRoute, ownershipProjection: 'explicit' }
   }
   const ownerState = focusFreeRouteStateOf(state)
   if (folderHostId && parseWorkspaceKey(worktreeId)?.type !== 'folder') {

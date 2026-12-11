@@ -1,9 +1,15 @@
 import type {
   RemoteServerUpdateInstallMode,
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateCheckOptions } from '../../../../shared/updater/update-status-types'
+import {
+  assertHostUpdateAllowed,
+  isHostUpdatesDisabledByPolicy,
+  type HostUpdatePolicyFetch
+} from './host-update-policy'
 
 type MaybePromise<T> = T | Promise<T>
 
@@ -14,7 +20,12 @@ type RemoteServerUpdaterAdapter = {
     options?: UpdateCheckOptions
   ) => MaybePromise<RemoteServerUpdaterSnapshot>
   download: (runtimeId: string) => MaybePromise<RemoteServerUpdaterSnapshot>
-  install: (runtimeId: string) => MaybePromise<RemoteServerUpdateInstallResult>
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => MaybePromise<RemoteServerUpdateInstallResult>
+  /** Stops admitting operations, cancels the one in flight and resolves once its work has settled. */
+  close?: () => Promise<void>
 }
 
 let configuredInstallMode: RemoteServerUpdateInstallMode = 'unsupported-headless-serve'
@@ -32,6 +43,7 @@ const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => 
 
 let configured = false
 let warnedSnapshotUnavailable = false
+let configuredFetch: HostUpdatePolicyFetch = globalThis.fetch
 let adapter: RemoteServerUpdaterAdapter = {
   getSnapshot: unavailableSnapshot,
   check: () => {
@@ -47,38 +59,64 @@ let adapter: RemoteServerUpdaterAdapter = {
 
 export function configureRemoteServerUpdater(
   next: RemoteServerUpdaterAdapter,
-  installMode: RemoteServerUpdateInstallMode
+  installMode: RemoteServerUpdateInstallMode,
+  advertisesCapability = true,
+  fetchFn: HostUpdatePolicyFetch = globalThis.fetch
 ): void {
   adapter = next
   configuredInstallMode = installMode
-  configured = true
+  configured = advertisesCapability
+  configuredFetch = fetchFn
 }
 
-// Why: orcad never wires an updater, so it must not advertise updater.remote-control.v1.
+/** Host shutdown joins the updater's in-flight work here; a host whose updater owns none resolves at once. */
+export async function closeRemoteServerUpdater(): Promise<void> {
+  await adapter.close?.()
+}
+
+// Why: a host without an enabled updater must not advertise updater.remote-control.v1 or updater.pinned-version.v1.
 export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
+}
+
+function currentHostAppVersion(): string {
+  return process.env.ORCA_APP_VERSION ?? '0.0.0-dev'
 }
 
 // Why: status.get and updater.getStatus await this; an updater that fails to load (#53031) must degrade to unavailable, not fail them.
 export async function getRemoteServerUpdaterSnapshot(
   runtimeId: string
 ): Promise<RemoteServerUpdaterSnapshot> {
+  let snapshot: RemoteServerUpdaterSnapshot
   try {
-    return await adapter.getSnapshot(runtimeId)
+    snapshot = await adapter.getSnapshot(runtimeId)
   } catch (error) {
     // Why: the updater import rejection is cached, so this would repeat on every status read until restart.
     if (!warnedSnapshotUnavailable) {
       warnedSnapshotUnavailable = true
       console.warn('[updater] updater snapshot unavailable:', error)
     }
-    return unavailableSnapshot(runtimeId)
+    snapshot = unavailableSnapshot(runtimeId)
   }
+  return isHostUpdatesDisabledByPolicy(snapshot.appVersion)
+    ? {
+        ...snapshot,
+        support: {
+          ...snapshot.support,
+          automatic: false,
+          reason: 'disabled-by-host-policy'
+        }
+      }
+    : snapshot
 }
 
 export async function checkRemoteServerUpdater(
   runtimeId: string,
   options?: UpdateCheckOptions
 ): Promise<RemoteServerUpdaterSnapshot> {
+  await assertHostUpdateAllowed(currentHostAppVersion(), options?.targetTag, {
+    fetch: configuredFetch
+  })
   return options ? await adapter.check(runtimeId, options) : await adapter.check(runtimeId)
 }
 
@@ -89,7 +127,11 @@ export async function downloadRemoteServerUpdater(
 }
 
 export async function installRemoteServerUpdater(
-  runtimeId: string
+  runtimeId: string,
+  options?: RemoteServerUpdateInstallOptions
 ): Promise<RemoteServerUpdateInstallResult> {
-  return await adapter.install(runtimeId)
+  await assertHostUpdateAllowed(currentHostAppVersion(), options?.expectedVersion, {
+    fetch: configuredFetch
+  })
+  return options ? await adapter.install(runtimeId, options) : await adapter.install(runtimeId)
 }

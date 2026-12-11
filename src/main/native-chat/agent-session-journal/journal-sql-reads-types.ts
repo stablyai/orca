@@ -18,6 +18,7 @@ import type {
   JournalAcpHistoryRow
 } from './journal-domain-acp-history'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
+import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentJournalSnapshot,
@@ -30,6 +31,7 @@ import type {
   JournalOperationWindow,
   JournalOperationWindowAnchors
 } from './journal-domain-operation-window'
+import type { JournalSqlFindReads } from './journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
@@ -52,6 +54,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: number | null): Promise<BotMemorySources>
+  /** The chat's newest `limit` asks, newest first. */
+  botAsks(limit: number): Promise<JournalBotAsk[]>
   /** Automation-result notes since the last clear, with the sends that read them. */
   automationResultNotes(): Promise<AgentJournalSnapshot>
   /** The rows and sends that place these anchors' turns, never the whole conversation. */
@@ -61,6 +65,11 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
+  turnAnswersConversation(
+    turnId: string,
+    conversation: { source: string; externalId: string }
+  ): Promise<boolean>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
@@ -68,6 +77,9 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
+   *  null when none. */
+  latestPersonAcceptedAt(): Promise<number | null>
   /** How many of the chat's turns have ended, each once. */
   endedTurnCount(): Promise<number>
   sendFingerprints(): Promise<{ clientMessageId: string; fingerprint: string }[]>
@@ -95,7 +107,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     nextOrdinal: number | null
   }>
   generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
-  observer(input: JournalObserverRead): Promise<JournalObserverResult>
+  observer(
+    input: JournalObserverRead,
+    options?: { signal?: AbortSignal }
+  ): Promise<JournalObserverResult>
   work(input: JournalSqlWorkRead, options?: { signal?: AbortSignal }): Promise<JournalSqlWorkResult>
   /** The saved latest Stop, without the host's settlement overlay. */
   latestStop(): Promise<JournalLatestStop | null>
@@ -105,4 +120,4 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     operation: JournalSqlQueueRead,
     options?: { signal?: AbortSignal }
   ): Promise<JournalSqlQueueReadResult>
-}
+} & JournalSqlFindReads

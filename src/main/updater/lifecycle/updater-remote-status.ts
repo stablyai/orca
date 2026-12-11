@@ -1,10 +1,13 @@
 import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
+import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import type {
-  RemoteServerUpdateInstallResult,
-  RemoteServerUpdaterSnapshot,
-  RemoteServerUpdateSupport
+import {
+  assertExpectedRemoteUpdateVersion,
+  type RemoteServerUpdateInstallOptions,
+  type RemoteServerUpdateInstallResult,
+  type RemoteServerUpdaterSnapshot,
+  type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
@@ -52,7 +55,8 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       appVersion: app.getVersion(),
       runtimeId,
       support: this.getRemoteServerUpdateSupport(),
-      status: this.getUpdateStatus()
+      status: this.getUpdateStatus(),
+      pinnedVersionSupported: true
     }
   }
 
@@ -69,7 +73,9 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     this.assertRemoteServerUpdateAvailable()
     this.assertRemoteUpdaterIdle()
     this.checkForUpdatesFromMenu(options)
-    return this.getRemoteServerUpdaterSnapshot(runtimeId)
+    const snapshot = this.getRemoteServerUpdaterSnapshot(runtimeId)
+    const targetTag = options?.targetTag?.trim()
+    return targetTag ? { ...snapshot, pinnedVersion: normalizeTagToVersion(targetTag) } : snapshot
   }
 
   protected downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
@@ -82,13 +88,18 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     return this.getRemoteServerUpdaterSnapshot(runtimeId)
   }
 
-  protected installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
+  protected installRemoteServerUpdate(
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ): RemoteServerUpdateInstallResult {
     this.assertRemoteServerUpdateAvailable()
     this.assertRemoteUpdaterIdle()
     if (this.currentStatus.state !== 'downloaded') {
       throw new Error('remote_update_not_downloaded')
     }
     const targetVersion = this.currentStatus.version
+    const pendingVersion = this.getPendingInstallVersion()
+    assertExpectedRemoteUpdateVersion(options?.expectedVersion, targetVersion, pendingVersion)
     if (this.holdUpdateForTeamPolicy(targetVersion)) {
       throw new Error('remote_update_not_available')
     }
@@ -105,6 +116,8 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
 
   private assertRemoteUpdaterIdle(): void {
     if (
+      this.localBuildSelectionInProgress ||
+      this.pinnedBuildSelectionInProgress ||
       this.macInstallerStagingVersion !== null ||
       this.currentStatus.state === 'downloading' ||
       this.pendingQuitAndInstallTimer ||

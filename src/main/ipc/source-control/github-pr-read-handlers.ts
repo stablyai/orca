@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
@@ -18,10 +17,7 @@ import {
 } from './github-repo-routing'
 
 /** Register PR and Actions reads using the existing account-aware repository routing boundary. */
-export function registerGitHubPRReadHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerGitHubPRReadHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'gh:repoSlug',
     (_event, args: { repoPath: string; requireVerifiedSshProbe?: boolean }) => {

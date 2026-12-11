@@ -2,15 +2,28 @@
 // Object backend only: the object's own assignment and credential tables are the answer.
 import type { VerifyBody } from './admin'
 import { planDirectorAssign, type DirectorAsk } from './director-assign'
+import type { FrontDoorConfirm, FrontDoorVerifyAnswer } from './front-door-director'
 import { HostRelayPhones } from './host-relay-phones'
 import { verifiesHere, verifyCredential } from './verify'
 import { directorConfig } from './director-config'
 import { metric } from './metrics'
-import { USER_INDEX_PENDING_KEY, afterFailure, mergePending, userIndexOps, type UserIndexOp, type UserIndexPending } from './user-index'
+import {
+  USER_INDEX_OWNER_KEY,
+  USER_INDEX_PENDING_KEY,
+  afterFailure,
+  mergePending,
+  userIndexOps,
+  type UserIndexOp,
+  type UserIndexPending
+} from './user-index'
 
 // The cell URL the director endpoints last handed out for this host (object KV, so no schema
 // change; an erasure or sweep deletes it with everything else).
 export const DIRECTOR_URL_KEY = 'directorCellUrl'
+// Set when the director drains or exports the host (it is taking the host away), cleared by its
+// next assignment of the host. While set, the front door confirms nothing (front-door-director.ts):
+// a desktop or phone that cannot reach the director must not undo a move by coming straight back.
+export const FRONT_DOOR_HOLD_KEY = 'frontDoorHold'
 
 export type DirectorAssignAnswer =
   | { outcome: 'assigned'; cellUrl: string; assignmentEpoch: number }
@@ -24,7 +37,8 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const cellId = this.config.cellId
     const handedUrl = await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)
     const current = this.store.assignment()
-    const takeBack = directorConfig(this.env)?.takeBack ?? false
+    const director = directorConfig(this.env)
+    const takeBack = director?.takeBack ?? false
     const updatedAt = this.store.assignmentUpdatedAt()
     const plan = planDirectorAssign({ current, handedUrl, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now: Date.now() })
     if (plan.outcome !== 'assign') {
@@ -37,8 +51,15 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     // is written, so an interrupted assign can leave an extra entry but never a missing one; the
     // alarm sends it, never this request.
     // A take-back too: the row may have changed hands while the host was away, and an add is idempotent.
-    if (handedUrl === undefined || takingBack || current?.userId !== ask.userId) {
-      await this.queueUserIndex(ask.relayHostId, userIndexOps(ask.userId, current?.userId ?? null))
+    // A legacy write changes the row's user without passing here, so the user this object last
+    // indexed is kept apart from the row; both are removed when they are not the asker (a remove
+    // of a user the index never held changes nothing).
+    // Off unless the director endpoints are configured: production reads and writes nothing.
+    if (director) {
+      const indexedOwner = await this.ctx.storage.get<string>(USER_INDEX_OWNER_KEY)
+      if (handedUrl === undefined || takingBack || current?.userId !== ask.userId || indexedOwner !== ask.userId) {
+        await this.queueUserIndex(ask.relayHostId, ask.userId, userIndexOps(ask.userId, [indexedOwner, current?.userId]))
+      }
     }
     if (plan.write) {
       const { userId, relayHostId } = ask
@@ -49,10 +70,12 @@ export abstract class HostRelayDirector extends HostRelayPhones {
         assignmentEpoch: plan.assignmentEpoch,
         ...(plan.write.wipe ? { devices: [] } : {})
       })
+      this.pushedCache = null
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
       if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
+    await this.releaseFrontDoor()
     // Arms the daily sweep on a newly placed object (and the index write's first attempt).
     await this.reschedule()
     return { outcome: 'assigned', cellUrl: ask.cellUrl, assignmentEpoch: plan.assignmentEpoch }
@@ -71,11 +94,51 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     return { outcome: 'verified', cellUrl, assignmentEpoch: result.assignmentEpoch }
   }
 
-  // Off unless the director endpoints are configured: production writes nothing.
-  private async queueUserIndex(relayHostId: string, ops: Record<string, UserIndexOp>): Promise<void> {
-    if (!directorConfig(this.env)) { return }
+  // POST /v1/assign through a front door (front-door-director.ts): read-only. The host's current
+  // placement here, for the account asking, or nothing; it never places or re-epochs a host.
+  async frontDoorConfirm(ask: { userId: string; relayHostId: string }): Promise<FrontDoorConfirm> {
+    const answers = await this.frontDoorAnswers(ask.relayHostId)
+    if (answers !== 'yes') { return { outcome: answers } }
+    const current = this.store.assignment()
+    if (!current || current.userId !== ask.userId) { return { outcome: 'not_here' } }
+    return { outcome: 'confirmed', assignmentEpoch: current.assignmentEpoch }
+  }
+
+  // POST /v1/resolve through a front door: as the director's resume check, unless the director is
+  // taking the host away.
+  async frontDoorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<FrontDoorVerifyAnswer> {
+    const answers = await this.frontDoorAnswers(body.relayHostId)
+    if (answers !== 'yes') { return { outcome: answers } }
+    return this.directorVerify(body, fallbackCellUrl)
+  }
+
+  // The director's drain or export of the host: hold the front door until its next assignment.
+  // Never on an object that holds no host (a drain must not give it storage).
+  protected async holdFrontDoor(): Promise<void> {
+    if (this.pushed()) { await this.ctx.storage.put(FRONT_DOOR_HOLD_KEY, true) }
+  }
+
+  // Read first, so an assignment that finds no hold (the steady state) writes nothing.
+  protected async releaseFrontDoor(): Promise<void> {
+    if (this.pushed() && (await this.ctx.storage.get<boolean>(FRONT_DOOR_HOLD_KEY)) !== undefined) {
+      await this.ctx.storage.delete(FRONT_DOOR_HOLD_KEY)
+    }
+  }
+
+  // A host placed here by the director, not moving away (frozen) and not being taken away (held).
+  // 'held': the director is taking the host away (reported apart, so a stuck hold is visible).
+  private async frontDoorAnswers(relayHostId: string): Promise<'yes' | 'not_here' | 'held'> {
+    if (this.config.backend !== 'object' || !this.pushed() || !verifiesHere(this.store, this.config.cellId, relayHostId)) { return 'not_here' }
+    return (await this.ctx.storage.get<boolean>(FRONT_DOOR_HOLD_KEY)) === true ? 'held' : 'yes'
+  }
+
+  // Only called with the director endpoints configured (directorAssign).
+  // The marker first: stopped between the two writes, the owner stays unstamped and the next
+  // assign queues the same writes again; the other order would lose them.
+  private async queueUserIndex(relayHostId: string, userId: string, ops: Record<string, UserIndexOp>): Promise<void> {
     const pending = await this.ctx.storage.get<UserIndexPending>(USER_INDEX_PENDING_KEY)
     await this.ctx.storage.put(USER_INDEX_PENDING_KEY, mergePending(pending, relayHostId, ops, Date.now()))
+    await this.ctx.storage.put(USER_INDEX_OWNER_KEY, userId)
   }
 
   // From the alarm: sends what is pending and due; keeps what the index did not acknowledge.

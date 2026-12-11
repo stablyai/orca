@@ -101,7 +101,7 @@ export function getDeleteWorktreeDialogCopy(
           )
         : t(
             'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
-            'Deletes the worktree, local changes, and its branch if merged.'
+            'Deletes this workspace from disk. Merged branches are deleted too.'
           ),
     mainWorktreeBlocker: args.isFolderWorkspaceDelete
       ? t(
@@ -128,32 +128,32 @@ export function getDeleteWorktreeLineageDialogDescription(
   if (scope === 'folder') {
     return t(
       'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenFolder',
-      'Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Project folders on disk will not be deleted.',
+      'Removes this workspace and {{count}} children from Orca. Folders on disk are kept.',
       {
         count,
         defaultValue_one:
-          'Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Project folders on disk will not be deleted.'
+          'Removes this workspace and {{count}} child from Orca. Folders on disk are kept.'
       }
     )
   }
   if (scope === 'mixed') {
     return t(
       'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenMixed',
-      'Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.',
+      'Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.',
       {
         count,
         defaultValue_one:
-          'Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.'
+          'Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.'
       }
     )
   }
   return t(
     'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenGit',
-    'Remove <target/> and <descendants>{{count}} child workspaces</descendants> from git and delete their workspace folders.',
+    'Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.',
     {
       count,
       defaultValue_one:
-        'Remove <target/> and <descendants>{{count}} child workspace</descendants> from git and delete their workspace folders.'
+        'Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.'
     }
   )
 }
@@ -173,17 +173,6 @@ export function getDeleteWorktreeDialogTitle(
     return t('worktree.delete.batchTitle', 'Delete {{count}} workspaces?', {
       count: args.worktreeCount
     })
-  }
-  if (args.deleteAllLineage) {
-    return t(
-      'worktree.delete.withChildrenTitle',
-      'Delete {{name}} and {{count}} child workspaces?',
-      {
-        name,
-        count: args.childWorkspaceCount,
-        defaultValue_one: 'Delete {{name}} and {{count}} child workspace?'
-      }
-    )
   }
   return t('worktree.delete.singleTitle', 'Delete {{name}}?', { name })
 }

@@ -57,6 +57,20 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           )
         ]
       },
+      botWorkspaces: {
+        title: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspaces',
+          'Delete finished bot workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
+          'Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.'
+        ),
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
+        ]
+      },
       merged: {
         title: translate(
           'components.settings.workspaceCleanup.rules.merged',
@@ -142,7 +156,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.protection.keepIgnoredFilesDescription',
-          "Files like .env and local config can't be recovered. node_modules and build output don't count."
+          "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count."
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -177,5 +191,6 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
 )
 
 export function getWorkspaceCleanupSettingsSearchEntries(): SettingsSearchEntry[] {
-  return Object.values(getWorkspaceCleanupSettingsSearchParts())
+  const { botWorkspaces: _botWorkspaces, ...cleanupPage } = getWorkspaceCleanupSettingsSearchParts()
+  return Object.values(cleanupPage)
 }

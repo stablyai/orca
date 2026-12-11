@@ -2,10 +2,11 @@ import { useAppStore } from '@/store'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
-import type { AppState } from '@/store/types'
 import { resolveBusyPtyCloseCopyKind } from './terminal-close-copy-kind'
 import { canSleepInsteadOfClosingTab } from './terminal-close-sleep-eligibility'
 import { probePtyRunningWork } from './pty-running-work-probe'
+import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
+import { revalidateTerminalCloseSleep } from './terminal-close-sleep'
 
 export type RunningTerminalCloseGuardOptions = {
   force?: boolean
@@ -16,8 +17,29 @@ export type RunningTerminalCloseGuardOptions = {
   skipRunningProcessConfirm?: boolean
 }
 
-/** Bound remote probe waits, then prompt: silence is unknown and must not authorize killing work (#10142). */
-export const RUNNING_CLOSE_PROBE_TIMEOUT_MS = 4_000
+/** How long the prompt waits on the workspace check; past it, the prompt opens without Sleep. */
+const SLEEP_OFFER_CHECK_TIMEOUT_MS = 1_000
+
+/** Whether the workspace can sleep, or false once SLEEP_OFFER_CHECK_TIMEOUT_MS passes without an answer. */
+function checkSleepOffer(worktreeId: string, terminalTabId: string): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), SLEEP_OFFER_CHECK_TIMEOUT_MS)
+  })
+  return Promise.race([
+    // One scan is enough to offer it: choosing Sleep runs the full check, idle re-scan included.
+    revalidateTerminalCloseSleep(worktreeId, terminalTabId, { rescanIdle: false }).catch(
+      () => false
+    ),
+    timedOut
+  ]).finally(() => clearTimeout(timer))
+}
+
+type PendingClose = { onCloses: (() => void)[]; onCancels: (() => void)[] }
+
+// Closes still being checked, by tab. A repeated close joins the pending one, so one decision
+// answers every caller and a prompt the user already answered cannot come back.
+const pendingCloses = new Map<string, PendingClose>()
 
 /** Only interactive closes ask; lifecycle, bulk, CLI/RPC and confirmed re-entry skip this guard. */
 export function shouldConfirmRunningTerminalClose(
@@ -34,26 +56,6 @@ export function shouldConfirmRunningTerminalClose(
   return isUserReason(options?.reason) && isUserReason(options?.hostCloseReason)
 }
 
-/** Union liveness and layout PTYs because layout binds first during mount; stale handles fail open. */
-export function collectTabPtyIds(
-  state: Pick<AppState, 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>,
-  terminalTabId: string
-): string[] {
-  const ptyIds = new Set<string>()
-  for (const ptyId of state.ptyIdsByTabId?.[terminalTabId] ?? []) {
-    if (ptyId) {
-      ptyIds.add(ptyId)
-    }
-  }
-  const ptyIdsByLeafId = state.terminalLayoutsByTabId?.[terminalTabId]?.ptyIdsByLeafId ?? {}
-  for (const ptyId of Object.values(ptyIdsByLeafId)) {
-    if (typeof ptyId === 'string' && ptyId) {
-      ptyIds.add(ptyId)
-    }
-  }
-  return [...ptyIds]
-}
-
 export function guardRunningTerminalClose(params: {
   terminalTabId: string
   /** The workspace owning the tab; names it in the prompt and gates "Sleep workspace instead". */
@@ -63,14 +65,37 @@ export function guardRunningTerminalClose(params: {
   onClose: () => void
   onCancel?: () => void
 }): void {
-  const { terminalTabId, worktreeId, consentedPtyId, onClose, onCancel } = params
+  const { terminalTabId, worktreeId, consentedPtyId } = params
   const state = useAppStore.getState()
   const settings = state.settings
   const ptyIds = collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
   // Opt-out and no-PTY closes stay synchronous.
   if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
-    onClose()
+    params.onClose()
     return
+  }
+  const joined = pendingCloses.get(terminalTabId)
+  if (joined) {
+    joined.onCloses.push(params.onClose)
+    if (params.onCancel) {
+      joined.onCancels.push(params.onCancel)
+    }
+    return
+  }
+  const pending: PendingClose = {
+    onCloses: [params.onClose],
+    onCancels: params.onCancel ? [params.onCancel] : []
+  }
+  pendingCloses.set(terminalTabId, pending)
+  const onClose = (): void => {
+    for (const close of pending.onCloses) {
+      close()
+    }
+  }
+  const onCancel = (): void => {
+    for (const cancel of pending.onCancels) {
+      cancel()
+    }
   }
 
   // Probe, timeout, and errors race; only the first decision may own the close.
@@ -80,31 +105,78 @@ export function guardRunningTerminalClose(params: {
       return
     }
     decided = true
+    pendingCloses.delete(terminalTabId)
     onClose()
   }
-  const confirmClose = (busyPtyIds: readonly string[]): void => {
-    if (decided) {
-      return
-    }
-    const copyKind = resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds)
-    const canSleepInstead =
-      copyKind === 'agent' && worktreeId !== undefined
-        ? canSleepInsteadOfClosingTab(useAppStore.getState(), {
-            worktreeId,
-            terminalTabId,
-            busyPtyIds
-          })
-        : false
+  let checkingSleep = false
+  const openPrompt = (
+    copyKind: ReturnType<typeof resolveBusyPtyCloseCopyKind>,
+    canSleepInstead: boolean
+  ): void => {
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
       copyKind,
       ...(worktreeId ? { worktreeId } : {}),
       ...(canSleepInstead ? { canSleepInstead } : {}),
+      ...(canSleepInstead && worktreeId !== undefined
+        ? { checkSleepOffer: () => checkSleepOffer(worktreeId, terminalTabId) }
+        : {}),
       onConfirm: onClose,
-      ...(onCancel ? { onCancel } : {})
+      onCancel
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
     decided = true
+    pendingCloses.delete(terminalTabId)
+  }
+  const confirmClose = (busyPtyIds: readonly string[]): void => {
+    if (decided || checkingSleep) {
+      return
+    }
+    if (useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+      closeNow()
+      return
+    }
+    const copyKind = resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds)
+    if (
+      copyKind !== 'agent' ||
+      worktreeId === undefined ||
+      !canSleepInsteadOfClosingTab(useAppStore.getState(), {
+        worktreeId,
+        terminalTabId,
+        busyPtyIds
+      })
+    ) {
+      openPrompt(copyKind, false)
+      return
+    }
+    // Why the whole workspace: sleeping stops every terminal in it, so offer it only when the same
+    // check that runs on the click passes now, not just for this tab. Bounded so a slow host never
+    // holds the prompt.
+    checkingSleep = true
+    void checkSleepOffer(worktreeId, terminalTabId)
+      .then((canSleepInstead) => {
+        checkingSleep = false
+        if (decided) {
+          return
+        }
+        const latest = useAppStore.getState()
+        // The tab's terminals ended while the check ran: nothing is left to ask about, so finish
+        // the close as a close with no running work would.
+        if (collectTabPtyIds(latest, terminalTabId).every((id) => id === consentedPtyId)) {
+          closeNow()
+          return
+        }
+        // "Don't ask again" may have been chosen on another prompt while this one waited.
+        if (latest.settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+          closeNow()
+          return
+        }
+        openPrompt(copyKind, canSleepInstead)
+      })
+      // Like the synchronous path, a thrown prompt falls through to the close.
+      .catch(() => {
+        closeNow()
+      })
   }
 
   void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })

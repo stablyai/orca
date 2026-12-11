@@ -13,13 +13,13 @@ function createLazyController<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | null = null
   return () => {
     if (!promise) {
-      const pending = load()
-      promise = pending.catch((error: unknown) => {
+      const pending = load().catch((error: unknown) => {
         if (promise === pending) {
           promise = null
         }
         throw error
       })
+      promise = pending
     }
     return promise
   }
@@ -57,6 +57,15 @@ export class LazyRuntimeRepositoryCloneController {
 
   clone: RuntimeRepositoryCloneController['clone'] = async (...args) =>
     (await this.load()).clone(...args)
+
+  cloneForDevice: RuntimeRepositoryCloneController['cloneForDevice'] = async (...args) =>
+    (await this.load()).cloneForDevice(...args)
+
+  cancelForDevice: RuntimeRepositoryCloneController['cancelForDevice'] = async (...args) =>
+    (await this.load()).cancelForDevice(...args)
+
+  cancelForDeviceWithOutcome: RuntimeRepositoryCloneController['cancelForDeviceWithOutcome'] =
+    async (...args) => (await this.load()).cancelForDeviceWithOutcome(...args)
 }
 
 export class LazyRuntimeRepositorySparsePresets {
