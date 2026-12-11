@@ -53,6 +53,8 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  /** Chats of the bot holding an open, unsnoozed `needs_you` item. */
+  needsYouItemChatIds?: (botId: string) => Promise<readonly string[]>
   /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
@@ -154,13 +156,14 @@ export async function readBotChatTreeParts(
   }
   const { inputs, build } = await readBotChatBase(host, bot)
   const { rootOf } = build
-  const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
-  const handedWorkspaces =
+  const noHanded = Promise.resolve(new Set<string>())
+  const [tabs, handedWorkspaces, itemNeedsYouIds] = await Promise.all([
+    host.chatTabs(inputs.workspaceId).catch(() => []),
     params.chatId !== undefined
-      ? new Set<string>()
-      : await (host.handedWorktreeIds?.(bot) ?? Promise.resolve(new Set<string>())).catch(
-          () => new Set<string>()
-        )
+      ? noHanded
+      : (host.handedWorktreeIds?.(bot) ?? noHanded).catch(() => new Set<string>()),
+    (host.needsYouItemChatIds?.(bot.id) ?? Promise.resolve<readonly string[]>([])).catch(() => [])
+  ])
   const statusRows = host.statusRows()
   const rowByPaneKey = botStatusRowsByPaneKey(host, statusRows, handedWorkspaces)
   // A thread the bot started on its own is new until first opened anywhere (opening marks its link);
@@ -176,7 +179,8 @@ export async function readBotChatTreeParts(
       inputs.links.flatMap((link) =>
         link.bot?.kind === 'bot' && link.seenAt === null ? [rootOf(link.sessionId)] : []
       )
-    )
+    ),
+    itemNeedsYou: new Set(itemNeedsYouIds.map(rootOf))
   })
   const homeOfChat = host.homeOfChat
   const everyPlaced = placeBotChatDispatches(
@@ -277,11 +281,7 @@ function partitionWorkerChats<T extends { chatId: string }>(
   const shown: T[] = []
   const hidden: T[] = []
   for (const chat of chats) {
-    if (!workerChats.has(chat.chatId) || starters.has(chat.chatId)) {
-      shown.push(chat)
-    } else {
-      hidden.push(chat)
-    }
+    ;(workerChats.has(chat.chatId) && !starters.has(chat.chatId) ? hidden : shown).push(chat)
   }
   return { shown, hidden }
 }
@@ -317,6 +317,10 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    needsYouItemChatIds: (botId) =>
+      runtime.botItems
+        .existingStore(false)
+        .then((s) => (s ? s.needsYouChatIds(botId, Date.now()) : [])),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,

@@ -18,6 +18,7 @@ export function overlayBotChats(
     tabTitles: ReadonlyMap<string, string>
     tabbed: ReadonlySet<string>
     unseen: ReadonlySet<string>
+    itemNeedsYou?: ReadonlySet<string>
   }
 ): BotChatHostFacts[] {
   const shown = chats.filter((chat) => !chat.empty || live.tabbed.has(chat.chatId))
@@ -31,6 +32,7 @@ export function overlayBotChats(
         origin: chat.origin,
         ...(chat.originLabel ? { originLabel: chat.originLabel } : {}),
         live: chatLive(status),
+        ...(live.itemNeedsYou?.has(chat.chatId) ? { itemNeedsYou: true } : {}),
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
         // The desktop window's read verdict, so the phone shows what it shows; a desktop re-reads against its own acks.

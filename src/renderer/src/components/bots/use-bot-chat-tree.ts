@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
+import { BOT_CHAT_TREE_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
@@ -27,7 +27,7 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'bots.chatTree',
   (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
-  BOT_WORK_KINDS,
+  BOT_CHAT_TREE_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
   true
 )

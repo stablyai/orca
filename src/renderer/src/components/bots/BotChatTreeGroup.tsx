@@ -53,14 +53,8 @@ export function BotChatLine({
   if (liveAtEnd) {
     return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
-  if (chat.live === 'replying') {
-    return <>{t('bots.chats.replying', 'Replying…')}</>
-  }
   const place = botChatPlace(chat)
-  if (stop && chat.live === 'idle') {
-    return <>{[place, usageLimitStopText(t, stop)].filter(Boolean).join(' · ')}</>
-  }
-  if (chat.live === 'needs-you') {
+  if (chat.live === 'needs-you' || chat.itemNeedsYou === true) {
     return (
       <>
         {place ? `${place} · ` : null}
@@ -68,9 +62,15 @@ export function BotChatLine({
       </>
     )
   }
+  if (chat.live === 'replying') {
+    return <>{t('bots.chats.replying', 'Replying…')}</>
+  }
   const counts = folded ? chatFoldCounts(chat) : null
   if (counts) {
     return <>{chatFoldSummary(t, counts)}</>
+  }
+  if (stop && chat.live === 'idle') {
+    return <>{[place, usageLimitStopText(t, stop)].filter(Boolean).join(' · ')}</>
   }
   return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
 }
@@ -121,24 +121,52 @@ function BotChatPreview({
   )
 }
 
-/** The preview line's end for the chat itself: replying, waiting for the owner, or stopped on its
- *  usage limit while quiet. */
-function ChatRowLive({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
+/** The preview line's end for the chat itself (and its items): waiting for the owner, replying, or
+ *  stopped on its usage limit while quiet. While unfolded (`showGlyph`), the left slot is the fold
+ *  chevron, so this end carries the dot or spinner too. */
+function ChatRowLive({
+  chat,
+  showGlyph = false
+}: {
+  chat: BotChatTreeChat
+  showGlyph?: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
-  if (chat.live === 'replying') {
-    return <span className={META}>{t('bots.chats.replying', 'Replying…')}</span>
+  const needsYou = chat.live === 'needs-you' || chat.itemNeedsYou === true
+  const replying = !needsYou && chat.live === 'replying'
+  if (!needsYou && !replying && !stop) {
+    return null
   }
-  if (chat.live === 'needs-you') {
-    return (
-      <span className={cn(META, 'text-foreground')}>
-        {t('bots.chats.waiting', 'Waiting for you')}
+  const label = needsYou
+    ? t('bots.chats.waiting', 'Waiting for you')
+    : replying
+      ? t('bots.chats.replying', 'Replying…')
+      : usageLimitStopText(t, stop!)
+  const tone = needsYou ? 'text-foreground' : replying ? undefined : 'text-status-warning-text'
+  return (
+    <span className={cn(META, tone)}>
+      {showGlyph ? (
+        needsYou ? (
+          <span
+            role="img"
+            aria-label={label}
+            className="block size-[7px] rounded-full bg-agent-question"
+          />
+        ) : replying ? (
+          <StatusIndicator status="working" showTooltip={false} aria-label={label} />
+        ) : (
+          <UsageLimitStopMark stop={stop!} />
+        )
+      ) : null}
+      <span
+        aria-hidden={showGlyph || undefined}
+        className={showGlyph ? '@max-[240px]:hidden' : undefined}
+      >
+        {label}
       </span>
-    )
-  }
-  return stop ? (
-    <span className={cn(META, 'text-status-warning-text')}>{usageLimitStopText(t, stop)}</span>
-  ) : null
+    </span>
+  )
 }
 
 const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums'
@@ -356,7 +384,7 @@ export function BotChatTreeGroup({
                   hidePerson={hidePerson}
                 />
               </span>
-              <ChatRowLive chat={chat} />
+              <ChatRowLive chat={chat} showGlyph={open} />
               <ChatRowWork chat={chat} />
             </span>
           </span>
