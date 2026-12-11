@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
+import { selectWorkspaceShown } from '../../workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -246,17 +247,16 @@ function presentDesktopStructuredSession(
 ): void {
   if (result.kind === 'opened') {
     const workspace = result.target.worktreeId
-    const { activeWorktreeId, activeView, activeWorkspaceExecutionHostId } = useAppStore.getState()
-    // Settings or another page may cover the chat's own workspace; its tab is selected but not shown.
+    const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.
     const otherHostSelected = selectsOtherHost(
-      activeWorkspaceExecutionHostId,
+      state.activeWorkspaceExecutionHostId,
       pairedHostId,
       workspace
     )
     const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
     if (
-      (activeWorktreeId !== workspace || activeView !== 'terminal' || otherHostSelected) &&
+      (!selectWorkspaceShown(state, workspace) || otherHostSelected) &&
       // A moved WSL workspace is this machine's; it never stands in for a paired host's copy.
       (onPairedHost || !activateWslMovedWorkspace(workspace))
     ) {

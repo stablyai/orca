@@ -1,5 +1,5 @@
 import { createWorkspaceRunShortcutHandler } from './workspace-run-shortcut-handler'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -98,7 +98,7 @@ export function createAppCommandHandlers(
     workspaceChromeActive
   } = state
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
-  const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+  const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar(state)
   const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
     input?.preventDefault()
     if (
@@ -121,7 +121,7 @@ export function createAppCommandHandlers(
     actionId: KeybindingActionId,
     tab: Parameters<AppShortcutActions['setRightSidebarTab']>[0]
   ): boolean =>
-    canRevealRightSidebar
+    rightSidebarRevealable
       ? claim(actionId, () => {
           actions.setRightSidebarTab(tab)
           actions.setRightSidebarOpen(true)
@@ -284,21 +284,21 @@ export function createAppCommandHandlers(
     [
       'sidebar.right.toggle',
       () =>
-        canShowRightSidebarForView(activeView)
+        rightSidebarVisibility.canShowRightSidebarForView(activeView)
           ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
           : false
     ],
     [
       'sidebar.explorer.toggle',
       () =>
-        canRevealRightSidebar
+        rightSidebarRevealable
           ? claim('sidebar.explorer.toggle', () => actions.showRightSidebarFiles())
           : false
     ],
     [
       'sidebar.search.toggle',
       () =>
-        canRevealRightSidebar
+        rightSidebarRevealable
           ? claim('sidebar.search.toggle', () => actions.showRightSidebarSearch())
           : false
     ],

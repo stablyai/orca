@@ -16,6 +16,8 @@ import {
   BotNotificationsSchema,
   BotGitHubSchema,
   BotDiscordServerSchema,
+  BotTelegramBotSchema,
+  BotLarkAppSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
@@ -178,6 +180,8 @@ export const BotUpdate = lazyZodSchema(() =>
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
         discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
+        telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+        larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
@@ -191,7 +195,8 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
-        slackMirror: z.boolean().optional()
+        slackMirror: z.boolean().optional(),
+        telegramMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()

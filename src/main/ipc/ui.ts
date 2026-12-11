@@ -8,6 +8,7 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
@@ -96,14 +97,19 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  // A popout's native paste can reach images and files, so it may only answer a paste main requested.
+  const canRunNativePaste = (sender: WebContents): boolean =>
+    isTrustedUIRenderer(sender) ||
+    (options.isDashboardPopoutRenderer?.(sender) === true && consumePendingNativePaste(sender))
+
   ipcMain.removeAllListeners('ui:performNativePaste')
-  ipcMain.on('ui:performNativePaste', (event, options?: { mode?: unknown }) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+  ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
+    if (!canRunNativePaste(event.sender)) {
       return
     }
     // Unclaimed app-menu paste falls back only to the requesting window.
     const webContents = BrowserWindow.fromWebContents(event.sender)?.webContents
-    if (options?.mode === 'paste-and-match-style') {
+    if (payload?.mode === 'paste-and-match-style') {
       webContents?.pasteAndMatchStyle()
       return
     }

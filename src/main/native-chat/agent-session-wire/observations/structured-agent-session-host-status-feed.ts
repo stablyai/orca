@@ -1,3 +1,4 @@
+import { LiveBackgroundWorkSignal } from '../../../../shared/agent-status/child-work/agent-background-work'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   deferredStructuredAgentSessionLogger,
@@ -43,7 +44,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   onPublished?: StructuredAgentSessionStatusFeedDeps['onPublished']
   onAgentStarted?: (sessionId: string) => void
   onChildWorkChanged?: (sessionId: string) => void
-}): StructuredAgentSessionStatusFeed {
+}): StructuredAgentSessionStatusFeed & { backgroundWork: LiveBackgroundWorkSignal } {
   const subagentRows = new StructuredAgentSessionSubagentRows({
     journal: (sessionId) => args.sessions.get(sessionId)?.journal,
     fence: (sessionId) => structuredAgentSessionConversationFence(args.deps().store, sessionId),
@@ -68,6 +69,15 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
         error
       })
   })
+  const backgroundWork = new LiveBackgroundWorkSignal(
+    (sessionId) => feed.readChildWorkRecords(sessionId),
+    (sessionId, error) =>
+      args.deps().logger.warn('background work listener failed', {
+        scope: 'background-work-listener',
+        sessionId,
+        error
+      })
+  )
   const feed = new StructuredAgentSessionStatusFeed({
     sessions: args.sessions,
     starting: args.starting,
@@ -93,11 +103,15 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     ...(args.onAgentStarted ? { onAgentStarted: args.onAgentStarted } : {}),
     onChildWorkChanged: (sessionId, producer) => {
       subagentRows.changed(sessionId, producer)
+      backgroundWork.sync(sessionId)
       args.onChildWorkChanged?.(sessionId)
     },
     drainChildWork: (sessionId) => subagentRows.drain(sessionId),
     // Forget removes the subject's children, which can withdraw a reader's exact command.
-    onSubjectForgotten: (sessionId) => args.onChildWorkChanged?.(sessionId)
+    onSubjectForgotten: (sessionId) => {
+      backgroundWork.sync(sessionId)
+      args.onChildWorkChanged?.(sessionId)
+    }
   })
-  return feed
+  return Object.assign(feed, { backgroundWork })
 }

@@ -6,9 +6,11 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botTelegramBots,
   type Bot,
   type BotDiscordServer,
-  type BotLinear
+  type BotLinear,
+  type BotTelegramLink
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -53,6 +55,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
     }
   | { kind: 'linear'; linear: BotLinear }
   | { kind: 'discord'; discord: BotDiscordServer }
+  | { kind: 'telegram'; telegram: BotTelegramLink }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -81,6 +84,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   }
   linearNeedsOwner: (workspace: BotLinear) => boolean
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
+  telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -110,6 +114,7 @@ type ConnectorBot = Pick<
   | 'linear'
   | 'linearWorkspaces'
   | 'discordServers'
+  | 'telegramBots'
   | 'members'
   | 'github'
   | 'google'
@@ -204,6 +209,17 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.discordNeedsOwner?.(server) ?? false
       },
       { service: 'Discord', place: server.guildName }
+    )
+  }
+  for (const tg of botTelegramBots(bot)) {
+    add(
+      {
+        kind: 'telegram',
+        key: `telegram:${tg.telegramBotId}`,
+        telegram: tg,
+        needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
+      },
+      { service: 'Telegram', place: `@${tg.botUsername.replace(/^@+/, '')}` }
     )
   }
   if (bot.github) {

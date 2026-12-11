@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeMovePrompts,
+  wslBridgeMovePromptsInRegistry,
   type WslBridgeMovePromptInput
 } from './wsl-bridge-move-prompt-eligibility'
 
@@ -32,8 +33,6 @@ function input(overrides: Partial<WslBridgeMovePromptInput> = {}): WslBridgeMove
     settings: { wslDriveLegacyGitRepoIds: [] },
     hostStatuses: [{ distro: 'Ubuntu', state: 'ready' }],
     openedDistros: new Set(),
-    wsl1Distros: new Set(),
-    registeredDistros: null,
     now: NOW,
     ...overrides
   }
@@ -57,14 +56,18 @@ describe('wslBridgeMovePrompts', () => {
   })
 
   it('stays hidden for a WSL 1 distro, which the removal notice tells to convert', () => {
-    expect(wslBridgeMovePrompts(input({ wsl1Distros: new Set(['ubuntu']) }))).toEqual([])
+    const registry = { registered: new Set(['ubuntu']), wsl1: new Set(['ubuntu']) }
+    expect(wslBridgeMovePromptsInRegistry(wslBridgeMovePrompts(input()), registry)).toEqual([])
   })
 
   it('stays hidden for a distro the registry no longer lists, once the registry was read', () => {
-    expect(wslBridgeMovePrompts(input({ registeredDistros: new Set(['debian']) }))).toEqual([])
-    expect(wslBridgeMovePrompts(input({ registeredDistros: new Set(['ubuntu']) }))).toEqual([
+    const prompts = wslBridgeMovePrompts(input())
+    const listing = (names: string[]) => ({ registered: new Set(names), wsl1: new Set<string>() })
+    expect(wslBridgeMovePromptsInRegistry(prompts, listing(['debian']))).toEqual([])
+    expect(wslBridgeMovePromptsInRegistry(prompts, listing(['ubuntu']))).toEqual([
       { distro: 'Ubuntu', projects: 3 }
     ])
+    expect(wslBridgeMovePromptsInRegistry(prompts, null)).toBe(prompts)
   })
 
   it('stays hidden with the switch off', () => {

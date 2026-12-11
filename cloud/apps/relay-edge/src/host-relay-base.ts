@@ -76,6 +76,12 @@ export type AuthorizeResult =
 export type ConfirmResult = { ok: true; hello: RelayHello } | { ok: false; code: number }
 
 export const NO_DEADLINE = Number.MAX_SAFE_INTEGER
+const WEBSOCKET_OPEN = 1
+
+// Sockets without a readyState (older test doubles) count as open.
+function socketOpen(ws: WebSocket): boolean {
+  return typeof ws.readyState !== 'number' || ws.readyState === WEBSOCKET_OPEN
+}
 // How long a silent keepalive control has to answer the relay ping before it is closed.
 export const KEEPALIVE_PROBE_MS = 10_000
 export const SWEEP_AT_KEY = 'sweepAt'
@@ -143,12 +149,25 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     return this.ctx.getWebSockets('control').filter((s) => s !== ws && this.attachment(s)?.phase === 'active')
   }
 
+  // A socket the relay already closed stays listed while the peer never answers the close (a
+  // stalled path): skip it, and prefer the newest seat, so phones never go to a dead control.
   protected activeControl(): { ws: WebSocket; a: ControlAttachment } | null {
+    let best: { ws: WebSocket; a: ControlAttachment } | null = null
     for (const ws of this.ctx.getWebSockets('control')) {
       const a = this.attachment(ws)
-      if (a?.k === 'control' && a.phase === 'active') { return { ws, a } }
+      if (a?.k !== 'control' || a.phase !== 'active' || !socketOpen(ws)) { continue }
+      if (!best || (a.activeAt ?? 0) > (best.a.activeAt ?? 0)) { best = { ws, a } }
     }
-    return null
+    return best
+  }
+
+  // Closes a control that a newer one replaced, unseating it first: a close the peer never
+  // answers must not leave it looking active.
+  protected retireControl(ws: WebSocket, code: number, reason: string): void {
+    const a = this.attachment(ws)
+    if (a?.k === 'control' && a.phase === 'active') { metric(this.env, 'control_close', 1, String(code), [], '', a.place) }
+    this.attach(ws, null)
+    this.close(ws, code, reason)
   }
 
   // Best effort, as the cells: a pending phone's invite reservation goes back (cooldown), an
@@ -247,6 +266,8 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     // During webSocketClose the closing socket is still listed; clear it first so it can't count as live.
     this.attach(ws, null)
     if (a.k === 'control' && a.phase === 'active') { metric(this.env, 'control_close', 1, String(code), [], '', a.place) }
+    // Never seated: the phase reached says where the handshake stopped (phones only see 4404).
+    else if (a.k === 'control') { metric(this.env, 'control_handshake_end', 1, a.phase, [a.openedAt === undefined ? -1 : Date.now() - a.openedAt], String(code), a.place) }
     if (a.k === 'control' && a.phase === 'active' && !this.activeControl()) {
       await this.ctx.storage.put<LastControlClose>(LAST_CONTROL_CLOSE_KEY, { goneAt, closedAt: Date.now(), code })
       const session = await this.readSession()
@@ -294,7 +315,8 @@ export abstract class HostRelayBase extends DurableObject<Env> {
       if (Object.keys(conns).length > 0) { next = Math.min(next, seen + this.config.silenceTimeoutMs + 1) }
     }
     const session = await this.readSession()
-    if (session?.orphanedAt != null) { next = Math.min(next, session.orphanedAt + this.config.orphanGraceMs) }
+    // A live seat is never orphaned: a stale mark must not re-arm the alarm every millisecond.
+    if (session?.orphanedAt != null && !this.activeControl()) { next = Math.min(next, session.orphanedAt + this.config.orphanGraceMs) }
     if (this.config.backend === 'object') {
       // The sweep keeps an alarm armed on every object with storage, so idle ones still get cleaned.
       let sweepAt = await this.readSweepAt()

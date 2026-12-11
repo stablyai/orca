@@ -6,6 +6,7 @@ import type { WebSocket } from 'ws'
 import { describe, expect, it, vi } from 'vitest'
 import {
   encodeDeviceProofMessage,
+  sanitizeDeviceLabel,
   type DeviceProofPurpose
 } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import { DeviceRegistry } from '../server/pairing/device-registry'
@@ -125,6 +126,133 @@ function freshRegistry(): DeviceRegistry {
 }
 
 describe('device-key authentication (host)', () => {
+  it.each([
+    'Mobile 10/28/2026',
+    'Mobile 8.12.2026 г.',
+    'Mobile R8/10/28',
+    'Mobile AP ۱۴۰۵-۰۸-۰۶',
+    'uNkNoWn',
+    'ANDROID'
+  ])(
+    'refreshes only its own generic mobile label (%s) monotonically without altering credentials',
+    (label) => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-device-label-'))
+      const registry = new DeviceRegistry(dir)
+      const ticket = registry.addDevice(label, 'mobile')
+      const key = nacl.sign.keyPair()
+      const publicKey = Buffer.from(key.publicKey).toString('base64')
+      const fork = registry.forkDeviceKey(ticket.deviceId, publicKey, label)
+      const { connect } = harness(registry)
+      const keyed = connect((hash) => ({
+        deviceId: fork.deviceId,
+        deviceProofB64: sign(key, 'auth', hash)
+      }))
+      const onPairedDevicesChanged = vi.fn()
+      registry.setOnPairedDevicesChanged(onPairedDevicesChanged)
+      const onMobileRegistered = vi.fn()
+      const submit = (signer: nacl.SignKeyPair, deviceLabel: string) =>
+        registerSocketDeviceKey(
+          registry,
+          keyed.socket!,
+          {
+            devicePublicKeyB64: Buffer.from(signer.publicKey).toString('base64'),
+            deviceProofB64: sign(signer, 'register', keyed.transcriptHashB64),
+            deviceLabel
+          },
+          onMobileRegistered
+        )
+
+      // Security boundary: another valid Ed25519 keypair cannot register or rename this socket's row.
+      expect(() => submit(nacl.sign.keyPair(), 'Other phone')).toThrow('bad_proof')
+      expect(registry.getDevice(fork.deviceId)?.name).toBe(label)
+
+      const before = new DeviceRegistry(dir).getDevice(fork.deviceId)
+      submit(key, 'Orca Mobile')
+      expect(registry.getDevice(fork.deviceId)?.name).toBe(label)
+      expect(onPairedDevicesChanged).not.toHaveBeenCalled()
+
+      if (label !== 'ANDROID') {
+        submit(key, 'iPad')
+        expect(onPairedDevicesChanged).toHaveBeenCalledTimes(1)
+        expect(onPairedDevicesChanged).toHaveBeenCalledWith({ labelOnly: true })
+        expect(registry.getDevice(fork.deviceId)?.name).toBe('iPad')
+        // Persistence is deferred onto the sighting flush rather than written inline.
+        expect(new DeviceRegistry(dir).getDevice(fork.deviceId)?.name).toBe(label)
+        registry.flushPendingLastSeen()
+        expect(new DeviceRegistry(dir).getDevice(fork.deviceId)?.name).toBe('iPad')
+        onPairedDevicesChanged.mockClear()
+        submit(key, 'Unknown')
+        expect(registry.getDevice(fork.deviceId)?.name).toBe('iPad')
+        expect(onPairedDevicesChanged).not.toHaveBeenCalled()
+      }
+
+      submit(key, 'CC’s iPad\u202e\u0007')
+      expect(onPairedDevicesChanged).toHaveBeenCalledTimes(1)
+      expect(onPairedDevicesChanged).toHaveBeenCalledWith({ labelOnly: true })
+      expect(onMobileRegistered).not.toHaveBeenCalled()
+      expect(registry.getDevice(fork.deviceId)?.name).toBe('CC’s iPad')
+      registry.flushPendingLastSeen()
+      expect(new DeviceRegistry(dir).getDevice(fork.deviceId)).toEqual({
+        ...before,
+        name: 'CC’s iPad',
+        lastSeenAt: expect.any(Number)
+      })
+
+      onPairedDevicesChanged.mockClear()
+      submit(key, 'iPhone')
+      expect(registry.getDevice(fork.deviceId)?.name).toBe('CC’s iPad')
+      expect(onPairedDevicesChanged).not.toHaveBeenCalled()
+    }
+  )
+
+  it('sanitizes device labels without leaving a lone surrogate', () => {
+    expect(sanitizeDeviceLabel(`${'a'.repeat(63)}\u{1F600}tail`, 'fallback')).toBe('a'.repeat(63))
+    expect(sanitizeDeviceLabel('Pixel\uD83D 9\uDE00', 'fallback')).toBe('Pixel 9')
+    expect(sanitizeDeviceLabel('\uD83D', 'fallback')).toBe('fallback')
+    expect(sanitizeDeviceLabel('CC\u2019s \u{1F600} iPad', 'fallback')).toBe(
+      'CC\u2019s \u{1F600} iPad'
+    )
+  })
+
+  it('preserves numeric custom mobile names and keeps runtime device-key rows non-refreshable', () => {
+    const registry = freshRegistry()
+    const mobileOffer = registry.addDevice('Mobile 2', 'mobile')
+    const mobileKey = nacl.sign.keyPair()
+    const mobilePub = Buffer.from(mobileKey.publicKey).toString('base64')
+    const mobileFork = registry.forkDeviceKey(mobileOffer.deviceId, mobilePub, 'Mobile 2')
+    const { connect } = harness(registry)
+    const keyedMobile = connect((hash) => ({
+      deviceId: mobileFork.deviceId,
+      deviceProofB64: sign(mobileKey, 'auth', hash)
+    }))
+    registerSocketDeviceKey(registry, keyedMobile.socket!, {
+      devicePublicKeyB64: mobilePub,
+      deviceProofB64: sign(mobileKey, 'register', keyedMobile.transcriptHashB64),
+      deviceLabel: 'iPhone'
+    })
+    expect(registry.getDevice(mobileFork.deviceId)?.name).toBe('Mobile 2')
+
+    const runtimeOffer = registry.addDevice('Mobile 10/28/2026', 'runtime')
+    const runtimeKey = nacl.sign.keyPair()
+    const runtimePub = Buffer.from(runtimeKey.publicKey).toString('base64')
+    const runtimeFork = registry.forkDeviceKey(
+      runtimeOffer.deviceId,
+      runtimePub,
+      'Mobile 10/28/2026'
+    )
+    const keyedRuntime = connect((hash) => ({
+      deviceId: runtimeFork.deviceId,
+      deviceProofB64: sign(runtimeKey, 'auth', hash)
+    }))
+    expect(() =>
+      registerSocketDeviceKey(registry, keyedRuntime.socket!, {
+        devicePublicKeyB64: runtimePub,
+        deviceProofB64: sign(runtimeKey, 'register', keyedRuntime.transcriptHashB64),
+        deviceLabel: 'Desktop'
+      })
+    ).toThrow('device_already_keyed')
+  })
+
   it('forks a pre-ticket token row per installation, then authenticates the key and keeps the token working', () => {
     // Rows paired before single-use tickets may be shared by several installations.
     const dir = mkdtempSync(join(tmpdir(), 'orca-device-key-'))

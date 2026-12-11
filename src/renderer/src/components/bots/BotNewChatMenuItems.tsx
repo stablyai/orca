@@ -12,6 +12,7 @@ import type { AgentPickerMenuLaunch } from '../agent/AgentLaunchPickerMenuRow'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
+import { AgentMenuLoadingRows } from '../agent/launch-menu/AgentMenuItems'
 import { BotAgentAvatar } from './BotAgentAvatar'
 import { botAgentLabel } from './bot-presentation'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
@@ -39,6 +40,7 @@ export function BotNewChatMenuItems({
 
   const entries = offers.agents
   const isTeammate = offers.workspaceTabs === 'teammate'
+  const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
   return (
     <>
@@ -52,7 +54,9 @@ export function BotNewChatMenuItems({
         </span>
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {hasReady ? (
+      {loading ? (
+        <AgentMenuLoadingRows count={model.placeholderCount} variant="create" />
+      ) : hasReady ? (
         <>
           <DropdownMenuLabel>
             {t('bots.sideChatsWith', 'Side chats with {{name}}', { name: bot.name })}

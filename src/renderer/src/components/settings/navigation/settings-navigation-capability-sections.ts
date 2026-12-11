@@ -153,7 +153,7 @@ export function buildSetupSettingsSections(
   options: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
-  const { isLocalWindowsHost, isWebClient } = options
+  const { isLocalWindowsHost, isWebClient, defaultWorktreeHostAvailable = false } = options
   const showDesktopOnlySettings = !isWebClient
   return withOrcaCloudSetupSections(options, t, [
     ...(showDesktopOnlySettings
@@ -203,7 +203,10 @@ export function buildSetupSettingsSections(
         'Workspace defaults, app setup, and maintenance.'
       ),
       icon: SlidersHorizontal,
-      searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
+      searchEntries: getGeneralPaneSearchEntries({
+        includeProjectRuntime: isLocalWindowsHost,
+        includeDefaultWorktreeHost: defaultWorktreeHostAvailable
+      }),
       group: 'setup'
     },
     ...(showDesktopOnlySettings

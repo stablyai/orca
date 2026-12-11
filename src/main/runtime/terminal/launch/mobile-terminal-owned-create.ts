@@ -140,14 +140,14 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
             ? { sessionId: stableSessionId }
             : {}),
         ...(isNewSession ? { isNewSession: true } : {}),
+        ...(opts.historySeed ? { historySeed: opts.historySeed } : {}),
         persistHostSessionBinding: true,
         // Publish only the authoritative snapshot below to avoid a temporary wrong-group placement.
         deferMobileSessionPublish: true,
         signal: opts.signal,
         ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
         ...(opts.resumesSleepingRecord ? { resumesSleepingRecord: true } : {}),
-        ...(opts.reopensPane ? { reopensPane: true } : {}),
-        historySeedFromSessionId: opts.historySeedFromSessionId
+        ...(opts.reopensPane ? { reopensPane: true } : {})
       })
     const terminal = await (opts.createMutation
       ? this.dedupeTerminalCreate(

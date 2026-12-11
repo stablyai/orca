@@ -13,6 +13,15 @@ export function accountsAfterInOrder<T extends { id: string }>(
   return [...ordered.slice(index + 1), ...ordered.slice(0, index)]
 }
 
+/** `accountsAfterInOrder(...).length > 0` without building the list. */
+export function hasAccountAfter(
+  ordered: readonly { id: string }[],
+  currentId: string | null | undefined
+): boolean {
+  const index = currentId ? ordered.findIndex((account) => account.id === currentId) : -1
+  return index >= 0 ? ordered.length > 1 : ordered.some((account) => account.id !== currentId)
+}
+
 /** Undefined is unknown or room, null is known spent with no reset. Paid overage adds no room. */
 export function subscriptionSpentUntil(
   reading: ProviderRateLimits | null,

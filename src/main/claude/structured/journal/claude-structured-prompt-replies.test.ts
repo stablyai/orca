@@ -39,10 +39,14 @@ function askUserQuestion() {
     throw new Error('expected a Claude question prompt')
   }
   const [item] = claudeQuestionItems({ sessionId: 'session-1', prompt })
-  return { prompt, questions: item!.body.questions! }
+  return { prompt, body: item!.body, questions: item!.body.questions! }
 }
 
 describe('Claude question replies', () => {
+  it('journals a grouped ask under its first question', () => {
+    expect(askUserQuestion().body.question).toBe('Which database?')
+  })
+
   it('submits a partly answered set, leaving skipped questions out as Claude does', () => {
     const { prompt, questions } = askUserQuestion()
     // The card's selections: database answered, features skipped, region typed.

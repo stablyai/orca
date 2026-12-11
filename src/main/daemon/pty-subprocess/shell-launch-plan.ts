@@ -36,7 +36,11 @@ import {
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
-import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-readiness/shell-ready'
+import {
+  addWslShellReadyFeatureEnv,
+  getShellLaunchConfig,
+  resolvePtyShellPath
+} from '../shell-readiness/shell-ready'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
@@ -173,6 +177,7 @@ export function createPtyShellLaunchPlan(
     }
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
       addOrcaWslInteropEnv(env)
+      addWslShellReadyFeatureEnv(env, Boolean(opts.command))
     }
     addTerminalHandleToWslEnv(env)
   } else {

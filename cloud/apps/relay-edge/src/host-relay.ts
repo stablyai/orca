@@ -46,6 +46,7 @@ export class HostRelay extends HostRelayDirector {
     if (refused) { return refused }
     const result = await this.store.applyAssignment(body)
     this.pushedCache = null
+    if (result.outcome === 'applied' || result.outcome === 'unchanged') { await this.releaseFrontDoor() }
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
       for (const ws of this.ctx.getWebSockets('control')) { this.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
@@ -67,6 +68,7 @@ export class HostRelay extends HostRelayDirector {
     await this.closeSilentControls()
     if (this.liveControls().length > 0) { return { outcome: 'busy' } }
     const devices = this.store.freezeForExport()
+    await this.holdFrontDoor()
     await this.closeSplices(() => true, RELAY_CLOSE_CODE.WRONG_CELL, 'host moving')
     await this.reschedule()
     return { outcome: 'exported', assignment: this.store.assignment(), devices }
@@ -101,6 +103,7 @@ export class HostRelay extends HostRelayDirector {
     // since, which sends the desktop back to the director once.
     const refused = controls.length > 0 || this.pushed() ? await this.claimAdminJti(replay) : null
     if (refused) { return refused }
+    await this.holdFrontDoor()
     if (controls.length === 0) { return { outcome: 'idle' } }
     for (const ws of controls) {
       this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
@@ -247,7 +250,7 @@ export class HostRelay extends HostRelayDirector {
       }
       if (now >= a.deadline) {
         if (a.phase === 'checking') { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable') }
-        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'invalid host proof' : 'first frame timeout') }
+        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'host proof timeout' : 'first frame timeout') }
         await this.onSocketGone(ws, 1006, '')
       }
     }

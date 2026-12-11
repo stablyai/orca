@@ -10,7 +10,6 @@ import {
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   runtimeEnvironmentStatusFromSnapshot,
   type RuntimeEnvironmentStatus
@@ -20,13 +19,15 @@ import {
   prepareManagedRuntimeRequest,
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
-import { wslHostsGateOpen } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
 import {
-  getWslHostPhoneGate,
   getWslHostService,
   onWslHostStatusesChanged
 } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
+import {
+  findRelayableEnvironment,
+  listRelayableEnvironments
+} from './relayable-runtime-environments'
 import type { SshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import {
   getRegisteredSshState,
@@ -60,25 +61,6 @@ export function retireMobileDesktopRelayEnvironment(environmentId: string): void
 const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
   recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
-}
-
-/** Servers a phone may reach, each with its WSL host reach (null for any other server). */
-async function listRelayableEnvironments(
-  userDataPath: string
-): Promise<{ environment: KnownRuntimeEnvironment; reach: WslHostPhoneReach | null }[]> {
-  // One records read per list: the phone polls it every few seconds.
-  const wslReaches = wslHostsGateOpen() ? await getWslHostPhoneGate()?.reachAll() : undefined
-  const relayable: { environment: KnownRuntimeEnvironment; reach: WslHostPhoneReach | null }[] = []
-  for (const environment of await listEnvironments(userDataPath)) {
-    const reach =
-      classifyRuntimeEnvironmentHost(environment).kind === 'wsl'
-        ? (wslReaches?.get(environment.id) ?? 'hidden')
-        : null
-    if (reach !== 'hidden') {
-      relayable.push({ environment, reach })
-    }
-  }
-  return relayable
 }
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
@@ -147,17 +129,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     },
     // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
     isOwnWslHost: async (environmentId) =>
-      (await listRelayableEnvironments(userDataPath)).some(
-        ({ environment, reach }) => environment.id === environmentId && reach !== null
-      ),
+      (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (environmentId, openingMethod, signal) => {
-      if (
-        !(await listRelayableEnvironments(userDataPath)).some(
-          ({ environment }) => environment.id === environmentId
-        )
-      ) {
+      if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
       const prepared = await prepareManagedRuntimeRequest(
@@ -270,7 +246,9 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     },
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener) =>
-      watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list'),
+      watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {
+        deferInitialBind: true
+      }),
     watchChanges: async (host, expected, callbacks) =>
       await watchRuntimeEnvironmentChanges({
         userDataPath,
@@ -278,11 +256,12 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         expected,
         preparation: PHONE_CALL_PREPARATION,
         findEnvironment: async () => {
-          const environment = (await listRelayableEnvironments(userDataPath)).find(
-            (entry) => entry.environment.id === host.environmentId
-          )?.environment
-          return environment
-            ? { pairingRevision: pairingRevision(environment), runtimeId: environment.runtimeId }
+          const entry = await findRelayableEnvironment(userDataPath, host.environmentId)
+          return entry
+            ? {
+                pairingRevision: pairingRevision(entry.environment),
+                runtimeId: entry.environment.runtimeId
+              }
             : undefined
         },
         callbacks

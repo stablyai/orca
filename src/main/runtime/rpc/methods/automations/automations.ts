@@ -5,6 +5,10 @@ import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
+  attachAutomationRunsWaiting,
+  attachAutomationRunWaiting
+} from '../../../../automations/observation/automation-run-waiting'
+import {
   AutomationCreate,
   AutomationId,
   AutomationList,
@@ -196,35 +200,52 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationRuns,
-    handler: (params, { runtime, requestId }) => {
+    handler: async (params, { runtime, requestId }) => {
+      const waitingDeps = { terminals: runtime }
       if (params.runId !== undefined) {
         if (!params.automationId) {
           throw new Error('A run id requires an automation id.')
         }
         return {
-          run: runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner)
+          run: await attachAutomationRunWaiting(
+            runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner),
+            waitingDeps
+          )
         }
       }
       if (params.preview) {
-        return previewAutomationRunsPage(
-          runtime.listAutomationRunsPage(
-            params.automationId,
-            params.expectedOwner,
-            params.limit,
-            params.cursor
-          ),
-          remoteRpcContentBudget(requestId ?? '')
-        )
-      }
-      if (params.limit !== undefined || params.cursor !== undefined) {
-        return runtime.listAutomationRunsPage(
+        const page = runtime.listAutomationRunsPage(
           params.automationId,
           params.expectedOwner,
           params.limit,
           params.cursor
         )
+        return previewAutomationRunsPage(
+          {
+            ...page,
+            runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+          },
+          remoteRpcContentBudget(requestId ?? '')
+        )
       }
-      return { runs: runtime.listAutomationRuns(params.automationId, params.expectedOwner) }
+      if (params.limit !== undefined || params.cursor !== undefined) {
+        const page = runtime.listAutomationRunsPage(
+          params.automationId,
+          params.expectedOwner,
+          params.limit,
+          params.cursor
+        )
+        return {
+          ...page,
+          runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+        }
+      }
+      return {
+        runs: await attachAutomationRunsWaiting(
+          runtime.listAutomationRuns(params.automationId, params.expectedOwner),
+          waitingDeps
+        )
+      }
     }
   })
 ]

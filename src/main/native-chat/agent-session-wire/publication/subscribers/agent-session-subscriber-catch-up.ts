@@ -113,7 +113,7 @@ async function deliver(
     return publishSnapshotFrame(port, subscriber, journal, subscriber.owedSnapshotFence, shared)
   }
   const reader = subscriberHistoryReader(subscriber)
-  const readPage = createAgentSessionCatchUpReader(journal, reader)
+  const readPage = createAgentSessionCatchUpReader(journal, reader, subscriber.scope)
   while (true) {
     const frame = await captureSubscriberFrame(port, subscriber, journal, (work) =>
       // Caught up at the adopted position, so there are no rows to read.
@@ -289,7 +289,7 @@ async function publishSnapshotFrame(
   subscriber.owedSnapshotFence = fence
   const reader = subscriberHistoryReader(subscriber)
   const frame = await captureSubscriberFrame(port, subscriber, journal, (work) =>
-    readAgentSessionHydrationFrame(journal, fence, reader, work, true)
+    readAgentSessionHydrationFrame(journal, fence, reader, work, true, subscriber.scope)
   )
   if (!frame) {
     return undefined

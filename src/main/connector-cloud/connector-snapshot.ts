@@ -50,7 +50,11 @@ export function connectorSnapshot(
     .flatMap((entry) => {
       const conversation = cloudConversation(entry.conversation)
       const activeAt =
-        entry.working || entry.prompt || entry.workersRunning || (entry.workers?.open ?? 0) > 0
+        entry.working ||
+        entry.prompt ||
+        entry.workersRunning ||
+        (entry.workers?.open ?? 0) > 0 ||
+        (entry.workers?.tasks ?? 0) > 0
           ? now
           : entry.activeAt
       return conversation && activeAt >= since ? [{ ...entry, conversation, activeAt }] : []

@@ -23,16 +23,17 @@ import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-st
 import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
+import { MobileNativeChatBotItemAskPreview } from './MobileNativeChatBotItemAskPreview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
-import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
+import { mobileNativeChatBotItemNoteStyles as stylesThemedSheet } from './mobile-native-chat-bot-item-note-styles'
 import { scaledType, stylesSheet } from './mobile-native-chat-message-styles'
 
 /** Chips a bulk line shows before "+N more", as on the desktop. */
@@ -161,10 +162,12 @@ function leadLength({ lead, chat, link }: BotItemNoteLine & { kind: 'line' }): n
 
 function QuietLine({
   line,
+  rowId,
   fontScale,
   ownerName
 }: {
   line: BotItemNoteLine & { kind: 'line' }
+  rowId: string
   fontScale: number
   ownerName?: string | null
 }): React.JSX.Element {
@@ -186,27 +189,40 @@ function QuietLine({
     </View>
   )
   if (line.items.length === 1) {
+    const onlyItem = line.items[0]!
     return (
       <View style={styles.line}>
         {icon}
-        <View style={styles.flow}>
-          <Lead line={line} type={type} fontScale={fontScale} />
-          <View style={styles.flowChip}>
-            <ItemChip item={line.items[0]!} fontScale={fontScale} open={open} />
-            {glued ? <Text style={[styles.text, styles.lead, type]}>{glued}</Text> : null}
+        <View style={styles.lineColumn}>
+          <View style={styles.columnFlow}>
+            <Lead line={line} type={type} fontScale={fontScale} />
+            <View style={styles.flowChip}>
+              <ItemChip item={onlyItem} fontScale={fontScale} open={open} />
+              {glued ? <Text style={[styles.text, styles.lead, type]}>{glued}</Text> : null}
+            </View>
+            {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+            {ownerBadge}
           </View>
-          {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
-          {ownerBadge}
+          {line.askPreview ? (
+            <MobileNativeChatBotItemAskPreview
+              item={onlyItem}
+              preview={line.askPreview}
+              rowId={rowId}
+              fontScale={fontScale}
+              open={open}
+            />
+          ) : null}
         </View>
       </View>
     )
   }
+  const stacked = leadLength(line) > LEAD_BESIDE_CHIPS_MAX
   return (
     <View style={styles.line}>
       {icon}
-      <View style={leadLength(line) > LEAD_BESIDE_CHIPS_MAX ? styles.stacked : styles.beside}>
+      <View style={stacked ? styles.stacked : styles.beside}>
         {line.chat || line.link ? (
-          <View style={styles.flow}>
+          <View style={stacked ? styles.columnFlow : styles.flow}>
             <Lead line={line} type={type} fontScale={fontScale} />
           </View>
         ) : line.lead ? (
@@ -336,6 +352,7 @@ export function MobileNativeChatBotItemNoteRow({
           <QuietLine
             key={`line:${line.items[0]!.uid}`}
             line={line}
+            rowId={rowId}
             fontScale={fontScale}
             ownerName={index === firstActivityIndex ? ownerName : null}
           />
@@ -365,59 +382,3 @@ export function mobileNativeChatBotItemRow(
     message.role === 'system' && message.blocks.length === 0 && !isNativeChatOrcaCard(message)
   return isBotItemMail(message) || folded ? <View testID={mobileNativeChatRowId(rowId)} /> : null
 }
-
-const stylesThemedSheet = themedStyleSheet((colors) => ({
-  row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
-    gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
-  },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  icon: { justifyContent: 'center' },
-  // One item: the lead, its chip and the rest flow as one sentence.
-  flow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xs
-  },
-  flowChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
-  beside: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
-  stacked: { flex: 1, minWidth: 0 },
-  lead: { flexShrink: 0 },
-  chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
-  text: { color: colors.textMuted, flexShrink: 1 },
-  ownerName: { color: colors.textPrimary, fontWeight: '500' },
-  more: { color: colors.textSecondary },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    maxWidth: '100%',
-    flexShrink: 1,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  },
-  chipText: {
-    flexShrink: 1,
-    color: colors.textSecondary
-  },
-  commentColumn: { alignItems: 'flex-end', gap: spacing.xs },
-  commentImages: { width: '88%' },
-  comment: { gap: spacing.xs },
-  // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
-  belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
-  commentOn: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6
-  }
-}))

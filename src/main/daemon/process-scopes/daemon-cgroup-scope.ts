@@ -261,15 +261,14 @@ export function migrateLegacyDaemonScope(
   }
 }
 
-/** Place the daemon or terminal host in a sibling user scope so unit-scoped parent shutdown cannot kill it. */
+/** Place the daemon in a sibling user scope so unit-scoped parent shutdown cannot kill it. */
 export function buildDurableDaemonScopeCommand(
   execPath: string,
   scriptArgs: string[],
-  unitOrNonce: string,
+  launchNonce: string,
   env: NodeJS.ProcessEnv,
   canonicalRuntimeDir: string | null = CANONICAL_USER_RUNTIME_DIR
 ): DurableDaemonScopeCommand {
-  const unit = unitOrNonce.endsWith('.scope') ? unitOrNonce : daemonScopeUnitName(unitOrNonce)
   const runtimeDir = resolveUserRuntimeDir(env, canonicalRuntimeDir)
   const scopeEnv: NodeJS.ProcessEnv = runtimeDir
     ? { ...env, XDG_RUNTIME_DIR: runtimeDir }
@@ -281,7 +280,7 @@ export function buildDurableDaemonScopeCommand(
     args: [
       '--user',
       '--scope',
-      `--unit=${unit}`,
+      `--unit=${daemonScopeUnitName(launchNonce)}`,
       '--property=TimeoutStopSec=5s',
       // Remove systemd's 15% DefaultTasksMax on the multi-agent daemon scope; parent slice limits still apply.
       '--property=TasksMax=infinity',

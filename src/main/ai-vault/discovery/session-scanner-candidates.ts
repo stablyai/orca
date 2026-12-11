@@ -1,4 +1,4 @@
-import { prioritizeAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
+import { pairAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
 import { readCodexRolloutSessionMetaId } from '../../codex/history/rollouts/codex-rollout-session-meta'
 import {
   codexRolloutHardlinkIdentity,
@@ -127,8 +127,5 @@ export async function sessionCandidatesFromDiscoveries(
     }
   }
   candidates.sort((a, b) => b.file.mtimeMs - a.file.mtimeMs)
-  return prioritizeAntigravityTranscriptCandidates(
-    candidates,
-    (candidate) => candidate.agent === 'antigravity'
-  )
+  return pairAntigravityTranscriptCandidates(candidates)
 }

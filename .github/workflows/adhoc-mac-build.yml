@@ -424,6 +424,10 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: matrix.arch == 'arm64'
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       # Mint the one-hour write token after build, just before potentially long notarization/publish.
       - name: Checkout workflow packaging scripts
         uses: actions/checkout@v6
@@ -499,6 +503,21 @@ jobs:
           files=()
           while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
           gh release upload "$TAG" "${files[@]}" --repo "$ADHOC_REPO" --clobber
+
+      - name: Upload optional Bun AOT runtime asset
+        if: matrix.arch == 'arm64'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "$ADHOC_REPO" --clobber
+          fi
 
       - name: Stage verified architecture manifest
         uses: actions/upload-artifact@v7

@@ -65,7 +65,9 @@ shows, then `orca.events.on(event, handler)` in `activate(orca)`. Fire one at th
 
 Declare it in `contributes.statusBarItems` (`{ "id", "text"?, "icon"?, "tone"?, "tooltip"?,
 "command"? }`, `engines.orca` `>=1.4.248`); a static item needs only `declarative`, and pressing it
-runs `command`, one of the plugin's own `contributes.commands`. From a worker, change it with
+runs `command`, one of the plugin's own `contributes.commands`. Items sit on the right; add
+`"alignment": "left"` (`engines.orca` `>=1.4.300`) to put one at the left edge, before the usage
+meters. From a worker, change it with
 `orca.host.call('statusBar.update', { id, text, tone, tooltip, visible })`; fields you leave out
 keep their value and `visible: false` hides it. Bind a key to the same command with
 `contributes.keybindings` (`{ "command", "key": "Mod+Shift+K" }`).

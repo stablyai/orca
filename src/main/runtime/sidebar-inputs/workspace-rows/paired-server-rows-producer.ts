@@ -17,9 +17,9 @@ import {
   relayHostFence
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
-import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
+import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
+import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -28,6 +28,7 @@ export const FALLBACK_REFRESH_MS = 30_000
 export class PairedServerRowsProducer implements ServerWorktreeRows {
   private readonly servers = new Map<string, ServerEntry>()
   private hosts: MobileDesktopRelayHosts | null = null
+  readonly reads = new ServerReadsInParts()
   private attachment: object | null = null
   private sourceGeneration = 0
   private detachHosts: (() => void) | null = null
@@ -166,6 +167,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
 
   private retire(entry: ServerEntry): void {
     this.servers.delete(entry.environmentId)
+    this.reads.forget(entry.environmentId)
     entry.watchSetup = null
     entry.watch?.close()
     this.revision.bump()
@@ -289,21 +291,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
 
   private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
     const { contactGeneration } = entry
-    const call = async (method: string, params?: unknown) =>
-      hosts.call({ environmentId: entry.environmentId }, method, params, {
-        // Readers consume cached rows, so use the normal transport deadline to accept slow answers while bounding hung calls.
-        expected: entry.identity
-      })
-    // Only on contact, ready, a replay or reposChanged, which every catalog write announces.
-    const readCatalog = entry.catalogStale
-    entry.catalogStale = false
-    const [fetched, catalog] = await Promise.all([
-      // An unreachable server keeps its last rows.
-      fetchServerWorktreeRows(entry.environmentId, call),
-      readCatalog
-        ? fetchPairedServerCatalog(entry.environmentId, call, entry.catalog).catch(() => null)
-        : null
-    ])
+    const { fetched, catalog, readCatalog } = await fetchPairedServerEntry(hosts, this.reads, entry)
     // Discard replies from pairings replaced or removed while fetching.
     if (this.servers.get(entry.environmentId) !== entry) {
       return

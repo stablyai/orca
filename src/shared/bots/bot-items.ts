@@ -1,7 +1,7 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
-import type { BotItemDecision } from './bot-item-ask'
+import type { BotItemQuestion } from './bot-item-question-view'
 import type { BotChatPerson } from './bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
@@ -177,6 +177,8 @@ export type BotItemLinkView =
       active: boolean
       /** Its triggers while it exists, for its label; absent from older hosts. */
       on?: AutomationLabelTrigger[]
+      /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
+      wakesAt?: number
     }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
@@ -291,8 +293,8 @@ export type BotItem = {
   /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
   people?: BotChatPerson[]
   /** Needs you: the agent's comment asking the owner. `gist`: its body's first line; `decisions`: its
-   *  question lines (`--ask`) and their quick replies (`--option`). */
-  question: { eventId: string; text: string; gist?: string; decisions?: BotItemDecision[] } | null
+   *  question lines (`--ask`) and their quick replies (`--option`); `images`: attached images (absent on older hosts). */
+  question: BotItemQuestion | null
   /** The ask waiting on the owner, which can be older than `question` when a later question left it
    *  open, and can outlast the Needs you another ask's answer ended; the item's view reads back to it.
    *  Absent from older hosts and from lists. */

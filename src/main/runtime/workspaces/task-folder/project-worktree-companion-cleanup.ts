@@ -12,6 +12,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import {
   preserveStagedWorktreeDetachedHead,
   removeMissingWorktreeRegistration
@@ -210,14 +211,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
               `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
             )
           }
-          checkedOutBranch =
-            (
-              await runTaskFolderGit(member.checkoutPath, [
-                'rev-parse',
-                '--abbrev-ref',
-                'HEAD'
-              ]).catch(() => '')
-            ).trim() || null
+          checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
+            stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+          }))
           const removeArgs = args.force
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]

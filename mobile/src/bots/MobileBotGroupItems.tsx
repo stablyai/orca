@@ -218,6 +218,8 @@ export function MobileBotGroupItems({
           }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
+          client={client}
+          listVisible={visible && pager.page === null}
         />
       )
     }
@@ -305,7 +307,7 @@ export function MobileBotGroupItems({
         title={group?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
           faces.length > 0 ? (
-            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
+            <MobileBotFaceStack faces={faces} slot={24} ringColor={colors.sheetSurface} />
           ) : undefined
         }
         {...(summary ? { subtitle: summary } : {})}
@@ -410,9 +412,6 @@ export function MobileBotGroupItems({
     </>
   )
 }
-// The room's NavBar faces.
-const TITLE_FACES = 24
-
 const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   scrollContent: { paddingBottom: spacing.lg }

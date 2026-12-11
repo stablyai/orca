@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Laptop, Server, UserRound } from 'lucide-rea
 import {
   ACCOUNT_CONNECTORS,
   type BotConnector,
+  botsLinkSummary,
   useBotConnectorAvailable
 } from '@/components/bots/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/BotConnectorsHostNotice'
@@ -29,7 +30,7 @@ import { useBotHostNeedsBot } from '@/lib/bot-host-page'
 import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
-import { botDiscordServers, type Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -133,10 +134,8 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'discord') {
-    return bots.some((bot) => botDiscordServers(bot).length > 0)
-      ? translate('settings.bots.slackConnected', 'Connected')
-      : translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
+  if (id === 'discord' || id === 'telegram') {
+    return botsLinkSummary(bots, id)
   }
   const connected =
     id === 'linear'
@@ -181,7 +180,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
       <ul className="divide-y divide-border rounded-md border border-border">
-        {ACCOUNT_CONNECTORS.map((connector) => (
+        {ACCOUNT_CONNECTORS.filter((c) => c.id !== 'telegram' || available(c)).map((connector) => (
           <li
             key={connector.id}
             aria-disabled={!available(connector)}

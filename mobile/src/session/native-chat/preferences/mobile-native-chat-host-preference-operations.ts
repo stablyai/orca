@@ -1,5 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
+import { connectionHostSettingsRead } from '../../../query/host-settings-query'
 import { settingsMember, settingsField } from '../../../settings/mobile-settings-projection'
 
 // Missing reports let the caller tell an older host's absence from a reported value.
@@ -19,7 +20,7 @@ function reportedBooleanSettingReader<Variant extends string>(
   }
 }
 
-export const nativeChatQueueFollowUpsRead = bindDeferredRpcOperation(
+const rawQueueFollowUpsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.native-chat-follow-up-behavior-or-skip',
     method: 'settings.get',
@@ -28,8 +29,9 @@ export const nativeChatQueueFollowUpsRead = bindDeferredRpcOperation(
     read: reportedBooleanSettingReader('nativeChatQueueFollowUps', 'follow-up-behavior')
   })
 )
+export const nativeChatQueueFollowUpsRead = connectionHostSettingsRead(rawQueueFollowUpsRead)
 
-export const nativeChatCiResultLinesRead = bindDeferredRpcOperation(
+const rawCiResultLinesRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.native-chat-ci-result-lines-or-skip',
     method: 'settings.get',
@@ -38,3 +40,4 @@ export const nativeChatCiResultLinesRead = bindDeferredRpcOperation(
     read: reportedBooleanSettingReader('nativeChatCiResultLines', 'ci-result-lines')
   })
 )
+export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)

@@ -220,7 +220,8 @@ export function useOnboardingFlow(
     preflightStatus,
     preflightStatusLoading,
     linearStatus,
-    linearStatusChecked
+    linearStatusChecked,
+    waitingForSettings
   })
 
   // Why: auto-pick only on first mount; otherwise re-running would clobber/race the user's own agent selection.

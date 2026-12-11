@@ -13,6 +13,7 @@ import {
   parseGitLabLabelDraft,
   toggleGitLabLabelDraft
 } from './gitlab-item-dialog-parts'
+import { gitLabEmojiMarkdown } from './gitlab-emoji-shortcodes'
 import type { GitLabDetailsEditing } from './use-gitlab-details-editing'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
@@ -318,6 +319,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
           ) : null}
           <CommentMarkdown
             content={details.body}
+            extension={gitLabEmojiMarkdown}
             variant="document"
             className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
           />

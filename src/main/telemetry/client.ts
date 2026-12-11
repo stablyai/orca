@@ -240,7 +240,10 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
   const mainOwnedProps =
     name === 'app_opened'
-      ? { agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true }
+      ? {
+          agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
+          bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true
+        }
       : sampleRate < 1
         ? { sample_rate: sampleRate }
         : {}

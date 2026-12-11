@@ -10,6 +10,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -138,8 +139,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
       ...(links.length > 0 ? { links } : {}),
-      ...optional('forBot', getOptionalStringFlag(flags, 'for')),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat'))
+      ...optional('forBot', getPresentStringFlag(flags, 'for')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat'))
     })
   },
   'bot item set': async (ctx) => {
@@ -213,13 +214,13 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.reassign', {
       item: itemId(flags),
       to: getRequiredStringFlag(flags, 'to'),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat')),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
   },
   'bot item list': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')

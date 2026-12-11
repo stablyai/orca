@@ -1,5 +1,6 @@
 import {
   WorkspaceCleanupCodexHistoryDiskUsageParams,
+  WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
@@ -93,6 +94,22 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     share: 'not-shared',
     params: null,
     handler: () => readOrcaChatHistoryDiskUsage(getProfileUserDataPath())
+  }),
+  defineMethod({
+    name: 'workspaceCleanup.oldOrcaChats',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) =>
+      (await ensureWorkspaceCleanupRunner(runtime)).oldOrcaChats.preview()
+  }),
+  defineMethod({
+    name: 'workspaceCleanup.deleteOldOrcaChats',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: WorkspaceCleanupDeleteOldOrcaChatsParams,
+    handler: async ({ previewId, replyBy }, { runtime }) =>
+      (await ensureWorkspaceCleanupRunner(runtime)).oldOrcaChats.delete(previewId, replyBy)
   }),
   defineMethod({
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',

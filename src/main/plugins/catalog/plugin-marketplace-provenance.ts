@@ -12,6 +12,7 @@ import type {
   PluginMarketplaceStore
 } from './plugin-marketplace-store'
 import type { PluginImageCache } from '../media/plugin-image-cache'
+import { forgetRemovedCatalogs } from './plugin-catalog-read-state'
 
 export async function saveMarketplaceSnapshot(
   store: PluginMarketplaceStore,
@@ -88,6 +89,7 @@ export async function pruneMarketplaceImageCache(
     return
   }
   const sources = await store.listSources()
+  forgetRemovedCatalogs(new Set(sources.map(({ source }) => source.url)))
   const retain = new Set<string>()
   for (const source of sources) {
     // Abort pruning if any snapshot cannot be read so live catalog images are never evicted.

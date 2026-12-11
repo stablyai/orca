@@ -33,6 +33,7 @@ import {
 import { loadHostCatalog } from '../host-catalog/host-store'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
+import { hostScopeKey } from '../query/host-query-key'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
@@ -42,6 +43,7 @@ import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 import { useHomeActiveAgents } from './use-home-active-agents'
+import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 import { useHomeWorktreeInfo } from './use-home-wsl-agents'
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
@@ -209,8 +211,29 @@ export function useMobileHomeData() {
         entry.client.notifyForeground('app-resume')
       }
     }
-    await Promise.all(allClientsRef.current.map((entry) => refetchHostAgents(entry.hostId, false)))
-  }, [refetchHostAgents])
+    await Promise.all(
+      allClientsRef.current.map(async (entry) => {
+        if (entry.client.getState() !== 'connected') {
+          return
+        }
+        // Pull-to-refresh also recovers missed active WSL relayHostRowsChanged notices or failed row reads.
+        await Promise.all([
+          refetchHostAgents(entry.hostId, false),
+          queryClient.refetchQueries(
+            { queryKey: [...hostScopeKey(entry.hostId), homeWslHostsQuery.family], type: 'active' },
+            { cancelRefetch: false, throwOnError: false }
+          ),
+          queryClient.refetchQueries(
+            {
+              queryKey: [...hostScopeKey(entry.hostId), homeWslHostRowsQuery.family],
+              type: 'active'
+            },
+            { cancelRefetch: false, throwOnError: false }
+          )
+        ])
+      })
+    )
+  }, [queryClient, refetchHostAgents])
   const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(

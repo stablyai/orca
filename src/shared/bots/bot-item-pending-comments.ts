@@ -37,6 +37,8 @@ export type BotItemPendingComment = {
   /** What it answers, as this device composed it: never posted, kept whatever the host takes, so the
    *  ask shows its lines as sent, and they can't be sent twice, whatever the comment's words. */
   intent?: BotItemPendingIntent
+  /** Retry starts a new sending cue without changing the comment's time. */
+  retriedAt?: number
   failed: boolean
   /** Failed after it went out, with no request id to dedupe a Retry by: it may be on the host, so it
    *  offers only Discard until the read shows it. */
@@ -97,6 +99,10 @@ function botItemPendingCommentsShownByRead(
     }
   }
   return { done, confirmed, floors }
+}
+
+export function canRetryBotItemPendingComment(entry: BotItemPendingComment): boolean {
+  return entry.failed && !entry.mayHaveArrived
 }
 
 export function botItemPendingCommentText(entry: BotItemPendingComment): string {
@@ -234,12 +240,13 @@ function deliver(
           delivery.refresh()
           return
         }
-        update(key, id, {
-          failed: true,
-          ...(error instanceof BotItemCommentMayHaveArrived && !entry.requestId
-            ? { mayHaveArrived: true as const }
-            : {})
-        })
+        update(
+          key,
+          id,
+          error instanceof BotItemCommentMayHaveArrived && !entry.requestId
+            ? { failed: true, mayHaveArrived: true }
+            : { failed: true }
+        )
       }
     )
   queues.set(key, queued)
@@ -331,7 +338,7 @@ export function createBotItemPendingCommentsHook({
       },
       retry: (id) => {
         const entry = read(key).find((candidate) => candidate.event.id === id)
-        if (entry?.failed && !entry.mayHaveArrived) {
+        if (entry && canRetryBotItemPendingComment(entry)) {
           if (botItemPendingCommentText(entry).length > BOT_ITEM_LIMITS.text) {
             delivery.failed(
               new Error(`Comment must be at most ${BOT_ITEM_LIMITS.text} characters.`),
@@ -339,7 +346,7 @@ export function createBotItemPendingCommentsHook({
             )
             return
           }
-          update(key, id, { failed: false })
+          update(key, id, { failed: false, retriedAt: Date.now() })
           deliver(key, entry, delivery)
         }
       },
