@@ -111,6 +111,7 @@ export function FileExplorerRow({
   onNativeDragExpandDir
 }: FileExplorerRowProps): React.JSX.Element {
   const t = useTranslate()
+  const [menuOpen, setMenuOpen] = React.useState(false)
   const showLoadError = node.isDirectory && isExpanded && !isLoading && loadError !== null
   const rowDropDir = node.isDirectory ? node.path : targetDir
   const { setRowDragNode, handleDragOver, handleDragEnter, handleDragLeave, handleDrop } =
@@ -129,6 +130,7 @@ export function FileExplorerRow({
   return (
     <ContextMenu
       onOpenChange={(open) => {
+        setMenuOpen(open)
         if (!open) {
           return
         }
@@ -261,29 +263,31 @@ export function FileExplorerRow({
           ) : null}
         </button>
       </ContextMenuTrigger>
-      <FileExplorerRowContextMenu
-        node={node}
-        isExpanded={isExpanded}
-        deleteShortcutLabel={deleteShortcutLabel}
-        connectionId={connectionId}
-        runtimeDownloadContext={runtimeDownloadContext}
-        canOpenInOrcaBrowser={canOpenInOrcaBrowser}
-        canCollapseFolderSubtree={canCollapseFolderSubtree}
-        targetDir={targetDir}
-        targetDepth={targetDepth}
-        selectionSize={selectionSize}
-        onViewFile={onViewFile}
-        onCopyPaths={onCopyPaths}
-        onStartNew={onStartNew}
-        onStartRename={onStartRename}
-        onDuplicate={onDuplicate}
-        onAddFolderAsProject={onAddFolderAsProject}
-        canAddAsProject={canAddAsProject}
-        onOpenInTerminal={onOpenInTerminal}
-        onRequestDelete={onRequestDelete}
-        onCollapseFolderSubtree={onCollapseFolderSubtree}
-        onFindInFolder={onFindInFolder}
-      />
+      {menuOpen ? (
+        <FileExplorerRowContextMenu
+          node={node}
+          isExpanded={isExpanded}
+          deleteShortcutLabel={deleteShortcutLabel}
+          connectionId={connectionId}
+          runtimeDownloadContext={runtimeDownloadContext}
+          canOpenInOrcaBrowser={canOpenInOrcaBrowser}
+          canCollapseFolderSubtree={canCollapseFolderSubtree}
+          targetDir={targetDir}
+          targetDepth={targetDepth}
+          selectionSize={selectionSize}
+          onViewFile={onViewFile}
+          onCopyPaths={onCopyPaths}
+          onStartNew={onStartNew}
+          onStartRename={onStartRename}
+          onDuplicate={onDuplicate}
+          onAddFolderAsProject={onAddFolderAsProject}
+          canAddAsProject={canAddAsProject}
+          onOpenInTerminal={onOpenInTerminal}
+          onRequestDelete={onRequestDelete}
+          onCollapseFolderSubtree={onCollapseFolderSubtree}
+          onFindInFolder={onFindInFolder}
+        />
+      ) : null}
     </ContextMenu>
   )
 }

@@ -1,23 +1,17 @@
 import React from 'react'
-import { Copy, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-search/search-match-count'
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
-import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
+import { CopyPathMenu, NameMatchContextMenu } from './CombinedSearchRowMenus'
 import {
   formatScopeHeadingPath,
   getCombinedSearchOptionId,
@@ -27,7 +21,6 @@ import {
 
 export type ActivateRow = (index: number, permanent: boolean) => void
 export type ToNode = (match: NameMatch) => TreeNode | null
-const noop = (): void => {}
 
 function optionClassName(active: boolean): string {
   return cn(
@@ -44,28 +37,6 @@ function keepFieldFocus(event: React.MouseEvent): void {
   if (event.button === 0) {
     event.preventDefault()
   }
-}
-
-function CopyPathMenu({
-  children,
-  copyValue,
-  label
-}: {
-  children: React.ReactElement
-  copyValue: string
-  label: string
-}): React.JSX.Element {
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
-          <Copy className="size-3.5" />
-          {label}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  )
 }
 
 function HighlightedName({ match }: { match: NameMatch }): React.JSX.Element {
@@ -185,32 +156,9 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         return content
       }
       return (
-        <ContextMenu onOpenChange={(open) => !open && onMenuClosed()}>
-          <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
-          <FileExplorerRowContextMenu
-            node={node}
-            isExpanded={false}
-            deleteShortcutLabel={rowActions.deleteShortcutLabel}
-            connectionId={rowActions.connectionId}
-            runtimeDownloadContext={rowActions.runtimeDownloadContext}
-            canOpenInOrcaBrowser={rowActions.canOpenInOrcaBrowser(node.path)}
-            canCollapseFolderSubtree={false}
-            targetDir={dirname(node.path)}
-            targetDepth={node.depth}
-            selectionSize={1}
-            onViewFile={() => rowActions.open(node, false)}
-            onCopyPaths={(pathKind) => rowActions.copyPaths(node, pathKind)}
-            onStartNew={rowActions.startNew}
-            onStartRename={rowActions.startRename}
-            onDuplicate={rowActions.duplicate}
-            onAddFolderAsProject={noop}
-            canAddAsProject={false}
-            onOpenInTerminal={noop}
-            onRequestDelete={() => rowActions.requestDelete(node)}
-            onCollapseFolderSubtree={noop}
-            onFindInFolder={noop}
-          />
-        </ContextMenu>
+        <NameMatchContextMenu node={node} rowActions={rowActions} onMenuClosed={onMenuClosed}>
+          {content}
+        </NameMatchContextMenu>
       )
     }
     case 'show-all':
