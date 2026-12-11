@@ -307,6 +307,30 @@ describe('the loop bound', () => {
     expect(release()).toEqual({ released: true })
   })
 
+  it('counts mail a person edited that was sent and never accepted', () => {
+    card('a', 1, 5)
+    reopen('restart')
+    expect(release({ automatic: true })).toEqual({ released: true })
+    // Edited mail is admitted as not the person's, so only its missing acceptance shows the loop.
+    attempt('edited-mail', head().released + 1, false)
+    card('b', 2, 5)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: false, refusal: 'loop' })
+  })
+
+  it('does not count another agent’s turn that was accepted', () => {
+    card('a', 1, 5)
+    reopen('restart')
+    expect(release({ automatic: true })).toEqual({ released: true })
+    const released = head().released
+    attempt('mail-turn', released + 1, false, released + 2)
+    card('b', 2, 5)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: true })
+  })
+
   it('releases again when the released card was never sent', () => {
     card('a', 1, 5)
     reopen('restart')

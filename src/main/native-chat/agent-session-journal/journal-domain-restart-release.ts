@@ -37,7 +37,7 @@ type ReleaseOptions = Pick<Release, 'automatic' | 'onlyUnattended'>
 export const JOURNAL_RESTART_RELEASE_LOOP_SQL = `SELECT EXISTS(SELECT 1
   FROM journal_submission_attempts INDEXED BY journal_submission_submitted
   WHERE session_id=? AND epoch=? AND current=1 AND submitted_sequence IS NOT NULL
-    AND submitted_sequence>? AND admitted_personal=1) AS loops`
+    AND submitted_sequence>? AND dispatch_state<>'accepted') AS loops`
 
 // The partial index's own state term lets SQLite prove the index covers these rows.
 export const JOURNAL_RESTART_RELEASE_CANDIDATES_SQL = `SELECT DISTINCT head.session_id, head.epoch,
@@ -132,8 +132,9 @@ function clearMembers(
   )
 }
 
-/** After an automatic release, a personal card was sent and never accepted: it may have crashed
- *  the agent, so the next launch leaves the queue to the person. Mail turns do not count. */
+/** After an automatic release, no turn of the person's was accepted and something sent since never
+ *  was, edited mail included: it may have crashed the agent, so the queue waits for the person.
+ *  Another agent's turn that was accepted neither counts nor resets this. */
 function restartReleaseLoops(
   db: Database.Database,
   target: Target,
