@@ -2,6 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { translateMain } from '../../i18n/main-i18n'
 
 // Chromium ExtensionManifest::Location enum values.
 const CHROME_LOCATION_UNPACKED = 4
@@ -197,7 +198,10 @@ export async function classifyChromiumProfileExtensions(
           kind: 'skipped',
           id,
           name: id,
-          reason: 'Only Chrome Web Store extensions can be imported'
+          reason: translateMain(
+            'browser.import.extensions.onlyChromeWebStore',
+            'Only Chrome Web Store extensions can be imported'
+          )
         })
       }
       continue
@@ -225,7 +229,10 @@ export async function classifyChromiumProfileExtensions(
         kind: 'skipped',
         id,
         name,
-        reason: 'Only Chrome Web Store extensions can be imported'
+        reason: translateMain(
+          'browser.import.extensions.onlyChromeWebStore',
+          'Only Chrome Web Store extensions can be imported'
+        )
       })
       continue
     }
@@ -235,7 +242,10 @@ export async function classifyChromiumProfileExtensions(
         kind: 'skipped',
         id,
         name,
-        reason: 'Manifest V2 extensions are no longer supported'
+        reason: translateMain(
+          'browser.import.extensions.manifestV2Unsupported',
+          'Manifest V2 extensions are no longer supported'
+        )
       })
       continue
     }
