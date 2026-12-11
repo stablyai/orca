@@ -115,22 +115,17 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   }
   const runOverList = pager.page === 'run'
   const runVisible = runOverList || (pager.page === 'detail' && runPager.page !== null)
-  // Back closes the top page; with none open, the screen's own Back leaves.
+  // Back closes the top page. With none open, or on the page a rooted screen opened on, nothing
+  // claims it, so the screen's own Back and swipe leave.
+  const rootPage = onLeave !== undefined && !runPager.page && (pager.page === 'detail' || runRooted)
   useBackClaim(
-    pager.page
+    pager.page && !rootPage
       ? () => {
-          if (runOverList && runRooted && onLeave) {
-            return false
-          }
           if (runOverList || runPager.page) {
             closeRun()
-            return true
+          } else {
+            closeDetail()
           }
-          // The screen's own Back leaves.
-          if (onLeave) {
-            return false
-          }
-          closeDetail()
           return true
         }
       : null
