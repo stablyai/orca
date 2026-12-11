@@ -237,10 +237,10 @@ export function CollapsedBranchPill({
   const avatarBadge = hasActivity
     ? { status: 'working' as const, sleeping: false, compact: true }
     : null
-  const repliesLabel =
-    replyCount === 1
-      ? t('bots.groups.thread.oneReply', '1 reply')
-      : t('bots.groups.thread.manyReplies', '{{value0}} replies', { value0: replyCount })
+  const repliesLabel = t('bots.groups.thread.replyCount', '{{count}} replies', {
+    count: replyCount,
+    defaultValue_one: '{{count}} reply'
+  })
   const activityStatusLabel = !hasActivity
     ? null
     : liveActivity.runningTurns > 0
@@ -278,6 +278,7 @@ export function CollapsedBranchPill({
       aria-label={expandLabel}
       data-thread-collapsed-pill=""
       data-thread-collapsed-active={hasActivity ? 'true' : undefined}
+      data-native-chat-find-skip=""
       onClick={onExpand}
       className="group/pill flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg border border-transparent bg-muted/45 px-2 py-1 text-left text-xs text-chat-foreground-faint transition-colors hover:border-border/80 hover:bg-muted/80 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >

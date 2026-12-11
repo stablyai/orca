@@ -17,8 +17,7 @@ import {
   buildBotGroupThreadForest,
   DEFAULT_BOT_GROUP_MAX_VISUAL_DEPTH,
   findBotGroupRoom,
-  type BotGroupMessage,
-  type BotGroupTurn as Turn
+  type BotGroupMessage
 } from '../../../../shared/bots/bot-group'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -40,7 +39,11 @@ import { BotGroupNewReplyPill } from './BotGroupNewReplyPill'
 import { useBotGroupThreadNavigation } from './use-bot-group-thread-navigation'
 import { useBotGroupReplyTarget } from './use-bot-group-reply-target'
 import { useBotGroupTurnWorkers } from './use-bot-group-turn-workers'
-import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
+import {
+  BotGroupTranscriptRows,
+  buildBotGroupReaders,
+  useBotGroupTranscriptRows
+} from './bot-group-transcript-rows'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
@@ -95,7 +98,7 @@ export function BotGroupChat({
       }),
     []
   )
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, historyReplyKeys, apply, loadEarlier } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -114,51 +117,10 @@ export function BotGroupChat({
       }),
     [loaded, data?.replies]
   )
-  const readers = useMemo(() => {
-    if (!group) {
-      return []
-    }
-    const bySession = new Map<
-      string,
-      Pick<Turn, 'sessionId' | 'agent'> & { operationIds: string[] }
-    >()
-    for (const member of group.members) {
-      const bot = bots.find((bot) => bot.id === member.botId && bot.hostId === group.hostId)
-      if (bot) {
-        bySession.set(member.sessionId, {
-          sessionId: member.sessionId,
-          agent: bot.agent,
-          operationIds: []
-        })
-      }
-    }
-    const trackTurn = (turn: Turn): void => {
-      if (turn.revoked || turn.frozenItems || turn.error !== undefined) {
-        return
-      }
-      const existing = bySession.get(turn.sessionId)
-      if (existing) {
-        if (!existing.operationIds.includes(turn.operationId)) {
-          existing.operationIds.push(turn.operationId)
-        }
-      } else {
-        bySession.set(turn.sessionId, {
-          sessionId: turn.sessionId,
-          agent: turn.agent,
-          operationIds: [turn.operationId]
-        })
-      }
-    }
-    for (const message of loaded) {
-      for (const turn of message.turns) {
-        trackTurn(turn)
-      }
-    }
-    for (const posted of data?.replies ?? []) {
-      trackTurn(posted.turn)
-    }
-    return [...bySession.values()]
-  }, [group, bots, loaded, data?.replies])
+  const readers = useMemo(
+    () => buildBotGroupReaders(group, bots, loaded, data?.replies),
+    [group, bots, loaded, data?.replies]
+  )
   const { room, mentionNames, recipientId } = useBotGroupComposerRoom(
     `bot-group:${roomId}`,
     group,
@@ -207,10 +169,20 @@ export function BotGroupChat({
     isWorking: working,
     isVisible
   })
+  const {
+    replyTarget,
+    replySelectionId,
+    displayPlacement,
+    replyToMessage,
+    replyToBot,
+    clearReplyTarget,
+    consumeReplyTarget
+  } = useBotGroupReplyTarget({ roomId, group, bots, composerRef })
   const threadNav = useBotGroupThreadNavigation({
     roomId,
     forest,
-    scrollRef: follow.scrollRef
+    scrollRef: follow.scrollRef,
+    historyReplyKeys
   })
   const roomLinkContext = roomContext?.fileLinkContext ?? null
   const linkContextFor = useBotGroupLinkContextFor(fileContexts, roomLinkContext)
@@ -224,9 +196,18 @@ export function BotGroupChat({
     fileLinkContext: roomLinkContext,
     composerReady: Boolean(group),
     conversationShown: forest.length > 0,
-    menu: {
-      showTerminalPaneActions: false,
-      fileLinkContext: linkContextFor
+    menu: { showTerminalPaneActions: false, fileLinkContext: linkContextFor },
+    onKeyDown: (event) => {
+      if (
+        isVisible &&
+        replyTarget &&
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing
+      ) {
+        event.preventDefault()
+        clearReplyTarget()
+      }
     },
     sessionHistory: 'workspace'
   })
@@ -259,14 +240,11 @@ export function BotGroupChat({
     },
     [group, threadId]
   )
-  const { replyTarget, displayPlacement, replyToMessage, replyToBot, clearReplyTarget } =
-    useBotGroupReplyTarget({ roomId, group, bots, composerRef })
-
   const { jumpToLatest } = follow
   const { jumpToNode } = threadNav
   const onSent = useCallback(
-    (message: BotGroupMessage) => {
-      clearReplyTarget()
+    (message: BotGroupMessage, sentSelectionId: number | null) => {
+      consumeReplyTarget(sentSelectionId)
       apply({ kind: 'sent', message })
       if (message.displayPlacement?.kind === 'attach') {
         jumpToNode(message.id)
@@ -274,7 +252,7 @@ export function BotGroupChat({
         jumpToLatest()
       }
     },
-    [apply, clearReplyTarget, jumpToLatest, jumpToNode]
+    [apply, consumeReplyTarget, jumpToLatest, jumpToNode]
   )
   const transport = useBotGroupComposerTransport({
     roomId,
@@ -282,6 +260,7 @@ export function BotGroupChat({
     group,
     chosen,
     displayPlacement,
+    replySelectionId,
     onSent,
     onError: setError
   })

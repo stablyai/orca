@@ -64,6 +64,9 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
     clipsOf(match.startContainer.parentElement)
   return {
     inView: (match, bar) => {
+      if (isInsideUntilFound(match.startContainer)) {
+        return false
+      }
       const rect = match.getBoundingClientRect()
       return (
         within(rect, transcript.getBoundingClientRect()) &&
@@ -74,6 +77,9 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
       )
     },
     clippedAway: (match) => {
+      if (isInsideUntilFound(match.startContainer)) {
+        return false
+      }
       const fixed = clipsOfMatch(match).filter((clip) => !clip.scrolls)
       if (fixed.length === 0) {
         return false
@@ -107,9 +113,85 @@ export function nativeChatFindScrollDelta(match: Box, view: Box, bar: Box | null
 }
 
 /** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
-const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
+const SKIPPED_TEXT_SELECTOR =
+  '.sr-only, [hidden]:not([hidden="until-found"]), [data-native-chat-find-skip]'
+/** Collapsible regions kept searchable until matched (e.g. collapsed bot-group thread branches). */
+export const UNTIL_FOUND_SELECTOR = '[hidden="until-found"]'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
 export const WORD_GROUP_SELECTOR = '[data-word-group]'
+
+export function isInsideUntilFound(node: Node | null): boolean {
+  const element = node instanceof Element ? node : (node?.parentElement ?? null)
+  return element?.closest(UNTIL_FOUND_SELECTOR) !== null
+}
+
+/** First match currently visible in `scroller`, or the first match at/below the top edge. */
+export function firstVisibleNativeChatFindMatch(
+  matches: readonly Range[],
+  scroller: Element | null,
+  bar: DOMRectReadOnly | null
+): { index: number; inView: boolean } {
+  if (matches.length === 0) {
+    return { index: -1, inView: false }
+  }
+  if (!scroller) {
+    return { index: 0, inView: false }
+  }
+  const geometry = nativeChatFindGeometry(scroller)
+  const viewTop = scroller.getBoundingClientRect().top
+  let below = -1
+  for (const [index, match] of matches.entries()) {
+    if (isInsideUntilFound(match.startContainer)) {
+      if (below === -1) {
+        below = index
+      }
+      continue
+    }
+    const rect = match.getBoundingClientRect()
+    if (rect.bottom < viewTop) {
+      continue
+    }
+    if (geometry.inView(match, bar)) {
+      return { index, inView: true }
+    }
+    if (below === -1 && rect.top >= viewTop) {
+      below = index
+    }
+  }
+  return { index: below === -1 ? matches.length - 1 : below, inView: false }
+}
+
+/** Dispatches `beforematch` on every collapsed `hidden="until-found"` ancestor of `match`. */
+export function revealUntilFoundAncestors(match: Range, boundary: Element | null): boolean {
+  const regions: HTMLElement[] = []
+  let current: Element | null =
+    match.startContainer instanceof Element
+      ? match.startContainer
+      : match.startContainer.parentElement
+  while (current && current !== boundary) {
+    if (current instanceof HTMLElement && current.getAttribute('hidden') === 'until-found') {
+      regions.push(current)
+    }
+    current = current.parentElement
+  }
+  for (const region of regions) {
+    region.dispatchEvent(new Event('beforematch'))
+  }
+  return regions.length > 0
+}
+
+function isHiddenInsideUntilFound(element: HTMLElement): boolean {
+  for (let current: HTMLElement | null = element; current; current = current.parentElement) {
+    if (current.getAttribute('hidden') === 'until-found') {
+      return false
+    }
+    const style = getComputedStyle(current)
+    if (style.display === 'none' || style.visibility === 'hidden') {
+      return true
+    }
+  }
+  return false
+}
 
 export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): DomTextSearchScope {
   const rejected = new Map<HTMLElement, boolean>()
@@ -117,10 +199,15 @@ export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): D
     rejectElement: (element) => {
       let reject = rejected.get(element)
       if (reject === undefined) {
-        reject =
-          element.closest(SKIPPED_TEXT_SELECTOR) !== null ||
-          (typeof element.checkVisibility === 'function' &&
-            !element.checkVisibility({ visibilityProperty: true }))
+        if (element.closest(SKIPPED_TEXT_SELECTOR) !== null) {
+          reject = true
+        } else if (element.closest(UNTIL_FOUND_SELECTOR) !== null) {
+          reject = isHiddenInsideUntilFound(element)
+        } else {
+          reject =
+            typeof element.checkVisibility === 'function' &&
+            !element.checkVisibility({ visibilityProperty: true })
+        }
         rejected.set(element, reject)
       }
       return reject

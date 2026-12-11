@@ -31,6 +31,7 @@ async function sendBotGroupPost({
   text,
   images,
   displayPlacement,
+  replySelectionId,
   setSending,
   onSent,
   onError
@@ -40,8 +41,9 @@ async function sendBotGroupPost({
   text: string
   images: readonly string[]
   displayPlacement?: BotGroupDisplayPlacement
+  replySelectionId: number | null
   setSending: (sending: boolean) => void
-  onSent: (message: BotGroupMessage) => void
+  onSent: (message: BotGroupMessage, replySelectionId: number | null) => void
   onError: (error: string | null) => void
 }): Promise<boolean> {
   setSending(true)
@@ -55,7 +57,7 @@ async function sendBotGroupPost({
       ...(displayPlacement ? { displayPlacement } : {}),
       ...(images.length > 0 ? { images } : {})
     })
-    onSent(message)
+    onSent(message, replySelectionId)
     onError(null)
     return true
   } catch (error) {
@@ -72,6 +74,7 @@ export function useBotGroupComposerTransport({
   group,
   chosen,
   displayPlacement,
+  replySelectionId = null,
   onSent,
   onError
 }: {
@@ -80,7 +83,8 @@ export function useBotGroupComposerTransport({
   group: BotGroup | undefined
   chosen: BotGroupSession | undefined
   displayPlacement?: BotGroupDisplayPlacement
-  onSent: (message: BotGroupMessage) => void
+  replySelectionId?: number | null
+  onSent: (message: BotGroupMessage, replySelectionId: number | null) => void
   onError: (error: string | null) => void
 }): NativeChatStructuredComposerTransport {
   const t = useTranslate()
@@ -138,6 +142,7 @@ export function useBotGroupComposerTransport({
         text,
         images: attachments.map(({ path }) => path),
         displayPlacement,
+        replySelectionId,
         setSending,
         onSent,
         onError
