@@ -24,7 +24,8 @@ export const REMOTE_RUNTIME_STAGED_REPLY_JSON_STRUCTURE_LIMITS = {
 
 function parseStagedReplyText(content: string): unknown {
   assertJsonTextStructureWithinLimits(content, REMOTE_RUNTIME_STAGED_REPLY_JSON_STRUCTURE_LIMITS)
-  return JSON.parse(content) as unknown
+  const parsed: unknown = JSON.parse(content)
+  return parsed
 }
 
 // Cap in-flight parts at 2 so at most 1 frame queues in the relay's 8.25 MiB splice cap while another drains.
