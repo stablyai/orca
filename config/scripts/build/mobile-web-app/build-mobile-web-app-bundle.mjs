@@ -32,7 +32,7 @@ import {
   catalogKeyFilter,
   localeCatalogScopePlugin,
   pageCatalogKeyEvidence,
-  scopeLocaleCatalog
+  readLocaleCatalogs
 } from './mobile-web-locale-catalog-scope.mjs'
 import {
   reactCompilerShim,
@@ -477,33 +477,6 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
 // One lazily imported chunk per UI language; the page fetches only the active one after init.
 const LOCALE_CATALOG_INPUT = /(^|\/)src\/i18n\/locales\/[^/]+\.json$/
 const localeCatalogDir = join(mobileDir, 'src', 'i18n', 'locales')
-
-// The same catalogs as JSON for the host to serve one at a time, to shells that skip the chunks;
-// English is the page's inline fallback, so it has none.
-// `keep` scopes them like the chunks (mobile-web-locale-catalog-scope.mjs): the same page reads either.
-export async function readLocaleCatalogs(directory = localeCatalogDir, keep = null) {
-  const names = (await readdir(directory))
-    .filter((name) => name.endsWith('.json') && name !== 'en.json')
-    .sort()
-  return Promise.all(
-    names.map(async (name) => {
-      // Minify: the host sends and the phone keeps the parsed object, not the source layout.
-      const catalog = JSON.parse(await readFile(join(directory, name), 'utf8'))
-      const bytes = Buffer.from(
-        JSON.stringify(keep ? scopeLocaleCatalog(catalog, keep) : catalog),
-        'utf8'
-      )
-      const sha256 = sha256Hex(bytes)
-      return {
-        locale: name.slice(0, -'.json'.length),
-        bytes,
-        path: `catalogs/${sha256}.json`,
-        sha256,
-        byteLength: bytes.byteLength
-      }
-    })
-  )
-}
 
 function localeCatalogOutputs(metafile) {
   return new Set(
