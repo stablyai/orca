@@ -4,6 +4,8 @@ import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
 import { SidebarFeedbackDialog } from './SidebarFeedbackDialog'
 
 const noop = (): void => {}
+// The feedback dialog saves the draft before opening the prompt.
+const seedSavedText = (): void => localStorage.setItem('orca.feedbackDraftAcrossUpdate', 'Draft')
 
 export const overFeedback = defineFixture({
   width: 720,
@@ -28,6 +30,7 @@ export const overFeedback = defineFixture({
 
 export const downloading = defineFixture({
   width: 480,
+  setup: seedSavedText,
   store: { updateStatus: { state: 'downloading', version: '1.4.246', percent: 42 } },
   render: () => (
     <div className="h-[260px]">
@@ -38,6 +41,7 @@ export const downloading = defineFixture({
 
 export const readyWithScreenshots = defineFixture({
   width: 480,
+  setup: seedSavedText,
   store: { updateStatus: { state: 'downloaded', version: '1.4.246' } },
   render: () => (
     <div className="h-[260px]">

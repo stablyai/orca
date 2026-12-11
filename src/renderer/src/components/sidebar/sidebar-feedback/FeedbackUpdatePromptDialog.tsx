@@ -11,7 +11,11 @@ import {
 import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { getKnownNewerUpdate, takeFeedbackTextSavedForRestart } from './feedback-update-prompt'
+import {
+  getKnownNewerUpdate,
+  hasFeedbackTextSavedForRestart,
+  takeFeedbackTextSavedForRestart
+} from './feedback-update-prompt'
 
 type FeedbackUpdatePromptDialogProps = {
   hasImages: boolean
@@ -29,6 +33,8 @@ export function FeedbackUpdatePromptDialog({
   const update = useAppStore((s) => getKnownNewerUpdate(s.updateStatus))
   // Keep the version on screen if the update fails or leaves these states while asking.
   const [shownVersion, setShownVersion] = useState(update?.version ?? '')
+  // Promise the text comes back only if the parent's save actually landed.
+  const [textSaved] = useState(hasFeedbackTextSavedForRestart)
   // No Radix trigger here, so closing would otherwise drop focus to the body.
   const [returnFocusTo] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -107,7 +113,7 @@ export function FeedbackUpdatePromptDialog({
             )}
           </DialogError>
         ) : null}
-        {restartAhead ? (
+        {restartAhead && textSaved ? (
           <p className="text-[13px] text-muted-foreground">
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstTextKept',

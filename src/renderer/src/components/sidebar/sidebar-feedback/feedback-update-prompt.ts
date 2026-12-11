@@ -28,6 +28,14 @@ export function saveFeedbackTextForRestart(text: string): void {
   }
 }
 
+export function hasFeedbackTextSavedForRestart(): boolean {
+  try {
+    return localStorage.getItem(RESTART_DRAFT_STORAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 export function takeFeedbackTextSavedForRestart(): string | null {
   try {
     const saved = localStorage.getItem(RESTART_DRAFT_STORAGE_KEY)
