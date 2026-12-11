@@ -241,10 +241,11 @@ export function BotItemBody({
     isVisible: true,
     preserveReaderOnViewportResize: true
   })
+  const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
   const sendLatest = useLatestHandler(((text, paths = [], ...rest) => {
     pending.send(text, paths, view.events.at(-1)?.id ?? item.lastEventId, ...rest)
-    follow.jumpToLatest()
+    jumpToLatest()
   }) satisfies Parameters<typeof useBotItemQuestionSteps>[3])
   const imageOwner = useMemo(
     (): NativeChatMarkdownImageOwner => ({
@@ -282,7 +283,7 @@ export function BotItemBody({
     [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
   )
   const headerRef = useScrollToInitialBotItemQuestion(
-    follow.scrollRef,
+    scrollRef,
     item.waitingAsk ?? item.question?.eventId,
     view,
     activityMounted,
@@ -317,8 +318,8 @@ export function BotItemBody({
                 <NativeChatLinkClickContext value={links.onLinkClick}>
                   <div className="relative flex min-h-0 flex-1 flex-col">
                     <div
-                      ref={follow.scrollRef}
-                      {...follow.scrollerProps}
+                      ref={scrollRef}
+                      {...scrollerProps}
                       className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
                     >
                       <BotItemHeader
@@ -330,13 +331,13 @@ export function BotItemBody({
                         snoozing={snoozing}
                         headerRef={headerRef}
                       />
-                      <div ref={follow.contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
+                      <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
                         {item.description ? (
                           <BotItemClampedText
                             text={item.description}
                             clampClassName="max-h-[57px]"
                             // Opening the description above the Activity must not follow it to the end.
-                            onToggle={follow.leaveEnd}
+                            onToggle={leaveEnd}
                           />
                         ) : null}
                         {item.status === 'canceled' || item.status === 'done' ? (
@@ -390,10 +391,7 @@ export function BotItemBody({
                       aria-hidden
                       className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
                     />
-                    <NativeChatJumpToLatest
-                      visible={follow.showJump}
-                      onJump={follow.jumpToLatest}
-                    />
+                    <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                   </div>
                 </NativeChatLinkClickContext>
               </NativeChatFileLinkExistenceContext>
@@ -412,7 +410,7 @@ export function BotItemBody({
                 question={waitingOn}
                 replyMark={replyMark}
                 onShowQuestion={(eventId) =>
-                  revealBotItemComment(follow.scrollRef.current, eventId, 'flash')
+                  revealBotItemComment(scrollRef.current, eventId, 'flash')
                 }
                 onSend={fromBox}
               />
