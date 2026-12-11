@@ -54,7 +54,10 @@ describe('TerminalContextMenuLinkActions', () => {
           absolutePath: '/tmp/repo/src/main.ts',
           line: 1,
           column: null,
-          pathText: 'src/main.ts'
+          pathText: 'src/main.ts',
+          sourceOwner: { kind: 'local' },
+          runtimeEnvironmentId: null,
+          wslDistro: null
         }}
         onOpenLinkTarget={vi.fn()}
         onCopyLinkTarget={vi.fn()}
