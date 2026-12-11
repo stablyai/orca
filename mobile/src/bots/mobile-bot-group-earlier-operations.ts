@@ -105,6 +105,9 @@ export function loadEarlierMobileBotGroupOperation(args: {
     if (current) {
       retry.readStarted = true
       args.loadEarlier()
+      if (args.phase === 'failed') {
+        retryHistory()
+      }
     }
   }
   const readLegacy = (): void => {
@@ -133,8 +136,11 @@ export function loadEarlierMobileBotGroupOperation(args: {
         retry.legacy = true
         readLegacy()
       } else if (retry.lookupFailures < PAGING_RETRIES) {
-        retry.lookupFailures += 1
-        schedule(retry.lookupFailures, () => void lookup(beforeSequence))
+        const attempt = retry.lookupFailures + 1
+        schedule(attempt, () => {
+          retry.lookupFailures = attempt
+          void lookup(beforeSequence)
+        })
       }
     }
   }
@@ -147,11 +153,17 @@ export function loadEarlierMobileBotGroupOperation(args: {
       void lookup(args.beforeSequence)
     }
   }
-  if (args.phase === 'failed') {
+  const retryHistory = (): void => {
     if (retry.historyFailures < PAGING_RETRIES) {
-      retry.historyFailures += 1
-      schedule(retry.historyFailures, run)
+      const attempt = retry.historyFailures + 1
+      schedule(attempt, () => {
+        retry.historyFailures = attempt
+        run()
+      })
     }
+  }
+  if (args.phase === 'failed') {
+    retryHistory()
   } else if (!retry.readStarted) {
     run()
   }
