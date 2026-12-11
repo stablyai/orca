@@ -74,7 +74,8 @@ export function useAgentPickerSetup({
   draftId = 'agent',
   preset,
   mode = 'launch',
-  open
+  open,
+  discardOnUnmount = false
 }: {
   entry: AgentPickerEntry
   initial?: AgentPickerDraft
@@ -85,6 +86,7 @@ export function useAgentPickerSetup({
   preset?: AgentPickerSetupIdentity
   mode?: 'launch' | 'select'
   open: boolean
+  discardOnUnmount?: boolean
 }) {
   const currentSurface = surface ?? initial?.surface
   const [version, publish] = useReducer((value: number) => value + 1, 0)
@@ -219,21 +221,21 @@ export function useAgentPickerSetup({
       activeRecord.active = false
     }
   }, [open, read, acquire, retained, mode, initial])
-  const readOnUnmount = useRef(read)
+  const release = useRef(() => {})
   useLayoutEffect(() => {
-    readOnUnmount.current = read
-  }, [read])
+    release.current = () => {
+      const current = read()
+      if (current && !pickedSetups.delete(current) && discardOnUnmount && mode === 'select') {
+        const drafts = sessionDrafts.get(draftScope)
+        if (drafts?.get(key) === current) {
+          drafts.delete(key)
+        }
+      }
+    }
+  }, [read, discardOnUnmount, mode, draftScope, key])
   // Why: a panel that unmounts while open (a closed dropdown) never renders closed, so release its
   // pick here; reopening then starts from the form's saved setup, including edits made meanwhile.
-  useLayoutEffect(
-    () => () => {
-      const current = readOnUnmount.current()
-      if (current) {
-        pickedSetups.delete(current)
-      }
-    },
-    []
-  )
+  useLayoutEffect(() => () => release.current(), [])
   let record = retained && matches(retained) ? retained : undefined
   const currentDraft = (draft: AgentPickerDraft) => {
     const current =

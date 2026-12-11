@@ -558,9 +558,47 @@ it('shows the browsed agent effort and speed footer staged until a model is pick
   expect(screen.getByRole('option', { name: 'GPT-6.1-Sol' }).getAttribute('data-current')).toBe(
     'true'
   )
+
+  // Switching tabs after committing preserves the committed model and effort.
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('option', { name: 'GPT-6.1-Sol' }).getAttribute('data-current')).toBe(
+    'true'
+  )
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
+    'Medium'
+  )
 })
 
-it('discards staged browsed effort when switching back to the active tab or closing without picking a model', async () => {
+it('discards staged browsed effort when switching back to the active tab without closing', async () => {
+  const onSwitchWithLabel = vi.fn()
+  const onSet = vi.fn()
+  render(
+    <Harness
+      onSwitchWithLabel={onSwitchWithLabel}
+      onSet={onSet}
+      entries={[entry('claude', 'Claude'), codexSettledEntry()]}
+    />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
+  await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
+
+  // Switching back to the active Claude tab and revisiting Codex resets uncommitted edits.
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(onSet).not.toHaveBeenCalled()
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
+    'Extra high'
+  )
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(onSet).not.toHaveBeenCalled()
+})
+
+it('discards staged browsed effort when closing and reopening without picking a model', async () => {
   const onSwitchWithLabel = vi.fn()
   const onSet = vi.fn()
   render(
@@ -574,11 +612,6 @@ it('discards staged browsed effort when switching back to the active tab or clos
   const slider = screen.getByRole('slider', { name: 'Effort' })
   await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
-
-  // Switching back to the active Claude tab leaves the active chat untouched.
-  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
-  expect(onSwitchWithLabel).not.toHaveBeenCalled()
-  expect(onSet).not.toHaveBeenCalled()
 
   // Closing and reopening the popover discards the browsed draft cleanly.
   await act(async () =>
