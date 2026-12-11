@@ -29,7 +29,8 @@ async function readMenuCommands(
 export function useStructuredAgentSessionCommandMenu(
   target: RuntimeClientTarget,
   sessionId: string,
-  enabled: boolean
+  enabled: boolean,
+  agent?: string
 ) {
   const [open, setOpen] = useState(false)
   // The host answers after any rescan it started, so a slow read means the list may still grow.
@@ -41,6 +42,7 @@ export function useStructuredAgentSessionCommandMenu(
     }
     let shown: ReturnType<typeof setTimeout> | undefined
     let hidden: ReturnType<typeof setTimeout> | undefined
+    let disposed = false
     let visible = false
     const show = (next: boolean): void => {
       visible = next
@@ -61,7 +63,7 @@ export function useStructuredAgentSessionCommandMenu(
           () => {
             clearTimeout(shown)
             // The new list is pushed separately and lands just after this answer.
-            if (visible) {
+            if (visible && !disposed) {
               hidden = setTimeout(() => show(false), CHECKING_HELD_AFTER_MS)
             }
           }
@@ -73,6 +75,7 @@ export function useStructuredAgentSessionCommandMenu(
       owned.invalidate
     )
     return () => {
+      disposed = true
       stop()
       query.current = null
       owned.dispose()
@@ -80,7 +83,7 @@ export function useStructuredAgentSessionCommandMenu(
       clearTimeout(hidden)
       show(false)
     }
-  }, [enabled, open, sessionId, target])
+  }, [agent, enabled, open, sessionId, target])
   const refresh = useCallback(() => query.current?.invalidate(), [])
   // Named as the session controller exposes them.
   return {

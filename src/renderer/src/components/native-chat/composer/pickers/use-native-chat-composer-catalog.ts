@@ -19,10 +19,11 @@ export type NativeChatComposerCatalog = {
 /** Structured chats use host and session-loaded commands/skills plus Orca /resume, /btw and /mcp; PTY chats retain curated catalogs. */
 export function useNativeChatComposerCatalog(
   agent: AgentType,
-  structuredTransport?: NativeChatStructuredComposerTransport
+  structuredTransport: NativeChatStructuredComposerTransport | undefined,
+  menuAgent: AgentType,
+  reported: NativeChatStructuredComposerTransport['sessionCommands']
 ): NativeChatComposerCatalog {
   const structured = Boolean(structuredTransport)
-  const reported = structuredTransport?.sessionCommands
   const conversationCommands = structuredTransport?.conversationCommands
   const compactInstructions = structuredTransport?.compactInstructions
   const interactionModeSupported =
@@ -43,7 +44,8 @@ export function useNativeChatComposerCatalog(
         reported,
         compactInstructions,
         interactionModeSupported,
-        mcpPanel
+        mcpPanel,
+        menuAgent
       ),
       accountUsage,
       fork
@@ -52,6 +54,7 @@ export function useNativeChatComposerCatalog(
   }, [
     accountUsage,
     agent,
+    menuAgent,
     fork,
     sideChat,
     sideChatNotReady,
@@ -62,6 +65,9 @@ export function useNativeChatComposerCatalog(
     interactionModeSupported,
     mcpPanel
   ])
-  const sessionSkills = useMemo(() => nativeChatSessionSkills(agent, reported), [agent, reported])
+  const sessionSkills = useMemo(
+    () => nativeChatSessionSkills(menuAgent, reported),
+    [menuAgent, reported]
+  )
   return { agentCommands, sessionSkills }
 }
