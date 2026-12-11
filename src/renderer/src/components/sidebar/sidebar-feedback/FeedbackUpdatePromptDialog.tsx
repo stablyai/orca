@@ -84,7 +84,12 @@ export function FeedbackUpdatePromptDialog({
     >
       <DialogContent
         size="confirm"
-        initialFocus="cancel"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.target instanceof HTMLElement) {
+            event.target.focus({ preventScroll: true })
+          }
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnFocusTo?.focus()
