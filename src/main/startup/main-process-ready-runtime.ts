@@ -31,7 +31,10 @@ import {
 } from '../core-desktop/desktop-core-composition'
 import { WORKTREE_TRASH_SWEEP_FALLBACK_MS } from '../core-desktop/desktop-core-deferred-maintenance'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { showMessageBoxOnMainWindow } from './main-window/main-window-actions'
+import {
+  showMainWindowFromTray,
+  showMessageBoxOnMainWindow
+} from './main-window/main-window-actions'
 import { restartApp } from './quit/app-relaunch'
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
@@ -218,7 +221,12 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
         const watch = createInstalledBundleReplacedWatch({
           readChange: readInstalledBundleChange,
           isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
-          showMessageBox: showMessageBoxOnMainWindow,
+          showMessageBox: (options) => {
+            if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+              showMainWindowFromTray()
+            }
+            return showMessageBoxOnMainWindow(options)
+          },
           restart: () => {
             void restartApp('installed-bundle-replaced').catch((error: unknown) => {
               console.warn('[app] Failed to restart for replaced bundle:', error)
