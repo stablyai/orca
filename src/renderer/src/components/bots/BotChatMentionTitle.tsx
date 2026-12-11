@@ -3,6 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { botChatIdLabel } from '../../../../shared/bots/bot-mention-context'
+import { HOME_CHAT_TITLE } from '../../../../shared/bots/bot-chat-tree-homes'
+import { BOT_HOME_NAME } from '../../../../shared/bots/bot-home-of'
 import { useBotChatTree } from './use-bot-chat-tree'
 
 /** A sent chat pick's title as the bot's chat list on its host reads now, by id: a renamed chat shows
@@ -23,10 +25,11 @@ function BotChatMentionTitle({
   if (!chat) {
     return <>{botChatIdLabel(chatId)}</>
   }
-  // Home Chat's stored title is English data.
+  // Home Chat's stored default title is English data; preserve custom/person-qualified titles.
   return (
     <>
-      {chat.origin === 'home'
+      {chat.origin === 'home' &&
+      (!chat.title || chat.title === HOME_CHAT_TITLE || chat.title === BOT_HOME_NAME)
         ? t('bots.chats.home', 'Home Chat')
         : chat.title || t('bots.chats.untitled', 'New chat')}
     </>

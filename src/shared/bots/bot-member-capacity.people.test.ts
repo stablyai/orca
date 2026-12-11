@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOT_MAX_MEMBERS, type BotMember } from '../bot-types'
+import { BOT_MAX_MEMBERS, BotMemberSchema, type BotMember } from '../bot-types'
 import { botMembersFullError, planBotMemberAdds, readBotMembersFull } from './bot-member-capacity'
 
 const person = (id: string, extra: Partial<BotMember> = {}): BotMember => ({
@@ -52,11 +52,28 @@ describe('a refused add names who, for any reader', () => {
     })
   })
 
+  it('keeps stored names past 200 characters when a 200-char plainName carries its standing label', () => {
+    const plainName = 'x'.repeat(200)
+    const guest = BotMemberSchema.parse(
+      person('U1', { name: `${plainName} (guest)`, standing: 'guest', plainName })
+    )
+    const external = BotMemberSchema.parse(
+      person('U2', { name: `${plainName} (external)`, standing: 'external', plainName })
+    )
+    const members = Array.from({ length: BOT_MAX_MEMBERS }, (_, i) => person(`M${i}`))
+    const plan = planBotMemberAdds(members, [guest, external])
+    expect(plan.ok).toBe(false)
+    const refused = !plan.ok ? readBotMembersFull(botMembersFullError(plan.full)) : null
+    expect(refused?.people).toEqual([
+      { id: 'U1', name: `${plainName} (guest)`, standing: 'guest', plainName },
+      { id: 'U2', name: `${plainName} (external)`, standing: 'external', plainName }
+    ])
+  })
+
   it('falls back to the names when the people are malformed or past the bound', () => {
     const base = { scope: 'bot', limit: 200, names: ['Kelvin (guest)'] }
     expect(full({ ...base, people: [{ id: '', name: 'Kelvin' }] })?.people).toBeUndefined()
     expect(full({ ...base, people: 'Kelvin' })?.people).toBeUndefined()
-    expect(full({ ...base, people: [{ id: 'U1', name: 'x'.repeat(201) }] })?.people).toBeUndefined()
     const tooMany = Array.from({ length: BOT_MAX_MEMBERS + 1 }, (_, i) => ({
       id: `U${i}`,
       name: 'n'

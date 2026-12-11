@@ -14,7 +14,7 @@ import {
 } from '../../../shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { accessDecideFailureMessage } from './bot-access-decide-failure'
-import { readBotAccessNamedHost } from '@/components/bots/use-bot-access-place'
+import { readBotAccessHost } from '@/components/bots/use-bot-access-place'
 import { botPersonName } from '@/components/bots/bot-person-suffixes'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -196,8 +196,8 @@ export async function decideAccessRequest(
     requests = [request, ...requests]
     publish()
     // The host's name only matters when the answer fails, so it is read then, not watched.
-    const named = readBotAccessNamedHost(request.hostId)
-    const message = accessDecideFailureMessage(request, result.error, named, translate)
+    const host = readBotAccessHost(request.hostId)
+    const message = accessDecideFailureMessage(request, result.error, host, translate)
     if (message) {
       toast.error(message)
     }
