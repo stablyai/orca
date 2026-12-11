@@ -635,12 +635,9 @@
         "model": "Modelo",
         "agentDefault": "Predeterminado del agente",
         "effortDefault": "Predeterminado",
-        "savedModel": "Modelo de Configuración: {{value0}}",
         "chatsOnly": "Solo se aplica a los chats",
         "terminalsOnly": "Solo se aplica a las terminales",
-        "extraArgs": "Argumentos CLI adicionales",
         "launchOptions": "Modelo y permisos",
-        "savedLaunchOptions": "Opciones guardadas: {{value0}}. Los servidores antiguos usan su propia configuración de permisos.",
         "effort": "Esfuerzo"
       }
     },
@@ -2768,10 +2765,6 @@
         "serverSshUpdateRequired": "Actualiza el servidor para ver los puertos de sus hosts SSH.",
         "hostMismatch": "El servidor analizó un host distinto de aquel en el que se ejecuta este espacio de trabajo."
       },
-      "emulator": {
-        "androidSdkNotFound": "No se encontró el SDK de Android. Instala Android Studio y define ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Las herramientas de Xcode Simulator no están disponibles. Instala Xcode completo, ábrelo una vez y luego selecciónalo con `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "Se requiere autenticación de ChatGPT para leer los límites de uso",
@@ -4776,16 +4769,6 @@
         "dialog": {
           "f26c4baeda": "Cerrar",
           "minimize": "Minimizar"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "Ningún proyecto coincide con tu búsqueda.",
-              "bfd8ce21c6": "Todos los proyectos",
-              "a58a0cd100": "Buscar proyectos...",
-              "65a3dae41d": "Sin proyectos"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "Cerrar"
@@ -22088,15 +22071,6 @@
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "El modelo de vanguardia más reciente de xAI",
-        "grok_4_6": "El modelo de vanguardia anterior de xAI",
-        "grok_4_5": "Un modelo de vanguardia anterior de xAI",
-        "fable": "El más capaz para las tareas más difíciles y largas",
-        "opus": "Ideal para tareas cotidianas y complejas",
-        "sonnet": "Eficiente para tareas rutinarias",
-        "haiku": "El más rápido para respuestas breves"
       },
       "transcript": {
         "imageFallback": "Imagen"

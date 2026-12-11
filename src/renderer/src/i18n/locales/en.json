@@ -1527,12 +1527,9 @@
         "effort": "Effort",
         "agentDefault": "Agent default",
         "effortDefault": "Default",
-        "savedModel": "Model from Settings: {{value0}}",
         "chatsOnly": "Applies to chats only",
         "terminalsOnly": "Applies to terminals only",
-        "extraArgs": "Extra CLI arguments",
-        "launchOptions": "Model and permissions",
-        "savedLaunchOptions": "Saved options: {{value0}}. Older servers use their own permission settings."
+        "launchOptions": "Model and permissions"
       }
     },
     "ssh": {
@@ -4084,10 +4081,6 @@
         "serverSshUpdateRequired": "Update the server to see ports on its SSH hosts.",
         "hostMismatch": "The server scanned a different host than this workspace runs on."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
@@ -6122,16 +6115,6 @@
         "dialog": {
           "f26c4baeda": "Close",
           "minimize": "Minimize"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "No projects match your search.",
-              "bfd8ce21c6": "All projects",
-              "a58a0cd100": "Search projects...",
-              "65a3dae41d": "No projects"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "Close"
@@ -23632,15 +23615,6 @@
         "renameSessionTerminal": "Rename the session in Terminal",
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI's latest frontier model",
-        "grok_4_6": "xAI's previous frontier model",
-        "grok_4_5": "An earlier xAI frontier model",
-        "fable": "Most capable for the hardest, longest-running tasks",
-        "opus": "Best for everyday, complex tasks",
-        "sonnet": "Efficient for routine tasks",
-        "haiku": "Fastest for quick answers"
       },
       "transcript": {
         "imageFallback": "Image"

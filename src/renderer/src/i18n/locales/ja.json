@@ -625,12 +625,9 @@
         "effort": "推論レベル",
         "agentDefault": "Agent の既定",
         "effortDefault": "既定",
-        "savedModel": "設定のモデル: {{value0}}",
         "chatsOnly": "チャットにのみ適用",
         "terminalsOnly": "ターミナルにのみ適用",
-        "extraArgs": "追加の CLI 引数",
-        "launchOptions": "モデルと権限",
-        "savedLaunchOptions": "保存されたオプション: {{value0}}。古いサーバーでは、サーバー側の権限設定が使用されます。"
+        "launchOptions": "モデルと権限"
       }
     },
     "ssh": {
@@ -2692,10 +2689,6 @@
         "serverSshUpdateRequired": "サーバーの SSH ホスト上のポートを表示するには、サーバーを更新してください。",
         "hostMismatch": "サーバーがスキャンしたホストは、このワークスペースが実行されているホストとは異なります。"
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator ツールを利用できません。完全版の Xcode をインストールして一度起動してから、`sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` で選択してください。"
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "レート制限を読み取るには ChatGPT の認証が必要です",
@@ -4679,16 +4672,6 @@
         "dialog": {
           "f26c4baeda": "閉じる",
           "minimize": "最小化"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "検索条件に一致するプロジェクトはありません。",
-              "bfd8ce21c6": "すべてのプロジェクト",
-              "a58a0cd100": "プロジェクトを検索…",
-              "65a3dae41d": "プロジェクトがありません"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "閉じる"
@@ -21589,15 +21572,6 @@
         "renameSessionTerminal": "ターミナルでセッションの名前を変更",
         "timelineTerminal": "ターミナルでセッションのタイムラインを参照",
         "exportTerminal": "ターミナルでセッションをエクスポート"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI の最新のフロンティアモデル",
-        "grok_4_6": "xAI の前世代のフロンティアモデル",
-        "grok_4_5": "xAI の以前のフロンティアモデル",
-        "fable": "最も難しく、長時間かかるタスクに最適",
-        "opus": "日常の複雑なタスクに最適",
-        "sonnet": "日常のタスクを効率的に処理",
-        "haiku": "素早い回答に最適"
       },
       "transcript": {
         "imageFallback": "画像"

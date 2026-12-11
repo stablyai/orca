@@ -638,12 +638,9 @@
         "model": "模型",
         "agentDefault": "智能体默认",
         "effortDefault": "默认",
-        "savedModel": "设置中的模型：{{value0}}",
         "chatsOnly": "仅适用于聊天",
         "terminalsOnly": "仅适用于终端",
-        "extraArgs": "额外 CLI 参数",
         "launchOptions": "模型和权限",
-        "savedLaunchOptions": "已保存的选项：{{value0}}。旧版服务器使用其自身的权限设置",
         "effort": "推理强度"
       }
     },
@@ -2706,10 +2703,6 @@
           "wslWindowsOnly": "WSL CLI 注册仅适用于 Windows"
         }
       },
-      "emulator": {
-        "androidSdkNotFound": "未找到 Android SDK，请安装 Android Studio 并设置 ANDROID_HOME",
-        "xcodeSimulatorToolsUnavailable": "Xcode 模拟器工具不可用，请安装完整的 Xcode，打开一次，然后运行 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 选择它"
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "需要 ChatGPT 认证才能读取速率限制",
@@ -4725,16 +4718,6 @@
         "dialog": {
           "f26c4baeda": "关闭",
           "minimize": "最小化"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "没有符合你搜索条件的项目",
-              "bfd8ce21c6": "所有项目",
-              "a58a0cd100": "搜索项目...",
-              "65a3dae41d": "没有项目"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "关闭"
@@ -21533,15 +21516,6 @@
         "renameSessionTerminal": "在终端中重命名会话",
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI 最新的前沿模型",
-        "grok_4_6": "xAI 上一代前沿模型",
-        "grok_4_5": "xAI 较早的前沿模型",
-        "fable": "最擅长处理最困难、耗时最长的任务",
-        "opus": "最适合日常复杂任务",
-        "sonnet": "高效处理日常任务",
-        "haiku": "快速回答的最快选择"
       },
       "transcript": {
         "imageFallback": "图片"
