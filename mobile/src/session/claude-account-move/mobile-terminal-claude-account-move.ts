@@ -1,0 +1,242 @@
+import { UserRound } from 'lucide-react-native'
+import * as z from 'zod'
+import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
+import { AccountsSnapshotSchema, type AccountsSnapshot } from '../../accounts/accounts-snapshot'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
+import { claudeTranscriptConfigDir } from '../../../../src/shared/agent-accounts/claude/claude-pane-account-folder'
+import type {
+  ClaudeSessionMoveRefusal,
+  ClaudeSessionMoveResult
+} from '../../../../src/shared/agent-accounts/claude/claude-session-move'
+import { SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
+
+/** A Claude terminal the phone can move to another account of the computer it is paired with. */
+export type MobileTerminalClaudeAccountMove = {
+  /** The host's own pane key. */
+  paneKey: string
+  transcriptPath: string | undefined
+}
+
+/** The picker's value for System default; account ids never start with a colon. */
+export const CLAUDE_SYSTEM_DEFAULT_CHOICE = ':system-default'
+
+export type MobileClaudeAccountChoice = {
+  value: string
+  label: string
+  needsSignIn: boolean
+}
+
+type ClaudeAccounts = AccountsSnapshot['claude']
+
+const SESSION_MOVE_REFUSALS = [
+  'not_found',
+  'not_supported',
+  'no_session',
+  'working',
+  'already_there',
+  'account_unavailable',
+  'needs_sign_in',
+  'busy',
+  'restart_failed'
+] as const satisfies readonly ClaudeSessionMoveRefusal[]
+
+const ClaudeSessionMoveResultSchema = z.union([
+  z.looseObject({ ok: z.literal(true) }),
+  z.looseObject({ ok: z.literal(false), reason: z.enum(SESSION_MOVE_REFUSALS) })
+])
+
+const claudeAccountsList = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'accounts.list',
+    method: 'accounts.list',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('accounts-snapshot', AccountsSnapshotSchema)
+  })
+)
+
+const claudeSessionMove = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'accounts.move-claude-session',
+    method: 'accounts.moveClaudeSession',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('moved', ClaudeSessionMoveResultSchema)
+  })
+)
+
+// A restart stops the terminal and starts it again before the host answers.
+const MOVE_TIMEOUT_MS = 60_000
+
+export async function listMobileClaudeAccounts(
+  client: UnvalidatedRpcRequestPort
+): Promise<ClaudeAccounts> {
+  return claudeAccountsList.interpret(
+    await claudeAccountsList.request(client, { refreshUsage: false })
+  ).claude
+}
+
+/** Offered for a Claude terminal with a known conversation on the paired computer itself, whose
+ *  accounts the phone lists; a server's terminals keep that server's own accounts. */
+export function resolveMobileTerminalClaudeAccountMove(args: {
+  tab: MobileSessionTab | null | undefined
+  hostCapabilities: readonly string[] | undefined
+  workspaceOnPairedHost: boolean
+}): MobileTerminalClaudeAccountMove | null {
+  const { tab } = args
+  if (
+    tab?.type !== 'terminal' ||
+    !tab.terminal ||
+    !args.workspaceOnPairedHost ||
+    !args.hostCapabilities?.includes(SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY)
+  ) {
+    return null
+  }
+  const status = tab.agentStatus
+  if (status?.agentType !== 'claude' || !status.paneKey || !status.providerSession?.id) {
+    return null
+  }
+  return { paneKey: status.paneKey, transcriptPath: status.providerSession.transcriptPath }
+}
+
+export function getMobileTerminalClaudeAccountMoveActions(args: {
+  move: MobileTerminalClaudeAccountMove | null
+  onOpen: (move: MobileTerminalClaudeAccountMove) => void
+  t: Translate
+}): ActionSheetAction[] {
+  const { move } = args
+  if (!move) {
+    return []
+  }
+  return [
+    {
+      id: 'claudeAccount',
+      label: args.t('session.claudeAccountMove.action', 'Claude account'),
+      icon: UserRound,
+      closeBeforePress: true,
+      onPress: () => {
+        args.onOpen(move)
+      }
+    }
+  ]
+}
+
+export function mobileClaudeAccountChoices(
+  claude: ClaudeAccounts,
+  t: Translate
+): MobileClaudeAccountChoice[] {
+  return [
+    {
+      value: CLAUDE_SYSTEM_DEFAULT_CHOICE,
+      label: t('accounts.screen.default', 'System default'),
+      needsSignIn: false
+    },
+    ...claude.accounts
+      .filter((account) => account.managedAuthRuntime !== 'wsl')
+      .map((account) => ({
+        value: account.id,
+        label: getManagedAccountPrimaryLabel(account),
+        needsSignIn: account.needsSignIn === true
+      }))
+  ]
+}
+
+function comparableFolder(folder: string): string {
+  const slashed = folder.replace(/\\/g, '/').replace(/\/+$/, '')
+  return /^[a-zA-Z]:\//.test(slashed) ? slashed.toLowerCase() : slashed
+}
+
+function stringField(value: object, key: string): string | undefined {
+  const field: unknown = Reflect.get(value, key)
+  return typeof field === 'string' && field ? field : undefined
+}
+
+/** The choice the terminal's conversation runs on, from the folder its transcript sits in. */
+export function currentMobileClaudeAccountChoice(
+  transcriptPath: string | undefined,
+  claude: ClaudeAccounts
+): string | undefined {
+  const configDir = claudeTranscriptConfigDir(transcriptPath)
+  if (!configDir) {
+    return undefined
+  }
+  const folder = comparableFolder(configDir)
+  const account = claude.accounts.find((candidate) => {
+    const home = stringField(candidate, 'home')
+    return home !== undefined && comparableFolder(home) === folder
+  })
+  if (account) {
+    return account.id
+  }
+  const systemDefaultHome = stringField(claude, 'systemDefaultHome')
+  return !systemDefaultHome || comparableFolder(systemDefaultHome) === folder
+    ? CLAUDE_SYSTEM_DEFAULT_CHOICE
+    : undefined
+}
+
+export async function moveMobileTerminalClaudeAccount(
+  client: UnvalidatedRpcRequestPort,
+  move: MobileTerminalClaudeAccountMove,
+  choice: string,
+  stopWork: boolean
+): Promise<ClaudeSessionMoveResult> {
+  return claudeSessionMove.interpret(
+    await claudeSessionMove.request(
+      client,
+      {
+        paneKey: move.paneKey,
+        accountId: choice === CLAUDE_SYSTEM_DEFAULT_CHOICE ? null : choice,
+        ...(stopWork ? { stopWork: true as const } : {})
+      },
+      { timeoutMs: MOVE_TIMEOUT_MS }
+    )
+  )
+}
+
+export function mobileClaudeAccountMoveRefusalText(
+  t: Translate,
+  reason: ClaudeSessionMoveRefusal
+): string {
+  switch (reason) {
+    case 'not_found':
+      return t('session.claudeAccountMove.notFound', 'The terminal is no longer open.')
+    case 'not_supported':
+      return t(
+        'session.claudeAccountMove.notSupported',
+        'SSH, WSL and Claude Agent Teams terminals keep their own login.'
+      )
+    case 'no_session':
+      return t(
+        'session.claudeAccountMove.noSession',
+        'Orca does not know which conversation this terminal runs.'
+      )
+    case 'already_there':
+      return t(
+        'session.claudeAccountMove.alreadyThere',
+        'The conversation already runs on that account.'
+      )
+    case 'account_unavailable':
+      return t(
+        'session.claudeAccountMove.accountUnavailable',
+        'That account cannot run terminals on this computer.'
+      )
+    case 'needs_sign_in':
+      return t('session.claudeAccountMove.signInFirst', 'Sign in to that account first.')
+    case 'busy':
+      return t(
+        'session.claudeAccountMove.busy',
+        'Another restart or terminal holds this conversation. Try again in a moment.'
+      )
+    case 'working':
+    case 'restart_failed':
+      return t(
+        'session.claudeAccountMove.restartFailed',
+        'The terminal could not restart. Start it again to resume the conversation.'
+      )
+  }
+}

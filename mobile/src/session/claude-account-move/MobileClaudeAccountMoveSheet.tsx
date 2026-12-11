@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react'
+import { PickerModal } from '../../components/sheets/PickerModal'
+import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerError } from '../../platform/haptics/haptics'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  currentMobileClaudeAccountChoice,
+  listMobileClaudeAccounts,
+  mobileClaudeAccountChoices,
+  mobileClaudeAccountMoveRefusalText,
+  moveMobileTerminalClaudeAccount,
+  type MobileClaudeAccountChoice,
+  type MobileTerminalClaudeAccountMove
+} from './mobile-terminal-claude-account-move'
+
+type LoadedAccounts = { choices: MobileClaudeAccountChoice[]; current: string | undefined }
+
+/** A move the host refused because Claude is mid-turn; the picker has already closed. */
+type StopRequest = {
+  client: RpcClient
+  move: MobileTerminalClaudeAccountMove
+  choice: MobileClaudeAccountChoice
+}
+
+/** Lists the paired computer's Claude accounts with the terminal's own checked, and moves the
+ *  terminal to the one picked. A mid-turn Claude moves only after the user confirms the stop.
+ *  `showToast` and `onClose` must keep their identity: a change reloads the accounts. */
+export function MobileClaudeAccountMoveSheet({
+  move,
+  client,
+  showToast,
+  onClose
+}: {
+  move: MobileTerminalClaudeAccountMove | null
+  client: RpcClient | null
+  showToast: (message: string, durationMs?: number) => void
+  onClose: () => void
+}) {
+  const t = useMobileTranslation()
+  const [loaded, setLoaded] = useState<LoadedAccounts | null>(null)
+  const [stopFor, setStopFor] = useState<StopRequest | null>(null)
+  useEffect(() => {
+    setLoaded(null)
+    if (!move || !client) {
+      return
+    }
+    let live = true
+    listMobileClaudeAccounts(client).then(
+      (claude) => {
+        if (live) {
+          setLoaded({
+            choices: mobileClaudeAccountChoices(claude, t),
+            current: currentMobileClaudeAccountChoice(move.transcriptPath, claude)
+          })
+        }
+      },
+      (error: unknown) => {
+        if (live) {
+          triggerError()
+          showToast(error instanceof Error ? error.message : String(error), 4000)
+          onClose()
+        }
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [move, client, t, showToast, onClose])
+
+  const runMove = async (request: StopRequest, stopWork: boolean): Promise<void> => {
+    try {
+      const result = await moveMobileTerminalClaudeAccount(
+        request.client,
+        request.move,
+        request.choice.value,
+        stopWork
+      )
+      if (result.ok) {
+        showToast(
+          t('session.claudeAccountMove.moved', 'Terminal moved to {{account}}', {
+            account: request.choice.label
+          }),
+          3000
+        )
+      } else if (result.reason === 'working') {
+        setStopFor(request)
+      } else {
+        triggerError()
+        showToast(mobileClaudeAccountMoveRefusalText(t, result.reason), 4000)
+      }
+    } catch (error) {
+      triggerError()
+      showToast(error instanceof Error ? error.message : String(error), 4000)
+    }
+  }
+
+  return (
+    <>
+      <PickerModal
+        visible={move !== null && loaded !== null}
+        title={t('session.claudeAccountMove.title', 'Claude account')}
+        subtitle={t(
+          'session.claudeAccountMove.hint',
+          'Restarts this terminal and resumes its conversation on the chosen account.'
+        )}
+        options={(loaded?.choices ?? []).map((choice) => ({
+          value: choice.value,
+          label: choice.label,
+          subtitle: choice.needsSignIn
+            ? t('session.claudeAccountMove.needsSignIn', 'Sign in first')
+            : undefined,
+          disabled: choice.needsSignIn || choice.value === loaded?.current
+        }))}
+        selected={loaded?.current ?? ''}
+        onSelect={(value) => {
+          const choice = loaded?.choices.find((candidate) => candidate.value === value)
+          if (move && client && choice && value !== loaded?.current) {
+            void runMove({ client, move, choice }, false)
+          }
+        }}
+        onClose={onClose}
+      />
+      <ConfirmModal
+        visible={stopFor !== null}
+        title={t('session.claudeAccountMove.working', 'Claude is working in this terminal')}
+        message={t(
+          'session.claudeAccountMove.workingDescription',
+          'Moving it now stops the current turn.'
+        )}
+        confirmLabel={t('session.claudeAccountMove.stopAndMove', 'Stop and move')}
+        destructive
+        onConfirm={() => {
+          const request = stopFor
+          setStopFor(null)
+          if (request) {
+            void runMove(request, true)
+          }
+        }}
+        onCancel={() => setStopFor(null)}
+      />
+    </>
+  )
+}

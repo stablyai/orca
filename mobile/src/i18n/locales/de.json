@@ -3704,6 +3704,24 @@
       "confirm_one": "{{count}} Tab schließen",
       "confirm_other": "{{count}} Tabs schließen"
     },
+    "claudeAccountMove": {
+      "action": "Claude-Konto",
+      "title": "Claude-Konto",
+      "hint": "Startet dieses Terminal neu und setzt die Unterhaltung mit dem gewählten Konto fort.",
+      "needsSignIn": "Zuerst anmelden",
+      "moved": "Terminal zu {{account}} verschoben",
+      "working": "Claude arbeitet in diesem Terminal",
+      "workingDescription": "Ein Verschieben jetzt stoppt den laufenden Schritt.",
+      "stopAndMove": "Stoppen und verschieben",
+      "notFound": "Das Terminal ist nicht mehr geöffnet.",
+      "notSupported": "Terminals über SSH, WSL und Claude Agent Teams behalten ihre eigene Anmeldung.",
+      "noSession": "Orca weiß nicht, welche Unterhaltung in diesem Terminal läuft.",
+      "alreadyThere": "Die Unterhaltung läuft bereits mit diesem Konto.",
+      "accountUnavailable": "Dieses Konto kann auf diesem Computer keine Terminals ausführen.",
+      "signInFirst": "Melde dich zuerst bei diesem Konto an.",
+      "busy": "Ein anderer Neustart oder ein anderes Terminal hält diese Unterhaltung. Versuche es gleich noch einmal.",
+      "restartFailed": "Das Terminal konnte nicht neu starten. Starte es erneut, um die Unterhaltung fortzusetzen."
+    },
     "commandDock": {
       "liveInputHint": "Eingegebener Text wird direkt an das aktive Terminal gesendet",
       "typeIntoTerminal": "Ins Terminal tippen",

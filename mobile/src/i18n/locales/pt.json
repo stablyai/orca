@@ -3820,6 +3820,24 @@
       "confirm_one": "Fechar {{count}} aba",
       "confirm_other": "Fechar {{count}} abas"
     },
+    "claudeAccountMove": {
+      "action": "Conta do Claude",
+      "title": "Conta do Claude",
+      "hint": "Reinicia este terminal e retoma a conversa na conta escolhida.",
+      "needsSignIn": "Entre primeiro",
+      "moved": "Terminal movido para {{account}}",
+      "working": "O Claude está trabalhando neste terminal",
+      "workingDescription": "Movê-lo agora interrompe o turno atual.",
+      "stopAndMove": "Parar e mover",
+      "notFound": "O terminal não está mais aberto.",
+      "notSupported": "Terminais SSH, WSL e Claude Agent Teams mantêm o próprio login.",
+      "noSession": "O Orca não sabe qual conversa este terminal executa.",
+      "alreadyThere": "A conversa já é executada nessa conta.",
+      "accountUnavailable": "Essa conta não pode executar terminais neste computador.",
+      "signInFirst": "Entre nessa conta primeiro.",
+      "busy": "Outro reinício ou terminal está com esta conversa. Tente novamente em instantes.",
+      "restartFailed": "Não foi possível reiniciar o terminal. Inicie-o de novo para retomar a conversa."
+    },
     "commandDock": {
       "liveInputHint": "O texto digitado é enviado diretamente ao terminal ativo.",
       "typeIntoTerminal": "Digite no terminal",

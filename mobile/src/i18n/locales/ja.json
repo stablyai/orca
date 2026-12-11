@@ -3700,6 +3700,24 @@
       "titleOthers_one": "他の {{count}} 個のタブを閉じますか？",
       "confirm_one": "{{count}} 個のタブを閉じる"
     },
+    "claudeAccountMove": {
+      "action": "Claude アカウント",
+      "title": "Claude アカウント",
+      "hint": "このターミナルを再起動し、選択したアカウントで会話を再開します。",
+      "needsSignIn": "先にサインイン",
+      "moved": "ターミナルを {{account}} に移動しました",
+      "working": "このターミナルで Claude が作業中です",
+      "workingDescription": "今移動すると現在のターンが停止します。",
+      "stopAndMove": "停止して移動",
+      "notFound": "ターミナルはもう開いていません。",
+      "notSupported": "SSH、WSL、Claude Agent Teams のターミナルは独自のログインを使い続けます。",
+      "noSession": "このターミナルで実行中の会話を Orca が特定できません。",
+      "alreadyThere": "この会話はすでにそのアカウントで実行されています。",
+      "accountUnavailable": "このアカウントはこのコンピューターでターミナルを実行できません。",
+      "signInFirst": "先にそのアカウントにサインインしてください。",
+      "busy": "別の再起動またはターミナルがこの会話を使用中です。少し待ってから再試行してください。",
+      "restartFailed": "ターミナルを再起動できませんでした。もう一度起動すると会話を再開できます。"
+    },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",
       "typeIntoTerminal": "ターミナルに入力",
