@@ -229,6 +229,7 @@ export function createWebUiApi(): WebUiApi {
     onJumpToTabIndex: () => noopUnsubscribe,
     onWorktreeHistoryNavigate: () => noopUnsubscribe,
     onHistorySwipe: () => noopUnsubscribe,
+    onBotItemHistoryBack: () => noopUnsubscribe,
     setHistorySwipeAvailability: () => {},
     onRequestTabCreate: () => noopUnsubscribe,
     replyTabCreate: () => {},

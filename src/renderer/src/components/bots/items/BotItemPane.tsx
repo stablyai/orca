@@ -2,7 +2,7 @@
 // previous and next item in the comment box's tool row. Esc, and Back's chord (Cmd+[ / Alt+Left), go back
 // from anywhere in it; ⌥⌘↑ / ⌥⌘↓ step, even while typing. Typing or dictating anywhere in it goes to the
 // comment box. A step keeps focus on the arrow or the comment box it came from; offline only the item is off.
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
+import { useBotItemPointerHistory } from './use-bot-item-pointer-history'
 
 const PENDING_NOTICE_DELAY_MS = 400
 
@@ -141,8 +142,10 @@ export function BotItemPaneFrame({
       )
     }
   })
+  const paneId = useId()
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
+  useBotItemPointerHistory(root, paneId, onBack)
   // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
   useEffect(() => {
     root.current?.focus({ preventScroll: true })
@@ -166,7 +169,7 @@ export function BotItemPaneFrame({
   return (
     <div
       ref={root}
-      data-bot-item-pane=""
+      data-bot-item-pane={paneId}
       tabIndex={-1}
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
       onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}

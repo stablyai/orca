@@ -40,6 +40,7 @@ import {
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
+import { useWorktreeHistoryMouseButtons } from './hooks/app-commands/use-worktree-history-mouse-buttons'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -64,6 +65,7 @@ function AppGlobalKeybindings({
   floatingWorkspace: FloatingWorkspacePanelState
 }): null {
   useGlobalKeybindings({ layout, floatingWorkspace })
+  useWorktreeHistoryMouseButtons()
   return null
 }
 

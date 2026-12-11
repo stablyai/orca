@@ -6,6 +6,7 @@ export type AppCommandSource =
   | 'plugin-palette'
   | 'plugin-host'
   | 'plugin-replacement'
+  | 'pointer'
 export type AppCommandDispatcher = (
   actionId: KeybindingActionId,
   source: AppCommandSource
