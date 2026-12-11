@@ -4023,22 +4023,31 @@
     "es": "Abriendo espacio de trabajo",
     "zh-Hant": "正在開啟工作區"
   },
-  "连接到此主机以下载最新版本的应用": {
-    "zh": "连接到此主机以下载最新版本的应用",
-    "tr": "Uygulamanın son sürümünü indirmek için bu sunucuya bağlanın",
-    "ja": "このホストに接続して、最新のアプリをダウンロードしてください。",
-    "de": "Mit diesem Host verbinden, um die neueste App-Version herunterzuladen",
-    "ru": "Подключитесь к этому серверу, чтобы скачать последнюю версию приложения",
-    "pt": "Conecte-se a este host para baixar a versão mais recente do app",
-    "en": "Connect to this host to download the latest app",
-    "fr": "Connectez-vous à cet hôte pour télécharger la dernière version de l'application",
-    "ko": "최신 앱을 다운로드하려면 이 호스트에 연결하세요.",
-    "es": "Conéctate a este host para descargar la última versión de la aplicación",
-    "zh-Hant": "連線至此主機以下載最新版應用程式"
+  "请连接桌面以打开工作区": {
+    "zh": "请连接桌面以打开工作区",
+    "en": "Connect to the desktop to open this workspace",
+    "zh-Hant": "請連線到桌面以開啟工作區",
+    "tr": "Çalışma alanını açmak için masaüstüne bağlanın",
+    "ja": "ワークスペースを開くにはデスクトップに接続してください",
+    "de": "Zum Öffnen des Arbeitsbereichs mit dem Desktop verbinden",
+    "ru": "Подключитесь к компьютеру, чтобы открыть рабочую область",
+    "pt": "Conecte-se ao computador para abrir o espaço de trabalho",
+    "fr": "Connectez-vous à l’ordinateur pour ouvrir cet espace de travail",
+    "ko": "작업 공간을 열려면 데스크톱에 연결하세요",
+    "es": "Conéctate al escritorio para abrir el espacio de trabajo"
   },
-  "正在下载最新版本的应用": {
-    "zh": "正在下载最新版本的应用",
-    "en": "Downloading the latest app"
+  "正在从桌面下载工作区资源": {
+    "zh": "正在从桌面下载工作区资源",
+    "en": "Downloading workspace files from the desktop",
+    "zh-Hant": "正在從桌面下載工作區資源",
+    "tr": "Çalışma alanı dosyaları masaüstünden indiriliyor",
+    "ja": "デスクトップからワークスペースのファイルをダウンロード中",
+    "de": "Arbeitsbereichsdateien werden vom Desktop heruntergeladen",
+    "ru": "Загрузка файлов рабочей области с компьютера",
+    "pt": "Baixando os arquivos do espaço de trabalho do computador",
+    "fr": "Téléchargement des fichiers de l’espace de travail depuis l’ordinateur",
+    "ko": "데스크톱에서 작업 공간 파일 다운로드 중",
+    "es": "Descargando los archivos del espacio de trabajo desde el escritorio"
   },
   "来自 {{desktop}} · {{size}}": {
     "zh": "来自 {{desktop}} · {{size}}",

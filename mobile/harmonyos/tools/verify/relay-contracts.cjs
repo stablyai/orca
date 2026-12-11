@@ -131,6 +131,7 @@ test('relay resume waits for authoritative confirmation after the outer and pinn
       connected = true
     })
   assert.equal(connected, false)
+  await new Promise(setImmediate)
   assert.deepEqual(sentAtHandshake, ['relay-auth'])
   assert.equal(peer.sent[0].type, 'relay-auth')
   assert.equal(peer.sent[0].credential, 'A'.repeat(43))
@@ -159,6 +160,7 @@ test('pairing recovery lets the first encrypted RPC reconcile installation and c
     'pairing.getEndpoints',
     JSON.stringify({ installReqId: 'install-pending', resumeConfirmReqId: 'confirm-pending' })
   )
+  await new Promise(setImmediate)
   assert.deepEqual(
     peer.sent.map((frame) => frame.method ?? frame.type),
     ['relay-auth', 'e2ee_hello', 'auth', 'pairing.getEndpoints']
@@ -309,4 +311,39 @@ test('relay pairing authenticates the invite before any desktop credentials are 
     ['relay-auth', 'e2ee_hello', 'auth']
   )
   peer.client.close()
+})
+
+test('native WebSocket writes text and binary in submission order on one authenticated connection', async () => {
+  const submitted = []
+  const completions = []
+  const { createRpcPeer } = require('./fixtures/rpc-peer.cjs')
+  const peer = createRpcPeer({
+    sendData(frame) {
+      submitted.push(
+        typeof frame === 'string' ? JSON.parse(frame).method : new Uint8Array(frame)[0]
+      )
+      return new Promise((resolve) => completions.push(resolve))
+    }
+  })
+  const client = new peer.SpikeRpcClient()
+  await client.connect('ws://test', 'synthetic-token', 'test-key', 'v2')
+  await new Promise(setImmediate)
+  const first = client.request('mobileWeb.bundle.range', '{}')
+  assert.equal(client.sendBinaryRaw(Uint8Array.of(42)), true)
+  const third = client.request('status.get', null)
+  const last = client.request('mobileWeb.bundle.range', '{}')
+  assert.deepEqual(submitted, ['mobileWeb.bundle.range'])
+  completions.shift()(true)
+  await new Promise(setImmediate)
+  assert.deepEqual(submitted, ['mobileWeb.bundle.range', 42])
+  completions.shift()(true)
+  await new Promise(setImmediate)
+  assert.deepEqual(submitted, ['mobileWeb.bundle.range', 42, 'status.get'])
+  // A native refusal leaves the fourth frame unsent and releases every waiting RPC.
+  completions.shift()(false)
+  for (const result of await Promise.all([first, third, last])) {
+    assert.equal(result.errorCode, 'closed')
+  }
+  assert.deepEqual(submitted, ['mobileWeb.bundle.range', 42, 'status.get'])
+  assert.equal(client.getState(), 'closed')
 })

@@ -107,7 +107,7 @@ test('a revoked device is distinguished from an unsupported handshake', async ()
       ? /desktop rejected the pairing code/
       : /pairing paths unavailable/
     const rejection = assert.rejects(result, expected)
-    await Promise.resolve()
+    await new Promise(setImmediate)
     peer.close(4001, authenticate ? 'Unauthorized' : 'Invalid e2ee_hello')
     await rejection
     connection.close()

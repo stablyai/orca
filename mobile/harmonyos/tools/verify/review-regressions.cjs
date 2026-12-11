@@ -293,6 +293,7 @@ test('bridge request and subscription preserve execution-host routing and protec
     method: 'session.tabs.subscribeAll',
     envelope: { executionHost: 'runtime:vm', id: 'forged' }
   })
+  await new Promise(setImmediate)
   const [request, subscription] = peer.sent.map(JSON.parse)
   assert.equal(request.executionHost, 'runtime:vm')
   assert.equal(request.deviceToken, 'synthetic-token')

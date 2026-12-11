@@ -61,6 +61,8 @@ interface RetiredScreencast {
 type ChannelState = 'awaiting-relay' | 'idle' | 'connecting' | 'awaiting-ready' | 'awaiting-authenticated' | 'ready' | 'closed';
 
 export class SpikeRpcClient {
+  private sendQueue: Array<string | ArrayBuffer> = [];
+  private sendingFrame: boolean = false;
   private ws: webSocket.WebSocket = webSocket.createWebSocket();
   private session: E2eeV2ClientSession | null = null;
   private legacy: LegacyE2eeChannel | null = null;
@@ -114,6 +116,7 @@ export class SpikeRpcClient {
     let reject = this.rejectConnect;
     this.finishConnect();
     this.state = 'closed';
+    this.sendQueue = [];
     if (reject) { reject(new Error(reason)); }
     this.rejectAllPending(reason);
     this.streams.clear();
@@ -509,14 +512,26 @@ export class SpikeRpcClient {
     }
   }
 
-  /** Fire-and-forget send; @ohos.net.webSocket send() returns a Promise. */
-  private sendRaw(frame: string): boolean {
+  // Text and binary share one E2EE counter. NetworkKit schedules send() asynchronously,
+  // so submit the next sealed frame only after the previous native send is accepted.
+  private sendRaw(frame: string | ArrayBuffer): boolean {
+    if (this.state === 'closed') { return false; }
+    this.sendQueue.push(frame);
+    if (!this.sendingFrame) { this.drainSends(); }
+    return this.getState() !== 'closed';
+  }
+
+  private async drainSends(): Promise<void> {
+    this.sendingFrame = true;
     try {
-      this.ws.send(frame).catch(() => this.terminate('ws send failed'));
-      return true;
-    } catch (e) {
-      this.terminate('ws send failed'); return false;
-    }
+      while (this.sendQueue.length > 0) {
+        let frame = this.sendQueue.shift()!;
+        if (await this.ws.send(frame) === false) {
+          this.terminate('ws send failed'); return;
+        }
+      }
+    } catch (e) { this.terminate('ws send failed'); }
+    finally { this.sendingFrame = false; }
   }
 
   /**
@@ -532,8 +547,7 @@ export class SpikeRpcClient {
       let sealed = this.session.sealBinary(bytes);
       let buffer = new ArrayBuffer(sealed.byteLength);
       new Uint8Array(buffer).set(sealed);
-      this.ws.send(buffer).catch(() => this.terminate('ws send failed'));
-      return true;
+      return this.sendRaw(buffer);
     } catch (e) {
       return false;
     }

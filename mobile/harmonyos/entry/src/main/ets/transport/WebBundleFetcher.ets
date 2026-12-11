@@ -1,3 +1,4 @@
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import fflateModule from '../vendor/fflate-umd.js';
@@ -64,6 +65,8 @@ const RANGE_METHOD = 'mobileWeb.bundle.range';
 const CHUNK_METHOD = 'mobileWeb.bundle.chunk';
 const MANIFEST_METHOD = 'mobileWeb.bundle.manifest';
 const MAX_CACHE_METADATA_BYTES = 8 * 1024 * 1024;
+const MAX_CONCURRENT_ASSETS = 4;
+const REASSEMBLY_BUDGET = 8 * 1024 * 1024;
 const MAX_PAGE_ROUTES = 64;
 const MAX_ROUTE_GRANTS = 16;
 
@@ -137,6 +140,12 @@ function bytesToHex(bytes: Uint8Array): string {
   return out;
 }
 
+async function assetDigest(bytes: Uint8Array): Promise<string> {
+  let md = cryptoFramework.createMd('SHA256');
+  if (bytes.length > 0) { await md.update({ data: bytes }); }
+  return bytesToHex((await md.digest()).data);
+}
+
 function bundleFingerprint(manifest: BundleManifest): string {
   return bytesToHex(sha256(utf8Encode(JSON.stringify(manifest))));
 }
@@ -176,6 +185,8 @@ class BundleInstall {
 }
 
 const bundleInstalls: Map<string, BundleInstall> = new Map();
+// The desktop admits four simultaneous window reads per authenticated socket.
+const clientInstalls: WeakMap<SpikeRpcClient, Promise<string>> = new WeakMap();
 
 export class WebBundleFetcher {
   private client: SpikeRpcClient;
@@ -187,8 +198,7 @@ export class WebBundleFetcher {
   }
 
   private async requestJson(method: string, paramsJson: string | null): Promise<Object | null> {
-    let id = `wb-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-    let response: RpcResponse = await this.client.requestRaw(id, this.client.buildWire(id, method, paramsJson));
+    let response: RpcResponse = await this.client.request(method, paramsJson);
     if (!(response instanceof RpcSuccess)) {
       throw new Error(`${method} failed: ${(response as Object as Record<string, Object>)['errorCode']}`);
     }
@@ -314,7 +324,7 @@ export class WebBundleFetcher {
       'path': asset.path,
       'offset': offset
     };
-    let method = windowBytes === manifest.chunkBytes ? CHUNK_METHOD : RANGE_METHOD;
+    let method = manifest.rangeBytes > 0 ? RANGE_METHOD : CHUNK_METHOD;
     let parsed: Object | null = await this.requestJson(method, JSON.stringify(params));
     if (parsed === null || typeof parsed !== 'object') {
       throw new Error(`${method} reply is not an object`);
@@ -331,6 +341,7 @@ export class WebBundleFetcher {
     let raw = base64Decode(dataBase64);
     if (method === RANGE_METHOD) {
       let encoding = rec['encoding'];
+      if (encoding !== 'gzip' && encoding !== 'identity') { throw new Error('Unsupported bundle range encoding'); }
       if (encoding === 'gzip') {
         let mod: ESObject = fflateModule as ESObject;
         let gunzipFn: ESObject = mod['gunzipSync'];
@@ -342,9 +353,33 @@ export class WebBundleFetcher {
     return raw;
   }
 
+  private async readVerifiedAsset(directory: string, asset: BundleAsset): Promise<Uint8Array | null> {
+    let path = `${directory}/${asset.path}`;
+    try {
+      if (fs.statSync(path).size !== asset.byteLength) { return null; }
+      let bytes = new Uint8Array(asset.byteLength);
+      let file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      try {
+        if (bytes.length > 0 && fs.readSync(file.fd, bytes.buffer) !== bytes.length) { return null; }
+      } finally { fs.closeSync(file); }
+      return (await assetDigest(bytes)) === asset.sha256 ? bytes : null;
+    } catch (e) { return null; }
+  }
+
   private async downloadAsset(manifest: BundleManifest, asset: BundleAsset, baseDir: string,
-    onWindow: (bytes: number) => void): Promise<void> {
-    let bytes = new Uint8Array(asset.byteLength);
+    onWindow: (bytes: number) => void, reuseDirectory?: string): Promise<void> {
+    // A prior connection may already have committed this asset before the next RPC timed out.
+    if (fs.accessSync(`${baseDir}/${asset.path}`) && await this.readVerifiedAsset(baseDir, asset)) {
+      onWindow(asset.byteLength);
+      return;
+    }
+    let bytes = reuseDirectory ? await this.readVerifiedAsset(reuseDirectory, asset) : null;
+    if (bytes) {
+      this.writeAsset(baseDir, asset, bytes);
+      onWindow(asset.byteLength);
+      return;
+    }
+    bytes = new Uint8Array(asset.byteLength);
     let windowSize = manifest.rangeBytes > 0 ? manifest.rangeBytes : manifest.chunkBytes;
     for (let offset = 0; offset < asset.byteLength; offset += windowSize) {
       let windowData = await this.fetchWindow(manifest, asset, offset, windowSize);
@@ -354,10 +389,14 @@ export class WebBundleFetcher {
       bytes.set(windowData, offset);
       onWindow(windowData.length);
     }
-    let digest = bytesToHex(sha256(bytes));
+    let digest = await assetDigest(bytes);
     if (digest !== asset.sha256) {
       throw new Error(`asset ${asset.path} sha256 mismatch`);
     }
+    this.writeAsset(baseDir, asset, bytes);
+  }
+
+  private writeAsset(baseDir: string, asset: BundleAsset, bytes: Uint8Array): void {
     let target = `${baseDir}/${asset.path}`;
     let dirIndex = target.lastIndexOf('/');
     let dir = target.substring(0, dirIndex);
@@ -450,7 +489,7 @@ export class WebBundleFetcher {
     return WebBundleFetcher.isComplete(manifest, directory, fingerprint) ? directory : null;
   }
 
-  async ensureBundle(manifest: BundleManifest, onProgress?: BundleProgress): Promise<string> {
+  async ensureBundle(manifest: BundleManifest, onProgress?: BundleProgress, previous?: CachedWebBundle): Promise<string> {
     validateManifest(manifest);
     let fingerprint = bundleFingerprint(manifest);
     let baseDir = bundleDirectory(this.context, manifest, fingerprint);
@@ -460,19 +499,26 @@ export class WebBundleFetcher {
       try { return await pending.join(onProgress); }
       catch (e) {
         if (pending.client === this.client) { throw e as Error; }
-        return await this.ensureBundle(manifest, onProgress);
+        return await this.ensureBundle(manifest, onProgress, previous);
       }
     }
     let install = new BundleInstall(this.client);
     bundleInstalls.set(baseDir, install);
-    install.task = this.installBundle(manifest, baseDir, fingerprint, (received: number, total: number): void => {
-      install.progress(received, total);
-    }).finally((): void => { bundleInstalls.delete(baseDir); });
+    let run = (): Promise<string> => this.installBundle(manifest, baseDir, fingerprint,
+      (received: number, total: number): void => install.progress(received, total), previous);
+    let queued = clientInstalls.get(this.client);
+    install.task = (queued ? queued.then(run, run) : run()).finally((): void => {
+      bundleInstalls.delete(baseDir);
+      if (clientInstalls.get(this.client) === install.task) { clientInstalls.delete(this.client); }
+    });
+    clientInstalls.set(this.client, install.task);
     return await install.join(onProgress);
   }
 
   private async installBundle(manifest: BundleManifest, baseDir: string, fingerprint: string,
-    onProgress: BundleProgress): Promise<string> {
+    onProgress: BundleProgress, previous?: CachedWebBundle): Promise<string> {
+    let marker = `${baseDir}/.complete`;
+    if (fs.accessSync(marker)) { fs.unlinkSync(marker); }
     let received = 0;
     let total = manifest.assets.reduce((sum: number, asset: BundleAsset): number => sum + asset.byteLength, 0);
     onProgress?.(received, total);
@@ -480,15 +526,32 @@ export class WebBundleFetcher {
       received += bytes;
       onProgress?.(received, total);
     };
-    for (let i = 0; i < manifest.assets.length; i++) {
-      await this.downloadAsset(manifest, manifest.assets[i], baseDir, onWindow);
-    }
+    let reusable: Map<string, BundleAsset> = new Map();
+    previous?.manifest.assets.forEach((asset: BundleAsset): void => { reusable.set(asset.path, asset); });
+    let cursor = 0;
+    let failures: Error[] = [];
+    let worker = async (): Promise<void> => {
+      try {
+        while (failures.length === 0 && cursor < manifest.assets.length) {
+          let asset = manifest.assets[cursor++];
+          let old = reusable.get(asset.path);
+          let directory = old?.sha256 === asset.sha256 && old.byteLength === asset.byteLength ? previous?.directory : undefined;
+          await this.downloadAsset(manifest, asset, baseDir, onWindow, directory);
+        }
+      } catch (e) { failures.push(e as Error); }
+    };
+    let largest = manifest.assets.reduce((max: number, asset: BundleAsset): number => Math.max(max, asset.byteLength), 1);
+    let count = Math.min(manifest.assets.length, MAX_CONCURRENT_ASSETS, Math.max(1, Math.floor(REASSEMBLY_BUDGET / largest)));
+    let workers: Promise<void>[] = [];
+    for (let i = 0; i < count; i++) { workers.push(worker()); }
+    await Promise.all(workers);
+    if (failures.length > 0) { throw failures[0]; }
     try {
       fs.mkdirSync(baseDir, true);
     } catch (e) {
       // ignore — see downloadAsset
     }
-    let file = fs.openSync(`${baseDir}/.complete`, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+    let file = fs.openSync(marker, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
     try {
       if (fs.writeSync(file.fd, fingerprint) !== fingerprint.length) { throw new Error('Incomplete bundle marker write'); }
     } finally { fs.closeSync(file); }

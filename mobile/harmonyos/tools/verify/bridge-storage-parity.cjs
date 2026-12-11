@@ -58,6 +58,7 @@ async function bridgeSession(grants = [], pathname = `/h/${hostId}`) {
   }
   const bridge = new BridgeHost(client, view, manifest, meta, pathname)
   bridge.onPushChannelReady()
+  await new Promise(setImmediate)
   return { ...peer, client, bridge, view }
 }
 
@@ -267,6 +268,7 @@ test('cancel before browser ready releases the remote subscription when its iden
       result: { type: 'ready', subscriptionId: 'server-stream' }
     })
   )
+  await new Promise(setImmediate)
   const unsubscribe = sent
     .map((wire) => JSON.parse(wire))
     .find((wire) => wire.method === 'browser.screencast.unsubscribe')
@@ -284,7 +286,7 @@ test('switching browser view starts the next stream while the previous unsubscri
     bridge.dispose()
     client.close()
   })
-  const subscribe = (id, page) => {
+  const subscribe = async (id, page) => {
     post(bridge, {
       type: 'subscribe',
       id,
@@ -292,6 +294,7 @@ test('switching browser view starts the next stream while the previous unsubscri
       params: { page },
       wantsBinary: true
     })
+    await new Promise(setImmediate)
     return JSON.parse(sent.at(-1))
   }
   const ready = (request, subscriptionId) =>
@@ -306,11 +309,11 @@ test('switching browser view starts the next stream while the previous unsubscri
         }
       })
     )
-  ready(subscribe('old-screen', 'page'), 'server-old')
+  ready(await subscribe('old-screen', 'page'), 'server-old')
   post(bridge, { type: 'cancel', id: 'old-screen' })
   const stop = JSON.parse(sent.at(-1))
   assert.equal(stop.method, 'browser.screencast.unsubscribe')
-  const next = subscribe('new-screen', 'other-page')
+  const next = await subscribe('new-screen', 'other-page')
   assert.equal(next.method, 'browser.screencast')
   const frame = Buffer.alloc(21)
   frame.set([0x62, 1, 1, 1])

@@ -631,7 +631,7 @@ export struct ShellSurface {
     try {
       let manifest = offered ?? await fetcher.fetchManifest(status);
       if (!current() || JSON.stringify(manifest) === JSON.stringify(document.manifest)) { return; }
-      await fetcher.ensureBundle(manifest);
+      await fetcher.ensureBundle(manifest, undefined, { manifest: document.manifest, directory: document.baseDir });
       if (!current()) { return; }
       this.updateFailed = false;
       recordConnection(context, LOG_LEVEL_INFO, '新版工作区已准备好，下次进入时打开', '',
@@ -801,9 +801,9 @@ export struct ShellSurface {
   private t(label: string): string { return uiText(label, this.uiLocale); }
 
   private waitingLabel(): string {
-    if (this.stage === 'downloading') { return this.t('正在下载最新版本的应用'); }
+    if (this.stage === 'downloading') { return this.t('正在从桌面下载工作区资源'); }
     if (this.stage === 'opening') { return this.t('正在打开工作区'); }
-    if (this.stage === 'offline') { return this.t('连接到此主机以下载最新版本的应用'); }
+    if (this.stage === 'offline') { return this.t('请连接桌面以打开工作区'); }
     if (this.stage === 'repair') { return this.t('凭证已失效，请重新配对'); }
     if (this.stage === 'failed') { return this.t(this.failureMessage); }
     return this.t('正在检查主机');
@@ -861,7 +861,7 @@ export struct ShellSurface {
       Column({ space: 12 }) {
         Row().width(36).height(5).borderRadius(3).backgroundColor(this.themeMuted).opacity(0.5)
         Column({ space: 8 }) {
-          if (this.downloadPercent >= 0) {
+          if (this.stage === 'downloading' && this.downloadPercent >= 0) {
             Progress({ value: this.downloadPercent, total: 100, type: ProgressType.Linear })
               .width('100%').color(this.themeText).backgroundColor(this.themeBorder)
             Text(uiText('正在下载… {{progress}}', this.uiLocale).replace('{{progress}}', this.downloadCaption))

@@ -185,6 +185,7 @@ test('two documents on one connection receive and cancel only their own calls', 
     post(bridge, { id: 'page-request', method: 'status.get' })
     post(bridge, { type: 'subscribe', id: 'page-stream', method: 'session.tabs.subscribeAll' })
   }
+  await new Promise(setImmediate)
   const [firstCall, firstStream, secondCall, secondStream] = peer.sent.map(JSON.parse)
   first.bridge.dispose()
   const release = peer.sent
@@ -275,6 +276,7 @@ test('a cold offline document restores its live stream after authentication and 
   const client = new peer.SpikeRpcClient()
   await client.connect('ws://test', 'test-token', 'key', 'v2')
   bridge.attachTransport(client, 'lan')
+  await new Promise(setImmediate)
   const [wire] = peer.sent.map(JSON.parse)
   assert.deepEqual(
     peer.sent.map((entry) => JSON.parse(entry).method),
@@ -439,6 +441,7 @@ test('reconnect preserves the page and restores live streams without repeating w
       .find((wire) => wire.method === 'session.tabs.subscribeAll')
     peer.receiveText(JSON.stringify({ id, ok: true, streaming: true, result: { title } }))
   }
+  await new Promise(setImmediate)
   streamEvent(first, 'before outage')
 
   bridge.suspendTransport(1)

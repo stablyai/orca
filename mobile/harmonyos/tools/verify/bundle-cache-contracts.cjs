@@ -10,14 +10,17 @@ const bundleCompat = require('../../entry/src/main/ets/vendor/bundle-compat.js')
 const sha256 = (value) => new Uint8Array(createHash('sha256').update(value).digest())
 const fileIo = {
   OpenMode: {
+    READ_ONLY: fs.constants.O_RDONLY,
     READ_WRITE: fs.constants.O_RDWR,
     CREATE: fs.constants.O_CREAT,
     TRUNC: fs.constants.O_TRUNC
   },
   mkdirSync: (name, recursive) => fs.mkdirSync(name, { recursive }),
   statSync: fs.statSync,
+  accessSync: fs.existsSync,
   readTextSync: (name) => fs.readFileSync(name, 'utf8'),
   openSync: (name, mode) => ({ fd: fs.openSync(name, mode) }),
+  readSync: (fd, data) => fs.readSync(fd, Buffer.from(data), 0, data.byteLength, null),
   writeSync: (fd, data) => fs.writeSync(fd, typeof data === 'string' ? data : Buffer.from(data)),
   closeSync: (file) => fs.closeSync(file.fd),
   fsyncSync: fs.fsyncSync,
@@ -55,6 +58,16 @@ function manifest(content) {
 function fetcher(root, content, options = {}) {
   const { WebBundleFetcher } = loadArkts('transport/WebBundleFetcher.ets', ['WebBundleFetcher'], {
     fs: fileIo,
+    cryptoFramework: {
+      createMd: () => {
+        const hash = createHash('sha256')
+        return {
+          update: async ({ data }) => hash.update(data),
+          digest: async () => ({ data: hash.digest() })
+        }
+      }
+    },
+    fflateModule: require('../../entry/src/main/ets/vendor/fflate-umd.js'),
     RpcSuccess,
     bundleCompat,
     sha256,
@@ -62,19 +75,20 @@ function fetcher(root, content, options = {}) {
     base64Decode: (value) => new Uint8Array(Buffer.from(value, 'base64'))
   })
   const client = {
-    request: async () =>
-      new RpcSuccess(
-        'status',
-        JSON.stringify(
-          options.status ?? {
-            protocolVersion: 3,
-            minCompatibleMobileVersion: 2,
-            capabilities: ['mobileWeb.bundle.v1']
-          }
+    request: async (method, params) => {
+      const id = 'reply'
+      if (method === 'status.get') {
+        return new RpcSuccess(
+          id,
+          JSON.stringify(
+            options.status ?? {
+              protocolVersion: 3,
+              minCompatibleMobileVersion: 2,
+              capabilities: ['mobileWeb.bundle.v1']
+            }
+          )
         )
-      ),
-    buildWire: (_id, method, params) => ({ method, params }),
-    requestRaw: async (id, { method, params }) => {
+      }
       if (method === 'mobileWeb.bundle.manifest') {
         options.onManifest?.()
         return new RpcSuccess(
@@ -83,6 +97,9 @@ function fetcher(root, content, options = {}) {
         )
       }
       const request = JSON.parse(params)
+      if (options.window) {
+        return new RpcSuccess(id, JSON.stringify(await options.window(method, request)))
+      }
       return new RpcSuccess(
         id,
         JSON.stringify({ ...request, dataBase64: Buffer.from(content).toString('base64') })
@@ -280,4 +297,140 @@ test('compatibility distinguishes desktop updates, app updates and stale workspa
     fetcher('', '', { manifest: { runtimeProtocolVersion: 1 } }).fetchManifest(),
     { remedy: 'workspace', message: 'bundle-incompatible' }
   )
+})
+
+test('uses compressed ranges even when the desktop advertises equal range and legacy chunk sizes', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-equal-window-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const content = 'paired workspace'.repeat(50)
+  const offered = manifest(content)
+  offered.rangeBytes = offered.chunkBytes
+  const loader = fetcher(root, content, {
+    window(method, request) {
+      assert.equal(method, 'mobileWeb.bundle.range')
+      return {
+        ...request,
+        encoding: 'gzip',
+        dataBase64: require('node:zlib').gzipSync(content).toString('base64')
+      }
+    }
+  })
+  const directory = await loader.ensureBundle(offered)
+  assert.equal(fs.readFileSync(path.join(directory, 'index.html'), 'utf8'), content)
+})
+
+test('an update fetches changed and damaged files and re-verifies matching files from the paired generation', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-bundle-update-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const old = manifest('old page')
+  old.assets.push(
+    { ...manifest('unchanged').assets[0], path: 'a.js' },
+    { ...manifest('intact').assets[0], path: 'b.js' }
+  )
+  const bodies = { 'index.html': 'old page', 'a.js': 'unchanged', 'b.js': 'intact' }
+  const reads = []
+  const loader = fetcher(root, '', {
+    window(_method, request) {
+      reads.push(request.path)
+      return { ...request, dataBase64: Buffer.from(bodies[request.path]).toString('base64') }
+    }
+  })
+  const directory = await loader.ensureBundle(old)
+  fs.writeFileSync(path.join(directory, 'b.js'), 'broken')
+  reads.length = 0
+  bodies['index.html'] = 'updated page'
+  const updated = manifest('updated page')
+  updated.assets.push(...old.assets.slice(1))
+  const result = await loader.ensureBundle(updated, undefined, { manifest: old, directory })
+  assert.deepEqual(reads.sort(), ['b.js', 'index.html'])
+  assert.equal(fs.readFileSync(path.join(result, 'a.js'), 'utf8'), 'unchanged')
+  assert.equal(fs.readFileSync(path.join(result, 'b.js'), 'utf8'), 'intact')
+  assert.equal(fs.readFileSync(path.join(directory, 'index.html'), 'utf8'), 'old page')
+})
+
+test('overlapping bundle updates stay within the desktop read budget and drain failed reads before retry', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-window-admission-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const first = manifest('content')
+  const baseAsset = first.assets[0]
+  first.assets.push(...['a.js', 'b.js', 'c.js', 'd.js'].map((path) => ({ ...baseAsset, path })))
+  const second = { ...first, buildId: 'other-generation' }
+  let release
+  const pause = new Promise((resolve) => {
+    release = resolve
+  })
+  let active = 0
+  let pendingFirst = 0
+  let corrupt = true
+  const loader = fetcher(root, 'content', {
+    async window(_method, request) {
+      active++
+      const firstGeneration = request.buildId === first.buildId
+      const overtookFirst = !firstGeneration && pendingFirst > 0
+      if (firstGeneration) {
+        pendingFirst++
+      }
+      try {
+        if (active > 4) {
+          throw new Error('desktop refused excess concurrent reads')
+        }
+        await pause
+        if (overtookFirst) {
+          throw new Error('previous generation still has outstanding reads')
+        }
+        const bad = corrupt && firstGeneration && request.path === 'index.html'
+        return {
+          ...request,
+          dataBase64: Buffer.from(bad ? 'invalid' : 'content').toString('base64')
+        }
+      } finally {
+        if (firstGeneration) {
+          pendingFirst--
+        }
+        active--
+      }
+    }
+  })
+  const failed = assert.rejects(loader.ensureBundle(first), /sha256 mismatch/)
+  const queued = loader.ensureBundle(second)
+  await new Promise(setImmediate)
+  release()
+  await failed
+  await queued
+  assert.equal(loader.completedDirectory(first), null)
+  corrupt = false
+  await loader.ensureBundle(first)
+  assert.ok(loader.completedDirectory(first))
+})
+
+test('an interrupted cold sync rechecks committed assets and requests only missing or damaged files', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-resume-bundle-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const offered = manifest('asset')
+  const template = offered.assets[0]
+  for (const path of ['one.js', 'two.js', 'three.js', 'last.js']) {
+    offered.assets.push({ ...template, path })
+  }
+  let interrupted = true
+  const requests = []
+  const loader = fetcher(root, 'asset', {
+    async window(_method, req) {
+      requests.push(req.path)
+      if (interrupted && req.path === 'last.js') {
+        throw new Error('socket closed')
+      }
+      return { ...req, dataBase64: Buffer.from('asset').toString('base64') }
+    }
+  })
+  await assert.rejects(loader.ensureBundle(offered), /socket closed/)
+  assert.equal(loader.completedDirectory(offered), null)
+  const directory = path.join(root, 'webshell', fs.readdirSync(path.join(root, 'webshell'))[0])
+  fs.writeFileSync(path.join(directory, 'one.js'), 'wrong')
+  interrupted = false
+  requests.length = 0
+  const reopened = await loader.ensureBundle(offered)
+  assert.equal(reopened, directory)
+  assert.deepEqual(requests.sort(), ['last.js', 'one.js'])
+  assert.equal(fs.readFileSync(path.join(directory, 'one.js'), 'utf8'), 'asset')
+  assert.equal(loader.completedDirectory(offered), directory)
 })

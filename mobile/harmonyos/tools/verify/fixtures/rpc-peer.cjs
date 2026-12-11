@@ -1,6 +1,6 @@
 const { loadArkts, util } = require('../arkts-source.cjs')
 
-function createRpcPeer({ authenticate = true } = {}) {
+function createRpcPeer({ authenticate = true, sendData } = {}) {
   let socket
   let failSend = false
   const sent = []
@@ -26,6 +26,9 @@ function createRpcPeer({ authenticate = true } = {}) {
             receive('{"type":"e2ee_authenticated","v":2,"transcriptHashB64":"transcript"}')
           } else {
             sent.push(frame)
+            if (sendData) {
+              return sendData(frame)
+            }
             const request =
               typeof frame === 'string' && frame.startsWith('{') ? JSON.parse(frame) : null
             if (request?.method === 'runtime.clientCapabilities.update') {
@@ -53,6 +56,9 @@ function createRpcPeer({ authenticate = true } = {}) {
     }
     openText(text) {
       return text
+    }
+    sealBinary(bytes) {
+      return bytes
     }
     openBinary(bytes) {
       return bytes[0] === 0xee ? bytes.subarray(1) : null
