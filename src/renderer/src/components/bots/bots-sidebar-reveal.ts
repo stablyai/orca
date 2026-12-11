@@ -24,6 +24,7 @@ import { findBotsRevealElement, wantedDepth } from './bots-sidebar-reveal-dom'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
+import { expandBotSidebarFolderOf } from '../../../../shared/bots/bot-sidebar-folders'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
 export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
@@ -228,6 +229,10 @@ export function useBotsSidebarReveal(
         if (store.collapsedGroups.has(key)) {
           store.toggleCollapsedGroup(key)
         }
+      }
+      if (target.entryKey) {
+        const entryKey = target.entryKey
+        store.updateBotSidebarFolders((current) => expandBotSidebarFolderOf(current, entryKey))
       }
       stop(live.current)
       nonceRef.current += 1

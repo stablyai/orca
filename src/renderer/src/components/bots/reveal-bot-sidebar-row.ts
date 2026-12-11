@@ -5,6 +5,7 @@ import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { expandBotSidebarFolderOf } from '../../../../shared/bots/bot-sidebar-folders'
 
 type RevealableEntry = { kind: 'bot' | 'group'; paused: boolean; hostId: ExecutionHostId }
 
@@ -70,6 +71,8 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
+  // A row in a folded custom folder is not listed until its folder opens.
+  store.updateBotSidebarFolders((current) => expandBotSidebarFolderOf(current, sidebarKey))
   let retries = defer ? 1 : 0
   let seekDeadline: number | null = null
   const step = (): void => {

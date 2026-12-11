@@ -54,6 +54,7 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { useBotSidebarFolderList } from './use-bot-sidebar-folders'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -166,24 +167,26 @@ export function SidebarBotsSection({
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
+  // Custom folders (this device's own) add header rows; with them, a drop is saved on this device.
+  const folders = useBotSidebarFolderList(entries, savedEntries, savedFacts, openNewBot)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
+    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, folders.rows.map(({ id }) => id)]]),
+    [folders.rows]
   )
   const dragItemById = useMemo(
     () =>
       new Map<string, ProjectGroupHeaderDragItem>(
         // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
+        folders.rows.map((entry, index) => [
           entry.id,
           {
             parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+            tabOrder: folders.tabOrder(entry, index)
           }
         ])
       ),
-    [entries]
+    [folders]
   )
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
@@ -209,7 +212,7 @@ export function SidebarBotsSection({
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: commitOrder,
+    onCommitProjectGroupTabOrder: folders.active ? folders.commitDrop : commitOrder,
     getScrollContainer: () => listRef.current
   })
   const listShown = !collapsed && entries.length > 0
@@ -298,6 +301,7 @@ export function SidebarBotsSection({
                 onNewBot={openNewBot}
                 onImport={() => setImportOpen(true)}
                 onNewGroup={() => setEditingGroup('new')}
+                onNewFolder={folders.createFolder}
               />
             </>
           )
@@ -341,7 +345,7 @@ export function SidebarBotsSection({
             ) : collapsed ? null : (
               <>
                 <BotSidebarVirtualRows
-                  entries={entries}
+                  entries={folders.rows}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                   renderEntry={(entry, index) => {
@@ -354,7 +358,9 @@ export function SidebarBotsSection({
                           onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
                         }
                       : undefined
-                    return entry.kind === 'group' ? (
+                    return entry.kind === 'folder' ? (
+                      folders.renderHeader(entry, entryDrag, draggable)
+                    ) : entry.kind === 'group' ? (
                       <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
                         <BotGroupRow
                           group={entry.group}

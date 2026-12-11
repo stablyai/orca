@@ -24,6 +24,7 @@ import {
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
+import { BotSearchFolderTag } from './BotSidebarFolders'
 
 export type BotSearchEntry =
   | { kind: 'bot'; id: string; bot: Bot; home: FolderWorkspace }
@@ -132,6 +133,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           )}
         >
           <Marked text={name} ranges={nameRanges} />
+          <BotSearchFolderTag entryKey={entry.id} />
         </span>
         {paused || detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground">
