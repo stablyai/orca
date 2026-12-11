@@ -33,17 +33,11 @@ import {
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
 } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
-import {
-  filePreviewForPath,
-  isRasterImagePath
-} from '../../../../src/shared/file-preview/file-preview-kind'
-import {
-  nativeChatAttachmentPreviewKind,
-  type NativeChatAttachmentPreviewKind
-} from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
+import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
+import type { NativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { MobileChatAttachmentPreview } from './MobileChatAttachmentPreview'
-import { MobileChatAttachmentMarkdownPreview } from './MobileChatAttachmentMarkdownPreview'
-import { isMarkdownPath } from '../explorer/file-tree'
+import { MobileChatAttachmentDocumentPreview } from './MobileChatAttachmentDocumentPreview'
+import { mobileChatAttachmentViewer } from './mobile-chat-attachment-viewer'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
@@ -53,23 +47,14 @@ type State =
   | { status: 'error'; error: unknown }
 
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
-  const path = params.absolutePath ?? ''
-  const kind = nativeChatAttachmentPreviewKind(path)
-  // Markdown attachments render as prose with a Preview/Source switch and workspace-resolved file links.
-  if (kind === 'text' && isMarkdownPath(path)) {
-    return <MobileChatAttachmentMarkdownPreview params={params} />
+  const viewer = mobileChatAttachmentViewer(params.absolutePath ?? '')
+  if (viewer.view === 'document') {
+    return <MobileChatAttachmentDocumentPreview params={params} format={viewer.format} />
   }
-  // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
-  // checked before decoding (AVIF) gets the no-preview state.
-  return kind === 'text' ||
-    kind === 'csv' ||
-    filePreviewForPath(path)?.mimeType === 'image/svg+xml' ? (
+  return viewer.view === 'text' ? (
     <MobileChatAttachmentPreview params={params} />
   ) : (
-    <MobileChatAttachmentFilePreview
-      params={params}
-      kind={kind === 'image' && !isRasterImagePath(path) ? 'none' : kind}
-    />
+    <MobileChatAttachmentFilePreview params={params} kind={viewer.kind} />
   )
 }
 
