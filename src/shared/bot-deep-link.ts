@@ -42,6 +42,8 @@ export type BotDeepLinkOutcome =
   | { kind: 'cloud-bot-link'; token: string }
   /** `orca cloud bots open`: show a cloud bot run and, with a task, open its taken-over worktree. */
   | { kind: 'cloud-bot-run'; runId: string; taskKey: string | null }
+  /** A cloud bot's "Link your Slack account": open Linked accounts and start Sign in with Slack. */
+  | { kind: 'slack-connect' }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 

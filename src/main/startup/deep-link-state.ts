@@ -23,6 +23,10 @@ import {
   parseCloudBotRunOpenLink,
   type CloudBotRunOpenLink
 } from '../../shared/cloud-bots-gateway/cloud-bots-run-open-link'
+import {
+  isSlackConnectDeepLink,
+  SLACK_CONNECT_DEEP_LINK
+} from '../../shared/connectors/slack-connect-deep-link'
 
 export type DeepLink =
   | { kind: 'skill-share'; shareId: string }
@@ -32,8 +36,12 @@ export type DeepLink =
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
   | { kind: 'cloud-bot-link'; token: string }
   | { kind: 'cloud-bot-run'; link: CloudBotRunOpenLink }
+  | { kind: 'slack-connect' }
 
 function deepLinkOf(value: string): DeepLink | null {
+  if (isSlackConnectDeepLink(value)) {
+    return { kind: 'slack-connect' }
+  }
   const cloudBotToken = cloudBotRunLinkToken(value)
   if (cloudBotToken) {
     return { kind: 'cloud-bot-link', token: cloudBotToken }
@@ -73,6 +81,7 @@ export class DeepLinkState {
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
   private pendingCloudBotLink: string | null = null
   private pendingCloudBotRun: CloudBotRunOpenLink | null = null
+  private pendingSlackConnect = false
 
   constructor(now?: () => number) {
     this.skillShares = new PendingDeepLinkState(([shareId]) => shareId ?? null, now)
@@ -100,6 +109,8 @@ export class DeepLinkState {
         this.pendingCloudBotLink = link.token
       } else if (link.kind === 'cloud-bot-run') {
         this.pendingCloudBotRun = link.link
+      } else if (link.kind === 'slack-connect') {
+        this.pendingSlackConnect = true
       } else if (link.kind === 'bot') {
         this.pendingBotLink = link.link
       } else if (link.kind === 'access-request') {
@@ -150,6 +161,13 @@ export class DeepLinkState {
     return link
   }
 
+  /** "Link your Slack account" from a cloud bot's Slack reply; the renderer starts the trip. */
+  consumeSlackConnect(): boolean {
+    const pending = this.pendingSlackConnect
+    this.pendingSlackConnect = false
+    return pending
+  }
+
   consumeAccessRequest(): BotAccessRequestDeepLink | null {
     const link = this.pendingAccessRequest
     this.pendingAccessRequest = null
@@ -173,6 +191,7 @@ export class DeepLinkState {
     const botShareId = this.consumeBotShare()
     const cloudBotLink = this.consumeCloudBotLink()
     const cloudBotRun = this.consumeCloudBotRun()
+    const slackConnect = this.consumeSlackConnect()
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
@@ -180,7 +199,8 @@ export class DeepLinkState {
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
       ...(botShareId ? [`orca://bots/share/${botShareId}`] : []),
       ...(cloudBotLink ? [formatCloudBotRunLink(cloudBotLink)] : []),
-      ...(cloudBotRun ? [formatCloudBotRunOpenLink(cloudBotRun)] : [])
+      ...(cloudBotRun ? [formatCloudBotRunOpenLink(cloudBotRun)] : []),
+      ...(slackConnect ? [SLACK_CONNECT_DEEP_LINK] : [])
     ]
   }
 }
