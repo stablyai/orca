@@ -23,6 +23,7 @@ import { automationsEmptyMessage, automationsEmptyTitle } from '../../automation
 import { describeLoadError } from '../../components/feedback/load-error-description'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
+import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
@@ -165,6 +166,7 @@ function HostAutomations(props: {
   const { client } = useHostClient(props.host.id)
   const catalog = useAutomationCatalog(props.host.id, client)
   const enabled = useOptimisticEnabled(catalog)
+  const now = useNow(60_000, props.active && props.showing === 'automations')
   const projectName = useAutomationProjectNames(props.host.id, client, true, props.active)
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
@@ -181,12 +183,14 @@ function HostAutomations(props: {
   )
   const showingRuns = props.showing === 'runs'
   const showBar = props.active && !showingRuns && catalog.rows.length > 0
-  // A hidden bar covers nothing, so the list and Home's dictation clearance drop its height.
+  // A hidden bar covers nothing, so the list and Home's dictation clearance drop its height. Runs
+  // reports its own bar's.
+  const hiddenBar = !showBar && !showingRuns
   useEffect(() => {
-    if (!showBar) {
+    if (hiddenBar) {
       onBarHeight(0)
     }
-  }, [onBarHeight, showBar])
+  }, [onBarHeight, hiddenBar])
   const items = useMemo(
     () =>
       buildHomeAutomationList(catalog.rows, {
@@ -204,6 +208,7 @@ function HostAutomations(props: {
     ({ item }: { item: HomeAutomationListItem }) => (
       <HomeAutomationListItemView
         item={item}
+        now={now}
         doneOpen={doneOpen}
         searching={searching}
         onToggleDone={toggleDone}
@@ -214,7 +219,17 @@ function HostAutomations(props: {
         onOpen={props.onOpen}
       />
     ),
-    [catalog.connected, doneOpen, projectName, props.onOpen, searching, toggle, toggleDone, valueOf]
+    [
+      catalog.connected,
+      doneOpen,
+      now,
+      projectName,
+      props.onOpen,
+      searching,
+      toggle,
+      toggleDone,
+      valueOf
+    ]
   )
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
   const emptyState = () => {

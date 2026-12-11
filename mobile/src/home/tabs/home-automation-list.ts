@@ -13,7 +13,14 @@ export const HOME_AUTOMATION_KINDS: readonly HomeAutomationKind[] = [
 
 export type HomeAutomationListItem =
   | { kind: 'heading'; key: string; group: HomeAutomationGroup; count: number; first: boolean }
-  | { kind: 'row'; key: string; row: MobileAutomationRow; first: boolean; last: boolean }
+  | {
+      kind: 'row'
+      key: string
+      row: MobileAutomationRow
+      group: HomeAutomationGroup
+      first: boolean
+      last: boolean
+    }
 
 // The desktop list's Needs attention: the last run failed or couldn't start without help.
 const ATTENTION_RUN_STATUSES: ReadonlySet<string> = new Set([
@@ -116,6 +123,7 @@ export function buildHomeAutomationList(
         kind: 'row',
         key: row.automation.id,
         row,
+        group,
         first: index === 0,
         last: index === members.length - 1
       })

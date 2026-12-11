@@ -2,6 +2,13 @@ import { Plus, SlidersHorizontal } from 'lucide-react-native'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
+import { automationNextRunShortLabel } from '../../automations/automation-next-run-label'
+import { automationRunStatusLabel } from '../../automations/automation-run-presentation'
+import { automationScheduleText } from '../../automations/automation-schedule-label'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
@@ -14,6 +21,7 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow } from './MobileHomeAutomationRows'
 import {
   HOME_AUTOMATION_KINDS,
+  type HomeAutomationGroup,
   type HomeAutomationKind,
   type HomeAutomationListItem
 } from './home-automation-list'
@@ -21,6 +29,7 @@ import {
 /** One virtualized item: a group's heading, or a row inside its group's rounded card. */
 export function HomeAutomationListItemView(props: {
   item: HomeAutomationListItem
+  now: number
   doneOpen: boolean
   searching: boolean
   onToggleDone: () => void
@@ -31,6 +40,7 @@ export function HomeAutomationListItemView(props: {
   onOpen: (automationId: string) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const list = useThemedStyles(homeListStylesSheet)
   const { item } = props
   if (item.kind === 'heading') {
@@ -71,6 +81,14 @@ export function HomeAutomationListItemView(props: {
       {item.first ? null : <View style={[list.separator, list.fullSeparator]} />}
       <MobileHomeAutomationRow
         row={item.row}
+        subtitle={homeAutomationSubtitle(
+          item.row,
+          item.group,
+          props.project(item.row.automation),
+          props.now,
+          t,
+          intlLocale
+        )}
         project={props.project(item.row.automation)}
         enabled={props.enabled(item.row)}
         disabled={props.disabled}
@@ -79,6 +97,38 @@ export function HomeAutomationListItemView(props: {
       />
     </View>
   )
+}
+
+// Needs attention says how the last run went; Active says when it runs next. Paused and Done keep
+// the page's schedule line, and an automation whose owner is gone says that.
+function homeAutomationSubtitle(
+  row: MobileAutomationRow,
+  group: HomeAutomationGroup,
+  project: string | undefined,
+  now: number,
+  t: Translate,
+  intlLocale: string
+): { text: string; alert: boolean } | undefined {
+  const { automation, item } = row
+  if (item.selector.kind === 'orphan') {
+    return undefined
+  }
+  const status = item.usageSummary?.lastRunStatus
+  const lastRunAt = item.usageSummary?.lastRunAt
+  if (group === 'attention' && status) {
+    const ago = lastRunAt ? formatTimeAgo(lastRunAt, now, t) : null
+    return {
+      text: [automationRunStatusLabel(status, t), ago].filter(Boolean).join(' · '),
+      alert: true
+    }
+  }
+  if (group === 'active') {
+    const once =
+      automation.once === undefined ? null : automationScheduleText(automation, t, intlLocale)
+    const next = automationNextRunShortLabel(automation, t, intlLocale, now)
+    return { text: [once, next, project].filter(Boolean).join(' · '), alert: false }
+  }
+  return undefined
 }
 
 /** The tab's bar above the tabs, like Agents': filter, search, and + for a new automation. */

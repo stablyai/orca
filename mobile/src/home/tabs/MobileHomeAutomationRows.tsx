@@ -33,6 +33,8 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   disabled: boolean
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
   onOpen: (automationId: string) => void
+  /** In place of the page's schedule line, e.g. when it next runs or how its last run went. */
+  subtitle?: { text: string; alert: boolean }
 }) {
   const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(listSheet)
@@ -41,7 +43,9 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [pressed, setPressed] = useState(false)
   const { automation } = props.row
-  const { subtitle, orphan } = automationRowSubtitle(props.row, props.project, t, intlLocale)
+  const schedule = automationRowSubtitle(props.row, props.project, t, intlLocale)
+  const subtitle = props.subtitle?.text ?? schedule.subtitle
+  const alert = props.subtitle?.alert ?? schedule.orphan
   return (
     // Siblings, not nested, so screen readers reach the switch apart from the row.
     <View style={[list.row, pressed && list.rowPressed]}>
@@ -57,9 +61,9 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
           {automation.name}
         </Text>
         <View style={styles.subtitleLine}>
-          {orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={12} />}
+          {schedule.orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={12} />}
           <Text
-            style={[list.subtitle, styles.subtitle, orphan && { color: colors.statusRed }]}
+            style={[list.subtitle, styles.subtitle, alert && { color: colors.statusRed }]}
             numberOfLines={1}
           >
             {subtitle}
