@@ -34177,6 +34177,9 @@
       "youAndOthers_other": "You and {{count}} others",
       "shareAction": "Share",
       "sharingOn": "On",
+      "botRunsOn": "Bot runs on",
+      "workersRunOn": "Workers run on",
+      "workersRunOnCloud": "{{computer}}, or {{cloud}} when a task asks for it",
       "project": "Project",
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
@@ -37793,6 +37796,7 @@
       "reviews": "Approvals",
       "fixes": "Needs a fix",
       "empty": "Nothing needs you right now.",
+      "waitingOn": "Waiting on {{blockers}}",
       "dismiss": "Dismiss",
       "info": "Updates"
     },
@@ -37966,7 +37970,8 @@
       "cancelled": "{{pr}}: merge cancelled"
     },
     "source": {
-      "schedule": "a schedule"
+      "schedule": "a schedule",
+      "scheduleTitle": "Schedule"
     },
     "payer": {
       "teamKey": "Uses the team’s API key",
@@ -37975,9 +37980,6 @@
     },
     "settings": {
       "loadFailed": "Couldn’t load this bot.",
-      "runsOn": "Runs on",
-      "runsOnDetail": "Its own machine, while your computer is off",
-      "repoDetail": "PRs into {{branch}}",
       "login": "Agent login",
       "discard": "Discard",
       "save": "Save",
@@ -38140,6 +38142,81 @@
       "commits_other": "{{count}} commits",
       "savedCounts2": "Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace.",
       "saved2": "Your unpushed changes were saved on the old workspace."
+    },
+    "board": {
+      "fromBase": "Starts from the base commit",
+      "fromTaskAt": "Starts from {{task}} at {{sha}}",
+      "fromTask": "Starts from {{task}} once it’s done",
+      "after": "after {{tasks}}",
+      "kind": {
+        "integration": "Integration",
+        "readonly": "Read-only"
+      },
+      "integration": "{{task}}: {{state}}",
+      "integrationStep": "Combine results",
+      "prLater": "PR after integration",
+      "pipeline": "Integration, PR and merge",
+      "title": "Progress",
+      "workers": "{{active}} of {{max}} workers busy",
+      "queued": "{{count}} waiting for a worker",
+      "stale": "Not updating: {{reason}}",
+      "stepParallel": "Step {{n}} · {{count}} side by side",
+      "step": "Step {{n}}",
+      "loadFailed": "Couldn’t load the run’s progress.",
+      "attempt": {
+        "waiting": "waiting for a machine",
+        "starting": "starting its machine",
+        "running": "working",
+        "reporting": "reporting back",
+        "succeeded": "done",
+        "failed": "failed",
+        "timedOut": "ran out of time",
+        "cancelled": "cancelled",
+        "lost": "lost its machine"
+      },
+      "sandbox": {
+        "asleep": "machine asleep",
+        "gone": "machine removed"
+      },
+      "underMinute": "under a minute",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} days",
+      "attemptNo": "attempt {{no}}",
+      "unavailable": "This run’s progress isn’t available to you."
+    },
+    "access": {
+      "placeUnknown": "Elsewhere",
+      "placement": "Where it runs",
+      "botRunsOn": "Bot runs on",
+      "botRunsOnDetail": "It reads requests and plans the work there, while your computer is off.",
+      "workersRunOn": "Workers run on",
+      "workersRunOnDetail": "Each task gets its own machine and branch, up to {{count}} at once.",
+      "mode": {
+        "thread": "Replies in the thread",
+        "single": "One ongoing conversation",
+        "new": "A new conversation each time"
+      },
+      "routeReacts": "{{mode}} · starts work on {{events}}",
+      "reach": "Where people can ask",
+      "reachEmpty": "Connect Slack or Linear in setup to ask from there.",
+      "reachOrca": "Ask from this bot’s page in Orca",
+      "routeOff": "Off",
+      "resources": "What it works with",
+      "repoDetail": "Branches from and opens PRs into {{branch}}",
+      "environment": "Environment",
+      "machineLarge": "Large machine",
+      "machineStandard": "Standard machine",
+      "buildPinned": "Pinned to one environment build",
+      "buildLatest": "Uses the environment’s latest build",
+      "model": "Model",
+      "payerTeamKey": "The team’s API key",
+      "payerTeamKeyDetail": "Stored as {{name}}; the bot never sees it.",
+      "network": "Network",
+      "networkExtra": "Orca’s default list, plus {{hosts}}",
+      "networkDefault": "Orca’s default list of package and Git hosts",
+      "limits": "Limits",
+      "limitsDetail": "Up to {{tasks}} tasks a run, {{workers}} at once, {{minutes}} min of machine time"
     },
     "workspace": {
       "rebuilt": "Rebuilt from commit {{sha}}. Uncommitted files and running processes from the original are gone.",
