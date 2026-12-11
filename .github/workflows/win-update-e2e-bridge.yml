@@ -215,7 +215,11 @@ jobs:
   secretless-dry-run:
     needs: resolve-config
     if: needs.resolve-config.outputs.action == 'dry-run'
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJson(needs.resolve-config.outputs.arches_json) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
     timeout-minutes: 30
     steps:
       - name: Checkout E2E harness branch
@@ -253,11 +257,15 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET_ARCH: ${{ matrix.arch }}
           BRIDGE_REF: ${{ needs.resolve-config.outputs.bridge_ref }}
           REAL_TAG: ${{ needs.resolve-config.outputs.real_stable_tag }}
           SKIPPER_TAG: ${{ needs.resolve-config.outputs.skipper_stable_tag }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $exeName = if ($env:TARGET_ARCH -eq 'arm64') { 'orca-windows-setup-arm64.exe' } else { 'orca-windows-setup.exe' }
+          $legacyManifest = if ($env:TARGET_ARCH -eq 'arm64') { 'latest-arm64.yml' } else { 'latest.yml' }
+
           # 1. Verify streaming PR head & releases preflight (no E2BIG).
           gh api --paginate --slurp "repos/stablyai/orca/commits/$($env:BRIDGE_REF)/pulls" | node -e '
             const fs = require("node:fs");
@@ -265,14 +273,14 @@ jobs:
             const pulls = JSON.parse(fs.readFileSync(0, "utf8")).flat();
             const m = pulls.find((p) => p && p.state === "open" && p.base?.repo?.full_name === "stablyai/orca" && p.base?.ref === "main" && p.head?.repo?.full_name === "stablyai/orca" && p.head?.sha === sha);
             if (!m) { console.error("Open main-targeted PR head check failed"); process.exit(1); }
-            console.log(`Preflight PR dry-run OK: #${m.number} (${m.title})`);
+            console.log(`Preflight PR dry-run OK (${process.env.TARGET_ARCH}): #${m.number} (${m.title})`);
           '
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
             const fs = require("node:fs");
             const tags = JSON.parse(fs.readFileSync(0, "utf8"));
-            console.log(`Preflight releases stream dry-run OK: ${tags.length} non-draft tags (latest=${tags[0]})`);
+            console.log(`Preflight releases stream dry-run OK (${process.env.TARGET_ARCH}): ${tags.length} non-draft tags (latest=${tags[0]})`);
           '
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -285,7 +293,7 @@ jobs:
           const { parse: parseYaml } = wsRequire('yaml');
           const doc = parseYaml("version: 1.4.902+e2etest\nvendor:\n  daemonProtocolVersion: 74\n");
           if (doc.version !== '1.4.902+e2etest' || doc.vendor.daemonProtocolVersion !== 74) process.exit(1);
-          console.log(`Temp-dir createRequire(yaml) dry-run OK from ${__filename}`);
+          console.log(`Temp-dir createRequire(yaml) dry-run OK (${process.arch}) from ${__filename}`);
           '@ | Set-Content -LiteralPath $tmpScript -Encoding utf8
           node $tmpScript
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -295,13 +303,13 @@ jobs:
           $realDir = Join-Path $artRoot 'real-stable'
           $skipDir = Join-Path $artRoot 'skipper-stable'
           New-Item -ItemType Directory -Force -Path $realDir, $skipDir | Out-Null
-          gh release download $env:REAL_TAG -R stablyai/orca -p orca-windows-setup.exe -p orca-windows-setup.exe.blockmap -p latest.yml -D $realDir
+          gh release download $env:REAL_TAG -R stablyai/orca -p $exeName -p "$exeName.blockmap" -p $legacyManifest -D $realDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gh release download $env:SKIPPER_TAG -R stablyai/orca -p orca-windows-setup.exe -p orca-windows-setup.exe.blockmap -p latest.yml -D $skipDir
+          gh release download $env:SKIPPER_TAG -R stablyai/orca -p $exeName -p "$exeName.blockmap" -p $legacyManifest -D $skipDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           node tests/tools/win-update-e2e-bridge/prepare-artifacts.mjs `
-            --arch x64 `
+            --arch $env:TARGET_ARCH `
             --real-stable-dir $realDir `
             --real-stable-tag $env:REAL_TAG `
             --skipper-stable-dir $skipDir `
