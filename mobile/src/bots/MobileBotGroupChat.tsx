@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft } from 'lucide-react-native'
@@ -12,7 +12,11 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileOfflineState,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection } from '../transport/connection/connection-health'
@@ -29,6 +33,8 @@ import {
   botGroupRoomKey,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
+import { botGroupMainThreadId } from '../../../src/shared/bots/bot-group'
+import { groupRead } from './bot-group-operations'
 import { hostBotsKey } from './host-bots-read'
 
 export function MobileBotGroupChat() {
@@ -105,9 +111,57 @@ export function MobileBotGroupChat() {
     subscribeKeptHomeComputers,
     () => keptHomeComputers().get(params.hostId)?.kept ?? null
   )
-  const keptName = kept?.groupsByKey[computerKey]?.find(
-    (group) => group.id === params.groupId
-  )?.name
+  const keptGroup = kept?.groupsByKey[computerKey]?.find((group) => group.id === params.groupId)
+  // Resolve the initial room before mounting the composer so a late kept-group load never switches rooms under a draft.
+  const knownInitialThread =
+    params.threadId !== undefined ? { room, threadId: params.threadId } : null
+  const [resolvedInitial, setResolvedInitial] = useState<{
+    room: string
+    threadId: string | undefined
+  } | null>(() => knownInitialThread)
+  const [resolutionError, setResolutionError] = useState<unknown>(null)
+  const [resolutionAttempt, setResolutionAttempt] = useState(0)
+  if (pairedHostState === 'auth-failed') {
+    if (resolvedInitial) {
+      setResolvedInitial(null)
+    }
+  } else if (resolvedInitial?.room !== room && knownInitialThread !== null) {
+    setResolvedInitial(knownInitialThread)
+  }
+  const initialRoom =
+    pairedHostState === 'auth-failed'
+      ? null
+      : resolvedInitial?.room === room
+        ? resolvedInitial
+        : knownInitialThread
+  useEffect(() => {
+    if (!roomClient || initialRoom !== null || !connected) {
+      return
+    }
+    let cancelled = false
+    setResolutionError(null)
+    void groupRead
+      .request(roomClient, { groupId: params.groupId }, { failWhenDisconnected: true })
+      .then((reply) => {
+        if (cancelled) {
+          return
+        }
+        const { group } = groupRead.interpret(reply)
+        setResolvedInitial((current) =>
+          current?.room === room ? current : { room, threadId: botGroupMainThreadId(group) }
+        )
+      })
+      // A failed read is not a confirmed original room; offer retry while connected.
+      .catch((error) => {
+        if (!cancelled) {
+          setResolutionError(error)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [roomClient, initialRoom, params.groupId, room, connected, resolutionAttempt])
+  const keptName = keptGroup?.name
   const keptServerLabel = executionHost
     ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
     : undefined
@@ -134,7 +188,7 @@ export function MobileBotGroupChat() {
   if (invalidExecutionHost) {
     return <PageRouteUnavailableScreen hostId={params.hostId} reason="unreachable-server" />
   }
-  if (roomClient) {
+  if (roomClient && initialRoom) {
     return (
       <MobileBotGroupRoom
         key={room}
@@ -143,7 +197,7 @@ export function MobileBotGroupChat() {
         connected={connected}
         outage={outage}
         place={place}
-        initialThreadId={params.threadId}
+        initialThreadId={initialRoom.threadId}
         hostName={hostName}
         visible={focused}
       />
@@ -161,7 +215,19 @@ export function MobileBotGroupChat() {
         }
         title={keptName ?? t('bots.groups.group', 'Group')}
       />
-      {state === 'connecting' || state === 'handshaking' ? (
+      {connected && roomClient ? (
+        resolutionError !== null ? (
+          <MobileLoadErrorState
+            error={resolutionError}
+            onRetry={() => {
+              setResolutionError(null)
+              setResolutionAttempt((attempt) => attempt + 1)
+            }}
+          />
+        ) : (
+          <MobileStateView loading title={t('common.loading', 'Loading…')} />
+        )
+      ) : state === 'connecting' || state === 'handshaking' ? (
         <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
       ) : (
         <MobileOfflineState

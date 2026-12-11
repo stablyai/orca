@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { Check, CopyX, Home, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -51,6 +51,7 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  groupMainChat?: { isMain: boolean; onSetMain: () => void }
 }
 
 export function SortableTabContextMenu({
@@ -77,7 +78,8 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  groupMainChat
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((state) => state.keybindings)
@@ -133,6 +135,26 @@ export function SortableTabContextMenu({
         />
       ) : null}
       <ContextMenuSeparator />
+      {groupMainChat ? (
+        <ContextMenuItem
+          disabled={groupMainChat.isMain}
+          onSelect={() => {
+            if (!groupMainChat.isMain) {
+              groupMainChat.onSetMain()
+            }
+          }}
+        >
+          <Home className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {groupMainChat.isMain
+              ? t('bots.groups.mainChatMenuCurrent', 'Main chat')
+              : t('bots.groups.setMainChatMenu', 'Set as main chat')}
+          </span>
+          {groupMainChat.isMain ? (
+            <Check className="size-3.5 shrink-0 text-muted-foreground" />
+          ) : null}
+        </ContextMenuItem>
+      ) : null}
       {closable && (canPin || isPinned) ? (
         <ContextMenuItem onSelect={onTogglePin}>
           {isPinned ? (
