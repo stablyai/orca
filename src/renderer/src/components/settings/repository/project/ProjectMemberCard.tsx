@@ -23,6 +23,8 @@ type ProjectMemberCardProps = {
   saving: boolean
   onRemove: () => void
   onUpdateDefaults?: (updates: MemberDefaults) => Promise<boolean>
+  /** Extra control under the path, such as opening a Folder member as Git. */
+  action?: React.ReactNode
 }
 
 type RecognizedRemote = {
@@ -103,7 +105,8 @@ export function ProjectMemberCard({
   cannotRemove,
   saving,
   onRemove,
-  onUpdateDefaults
+  onUpdateDefaults,
+  action
 }: ProjectMemberCardProps): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<MemberDefaults>({})
@@ -227,6 +230,8 @@ export function ProjectMemberCard({
               {formatDisplayPath(displayPath)}
             </div>
           ) : null}
+
+          {action}
 
           {member.kind === 'git' && onUpdateDefaults ? (
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
