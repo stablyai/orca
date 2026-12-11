@@ -9875,7 +9875,10 @@
           "pairedTwice": "Mismo servidor que {{value0}}, emparejado dos veces. Quita uno para poder editar sus proyectos.",
           "serverReplaced": "{{value0}} no es el servidor Orca al que estaba vinculado este equipo: Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. Abre aquí el menú ⋯ y elige Olvidar…; después conecta el host SSH para vincularlo con su servidor actual.",
           "6f303a89a3": "Cambiar servidor",
-          "4ae8a4a381": "Quitar servidor"
+          "4ae8a4a381": "Quitar servidor",
+          "removeDefaultServerRowMenuDescription": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo. Las sesiones existentes del host se mantienen.",
+          "connectedNewProjectsRowMenuHint": "Conectado a {{value0}}. Para crear proyectos nuevos allí de forma predeterminada, elige «Abrir proyectos nuevos aquí» en su menú ⋯.",
+          "removeDefaultServerRowMenuBlocked": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo."
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "Copiar {{value0}}"
@@ -12619,7 +12622,9 @@
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
           "remoteServerRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este servidor remoto. Elige otro host en el menú Host de la parte superior de Ajustes para ver su presupuesto.",
-          "localRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este cliente de escritorio. Elige un servidor en el menú Host de la parte superior de Ajustes para ver su presupuesto."
+          "localRateLimit": "El presupuesto de API de {{value0}} se obtiene de la CLI en este cliente de escritorio. Elige un servidor en el menú Host de la parte superior de Ajustes para ver su presupuesto.",
+          "remoteServerCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este servidor remoto. Para usar otro host, cambia el host predeterminado en Ajustes > Servidores remotos de Orca.",
+          "localCredentialsDefaultHost": "Las credenciales y comprobaciones de cuenta de este proveedor pertenecen a este cliente de escritorio. Para usar un servidor, cambia el host predeterminado en Ajustes > Servidores remotos de Orca."
         },
         "settingOwnership": {
           "clientDefault": "Predeterminado del cliente",
@@ -13052,7 +13057,8 @@
           "systemPackageHelp": "Las actualizaciones remotas están desactivadas: Orca se instaló en este servidor con un paquete del sistema u otro instalador que debe actualizarlo. Actualízalo de la misma forma en que se instaló, por ejemplo con apt o dnf para un .deb o .rpm.",
           "disabledByHostPolicyHelp": "Las actualizaciones remotas están desactivadas. El administrador de este servidor ha desactivado las actualizaciones de Orca.",
           "devBuildHelp": "Las actualizaciones remotas están desactivadas: este servidor ejecuta una compilación de desarrollo. Actualízala desde su copia del código fuente.",
-          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Orca en el servidor."
+          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Orca en el servidor.",
+          "managedOverSshRowMenuHelp": "Este cliente de escritorio actualiza el servidor por SSH. En «Servidores remotos de Orca», elige «Actualizar Orca en este host» en el menú ⋯ del servidor."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Abre los enlaces http(s) de cualquier parte de Orca en su navegador integrado. Las páginas de inicio de sesión y {{shortcut}} siempre usan el navegador del sistema.",
@@ -13911,7 +13917,8 @@
             "snapshotSpace": "No se hizo: este host no tiene espacio para la copia que Orca hace antes de actualizar. Libera espacio en el host y vuelve a intentarlo.",
             "policyRefused": "No se hizo: Orca no activará esta compilación en este host. Revisa el host y vuelve a actualizar, o actualiza Orca primero si una versión más reciente de Orca lo ejecutó por última vez.",
             "hostNewer": "No se hizo: una versión más reciente de Orca ejecutó por última vez el servidor de este host. Actualiza Orca y vuelve a intentarlo.",
-            "preflightFailed": "No se hizo: el nuevo servidor de Orca no superó su comprobación de inicio en este host, así que Orca dejó el host como estaba."
+            "preflightFailed": "No se hizo: el nuevo servidor de Orca no superó su comprobación de inicio en este host, así que Orca dejó el host como estaba.",
+            "defaultServerRowMenu": "No se completó: este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de detenerlo."
           },
           "reassurance": "Se ejecuta en cada host y se accede a través de tu propia conexión SSH. Tu código y tus archivos se quedan donde están. Solo la lista de proyectos, pestañas y terminales de Orca pasa al host."
         },
@@ -14220,7 +14227,17 @@
           "setUp": "Configurar",
           "overYourSsh": "Mediante tu conexión SSH",
           "installViaSsh": "Instalar por SSH",
-          "newerThanApp": "Más reciente que esta app (v{{version}})"
+          "newerThanApp": "Más reciente que esta app (v{{version}})",
+          "defaultHostFallback": "Proyectos nuevos en {{name}}",
+          "useThisComputer": "Usar este equipo",
+          "notShared": "No compartido",
+          "add": "Agregar",
+          "noServers": "Sin servidores",
+          "makeLocalDefault": "Abrir proyectos nuevos en este equipo",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_one": "Compartido · {{count}} enlace",
+          "sharedLinks_many": "Compartido · {{count}} enlaces",
+          "sharedLinks_other": "Compartido · {{count}} enlaces"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",

@@ -10526,7 +10526,10 @@
           "pairedTwice": "{{value0}} ile aynı sunucu, iki kez eşleştirilmiş. Projelerinin düzenlenebilmesi için birini kaldırın.",
           "serverReplaced": "{{value0}}, bu bilgisayarın eşleştiği Orca sunucusu değil: Orca ana makineye farklı bir SSH kullanıcısı olarak bağlanıyor veya sunucu yeniden yüklendi. Buradaki ⋯ menüsünü açıp Unut… seçeneğini seçin, ardından mevcut sunucuyla eşleştirmek için SSH ana makinesine bağlanın.",
           "6f303a89a3": "Sunucu Değiştir",
-          "4ae8a4a381": "Sunucuyu Kaldır"
+          "4ae8a4a381": "Sunucuyu Kaldır",
+          "removeDefaultServerRowMenuDescription": "Bu sunucu yeni projeler için varsayılan ana makinedir. Kaldırmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin. Ana makinedeki mevcut oturumlar olduğu gibi kalır.",
+          "connectedNewProjectsRowMenuHint": "{{value0}} sunucusuna bağlanıldı. Yeni projeleri varsayılan olarak bu sunucuda oluşturmak için sunucunun ⋯ menüsünden “Yeni projeleri burada aç” seçeneğini seçin.",
+          "removeDefaultServerRowMenuBlocked": "Bu sunucu yeni projeler için varsayılan ana makinedir. Kaldırmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin."
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "{{value0}} öğesini kopyala"
@@ -13203,7 +13206,9 @@
         "providerAccountScope": {
           "remoteServer": "Uzak sunucu: {{value0}}",
           "remoteServerRateLimit": "{{value0}} API bütçesi bu uzak sunucudaki CLI'den alınır. Başka bir ana makinenin bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin.",
-          "localRateLimit": "{{value0}} API bütçesi bu masaüstü istemcisindeki CLI'den alınır. Bir sunucunun bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin."
+          "localRateLimit": "{{value0}} API bütçesi bu masaüstü istemcisindeki CLI'den alınır. Bir sunucunun bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin.",
+          "remoteServerCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu uzak sunucuya aittir. Başka bir ana makine kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin.",
+          "localCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu masaüstü istemcisine aittir. Bir sunucu kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin."
         },
         "settingOwnership": {
           "clientDefault": "İstemci varsayılanı",
@@ -13636,7 +13641,8 @@
           "systemPackageHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca, onu güncellemesi gereken bir sistem paketi veya başka bir yükleyiciyle kuruldu. Kurulduğu şekilde güncelleyin, örneğin .deb veya .rpm için apt ya da dnf ile.",
           "disabledByHostPolicyHelp": "Uzaktan güncellemeler kapalı. Bu sunucunun yöneticisi Orca güncellemelerini kapattı.",
           "devBuildHelp": "Uzaktan güncellemeler kapalı: Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
-          "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Orca'yı güncelleyin."
+          "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Orca'yı güncelleyin.",
+          "managedOverSshRowMenuHelp": "Bu masaüstü istemcisi sunucuyu SSH üzerinden günceller. “Uzak Orca Sunucuları” bölümünde sunucunun ⋯ menüsünden “Bu ana makinedeki Orca'yı güncelle” seçeneğini seçin."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca'nın her yerindeki http(s) bağlantılarını yerleşik tarayıcıda açın. Oturum açma sayfaları ve {{shortcut}} her zaman sistem tarayıcınızı kullanır.",
@@ -14409,7 +14415,8 @@
             "snapshotSpace": "Tamamlanamadı: bu ana makinede Orca'nın güncellemeden önce aldığı kopya için yer yok. Ana makinede yer açın, ardından yeniden deneyin.",
             "policyRefused": "Tamamlanamadı: Orca bu derlemeyi bu ana makinede etkinleştirmeyecek. Ana makineyi kontrol edip yeniden güncelleyin ya da onu en son daha yeni bir Orca sürümü çalıştırdıysa önce Orca'yı güncelleyin.",
             "hostNewer": "Tamamlanamadı: bu ana makinedeki sunucuyu en son daha yeni bir Orca sürümü çalıştırdı. Orca'yı güncelleyin, ardından yeniden deneyin.",
-            "preflightFailed": "Tamamlanamadı: yeni Orca sunucusu bu ana makinedeki başlatma denetiminden geçemedi, bu yüzden Orca ana makineyi olduğu gibi bıraktı."
+            "preflightFailed": "Tamamlanamadı: yeni Orca sunucusu bu ana makinedeki başlatma denetiminden geçemedi, bu yüzden Orca ana makineyi olduğu gibi bıraktı.",
+            "defaultServerRowMenu": "Tamamlanamadı: Bu sunucu yeni projeler için varsayılan ana makinedir. Durdurmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin."
           },
           "reassurance": "Her ana makinede çalışır ve kendi SSH bağlantınız üzerinden erişilir. Kodunuz ve dosyalarınız bulundukları yerde kalır. Ana makineye yalnızca Orca'nın proje, sekme ve terminal listesi taşınır."
         },
@@ -14749,7 +14756,16 @@
           "newerThanApp": "Bu uygulamadan daha yeni (v{{version}})",
           "manageShare": "Yönet",
           "share": "Paylaş",
-          "serversCaption": "Sunucular"
+          "serversCaption": "Sunucular",
+          "defaultHostFallback": "Yeni proje konumu: {{name}}",
+          "useThisComputer": "Bu bilgisayarı kullan",
+          "notShared": "Paylaşılmıyor",
+          "add": "Ekle",
+          "noServers": "Sunucu yok",
+          "makeLocalDefault": "Yeni projeleri bu bilgisayarda aç",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_one": "Paylaşılıyor · {{count}} bağlantı",
+          "sharedLinks_other": "Paylaşılıyor · {{count}} bağlantı"
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} kaldırıldı",

@@ -10331,7 +10331,10 @@
           "pairedTwice": "Même serveur que {{value0}}, associé deux fois. Supprimez-en un pour pouvoir modifier ses projets.",
           "serverReplaced": "{{value0}} n’est pas le serveur Orca auquel cet ordinateur était associé : Orca se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé. Ouvrez le menu ⋯ ici et choisissez Oublier…, puis connectez l’hôte SSH pour l’associer à son serveur actuel.",
           "6f303a89a3": "Changer de serveur",
-          "4ae8a4a381": "Supprimer le serveur"
+          "4ae8a4a381": "Supprimer le serveur",
+          "removeDefaultServerRowMenuDescription": "Ce serveur est l’hôte par défaut des nouveaux projets. Changez l’hôte par défaut depuis le menu ⋯ d’un serveur avant de le supprimer. Les sessions existantes sur l’hôte restent inchangées.",
+          "connectedNewProjectsRowMenuHint": "Connecté à {{value0}}. Pour y créer les nouveaux projets par défaut, choisissez « Ouvrir les nouveaux projets ici » dans son menu ⋯.",
+          "removeDefaultServerRowMenuBlocked": "Ce serveur est l’hôte par défaut des nouveaux projets. Changez l’hôte par défaut depuis le menu ⋯ d’un serveur avant de le supprimer."
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "Copier {{value0}}"
@@ -13009,7 +13012,9 @@
         "providerAccountScope": {
           "remoteServer": "Serveur distant : {{value0}}",
           "remoteServerRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce serveur distant. Choisissez un autre hôte dans le menu Hôte en haut des Paramètres pour voir son budget.",
-          "localRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce client de bureau. Choisissez un serveur dans le menu Hôte en haut des Paramètres pour voir son budget."
+          "localRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce client de bureau. Choisissez un serveur dans le menu Hôte en haut des Paramètres pour voir son budget.",
+          "remoteServerCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce serveur distant. Pour utiliser un autre hôte, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants.",
+          "localCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce client de bureau. Pour utiliser un serveur, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants."
         },
         "settingOwnership": {
           "clientDefault": "Valeur par défaut du client",
@@ -13442,7 +13447,8 @@
           "systemPackageHelp": "Les mises à jour à distance sont désactivées : Orca a été installé sur ce serveur par un paquet système ou un autre installateur qui doit le mettre à jour. Mettez-le à jour de la même façon, par exemple avec apt ou dnf pour un .deb ou un .rpm.",
           "disabledByHostPolicyHelp": "Les mises à jour à distance sont désactivées. L’administrateur de ce serveur a désactivé les mises à jour d’Orca.",
           "devBuildHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute une version de développement. Mettez-la à jour depuis son dépôt source.",
-          "legacyHelp": "Les mises à jour à distance ne sont pas disponibles pour ce serveur. Mettez Orca à jour sur le serveur."
+          "legacyHelp": "Les mises à jour à distance ne sont pas disponibles pour ce serveur. Mettez Orca à jour sur le serveur.",
+          "managedOverSshRowMenuHelp": "Ce client de bureau met à jour ce serveur via SSH. Dans « Serveurs Orca distants », choisissez « Mettre à jour Orca sur cet hôte » dans le menu ⋯ du serveur."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Ouvre les liens http(s) de tout Orca dans son navigateur intégré. Les pages de connexion et {{shortcut}} utilisent toujours votre navigateur système.",
@@ -14323,7 +14329,8 @@
             "snapshotSpace": "Non effectué : cet hôte n'a pas assez d'espace pour la copie qu'Orca effectue avant la mise à jour. Libérez de l'espace sur l'hôte, puis réessayez.",
             "policyRefused": "Non effectué : Orca n'activera pas cette version sur cet hôte. Vérifiez l'hôte et relancez la mise à jour, ou mettez d'abord Orca à jour si une version plus récente d'Orca l'a exécuté en dernier.",
             "hostNewer": "Non effectué : le serveur de cet hôte a été exécuté en dernier par une version plus récente d'Orca. Mettez Orca à jour, puis réessayez.",
-            "preflightFailed": "Non effectué : le nouveau serveur Orca a échoué à sa vérification de démarrage sur cet hôte, donc Orca a laissé l'hôte tel quel."
+            "preflightFailed": "Non effectué : le nouveau serveur Orca a échoué à sa vérification de démarrage sur cet hôte, donc Orca a laissé l'hôte tel quel.",
+            "defaultServerRowMenu": "Non effectué : ce serveur est l’hôte par défaut des nouveaux projets. Changez l’hôte par défaut depuis le menu ⋯ d’un serveur avant de l’arrêter."
           },
           "reassurance": "S’exécute sur chaque hôte, accessible via votre propre connexion SSH. Votre code et vos fichiers restent où ils sont. Seule la liste des projets, onglets et terminaux d’Orca passe sur l’hôte."
         },
@@ -14632,7 +14639,17 @@
           "setUp": "Configurer",
           "overYourSsh": "Via votre connexion SSH",
           "newerThanApp": "Plus récent que cette application (v{{version}})",
-          "installViaSsh": "Installer via SSH"
+          "installViaSsh": "Installer via SSH",
+          "defaultHostFallback": "Nouveaux projets sur {{name}}",
+          "useThisComputer": "Utiliser cet ordinateur",
+          "notShared": "Non partagé",
+          "add": "Ajouter",
+          "noServers": "Aucun serveur",
+          "makeLocalDefault": "Ouvrir les nouveaux projets sur cet ordinateur",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_one": "Partagé · {{count}} lien",
+          "sharedLinks_many": "Partagé · {{count}} liens",
+          "sharedLinks_other": "Partagé · {{count}} liens"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",

@@ -15586,7 +15586,8 @@
           "sharedLinks_other": "Общий доступ · {{count}} ссылки",
           "useThisComputer": "Использовать этот компьютер",
           "sharedLinks_few": "Общий доступ · {{count}} ссылки",
-          "sharedLinks_many": "Общий доступ · {{count}} ссылок"
+          "sharedLinks_many": "Общий доступ · {{count}} ссылок",
+          "updateArrow": "→ {{version}}"
         },
         "sshBulkRemove": {
           "removedCount": "Удалено: {{count}}",
