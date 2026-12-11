@@ -1,6 +1,7 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { app, nativeTheme, shell, webContents } from 'electron'
+import { refuseRealtimeSchedulingUnderZeroRtTime } from './linux-runtime/linux-realtime-scheduling-guard'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
@@ -214,8 +215,6 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   )
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux') {
-    const { refuseRealtimeSchedulingUnderZeroRtTime } =
-      await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
   await codexRolloutReady

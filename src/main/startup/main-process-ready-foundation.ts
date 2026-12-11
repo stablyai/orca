@@ -43,6 +43,10 @@ import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-com
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { followNativeSettingChanges } from './native-setting-subscriptions'
+import {
+  shouldSuppressDevEducation,
+  suppressDevEducationForStore
+} from './profile-startup/dev-education-suppression'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -147,7 +151,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   initializeBrowserClientHostId(profile.profileDirectory)
   // Before the profile store and the fence: a conversion that rewrites the profile here leaves
   // nothing to fence.
-  if (wslHostsGateOpen()) {
+  if (process.platform === 'win32' && wslHostsGateOpen()) {
     const { runPendingWslDriveUncConversions } =
       await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
     await runPendingWslDriveUncConversions({
@@ -194,12 +198,13 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
-  state.wslMoveStartupRewriteReady = wslHostsServing()
-    ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
-        ({ startWslMoveStartupInMain }) =>
-          startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
-      )
-    : Promise.resolve()
+  state.wslMoveStartupRewriteReady =
+    process.platform === 'win32' && wslHostsServing()
+      ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
+          ({ startWslMoveStartupInMain }) =>
+            startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
+        )
+      : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
   state.initialProxyApplicationReady = applyElectronProxySettings(
     nativeSettings.getSettings()
@@ -236,14 +241,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   neutralizeLegacyTerminalShimDir(app.getPath('userData'))
   const applyWindowsShellPath = (settings: ReturnType<typeof store.getSettings>): void => {
     const hydration = state.windowsShellPathHydration
-    if (!hydration) {
-      return
-    }
-    const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
-    if (app.isPackaged) {
-      void hydration.hydrate(shell, ps)
-    } else {
-      hydration.configure(shell, ps)
+    if (hydration) {
+      const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
+      void (app.isPackaged ? hydration.hydrate(shell, ps) : hydration.configure(shell, ps))
     }
   }
   if (process.platform === 'win32') {
@@ -292,12 +292,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   })
   applyAppIcon(nativeSettings.getSettings().appIcon)
-  if (!app.isPackaged) {
-    const { shouldSuppressDevEducation, suppressDevEducationForStore } =
-      await import('./profile-startup/dev-education-suppression')
-    if (shouldSuppressDevEducation({ isDev: true })) {
-      suppressDevEducationForStore(store)
-    }
+  if (!app.isPackaged && shouldSuppressDevEducation({ isDev: true })) {
+    suppressDevEducationForStore(store)
   }
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
