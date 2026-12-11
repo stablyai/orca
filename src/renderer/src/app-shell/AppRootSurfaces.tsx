@@ -77,6 +77,9 @@ import {
 const WorkspaceCleanupSetupDialog = lazy(
   () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog')
 )
+const NewTabChooserDialog = lazy(
+  () => import('../components/tab-group/landing/NewTabChooserDialog')
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -217,6 +220,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {mountedLazyModalIds.has('quick-open') ? (
           <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
             <QuickOpen />
+          </ModalBoundary>
+        ) : null}
+        {mountedLazyModalIds.has('new-tab-chooser') ? (
+          <ModalBoundary
+            boundaryId="modal.new-tab-chooser"
+            resetKey={activeModal === 'new-tab-chooser'}
+          >
+            <NewTabChooserDialog />
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('worktree-palette') ? (

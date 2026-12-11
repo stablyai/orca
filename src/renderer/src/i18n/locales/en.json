@@ -25980,6 +25980,9 @@
       }
     },
     "tabGroup": {
+      "newTabChooser": {
+        "title": "New tab"
+      },
       "splitPaneLanding": {
         "agents": "Agents",
         "browser": "Browser",
@@ -28680,6 +28683,7 @@
       "tabNewBrowser": "New browser tab",
       "tabNewSimulator": "New mobile emulator tab",
       "tabNewMarkdown": "New markdown tab",
+      "tabNewFromChooser": "New tab (choose what opens)",
       "tabOpenMarkdown": "Open markdown tab",
       "tabClose": "Close active tab",
       "tabCloseAll": "Close all editor tabs",

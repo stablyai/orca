@@ -47,6 +47,7 @@ export type UISliceContextual = {
     | 'confirm-sleep-twin'
     | 'add-repo'
     | 'quick-open'
+    | 'new-tab-chooser'
     | 'worktree-palette'
     | 'workspace-cleanup'
     | 'workspace-cleanup-setup'

@@ -48,7 +48,8 @@ export function LandingDefaultAgentItem({
   groupId,
   pickerOpen,
   onPickerOpenChange,
-  onPickerClosed
+  onPickerClosed,
+  requireEmptyGroup
 }: {
   worktreeId: string
   groupId: string
@@ -56,6 +57,7 @@ export function LandingDefaultAgentItem({
   onPickerOpenChange: (open: boolean) => void
   /** Hands focus back to the search field instead of Radix's trigger restore. */
   onPickerClosed: () => void
+  requireEmptyGroup: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const pickerMounted = useLatchedOpen(pickerOpen)
@@ -83,13 +85,13 @@ export function LandingDefaultAgentItem({
       useAppStore.getState(),
       worktreeId
     )
-    // Why: same cancellation as the keyboard shortcut, plus the pane must still be waiting.
+    // Why: same cancellation as the keyboard shortcut, plus a split's pane must still be waiting.
     launchAgentTabShortcut(worktreeId, resolved, () => {
       const latest = useAppStore.getState()
       return (
         latest.activeWorktreeId === worktreeId &&
         getDetectionTargetIdentityForWorktree(latest, worktreeId) === detectionTarget &&
-        groupStillEmpty(worktreeId, groupId)
+        (!requireEmptyGroup || groupStillEmpty(worktreeId, groupId))
       )
     })
   }

@@ -129,6 +129,14 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+M'])
   },
   {
+    id: 'tab.newFromChooser',
+    title: 'New tab (choose what opens)',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'tab', 'new', 'choose', 'picker', 'agent', 'terminal', 'browser'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'tab.openMarkdown',
     title: 'Open markdown tab',
     group: 'Tabs',
