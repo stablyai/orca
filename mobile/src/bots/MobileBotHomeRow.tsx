@@ -1,5 +1,5 @@
 import type React from 'react'
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
@@ -409,8 +409,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
   fold: {
-    // RN Web ignores hitSlop, so the web target stays 44. Native keeps the tighter box.
-    minWidth: Platform.OS === 'web' ? 44 : 24,
+    // RN Web ignores hitSlop, and native clips the right slop at the parent edge.
+    minWidth: 44,
     minHeight: 44,
     marginVertical: -12,
     flexDirection: 'row',
