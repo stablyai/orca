@@ -1,4 +1,4 @@
-// Use the pinned packaged build named by ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE; skip when it is unavailable.
+// Use the pinned packaged build named by ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE; skip locally when unavailable, fail in CI.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import os from 'node:os'
@@ -31,6 +31,13 @@ export const PACKAGED_EXECUTABLE_ENV = 'ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE'
 export const packagedExecutable = process.env[PACKAGED_EXECUTABLE_ENV]
 
 export const packagedExecutableMissing = !packagedExecutable || !existsSync(packagedExecutable)
+
+// CI must fail rather than silently skip old-release coverage when the pinned release is absent.
+if (process.env.CI && packagedExecutableMissing) {
+  throw new Error(
+    `${PACKAGED_EXECUTABLE_ENV} must point at an existing released Orca executable in CI (got ${JSON.stringify(packagedExecutable ?? '')})`
+  )
+}
 
 export type PackagedPairedClient = {
   app: ElectronApplication
