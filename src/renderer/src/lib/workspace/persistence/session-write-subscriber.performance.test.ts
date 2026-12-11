@@ -13,6 +13,7 @@ import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture
 import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
 // Perf contract (#45731): one background title change rebuilt and routed every workspace's saved tabs and layouts,
 // so the write walked and deep-compared the whole fleet. Counts deep compares and keys routed to a host.
@@ -22,10 +23,20 @@ const OVER_CAP_TAB_IDS = new Set(['tab-0-b', 'tab-1-b'])
 // Paired legacy runtime partitions keep renderer-driven keyed session writes under main-owned local layout.
 const RUNTIME_HOST_ID = 'runtime:env-1' as const
 
+let prevOracle: string | undefined
+
 beforeEach(() => {
   vi.useFakeTimers()
+  // The test-only cache oracle intentionally recomputes the whole store at small N, masking O(1) counters.
+  prevOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
+  delete process.env[LAYOUT_CACHE_ORACLE_ENV]
 })
 afterEach(() => {
+  if (prevOracle === undefined) {
+    delete process.env[LAYOUT_CACHE_ORACLE_ENV]
+  } else {
+    process.env[LAYOUT_CACHE_ORACLE_ENV] = prevOracle
+  }
   vi.useRealTimers()
 })
 
