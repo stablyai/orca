@@ -5,6 +5,7 @@
 import { createReadStream, mkdtempSync, rmSync, statSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
+import { createRequire } from 'node:module'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -505,7 +506,78 @@ async function runSelfTest() {
     if (miss.status !== 404) {
       throw new Error(`404 check failed: ${miss.status}`)
     }
-    console.log(`cert-and-proxy selftest PASSED (${proxy.getRequests().length} requests recorded)`)
+
+    // Real electron-updater Provider-to-proxy blockmap URL routing check (Test 4d fixture shape):
+    // installed old keeps suffix (1.4.900+e2etest), new manifest uses core version (1.4.901).
+    const reqFromRepo = createRequire(path.resolve(import.meta.dirname, '../../../package.json'))
+    const { Provider } = reqFromRepo('electron-updater/out/providers/Provider.js')
+    const baseInstallerUrl = new URL(
+      'https://github.com/stablyai/orca/releases/download/v1.4.901/orca-windows-setup.exe'
+    )
+    const [oldBmUrl, newBmUrl] = Provider.prototype.getBlockMapFiles.call(
+      {},
+      baseInstallerUrl,
+      '1.4.900+e2etest',
+      '1.4.901'
+    )
+    if (oldBmUrl.href === newBmUrl.href) {
+      throw new Error(`Provider.getBlockMapFiles collapsed URLs: ${oldBmUrl.href}`)
+    }
+    if (
+      decodeURIComponent(oldBmUrl.pathname) !==
+        '/stablyai/orca/releases/download/v1.4.900+e2etest/orca-windows-setup.exe.blockmap' ||
+      decodeURIComponent(newBmUrl.pathname) !==
+        '/stablyai/orca/releases/download/v1.4.901/orca-windows-setup.exe.blockmap'
+    ) {
+      throw new Error(
+        `Unexpected Provider.getBlockMapFiles paths: old=${oldBmUrl.pathname} new=${newBmUrl.pathname}`
+      )
+    }
+    proxy.setScenario({
+      releases: [
+        {
+          tag: 'v1.4.901',
+          version: '1.4.901',
+          prerelease: false,
+          publishedAt: '2026-12-02T00:00:00Z',
+          assets: {
+            'orca-windows-setup.exe.blockmap': { content: Buffer.from('NEW_BM_1.4.901') }
+          }
+        },
+        {
+          tag: 'v1.4.900+e2etest',
+          version: '1.4.900+e2etest',
+          prerelease: false,
+          publishedAt: '2026-12-01T00:00:00Z',
+          assets: {
+            'orca-windows-setup.exe.blockmap': { content: Buffer.from('OLD_BM_1.4.900+e2etest') }
+          }
+        }
+      ]
+    })
+    const fetchFollowingRedirect = async (u) => {
+      const r1 = await httpsOverProxy(u.hostname, u.pathname + u.search)
+      if (r1.status !== 302 || !r1.headers.location) {
+        throw new Error(`Expected 302 for ${u.href}, got ${r1.status}`)
+      }
+      const next = new URL(r1.headers.location)
+      return httpsOverProxy(next.hostname, next.pathname + next.search)
+    }
+    const oldBmRes = await fetchFollowingRedirect(oldBmUrl)
+    const newBmRes = await fetchFollowingRedirect(newBmUrl)
+    if (oldBmRes.status !== 200 || oldBmRes.body !== 'OLD_BM_1.4.900+e2etest') {
+      throw new Error(
+        `Old blockmap provider-to-proxy check failed: ${oldBmRes.status} ${oldBmRes.body}`
+      )
+    }
+    if (newBmRes.status !== 200 || newBmRes.body !== 'NEW_BM_1.4.901') {
+      throw new Error(
+        `New blockmap provider-to-proxy check failed: ${newBmRes.status} ${newBmRes.body}`
+      )
+    }
+    console.log(
+      `cert-and-proxy selftest + Provider.getBlockMapFiles URL check PASSED (${proxy.getRequests().length} requests recorded)`
+    )
   } finally {
     await proxy.close()
   }

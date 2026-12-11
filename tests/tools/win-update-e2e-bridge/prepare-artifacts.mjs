@@ -21,6 +21,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import semver from 'semver'
 import { parse as parseYaml } from 'yaml'
 import { resolve7zaPath } from '../../../config/scripts/archives/seven-zip/resolve-7za-path.mjs'
 import { parseSubjectCn } from './ephemeral-ca.mjs'
@@ -53,67 +54,21 @@ function parseArgs(argv) {
   return args
 }
 
-const SEMVER_RE =
-  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
-
-function parseSemver(version) {
-  const m = SEMVER_RE.exec(String(version ?? '').trim())
-  if (!m) {
-    throw new Error(`Invalid SemVer 2.0.0 version '${version}'`)
-  }
-  return {
-    major: Number(m[1]),
-    minor: Number(m[2]),
-    patch: Number(m[3]),
-    pre: m[4] ? m[4].split('.') : []
-  }
-}
-
 export function compareSemver(a, b) {
-  const pa = parseSemver(a)
-  const pb = parseSemver(b)
-  for (const k of ['major', 'minor', 'patch']) {
-    if (pa[k] !== pb[k]) {
-      return pa[k] - pb[k]
-    }
+  const va = semver.valid(
+    String(a ?? '')
+      .trim()
+      .replace(/^v/, '')
+  )
+  const vb = semver.valid(
+    String(b ?? '')
+      .trim()
+      .replace(/^v/, '')
+  )
+  if (!va || !vb) {
+    throw new Error(`Invalid SemVer 2.0.0 version comparison: '${a}' vs '${b}'`)
   }
-  if (pa.pre.length === 0 && pb.pre.length === 0) {
-    return 0
-  }
-  if (pa.pre.length === 0) {
-    return 1
-  }
-  if (pb.pre.length === 0) {
-    return -1
-  }
-  const isNum = (id) => /^(0|[1-9]\d*)$/.test(id)
-  const len = Math.max(pa.pre.length, pb.pre.length)
-  for (let i = 0; i < len; i++) {
-    if (i >= pa.pre.length) {
-      return -1
-    }
-    if (i >= pb.pre.length) {
-      return 1
-    }
-    const ai = pa.pre[i]
-    const bi = pb.pre[i]
-    if (ai === bi) {
-      continue
-    }
-    const an = isNum(ai)
-    const bn = isNum(bi)
-    if (an && bn) {
-      return Number(ai) - Number(bi)
-    }
-    if (an) {
-      return -1
-    }
-    if (bn) {
-      return 1
-    }
-    return ai < bi ? -1 : 1
-  }
-  return 0
+  return semver.compare(va, vb)
 }
 
 export function inspectAuthenticode(exePath) {
@@ -196,7 +151,10 @@ async function inspectInstallerPayload(exePath, expectedArch) {
   }
 }
 
-function validateManifestStructure(manifestPath, { exeName, exeSha512, exeSize, blockMapSize }) {
+function validateManifestStructure(
+  manifestPath,
+  { exeName, exeSha512, exeSize, blockMapSize, requireBlockMapSize = false }
+) {
   const raw = readFileSync(manifestPath, 'utf8')
   const parsed = parseYaml(raw)
   if (!parsed || typeof parsed !== 'object') {
@@ -222,8 +180,15 @@ function validateManifestStructure(manifestPath, { exeName, exeSha512, exeSize, 
   if (Number(f0.size) !== exeSize) {
     throw new Error(`Manifest ${manifestPath} size ${f0.size} !== ${exeSize}`)
   }
-  if (blockMapSize !== undefined && Number(f0.blockMapSize) !== blockMapSize) {
-    throw new Error(`Manifest ${manifestPath} blockMapSize ${f0.blockMapSize} !== ${blockMapSize}`)
+  if (requireBlockMapSize && f0.blockMapSize === undefined) {
+    throw new Error(`Manifest ${manifestPath} missing required blockMapSize`)
+  }
+  if (blockMapSize !== undefined && (requireBlockMapSize || f0.blockMapSize !== undefined)) {
+    if (Number(f0.blockMapSize) !== blockMapSize) {
+      throw new Error(
+        `Manifest ${manifestPath} blockMapSize ${f0.blockMapSize} !== ${blockMapSize}`
+      )
+    }
   }
   const version = String(parsed.version ?? '').trim()
   if (!version) {
@@ -274,9 +239,11 @@ async function prepareOneBuild({
   expectedSignerCn,
   expectedPublishers,
   requireManifestPair = false,
+  requireAuditDigest = false,
   expectedAuditDigest = null,
   releaseTagOverride = null,
   regenerateBlockmap = true,
+  requireManifestBlockMapSize = false,
   outDir
 }) {
   const sig = inspectAuthenticode(exePath)
@@ -317,19 +284,32 @@ async function prepareOneBuild({
   const exeSha512 = sha512Base64(exePath)
   const exeSha256 = sha256Hex(exePath)
 
-  // Verify audit digest BEFORE copying or regenerating anything.
-  if (expectedAuditDigest) {
-    if (expectedAuditDigest.sha256 && expectedAuditDigest.sha256 !== exeSha256) {
+  // Verify audit digests unconditionally for all signed test artifacts BEFORE copying or regenerating anything.
+  if (requireAuditDigest) {
+    if (!expectedAuditDigest || typeof expectedAuditDigest !== 'object') {
+      throw new Error(`[prepare-artifacts] ${id} missing required audit digest record`)
+    }
+    if (
+      typeof expectedAuditDigest.sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/i.test(expectedAuditDigest.sha256)
+    ) {
+      throw new Error(`[prepare-artifacts] ${id} audit record missing valid 64-hex sha256`)
+    }
+    if (expectedAuditDigest.sha256.toLowerCase() !== exeSha256) {
       throw new Error(
         `[prepare-artifacts] ${id} signed EXE sha256 ${exeSha256} !== audit ${expectedAuditDigest.sha256}`
       )
     }
-    if (expectedAuditDigest.sha512 && expectedAuditDigest.sha512 !== exeSha512) {
-      throw new Error(
-        `[prepare-artifacts] ${id} signed EXE sha512 mismatch against signing-audit.json`
-      )
+    if (typeof expectedAuditDigest.sha512 !== 'string' || expectedAuditDigest.sha512.length < 64) {
+      throw new Error(`[prepare-artifacts] ${id} audit record missing valid sha512`)
     }
-    if (expectedAuditDigest.size && expectedAuditDigest.size !== exeSize) {
+    if (expectedAuditDigest.sha512 !== exeSha512) {
+      throw new Error(`[prepare-artifacts] ${id} signed EXE sha512 mismatch against audit record`)
+    }
+    if (!Number.isInteger(expectedAuditDigest.size) || expectedAuditDigest.size <= 0) {
+      throw new Error(`[prepare-artifacts] ${id} audit record missing positive integer size`)
+    }
+    if (expectedAuditDigest.size !== exeSize) {
       throw new Error(
         `[prepare-artifacts] ${id} signed EXE size ${exeSize} !== audit ${expectedAuditDigest.size}`
       )
@@ -376,14 +356,24 @@ async function prepareOneBuild({
 
   const destBlockmap = `${destExe}.blockmap`
   const srcBlockmap = `${exePath}.blockmap`
-  if (regenerateBlockmap || !existsSync(srcBlockmap)) {
+  if (regenerateBlockmap) {
     execFileSync(process.execPath, [GENERATE_BLOCKMAP_SCRIPT, destExe, destBlockmap], {
       stdio: 'inherit'
     })
-  } else if (path.resolve(srcBlockmap) !== path.resolve(destBlockmap)) {
-    copyFileSync(srcBlockmap, destBlockmap)
+  } else {
+    if (!existsSync(srcBlockmap)) {
+      throw new Error(
+        `[prepare-artifacts] ${id} missing required raw blockmap ${srcBlockmap} (refusing to synthesize)`
+      )
+    }
+    if (path.resolve(srcBlockmap) !== path.resolve(destBlockmap)) {
+      copyFileSync(srcBlockmap, destBlockmap)
+    }
   }
   const blockMapSize = statSync(destBlockmap).size
+  if (blockMapSize <= 0) {
+    throw new Error(`[prepare-artifacts] ${id} blockmap ${destBlockmap} is empty`)
+  }
 
   const copiedManifests = {}
   for (const [name, src] of Object.entries(rawSources)) {
@@ -394,12 +384,13 @@ async function prepareOneBuild({
     if (regenerateBlockmap) {
       injectBlockMapSizeOnly(dst, { blockMapSize })
     }
-    // Re-validate post-blockMapSize injection to prove sha512 and size remained exact.
+    // Re-validate post-copy/post-injection to prove sha512, size, and blockMapSize match exact bytes.
     validateManifestStructure(dst, {
       exeName,
       exeSha512,
       exeSize,
-      blockMapSize: regenerateBlockmap ? blockMapSize : undefined
+      blockMapSize,
+      requireBlockMapSize: regenerateBlockmap || requireManifestBlockMapSize
     })
     copiedManifests[name] = dst
   }
@@ -560,6 +551,7 @@ async function main() {
         expectedSignerCn: AZURE_CN,
         expectedPublishers: BRIDGE_PUBLISHERS,
         requireManifestPair: true,
+        requireAuditDigest: true,
         expectedAuditDigest,
         regenerateBlockmap: true,
         outDir
@@ -600,8 +592,14 @@ async function main() {
       expectedSignerCn: SIGNPATH_CN,
       expectedPublishers: BRIDGE_PUBLISHERS,
       requireManifestPair: true,
-      expectedAuditDigest: { sha256: audit.installerSha256 },
+      requireAuditDigest: true,
+      expectedAuditDigest: {
+        sha256: audit.installerSha256,
+        sha512: audit.installerSha512,
+        size: audit.installerSize
+      },
       regenerateBlockmap: false,
+      requireManifestBlockMapSize: true,
       outDir
     })
   }

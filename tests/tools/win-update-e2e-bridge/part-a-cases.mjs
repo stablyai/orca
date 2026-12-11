@@ -226,9 +226,10 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
     })
   )
 
-  // Test 4d: Warm installer.exe without cached current.blockmap using production-shaped core tags
-  // (v1.4.900 -> v1.4.901) so Provider.getBlockMapFiles resolves DISTINCT old and new .blockmap URLs
-  // without +e2etest vs %2B mismatch, requiring 206 ranges and ZERO full 200 GETs.
+  // Test 4d: Warm installer.exe without cached current.blockmap.
+  // Installed old build keeps its full suffix (v1.4.900+e2etest); new release uses core tag (v1.4.901)
+  // so Provider.getBlockMapFiles substitutes oldVersion (1.4.900+e2etest) for newVersion (1.4.901) and
+  // resolves DISTINCT old (v1.4.900+e2etest) and new (v1.4.901) .blockmap URLs with 206 ranges and 0 full 200 GETs.
   results.push(
     await runCase({
       id: 'test-4d-warm-exe-without-cached-blockmap',
@@ -237,9 +238,8 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
       outDir,
       proxy,
       fn: async (caseDir) => {
-        const oldCoreVer = builds['bridge-old'].version.replace(/\+.*$/, '')
+        const oldInstalledTag = builds['bridge-old'].tag
         const newCoreVer = builds['bridge-new'].version.replace(/\+.*$/, '')
-        const oldCoreTag = `v${oldCoreVer}`
         const newCoreTag = `v${newCoreVer}`
         const coreNewManifest = loadManifestText(builds['bridge-new'], bridge).replace(
           /^version: .+$/m,
@@ -260,7 +260,7 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
               legacyManifestOverride: decoyLegacy
             }),
             makeReleaseEntry(builds['bridge-old'], arch, {
-              tagOverride: oldCoreTag,
+              tagOverride: oldInstalledTag,
               includeBlockmap: true
             })
           ]
@@ -274,14 +274,18 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
         })
         const okBlockmaps = summary.blockmapGets.filter((b) => b.status === 302 || b.status === 200)
         const sawOldMap = okBlockmaps.some((b) =>
-          b.pathname.includes(`/releases/download/${oldCoreTag}/${exe}.blockmap`)
+          decodeURIComponent(b.pathname).includes(
+            `/releases/download/${oldInstalledTag}/${exe}.blockmap`
+          )
         )
         const sawNewMap = okBlockmaps.some((b) =>
-          b.pathname.includes(`/releases/download/${newCoreTag}/${exe}.blockmap`)
+          decodeURIComponent(b.pathname).includes(
+            `/releases/download/${newCoreTag}/${exe}.blockmap`
+          )
         )
         assert(
           sawOldMap && sawNewMap,
-          `Expected DISTINCT old (${oldCoreTag}) and new (${newCoreTag}) .blockmap GETs, saw ${JSON.stringify(summary.blockmapGets)}`
+          `Expected DISTINCT old (${oldInstalledTag}) and new (${newCoreTag}) .blockmap GETs, saw ${JSON.stringify(summary.blockmapGets)}`
         )
         assert(
           summary.rangeRequestCount >= 1 && summary.fullRequestCount === 0,
@@ -304,11 +308,11 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
     results.push(await runTest5dPickerHistoricalPreBridge({ arch, builds, outDir, proxy }))
   }
 
-  // Test 6: Rollback (Part A) — dual-trust bridge -> genuine SignPath stable via pinned stable*.yml
+  // Test 6 (Part A): Synthetic pinned downgrade only (synthesizes stable*.yml for pre-bridge SignPath release)
   results.push(
     await runCase({
-      id: 'test-6-rollback-bridge-to-signpath',
-      title: `Rollback (Part A): dual-trust bridge -> genuine SignPath build via ${bridge}`,
+      id: 'test-6-synthetic-pinned-downgrade',
+      title: `Synthetic pinned downgrade (Part A): dual-trust bridge -> genuine SignPath build via synthesized ${bridge}`,
       outDir,
       proxy,
       fn: async (caseDir) => {
