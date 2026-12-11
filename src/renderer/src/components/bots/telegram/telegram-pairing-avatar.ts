@@ -55,20 +55,15 @@ export async function prepareTelegramPairingPhotoJpeg(bot: Bot): Promise<string 
   if (parsed.kind === 'mascot' && bot.avatarOutfit && outfit === null) {
     return undefined
   }
-  try {
-    return await withTimeout(
-      (async () => {
-        const png =
-          parsed.kind === 'upload'
-            ? await readBotAvatarPng(bot)
-            : await drawBotSlackIcon(parsed.id, bot.avatarColor ?? null, outfit)
-        return png ? await pngDataUrlToBoundedJpegBase64(`data:image/png;base64,${png}`) : undefined
-      })(),
-      PHOTO_PREP_TIMEOUT_MS,
-      undefined
-    )
-  } catch (error) {
-    console.warn('[telegram-setup] could not prepare profile photo for pairing', error)
+  const work = (async () => {
+    const png =
+      parsed.kind === 'upload'
+        ? await readBotAvatarPng(bot)
+        : await drawBotSlackIcon(parsed.id, bot.avatarColor ?? null, outfit)
+    return png ? await pngDataUrlToBoundedJpegBase64(`data:image/png;base64,${png}`) : undefined
+  })().catch(() => {
+    console.warn('[telegram-setup] could not prepare profile photo for pairing')
     return undefined
-  }
+  })
+  return await withTimeout(work, PHOTO_PREP_TIMEOUT_MS, undefined)
 }
