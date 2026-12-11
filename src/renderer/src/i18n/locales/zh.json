@@ -5162,7 +5162,6 @@
             "unchangedStatus": "无新提交"
           },
           "backgroundRemoval": {
-            "failed": "未删除工作区：{{value0}}",
             "error": "工作区清理失败",
             "skippedAncestor": "由于无法删除嵌套工作区，已跳过",
             "timedOut": "删除 {{value0}} 的时间比预期长，它将在后台继续运行",
@@ -24550,7 +24549,7 @@
         "protection": {
           "title": "保护",
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
-          "keepIgnoredFilesDescription": "适用于你的工作区，不适用于机器人工作区。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
+          "keepIgnoredFilesDescription": "此保护不适用于“删除已完成的机器人工作区”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
           "alwaysKeptLabel": "始终保留",
           "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
         },
@@ -34054,8 +34053,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
-      "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理"
     },
     "setup": {
       "matchesChanged": "匹配的工作区已发生变化。请检查更新后的列表并重新应用。",
