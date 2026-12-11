@@ -234,7 +234,7 @@ export function createTerminalHostScopeController(deps: {
           // Clear any foreign owner record so an unscoped importer's adopted host is not stopped by the old daemon's death-watch.
           await (deps.daemonScope
             ? writeTerminalHostOwnerFile(deps.ownerFilePath, deps.daemonScope, lastHost.scope)
-            : rm(deps.ownerFilePath, { force: true }).catch(() => {}))
+            : rm(deps.ownerFilePath, { force: true }))
         })
       return chain
     },
