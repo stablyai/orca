@@ -63,7 +63,10 @@ export function getTrustedUIRendererWindow(): BrowserWindow | null {
 /** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
 export function registerUIHandlers(
   store: Store,
-  options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
+  options: {
+    isDashboardPopoutRenderer?: (sender: WebContents) => boolean
+    isTabPopoutRenderer?: (sender: WebContents) => boolean
+  } = {}
 ): void {
   store.onUIChanged((ui) => sendToTrustedUIRenderer('ui:stateChanged', ui))
 
@@ -101,7 +104,9 @@ export function registerUIHandlers(
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isTrustedUIRenderer(sender) ||
-    (options.isDashboardPopoutRenderer?.(sender) === true && consumePendingNativePaste(sender))
+    ((options.isDashboardPopoutRenderer?.(sender) === true ||
+      options.isTabPopoutRenderer?.(sender) === true) &&
+      consumePendingNativePaste(sender))
 
   ipcMain.removeAllListeners('ui:performNativePaste')
   ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
@@ -124,7 +129,8 @@ export function registerUIHandlers(
         (action !== 'copy' && action !== 'select-all') ||
         event.sender.isDestroyed() ||
         (!isTrustedUIRenderer(event.sender) &&
-          options.isDashboardPopoutRenderer?.(event.sender) !== true)
+          options.isDashboardPopoutRenderer?.(event.sender) !== true &&
+          options.isTabPopoutRenderer?.(event.sender) !== true)
       ) {
         return false
       }
