@@ -1562,7 +1562,8 @@
       "defaultAgentTitle": "Default agent",
       "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
-      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
+      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+      "reasoningEffort": "Reasoning effort"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -3204,7 +3205,12 @@
     },
     "taskUrl": {
       "loadingHint": "Loading {{value0}}…",
-      "createHint": "Create worktree from {{value0}}"
+      "createHint": "Create worktree from {{value0}}",
+      "createGithub": "Create worktree from {{kindLabel}} {{repo}}#{{number}}",
+      "createGitlab": "Create worktree from {{kindLabel}} {{project}}{{identifier}}",
+      "createJira": "Create worktree from Jira issue {{issueKey}}",
+      "githubPr": "GitHub pull request",
+      "gitlabMr": "GitLab merge request"
     },
     "tasksHeader": "Tasks",
     "taskCreate": "Create workspace",
@@ -3268,7 +3274,9 @@
         "e3bcd082ac": "Connect to Orca",
         "mobileScopeRejected": "This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.",
         "replaceSavedServer": "This link connects to a different server than \"{{name}}\" ({{endpoint}}). Connect only if you trust the endpoint below.",
-        "keepSavedServer": "Keep saved server"
+        "keepSavedServer": "Keep saved server",
+        "invalidPairingInput": "Enter a valid Orca pairing URL or pairing code.",
+        "mixedContentWebSocket": "This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint."
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "Agent Session History is not available for this execution host.",
@@ -3309,6 +3317,10 @@
         "deviceDowngraded": "This Orca server no longer supports this browser’s sign-in key (it may have been downgraded). Update the server, or pair this browser again.",
         "unauthorized": "Unauthorized. Pair this web client again.",
         "unauthorizedLinkUsedOrExpired": "Unauthorized. This pairing link may have expired or already been used. Create a new pairing link in Orca and open it."
+      },
+      "preloadApi": {
+        "attachFileAgain": "Attach the file again.",
+        "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit"
       }
     },
     "store": {
@@ -3539,6 +3551,16 @@
       },
       "pluginInstallLink": {
         "invalid": "That plugin link isn’t valid."
+      },
+      "projects": {
+        "syncPartialWarning": "Updated project settings, but could not sync to: {{hosts}}"
+      },
+      "worktrees": {
+        "removalErrors": {
+          "ambiguous": "Workspace identity is ambiguous across hosts. Refresh projects and try again.",
+          "hostChanged": "This workspace is no longer on the host you confirmed. Refresh and review it again.",
+          "unfinished": "The delete did not finish. Try again."
+        }
       }
     },
     "lib": {
@@ -3845,7 +3867,8 @@
             "openedIpv4": "Opened 127.0.0.1:{{port}} instead of localhost",
             "openedIpv4Reason": "Another app on this computer uses localhost:{{port}}."
           }
-        }
+        },
+        "duplicateProjectMore": "{{firstDetail}} (+{{count}} more)"
       },
       "worktree": {
         "activation": {
@@ -4295,6 +4318,26 @@
             "ambiguousOwner": "Couldn't tell which computer runs this workspace. Reopen it and try again."
           }
         }
+      },
+      "agentSkillCliPrerequisite": {
+        "registrationToastDescription": "Approve the system prompt so skill setup can use the Orca CLI command.",
+        "registrationToastTitle": "Orca needs to register its CLI on PATH."
+      },
+      "clientCreationActionPolicy": {
+        "floatingBrowserUnavailable": "Managed browser tabs are unavailable in the web client floating workspace.",
+        "localBrowserUnavailable": "Managed browser tabs in the web client must be created by a capable paired runtime.",
+        "managedBrowserUnavailable": "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming.",
+        "mobileEmulatorUnavailable": "Mobile Emulator is unavailable in the web client.",
+        "runtimeBrowserUnavailable": "Managed browser tabs are unavailable because the paired runtime does not support browser streaming.",
+        "sharedHostEmulatorUnavailable": "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+      },
+      "editor": {
+        "fileOperations": {
+          "ownerChanged": "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+        }
+      },
+      "workspacePorts": {
+        "targetUnavailable": "Workspace ports are unavailable for this execution host."
       }
     },
     "hooks": {
@@ -4312,7 +4355,18 @@
         "dropPartiallyAttached_one": "{{failureCount}} of {{count}} item could not be attached.",
         "dropPartiallyAttached_other": "{{failureCount}} of {{count}} items could not be attached.",
         "dropPartiallyAttached": "{{failureCount}} of {{count}} items could not be attached.",
-        "folderSetupSupportCheckFailed": "Couldn't confirm whether this host runs folder setup scripts. Try again."
+        "folderSetupSupportCheckFailed": "Couldn't confirm whether this host runs folder setup scripts. Try again.",
+        "addAttachmentFailed": "Failed to add attachment.",
+        "sparseError": {
+          "emptyDirectories": "Enter at least one repo-relative directory.",
+          "invalidDirectories": "Use repo-relative directories, not root or parent paths.",
+          "localReposOnly": "Sparse checkout is only supported for local repos right now."
+        },
+        "startFromResetHint": {
+          "branch": "was {{branch}}",
+          "mr": "was MR !{{number}}",
+          "pr": "was PR #{{number}}"
+        }
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",
@@ -4459,6 +4513,9 @@
         "runtimeTargetSelection": {
           "selectProjectFirst": "Select a project first."
         }
+      },
+      "skills": {
+        "scanInstalledFailed": "Could not scan installed skills."
       }
     },
     "components": {
@@ -11268,7 +11325,15 @@
           "38df44846b": "Default worktree base",
           "077dc18a4a": "Use global",
           "5ff7788414": "Worktree location",
-          "e856e61455": "Project icon"
+          "e856e61455": "Project icon",
+          "hostHealth": {
+            "connecting": "Connecting to host",
+            "disconnected": "Connect this host to set up projects",
+            "error": "Host connection needs attention",
+            "provisioning": "VM is still provisioning",
+            "suspended": "Resume this VM to set up projects",
+            "waking": "VM is waking"
+          }
         },
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Command template",
@@ -16366,7 +16431,8 @@
             "3b7d0e95c2": "Started the agent. Threads resolved: {{value0}}, failed: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Started the agent. Threads resolved: {{value0}}.",
             "6f2a8d13b4": "Started the agent.",
-            "d84c2f0e61": "Started the agent, but could not resolve the selected threads."
+            "d84c2f0e61": "Started the agent, but could not resolve the selected threads.",
+            "postCommentFailed": "Failed to post comment."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push & Create {{value0}}",
@@ -16829,7 +16895,9 @@
             "operationResolveLabel": "Resolve conflicts with AI",
             "operationRunChangedTitle": "Nothing was aborted",
             "operationRunChangedDescription": "The operation changed after Abort was chosen. Check its current state and try again.",
-            "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal."
+            "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal.",
+            "generateCommitFailed": "Failed to generate commit message",
+            "loadCommitsFailed": "Failed to load commits"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
@@ -18358,7 +18426,10 @@
             "17f9e0d226": "Recent",
             "0e3e809a4b": "Filter",
             "b4271864bd": "MacBook Pro",
-            "cefd048225": "Back"
+            "cefd048225": "Back",
+            "previewAwaitingPermission": "awaiting permission · sudo apt install",
+            "previewInvestigatingQueue": "claude · investigating macOS notification queue…",
+            "previewRefactorMock": "claude · refactoring v3 mock to use real screens…"
           }
         },
         "CustomNetworkAddressDialog": {
@@ -19014,7 +19085,8 @@
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Paste is too large for emulator keyboard input.",
             "pasteTargetUnavailable": "Emulator keyboard paste failed because the device is not ready."
-          }
+          },
+          "manualLaunchFailed": "Could not start the emulator."
         }
       },
       "editor": {
@@ -20461,7 +20533,8 @@
           "BrowserExtensionSidePanelDock": {
             "close": "Close side panel",
             "resize": "Resize side panel"
-          }
+          },
+          "remoteCommandFailed": "Remote browser command failed."
         },
         "webauthn": {
           "account": {
@@ -22194,6 +22267,16 @@
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "Update the remote Orca server to save Bitbucket credentials there."
+      },
+      "errors": {
+        "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
+        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
+        "quickOpenUpdateRequired": "Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.",
+        "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
+      },
+      "repoHooks": {
+        "candidateProvenanceMore": "{{first}} +{{count}} more",
+        "candidateProvenanceTwo": "{{first}} and {{second}}"
       }
     },
     "ssh": {
@@ -23710,7 +23793,8 @@
         "forkSessionTerminal": "Fork the session in Terminal",
         "renameSessionTerminal": "Rename the session in Terminal",
         "timelineTerminal": "Browse the session timeline in Terminal",
-        "exportTerminal": "Export the session in Terminal"
+        "exportTerminal": "Export the session in Terminal",
+        "buildSwitch": "Switch to Build mode"
       },
       "transcript": {
         "imageFallback": "Image"
@@ -27280,7 +27364,8 @@
       "decline": "No thanks",
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
-    }
+    },
+    "inputAriaLabel": "Terminal input"
   },
   "fileExplorer": {
     "root": {
@@ -27515,7 +27600,12 @@
       "selectedAccount": "the selected account",
       "terminalAccountFallbackActual": "Antigravity opened on {{account}}",
       "terminalAccountFallbackCurrent": "Antigravity opened without switching accounts",
-      "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}"
+      "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}",
+      "errors": {
+        "accountsLoadFailed": "Antigravity accounts could not be loaded.",
+        "incompleteAuthConfig": "Antigravity account settings are incomplete. Choose an account type and enter a Google Cloud project and location for Gemini Enterprise.",
+        "missingGcpFields": "Enter a Google Cloud project and location."
+      }
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -31278,7 +31368,8 @@
         "filesDescription": "Find, read and edit files"
       },
       "service": {
-        "contacts": "Find people by name"
+        "contacts": "Find people by name",
+        "drive": "Drive"
       },
       "state": {
         "ready": "Ready",
@@ -34242,6 +34333,9 @@
     "changedFile": {
       "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
       "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
+    },
+    "fileMutationOwnership": {
+      "sshOwnerChanged": "Couldn't verify the SSH connection. Reconnect the host and try again."
     }
   },
   "workspaceCleanup": {
@@ -34367,6 +34461,11 @@
     "errors": {
       "diagnosticsTooLargeToCopy": "Crash diagnostics are too large to copy safely.",
       "submissionInProgress": "Crash report submission already in progress."
+    }
+  },
+  "web": {
+    "runtime": {
+      "pairServerFirst": "Pair this web client with an Orca server first."
     }
   }
 }
