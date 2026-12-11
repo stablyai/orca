@@ -4149,6 +4149,7 @@
       "openTranscript": "Open transcript",
       "backToParent": "Back to {{name}}",
       "noSteps": "No steps yet",
+      "prompt": "Prompt",
       "needsYou": "Needs you",
       "stop": "Stop",
       "stopNamed": "Stop {{name}}"

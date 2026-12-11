@@ -1,8 +1,15 @@
 import { useCallback, useMemo } from 'react'
-import type {
-  NativeChatMessage,
-  NativeChatSubagentEntry
+import {
+  isSubagentBlock,
+  isToolCallBlock,
+  type NativeChatMessage,
+  type NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  assignmentOf,
+  promptOf
+} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-handoff'
+import { codexCollabRowAgentIds } from '../../../../../../src/shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import {
   mobileNativeChatSubagentChain,
   mobileNativeChatSubagentSheetMessages
@@ -11,6 +18,61 @@ import type { MobileNativeChatController } from '../../mobile-native-chat-contro
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
+
+/** The run the subagent's newest revision names, read from the conversation's subagent blocks: mobile keeps no journal. */
+function spawnRunOf(
+  conversation: readonly NativeChatMessage[],
+  agentId: string
+): string | undefined {
+  let run: string | undefined
+  for (const message of conversation) {
+    for (const block of message.blocks) {
+      if (isSubagentBlock(block) && block.id === agentId && block.run !== undefined) {
+        run = block.run
+      }
+    }
+  }
+  return run
+}
+
+/** The spawn call's prompt, as desktop's handoff reads it without a journal: Claude's `Agent` call the run names, or Codex's `spawn_agent` naming the child. */
+export function mobileNativeChatSubagentPrompt(
+  agentId: string,
+  conversation: readonly NativeChatMessage[],
+  rows: ReadonlyMap<string, readonly NativeChatMessage[]>
+): string | null {
+  const run = spawnRunOf(conversation, agentId)
+  for (const messages of [conversation, ...rows.values()]) {
+    for (const message of messages) {
+      for (const block of message.blocks) {
+        if (!isToolCallBlock(block)) {
+          continue
+        }
+        if (run !== undefined && block.callId === run) {
+          return assignmentOf(block.input) ?? promptOf(block.input)
+        }
+        if (block.name === 'spawn_agent' && codexCollabRowAgentIds(block.input).includes(agentId)) {
+          return promptOf(block.input)
+        }
+      }
+    }
+  }
+  return null
+}
+
+export function useMobileNativeChatSubagentPrompt(
+  agentId: string | null,
+  conversation: readonly NativeChatMessage[] | undefined,
+  rows: ReadonlyMap<string, readonly NativeChatMessage[]> | undefined
+): string | null {
+  return useMemo(
+    () =>
+      agentId !== null && conversation !== undefined
+        ? mobileNativeChatSubagentPrompt(agentId, conversation, rows ?? EMPTY_ROWS)
+        : null,
+    [agentId, conversation, rows]
+  )
+}
 
 /** Ids whose rows this chat holds — the only subagents a row may open. */
 function mobileNativeChatSubagentAvailable(

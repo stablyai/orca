@@ -27,6 +27,7 @@ export function MobileNativeChatSubagentSheet({
   receipts,
   actionablePromptIds,
   promptCard,
+  prompt,
   needsYou,
   backgroundTasks,
   visible,
@@ -47,6 +48,8 @@ export function MobileNativeChatSubagentSheet({
   actionablePromptIds: readonly string[] | undefined
   /** The shown child's open prompt card, answered here under the transcript. */
   promptCard?: React.ReactNode
+  /** The task the main agent gave the open subagent, drawn as the oldest row; none when the provider reports none. */
+  prompt?: string | null
   /** The open subagent's own prompt waits on the person. */
   needsYou: boolean
   /** The structured session's background tasks, whose agents-strip row gives the open subagent's Stop. */
@@ -106,6 +109,7 @@ export function MobileNativeChatSubagentSheet({
         <MobileNativeChatSubagentSheetList
           key={chain[chain.length - 1]}
           history={history}
+          prompt={prompt}
           rows={rows}
           fontScale={fontScale}
           available={available}
