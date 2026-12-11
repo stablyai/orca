@@ -48,10 +48,12 @@ export function FeedbackUpdatePromptDialog({
       {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
     </Button>
   ) : update.state === 'downloading' ? (
-    <Button size="sm" className="tabular-nums" disabled>
-      {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
-        percent: Math.round(update.percent)
-      })}
+    <Button size="sm" disabled>
+      <span className="tabular-nums">
+        {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
+          percent: Math.round(update.percent)
+        })}
+      </span>
     </Button>
   ) : (
     <Button size="sm" onClick={restartToUpdate} disabled={update.installing === true}>
