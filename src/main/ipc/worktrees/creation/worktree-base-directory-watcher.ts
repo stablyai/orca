@@ -34,6 +34,8 @@ import { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failur
 import {
   handleLocalWatchEvents,
   handleWatchOverflow,
+  isLiveNativeGitCommonWatchRepo,
+  updateGitCommonWatchIndex,
   type ActiveWatch
 } from './worktree-base-directory-watch-events'
 import {
@@ -43,23 +45,7 @@ import {
 import { setWorktreeAdminWatchCoveragePredicate } from '../../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 const activeWatches = new Map<string, ActiveWatch>()
-
-function hasLiveNativeGitCommonWatchForRepo(repoId: string): boolean {
-  for (const watch of activeWatches.values()) {
-    if (
-      watch.kind === 'git-common' &&
-      !watch.disposed &&
-      !watch.mainWindow.isDestroyed() &&
-      watch.repos.has(repoId) &&
-      watch.subscription.isNativeLive?.() === true
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-setWorktreeAdminWatchCoveragePredicate(hasLiveNativeGitCommonWatchForRepo)
+setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
 let syncGeneration = 0
 let scheduledSync: ReturnType<typeof setTimeout> | null = null
 let latestSyncContext: {
@@ -154,7 +140,9 @@ async function replaceWatch(
 ): Promise<void> {
   const previous = activeWatches.get(target.key)
   if (previous) {
+    updateGitCommonWatchIndex(previous, false)
     previous.repos = target.repos
+    updateGitCommonWatchIndex(previous, true)
     previous.subscription.syncRepos?.()
     previous.mainWindow = mainWindow
     applyActiveGitStatusRefBinding(previous)
@@ -211,6 +199,7 @@ async function replaceWatch(
     }
     applyActiveGitStatusRefBinding(activeWatch)
     activeWatches.set(target.key, activeWatch)
+    updateGitCommonWatchIndex(activeWatch, true)
   } catch (error) {
     console.warn(`[worktree-base-watcher] failed to watch ${target.path}:`, error)
   }
@@ -222,6 +211,7 @@ async function removeWatch(key: string): Promise<void> {
     return
   }
   activeWatches.delete(key)
+  updateGitCommonWatchIndex(watch, false)
   watch.disposed = true
   clearTimeout(watch.notifyTimer ?? undefined)
   disposeWorktreeHeadIdentityRefreshState(watch.headIdentityRefresh)
