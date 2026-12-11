@@ -7,8 +7,6 @@ import { RipgrepFilenameDecoder } from '../../../../shared/ripgrep/ripgrep-filen
 import { sep } from 'node:path'
 import type { RuntimeStore as Store } from '../../../runtime/construction/runtime-store-contract'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import { buildRgArgsForQuickOpen } from '../../../../shared/quick-open/quick-open-filter'
 import {
   limitQuickOpenFilesBySerializedBytes,
@@ -56,13 +54,8 @@ export async function listQuickOpenFiles(
   options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
-  await assertBundledRipgrepRootDistroRunning(rootPath, store, options)
+  await assertBundledRipgrepRootDistroRunning(rootPath)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
-  const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-    authorizedRootPath,
-    getLocalGitOptionsForRegisteredWorktree(store, rootPath, authorizedRootPath).wslDistro,
-    { followSymlinks: options.followSymlinks }
-  )
 
   // Exclude nested linked worktrees so listing the main repo root cannot traverse every checkout.
   const excludePathPrefixes = quickOpenListingExcludePrefixes(
@@ -78,7 +71,6 @@ export async function listQuickOpenFiles(
   const files = new Set<string>()
   let serializedBytes = 2
   const children: FilesystemListingProcess[] = []
-  // WSL rg may emit absolute Linux paths; distro identity comes from UNC paths or project runtime.
   const { primary, ignoredPass } = buildRgArgsForQuickOpen({
     // Use a relative search root so root-relative exclusion globs prune traversal instead of only filtering output.
     searchRoot: '.',
@@ -94,7 +86,7 @@ export async function listQuickOpenFiles(
       const filenameDecoder = new RipgrepFilenameDecoder((error) => {
         killSpawnedRipgrepProcess(child)
         finish(error)
-      }, Boolean(wslDistroForOutput))
+      })
       let done = false
       let parseablePathCount = 0
       let processErrorObserved = false
@@ -105,7 +97,7 @@ export async function listQuickOpenFiles(
         chunkIsLowercase = false,
         chunkIsComposed = false
       ): boolean => {
-        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath, wslDistroForOutput)
+        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath)
         if (relPath === null) {
           return false
         }
@@ -148,8 +140,6 @@ export async function listQuickOpenFiles(
       try {
         child = spawnBundledRipgrep(args, {
           cwd: authorizedRootPath,
-          wslDistro,
-          wslDistroForOutput,
           stdio: ['ignore', 'pipe', 'pipe']
         })
       } catch (error) {
