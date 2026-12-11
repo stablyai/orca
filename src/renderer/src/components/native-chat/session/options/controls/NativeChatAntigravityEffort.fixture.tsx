@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
@@ -8,8 +7,6 @@ import {
 } from '../../../../../../../shared/agent-session/options/structured-agent-session-options'
 import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-
-type Current = AgentSessionOptionsResult['current']
 
 const levels = (values: string[]) =>
   values.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }))
@@ -28,110 +25,59 @@ const MODELS: AgentSessionOptionsResult['models'] = [
     label: 'Gemini 4 Neon',
     isDefault: false,
     efforts: levels(['low', 'medium', 'high', 'xhigh'])
-  },
-  {
-    id: 'gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash',
-    isDefault: false,
-    efforts: levels(['low', 'high'])
   }
 ]
 
-/** A chat as the host keeps it: its saved picks, the model and level its resume cursor names (once
- *  it ran), and whether it has started. */
-type Chat = {
-  saved: { model?: string; effort?: string }
-  cursor?: { model: string; effort: string }
-  newLaunch: boolean
-}
-
-const levelsOf = (model: string) =>
-  MODELS.find((row) => row.id === model)?.efforts.map((choice) => choice.value) ?? []
-
-/** The host's answer, as its resting read gives it: a saved level where the model offers it, else
- *  the cursor's level while the chat is on the model it ran, shown and not sent. */
-function answer({ saved, cursor }: Chat): Current {
-  const model = saved.model ?? 'gemini-4-carbon'
-  const own = saved.effort && levelsOf(model).includes(saved.effort) ? saved.effort : undefined
-  const effort = own ?? (cursor?.model === model ? cursor.effort : undefined)
-  return {
-    model,
-    ...(effort ? { effort } : {}),
-    defaulted: [
-      ...(saved.model ? [] : ['model' as const]),
-      ...(effort && !own ? ['effort' as const] : [])
-    ],
-    acceptedInputSources: {
-      ...(saved.model ? { model: 'saved' as const } : {}),
-      ...(own ? { effort: 'saved' as const } : {})
-    }
-  }
-}
-
-/** The composer's state for the host's answer, through the same shared functions the chat uses. */
-function optionState(chat: Chat) {
+/** The host's answer for a chat: its saved model, the level its resume cursor names once it ran
+ *  (shown, not sent), and whether it has started. */
+function picker(model: string | undefined, ran: string | undefined, neverStarted: boolean) {
   const seed = getAgentSessionOptionCatalog('antigravity')!
-  return applyStructuredAgentSessionOptions(
+  const state = applyStructuredAgentSessionOptions(
     createStructuredAgentSessionOptionState('antigravity', seed),
     seed,
-    { models: MODELS, current: answer(chat), sessionNeverStarted: chat.newLaunch },
-    { newLaunch: chat.newLaunch }
+    {
+      models: MODELS,
+      current: {
+        model: model ?? 'gemini-4-carbon',
+        ...(ran ? { effort: ran } : {}),
+        defaulted: [...(model ? [] : ['model' as const]), ...(ran ? ['effort' as const] : [])],
+        acceptedInputSources: model ? { model: 'saved' } : {}
+      },
+      sessionNeverStarted: neverStarted
+    },
+    { newLaunch: neverStarted }
   )
-}
-
-/** A pick saves only its own key; the cursor stays until the chat runs again. */
-function picked(chat: Chat, id: string, value: string): Chat {
-  return { ...chat, saved: { ...chat.saved, [id]: value } }
-}
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 250))
-
-function Picker({ start }: { start: Chat }) {
-  const [chat, setChat] = useState(start)
-  const snapshot = structuredAgentSessionShownSnapshot(optionState(chat))
-  const pick = async (id: string, value: unknown) => {
-    const next = picked(chat, id, String(value))
-    setChat(next)
-    return { snapshot: structuredAgentSessionShownSnapshot(optionState(next)) }
-  }
-  return (
-    <div className="flex min-h-[420px] items-end bg-background p-4">
-      <NativeChatSessionOptionPickers
-        surface={{
-          getSnapshot: () => snapshot,
-          subscribe: () => () => {},
-          setOption: pick,
-          invokeAction: async () => ({ snapshot })
-        }}
-        isWorking={false}
-        snapshot={snapshot}
-      />
-    </div>
-  )
-}
-
-function picker(start: Chat) {
+  const snapshot = structuredAgentSessionShownSnapshot(state)
   return defineFixture({
     width: 420,
-    render: () => <Picker start={start} />,
+    render: () => (
+      <div className="flex min-h-[420px] items-end bg-background p-4">
+        <NativeChatSessionOptionPickers
+          surface={{
+            getSnapshot: () => snapshot,
+            subscribe: () => () => {},
+            setOption: async () => ({ snapshot }),
+            invokeAction: async () => ({ snapshot })
+          }}
+          isWorking={false}
+          snapshot={snapshot}
+        />
+      </div>
+    ),
     interact: async () => {
       const trigger = document.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')
       trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
       trigger?.click()
-      await settle()
+      await new Promise((resolve) => setTimeout(resolve, 250))
     }
   })
 }
 
 /** A new chat with no model picked starts on the settings' model and level. */
-export const unpickedSettingsDefault = picker({ saved: {}, newLaunch: true })
+export const unpickedSettingsDefault = picker(undefined, undefined, true)
 
 /** An idle chat that picked Neon and ran at Medium resumes there. */
-export const restingAfterRun = picker({
-  saved: { model: 'gemini-4-neon' },
-  cursor: { model: 'gemini-4-neon', effort: 'medium' },
-  newLaunch: false
-})
+export const restingAfterRun = picker('gemini-4-neon', 'medium', false)
 
 /** A picked model that has not started yet: agy chooses the level when it opens. */
-export const pickedNotStarted = picker({ saved: { model: 'gemini-4-neon' }, newLaunch: true })
+export const pickedNotStarted = picker('gemini-4-neon', undefined, true)

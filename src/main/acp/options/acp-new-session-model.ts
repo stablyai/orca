@@ -43,7 +43,9 @@ export async function restoreReplacementModel(
   write: (key: 'model' | 'effort', value: string) => Promise<unknown>
 ): Promise<string | undefined> {
   const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
-  const raw = pinnedModel ?? backend.recordedModel?.(launch.resume?.cursor)
+  const { dialect } = launch.spec
+  const recorded = backend.recordedModel?.(launch.resume?.cursor)
+  const raw = pinnedModel ?? recorded
   const listed = raw ? options.read().models : []
   if (!raw || listed.length === 0) {
     return undefined
@@ -52,7 +54,7 @@ export async function restoreReplacementModel(
     !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
       ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
       : raw
-  const split = launch.spec.dialect.listedSelection?.(
+  const split = dialect.listedSelection?.(
     { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
     listed
   )
@@ -97,6 +99,17 @@ export async function restoreReplacementModel(
     if (offered && options.read().current.effort !== targetEffort) {
       await apply('effort', targetEffort)
     }
+  }
+  // A saved model with no level of its own resumes at the level it last ran, as a plain resume does.
+  const ran =
+    recorded && !targetEffort ? dialect.listedSelection?.({ model: recorded }, listed) : null
+  const level = ran?.model === targetModel ? ran.effort : undefined
+  if (level && options.offersEffort(level) && options.read().current.effort !== level) {
+    await write('effort', level).catch((error: unknown) => {
+      if (isHandshakePassthroughError(error, connection, signal)) {
+        throw error
+      }
+    })
   }
   if (options.read().current.model !== targetModel) {
     throw unavailable()

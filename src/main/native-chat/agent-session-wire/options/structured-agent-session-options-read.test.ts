@@ -244,7 +244,7 @@ async function agySettingsState(
   return applyStructuredAgentSessionOptions(
     createStructuredAgentSessionOptionState('antigravity', seed),
     seed,
-    await host.read(),
+    { ...(await host.read()), sessionNeverStarted: true },
     { newLaunch: true }
   )
 }
@@ -259,14 +259,11 @@ function shownEffort(state: StructuredAgentSessionOptionState) {
 it("shows the settings level only for an Antigravity chat that starts on the settings' model", async () => {
   const unpicked = await agySettingsState({})
   expect(shownEffort(unpicked)).toEqual({ value: 'high', source: 'default' })
-  expect(shownEffort({ ...unpicked, sessionNeverStarted: true, defaultsUnsent: true })).toEqual({
-    value: 'high',
-    source: 'default'
-  })
   // A chat that already ran opened on the settings of its own start, which may since have changed.
+  // An older host's answer has no start flag, so its chats count as started.
   const unknown = { value: undefined, source: 'unknown' }
   expect(shownEffort({ ...unpicked, sessionNeverStarted: false })).toEqual(unknown)
-  expect(shownEffort({ ...unpicked, defaultsUnsent: true })).toEqual(unknown)
+  expect(shownEffort({ ...unpicked, sessionNeverStarted: undefined })).toEqual(unknown)
   // Right after a discovery the in-memory declaration names the settings level; it is no fact
   // about a started chat either.
   const declared = await agySettingsState({}, { declared: 'high' })

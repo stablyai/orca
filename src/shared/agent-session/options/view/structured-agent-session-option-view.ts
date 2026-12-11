@@ -74,15 +74,12 @@ export function structuredAgentSessionShownSnapshot(
   const model = modelOption?.kind.currentValue
   const descriptor = snapshot.find((entry) => entry.id === 'effort')
   // The configured level is the settings' launch, not the model's: only an unpicked chat that has
-  // not started yet runs it. Older hosts omit the start flag; there a resumed chat is the signal.
+  // not started yet runs it.
   const configuredLaunch = appliesConfiguredEffortUnpicked(view.record.agent)
-  const launches =
-    view.sessionNeverStarted === true ||
-    (view.sessionNeverStarted === undefined && !view.defaultsUnsent)
   if (
     view.record.values.effort !== undefined ||
     descriptor?.valueSource === 'reported' ||
-    (configuredLaunch && launches && descriptor?.valueSource === 'default') ||
+    (configuredLaunch && notStarted(view) && descriptor?.valueSource === 'default') ||
     typeof model !== 'string' ||
     descriptor?.kind.type !== 'select'
   ) {
@@ -120,6 +117,11 @@ export function structuredAgentSessionShownSnapshot(
         }
       : entry
   )
+}
+
+/** An older host's answer omits the start flag, so its chats count as started. */
+function notStarted(view: StructuredAgentSessionOptionState): boolean {
+  return view.sessionNeverStarted ?? !view.optionsAnswerPresent
 }
 
 function modelOptionView(
