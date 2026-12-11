@@ -14,8 +14,8 @@ export async function detectSafari(): Promise<DetectedBrowser | null> {
     return null
   }
   const home = process.env.HOME ?? ''
+  // Sandboxed Safari writes only the container file; ~/Library/Cookies is the pre-sandbox or shared app store.
   const candidates = [
-    join(home, 'Library', 'Cookies', 'Cookies.binarycookies'),
     join(
       home,
       'Library',
@@ -25,7 +25,8 @@ export async function detectSafari(): Promise<DetectedBrowser | null> {
       'Library',
       'Cookies',
       'Cookies.binarycookies'
-    )
+    ),
+    join(home, 'Library', 'Cookies', 'Cookies.binarycookies')
   ]
   for (const candidate of candidates) {
     try {
