@@ -82,7 +82,10 @@ export function useMobileStructuredSendWithOutcome(args: {
   onSendError: MobileNativeChatSendErrorReporter
   // Older hosts accept neither per-chat model nor effort.
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
-  sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
+  sendSelection?: () => Pick<
+    StructuredAgentSessionSendControl,
+    'options' | 'selection' | 'optionsAgent' | 'targetSelection'
+  >
   sendOptions?: () => Readonly<Record<string, string>> | undefined
   // An older host refuses a send body carrying `skills`; there the `$name` text stands alone.
   hostSupport?: Pick<StructuredAgentSessionHostSupport, 'sendSkills' | 'sendsWithoutFence'> | null

@@ -4734,6 +4734,13 @@
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
       "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+    },
+    "agentSwitch": {
+      "title": "Agent",
+      "pending": "Switches to {{agent}} on your next message.",
+      "caption": "The chat keeps its history and continues on the agent you pick from your next message.",
+      "loading": "Loading agents",
+      "loadFailed": "Could not list the other agents on this computer."
     }
   },
   "sourceControl": {

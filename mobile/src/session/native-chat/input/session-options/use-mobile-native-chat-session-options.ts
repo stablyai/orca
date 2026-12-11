@@ -38,6 +38,7 @@ import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/nat
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import type { MobileNativeChatAgentSwitch } from './MobileNativeChatAgentSwitchList'
 
 export type MobileNativeChatSessionOptionsController = {
   optionSurface?: SessionOptionsSurface
@@ -53,6 +54,8 @@ export type MobileNativeChatSessionOptionsController = {
   setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
   invokeAction: (id: string) => Promise<boolean>
   recordCommand: (command: string) => void
+  /** Present on structured chats whose host takes a switch to another agent. */
+  agentSwitch?: MobileNativeChatAgentSwitch | null
 }
 
 type PendingOperation = { identity: string; id: string }

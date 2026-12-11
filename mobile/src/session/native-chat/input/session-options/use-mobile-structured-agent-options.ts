@@ -26,6 +26,8 @@ import {
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { mobileStructuredSendTargetSelection } from '../../agent-session/mobile-structured-agent-switch-picks'
 
 const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
@@ -54,6 +56,7 @@ export function useMobileStructuredAgentOptions(args: {
     | 'statusFeed'
     | 'sendSelection'
     | 'sendOptions'
+    | 'switchProvider'
   > | null
 }) {
   const {
@@ -241,18 +244,28 @@ export function useMobileStructuredAgentOptions(args: {
   const setStructuredOption = writer.setOption
 
   // Controls and capture derive from the same queried base and transient operations.
+  const switches =
+    hostSupport?.switchProvider === true && isAgentSessionProviderSwitchReleased() && !!agent
   const sendSelection = useCallback(() => {
     const view = structuredAgentSessionOptionView(
       optionStateRef.current,
       undefined,
       controller.overlay()
     )
-    return hostSupport?.sendSelection
-      ? { selection: structuredAgentSessionMessageSelection(view) }
-      : hostSupport?.sendOptions
-        ? { options: structuredAgentSessionSendSelection(view) }
+    // The chat's options were composed for its own agent; the host drops them if the send switches.
+    const switchFields =
+      switches && agent && sessionId
+        ? {
+            optionsAgent: agent,
+            targetSelection: mobileStructuredSendTargetSelection(sessionId, agent)
+          }
         : {}
-  }, [controller, hostSupport?.sendSelection, hostSupport?.sendOptions])
+    return hostSupport?.sendSelection
+      ? { selection: structuredAgentSessionMessageSelection(view), ...switchFields }
+      : hostSupport?.sendOptions
+        ? { options: structuredAgentSessionSendSelection(view), ...switchFields }
+        : switchFields
+  }, [controller, hostSupport?.sendSelection, hostSupport?.sendOptions, switches, agent, sessionId])
 
   const { optionPickerRequest, invokeStructuredOption, optionSurface } =
     useMobileStructuredOptionSurface({

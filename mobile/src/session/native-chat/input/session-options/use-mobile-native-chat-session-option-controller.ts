@@ -13,6 +13,8 @@ import type {
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
+import type { ConnectionState } from '../../../../transport/connection/connection-state'
+import { useMobileStructuredAgentSwitch } from './use-mobile-structured-agent-switch'
 import {
   useMobileNativeChatSessionOptions,
   type MobileNativeChatSessionOptionsController
@@ -44,7 +46,10 @@ export function useMobileNativeChatSessionOptionController(args: {
     heldPick?: boolean
     setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
     invokeAction: (id: string) => Promise<boolean>
+    /** The chat's session when its host takes a switch to another agent. */
+    switchSessionId?: string | null
   }
+  connState: ConnectionState
   toggleTabChatView: (tabId: string) => void
   worktreeId: string
 }): {
@@ -78,6 +83,15 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
+  const agentSwitch = useMobileStructuredAgentSwitch({
+    enabled: activeChatStructured,
+    sessionId: structured.switchSessionId ?? null,
+    activeAgent: agent,
+    client,
+    connState: args.connState,
+    hostId,
+    worktreeId
+  })
   const discoveredModels = useMobileNativeChatModelDiscovery({
     client,
     agent,
@@ -116,7 +130,8 @@ export function useMobileNativeChatSessionOptionController(args: {
             heldPick: structured.heldPick,
             setOption: setStructuredOption,
             invokeAction: invokeStructuredAction,
-            recordCommand: () => {}
+            recordCommand: () => {},
+            agentSwitch
           }
         : null,
     [
@@ -130,7 +145,8 @@ export function useMobileNativeChatSessionOptionController(args: {
       structured.compactInstructions,
       structured.conversationCommands,
       structured.optionPickerRequest,
-      structured.optionSurface
+      structured.optionSurface,
+      agentSwitch
     ]
   )
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(

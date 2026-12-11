@@ -3,7 +3,8 @@ import type { AgentJournalCursor } from '../../../../../src/shared/agent-session
 import type { AgentJournalSkillRef } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   structuredAgentSessionSendBody,
-  type StructuredAgentSessionAttachment
+  type StructuredAgentSessionAttachment,
+  type StructuredAgentSessionTargetSelection
 } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
@@ -33,6 +34,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
   options?: Readonly<Record<string, string>>
+  /** Sent only when the host advertises `agent-session.switch-provider.v1`. */
+  optionsAgent?: string
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** Sent only when the host advertises `agent-session.send-usage-limit-continuation.v1`. */
   usageLimitContinuationOfTurnItemId?: string
   deadline?: number
@@ -67,6 +71,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
       ...(input.delivery ? { delivery: input.delivery } : {}),
       ...(input.options ? { options: input.options } : {}),
       ...(input.selection !== undefined ? { selection: input.selection } : {}),
+      ...(input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
+      ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
       ...(input.usageLimitContinuationOfTurnItemId
         ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
         : {})
