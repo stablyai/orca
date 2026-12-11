@@ -45,6 +45,14 @@ export async function createLiveProfileStateStore(
   )
   let workerReady = false
   try {
+    // Overlap secret hydration with the writer worker isolate boot (~45-65ms).
+    const protectedSecrets = new ProtectedSecretPersistence()
+    const hydratedSecretsPromise = hydrateProfileSecretsForLoad(
+      protectedSecrets,
+      parsed,
+      serializedState
+    )
+    hydratedSecretsPromise.catch(() => {})
     await authority.ready
     workerReady = true
     // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
@@ -59,12 +67,7 @@ export async function createLiveProfileStateStore(
     if (skipLayoutOwnerLoadRepairs) {
       console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
     }
-    const protectedSecrets = new ProtectedSecretPersistence()
-    const hydratedParsed = await hydrateProfileSecretsForLoad(
-      protectedSecrets,
-      parsed,
-      serializedState
-    )
+    const hydratedParsed = await hydratedSecretsPromise
     const initialAuthorityState =
       initial.takeParsedState || hydratedParsed !== undefined
         ? { authority, takeParsedState: () => hydratedParsed }
