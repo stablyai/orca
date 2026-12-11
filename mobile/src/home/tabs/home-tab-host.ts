@@ -187,11 +187,7 @@ function latchHomeTabHost(
       return
     }
     const key = storageKey(tab)
-    if (hostId === null) {
-      await AsyncStorage.removeItem(key)
-    } else {
-      await AsyncStorage.setItem(key, hostId)
-    }
+    await (hostId === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, hostId))
   })
 }
 

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { createInMemoryAsyncStorage } from '../../test-support/in-memory-async-storage'
+import type * as HomeTabHostExports from './home-tab-host'
 import type { HomeTabHostId, UseHomeTabHostOptions } from './home-tab-host'
 
 let storage = createInMemoryAsyncStorage()
@@ -41,7 +42,7 @@ const win = host('win', 200)
 const mac = host('mac', 100)
 const lin = host('lin', 50)
 
-type HomeTabHostModule = typeof import('./home-tab-host')
+type HomeTabHostModule = typeof HomeTabHostExports
 
 async function loadFreshModule(): Promise<HomeTabHostModule> {
   vi.resetModules()
