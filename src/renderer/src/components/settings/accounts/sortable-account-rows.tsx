@@ -117,7 +117,7 @@ function SortableAccountRow({
                 type="button"
                 variant="ghost-inset"
                 size="icon-xs"
-                className="h-6 w-3 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
+                className="size-6 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
                 aria-disabled={saving || undefined}
                 aria-label={t('accounts.order.handle', 'Reorder {{account}}', { account: label })}
                 onPointerDown={(event) => {
