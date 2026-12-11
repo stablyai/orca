@@ -658,4 +658,56 @@ describe('held CDP read authorization, unread clear recovery, and retry bounds (
     expect(lastTrackers?.sessionCookieTrackers.size).toBe(0)
     expect(lastTrackers?.pendingSnapshotRemovals().length).toBe(0)
   })
+
+  it('reopened still-bound route jar resumes tracking after a failed retirement', async () => {
+    const { retire } = await launchProfiles(['a'])
+    const { deriveBrowserRoutePartition, deriveBrowserRoutePartitionStorageScope } =
+      await import('../../routing/partitions/browser-route-identity')
+    const { BrowserRoutePartitionBindingStore } =
+      await import('../../routing/partitions/browser-route-partition-binding-store')
+    const { releaseBrowserRoutePartitionStorage } =
+      await import('../../routing/partitions/browser-route-partition-storage-lifecycle')
+    const derived = deriveBrowserRoutePartition({
+      orcaProfileId: 'orca-profile-1',
+      browserProfileId: 'default',
+      authorityConnectionIdentity: 'conn-1',
+      executionHostIdentity: 'host-1'
+    })
+    const scope = deriveBrowserRoutePartitionStorageScope({
+      orcaProfileId: 'orca-profile-1',
+      environmentId: 'env-1'
+    })
+    const bindingStore = new BrowserRoutePartitionBindingStore({
+      filePath: join(directory, 'bindings.json'),
+      isPartitionRetained: () => false
+    })
+    bindingStore.set(derived.partition, derived.bindingFingerprint, scope)
+    sessions.set(derived.partition, fakeSession())
+    const tracked = () => lastTrackers?.sessionCookieTrackers.size
+
+    await retire.restoreBrowserRoutePartitionSessionCookies(derived.partition)
+    expect(tracked()).toBe(2)
+
+    const result = await releaseBrowserRoutePartitionStorage(
+      {
+        bindings: bindingStore,
+        partitionDataRoot: join(directory, 'partitions'),
+        isPartitionLive: () => false,
+        clearPartitionStorage: async (partition) => {
+          await retire.forgetBrowserRoutePartitionSessionCookies(partition)
+          throw new Error('clearStorageData failed')
+        },
+        removePartitionDirectory: async () => {},
+        releaseRetiredPartitions: retire.releaseRetiredRoutePartitions
+      },
+      [derived.partition]
+    )
+
+    expect(result.failures).toHaveLength(1)
+    expect(bindingStore.get(derived.partition)).toBe(derived.bindingFingerprint)
+    expect(tracked()).toBe(1)
+
+    await retire.restoreBrowserRoutePartitionSessionCookies(derived.partition)
+    expect(tracked()).toBe(2)
+  })
 })

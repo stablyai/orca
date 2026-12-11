@@ -8,9 +8,9 @@ import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote
 import { acquireInstallLock, INSTALL_LOCK_STALE_SECONDS } from './remote-install-lock'
 import {
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
+import { stealInstallLock } from './remote-install-lock-steal'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import {
@@ -93,28 +93,33 @@ async function tryAcquireRuntimeStoreLock(
   signal?: AbortSignal
 ): Promise<boolean> {
   const lock = lockDir(host, storeDir)
+  signal?.throwIfAborted()
   try {
+    // Uncancellable where it can be: killed between its mkdir and owner write, a create or
+    // takeover would leave a lock no owner check can release.
+    const lockConn = conn.cleanupTransport ?? conn
+    const lockOptions = conn.cleanupTransport ? {} : { signal }
     const created = await execHostCommand(
-      conn,
+      lockConn,
       host,
       tryCreateInstallLockCommand(host, lock, owner),
-      {
-        signal
-      }
+      lockOptions
     )
     if (created.trim().endsWith('OK')) {
       return true
     }
-    const stolen = await execHostCommand(
-      conn,
-      host,
-      tryStealInstallLockCommand(host, lock, INSTALL_LOCK_STALE_SECONDS, owner),
-      { signal }
-    )
+    const stolen = await stealInstallLock(lockConn, host, lock, INSTALL_LOCK_STALE_SECONDS, {
+      owner,
+      ...lockOptions
+    })
     return stolen.trim().endsWith('OK')
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
+    }
+    if (conn.cleanupTransport) {
+      // A cancelled create may have taken the lock before its answer was lost.
+      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
     }
     signal?.throwIfAborted()
     return false

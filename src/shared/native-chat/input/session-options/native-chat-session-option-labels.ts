@@ -27,6 +27,8 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   mediumShort: 'Med',
   xhighShort: 'XHigh',
   fast: 'Fast',
+  noEffortLevels: 'No effort levels',
+  notSet: 'Not set',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
@@ -198,8 +200,7 @@ export function nativeChatOptionsPillTitle(
 /** Join displayable option values after the model, e.g. High · Fast. */
 export function nativeChatOptionValuesLabel(
   descriptors: readonly SessionOptionDescriptor[],
-  say: NativeChatSessionOptionSay,
-  separator = ' · '
+  say: NativeChatSessionOptionSay
 ): string {
   const labels: string[] = []
   for (const descriptor of descriptors) {
@@ -219,5 +220,5 @@ export function nativeChatOptionValuesLabel(
       )
     }
   }
-  return labels.join(separator)
+  return labels.join(' · ')
 }

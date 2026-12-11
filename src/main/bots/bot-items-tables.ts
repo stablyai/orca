@@ -8,22 +8,29 @@ import {
 } from '../../shared/bots/bot-items'
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
+import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
-import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
+import {
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  waitingAskOf,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
 import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
   /** The current write's first event, while one runs. */
   private action: number | null = null
-  /** A write is running: reads in it don't keep waiting asks, so a keep can never fail or slow it. */
-  private writing = false
+  /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
+  private pendingAsks: PendingWaitingAsk[] | null = null
   private keeps: boolean | null = null
 
   constructor(
     protected readonly db: SyncDatabase,
     /** A newer Orca changed this file in a way this one can't follow: reads only. */
-    readonly readOnly: boolean
+    readonly readOnly: boolean,
+    protected readonly canMutateSchema: boolean = !readOnly
   ) {}
 
   dispose(): void {
@@ -37,19 +44,22 @@ export class BotItemsTables {
         botFailure: failure
       })
     }
+    const pending: PendingWaitingAsk[] = []
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
-    this.writing = true
+    this.pendingAsks = pending
     try {
       const result = write()
       this.db.exec('COMMIT')
+      this.pendingAsks = null
+      keepWaitingAsksQuietly(this.db, pending)
       return result
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
     } finally {
       this.action = null
-      this.writing = false
+      this.pendingAsks = null
     }
   }
 
@@ -128,11 +138,21 @@ export class BotItemsTables {
     }
     this.db
       .prepare(
-        `UPDATE items SET version = version + 1, last_event_id = ?, last_activity_at = ?,
+        `UPDATE items SET version = version + 1, last_event_id = ?,
+           last_activity_at = CASE WHEN ? THEN ? ELSE last_activity_at END,
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
          WHERE uid = ?`
       )
-      .run(id, now, now, Number(actor.kind !== 'owner'), id, uid)
+      // Automated Orca events and snooze/unsnooze never reset the stale clock; unseen tracks any non-owner event.
+      .run(
+        id,
+        Number(actor.kind !== 'orca' && kind !== 'snoozed' && kind !== 'unsnoozed'),
+        now,
+        now,
+        Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER),
+        id,
+        uid
+      )
     return id
   }
 
@@ -140,7 +160,7 @@ export class BotItemsTables {
    *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
    *  changed it, else worked out from all its events. */
   protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
-    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), !this.writing)
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
   }
 
   /** This file keeps each item's waiting ask, and this build may write it. */
@@ -171,7 +191,7 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text "..."\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
       )
     }
   }

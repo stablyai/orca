@@ -26,6 +26,8 @@ import { withLostProviderOutcome } from '../../../provider-process/provider-proc
 import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -33,12 +35,14 @@ export async function startAcpStructuredSession(
   input: StructuredAgentSessionAcquireInput,
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
-  graceMs: () => number
+  graceMs: () => number,
+  sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
   let releaseSpawnWindow: (() => void) | undefined
+  let unpooledLogins: ReturnType<typeof ensureAcpUnpooledLoginTracker>
   try {
     // The selection is read before the spawn; the key is the login preparation left, else the
     // selection as the child spawns.
@@ -49,6 +53,7 @@ export async function startAcpStructuredSession(
       acquire: input,
       deps: deps,
       generation,
+      ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
       track: (connection, launch, releaseWindow) => {
         releaseSpawnWindow = releaseWindow
@@ -75,6 +80,27 @@ export async function startAcpStructuredSession(
           ...(accountKey === undefined ? {} : { key: accountKey }),
           ...(login ? { prepared: login } : {})
         })
+        if (!connection.shared && !sharedServers && !attempt.signal.aborted) {
+          unpooledLogins = ensureAcpUnpooledLoginTracker(
+            children,
+            deps.spec.launchAccount?.onSharedServersRetire
+          )
+          if (unpooledLogins) {
+            const directRev = account?.directLoginRevision?.()
+            const hasDirectLogin = accountKey === '' && directRev !== undefined
+            const retiredBeforeTrack =
+              hasDirectLogin &&
+              launch.preparedDirectLoginRevision !== undefined &&
+              directRev !== launch.preparedDirectLoginRevision
+            unpooledLogins.track(
+              sessionId,
+              connection,
+              accountKey,
+              hasDirectLogin,
+              retiredBeforeTrack
+            )
+          }
+        }
       },
       onExit: (session) => {
         if (session && children.sessions.get(sessionId) === session) {
@@ -93,6 +119,7 @@ export async function startAcpStructuredSession(
       throw new Error('closed while starting')
     }
     children.sessions.set(sessionId, session)
+    unpooledLogins?.applyPublished(sessionId, session)
     // Snapshot: a kept agent that exits later did take what this app sent it.
     if (session.connection.kept?.agentExited) {
       session.endedBeforeAcquire = true
@@ -118,7 +145,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
-    if (!connection || cleaned) {
+    // Keep the account spawn window held if a solo root failed to prove exit; release only when
+    // cleaned or when a drained shared root stays open solely for live sibling leases.
+    if (!connection || cleaned || connection.sharedHasLiveSiblings) {
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.

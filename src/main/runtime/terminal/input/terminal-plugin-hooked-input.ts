@@ -35,9 +35,9 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
       handle,
       terminalHookOrderKind(hooked, action, options),
       action,
-      // Why recheck inputKind: it narrows the type; terminalSendHookApplies already refused replies.
+      // Why recheck inputKind/bypass: it narrows the type; terminalSendHookApplies already refused them.
       (value) =>
-        options.inputKind === 'query-reply'
+        options.inputKind === 'query-reply' || options.bypassPluginHooks
           ? Promise.resolve(value)
           : runTerminalSendPluginHook(handle, value, options.inputKind, (text) =>
               this.assertRewrittenTerminalTextAllowed(text)

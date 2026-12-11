@@ -1,5 +1,7 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { agentLabel } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { structuredChatUnavailableToast } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
@@ -13,6 +15,7 @@ import { STRUCTURED_AGENT_SESSION_CLOSE_TERMINAL_FOR_CHAT_RUNTIME_CAPABILITY } f
 import { namesCliConversation } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   cliChatResumeCloseFromProbe,
+  type CliChatResumeAdmittedClose,
   type CliChatResumeClose
 } from '../../../../../shared/agent-session/view/cli-chat-resume-close-verdict'
 import { reportCliChatResumeOwner } from './cli-chat-resume-feedback'
@@ -94,7 +97,7 @@ export async function admitCliChatResumeClose(
   openOwner: boolean,
   isCurrent: () => boolean,
   signal: AbortSignal
-): Promise<CliChatResumeClose | null> {
+): Promise<CliChatResumeAdmittedClose | null> {
   const closeSupported = await waitForPromiseWithSignal(
     structuredAgentSessionHostSupports(
       target,
@@ -102,12 +105,12 @@ export async function admitCliChatResumeClose(
     ),
     signal
   )
-  // An agent that already quit leaves nothing to stop, so its terminal stays and main's create runs.
-  const close = closeSupported ? await paneClose(source, signal) : 'keep'
+  // A host that cannot close, or an agent that already quit, leaves the terminal; main's create runs.
+  const close = closeSupported ? await paneClose(source, signal) : 'closeUnsupported'
   if (!isCurrent()) {
     return null
   }
-  if (close === 'keep') {
+  if (close === 'keep' || close === 'closeUnsupported') {
     return close
   }
   const state = useAppStore.getState()
@@ -134,20 +137,36 @@ export async function admitCliChatResumeClose(
   // folder; asked now, this terminal stays open. Its own panes are left out: the close stops them
   // before create.
   const support = await waitForPromiseWithSignal(
-    admitStructuredLaunchOnHost(target, toRuntimeWorktreeSelector(source.workspaceId), agent, {
-      providerSessionId: source.providerSessionId,
-      closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
-    }),
+    admitStructuredLaunchOnHost(
+      target,
+      toRuntimeWorktreeSelector(source.workspaceId),
+      agent,
+      {
+        providerSessionId: source.providerSessionId,
+        closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
+      },
+      agent === 'antigravity' ? { signal, localWaitMs: 15_000 } : { signal }
+    ),
     signal
   )
   if (!isCurrent()) {
     return null
   }
   if (support.kind === 'refused') {
+    const isIdentityRefusal = support.refusal.code === 'agent_session_identity_required'
     toast.error(
-      support.refusal.code === 'agent_session_identity_required'
-        ? agentSessionWriteFailureText(agentSessionRefusalFailure(support.refusal), 'read-history')
-        : cliConversationExitGuidance(source.agent)
+      isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
+        ? translate(
+            'components.native-chat.resumeInNewChat.notSavedYet',
+            "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+            { agent: agentLabel(source.agent) }
+          )
+        : isIdentityRefusal
+          ? agentSessionWriteFailureText(
+              agentSessionRefusalFailure(support.refusal),
+              'read-history'
+            )
+          : cliConversationExitGuidance(source.agent)
     )
     return null
   }
@@ -165,6 +184,9 @@ export async function admitCliChatResumeClose(
     throw new Error('chat unavailable')
   }
   const permission = await readStructuredChatHostPermissionVerdict(target, agent)
+  if (permission.kind === 'unreachable') {
+    throw new Error('chat unavailable')
+  }
   if (permission.kind !== 'allowed') {
     notifyHostPermissionRefused(agent, permission.kind)
     return null

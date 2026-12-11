@@ -299,4 +299,273 @@ describe('tokenless Claude adoption across launch-token fences', () => {
       })
     ])
   })
+
+  it('does not let non-Claude tokenless hooks lift a restart launch-token fence', async () => {
+    await establishTokenFence('fresh-token')
+
+    const rogueOpenCode = await postHookEvent(
+      server,
+      buildBody({ hook_event_name: 'SessionStart', sessionID: 'rogue-opencode-session' }),
+      '/hook/opencode'
+    )
+    expect(rogueOpenCode.status).toBe(204)
+
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'UserPromptSubmit',
+          prompt: 'stale token prompt',
+          session_id: 'stale-session'
+        },
+        { launchToken: 'stale-token' }
+      )
+    )
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        agentType: 'opencode',
+        providerSession: expect.objectContaining({ id: 'old-opencode-session' })
+      })
+    ])
+
+    const conn = 'user@box'
+    server.beginRemoteRelaySession(conn)
+    const paneRoot = server.relayPaneRootIssuer(conn)(PANE, 'inc-remote-non-claude', () => true)
+    expect(paneRoot).toBeDefined()
+    server.retirePaneAuthority(PANE)
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        launchToken: 'remote-launch-non-claude',
+        source: 'opencode',
+        hookEventName: 'SessionStart',
+        providerSession: { key: 'session_id', id: 'fenced-remote-opencode' },
+        payload: { state: 'done', prompt: '', agentType: 'opencode', sessionBoundary: true }
+      },
+      conn
+    )
+
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'codex',
+        hookEventName: 'SessionStart',
+        agentPresence: {
+          agent: 'codex',
+          process: { pid: 6200, platform: 'linux', startTime: 'birth-6200' },
+          paneRoot
+        },
+        providerSession: { key: 'session_id', id: 'rogue-remote-codex' },
+        payload: { state: 'done', prompt: '', agentType: 'codex', sessionBoundary: true }
+      },
+      conn
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        launchToken: 'stale-remote-token',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'stale-remote-claude' },
+        payload: { state: 'working', prompt: 'stale prompt', agentType: 'claude' }
+      },
+      conn
+    )
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        connectionId: conn,
+        agentType: 'opencode',
+        providerSession: expect.objectContaining({ id: 'fenced-remote-opencode' })
+      })
+    ])
+  })
+
+  it('keeps the restart fence when a tokenless Claude hook is rejected by remote compact or status admission', async () => {
+    const conn = 'user@box'
+    server.beginRemoteRelaySession(conn)
+    const paneRoot = server.relayPaneRootIssuer(conn)(PANE, 'inc-remote-reject', () => true)
+    expect(paneRoot).toBeDefined()
+
+    server.retirePaneAuthority(PANE)
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        launchToken: 'remote-launch-2',
+        source: 'opencode',
+        hookEventName: 'SessionStart',
+        providerSession: { key: 'session_id', id: 'fenced-remote-session' },
+        payload: { state: 'done', prompt: '', agentType: 'opencode', sessionBoundary: true }
+      },
+      conn
+    )
+
+    // Rejected by remote PreCompact and PostCompact admission checks after disposition.
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'PreCompact',
+        compactTrigger: 'manual',
+        agentPresence: {
+          agent: 'claude',
+          process: { pid: 6301, platform: 'linux', startTime: 'birth-6301' },
+          paneRoot
+        },
+        providerSession: { key: 'session_id', id: MANUAL_SESSION },
+        payload: { state: 'working', prompt: '', agentType: 'claude' }
+      },
+      conn
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'PostCompact',
+        compactTrigger: 'manual',
+        agentPresence: {
+          agent: 'claude',
+          process: { pid: 6301, platform: 'linux', startTime: 'birth-6301' },
+          paneRoot
+        },
+        providerSession: { key: 'session_id', id: MANUAL_SESSION },
+        payload: { state: 'done', prompt: '', agentType: 'claude', sessionBoundary: true }
+      },
+      conn
+    )
+    // Ended processes (SessionEnd) are suppressed before lifting the fence.
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'SessionEnd',
+        agentPresence: {
+          agent: 'claude',
+          process: { pid: 6302, platform: 'linux', startTime: 'birth-6302' },
+          ended: true,
+          paneRoot
+        },
+        providerSession: { key: 'session_id', id: MANUAL_SESSION },
+        payload: { state: 'done', prompt: '', agentType: 'claude' }
+      },
+      conn
+    )
+
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        launchToken: 'stale-remote-token',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'stale-after-reject' },
+        payload: { state: 'working', prompt: 'should stay fenced', agentType: 'claude' }
+      },
+      conn
+    )
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        connectionId: conn,
+        agentType: 'opencode',
+        providerSession: expect.objectContaining({ id: 'fenced-remote-session' })
+      })
+    ])
+
+    // Live tokenless Claude SessionStart rejected by applyNormalizedStatus (stopping pane) keeps the fence.
+    let stopping = true
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => stopping,
+      isReversibleStop: () => false,
+      isPlaced: () => true,
+      agentExited: () => {}
+    })
+    await establishTokenFence('local-stopping-token')
+
+    await postHookEvent(
+      server,
+      buildBody({
+        hook_event_name: 'SessionStart',
+        source: 'startup',
+        session_id: MANUAL_SESSION,
+        transcript_path: MANUAL_TRANSCRIPT
+      })
+    )
+    stopping = false
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'UserPromptSubmit',
+          prompt: 'stale after stopping rejection',
+          session_id: 'stale-local-session'
+        },
+        { launchToken: 'stale-local-token' }
+      )
+    )
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        agentType: 'opencode',
+        providerSession: expect.objectContaining({ id: 'old-opencode-session' })
+      })
+    ])
+
+    // Local rooted SessionEnd must also keep the fence intact.
+    server.setHookRootEvidenceReader(async () => ({ verdict: 'root', binding: 'inc-local-reject' }))
+    await establishTokenFence('local-launch-2')
+
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'SessionEnd',
+          reason: 'prompt_input_exit',
+          session_id: MANUAL_SESSION,
+          transcript_path: MANUAL_TRANSCRIPT
+        },
+        { agentProcess: AGENT_PROCESS }
+      )
+    )
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'UserPromptSubmit',
+          prompt: 'stale local prompt',
+          session_id: 'stale-local-session'
+        },
+        { launchToken: 'stale-local-token' }
+      )
+    )
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        agentType: 'opencode',
+        providerSession: expect.objectContaining({ id: 'old-opencode-session' })
+      })
+    ])
+  })
 })

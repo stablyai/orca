@@ -2,30 +2,16 @@
  * chat coordinates. Orca resolves the receiving bot first, then reads who the sending turn is for from
  * its own record, never the model's. */
 
-import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { automationPlace } from './bot-automation-place'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
-import { readBotConversationActsFor } from '../../../../../bots/bot-conversation-acts-for'
-import {
-  readBotActingTurn,
-  type BotActingTurn,
-  type BotRequestConversation
-} from '../../../../../bots/bot-request-asker'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
+import type { BotActingTurn, BotRequestConversation } from '../../../../../bots/bot-request-asker'
 import { withCarriedAskers } from '../../../../../bots/bot-request-askers-of'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../../shared/bots/bot-acts-for'
-import { botRequestActsFor } from './bot-request-record'
-import { readFirstMessageActsFor } from './bot-first-message-acts-for'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalRenderItem
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
@@ -43,12 +29,11 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { isOwnBackgroundWake, toOtherChat } from './bot-chat-self-mail'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { readBotTurn } from './bot-turn-read'
 
-export { toOtherChat }
+export { readBotTurn, toOtherChat }
 
 /** `chat` is the chat an address names; null when the bot is named, which reaches its Home Chat.
  *  `newChat`: sent with `--chat new`, so it lands in a chat the bot starts for it. */
@@ -177,11 +162,6 @@ export function creatorSession(
   }
 }
 
-// Every source's conversation id starts with its workspace (the cloud's botConversationId).
-export function workspaceOf(externalId: string): string | null {
-  return externalId.split(':')[0] || null
-}
-
 export type ActingMail = {
   sender: OrchestrationCallerIdentity
   /** The declared sender; a background-wake name here marks a job's exit wake. */
@@ -192,6 +172,9 @@ export type ActingMail = {
   params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
+  /** Sent by a teammate's Orca over the share of the bot it reaches: it is their ask, never the
+   *  owner's, and lands in their Home. */
+  teammate?: { accountId: string }
 }
 
 /** Who the sender acts for; null for a bot's own worker, or its background job, mailing its own chat:
@@ -204,6 +187,18 @@ export async function readActingSender(
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
   receiving: ReceivingBot | null
 ): Promise<ActingSender | null> {
+  if (mail.teammate && receiving) {
+    // Their computer's owner is the teammate, so the owner it carries is them, never this one.
+    const asker = botShareAskerOf(receiving.bot, mail.teammate.accountId)
+    const carried = mail.carriedAskers?.map((entry) => (entry.kind === 'owner' ? asker : entry))
+    const turn = { ...OWNER_TURN, askers: [asker], askedBy: [asker] }
+    return {
+      sessionId: null,
+      bot: null,
+      turn: withCarriedAskers(turn, carried),
+      conversation: null
+    }
+  }
   if (
     receiving &&
     isOwnBackgroundWake(mail, receiving, callerSessionId) &&
@@ -265,71 +260,14 @@ async function readOwnActingSender(
     return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null }
   }
   const bot = botOfSession(runtime.bots, callerSessionId)
-  const read = await readBotTurn(runtime, db, callerSessionId)
+  const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)
   // The owner's own chat is the owner's; its turn still names the request, for dedupe and its chain.
   return bot
-    ? {
-        sessionId: callerSessionId,
-        bot,
-        turn: read.turn,
-        conversation: read.conversation,
-        triggeredBy: read.triggeredBy
-      }
+    ? { sessionId: callerSessionId, bot, turn, conversation, triggeredBy }
     : {
         sessionId: callerSessionId,
         bot: null,
-        turn: { ...OWNER_TURN, rootItemId: read.turn.rootItemId },
+        turn: { ...OWNER_TURN, rootItemId: turn.rootItemId },
         conversation: null
       }
-}
-
-/** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
- *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
-export async function readBotTurn(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  sessionId: string,
-  opening?: AgentJournalMessageItem
-): Promise<{
-  turn: BotActingTurn
-  conversation: BotRequestConversation | null
-  /** Whom the conversation acts for, and what started it when an automation did. */
-  actsFor: BotRequestAsker[]
-  triggeredBy: AutomationTriggeredBy | null
-}> {
-  const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
-  const conversation = key ? { source: key.source, externalId: key.externalId } : null
-  const workspaceId = conversation ? workspaceOf(conversation.externalId) : null
-  const host = await requireStructuredHost(runtime)
-  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  let recorded = readBotConversationActsFor(runtime, root)
-  if (!recorded) {
-    // Conversations from before Orca recorded this, and ones a person opened: their first message
-    // says, and is kept as the record.
-    const first = await readFirstMessageActsFor(db, host.journalReads(root), workspaceId)
-    if (first) {
-      db.recordBotConversationActsFor(root, { actsFor: first })
-      recorded = { actsFor: first }
-    }
-  }
-  const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
-  const lookups = {
-    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
-    botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
-    conversationActsFor: actsFor,
-    automationPlace: (run?: AutomationRunMessage) =>
-      automationPlace(runtime, sessionId, run, conversation),
-    conversationWorkspaceId: workspaceId
-  }
-  const turn = opening
-    ? readBotActingTurn([openingItem(opening)], lookups, [])
-    : await readNewestBotActingTurn(await host.journalReads(sessionId), lookups)
-  // The prompt that opened the turn names its event; a conversation an automation or request started keeps it.
-  const triggeredBy = turn.triggeredBy ?? recorded?.triggeredBy ?? null
-  return { turn, conversation, actsFor, triggeredBy }
-}
-
-/** A message not yet in the journal, as the one row of the turn it opens. */
-function openingItem(body: AgentJournalMessageItem): AgentJournalRenderItem {
-  return { itemId: 'opening', revision: 1, sequence: 0, observedAt: 0, body }
 }

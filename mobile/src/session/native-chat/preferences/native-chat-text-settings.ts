@@ -25,7 +25,7 @@ export type NativeChatTextSettings = {
 }
 
 export const NATIVE_CHAT_TEXT_SIZE_MIN = 11
-export const NATIVE_CHAT_TEXT_SIZE_MAX = 24
+export const NATIVE_CHAT_TEXT_SIZE_MAX = 28
 const BASE_TEXT_SIZE = 14
 const DEFAULT_FONT: NativeChatFont = 'system'
 const TABLET_TEXT_SIZE = 16

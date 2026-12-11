@@ -66,15 +66,17 @@ vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({
   })
 }))
 
+vi.mock('./updater-release-feed-fetch', () => ({
+  fetchReleaseFeedTags: vi.fn(async () => [
+    { tag: 'v2.2.0', version: '2.2.0', releasedAt: NOW - DAY_MS }
+  ])
+}))
 vi.mock('./updater-release-readiness', async () => {
   const actual = await vi.importActual<typeof UpdaterReleaseReadinessModule>(
     './updater-release-readiness'
   )
   return {
     ...actual,
-    fetchReleaseFeedTags: vi.fn(async () => [
-      { tag: 'v2.2.0', version: '2.2.0', releasedAt: NOW - DAY_MS }
-    ]),
     getPlatformManifestStatus: vi.fn(async () => ({
       readiness: 'ready' as const,
       daemonProtocolVersion: null

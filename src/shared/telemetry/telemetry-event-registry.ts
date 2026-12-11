@@ -1,3 +1,4 @@
+import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
 import {
@@ -9,8 +10,8 @@ import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usag
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import {
-  deletedChatsDiscardSchema,
-  deletedChatsSweepSchema
+  chatHistoryCleanupRunSchema,
+  deletedChatsDiscardSchema
 } from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
@@ -47,7 +48,15 @@ import {
   runtimeRpcStartFailedSchema,
   settingsChangedSchema
 } from './schemas/telemetry-daemon-event-schemas'
-import { rustNativeDaemonLaunchSchema } from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
+  codexServerLaunchedSchema,
+  codexSharedServerProblemSchema,
+  rustNativeDaemonLaunchSchema
+} from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
+  bunAotRuntimeHealthSchema,
+  bunAotRuntimeLifecycleSchema
+} from './schemas/telemetry-bun-aot-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -129,6 +138,8 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { workspaceCreateMoreSchema } from './schemas/telemetry-workspace-create-schemas'
+import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -137,6 +148,7 @@ import {
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
+  wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
   wslMoveUndoSchema,
   wslMoveSchema
@@ -163,6 +175,7 @@ export const eventSchemas = {
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
+  workspace_create_more: workspaceCreateMoreSchema,
   setup_script_prompt_shown: setupScriptPromptShownSchema,
   setup_script_prompt_action: setupScriptPromptActionSchema,
 
@@ -176,6 +189,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
+  bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -190,10 +205,13 @@ export const eventSchemas = {
   profile_state_authority_selected: profileStateAuthoritySelectedSchema,
 
   codex_trust_grant: codexTrustGrantSchema,
+  codex_server_launched: codexServerLaunchedSchema,
+  codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
+  app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -263,18 +281,20 @@ export const eventSchemas = {
   ssh_host_server_decided: sshHostServerDecidedSchema,
   ssh_host_server_conversion: sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
+  agent_share_failed: agentShareFailedSchema,
   ssh_host_server_move: sshHostServerMoveSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
   wsl_move_undo: wslMoveUndoSchema,
+  wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementSchema,
-  deleted_chats_sweep: deletedChatsSweepSchema,
+  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChatsDiscardSchema,
 
   plugin_installed: pluginInstalledSchema,

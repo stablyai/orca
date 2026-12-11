@@ -102,7 +102,7 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   'plugin.requestBytes': spec({
     summary:
       '`plugin.request` for a handler that returns binary data (an `ArrayBuffer` or a typed array): resolves with its bytes as an `ArrayBuffer`, never base64. An answer is at most 2 MiB (`too_large` past it); get more in parts. Each call counts toward the same frame call budget as `plugin.request` (`rate_limited` past it). Desktop app only: a client that cannot carry an `ArrayBuffer` gets `not_permitted`.',
-    since: 12,
+    since: 11,
     scope: 'plugin-private',
     capability: null,
     mutation: false,

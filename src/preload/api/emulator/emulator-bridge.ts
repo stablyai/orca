@@ -98,6 +98,7 @@ export const emulatorApi = {
     callback: (data: {
       worktreeId: string
       info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
+      openTab?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
@@ -105,6 +106,7 @@ export const emulatorApi = {
       data: {
         worktreeId: string
         info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
+        openTab?: boolean
       }
     ) => callback(data)
     ipcRenderer.on('ui:emulatorAutoAttach', listener)

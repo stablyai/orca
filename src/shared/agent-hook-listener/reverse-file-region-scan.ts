@@ -1,5 +1,7 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { open } from 'node:fs/promises'
+
+export const REGULAR_FILE_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)
 
 /** Scan from EOF for the latest match; chunk lists avoid quadratic copies of oversized lines. visit gets whole lines and absolute byte offsets; stop on a result/budget/BOF, and treat errors as absent. */
 export function scanFileRegionsBackward<T>(
@@ -8,12 +10,14 @@ export function scanFileRegionsBackward<T>(
   visit: (region: Buffer, regionPosition: number) => T | undefined
 ): T | undefined {
   try {
-    const size = statSync(filePath).size
-    if (size <= 0) {
-      return undefined
-    }
-    const fd = openSync(filePath, 'r')
+    // O_NONBLOCK + fstat avoids blocking on a FIFO and eliminates stat-then-open races.
+    const fd = openSync(filePath, REGULAR_FILE_OPEN_FLAGS)
     try {
+      const stat = fstatSync(fd)
+      if (!stat.isFile() || stat.size <= 0) {
+        return undefined
+      }
+      const size = stat.size
       const carryChunks: Buffer[] = []
       let bytesRead = 0
       let scanEnd = size
@@ -66,8 +70,17 @@ export async function scanFileRegionsBackwardAsync<T>(
 ): Promise<T | undefined> {
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
-    handle = await open(filePath, 'r')
-    const size = (await handle.stat()).size
+    handle = await open(filePath, REGULAR_FILE_OPEN_FLAGS)
+    if (!keepReading()) {
+      return undefined
+    }
+    const stat = await handle.stat()
+    if (!stat.isFile()) {
+      // A directory or FIFO opens but isn't a readable transcript: a failed scan, not an empty one.
+      onError?.()
+      return undefined
+    }
+    const size = stat.size
     const carryChunks: Buffer[] = []
     let bytesRead = 0
     let scanEnd = size
@@ -88,7 +101,7 @@ export async function scanFileRegionsBackwardAsync<T>(
       const position = scanEnd - chunkSize
       const buffer = Buffer.alloc(chunkSize)
       let filled = 0
-      while (filled < chunkSize) {
+      while (filled < chunkSize && keepReading()) {
         const { bytesRead: read } = await handle.read(
           buffer,
           filled,
@@ -99,6 +112,9 @@ export async function scanFileRegionsBackwardAsync<T>(
           break
         }
         filled += read
+      }
+      if (!keepReading()) {
+        return undefined
       }
       if (filled < chunkSize) {
         // The file shrank mid-scan: report it so a retry reads in full rather than trusting its size.

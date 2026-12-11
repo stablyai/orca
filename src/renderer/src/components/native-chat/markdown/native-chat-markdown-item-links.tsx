@@ -99,6 +99,7 @@ export function createNativeChatItemLinkExtension(
     )
   }
   function ItemLinkSpan({
+    node: _node,
     'data-orca-bot-item': item,
     ...props
   }: SpanProps & { 'data-orca-bot-item'?: string }): React.JSX.Element {

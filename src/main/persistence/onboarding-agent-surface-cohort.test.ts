@@ -14,9 +14,9 @@ import { commonPropsSchema, validate } from '../telemetry/validator'
 import type { Store } from './loading-store/store'
 import { initDataPath } from './loading-store/user-data-path'
 import { readPersistedState } from './persistence-test-harness'
-import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
 import { profileStateLegacyBackupPath } from './profile-state/legacy-json/profile-state-legacy-backup-path'
 import { updateAgentHookSettingsFromProfileState } from './profile-state/offline-access/profile-state-offline-settings'
+import { bootstrapProfileStateAuthority } from './profile-state/startup/profile-state-authority-bootstrap'
 import {
   createProfileStateStoreForStartup,
   type ProfileStateStartupAuthorityOptions
@@ -156,14 +156,12 @@ it('commits an ordinary renderer setting with the original telemetry identity an
   expect(settings.telemetry).toEqual(original)
 })
 
-it.each(['cli', 'orcad', 'serve', 'empty SQLite', 'legacy JSON', 'legacy JSON recovery'])(
+it.each(['cli', 'orcad', 'serve', 'legacy JSON', 'legacy JSON recovery'])(
   'leaves %s first profiles unassigned on interactive startup',
   async (firstWriter) => {
     const options = profile()
     if (firstWriter === 'cli') {
       updateAgentHookSettingsFromProfileState(options, true)
-    } else if (firstWriter === 'empty SQLite') {
-      openProfileStateDatabase(options.databaseFile, options.profileId).db.close()
     } else if (firstWriter === 'legacy JSON') {
       writeFileSync(options.dataFile, JSON.stringify({ settings: { theme: 'dark' } }))
     } else if (firstWriter === 'legacy JSON recovery') {
@@ -188,6 +186,29 @@ it.each(['cli', 'orcad', 'serve', 'empty SQLite', 'legacy JSON', 'legacy JSON re
     expect(desktop.getSettings().telemetry?.onboardingAgentSurfaceCohort).toBeUndefined()
   }
 )
+
+it('enrolls a first boot that published its empty database but never committed', async () => {
+  const options = profile()
+  vi.stubEnv('ORCA_E2E_HEADLESS', undefined)
+  vi.stubEnv('ORCA_E2E_USER_DATA_DIR', undefined)
+  // What an interrupted first launch leaves: the empty revision-0 database, and no commit.
+  bootstrapProfileStateAuthority({
+    ...options,
+    allowEmptyProfileState: true,
+    verifyBootstrapReadIntegrity: false
+  }).authority?.close()
+  const first = await start(options)
+  const enrolled = first.getSettings().telemetry
+  expect(enrolled?.installId).toMatch(/^[\da-f-]{36}$/)
+  expect(enrolled?.onboardingAgentSurfaceCohort).toBe('control')
+  await close(first)
+
+  // Once committed, the arm is never drawn again, even by an assigner that would pick the other one.
+  vi.stubEnv('ORCA_E2E_HEADLESS', '1')
+  vi.stubEnv('ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM', 'treatment')
+  const reopened = await start(options)
+  expect(reopened.getSettings().telemetry).toEqual(enrolled)
+})
 
 it('keeps a valid arm during consent migration and clears it when its ID is replaced', async () => {
   for (const installId of ['a'.repeat(64), 'b'.repeat(65)]) {
