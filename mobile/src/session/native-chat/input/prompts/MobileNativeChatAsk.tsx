@@ -103,9 +103,7 @@ export function MobileNativeChatAsk({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
-  const [index, setIndex] = useState(() =>
-    Math.max(0, Math.min(initialStep, prompt.questions.length - 1))
-  )
+  const [index, setIndex] = useState(() => Math.min(initialStep, prompt.questions.length - 1))
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -336,6 +334,8 @@ export function MobileNativeChatAsk({
               strokeWidth={2}
             />
           }
+          onFold={collapse}
+          foldDisabled={sending}
         >
           <MobileNativeChatQuestionText title content={q.question} />
         </MobileNativeChatPromptCardTitle>

@@ -123,6 +123,13 @@ const {
   signWindowsUninstallerViaSignPath
 } = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
 const {
+  buildElectronBuilderExtraMetadata,
+  isWindowsElectronBuilderTarget
+} = require('./scripts/desktop-distribution/windows/windows-pe-short-version.cjs')
+const {
+  verifyWindowsInstallerArchive
+} = require('./scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs')
+const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
 const {
@@ -160,6 +167,14 @@ const devChannelBuildVersion = isHourlyChannel
   : isAdhocChannel
     ? process.env.ORCA_ADHOC_BUILD_VERSION
     : undefined
+const rootPackageVersion = JSON.parse(
+  readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
+).version
+const isWindowsBuild = isWindowsElectronBuilderTarget()
+const extraMetadata = buildElectronBuilderExtraMetadata({
+  versionOverride: devChannelBuildVersion ?? localBuildVersion,
+  packageVersion: rootPackageVersion
+})
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
@@ -199,9 +214,9 @@ const pluginAuthorTypingsResources = {
   filter: ['declarative/*.d.ts', 'types/*.d.ts']
 }
 // Packaged main/CLI/SSH/speech paths lack pnpm links; copy runtime closure so bare requires cannot fall through to checkout dependencies.
-// Ship only the 166KB emoji dataset used by worktree naming, not all 49MB of emojibase-data.
+// Ship the vendored 166KB emoji dataset used by worktree naming at the same runtime require path.
 const emojiShortcodeDatasetResource = {
-  from: 'node_modules/emojibase-data/en/shortcodes/emojibase.json',
+  from: 'src/shared/text/emojibase-en-shortcodes.json',
   to: 'node_modules/emojibase-data/en/shortcodes/emojibase.json'
 }
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
@@ -325,11 +340,12 @@ module.exports = {
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
-  ...(devChannelBuildVersion
-    ? { extraMetadata: { version: devChannelBuildVersion } }
-    : localBuildVersion
-      ? { extraMetadata: { version: localBuildVersion } }
-      : {}),
+  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
+  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
+  // Re-enable once Windows signing moves to Azure Artifact Signing.
+  // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
+  ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
+  ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'
   },
@@ -352,7 +368,6 @@ module.exports = {
     // Worktree-local build, typecheck, test, and lint caches are development inputs.
     '!.cache{,/**/*}',
     '!.tmp{,/**/*}',
-    '!.anti-slop-plugin{,/**/*}',
     '!.mcp.json',
     '!docs{,/**/*}',
     '!mobile{,/**/*}',
@@ -479,9 +494,12 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
-  artifactBuildCompleted: ({ file, arch }) => {
+  artifactBuildCompleted: async ({ file, arch, target }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
+    }
+    if (file.endsWith('.exe') && (!target || target.name === 'nsis')) {
+      await verifyWindowsInstallerArchive(file)
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
@@ -998,18 +1016,17 @@ module.exports = {
     format: 'ULFO'
   },
   linux: {
-    // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
-    // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
-    mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
+    // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
+    // makes Orca the double-click default because GLib picks the first registered handler before parent-type defaults (#33916).
+    // The orca:// scheme still registers via `protocols`.
     // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
     executableName: 'orca-ide',
+    // Keep the desktop filename aligned with Electron's Wayland app_id and X11 WM_CLASS (#29171).
+    syncDesktopName: true,
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
       entry: {
-        // Why: Electron reports WM_CLASS=orca for the visible Linux window;
-        // GNOME docks need an exact match to group it with orca-ide.desktop.
-        StartupWMClass: 'orca',
         // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Orca,
         // and the bare name collides with the GNOME screen reader.
         GenericName: 'IDE',

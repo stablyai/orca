@@ -27,6 +27,7 @@ import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquis
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
 import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
+import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
 
 export function claudeSessionInitialization(input: {
   launch: ClaudeStructuredLaunch
@@ -40,6 +41,8 @@ export function claudeSessionInitialization(input: {
   requestTimeoutMs: number | undefined
 }): ClaudeSession['initialization'] {
   const { launch, proof, contextActivity, onLateRefusal, startup, naming, connection } = input
+  const launchExternalAuth = claudeLaunchExternalAuth(launch.env)
+  const launchSendsCustomAuthHeader = launchExternalAuth.customAuthHeader === true
   const facts = naming
     ? readClaudeStartupFacts({
         connection,
@@ -48,6 +51,7 @@ export function claudeSessionInitialization(input: {
         providerSessionId: launch.providerSessionId,
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
+        launchSendsCustomAuthHeader,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })
@@ -76,6 +80,8 @@ export function claudeSessionInitialization(input: {
     proof,
     ...(facts ? { facts } : {}),
     account: launch.account,
+    launchSendsCustomAuthHeader,
+    launchExternalAuth,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,
@@ -128,6 +134,12 @@ export function createClaudeSessionPublication(input: {
       input.launch.resumeLeafUuid
       ? { providerSessionId: input.launch.providerSessionId, leafUuid: input.launch.resumeLeafUuid }
       : undefined
+  const initialization = claudeSessionInitialization({
+    ...input.initialization,
+    launch: input.launch,
+    connection: input.connection,
+    requestTimeoutMs: input.deps.requestTimeoutMs
+  })
   return {
     acquisition: {
       process: input.process,
@@ -170,12 +182,8 @@ export function createClaudeSessionPublication(input: {
       events: input.request.events,
       ...(input.unbindReadingControl ? { unbindReadingControl: input.unbindReadingControl } : {}),
       link,
-      initialization: claudeSessionInitialization({
-        ...input.initialization,
-        launch: input.launch,
-        connection: input.connection,
-        requestTimeoutMs: input.deps.requestTimeoutMs
-      })
+      usesExternalAuth: claudeUsesExternalAuth({ launch: initialization.launchExternalAuth }),
+      initialization
     }
   }
 }

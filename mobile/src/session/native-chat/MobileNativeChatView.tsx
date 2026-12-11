@@ -398,6 +398,7 @@ export function MobileNativeChatView({
                 contentContainerStyle={styles.listContent}
                 {...{ itemJump, pinchGesture }}
                 promptCardState={promptCardState}
+                resolveRow={turns.resolveRow}
               />
             </MobileNativeChatListProviders>
             <MobileNativeChatFloatingControls
