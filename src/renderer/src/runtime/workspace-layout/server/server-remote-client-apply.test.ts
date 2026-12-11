@@ -9,10 +9,6 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {

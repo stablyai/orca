@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   applyProfileStateDomainPatch,
   prepareProfileStateDomainPatches
@@ -263,7 +262,7 @@ function changedLeafPaths(stored: Session, next: Session): string[] {
 }
 
 describe('WorkspaceSessionSaveBaseline incremental diff', () => {
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('writes exactly the entries whose JSON changed', () => {
+  it('writes exactly the entries whose JSON changed', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const rand = rng(seed)
       const baseline = new WorkspaceSessionSaveBaseline()

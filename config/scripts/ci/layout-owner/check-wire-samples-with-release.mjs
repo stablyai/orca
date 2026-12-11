@@ -3,13 +3,26 @@
 // session.tabs is read by store-bound client code, so its release check stays the old-phone e2e spec.
 // Usage: node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs [release-tag]
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
-const RELEASE = process.argv[2] ?? 'v1.4.280'
 const ROOT = process.cwd()
+
+function defaultReleaseTag() {
+  if (process.env.ORCA_COMPAT_OLD_RELEASE) {
+    return `v${process.env.ORCA_COMPAT_OLD_RELEASE}`
+  }
+  const workflow = readFileSync(resolve(ROOT, '.github/workflows/pr.yml'), 'utf8')
+  const match = workflow.match(/^\s*ORCA_COMPAT_OLD_RELEASE:\s*['"]?([^'"\s]+)['"]?/m)
+  if (!match) {
+    throw new Error('Pass a release tag or set ORCA_COMPAT_OLD_RELEASE in .github/workflows/pr.yml')
+  }
+  return `v${match[1]}`
+}
+
+const RELEASE = process.argv[2] ?? defaultReleaseTag()
 const SAMPLES = resolve(ROOT, 'src/shared/workspace-layout/wire-samples')
 
 // Release readers come from the extracted tag; the check and today's live producer from this tree.

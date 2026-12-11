@@ -3,7 +3,6 @@
 // the full build, and the window must keep showing what it showed.
 import type * as RuntimeRpcCallModule from '../../rpc/calls/runtime-rpc-call'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceLayoutRecordChanges } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -60,7 +59,7 @@ const SPLIT_ROOT = {
   second: { type: 'leaf' as const, leafId: SPLIT_LEAF_B }
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('frame apply races', () => {
+describe('frame apply races', () => {
   let main: TabsDrawnFromMain | undefined
   let seq = 1000
   const errors: string[] = []

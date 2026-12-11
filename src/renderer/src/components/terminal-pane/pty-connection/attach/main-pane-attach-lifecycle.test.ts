@@ -84,10 +84,6 @@ vi.mock('../connect-pane-pty', () => ({
   }
 }))
 
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => ({
   isAgentStatusStartupSnapshotReady: () => true,
   awaitAgentStatusStartupSnapshot: () => Promise.resolve()
