@@ -136,6 +136,29 @@ export async function matchesRecordedPreparationCheckoutIdentity(
   }
 }
 
+/** Records the checkout directory's filesystem identity once our preparation lock is verified. */
+export async function recordPreparationCheckoutIdentity(
+  worktreePath: string,
+  lockPath: string,
+  options: GitWorktreeExecOptions,
+  operation?: WorktreePreparationOperation
+): Promise<void> {
+  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  if (!hostPath) {
+    return
+  }
+  const identity = await readCheckoutIdentity(hostPath, options.signal).catch(() => null)
+  if (!identity) {
+    return
+  }
+  const writingIdentity = writeFile(
+    toHostFilesystemPath(join(dirname(lockPath), CHECKOUT_IDENTITY_FILE)),
+    `${identity.dev}:${identity.ino}:${identity.birthtimeNs}\n`,
+    { flag: 'wx' }
+  ).catch(() => {})
+  await (operation ? operation.trackWriter(writingIdentity) : writingIdentity)
+}
+
 export async function lockWorktreePreparation(
   worktreePath: string,
   lockReason: string,
@@ -154,18 +177,7 @@ export async function lockWorktreePreparation(
     }
     throw error
   }
-  const hostPath = resolveWorktreeHostPath(worktreePath, options)
-  if (hostPath) {
-    const identity = await readCheckoutIdentity(hostPath, options.signal).catch(() => null)
-    if (identity) {
-      const writingIdentity = writeFile(
-        toHostFilesystemPath(join(dirname(lockPath), CHECKOUT_IDENTITY_FILE)),
-        `${identity.dev}:${identity.ino}:${identity.birthtimeNs}\n`,
-        { flag: 'wx' }
-      ).catch(() => {})
-      await (operation ? operation.trackWriter(writingIdentity) : writingIdentity)
-    }
-  }
+  await recordPreparationCheckoutIdentity(worktreePath, lockPath, options, operation)
   return lockPath
 }
 

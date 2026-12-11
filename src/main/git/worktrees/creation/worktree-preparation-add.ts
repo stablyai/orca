@@ -19,6 +19,7 @@ import {
 } from './worktree-preparation-discard'
 import {
   lockWorktreePreparation,
+  recordPreparationCheckoutIdentity,
   verifyWorktreePreparationLock,
   WorktreePreparationLockOwnershipError
 } from './worktree-preparation-lock'
@@ -116,6 +117,7 @@ export async function addLockedWorktreePreparation(
             operation.setDiscard((cleanupOptions) =>
               discardPreparedWorktree(repoPath, worktreePath, cleanupOptions, lockReason, lockPath)
             )
+            await recordPreparationCheckoutIdentity(worktreePath, lockPath, options, operation)
             return lockPath
           } catch (error) {
             if (!issued) {
