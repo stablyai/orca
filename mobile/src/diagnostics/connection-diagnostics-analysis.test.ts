@@ -1,32 +1,28 @@
-import { describe, expect, it } from 'vitest'
-import zhHant from '../i18n/locales/zh-Hant.json'
-import type { Translate } from '../i18n/mobile-i18n'
+import { afterEach, describe, expect, it } from 'vitest'
+import { activateMobileUiLocale, type Translate } from '../i18n/mobile-i18n'
 import { diagnoseConnection } from './connection-diagnostics-analysis'
 import { buildConnectionDiagnosticsReport } from './connection-diagnostics-report'
 import { formatEndpoint, unreachableHostDetail } from './host-reachability'
 
-function lookup(catalog: Record<string, unknown>, key: string): string | undefined {
-  let cursor: unknown = catalog
-  for (const part of key.split('.')) {
-    if (!cursor || typeof cursor !== 'object') {
-      return undefined
-    }
-    cursor = (cursor as Record<string, unknown>)[part]
-  }
-  return typeof cursor === 'string' ? cursor : undefined
+const enT: Translate = (_key, fallback, options) =>
+  options
+    ? fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options[name] ?? ''))
+    : fallback
+
+const taggedTranslate: Translate = (key, _fallback, options) => {
+  const args = options
+    ? Object.entries(options)
+        .map(([name, value]) => `${name}=${String(value)}`)
+        .join(',')
+    : ''
+  return args ? `[${key}:${args}]` : `[${key}]`
 }
 
-function createCatalogTranslator(catalog: Record<string, unknown>): Translate {
-  return (key, fallback, options) => {
-    const raw = lookup(catalog, key) ?? fallback
-    return raw.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ''))
-  }
-}
+afterEach(async () => {
+  await activateMobileUiLocale('en')
+})
 
-const enT = createCatalogTranslator({})
-const zhT = createCatalogTranslator(zhHant)
-
-describe('connection diagnostics localization (P1b-1)', () => {
+describe('connection diagnostics localization', () => {
   it('translates diagnoses in place while keeping English output byte-identical', () => {
     const healthyArgs = {
       endpoint: 'wss://100.64.0.1:443',
@@ -39,9 +35,10 @@ describe('connection diagnostics localization (P1b-1)', () => {
       nextStep: 'No action needed.',
       reportability: 'none'
     })
-    expect(diagnoseConnection(healthyArgs, zhT)).toEqual({
-      likelyCause: '連線狀態正常（透過 Tailscale／直接連線）。',
-      nextStep: '無需採取任何動作。',
+    expect(diagnoseConnection(healthyArgs, taggedTranslate)).toEqual({
+      likelyCause:
+        '[diagnostics.analysis.healthyViaPath:path=[diagnostics.analysis.pathTailscaleDirect]]',
+      nextStep: '[diagnostics.analysis.noActionNeeded]',
       reportability: 'none'
     })
 
@@ -73,15 +70,17 @@ describe('connection diagnostics localization (P1b-1)', () => {
       nextStep: 'Check the desktop is awake, Orca is running, and it is signed in to Orca Cloud.',
       reportability: 'none'
     })
-    expect(diagnoseConnection(staleOfflineArgs, zhT)).toEqual({
+    expect(diagnoseConnection(staleOfflineArgs, taggedTranslate)).toEqual({
       likelyCause:
-        '在上次網路變更之前：Relay 已回應，但電腦尚未連線至 Relay（關閉代碼 4404，主機離線）。',
-      nextStep: '請確認電腦處於喚醒狀態、Orca 正在執行，且已登入 Orca Cloud。',
+        '[diagnostics.analysis.beforeBoundary:boundary=[diagnostics.analysis.boundaryNetworkChanged],likelyCause=[diagnostics.analysis.relayHostOffline:code=4404]]',
+      nextStep: '[diagnostics.analysis.relayHostOfflineNextStep]',
       reportability: 'none'
     })
   })
 
-  it('keeps copied diagnostics reports in English and preserves host-reachability English output', () => {
+  it('keeps copied diagnostics reports in English while zh-Hant is active and preserves host-reachability English output', async () => {
+    await activateMobileUiLocale('zh-Hant')
+
     const report = buildConnectionDiagnosticsReport({
       hostName: 'Mac',
       endpoint: 'not-a-url',
@@ -99,6 +98,7 @@ describe('connection diagnostics localization (P1b-1)', () => {
     expect(report).toContain('Next step: No action needed.')
 
     expect(formatEndpoint('not-a-url')).toBe('invalid endpoint')
+    await activateMobileUiLocale('en')
     expect(unreachableHostDetail('wss://100.64.0.1:443')).toBe(
       'Cannot reach 100.64.0.1 — check Tailscale'
     )
