@@ -7,6 +7,7 @@ import { CLOUD_BOTS_MEMORY_EXPORT_FIXTURES } from './cloud-bots-memory-export-fi
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from './cloud-bots-run-wire-fixtures'
 import { CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES } from './cloud-bots-schedule-wire-fixtures'
 import { CLOUD_BOTS_SLACK_WIRE_FIXTURES } from './cloud-bots-slack-wire-fixtures'
+import { CLOUD_BOTS_ORG_SETTINGS_WIRE_FIXTURES } from './cloud-bots-org-settings-wire-fixtures'
 import {
   BOT,
   CONV,
@@ -111,19 +112,6 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     }
   ],
   WithdrawAgentLoginResponse: [{ withdrawn: true }],
-  PutOrgSettingsRequest: [req({ blockBotMerges: true })],
-  GetOrgSettingsResponse: [
-    { settings: { blockBotMerges: false, setByUserId: null, setAt: null } },
-    {
-      settings: {
-        blockBotMerges: false,
-        setByUserId: null,
-        setAt: null,
-        availableHarnesses: ['claude', 'codex']
-      }
-    }
-  ],
-  PutOrgSettingsResponse: [{ settings: { blockBotMerges: true, setByUserId: USER_A, setAt: T0 } }],
   MutationOnlyRequest: [req()],
   DeleteBotResponse: [{ deleted: true }],
   PutGrantsRequest: [
@@ -309,5 +297,6 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   ...CLOUD_BOTS_RUN_WIRE_FIXTURES,
   ...CLOUD_BOTS_MEMORY_EXPORT_FIXTURES,
   ...CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES,
-  ...CLOUD_BOTS_SLACK_WIRE_FIXTURES
+  ...CLOUD_BOTS_SLACK_WIRE_FIXTURES,
+  ...CLOUD_BOTS_ORG_SETTINGS_WIRE_FIXTURES
 }
