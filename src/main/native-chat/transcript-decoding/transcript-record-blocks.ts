@@ -89,7 +89,8 @@ export function claudeContentBlocks(content: unknown): NativeChatBlock[] {
 }
 
 export function claudeNarratedContent(
-  content: unknown
+  content: unknown,
+  splitReasoning: boolean
 ): { blocks: NativeChatBlock[]; reasoning: NativeChatBlock[] } | null {
   if (!Array.isArray(content)) {
     return null
@@ -109,11 +110,23 @@ export function claudeNarratedContent(
     if (text) {
       blocks.push(claudeNarrationBlock(text))
     } else {
-      const target = type === 'thinking' || type === 'redacted_thinking' ? reasoning : blocks
+      const target =
+        splitReasoning && (type === 'thinking' || type === 'redacted_thinking') ? reasoning : blocks
       target.push(...claudeContentBlocks([value]))
     }
   }
   return { blocks, reasoning }
+}
+
+/** Thinking and narration also decode to text blocks, but neither is a provider text reply. */
+export function claudeContentHasReplyText(content: unknown): boolean {
+  if (!Array.isArray(content)) {
+    return contentString(content) !== null
+  }
+  return content.some((part) => {
+    const block = asRecord(part)
+    return contentString(block?.type === 'text' ? block.text : part) !== null
+  })
 }
 
 function claudeContentBlock(record: Record<string, unknown>): NativeChatBlock | null {

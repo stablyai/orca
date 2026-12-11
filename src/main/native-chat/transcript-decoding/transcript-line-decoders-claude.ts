@@ -140,7 +140,7 @@ function decodeClaudeTranscriptRecord(
   const message = asRecord(record.message)
   const editPatch = claudeEditPatch(record)
   const content = message?.content
-  const narrated = role === 'assistant' ? claudeNarratedContent(content) : null
+  const narrated = role === 'assistant' ? claudeNarratedContent(content, !!onReasoning) : null
   const contentBlocks = narrated?.blocks ?? claudeContentBlocks(content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {
