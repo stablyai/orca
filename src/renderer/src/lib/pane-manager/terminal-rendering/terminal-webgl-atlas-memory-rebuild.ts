@@ -264,6 +264,11 @@ export function trackTerminalWebglAtlasPane(pane: ManagedPaneInternal): void {
   }
 }
 
+/** Records a pane whose WebGL context was detached because an opaque Native Chat cover hid it. */
+export function markCoveredDetachedPane(pane: ManagedPaneInternal): void {
+  coveredDetachedPanes.set(pane.terminal, pane)
+}
+
 /** The pane a rebuild left detached under this chat cover, if it is still shown and should get WebGL back now. */
 export function takeCoveredDetachedPane(
   terminal: ManagedPaneInternal['terminal']

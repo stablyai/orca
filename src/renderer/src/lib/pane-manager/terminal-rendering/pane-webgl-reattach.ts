@@ -1,7 +1,13 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { attachWebgl, clearTerminalWebglAttachBackoff, disposeWebgl } from './pane-webgl-renderer'
+import {
+  attachWebgl,
+  clearTerminalWebglAttachBackoff,
+  disposeWebgl,
+  getWebglPaneByTerminal
+} from './pane-webgl-renderer'
 import { canRetryPaneWebglAfterContextLoss } from './pane-webgl-context-loss-policy'
 import {
+  markCoveredDetachedPane,
   setTerminalWebglAtlasRebuilder,
   takeCoveredDetachedPane,
   type DeferredReattachVerdict
@@ -51,7 +57,16 @@ export function rebuildAttachedWebgl(pane: ManagedPaneInternal): void {
   reattachDetachedWebgl(pane)
 }
 
-/** Gives WebGL back to a pane an atlas rebuild left detached under a chat cover that is now closing. */
+/** Detaches a pane's WebGL context while covered by an opaque Native Chat shell so GPU swapchains/atlases are freed immediately. */
+export function detachWebglForChatCover(terminal: ManagedPaneInternal['terminal']): void {
+  const pane = getWebglPaneByTerminal(terminal)
+  if (pane?.webglAddon && !pane.webglDisabledAfterContextLoss) {
+    markCoveredDetachedPane(pane)
+    disposeWebgl(pane)
+  }
+}
+
+/** Gives WebGL back to a pane left detached under a chat cover that is now closing. */
 export function restoreWebglAfterChatCover(terminal: ManagedPaneInternal['terminal']): void {
   const pane = takeCoveredDetachedPane(terminal)
   if (

@@ -26,8 +26,10 @@ import {
   setTerminalWebglAddonLoadHandlers
 } from './terminal-webgl-addon-loader'
 import { watchTerminalSymbolsFontLoad } from './terminal-symbols-font'
+import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
 import {
   handleTerminalWebglAtlasPage,
+  markCoveredDetachedPane,
   noteTerminalWebglAtlasChange,
   trackTerminalWebglAtlasPane,
   untrackTerminalWebglAtlasPane
@@ -243,7 +245,16 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
 
 setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
+const webglPaneByTerminal = new WeakMap<ManagedPaneInternal['terminal'], ManagedPaneInternal>()
+
+export function getWebglPaneByTerminal(
+  terminal: ManagedPaneInternal['terminal']
+): ManagedPaneInternal | undefined {
+  return webglPaneByTerminal.get(terminal)
+}
+
 export function attachWebgl(pane: ManagedPaneInternal): void {
+  webglPaneByTerminal.set(pane.terminal, pane)
   if (
     !ENABLE_WEBGL_RENDERER ||
     !pane.gpuRenderingEnabled ||
@@ -254,6 +265,12 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
   ) {
     // Dispose before nulling; leaked addons paint stale frames while atlas recovery/reattach/diagnostics incorrectly treat them as DOM.
     disposeWebgl(pane, { refreshDimensions: true })
+    return
+  }
+  if (paneIsCoveredByNativeChat(pane)) {
+    // Covered by an opaque Native Chat shell; skip WebGL allocation and restore synchronously when the cover unmounts.
+    markCoveredDetachedPane(pane)
+    disposeWebgl(pane)
     return
   }
   disposeWebgl(pane)

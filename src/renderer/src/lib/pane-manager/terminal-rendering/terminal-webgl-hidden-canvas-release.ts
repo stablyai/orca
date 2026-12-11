@@ -1,14 +1,23 @@
-// Why: reallocating the backing on reveal costs about one frame, so only terminals left hidden this long pay it.
-export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
+import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '../../window-activity/window-park-visibility'
+
+// Why: reallocating the backing on reveal costs ~0.2ms (one synchronous ResizeObserver frame), so 10s frees hidden GPU surfaces promptly without affecting rapid switching.
+export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 10_000
+// Wait longer when the entire window is hidden/occluded so quick alt-tabs never touch visible canvases.
+export const WINDOW_HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
 
 type CanvasRelease = {
   view: Window & typeof globalThis
   resize: ResizeObserver
   mutation: MutationObserver
+  unsubscribeWindowVisibility: () => void
   timer: number | null
   // A zero-size element yields no initial ResizeObserver entry, so "no box" is the default until one reports.
   hasBox: boolean
   released: boolean
+  lastDevicePixelSize: { width: number; height: number } | null
 }
 
 const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasRelease>()
@@ -86,13 +95,21 @@ export function releaseWebglCanvasBackingWhileHidden(
       release.timer = null
     }
   }
+  const isEffectivelyHidden = (): boolean => !release.hasBox || !getWindowParkVisible()
   const scheduleRelease = (): void => {
-    if (release.timer !== null || release.hasBox || (canvas.width === 0 && canvas.height === 0)) {
+    if (
+      release.timer !== null ||
+      !isEffectivelyHidden() ||
+      (canvas.width === 0 && canvas.height === 0)
+    ) {
       return
     }
+    const delayMs = release.hasBox
+      ? WINDOW_HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS
+      : HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS
     release.timer = view.setTimeout(() => {
       release.timer = null
-      if (release.hasBox) {
+      if (!isEffectivelyHidden()) {
         return
       }
       if (!canRelease()) {
@@ -107,7 +124,14 @@ export function releaseWebglCanvasBackingWhileHidden(
       } catch {
         // Best-effort GPU texture release; xterm restores on reveal regardless.
       }
-    }, HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS)
+    }, delayMs)
+  }
+  const restoreIfReleased = (): void => {
+    cancelRelease()
+    if (release.released && release.hasBox && getWindowParkVisible()) {
+      release.released = false
+      restore(release.lastDevicePixelSize)
+    }
   }
   const release: CanvasRelease = {
     view,
@@ -115,25 +139,34 @@ export function releaseWebglCanvasBackingWhileHidden(
       const entry = entries.at(-1)
       const box = entry?.contentRect
       release.hasBox = Boolean(box && (box.width > 0 || box.height > 0))
-      if (!release.hasBox) {
+      const devicePixels = entry?.devicePixelContentBoxSize?.[0]
+      if (devicePixels) {
+        release.lastDevicePixelSize = {
+          width: devicePixels.inlineSize,
+          height: devicePixels.blockSize
+        }
+      }
+      if (isEffectivelyHidden()) {
         scheduleRelease()
         return
       }
-      cancelRelease()
-      if (release.released) {
-        release.released = false
-        const devicePixels = entry?.devicePixelContentBoxSize?.[0]
-        restore(
-          devicePixels ? { width: devicePixels.inlineSize, height: devicePixels.blockSize } : null
-        )
-      }
+      restoreIfReleased()
     }),
     // Why: a resize while hidden regrows the backing without a box change, so no resize entry follows.
     mutation: new view.MutationObserver(() => scheduleRelease()),
+    unsubscribeWindowVisibility: () => {},
     timer: null,
     hasBox: false,
-    released: false
+    released: false,
+    lastDevicePixelSize: null
   }
+  release.unsubscribeWindowVisibility = subscribeWindowParkVisibility(() => {
+    if (isEffectivelyHidden()) {
+      scheduleRelease()
+    } else {
+      restoreIfReleased()
+    }
+  })
   release.resize.observe(canvas)
   release.mutation.observe(canvas, { attributeFilter: ['width', 'height'] })
   releasesByCanvas.set(canvas, release)
@@ -151,6 +184,7 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   }
   release.resize.disconnect()
   release.mutation.disconnect()
+  release.unsubscribeWindowVisibility()
   releasesByCanvas.delete(canvas)
 }
 
