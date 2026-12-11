@@ -462,6 +462,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   labelBlock: {
     flexGrow: 1,
     flexShrink: 1,
+    minWidth: 0,
     gap: 2
   },
   label: {
@@ -480,7 +481,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   status: {
     maxWidth: '45%',
     marginLeft: 'auto',
-    flexShrink: 0,
+    flexShrink: 1,
+    minWidth: 0,
     color: colors.textSecondary,
     fontSize: typography.metaSize,
     fontVariant: ['tabular-nums']
