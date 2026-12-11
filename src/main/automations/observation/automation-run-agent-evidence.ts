@@ -1,6 +1,7 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { mainAgentDoneAt } from '../../../shared/agent-status/lifecycle/main-agent-status'
+import { isLeadDoneUnderMonitoring } from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import {
   describeTerminalExitCause,
   type TerminalExitCause
@@ -12,6 +13,8 @@ import {
 import {
   isTurnDoneSince,
   judgeIdleAgentTurn,
+  turnDoneAt,
+  turnInterrupted,
   type AgentTurnStatusRow
 } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 
@@ -82,12 +85,12 @@ export function judgeHeldRunTurn(
   ).filter((row) => !row.providerSessionOnly)
   const done = rows.filter((row) => isTurnDoneSince(row, sentAt))
   if (
-    !rows.every((row) => row.state === 'done') ||
-    !done.some((row) => now - row.stateStartedAt >= heldForMs)
+    !rows.every((row) => row.state === 'done' || isLeadDoneUnderMonitoring(row)) ||
+    !done.some((row) => now - (turnDoneAt(row) ?? now) >= heldForMs)
   ) {
     return null
   }
-  return done.some((row) => row.interrupted === true)
+  return done.some(turnInterrupted)
     ? { kind: 'failed', ...automationRunFailure('agentInterrupted') }
     : { kind: 'completed' }
 }
@@ -115,11 +118,11 @@ export function runAgentTurn(
   const sentAt = run.dispatchedAt ?? runStartedAt
   const row = (paneKey ? evidence.getAgentStatusRowsForPane(paneKey) : [])
     .filter((entry) => isTurnDoneSince(entry, sentAt))
-    .toSorted((left, right) => right.stateStartedAt - left.stateStartedAt)[0]
+    .toSorted((left, right) => (turnDoneAt(right) ?? 0) - (turnDoneAt(left) ?? 0))[0]
   if (!paneKey || !row) {
     return null
   }
-  const interrupted = row.interrupted === true
+  const interrupted = turnInterrupted(row)
   const leadTurnKey = mainAgentDoneAt(row)
   const accepted =
     leadTurnKey === undefined ? undefined : evidence.getAcceptedReply(paneKey, leadTurnKey)

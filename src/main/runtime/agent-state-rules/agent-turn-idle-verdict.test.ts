@@ -125,3 +125,41 @@ describe('a pane whose Windows shell refused the agent command', () => {
     ).toEqual({ kind: 'completed', interrupted: false })
   })
 })
+
+describe('a turn whose agent left background shells running', () => {
+  const judge = (row: Parameters<typeof judgeIdleAgentTurn>[0]['rows'][number]) =>
+    judgeIdleAgentTurn(
+      { rows: [row], sentAt: SENT_AT, tail: [], readAgentCommands: () => ['claude'] },
+      SENT_AT + 1
+    )
+
+  it('completes once the lead is done and only a watch holds the row working', () => {
+    const held = {
+      state: 'working' as const,
+      workingMode: 'monitoring' as const,
+      stateStartedAt: SENT_AT - 5
+    }
+    expect(judge({ ...held, mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1 } })).toEqual({
+      kind: 'completed',
+      interrupted: false
+    })
+    // A held row carries the lead's cancellation only on its outcome.
+    expect(
+      judge({
+        ...held,
+        mainAgent: { state: 'done', outcome: 'cancellation', stateStartedAt: SENT_AT + 1 }
+      })
+    ).toEqual({ kind: 'completed', interrupted: true })
+    // A watch left by an earlier turn does not finish this one.
+    expect(judge({ ...held, mainAgent: { state: 'done', stateStartedAt: SENT_AT - 1 } })).toEqual({
+      kind: 'wait'
+    })
+    expect(
+      judge({
+        state: 'working',
+        stateStartedAt: SENT_AT,
+        mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1 }
+      })
+    ).toEqual({ kind: 'wait' })
+  })
+})

@@ -9,12 +9,15 @@ import {
   type HookTurnState
 } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import { tailLineAt, type TerminalTailLineSource } from '../output/tail/terminal-tail-state'
+import { isLeadDoneUnderMonitoring } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 
 /** The main agent's hook turn plus permission-arbiter blocked verdict, with a generic prompt for hook waits lacking recognized text. */
 export type TuiIdleHookTurn = {
   state: HookTurnState
   blockedReason: RuntimeTerminalWaitBlockedReason | null
   taskWakeupPending?: true
+  /** Claude's lead ended its turn and only background shells it left keep it reporting work. */
+  backgroundHold?: true
   /** When a fresh `done`'s turn has had time to paint its last frame. */
   finalFrameAt?: number
 }
@@ -68,7 +71,7 @@ export type TuiIdleHookTurnRead = {
 
 /** Read the freshest pane/handle-joined hook row for this agent and process; unjoinable, stale or foreign rows leave other lanes to decide. */
 export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn | null {
-  const row = selectFreshExplicitAgentStatusRow(read)
+  const row = selectFreshExplicitAgentStatusRow(read) ?? readClaudeBackgroundHoldRow(read)
   if (!row || row.agentType !== read.agent || row.receivedAt < (read.respawnedAt ?? -1)) {
     return null
   }
@@ -100,9 +103,14 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     hookAuthority(read.agent) === 'turn-end' &&
     Date.now() < finalFrameAt &&
     read.tailIncludes?.(CODEX_PROPOSED_PLAN_HEADER) === true
+  const backgroundHold =
+    read.agent === 'claude' &&
+    row.claudeTaskWakeupPending === undefined &&
+    isLeadDoneUnderMonitoring(row)
   return {
     state,
     ...(taskWakeupPending ? { taskWakeupPending: true as const } : {}),
+    ...(backgroundHold ? { backgroundHold: true as const } : {}),
     ...(finalFramePending ? { finalFrameAt } : {}),
     blockedReason:
       blockedReason ??
@@ -110,9 +118,26 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
   }
 }
 
+/** A turn end stays true until the agent's next report, so a long watch's row outlives the freshness window. */
+function readClaudeBackgroundHoldRow(read: TuiIdleHookTurnRead): AgentStatusIpcPayload | null {
+  if (read.agent !== 'claude') {
+    return null
+  }
+  const row = selectFreshExplicitAgentStatusRow(read, { ignoreStaleness: true })
+  // An aged row must still be this launch's, on this host connection.
+  return row &&
+    row.claudeTaskWakeupPending === undefined &&
+    isLeadDoneUnderMonitoring(row) &&
+    terminalHostConnectionMatches(row.connectionId, read.connectionId ?? null, read.wslDistro) &&
+    (!read.launchToken || row.launchToken === read.launchToken)
+    ? row
+    : null
+}
+
 /** The tui-idle verdicts the hook lane can reach (a subset of `TuiIdleVerdict`). */
 export type TuiIdleHookVerdict =
   | { kind: 'ready-strong' }
+  | { kind: 'ready-weak' }
   | { kind: 'working' }
   | { kind: 'blocked'; reason: RuntimeTerminalWaitBlockedReason }
   | { kind: 'pending'; quietForeground: 'closed'; recheckAt?: number }
@@ -125,11 +150,14 @@ export function evaluateHookTurn(
   // A ready composer can still owe a task wake-up; only that owner-produced fact vetoes Claude rest.
   if (agent === 'claude') {
     const turn = readHookTurn()
-    return turn?.taskWakeupPending
-      ? turn.blockedReason
-        ? { kind: 'blocked', reason: turn.blockedReason }
-        : { kind: 'working' }
-      : null
+    if (!turn?.taskWakeupPending && !turn?.backgroundHold) {
+      return null
+    }
+    if (turn.blockedReason) {
+      return { kind: 'blocked', reason: turn.blockedReason }
+    }
+    // Why the hook decides a hold: Claude reports working until its background shells end, yet its composer is free.
+    return turn.taskWakeupPending ? { kind: 'working' } : { kind: 'ready-weak' }
   }
   const authority = hookAuthority(agent)
   if (authority === 'identity-only') {
