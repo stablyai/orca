@@ -17,9 +17,9 @@ import {
 import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import {
-  addRestoredNativeChatDraftImages,
+  addRestoredNativeChatDraftInput,
   holdNativeChatStagedInput,
-  noteRestoredNativeChatHeldImages,
+  noteRestoredNativeChatHeldInput,
   type NativeChatStagedInput
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import {
@@ -69,7 +69,7 @@ function syncHeldStagedInput(
       }
     : { text: '', attachments: [] }
   holdNativeChatStagedInput(boxScope, combined)
-  noteRestoredNativeChatHeldImages(boxScope, combined.attachments)
+  noteRestoredNativeChatHeldInput(boxScope, combined)
 }
 
 /** An ask's answers held on this device, per question line. */
@@ -136,8 +136,11 @@ export function returnBotItemHeldAnswer(
     undefined,
     [...skills]
   )
-  if (returned && images.length > 0) {
-    addRestoredNativeChatDraftImages(boxScope, images)
+  if (returned) {
+    addRestoredNativeChatDraftInput(boxScope, {
+      text: words,
+      attachments: images.map((path) => ({ path }))
+    })
   }
   return returned
 }

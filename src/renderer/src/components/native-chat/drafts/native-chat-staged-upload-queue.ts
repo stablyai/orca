@@ -1,6 +1,9 @@
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  isAbsoluteChatPath,
+  nativeChatTextAttachmentParts
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -79,13 +82,22 @@ export function abortStagedUploadRequests(
   }
 }
 
-const pickImages = (
-  images: readonly { path: string; connectionId?: string | null }[] | undefined,
-  ok: (p: string) => boolean
-) => [
+type StagedInput = {
+  text: string
+  attachments?: readonly { path: string; connectionId?: string | null }[]
+}
+
+const pickImages = (images: StagedInput['attachments'], ok: (p: string) => boolean) => [
   ...new Set(
     (images ?? []).flatMap((i) => (i.path && !i.connectionId && ok(i.path) ? [i.path] : []))
   )
+]
+
+const pickInputPaths = (input: StagedInput, ok: (p: string) => boolean): string[] => [
+  ...new Set([
+    ...pickImages(input.attachments, ok),
+    ...nativeChatTextAttachmentParts(input.text, true, ok).flatMap((p) => (p.path ? [p.path] : []))
+  ])
 ]
 
 const isEligibleRestoredPath = (p: string): boolean =>
@@ -98,16 +110,13 @@ export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatCom
     : restoredDraftPaths.delete(scope))
 }
 
-export function noteRestoredNativeChatHeldImages(
-  scope: string,
-  images?: readonly { path: string; connectionId?: string | null }[]
-): void {
-  const list = pickImages(images, isEligibleRestoredPath)
+export function noteRestoredNativeChatHeldInput(scope: string, input: StagedInput): void {
+  const list = pickInputPaths(input, isEligibleRestoredPath)
   void (list.length ? restoredHeldPaths.set(scope, new Set(list)) : restoredHeldPaths.delete(scope))
 }
 
-export function addRestoredNativeChatDraftImages(scope: string, paths: readonly string[]): void {
-  const list = paths.filter((p) => p && isEligibleRestoredPath(p))
+export function addRestoredNativeChatDraftInput(scope: string, input: StagedInput): void {
+  const list = pickInputPaths(input, isEligibleRestoredPath)
   if (!list.length) {
     return
   }
@@ -144,7 +153,7 @@ const norm = (p: string): string => {
 /** Existing regular client files from a restored remote draft, excluding host store and remote worktree. */
 export async function resolveRestoredRemoteClientFiles(
   scope: string,
-  input: { text: string; attachments?: readonly { path: string; connectionId?: string | null }[] },
+  input: StagedInput,
   alreadyStaged: ReadonlySet<string>,
   worktreeId?: string
 ): Promise<string[]> {
@@ -165,8 +174,8 @@ export async function resolveRestoredRemoteClientFiles(
         .find((w) => w.id === worktreeId)?.path
     : undefined
   const dir = root ? norm(root) : ''
-  const candidates = pickImages(
-    input.attachments,
+  const candidates = pickInputPaths(
+    input,
     (p) =>
       Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) &&
       !alreadyStaged.has(p) &&

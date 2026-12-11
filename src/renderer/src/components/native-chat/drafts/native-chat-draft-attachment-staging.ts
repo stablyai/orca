@@ -20,10 +20,10 @@ import {
 } from './native-chat-staged-upload-queue'
 
 export {
-  addRestoredNativeChatDraftImages,
+  addRestoredNativeChatDraftInput,
   hasRestoredNativeChatDraftPaths,
   noteRestoredNativeChatDraft,
-  noteRestoredNativeChatHeldImages
+  noteRestoredNativeChatHeldInput
 } from './native-chat-staged-upload-queue'
 
 export type NativeChatStagedInput = {
