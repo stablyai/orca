@@ -111,10 +111,10 @@ export class DaemonServer {
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
     this.terminalPolicyNonce = launchNonce ?? randomUUID()
     const token = randomUUID()
+    const isAccepting = (): boolean => this.lifecycle.isAcceptingWork() && !this.handover.isRetired
     this.providerWork = {
       providerSpawn: options.providerSpawn === true,
-      acceptsProviderWork: () =>
-        this.lifecycle.isAcceptingWork() && !this.endpoint.hasLostOwnership()
+      acceptsProviderWork: () => isAccepting() && !this.endpoint.hasLostOwnership()
     }
     const relays = createDaemonProviderRelays({
       ...options,
@@ -209,7 +209,7 @@ export class DaemonServer {
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       log: this.log,
-      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.isExporting,
+      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && this.handover.acceptsTerminals,
       requestEndpointRetirement: () => this.endpoint.requestRetirementForLoss(),
       reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown(),
       hostTerminalUsage: () => this.automaticWork.gate.hostTerminalUsage()

@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
@@ -286,7 +287,7 @@ describe.skipIf(process.platform === 'win32')(
       })
 
       if (process.platform === 'linux') {
-        expect(migrated).toBe(false)
+        expect(migrated).toBe('skipped')
         expect(daemonA.host.listSessions()).toHaveLength(1)
         const clientStillA = new DaemonClient({
           socketPath: sock69,
@@ -297,7 +298,7 @@ describe.skipIf(process.platform === 'win32')(
         await clientStillA.request('kill', { sessionId: 'sess-handover-1' })
         clientStillA.disconnect()
       } else {
-        expect(migrated).toBe(true)
+        expect(migrated).toBe('retired')
         const clientC = new DaemonClient({
           socketPath: sock70,
           tokenPath: tok70,
@@ -337,6 +338,183 @@ describe.skipIf(process.platform === 'win32')(
 
       await daemonC.shutdown()
       await daemonA.shutdown().catch(() => {})
+    })
+
+    it('hands over terminals while keeping a live chat relay, endpoint, and later idle retirement', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-chat-'))
+      tempDirs.push(dir)
+      configureDetachedRustPtyHost(dir)
+
+      const sockOld = join(dir, 'daemon-v73.sock')
+      const tokOld = join(dir, 'daemon-v73.token')
+      const pidOld = join(dir, 'daemon-v73.pid')
+      const sockNew = join(dir, 'daemon-v74.sock')
+      const tokNew = join(dir, 'daemon-v74.token')
+
+      const daemonOld = new DaemonServer({
+        socketPath: sockOld,
+        tokenPath: tokOld,
+        pidPath: pidOld,
+        protocolVersion: 73,
+        spawnSubprocess: (opts) => createPtySubprocess(opts)
+      })
+      const daemonNew = new DaemonServer({
+        socketPath: sockNew,
+        tokenPath: tokNew,
+        protocolVersion: 74,
+        spawnSubprocess: (opts) => createPtySubprocess(opts)
+      })
+      await writeFile(pidOld, `${process.pid}\n`)
+      await daemonOld.start()
+      await daemonNew.start()
+
+      const oldClient = new DaemonClient({
+        socketPath: sockOld,
+        tokenPath: tokOld,
+        protocolVersion: 73
+      })
+      const newClient = new DaemonClient({
+        socketPath: sockNew,
+        tokenPath: tokNew,
+        protocolVersion: 74
+      })
+
+      try {
+        await Promise.all([
+          oldClient.ensureConnectedWithin(3_000),
+          newClient.ensureConnectedWithin(3_000)
+        ])
+
+        const terminal = await oldClient.request<{ pid: number; incarnationId: string }>(
+          'createOrAttach',
+          {
+            sessionId: 'sess-with-chat-1',
+            cols: 80,
+            rows: 24,
+            env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'CHAT_HO> ' }
+          }
+        )
+        expect(terminal.pid).toBeGreaterThan(0)
+
+        const ownerExecutable = join(dir, 'orca-provider-exec')
+        execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [
+          '-std=c11',
+          '-O2',
+          resolve(__dirname, '../../../../native/provider-exec/provider-exec.c'),
+          '-o',
+          ownerExecutable
+        ])
+
+        const relay = await oldClient.request<{ relayId: string; pid?: number }>('relaySpawn', {
+          spec: {
+            command: process.execPath,
+            args: ['-e', `process.stdin.resume(); process.stdin.on('end', () => process.exit(0))`],
+            cwd: dir,
+            ownerExecutable,
+            env: { PATH: '/usr/bin:/bin' }
+          },
+          chatKey: 'chat-keep-alive-1'
+        })
+        expect(relay.relayId).toBeTruthy()
+        expect(relay.pid).toBeGreaterThan(0)
+
+        // Export succeeds even with a live chat relay; terminals move to the new daemon.
+        const exported = await oldClient.request<{
+          ok: true
+          bundlePath: string
+          exportedCount: number
+          rustHostEndpoint: { socketPath: string; tokenPath: string; pidPath: string }
+        }>('exportHandoverState', undefined, 10_000)
+        expect(exported.ok).toBe(true)
+        expect(exported.exportedCount).toBe(1)
+
+        const imported = await newClient.request<{ ok: true; importedCount: number }>(
+          'importHandoverState',
+          {
+            bundlePath: exported.bundlePath,
+            rustHostEndpoint: exported.rustHostEndpoint
+          },
+          10_000
+        )
+        expect(imported).toEqual({ ok: true, importedCount: 1 })
+
+        const retirement = await oldClient.request<{
+          retiring: boolean
+          keptForChats?: boolean
+        }>('completeHandoverRetirement', undefined, 5_000)
+        expect(retirement).toEqual({ retiring: false, keptForChats: true })
+
+        // Old daemon detached its terminals, refuses new terminal spawns & re-export,
+        // and keeps its endpoint + live chat relay running.
+        expect(daemonOld.host.listSessions()).toHaveLength(0)
+        await expect(
+          oldClient.request('createOrAttach', {
+            sessionId: 'sess-refused-after-export',
+            cols: 80,
+            rows: 24
+          })
+        ).rejects.toThrow(/temporarily unavailable/)
+        const secondExport = await oldClient.request<{ ok: boolean; reason?: string }>(
+          'exportHandoverState',
+          undefined,
+          5_000
+        )
+        expect(secondExport).toEqual({ ok: false, reason: 'handover_already_retired' })
+
+        const refusedRelay = await oldClient.request<{ refused?: string }>('relaySpawn', {
+          spec: {
+            command: process.execPath,
+            args: ['-e', 'process.exit(0)'],
+            cwd: dir,
+            ownerExecutable,
+            env: { PATH: '/usr/bin:/bin' }
+          },
+          chatKey: 'chat-refused-after-export'
+        })
+        expect(refusedRelay).toEqual({ refused: 'unavailable' })
+
+        await access(sockOld)
+        await access(tokOld)
+        await access(pidOld)
+        expect(() => process.kill(relay.pid!, 0)).not.toThrow()
+
+        // Terminal is now owned by the new daemon with the same OS process.
+        const reattached = await newClient.request<{
+          isNew: boolean
+          pid: number
+          incarnationId: string
+        }>('createOrAttach', {
+          sessionId: 'sess-with-chat-1',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(reattached.isNew).toBe(false)
+        expect(reattached.pid).toBe(terminal.pid)
+        expect(reattached.incarnationId).toBe(terminal.incarnationId)
+
+        // Old daemon refuses idle shutdown while the relay is live, then retires once it ends.
+        const busyIdle = await oldClient.request<{ retiring: boolean }>('shutdownIfIdle', undefined)
+        expect(busyIdle.retiring).toBe(false)
+
+        await oldClient.request('relayClose', { relayId: relay.relayId })
+        const drainedIdle = await oldClient.request<{ retiring: boolean }>(
+          'shutdownIfIdle',
+          undefined
+        )
+        expect(drainedIdle.retiring).toBe(true)
+
+        await newClient.request('kill', { sessionId: 'sess-with-chat-1' })
+      } finally {
+        oldClient.disconnect()
+        newClient.disconnect()
+        await daemonNew.shutdown().catch(() => {})
+        await daemonOld.shutdown().catch(() => {})
+      }
     })
 
     it('falls back to a private Rust PTY host when the detached controller is already owned', async () => {

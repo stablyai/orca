@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import type { DaemonClient } from '../transport/client/daemon-client'
+import { DaemonClient } from '../transport/client/daemon-client'
+import type { CompleteHandoverRetirementResult } from '../protocol/daemon-handover-protocol'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 
 const REBIND_TIMEOUT_MS = 8_000
@@ -36,4 +37,34 @@ export async function rebindCanonicalEndpoint(
   throw lastError instanceof Error
     ? lastError
     : new Error('Timed out rebinding canonical daemon socket after live handover')
+}
+
+export async function completeCrossProtocolRetirement(
+  legacyClient: DaemonClient,
+  legacy: { protocolVersion: number; socketPath: string; tokenPath: string },
+  connectTimeoutMs: number
+): Promise<CompleteHandoverRetirementResult | null> {
+  const first = await legacyClient
+    .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+    .catch(() => null)
+  if (first !== null) {
+    return first
+  }
+  // Retry once on a fresh client so a dropped connection never leaves migrated terminals on a
+  // still-running legacy daemon before its adapter is mounted for chats.
+  const retryClient = new DaemonClient({
+    socketPath: legacy.socketPath,
+    tokenPath: legacy.tokenPath,
+    protocolVersion: legacy.protocolVersion
+  })
+  try {
+    await retryClient.ensureConnectedWithin(connectTimeoutMs)
+    return await retryClient
+      .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+      .catch(() => null)
+  } catch {
+    return null
+  } finally {
+    retryClient.disconnect()
+  }
 }
