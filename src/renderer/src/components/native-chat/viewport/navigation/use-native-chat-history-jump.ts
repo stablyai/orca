@@ -7,15 +7,40 @@ import type { NativeChatOlderPageResult } from '../history/native-chat-paginatio
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 
+/** A bookmark restore's page allowance, kept with its bookmark so retries and remounts share it. */
+export type NativeChatHistoryJumpBudget = {
+  /** Charges one older page before it is read; false when none is left. */
+  charge: () => boolean
+  /** Returns the charge of a page that read nothing usable (failed or superseded). */
+  refund: () => void
+}
+
+/** Finds only a row that is already loaded. */
+export const NO_OLDER_PAGES: NativeChatHistoryJumpBudget = { charge: () => false, refund: () => {} }
+
 /** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
-  /** `budget` counts down the older pages it may read, shared by every try; spent, it is `missing`. */
-  | { kind: 'item'; id: string; offset?: number; budget?: { pages: number } }
+  | {
+      kind: 'item'
+      id: string
+      offset?: number
+      /** A restore's allowance; spent, the target is `deferred`, not `missing`. */
+      budget?: NativeChatHistoryJumpBudget
+    }
   | { kind: 'subagent'; agentId: string }
 
-/** What the committed transcript can do for a target now; `failed` means a page could not load, so a retry may reach it. */
-export type HistoryJumpResult = 'landed' | 'missing' | 'failed' | 'aborted' | 'superseded'
+/**
+ * What the committed transcript can do for a target now; `failed` means a page could not load, so a retry may reach it;
+ * `deferred` means a restore's allowance ran out, or a page made no progress, before the target loaded.
+ */
+export type HistoryJumpResult =
+  | 'landed'
+  | 'missing'
+  | 'deferred'
+  | 'failed'
+  | 'aborted'
+  | 'superseded'
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
@@ -40,11 +65,14 @@ export function nativeChatRailJumpStep(
 
 export function useNativeChatHistoryJump({
   step,
+  beforeBudgetedPage,
   sessionKey,
   isVisible,
   loadEarlier
 }: {
   step: NativeChatHistoryJumpStep
+  /** Runs just before a budgeted target's charged page is read: a restore holds history only when it reads. */
+  beforeBudgetedPage?: () => void
   /** A change abandons the jump: its target belongs to the previous session. */
   sessionKey: string
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
@@ -61,12 +89,12 @@ export function useNativeChatHistoryJump({
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
   const [, requestCommit] = useReducer((count: number) => count + 1, 0)
   const controllerRef = useRef<AbortController | null>(null)
-  const committedRef = useRef({ step, loadEarlier })
+  const committedRef = useRef({ step, beforeBudgetedPage, loadEarlier })
   const commitWaitersRef = useRef(new Set<() => void>())
 
   // Read committed state; in-progress renders may be discarded.
   useLayoutEffect(() => {
-    committedRef.current = { step, loadEarlier }
+    committedRef.current = { step, beforeBudgetedPage, loadEarlier }
     const waiters = [...commitWaitersRef.current]
     commitWaitersRef.current.clear()
     for (const resolve of waiters) {
@@ -102,34 +130,38 @@ export function useNativeChatHistoryJump({
         if (next === 'landed') {
           return 'landed'
         }
-        if (
-          next === 'stop' ||
-          pages >= NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES ||
-          (budget !== undefined && budget.pages <= 0)
-        ) {
+        if (next === 'stop' || pages >= NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES) {
           return 'missing'
         }
         if (budget) {
-          budget.pages -= 1
+          if (!budget.charge()) {
+            return 'deferred'
+          }
+          committedRef.current.beforeBudgetedPage?.()
         }
-        const result = await committedRef.current.loadEarlier()
+        let result: NativeChatOlderPageResult
+        try {
+          result = await committedRef.current.loadEarlier()
+        } catch {
+          result = 'failed'
+        }
+        if (budget && (result === 'failed' || result === 'superseded')) {
+          // Nothing usable was read; the next try gets the page back, even if this run was aborted.
+          budget.refund()
+        }
         if (signal.aborted) {
           return 'aborted'
         }
-        if (result === 'superseded' && budget) {
-          // Nothing was read; the retry gets the page back.
-          budget.pages += 1
-        }
         if (result === 'superseded' || result === 'failed') {
           return result
+        }
+        if (result === 'unchanged' && budget) {
+          return 'deferred'
         }
         if (result !== 'applied') {
           return 'missing'
         }
         await nextCommit(signal)
-        if (signal.aborted) {
-          return 'aborted'
-        }
       }
     },
     [nextCommit]

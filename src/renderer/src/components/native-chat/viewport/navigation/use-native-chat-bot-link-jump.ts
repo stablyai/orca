@@ -14,7 +14,7 @@ export function useNativeChatBotLinkJump({
   ready,
   sessionId,
   startHistoryJump,
-  beginNavigation,
+  takeNavigation,
   cancelRailJump,
   releaseHistory,
   scrollToBottom
@@ -26,7 +26,8 @@ export function useNativeChatBotLinkJump({
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
   ) => void
-  beginNavigation: () => void
+  /** Ends any other navigation; `retire` when the link goes to the newest rows, as Jump to latest does. */
+  takeNavigation: (retire: boolean) => void
   cancelRailJump: () => void
   releaseHistory: () => void
   scrollToBottom: () => void
@@ -42,8 +43,8 @@ export function useNativeChatBotLinkJump({
   }, [cancelRailJump, linkTarget])
   useEffect(() => {
     if (linkTarget) {
-      beginNavigation()
       const itemId = linkTarget.itemId
+      takeNavigation(itemId === undefined)
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
         scrollToBottom()
@@ -61,5 +62,5 @@ export function useNativeChatBotLinkJump({
         }
       })
     }
-  }, [linkTarget, startHistoryJump, beginNavigation, releaseHistory, scrollToBottom])
+  }, [linkTarget, startHistoryJump, takeNavigation, releaseHistory, scrollToBottom])
 }

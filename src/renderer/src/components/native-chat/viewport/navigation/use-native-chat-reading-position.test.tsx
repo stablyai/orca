@@ -44,12 +44,13 @@ const tabs = {
   b: { tabId: 'tab-b', worktreeId: 'fixture', conversation: 'chat-b' }
 }
 const bookmarks = {
-  a: { messageId: 'older-a', offset: 17 },
-  b: { messageId: 'older-b', offset: 31 }
+  a: { messageId: 'older-a', offset: 17, epoch: 1, pages: 0, deferred: false },
+  b: { messageId: 'older-b', offset: 31, epoch: 1, pages: 0, deferred: false }
 }
 type Chat = keyof typeof tabs
 const memoryKey = (chat: Chat) => `reading-position:${tabs[chat].conversation}`
 const bookmark = (chat: Chat) => readNativeChatViewMemory(tabs[chat], memoryKey(chat))
+const place = ({ messageId, offset }: (typeof bookmarks)[Chat]) => ({ messageId, offset })
 const noop = () => {}
 
 function slot(id: string): NativeChatMessageSlot {
@@ -250,8 +251,8 @@ it('keeps independent bookmarks when a warm slot switches with an applied page w
   await chat.interruptAppliedPage({ chat: 'b' })
   expect(chat.reader()).toBe(reader)
   await vi.waitFor(() => expect(chat.loads.b).toHaveLength(1))
-  expect(bookmark('a')).toBe(bookmarks.a)
-  expect(bookmark('b')).toBe(bookmarks.b)
+  expect(bookmark('a')).toMatchObject(place(bookmarks.a))
+  expect(bookmark('b')).toMatchObject(place(bookmarks.b))
   expect(chat.land).not.toHaveBeenCalled()
   chat.loads.b[0]!()
   await chat.expectRestored('b')
@@ -274,8 +275,8 @@ it.each(['Activity hide', 'unmount'])(
     if (hidden) {
       expect(reader?.style.display).toBe('none')
     }
-    expect(bookmark('a')).toBe(bookmarks.a)
-    expect(bookmark('b')).toBe(bookmarks.b)
+    expect(bookmark('a')).toMatchObject(place(bookmarks.a))
+    expect(bookmark('b')).toMatchObject(place(bookmarks.b))
     expect(chat.land).not.toHaveBeenCalled()
     chat.show({ chat: 'a' })
     await chat.expectRestored('a')
