@@ -5,6 +5,7 @@
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { liftStructuredQueueRestartHold } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { releasedOpenAwakeRecord } from '../../orchestration/mailbox/structured-pointer/restored-mail-admission'
 
 /** Each open runs open recovery; three at a time share the startup. */
 const RELEASE_CONCURRENCY = 3
@@ -21,23 +22,16 @@ export async function releaseRestartHeldQueuesAtLaunch(
   if (read.kind !== 'restart-release-candidates') {
     return
   }
-  const { store, usageLimitAutoContinue } = host.deps
-  const chats = read.sessionIds.filter((sessionId) => {
-    const record = store.getRecord(sessionId)
-    return (
-      record !== null &&
+  const chats = read.sessionIds.filter(
+    (sessionId) =>
       !skip.has(sessionId) &&
-      !store.isSessionExplicitlyClosed(sessionId) &&
-      !usageLimitAutoContinue?.isWorkspaceAsleep(
-        record.location.workspaceId,
-        record.location.executionHostId
-      )
-    )
-  })
+      host.deps.resumeWorkOnRestart?.(sessionId) === true &&
+      releasedOpenAwakeRecord(host, sessionId) !== null
+  )
   await mapWithConcurrency(chats, RELEASE_CONCURRENCY, async (sessionId) => {
     try {
       const { journal } = await host.conversation(sessionId)
-      const fence = store.getConversation(sessionId)?.currentFence
+      const fence = host.deps.store.getConversation(sessionId)?.currentFence
       if (fence === undefined) {
         return
       }

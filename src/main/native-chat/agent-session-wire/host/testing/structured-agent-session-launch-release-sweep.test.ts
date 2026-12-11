@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import { recoverStructuredAgentSessionKeptOpen } from '../structured-agent-session-kept-at-open'
 import { releaseRestartHeldQueuesAtLaunch } from '../../../../runtime/agent-session/lifecycle/structured-agent-session-launch-release-sweep'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -57,9 +59,25 @@ async function restartedAndHeld(): Promise<string> {
   return card
 }
 
+/** "Resume work after a restart" on, as the launch sweep only runs then. */
+const RESUMING = { resumeWorkOnRestart: () => true }
+
 describe('the launch release of what a restart held', () => {
+  it('leaves a chat whose bot is paused or whose team turned bots off', async () => {
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      hostDeps: { resumeWorkOnRestart: (sessionId?: string) => sessionId === undefined }
+    })
+    const card = await restartedAndHeld()
+
+    await releaseRestartHeldQueuesAtLaunch(rig.host, new Set())
+
+    expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
+    expect(await rig.handoff(card)).toBeUndefined()
+  })
+
   it('sends the person’s card through the drain and clears the pause', async () => {
-    rig = await createQueuedMessageTestRig({ restartable: true })
+    rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: RESUMING })
     const card = await restartedAndHeld()
 
     await releaseRestartHeldQueuesAtLaunch(rig.host, new Set())
@@ -73,7 +91,7 @@ describe('the launch release of what a restart held', () => {
   })
 
   it('leaves a chat the launch already handled', async () => {
-    rig = await createQueuedMessageTestRig({ restartable: true })
+    rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: RESUMING })
     const card = await restartedAndHeld()
 
     await releaseRestartHeldQueuesAtLaunch(rig.host, new Set([SESSION]))
@@ -83,7 +101,7 @@ describe('the launch release of what a restart held', () => {
   })
 
   it('leaves a chat whose close holds the person’s card', async () => {
-    rig = await createQueuedMessageTestRig({ restartable: true })
+    rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: RESUMING })
     const card = await queuedBehindRunningTurn('then fix the tests')
     await rig.host.close(SESSION, 'user-close')
     await rig.restartHostProcess()
@@ -92,6 +110,23 @@ describe('the launch release of what a restart held', () => {
     await releaseRestartHeldQueuesAtLaunch(rig.host, new Set())
 
     expect(await rig.queuePause()).not.toBeNull()
+    expect(await rig.handoff(card)).toBeUndefined()
+  })
+})
+
+describe('a kept agent found gone', () => {
+  it('leaves what its cut turn held to the person', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: RESUMING })
+    const card = await queuedBehindRunningTurn('then fix the tests')
+    const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    if (!(journal instanceof SqlAgentSessionJournal)) {
+      throw new Error('expected the SQL journal')
+    }
+
+    // What the reconciler's settle runs once the kept generation is gone; its turn never ended.
+    await recoverStructuredAgentSessionKeptOpen(journal, 1, journal.cursor().sequence + 1)
+
+    expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
     expect(await rig.handoff(card)).toBeUndefined()
   })
 })

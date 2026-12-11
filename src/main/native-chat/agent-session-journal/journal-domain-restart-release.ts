@@ -6,6 +6,7 @@ import {
 } from './journal-domain-queue-pauses'
 import {
   downgradeJournalDomainRestartSteers,
+  journalDomainAdmittedPersonal,
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
@@ -18,6 +19,7 @@ import {
 import type { JournalWriterOperation } from './journal-writer-command'
 import {
   queuePauseHoldingInContext,
+  type DerivedQueuePause,
   type QueuePauseContext
 } from './queued-messages/queued-message-pause'
 import {
@@ -58,8 +60,8 @@ export function journalDomainRestartReleaseRefusal(
   now: number,
   options: ReleaseOptions
 ): JournalRestartReleaseRefusal | null {
-  // A Stop, failure or Clear waits for the person whatever the restart did.
-  if (context.pauses.some((pause) => pause.reason !== 'restarted')) {
+  // A Stop or failure waits for the person whatever the restart did; a clear, while it holds a card.
+  if (context.pauses.some((pause) => pause.reason === 'stopped' || pause.reason === 'failed')) {
     return 'paused'
   }
   if (journalDomainHeldMessageIds(db, target, now).length > 0) {
@@ -68,12 +70,13 @@ export function journalDomainRestartReleaseRefusal(
   const { epoch, marks, reopenFloor } = context
   const held = journalQueueHeldBoundary(epoch, marks, reopenFloor)
   const restart = journalQueueRestartBoundary(epoch, marks, reopenFloor)
-  const holds = (sequence: number, card: QueuedMessageRow) =>
-    sequence > 0 &&
-    queuePauseHoldingInContext(
-      { ...context, pauses: [{ reason: 'restarted', since: { epoch, sequence } }] },
-      card
-    ) !== undefined
+  const cleared = context.pauses.find((pause) => pause.reason === 'cleared')
+  const holds = (pause: DerivedQueuePause | undefined, card: QueuedMessageRow, page = context) =>
+    pause !== undefined &&
+    queuePauseHoldingInContext({ ...page, pauses: [pause] }, card) !== undefined
+  const since = (sequence: number): DerivedQueuePause | undefined =>
+    sequence > 0 ? { reason: 'restarted', since: { epoch, sequence } } : undefined
+  const [heldPause, restartPause] = [since(held), since(restart)]
   let after: [number, string] | undefined
   let blocked = false
   for (;;) {
@@ -82,20 +85,22 @@ export function journalDomainRestartReleaseRefusal(
         AND state IN ('waiting','returned') ${after ? 'AND (position,message_id)>(?,?)' : ''}
         ORDER BY position,message_id LIMIT 64`)
       .all(target.sessionId, target.epoch, ...(after ?? []))
-    if (rows.length === 0) {
-      break
-    }
-    for (const row of rows) {
-      const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
+    const cards = rows.map((row) => readJournalDomainQueueRow(target.sessionId, row, false).card)
+    // A clear holds only its own members, read for this page alone.
+    const page = cleared ? { ...context, clearMembers: clearMembers(db, target, cards) } : context
+    for (const card of cards) {
       after = [card.position, card.messageId]
-      const personal = card.unattended !== true
+      const personal = journalDomainAdmittedPersonal(card)
       // Releasing a later card would let its acceptance lift a card the person must release.
-      if (personal && holds(held, card)) {
+      if (holds(cleared, card, page)) {
+        return 'paused'
+      }
+      if (personal && holds(heldPause, card)) {
         return 'held'
       }
       if (card.state === 'returned' || card.holdReason !== null) {
         blocked = true
-      } else if (personal && holds(restart, card)) {
+      } else if (personal && holds(restartPause, card)) {
         if (blocked) {
           return 'order'
         }
@@ -104,8 +109,26 @@ export function journalDomainRestartReleaseRefusal(
         }
       }
     }
+    if (rows.length < 64) {
+      break
+    }
   }
   return options.automatic && restartReleaseLoops(db, target, context) ? 'loop' : null
+}
+
+function clearMembers(
+  db: Database.Database,
+  target: Target,
+  cards: readonly QueuedMessageRow[]
+): ReadonlySet<string> {
+  const ids = JSON.stringify(cards.map((card) => card.messageId))
+  return new Set(
+    db
+      .prepare(`SELECT message_id FROM journal_queue_clear_members WHERE session_id=? AND epoch=?
+        AND message_id IN (SELECT value FROM json_each(?))`)
+      .all(target.sessionId, target.epoch, ids)
+      .map((row) => String(row.message_id))
+  )
 }
 
 /** After an automatic release, a personal card was sent and never accepted: it may have crashed

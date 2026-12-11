@@ -8,6 +8,7 @@ import { runJournalTransaction } from './database/journal-database'
 import { applyJournalDomainControlCommand } from './journal-domain-control-command'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueClear } from './journal-domain-queue-clear'
 import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
 import {
   JOURNAL_RESTART_RELEASE_CANDIDATES_SQL,
@@ -231,6 +232,44 @@ describe('queue-restart-release', () => {
     card('a', 2, 5)
     reopen('restart')
     expect(release({ onlyUnattended: true })).toEqual({ released: false, refusal: 'personal' })
+  })
+})
+
+describe('a clear of the context', () => {
+  function clear(sequence: number, messageIds: string[]) {
+    runJournalTransaction(db, () =>
+      writeJournalDomainQueueClear(db, target, sequence, { operationId: 'clear-1', messageIds })
+    )
+    advance(sequence)
+  }
+
+  function advance(sequence: number) {
+    db.prepare(`UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?`).run(
+      sequence,
+      target.sessionId
+    )
+  }
+
+  it('that held nothing does not keep a restart’s hold', () => {
+    clear(11, [])
+    attempt('after-clear', 12, true, 12)
+    advance(12)
+    card('a', 1, 13)
+    advance(13)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: true })
+    expect(restarted()).toBe(false)
+  })
+
+  it('that still holds a card keeps the restart’s hold too', () => {
+    card('cleared', 1, 5)
+    clear(11, ['cleared'])
+    card('a', 2, 12)
+    advance(12)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: false, refusal: 'paused' })
   })
 })
 

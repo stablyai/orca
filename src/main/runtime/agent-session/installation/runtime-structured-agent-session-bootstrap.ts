@@ -168,6 +168,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         logger
       )
     )
+    const bot = context.botStructuredSessionHostDeps(() => context.requireStore())
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
@@ -175,7 +176,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      ...bot,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: {
@@ -185,8 +186,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       idleCompaction: {
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
-      resumeWorkOnRestart: () =>
-        context.requireStore().getSettings().nativeChatResumeWorkOnRestart === true,
+      resumeWorkOnRestart: (sessionId?: string) =>
+        context.requireStore().getSettings().nativeChatResumeWorkOnRestart === true &&
+        (sessionId === undefined || bot.resumesWorkOnRestart(sessionId)),
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },

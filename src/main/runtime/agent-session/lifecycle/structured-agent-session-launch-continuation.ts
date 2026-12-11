@@ -176,6 +176,7 @@ async function continueColdChats(
     return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
   }
   const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
+  let released: string[] | undefined
   try {
     if (!deps.resumeWorkOnRestart()) {
       const cut = await cutByLastRun()
@@ -203,10 +204,7 @@ async function continueColdChats(
     const cut = await cutByLastRun(handedOff)
     // A continued chat's own continuation releases it; a cut one left uncontinued, and one whose
     // continuation was refused, unknown or pending, waits for the person.
-    const tried = answer.continued.map((outcome) => outcome.sessionId)
-    await deps.releaseRestartHolds?.(new Set([...kept, ...cut, ...tried])).catch((error) => {
-      console.warn('[agent-session] releasing queues a restart held failed', error)
-    })
+    released = [...kept, ...cut, ...answer.continued.map((outcome) => outcome.sessionId)]
     return { continued, answer, automatic: true, cutByLastRun: cut, ...unknownCut() }
   } finally {
     // Only this launch continues on its own what the last run cut; later launches leave it to a
@@ -214,6 +212,25 @@ async function continueColdChats(
     await deps.restartResume.passOverAutomatic(recordedBy).catch((error: unknown) => {
       console.warn('[agent-session] passing over restart offers failed', error)
     })
+    // With the cut unknown, a chat the last run cut could be released.
+    if (released && !cutUnknown) {
+      void releaseRestartHolds(deps, released, offers)
+    }
+  }
+}
+
+/** Starts agents, so the launch never waits on it: a quit midway has already passed over the
+ *  offers. A chat with any restart offer waits for the person, whichever launch recorded it. */
+async function releaseRestartHolds(
+  deps: StructuredAgentSessionLaunchContinuationDeps,
+  skip: readonly string[],
+  offers: () => Promise<readonly { sessionId: string }[]>
+): Promise<void> {
+  try {
+    const offered = (await offers()).map((offer) => offer.sessionId)
+    await deps.releaseRestartHolds?.(new Set([...skip, ...offered]))
+  } catch (error) {
+    console.warn('[agent-session] releasing queues a restart held failed', error)
   }
 }
 

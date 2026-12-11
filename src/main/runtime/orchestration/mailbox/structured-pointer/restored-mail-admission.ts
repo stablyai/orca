@@ -29,7 +29,7 @@ export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => bool
 }
 
 /** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake. */
-function releasedOpenAwakeRecord(
+export function releasedOpenAwakeRecord(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string
 ) {
@@ -110,9 +110,7 @@ export async function wakeStructuredMailQueue(
   try {
     // Opened before the lane: an open takes the lane itself, and the lane is not re-entrant.
     const { journal } = await host.conversation(sessionId)
-    const lift = async (
-      options: Parameters<typeof liftStructuredQueueRestartHold>[2]
-    ): Promise<void> => {
+    const lift = async (options: Parameters<typeof liftStructuredQueueRestartHold>[2]) => {
       const fence = host.deps.store.getConversation(sessionId)?.currentFence
       if (fence !== undefined) {
         await liftStructuredQueueRestartHold(journal, fence, options)
@@ -121,7 +119,9 @@ export async function wakeStructuredMailQueue(
     if (evictedIdle) {
       // With "Resume work after a restart" off, only other agents' mail goes on its own.
       await lift(
-        host.deps.resumeWorkOnRestart?.() === true ? { automatic: true } : { onlyUnattended: true }
+        host.deps.resumeWorkOnRestart?.(sessionId) === true
+          ? { automatic: true }
+          : { onlyUnattended: true }
       )
     } else {
       const lifted = await host.serialize(sessionId, async () => {
