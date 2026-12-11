@@ -152,6 +152,11 @@ function outputLines(stdout: string): string[] {
   return stdout.split(/\r?\n/).filter((line) => line !== '')
 }
 
+/** The mock `claude` first, then the system tools the shell functions call, such as `env`. */
+function posixPath(bin: string): string {
+  return `${bin}:/usr/bin:/bin`
+}
+
 function resolvePosixTool(name: string): string | null {
   if (process.platform === 'win32') {
     return null
@@ -190,7 +195,7 @@ describe('a pinned terminal in every POSIX shell', () => {
           'claude'
         ].join('\n')
         const result = spawnSync(path!, ['-c', script], {
-          env: pinnedEnv(pointer, homeB, pin, { HOME: root, PATH: bin }),
+          env: pinnedEnv(pointer, homeB, pin, { HOME: root, PATH: posixPath(bin) }),
           encoding: 'utf8'
         })
         expect(result.stderr).toBe('')
@@ -230,7 +235,7 @@ describe('a pinned terminal whose startup files export the user’s own folder',
           pointer,
           homeB,
           { kind: 'config-dir', configDir: homeA },
-          { HOME: root, PATH: bin, ORCA_CLAUDE_USER_CONFIG_DIR: own }
+          { HOME: root, PATH: posixPath(bin), ORCA_CLAUDE_USER_CONFIG_DIR: own }
         ),
         encoding: 'utf8'
       })
