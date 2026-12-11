@@ -284,6 +284,8 @@ export const BotSchema = lazyZodSchema(() =>
     importedFrom: BotImportedFromSchema.optional().catch(undefined),
     /** The shared link it was made from. */
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
+    /** A host-owned role that survives renaming. Only the host assigns it at creation. */
+    systemRole: z.literal('commander').optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
     createdAt: z.number(),

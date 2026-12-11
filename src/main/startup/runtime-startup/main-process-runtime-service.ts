@@ -1,3 +1,4 @@
+import { startCommanderRecovery } from '../../commander/commander-recovery-service'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
@@ -164,6 +165,7 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     followSystemAppearance: ORCA_LAYOUT_OWNER_IS_MAIN
   })
+  deps.registerCleanup(startCommanderRecovery(runtime))
   runtime.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')

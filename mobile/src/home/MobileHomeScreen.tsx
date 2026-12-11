@@ -35,6 +35,7 @@ import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { MobileCommander } from '../commander/MobileCommander'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
@@ -90,6 +91,7 @@ export function MobileHomeScreen() {
   const agentActions = useAgentListRowActions(
     bottomCovered,
     data.sortedHosts,
+    data.allClients,
     data.applyAgentActivity
   )
 
@@ -101,7 +103,7 @@ export function MobileHomeScreen() {
   // Android Back from another tab returns to Feed before it leaves the app.
   useFocusEffect(
     useCallback(() => {
-      if (tab === 'feed') {
+      if (tab === 'feed' || tab === 'commander') {
         return undefined
       }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -231,8 +233,6 @@ export function MobileHomeScreen() {
           }
         : null
   // Per-tab FAB clearance keeps scrolled controls clear without re-rendering other tabs on switch.
-  const feedBottomInset = spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)
-  const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
@@ -245,7 +245,7 @@ export function MobileHomeScreen() {
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
-                    bottomInset={feedBottomInset}
+                    bottomInset={spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)}
                     agentHandlers={agentActions.handlers}
                     onSeeAllAgents={seeAllAgents}
                     onOpenBot={openBot}
@@ -257,6 +257,13 @@ export function MobileHomeScreen() {
                     onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
                     active={id === tab}
+                  />
+                ) : id === 'commander' ? (
+                  <MobileCommander
+                    onExit={() => selectTab('feed')}
+                    data={data}
+                    handlers={agentActions.handlers}
+                    active={tab === id && data.homeFocused}
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
@@ -292,7 +299,7 @@ export function MobileHomeScreen() {
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
-                    bottomInset={automationsBottomInset}
+                    bottomInset={spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)}
                     onOpenAutomations={openAutomations}
                     onHostChange={setAutomationsHostId}
                   />

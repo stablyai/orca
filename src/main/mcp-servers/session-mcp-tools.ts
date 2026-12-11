@@ -6,6 +6,7 @@ import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
   BOT_TOOLS_TOKEN_ENV,
+  COMMANDER_HOME_CAPABILITY_ENV,
   MCP_TOKEN_ENV
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
@@ -71,6 +72,20 @@ export class SessionMcpTools {
     /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
     readonly hostMcpConfigAbsent: boolean = false
   ) {}
+
+  withCommanderCapability(provider: string, capability: string): SessionMcpTools {
+    const extra = { [COMMANDER_HOME_CAPABILITY_ENV]: capability }
+    return new SessionMcpTools(
+      this.servers,
+      provider === 'codex' ? this.env : { ...this.env, ...extra },
+      provider === 'codex' ? { ...this.commandEnv, ...extra } : this.commandEnv,
+      this.relayed,
+      this.hostNames,
+      this.front,
+      this.botId,
+      this.hostMcpConfigAbsent
+    )
+  }
 
   /**
    * A bot's launch always gets its token, whichever agent runs it: its tools present it to the
@@ -177,15 +192,20 @@ export class SessionMcpTools {
    * no token.
    */
   get appBound(): boolean {
-    return this.front === null && this.usesRelay
+    // Commander validates its launch grant in the desktop process, even on a daemon's relay.
+    return (
+      COMMANDER_HOME_CAPABILITY_ENV in this.env ||
+      COMMANDER_HOME_CAPABILITY_ENV in this.commandEnv ||
+      (this.front === null && this.usesRelay)
+    )
   }
 
   /** Something the agent gets reaches the relay (a token, or a server addressed through it). */
   get usesRelay(): boolean {
     return (
-      Object.keys(this.env).length > 0 ||
-      Object.keys(this.commandEnv).length > 0 ||
-      this.servers.some(isRelayedServer)
+      [this.env, this.commandEnv].some(
+        (env) => BOT_TOOLS_TOKEN_ENV in env || MCP_TOKEN_ENV in env
+      ) || this.servers.some(isRelayedServer)
     )
   }
 

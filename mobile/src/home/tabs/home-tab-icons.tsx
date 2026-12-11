@@ -51,6 +51,20 @@ function BotsIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
+function CommanderIcon({ size, color, active }: HomeTabIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path {...OUTLINE} stroke={color} d="M6 9v6a3 3 0 0 0 3 3h6" />
+      <Path
+        {...OUTLINE}
+        stroke={color}
+        fill={active ? color : 'none'}
+        d="M3 3h6v6H3zM15 15h6v6h-6z"
+      />
+    </Svg>
+  )
+}
+
 function AgentsIcon({ size, color, active }: HomeTabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -110,6 +124,7 @@ function AutomationsIcon({ size, color, active }: HomeTabIconProps) {
 
 export const HOME_TAB_ICONS: Record<HomeTabId, (props: HomeTabIconProps) => React.JSX.Element> = {
   feed: FeedIcon,
+  commander: CommanderIcon,
   bots: BotsIcon,
   agents: AgentsIcon,
   usage: UsageIcon,

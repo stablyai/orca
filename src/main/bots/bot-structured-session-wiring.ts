@@ -1,3 +1,4 @@
+import { commanderHomeLaunchCapability } from '../commander/commander-home-session'
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
@@ -101,10 +102,9 @@ export function botStructuredSessionWiring(deps: {
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  const botById = (botId: string): Bot | undefined => lookup.byId(botId)
   /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
   const inFirstRun = (botId: string, sessionId: string): boolean => {
-    const bot = botById(botId)
+    const bot = lookup.byId(botId)
     return bot?.firstRun === true && bot.chatSessionId === sessionId
   }
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
@@ -117,7 +117,7 @@ export function botStructuredSessionWiring(deps: {
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string): string | undefined => {
-    const bot = botById(launchedBotIds.get(id) ?? '')
+    const bot = lookup.byId(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
@@ -137,20 +137,20 @@ export function botStructuredSessionWiring(deps: {
     deps.bots.memory,
     {
       projects: (botId) => {
-        const bot = botById(botId)
+        const bot = lookup.byId(botId)
         const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
         return ids.length > 0 ? ids : null
       },
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
       disabledSkills: (id) => {
-        const bot = botById(id)
+        const bot = lookup.byId(id)
         return bot ? getBotProjectDisabledSkills(bot, deps.store()) : undefined
       },
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
       listed: async (botId, projects, sessionId) => {
         const store = deps.store()
         const repos = store.getRepos()
-        const bot = botById(botId)
+        const bot = lookup.byId(botId)
         const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
         if (!liveSkills.has(sessionId)) {
           const linked = await linkedSkillListing(projects, repos, disabled)
@@ -168,7 +168,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => lookup.byId(botId)?.name ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -200,7 +200,7 @@ export function botStructuredSessionWiring(deps: {
     return { linked, ids, disabled }
   }
   const mentions = createBotSessionMentions({
-    botById,
+    botById: lookup.byId,
     botChats: deps.botChats,
     pairedBotRosters: deps.pairedBotRosters,
     clientName: deps.clientName
@@ -253,7 +253,8 @@ export function botStructuredSessionWiring(deps: {
       } else {
         launchedBotIds.delete(record.sessionId)
       }
-      return tools
+      const capability = await commanderHomeLaunchCapability(record)
+      return capability ? tools.withCommanderCapability(record.provider, capability) : tools
     },
     launchTools: {
       changed: async (id) => {

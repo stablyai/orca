@@ -129,6 +129,7 @@ export type ManualRepoOrderEntry = {
 
 /** The active top-level section shown in the main content area. */
 export type TopLevelView =
+  | 'commander'
   | 'terminal'
   | 'settings'
   | 'tasks'

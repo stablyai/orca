@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
@@ -44,6 +45,14 @@ export type ActiveOrcaProfileState = {
 function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
     return normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+  } catch {
+    return null
+  }
+}
+
+async function readProfileIndexFileAsync(indexPath: string): Promise<OrcaProfileIndex | null> {
+  try {
+    return normalizeProfileIndex(JSON.parse(await readFile(indexPath, 'utf8')))
   } catch {
     return null
   }
@@ -145,6 +154,21 @@ function getActiveProfile(index: OrcaProfileIndex): OrcaProfileSummary {
     index.profiles[0] ??
     createDefaultLocalOrcaProfile(Date.now())
   )
+}
+
+/** Read the profile initialized by startup without repairing, migrating or creating state. */
+export async function readInitializedActiveOrcaProfile(
+  userDataPath: string
+): Promise<ActiveOrcaProfileState> {
+  const indexPath = getOrcaProfileIndexPath(userDataPath)
+  const index =
+    getOwnedState(indexPath)?.index ??
+    (await readProfileIndexFileAsync(indexPath)) ??
+    (await readProfileIndexFileAsync(`${indexPath}.bak`))
+  if (!index) {
+    throw new Error('Could not read the active Orca profile.')
+  }
+  return buildActiveOrcaProfileState(index, getActiveProfile(index), userDataPath)
 }
 
 function buildActiveOrcaProfileState(

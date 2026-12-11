@@ -1,3 +1,4 @@
+import { installCommanderHomePreferences } from '../commander/commander-home-session'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -232,6 +233,7 @@ export async function composeDesktopCore(
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
+    deps.registerCleanup(installCommanderHomePreferences(runtime))
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
   }

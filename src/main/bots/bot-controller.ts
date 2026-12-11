@@ -1,6 +1,5 @@
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
-  type BotAllocationCheckpoint,
   type BotEdit,
   type BotStore,
   persistBotStore,
@@ -9,12 +8,11 @@ import {
   saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
-import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
-import { assertBotNameFree, freeBotName } from './bot-free-name'
+import { assertBotNameFree } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
 import {
@@ -34,9 +32,9 @@ import {
   readBotHomePicture,
   writeBotAvatarImage
 } from './bot-avatar-revision'
-import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { commanderBotDefaults, findOrCreateCommander } from './commander-bot'
+import { createBotWithHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
-import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf, BotHomePointer } from '../../shared/bots/bot-home-of'
 
@@ -151,43 +149,45 @@ export class BotController {
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
    *  first-run rules like any new bot's. */
   create(input: BotCreateParams, origin?: BotOrigin): Promise<Bot> {
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = await this.makeBot(store, input, origin)
-      store.saveBot(bot)
-      await persistBotStore(store)
-      this.deps.notifyBotsWritten(true)
-      return bot
-    })
+    return this.serialize(() =>
+      this.createAndSave(requireBotStore(this.deps.getStore()), input, origin)
+    )
+  }
+
+  ensureCommander(chooseAgent: () => Promise<Bot['agent']>): Promise<Bot> {
+    return this.serialize(() =>
+      findOrCreateCommander(
+        () => {
+          this.assertEnabled()
+          return requireBotStore(this.deps.getStore())
+        },
+        chooseAgent,
+        persistBotStore,
+        (store, input) => this.createAndSave(store, input, commanderBotDefaults)
+      )
+    )
+  }
+
+  private async createAndSave(
+    store: BotStore,
+    input: BotCreateParams,
+    origin?: BotOrigin | typeof commanderBotDefaults
+  ): Promise<Bot> {
+    const bot = await createBotWithHome(this.deps, store, input, origin)
+    store.saveBot(bot)
+    await persistBotStore(store)
+    this.deps.notifyBotsWritten(true)
+    return bot
   }
 
   readonly offers = botOfferCreation({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
-    makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
+    makeBot: (store, input, origin, checkpoint) =>
+      createBotWithHome(this.deps, store, input, origin, checkpoint),
     deleteBot: (botId) => this.delete({ botId, deleteFolder: true }, true),
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
-
-  /** The new bot with its home written, not yet saved; run inside the queue. */
-  private async makeBot(
-    store: BotStore,
-    input: BotCreateParams,
-    origin: BotOrigin = {},
-    checkpoint?: BotAllocationCheckpoint
-  ): Promise<Bot> {
-    const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
-    const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
-    const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
-    const reply = input.importFrom?.reply?.trim()
-    if (reply) {
-      // The old bot's own words: read as data by the import, never sent as a turn.
-      const home = botHomeFolder(bot, this.deps.botsRoot())
-      await this.deps.filesystem.makeDirectory(join(home, 'import'))
-      await this.deps.filesystem.writeText(join(home, BOT_IMPORT_REPLY_FILE), `${reply}\n`)
-    }
-    return bot
-  }
 
   /** A hidden home for a bot group, made as a bot's is: `<bots root>/group-<slug>` in Bots. */
   createGroupHome(name: string, agent: Bot['agent']) {

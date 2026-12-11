@@ -113,7 +113,8 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   let callerCurrentActive = true
   const callerCurrent = (): boolean =>
-    callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null
+    (callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null) &&
+    options?.isCurrent?.() !== false
   const openHomeNow = (): boolean => {
     const before = callerCurrent()
     const opened = intent.navigate(() => openBotHome(bot))
@@ -150,16 +151,25 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
     const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
-      if (options?.rpc) {
+      if (options?.rpc || options?.destination === 'composer') {
         throw error
       }
       console.error('Failed to open the bot chat:', error)
       return null
     })
     pickFence.setSessionId(chatSessionId)
-    if (!stillWanted(chatSessionId)) {
+    if (!stillWanted(chatSessionId) || (!chatSessionId && options?.destination === 'composer')) {
       return false
     }
+    if (options?.prepareDraft) {
+      const currentHome = readHostBots(bot.hostId).find(
+        (listed) => listed.id === bot.id
+      )?.chatSessionId
+      if (currentHome && currentHome !== chatSessionId) {
+        return false
+      }
+    }
+    const insertDraft = chatSessionId ? options?.prepareDraft?.(chatSessionId) : undefined
     if (!homeOpened) {
       // The home must be in the catalog before it can open.
       await useAppStore.getState().fetchFolderWorkspaces({
@@ -194,11 +204,17 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
           return false
         }
       }
+      if (!(shared ? callerCurrent() : stillWanted(chatSessionId))) {
+        return false
+      }
+      insertDraft?.()
       if (options?.draft) {
         appendNativeChatDraftCache(
           structuredAgentSessionDraftScopeKey(chatSessionId),
           options.draft
         )
+      }
+      if (options?.draft || options?.destination === 'composer') {
         // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
         // later. The focus request after the activation only puts the caret after it, adding nothing.
         requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {

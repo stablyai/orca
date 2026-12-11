@@ -36,6 +36,8 @@ export const EXECUTION_HOST_METHODS = [
   'agentActivity.setRead',
   'agentTeams.prepareLaunch',
   'agentTeams.tmuxCompat',
+  'commanderChat.open',
+  'commanderChat.recent',
   ...MOBILE_BOT_RPC_METHODS,
   ...MOBILE_MCP_SERVER_RPC_METHODS,
   ...MOBILE_HOST_UPDATE_RPC_METHODS,

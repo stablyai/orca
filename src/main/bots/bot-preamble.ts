@@ -181,10 +181,11 @@ export function buildBotPreamble(input: {
   name: string
   /** The bot's own agent, which its workers start on. */
   agent: BotAgent
+  systemRole?: Bot['systemRole']
   soul: string | null
   memory: string | null
 }): string {
-  const { tools, rules } = botRulesSections(input.agent)
+  const { tools, rules } = botRulesSections(input.agent, input.systemRole)
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     tools,
@@ -197,17 +198,25 @@ export function buildBotPreamble(input: {
 
 type BotRulesSections = Readonly<{ tools: string; rules: string; block: string }>
 
-const botRulesByKey = new Map<`${BotAgent}:${0 | 1}`, BotRulesSections>()
+const botRulesByKey = new Map<string, BotRulesSections>()
 
-/** Share the build-owned text across sessions on the same provider and sharing mode. */
-export function botRulesSections(agent: BotAgent): BotRulesSections {
+export function botRulesSections(
+  agent: BotAgent,
+  systemRole?: Bot['systemRole']
+): BotRulesSections {
   const sharing = teamSharingOn()
-  const key: `${BotAgent}:${0 | 1}` = `${agent}:${sharing ? 1 : 0}`
+  const key = `${agent}:${sharing ? 1 : 0}:${systemRole ?? ''}`
   const cached = botRulesByKey.get(key)
   if (cached) {
     return cached
   }
-  const tools = `## Tools\n\n${BOT_TOOLS.join('\n')}`
+  const entries = [...BOT_TOOLS]
+  if (systemRole === 'commander') {
+    entries.push(
+      `- For a worker's recurring project choice, use ${BOT_ORCA_CLI} orchestration preference-ask --commander-project <project-id> --question "<exact question>" --request <worker-question-id> --json from your Commander Home chat or with that project's Commander Memory grant. Reuse the request ID on retry. Reply to the worker with the matched answer. If automatic answers are off, the lookup is unavailable, or no single rule matches, ask the owner. Tool and script authorizations use the host's permission flow.`
+    )
+  }
+  const tools = `## Tools\n\n${entries.join('\n')}`
   const rules = `## Rules\n\n${botRules(agent, sharing).join('\n')}`
   const sections = Object.freeze({ tools, rules, block: `${tools}\n\n${rules}` })
   botRulesByKey.set(key, sections)
@@ -215,8 +224,8 @@ export function botRulesSections(agent: BotAgent): BotRulesSections {
 }
 
 /** The Tools and Rules a running chat holds, as one block: what the update sends and its key hashes. */
-export function botRulesBlock(agent: BotAgent): string {
-  return botRulesSections(agent).block
+export function botRulesBlock(agent: BotAgent, systemRole?: Bot['systemRole']): string {
+  return botRulesSections(agent, systemRole).block
 }
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
@@ -235,18 +244,18 @@ export async function readBotHomeFiles(
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
-  bot: Pick<Bot, 'name' | 'agent'>,
+  bot: Pick<Bot, 'name' | 'agent' | 'systemRole'>,
   folder: string,
   onRead?: (files: BotHomeFiles) => void
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  return buildBotPreamble({ ...bot, ...files })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
-  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'>
+  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId' | 'systemRole'>
 >(
   bots: readonly B[],
   session: {
@@ -267,7 +276,10 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  return readBotPreamble(
+    fs,
+    { name: bot.name, agent, systemRole: bot.systemRole },
+    session.launchDirectory,
+    (files) => onRead?.(bot, files, agent)
   )
 }

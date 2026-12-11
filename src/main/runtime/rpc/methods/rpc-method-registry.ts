@@ -65,6 +65,9 @@ import { STATS_METHODS } from './host-management/stats'
 import { USAGE_ANALYTICS_METHODS } from './host-management/usage-analytics'
 import { ACCOUNT_METHODS } from './accounts/accounts'
 import { ANTIGRAVITY_ACCOUNT_METHODS } from './accounts/antigravity-accounts'
+import { COMMANDER_CHAT_ASK_PREFERENCE } from './commander-chat-preference'
+import { COMMANDER_CHAT_OPEN, COMMANDER_CHAT_RECENT } from './commander-chat'
+import { COMMANDER_PHONE_METHODS } from './commander-phone'
 import { ORCA_ACCOUNT_METHODS } from './orca-account'
 import { USAGE_CREDENTIAL_METHODS } from './accounts/usage-credentials'
 import { GITHUB_METHODS } from './source-control/github/github'
@@ -181,6 +184,10 @@ const SERVICE_RPC_METHODS = [
   ...ACCOUNT_METHODS,
   ...ANTIGRAVITY_ACCOUNT_METHODS,
   ...ORCA_ACCOUNT_METHODS,
+  COMMANDER_CHAT_OPEN,
+  COMMANDER_CHAT_ASK_PREFERENCE,
+  COMMANDER_CHAT_RECENT,
+  ...COMMANDER_PHONE_METHODS,
   ...USAGE_CREDENTIAL_METHODS,
   SESSION_TAB_OPEN_FILE_METHOD,
   ...GITHUB_METHODS,
