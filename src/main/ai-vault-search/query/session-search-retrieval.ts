@@ -5,11 +5,11 @@ import { SessionSearchCursorError } from './session-search-page-cursor'
 import { readIndexGeneration } from '../storage/session-search-index-generation'
 import type { RankedSession, MessageRow, SessionRow } from './session-search-hit-ranking'
 import {
-  andExpression,
-  orExpression,
-  phraseExpression,
+  andMatchExpression,
+  orMatchExpression,
+  phraseMatchExpression,
   planSessionSearchQuery,
-  scopedExpression,
+  type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
 import type { SessionRowFilter } from './session-search-row-filter'
@@ -27,6 +27,7 @@ const RECENT_SCAN_FACTOR = 20
 // BM25 column order: user, assistant, tool, identifiers.
 const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
 const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
+const CONVERSATION_CJK_WEIGHTS = '3.0, 2.0, 0.0, 1.0'
 
 // Keep SQL text stable for statement-cache reuse.
 const SESSION_COLUMN_LIST = (
@@ -69,8 +70,11 @@ export type Retrieved = {
   repairedTerms?: string[]
 }
 
-export function scopedWeights(scope: SessionSearchScope): string {
-  return scope === 'all' ? FULL_WEIGHTS : CONVERSATION_WEIGHTS
+export function scopedWeights(scope: SessionSearchScope, cjk = false): string {
+  if (scope === 'all') {
+    return FULL_WEIGHTS
+  }
+  return cjk ? CONVERSATION_CJK_WEIGHTS : CONVERSATION_WEIGHTS
 }
 
 export class SessionSearchRetrieval {
@@ -90,7 +94,7 @@ export class SessionSearchRetrieval {
       }
       return sessionCache.get(id) !== null
     })
-    const match = (expression: string): MessageRow[] => {
+    const match = (expression: SessionSearchMatchExpression): MessageRow[] => {
       const rows = this.match(expression, scope, postings)
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
@@ -99,7 +103,7 @@ export class SessionSearchRetrieval {
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
-    const exact = this.phraseThenAnd(plan, match)
+    const exact = this.phraseThenAnd(plan, scope.scope, match)
     if (exact) {
       return {
         ...exact,
@@ -108,12 +112,15 @@ export class SessionSearchRetrieval {
         sessions: sessionsFor(exact.rows)
       }
     }
-    const original = { rows: match(orExpression(plan.terms)), route: 'or' as const }
+    const original = {
+      rows: match(orMatchExpression(plan.terms, scope.scope)),
+      route: 'or' as const
+    }
     const vocabulary = new SessionSearchVocabularyBudget()
     const repaired = this.repair(plan, scope.scope, postings, vocabulary)
     const attempted = repaired
-      ? (this.phraseThenAnd(repaired, match) ?? {
-          rows: match(orExpression(repaired.terms)),
+      ? (this.phraseThenAnd(repaired, scope.scope, match) ?? {
+          rows: match(orMatchExpression(repaired.terms, scope.scope)),
           route: 'or' as const
         })
       : null
@@ -244,31 +251,32 @@ export class SessionSearchRetrieval {
   /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
   private phraseThenAnd(
     plan: SessionSearchQueryPlan,
-    match: (expression: string) => MessageRow[]
+    searchScope: SessionSearchScope,
+    match: (expression: SessionSearchMatchExpression) => MessageRow[]
   ): { rows: MessageRow[]; route: 'phrase' | 'and' } | null {
     const tokens = plan.phrase
     // Single-token literals get an exact attempt before identifier expansion; single prose words go to OR.
     if (tokens.length === 0 || (tokens.length < 2 && !plan.literal)) {
       return null
     }
-    const phrase = match(phraseExpression(tokens))
+    const phrase = match(phraseMatchExpression(tokens, searchScope))
     if (phrase.length > 0) {
       return { rows: phrase, route: 'phrase' }
     }
     if (tokens.length < 2) {
       return null
     }
-    const and = match(andExpression(tokens))
+    const and = match(andMatchExpression(tokens, searchScope))
     return and.length > 0 ? { rows: and, route: 'and' } : null
   }
 
   private match(
-    expression: string,
+    expression: SessionSearchMatchExpression,
     scope: RetrievalScope,
     postings: SessionSearchPostings
   ): MessageRow[] {
     const rows: MessageRow[] = []
-    for (const row of postings.matching(expression)) {
+    for (const row of postings.matching(expression.match, expression.scoped)) {
       rows.push(row)
       if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
         break
@@ -281,10 +289,10 @@ export class SessionSearchRetrieval {
     const ids = [...admitted.keys()]
     // Why: one range cursor retains BM25's corpus statistics across all admitted rows.
     const scores = this.db
-      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope)}) AS score
+      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope, expression.cjk)}) AS score
         FROM messages_fts WHERE messages_fts MATCH ?
         AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`)
-      .iterate(scopedExpression(scope.scope, expression), Math.min(...ids), Math.max(...ids))
+      .iterate(expression.scoped, Math.min(...ids), Math.max(...ids))
     for (const score of scores) {
       const row = admitted.get(Number(score.rowid))
       if (row) {

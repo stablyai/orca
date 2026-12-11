@@ -1,5 +1,6 @@
 import type { SessionSearchScope } from './session-search-engine-types'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
+import { cjkQueryParts, hasCjk } from '../storage/session-search-cjk'
 
 // Match unicode61 token characters; session-search-fts5-contract.test.ts checks against SQLite.
 const INDEX_TOKEN = /[\p{L}\p{N}\p{M}\p{Co}_./+-]+/gu
@@ -65,6 +66,10 @@ export function planSessionSearchQuery(
   const terms = [...new Set(body)]
   const extra: string[] = []
   for (const term of terms) {
+    // Mixed CJK+ASCII tokens are searched as anchored CJK shadow phrases; splitting ASCII pieces would widen e.g. "API\u53E3" to any "api" hit.
+    if (hasCjk(term)) {
+      continue
+    }
     for (const piece of identifierShadowTerms(term, 12)) {
       if (!terms.includes(piece) && !STOP_WORDS.has(piece) && !extra.includes(piece)) {
         extra.push(piece)
@@ -98,6 +103,80 @@ export function orExpression(terms: readonly string[]): string {
 }
 
 const CONVERSATION_COLUMNS = '{user_text assistant_text}'
+const CONVERSATION_CJK_COLUMNS = '{user_text assistant_text identifiers}'
+
+export type SessionSearchMatchExpression = {
+  match: string
+  scoped: string
+  cjk: boolean
+}
+
+function formatCjkPart(text: string, prefix: boolean): string {
+  return prefix ? `${quoteFtsTerm(text)}*` : quoteFtsTerm(text)
+}
+
+/** Build an FTS5 match expression for a single term, expanding CJK substrings into identifiers without widening non-CJK terms. */
+export function termMatchExpression(term: string, scope: SessionSearchScope): string {
+  if (!hasCjk(term)) {
+    const quoted = quoteFtsTerm(term)
+    return scope === 'all' ? quoted : `${CONVERSATION_COLUMNS}: ${quoted}`
+  }
+  const parts = cjkQueryParts(term)
+  if (parts.kind === 'prefix') {
+    const prefixExpr = formatCjkPart(parts.value, true)
+    return scope === 'all' ? prefixExpr : `${CONVERSATION_CJK_COLUMNS}: ${prefixExpr}`
+  }
+  if (parts.kind === 'exact') {
+    const exactExpr = quoteFtsTerm(parts.value)
+    return scope === 'all' ? exactExpr : `${CONVERSATION_CJK_COLUMNS}: ${exactExpr}`
+  }
+  const shadowPhrase = parts.parts.map((part) => formatCjkPart(part.text, part.prefix)).join(' + ')
+  const verbatim = quoteFtsTerm(term)
+  const prose = scope === 'all' ? verbatim : `${CONVERSATION_COLUMNS}: ${verbatim}`
+  return `(${prose} OR identifiers: (${shadowPhrase}))`
+}
+
+export function phraseMatchExpression(
+  terms: readonly string[],
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
+  if (terms.length === 1) {
+    const term = terms[0]!
+    return {
+      match: termMatchExpression(term, 'all'),
+      scoped: termMatchExpression(term, scope),
+      cjk: hasCjk(term)
+    }
+  }
+  const expression = phraseExpression(terms)
+  return {
+    match: expression,
+    scoped: scopedExpression(scope, expression),
+    cjk: false
+  }
+}
+
+export function andMatchExpression(
+  terms: readonly string[],
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
+  return {
+    match: terms.map((term) => termMatchExpression(term, 'all')).join(' AND '),
+    scoped: terms.map((term) => termMatchExpression(term, scope)).join(' AND '),
+    cjk: terms.some(hasCjk)
+  }
+}
+
+export function orMatchExpression(
+  terms: readonly string[],
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
+  return {
+    match: terms.map((term) => termMatchExpression(term, 'all')).join(' OR '),
+    scoped: terms.map((term) => termMatchExpression(term, scope)).join(' OR '),
+    cjk: terms.some(hasCjk)
+  }
+}
 
 // Parenthesize the expression so the column filter applies to every term.
 export function scopedExpression(scope: SessionSearchScope, expression: string): string {

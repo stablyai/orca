@@ -34,11 +34,12 @@ export class SessionSearchPostings {
     return true
   }
 
-  *matching(expression: string): Generator<MessageRow> {
-    let window = this.windows.get(expression)
+  *matching(expression: string, scopedFilter?: string): Generator<MessageRow> {
+    const key = scopedFilter === undefined ? expression : `${expression}\0${scopedFilter}`
+    let window = this.windows.get(key)
     if (!window) {
       window = { rows: [], after: null, complete: false }
-      this.windows.set(expression, window)
+      this.windows.set(key, window)
     }
     // Why: an own-term probe and its later retrieval must share the already-examined window.
     yield* window.rows
@@ -68,7 +69,7 @@ export class SessionSearchPostings {
       }
       if (
         this.scope === 'conversation' &&
-        !scoped.get(scopedExpression(this.scope, expression), window.after)
+        !scoped.get(scopedFilter ?? scopedExpression(this.scope, expression), window.after)
       ) {
         continue
       }

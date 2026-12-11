@@ -3,6 +3,7 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { SessionSearchEngine, type SessionSearchEngineOptions } from './session-search-engine'
 import { cwdKey } from '../storage/session-search-file-records'
 import { identifierShadowText } from '../storage/session-search-identifier-split'
+import { cjkShadowText, combineShadowText } from '../storage/session-search-cjk'
 import { SessionSearchStore } from '../storage/session-search-store'
 import {
   openSessionSearchIndexFile,
@@ -86,8 +87,15 @@ export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession)
     const user = role === 'user' ? text : ''
     const assistant = role === 'assistant' ? text : ''
     const tool = role === 'tool' ? `${text} ${toolText}`.trim() : toolText
+    const cjk = role === 'tool' ? '' : cjkShadowText(text)
     db.prepare(
       'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
-    ).run(messageId, user, assistant, tool, identifierShadowText(`${text} ${toolText}`))
+    ).run(
+      messageId,
+      user,
+      assistant,
+      tool,
+      combineShadowText(identifierShadowText(`${text} ${toolText}`), cjk)
+    )
   }
 }

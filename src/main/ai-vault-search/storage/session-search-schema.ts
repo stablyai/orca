@@ -147,10 +147,44 @@ const FILES_REPAIR_SQL =
   )`
   )
 
+const CJK_SQL_GLOB = '*[\u1100-\u11FF\u2E80-\uD7FF\uF900-\uFAFF\uFF65-\uFFDC\u{20000}-\u{323AF}]*'
+
+// Transcripts indexed before CJK substring tokenization (user/assistant/titles only).
+const CJK_SEARCH_REPAIR_SQL = `
+CREATE VIRTUAL TABLE IF NOT EXISTS temp.session_search_cjk_repair_vocab USING fts5vocab(main, messages_fts, 'row');
+CREATE VIRTUAL TABLE IF NOT EXISTS temp.session_search_cjk_repair_instances USING fts5vocab(main, messages_fts, 'instance');
+UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IN (
+  SELECT m.session_row_id
+  FROM (SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '1'
+  )) AS pending
+  CROSS JOIN temp.session_search_cjk_repair_vocab r
+  CROSS JOIN temp.session_search_cjk_repair_instances v
+  CROSS JOIN messages m
+  -- CROSS JOIN preserves pending -> r -> v -> m order so SQLite never scans v before checking meta/GLOB.
+  WHERE r.term GLOB '${CJK_SQL_GLOB}'
+    AND v.term = r.term
+    AND v.col IN ('user_text', 'assistant_text')
+    AND m.id = v.doc
+    AND m.role != 'tool'
+);
+UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IN (
+  SELECT sessions.id
+  FROM (SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '1'
+  )) AS pending
+  CROSS JOIN sessions
+  WHERE sessions.title GLOB '${CJK_SQL_GLOB}'
+);
+DROP TABLE IF EXISTS temp.session_search_cjk_repair_instances;
+DROP TABLE IF EXISTS temp.session_search_cjk_repair_vocab;
+INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '1');
+`
+
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {
     version: SESSION_SEARCH_SCHEMA_VERSION,
-    sql: `${SCHEMA_SQL}${FILES_REPAIR_SQL}`,
+    sql: `${SCHEMA_SQL}${FILES_REPAIR_SQL}${CJK_SEARCH_REPAIR_SQL}`,
     afterSchema: (db) => {
       db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
         'index_incarnation',
