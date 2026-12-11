@@ -8,6 +8,7 @@ const envQueues = new Map<
   { active: number; waiting: { id: string; start: () => void; cancel: () => void }[] }
 >()
 export const restoredDraftPaths = new Map<string, Set<string>>()
+export const restoredHeldPaths = new Map<string, Set<string>>()
 const stagedPathCounts = new Map<string, number>()
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
@@ -87,14 +88,52 @@ const pickImages = (
   )
 ]
 
+const isEligibleRestoredPath = (p: string): boolean =>
+  isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
+
 export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatComposerDraft): void {
-  const list = pickImages(
-    draft?.images,
-    (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
-  )
+  const list = pickImages(draft?.images, isEligibleRestoredPath)
   void (list.length
     ? restoredDraftPaths.set(scope, new Set(list))
     : restoredDraftPaths.delete(scope))
+}
+
+export function noteRestoredNativeChatHeldImages(
+  scope: string,
+  images?: readonly { path: string; connectionId?: string | null }[]
+): void {
+  const list = pickImages(images, isEligibleRestoredPath)
+  void (list.length ? restoredHeldPaths.set(scope, new Set(list)) : restoredHeldPaths.delete(scope))
+}
+
+export function addRestoredNativeChatDraftImages(scope: string, paths: readonly string[]): void {
+  const list = paths.filter((p) => p && isEligibleRestoredPath(p))
+  if (!list.length) {
+    return
+  }
+  const dest = restoredDraftPaths.get(scope) ?? new Set<string>()
+  list.forEach((p) => dest.add(p))
+  restoredDraftPaths.set(scope, dest)
+}
+
+export const hasRestoredNativeChatDraftPaths = (scope: string): boolean =>
+  (restoredDraftPaths.get(scope)?.size ?? 0) > 0 || (restoredHeldPaths.get(scope)?.size ?? 0) > 0
+
+export function moveRestoredNativeChatPaths(from: string, to: string): void {
+  for (const map of [restoredDraftPaths, restoredHeldPaths]) {
+    const restored = map.get(from)
+    if (restored) {
+      const dest = map.get(to) ?? new Set<string>()
+      restored.forEach((p) => dest.add(p))
+      map.set(to, dest)
+      map.delete(from)
+    }
+  }
+}
+
+export function clearRestoredNativeChatPaths(scope: string): void {
+  restoredDraftPaths.delete(scope)
+  restoredHeldPaths.delete(scope)
 }
 
 const norm = (p: string): string => {
@@ -109,9 +148,10 @@ export async function resolveRestoredRemoteClientFiles(
   alreadyStaged: ReadonlySet<string>,
   worktreeId?: string
 ): Promise<string[]> {
-  const restored = restoredDraftPaths.get(scope)
+  const restoredDraft = restoredDraftPaths.get(scope)
+  const restoredHeld = restoredHeldPaths.get(scope)
   const stat = typeof window === 'undefined' ? undefined : window.api?.fs?.stat
-  if (!restored?.size || !stat) {
+  if ((!restoredDraft?.size && !restoredHeld?.size) || !stat) {
     return []
   }
   const [{ userNamedFileAccess }, { useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
@@ -127,7 +167,10 @@ export async function resolveRestoredRemoteClientFiles(
   const dir = root ? norm(root) : ''
   const candidates = pickImages(
     input.attachments,
-    (p) => restored.has(p) && !alreadyStaged.has(p) && !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
+    (p) =>
+      Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) &&
+      !alreadyStaged.has(p) &&
+      !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
   )
   return (
     await Promise.all(

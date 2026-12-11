@@ -175,6 +175,7 @@ function deliver(
       toPost = applyPreparedBotItemUpload(latest, outcome)
       update(key, id, {
         originalText: toPost.originalText,
+        rewrittenTextPaths: toPost.rewrittenTextPaths,
         paths: toPost.paths,
         event: toPost.event,
         uploadState: undefined,

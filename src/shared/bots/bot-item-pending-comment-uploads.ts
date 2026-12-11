@@ -25,6 +25,7 @@ export type BotItemPendingComment = {
   skipped?: readonly number[]
   intent?: BotItemPendingIntent
   originalText?: string
+  rewrittenTextPaths?: Readonly<Record<string, string>>
   retriedAt?: number
   failed: boolean
   uploadState?: 'uploading' | 'failed'
@@ -32,11 +33,17 @@ export type BotItemPendingComment = {
   mayHaveArrived?: true
 }
 
+export type BotItemPendingPreparedUpload = {
+  text: string
+  paths: readonly string[]
+  rewrittenTextPaths?: Readonly<Record<string, string>>
+}
+
 export type BotItemPendingCommentUpload = {
   prepare: (controls: {
     onProgress?: () => void
     signal?: AbortSignal
-  }) => Promise<{ text: string; paths: readonly string[] }>
+  }) => Promise<BotItemPendingPreparedUpload>
   release: () => void
 }
 
@@ -79,7 +86,7 @@ type PendingUploadState = {
 }
 
 export type PendingUploadOutcome =
-  | { status: 'prepared'; text: string; paths: readonly string[] }
+  | ({ status: 'prepared' } & BotItemPendingPreparedUpload)
   | { status: 'stalled' }
   | { status: 'failed' }
   | { status: 'discarded' }
@@ -95,13 +102,14 @@ function clearTimer(state: PendingUploadState): void {
 
 export function applyPreparedBotItemUpload(
   entry: BotItemPendingComment,
-  prepared: { text: string; paths: readonly string[] }
+  prepared: BotItemPendingPreparedUpload
 ): BotItemPendingComment {
   const originalText =
     entry.originalText ?? (typeof entry.event.data.text === 'string' ? entry.event.data.text : '')
   return {
     ...entry,
     originalText,
+    ...(prepared.rewrittenTextPaths ? { rewrittenTextPaths: prepared.rewrittenTextPaths } : {}),
     paths: prepared.paths,
     event: {
       ...entry.event,
@@ -219,7 +227,14 @@ export function prepareBotItemPendingUpload(id: string): Promise<PendingUploadOu
           if (state.attempt !== currentAttempt || settled) {
             return
           }
-          finish({ status: 'prepared', text: prepared.text, paths: prepared.paths })
+          finish({
+            status: 'prepared',
+            text: prepared.text,
+            paths: prepared.paths,
+            ...(prepared.rewrittenTextPaths
+              ? { rewrittenTextPaths: prepared.rewrittenTextPaths }
+              : {})
+          })
         },
         () => {
           if (state.attempt !== currentAttempt || settled) {

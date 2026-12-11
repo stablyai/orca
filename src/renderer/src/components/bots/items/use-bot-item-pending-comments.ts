@@ -18,6 +18,8 @@ import {
   type BotItemPendingComments
 } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemRefusedReplyText } from '../../../../../shared/bots/bot-item-refused-reply'
+import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '../bot-presentation'
 import { botHostTakes } from '../bot-host-capability'
@@ -33,6 +35,47 @@ import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-ite
 import { rereadBotItemView } from './use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
+
+function extractRewrittenTextPaths(
+  originalText: string,
+  preparedText: string
+): Record<string, string> | undefined {
+  if (originalText === preparedText) {
+    return undefined
+  }
+  const origParts = nativeChatTextAttachmentParts(originalText, true, () => true).filter(
+    (part): part is { text: string; path: string } => Boolean(part.path)
+  )
+  const prepParts = nativeChatTextAttachmentParts(preparedText, true, () => true).filter(
+    (part): part is { text: string; path: string } => Boolean(part.path)
+  )
+  if (origParts.length !== prepParts.length) {
+    return undefined
+  }
+  const rewritten: Record<string, string> = {}
+  let count = 0
+  for (let i = 0; i < origParts.length; i += 1) {
+    const orig = origParts[i]!.path
+    const prep = prepParts[i]!.path
+    if (orig !== prep) {
+      rewritten[orig] = prep
+      count += 1
+    }
+  }
+  return count > 0 ? rewritten : undefined
+}
+
+function applyRewrittenTextPaths(
+  text: string,
+  rewritten?: Readonly<Record<string, string>>
+): string {
+  if (!text || !rewritten) {
+    return text
+  }
+  return nativeChatTextAttachmentParts(text, true, (path) => Object.hasOwn(rewritten, path))
+    .map((part) => (part.path ? formatNativeChatFileReference(rewritten[part.path]!) : part.text))
+    .join('')
+}
 
 export type BotItemPendingCommentAttachSession = {
   sessionId: string
@@ -74,9 +117,11 @@ export function useBotItemPendingComments(
       return {
         prepare: async (controls) => {
           const prepared = await stagedInput.prepare({ text, attachments }, session, controls)
+          const rewrittenTextPaths = extractRewrittenTextPaths(text, prepared.text)
           return {
             text: prepared.text,
-            paths: prepared.attachments?.map((attachment) => attachment.path) ?? []
+            paths: prepared.attachments?.map((attachment) => attachment.path) ?? [],
+            ...(rewrittenTextPaths ? { rewrittenTextPaths } : {})
           }
         },
         release: () => stagedInput.release()
@@ -102,11 +147,12 @@ export function useBotItemPendingComments(
       ),
     // An ask of several keeps its picks held for its card's recovery row; only the words they don't
     // keep go back to the box.
-    returnText: (text, { intent }) => {
+    returnText: (text, { intent, rewrittenTextPaths }) => {
       const held = intent
         ? readNativeChatDraftCache(botItemHeldAnswersScope(bot, uid, intent.askId))
         : ''
-      returnBotItemCommentDraft(bot, uid, botItemRefusedReplyText(intent, text, held))
+      const refused = botItemRefusedReplyText(intent, text, held)
+      returnBotItemCommentDraft(bot, uid, applyRewrittenTextPaths(refused, rewrittenTextPaths))
     },
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.

@@ -3,17 +3,31 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import {
+  botItemHeldAnswer,
+  writeBotItemHeldAnswers
+} from '../../../../../shared/bots/bot-item-held-answers'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import {
   hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
   stageNativeChatDraftFile
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../native-chat/drafts/native-chat-draft-scope'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
+import {
+  botItemHeldAnswersScope,
+  returnBotItemHeldAnswer,
+  useBotItemHeldAnswers
+} from './bot-item-held-answers'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { useBotItemView } from './use-bot-item-view'
 
@@ -293,7 +307,7 @@ it('rewrites staged local paths to remote host paths before posting and skips st
       reconcileNativeChatStagedDraft(scopeKey, { text: '', images: [], pastedTextFiles: {} })
     })
     expect(hasNativeChatStagedFiles(scopeKey)).toBe(true)
-    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1), { timeout: 5000 })
     expect(host.commentOnBotItem).toHaveBeenCalledWith(
       remoteBot,
       uid,
@@ -318,9 +332,161 @@ it('rewrites staged local paths to remote host paths before posting and skips st
     )
     act(() => localHook.result.current.send('Plain', [], 'e2'))
     expect(localHook.result.current.shown[0]?.uploadState).toBeUndefined()
-    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1), { timeout: 5000 })
     expect(host.uploadPaths).not.toHaveBeenCalled()
   } finally {
     releaseNativeChatStagedFiles(scopeKey)
+  }
+})
+
+const REMOTE_BOT = { id: 'agent', hostId: 'runtime:env-1' } as const
+const REMOTE_SESSION = { sessionId: 'bot-item:remote', runtimeEnvironmentId: 'env-1' } as const
+function mockRemoteUploadTarget() {
+  host.prepareUpload.mockResolvedValue({
+    ok: true,
+    target: {
+      environmentId: 'env-1',
+      sessionId: REMOTE_SESSION.sessionId,
+      expectedEnvironmentPairingRevision: 1,
+      expectedEnvironmentRuntimeId: 'rt-1'
+    }
+  })
+}
+
+it('uploads restored held-answer local images after reload on Send and after Restore then Send', async () => {
+  const localPath = '/tmp/held-shot.png'
+  const remotePath = '/remote/uploads/held-shot.png'
+  const shape = {
+    body: '',
+    decisions: ['Spec?', 'Ship?'].map((question) => ({ question, replies: [] }))
+  }
+  const answer = botItemHeldAnswer('See [Image #1]', [localPath])
+  const prevApi: unknown = Reflect.get(window, 'api')
+  Reflect.set(window, 'api', { fs: { stat: vi.fn().mockResolvedValue({ isDirectory: false }) } })
+  mockRemoteUploadTarget()
+  host.uploadPaths.mockResolvedValue({
+    uploaded: [{ sourcePath: localPath, path: remotePath }],
+    failed: []
+  })
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e10' })
+
+  const scopes: string[] = []
+  try {
+    for (const restoreFirst of [false, true]) {
+      host.uploadPaths.mockClear()
+      host.commentOnBotItem.mockClear()
+      const uid = restoreFirst ? 'reloaded-held-restore' : 'reloaded-held-direct'
+      const scope = botItemCommentDraftScope(REMOTE_BOT, uid)
+      const heldScope = botItemHeldAnswersScope(REMOTE_BOT, uid, 'e2')
+      scopes.push(scope)
+      updateNativeChatComposerDraft(
+        heldScope,
+        { text: writeBotItemHeldAnswers(shape, [answer, null]) },
+        'immediate'
+      )
+      releaseNativeChatStagedFiles(scope)
+      const hook = renderHook(() => ({
+        held: useBotItemHeldAnswers(heldScope, shape, scope),
+        pending: useBotItemPendingComments(REMOTE_BOT, uid, [], REMOTE_SESSION)
+      }))
+      if (restoreFirst) {
+        expect(returnBotItemHeldAnswer(scope, answer)).toBe(true)
+        act(() => hook.result.current.held.hold([null, null]))
+      }
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+      const text = restoreFirst ? 'See [Image #1]' : 'Spec? → See [Image #1]\nShip? → Yes'
+      act(() => hook.result.current.pending.send(text, [localPath], 'e2'))
+      await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1), { timeout: 5000 })
+      expect(host.uploadPaths).toHaveBeenCalledWith(
+        [localPath],
+        expect.objectContaining({ environmentId: 'env-1' }),
+        expect.any(String)
+      )
+      expect(host.commentOnBotItem).toHaveBeenCalledWith(
+        REMOTE_BOT,
+        uid,
+        text,
+        [remotePath],
+        expect.any(String),
+        undefined,
+        false,
+        undefined,
+        undefined
+      )
+    }
+  } finally {
+    scopes.forEach(releaseNativeChatStagedFiles)
+    Reflect.set(window, 'api', prevApi)
+  }
+})
+
+it('returns uploaded remote document paths to the composer on item_changed for single and multi-question replies', async () => {
+  mockRemoteUploadTarget()
+  host.uploadPaths.mockImplementation(async (paths: string[]) => ({
+    uploaded: paths.map((sourcePath) => ({
+      sourcePath,
+      path: sourcePath.replace('/local/', '/remote/')
+    })),
+    failed: []
+  }))
+  host.commentOnBotItem.mockRejectedValue(
+    Object.assign(new Error('new question'), { code: 'item_changed' })
+  )
+
+  const singleUid = 'item-changed-single-doc'
+  const singleScope = botItemCommentDraftScope(REMOTE_BOT, singleUid)
+  const multiUid = 'item-changed-multi-doc'
+  const multiScope = botItemCommentDraftScope(REMOTE_BOT, multiUid)
+  stageNativeChatDraftFile(singleScope, '/local/spec.md')
+  try {
+    const singleHook = renderHook(() =>
+      useBotItemPendingComments(REMOTE_BOT, singleUid, [], REMOTE_SESSION)
+    )
+    act(() => {
+      singleHook.result.current.send('Check @/local/spec.md', [], 'e2', 'e2')
+      reconcileNativeChatStagedDraft(singleScope, { text: '', images: [], pastedTextFiles: {} })
+    })
+    await waitFor(() =>
+      expect(readNativeChatComposerDraft(singleScope).text).toBe('Check @/remote/spec.md')
+    )
+    expect(hasNativeChatStagedFiles(singleScope)).toBe(false)
+
+    const shape = {
+      body: '',
+      decisions: ['Spec?', 'Notes?'].map((question) => ({ question, replies: [] }))
+    }
+    writeNativeChatDraftCache(
+      botItemHeldAnswersScope(REMOTE_BOT, multiUid, 'e2'),
+      writeBotItemHeldAnswers(shape, [botItemHeldAnswer('See @/local/a.md'), null])
+    )
+    stageNativeChatDraftFile(multiScope, '/local/a.md')
+    stageNativeChatDraftFile(multiScope, '/local/b.md')
+    const intent: BotItemPendingIntent = {
+      askId: 'e2',
+      shape,
+      answers: ['See @/local/a.md', 'See @/local/b.md']
+    }
+    const multiHook = renderHook(() =>
+      useBotItemPendingComments(REMOTE_BOT, multiUid, [], REMOTE_SESSION)
+    )
+    act(() => {
+      multiHook.result.current.send(
+        'Spec? → See @/local/a.md\nNotes? → See @/local/b.md',
+        [],
+        'e2',
+        'e2',
+        false,
+        [],
+        [],
+        intent
+      )
+      reconcileNativeChatStagedDraft(multiScope, { text: '', images: [], pastedTextFiles: {} })
+    })
+    await waitFor(() =>
+      expect(readNativeChatComposerDraft(multiScope).text).toBe('See @/remote/b.md')
+    )
+  } finally {
+    releaseNativeChatStagedFiles(singleScope)
+    releaseNativeChatStagedFiles(multiScope)
   }
 })

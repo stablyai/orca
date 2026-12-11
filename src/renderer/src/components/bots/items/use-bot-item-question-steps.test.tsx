@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemHeldAnswer,
-  botItemHeldAnswersComment
+  botItemHeldAnswersComment,
+  writeBotItemHeldAnswers
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
@@ -25,6 +26,7 @@ import {
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import {
   hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
   stageNativeChatDraftFile
@@ -833,6 +835,40 @@ it('keeps an older ask staged file held when a newer ask becomes active and rele
       hook.result.current.steps!.pick(0, '')
     })
     expect(hasNativeChatStagedFiles(scope)).toBe(false)
+  } finally {
+    releaseNativeChatStagedFiles(scope)
+  }
+})
+
+it('tracks restored held-answer images after reload and keeps them tracked across Restore', () => {
+  const uid = 'held-reload-restore'
+  const scope = botItemCommentDraftScope(bot, uid)
+  const heldScope = botItemHeldAnswersScope(bot, uid, 'e2')
+  const localPath = '/tmp/held-shot.png'
+  const shape = {
+    body: '',
+    decisions: [HOSTS, GO, PLAN].map((question) => ({ question, replies: [] }))
+  }
+  const answer = botItemHeldAnswer('See [Image #1]', [localPath])
+  // Simulate reload: held answer exists in draft storage while in-memory staged map is empty.
+  updateNativeChatComposerDraft(
+    heldScope,
+    { text: writeBotItemHeldAnswers(shape, [answer, null, null]) },
+    'immediate'
+  )
+  releaseNativeChatStagedFiles(scope)
+  try {
+    const { hook } = steps(uid)
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+    expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+
+    // Restoring the held answer into the composer box and clearing the held answer must keep
+    // the local image tracked for remote upload on Send.
+    expect(returnBotItemHeldAnswer(scope, answer)).toBe(true)
+    act(() => {
+      hook.result.current.steps!.pick(0, '')
+    })
+    expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
   } finally {
     releaseNativeChatStagedFiles(scope)
   }
