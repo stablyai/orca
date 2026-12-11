@@ -28,6 +28,7 @@ import { useSidebarFeedbackImages } from './use-sidebar-feedback-images'
 import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
 import {
   getKnownNewerUpdate,
+  saveFeedbackTextForRestart,
   takeFeedbackTextSavedForRestart,
   useRestoreFeedbackTextAfterUpdate
 } from './feedback-update-prompt'
@@ -142,6 +143,7 @@ export function SidebarFeedbackDialog({
 
   const handleSubmit = async (options?: { skipUpdatePrompt?: boolean }): Promise<void> => {
     setUpdatePromptOpen(false)
+    takeFeedbackTextSavedForRestart()
     if (isSubmitting || hasPendingImageReads()) {
       return
     }
@@ -158,6 +160,8 @@ export function SidebarFeedbackDialog({
     }
     // Reuse the updater's last result; never block sending on a fresh network check.
     if (!options?.skipUpdatePrompt && getKnownNewerUpdate(useAppStore.getState().updateStatus)) {
+      // Saved while asking: an automatic update can restart before the user answers.
+      saveFeedbackTextForRestart(userText)
       setUpdatePromptOpen(true)
       return
     }
@@ -197,7 +201,6 @@ export function SidebarFeedbackDialog({
           ) {
             clearFeedbackDraft()
           }
-          takeFeedbackTextSavedForRestart()
           if (mountedRef.current) {
             // The dialog closes after delivery; report lost screenshots without implying they remain recoverable here.
             if (result.imagesFailure) {

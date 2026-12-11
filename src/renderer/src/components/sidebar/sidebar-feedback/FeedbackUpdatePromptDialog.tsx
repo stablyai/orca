@@ -10,8 +10,7 @@ import {
 import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
-import { getKnownNewerUpdate, saveFeedbackTextForRestart } from './feedback-update-prompt'
+import { getKnownNewerUpdate, takeFeedbackTextSavedForRestart } from './feedback-update-prompt'
 
 type FeedbackUpdatePromptDialogProps = {
   hasImages: boolean
@@ -32,10 +31,6 @@ export function FeedbackUpdatePromptDialog({
   }
 
   const restartToUpdate = (): void => {
-    const text = stripClientEnvironmentFooter(useAppStore.getState().feedbackDraft.feedback).trim()
-    if (text) {
-      saveFeedbackTextForRestart(text)
-    }
     void window.api.updater.quitAndInstall().catch((error: unknown) => {
       console.error('Failed to restart to update before sending feedback:', error)
     })
@@ -61,7 +56,16 @@ export function FeedbackUpdatePromptDialog({
     )
 
   return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          // Backing out without restarting must not restore this text later.
+          takeFeedbackTextSavedForRestart()
+          onClose()
+        }
+      }}
+    >
       <DialogContent size="confirm" initialFocus="cancel">
         <DialogHeader>
           <DialogTitle>
