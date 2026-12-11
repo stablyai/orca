@@ -434,8 +434,8 @@ describe('agent-home session file cleanup ownership boundary', () => {
       writeFileSync(join(hermesSessions, `a-live-${String(i).padStart(4, '0')}.json`), livePayload)
     }
     const deadFiles: string[] = []
-    for (let i = 0; i < 5; i += 1) {
-      const file = join(hermesSessions, `z-dead-${i}.json`)
+    for (let i = 0; i < 30; i += 1) {
+      const file = join(hermesSessions, `z-dead-${String(i).padStart(2, '0')}.json`)
       writeFileSync(file, makeOrcaSessionJson(stateDir, `tok-dead-${i}`))
       deadFiles.push(file)
     }
@@ -460,9 +460,12 @@ describe('agent-home session file cleanup ownership boundary', () => {
       ]
     })
 
-    const first = await cleanup.sweep()
-    const second = await cleanup.sweep()
-    expect(first.removed + second.removed).toBe(5)
+    // 3 sweeps deterministically cover all 1080 entries even on unsorted filesystems after removals shift indices.
+    let totalRemoved = 0
+    for (let s = 0; s < 3; s += 1) {
+      totalRemoved += (await cleanup.sweep()).removed
+    }
+    expect(totalRemoved).toBe(30)
     for (const file of deadFiles) {
       expect(existsSync(file)).toBe(false)
     }
