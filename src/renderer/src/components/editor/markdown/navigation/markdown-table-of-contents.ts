@@ -42,20 +42,36 @@ type MarkdownAstNode = {
   alt?: string | null
   children?: MarkdownAstNode[]
   depth?: number
+  identifier?: string
   type?: string
   value?: string
 }
 
+// Why: the preview renders a footnote reference as its number, in order of first use, and
+// rehype-slug slugs that number as part of the heading text.
+function footnoteReferenceNumber(node: MarkdownAstNode, numbers: Map<string, number>): string {
+  const id = node.identifier ?? ''
+  const number = numbers.get(id) ?? numbers.size + 1
+  numbers.set(id, number)
+  return String(number)
+}
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
 // line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
-function markdownAstNodeToText(node: MarkdownAstNode): string {
+// A null footnotes map leaves footnote numbers out, for the visible title.
+function markdownAstNodeToText(
+  node: MarkdownAstNode,
+  footnotes: Map<string, number> | null
+): string {
+  if (node.type === 'footnoteReference') {
+    return footnotes ? footnoteReferenceNumber(node, footnotes) : ''
+  }
   if (typeof node.value === 'string') {
     return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map(markdownAstNodeToText).join('')
+  return (node.children ?? []).map((child) => markdownAstNodeToText(child, footnotes)).join('')
 }
 
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
@@ -71,12 +87,15 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
     .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
     .parse(markdown)
 
+  const footnotes = new Map<string, number>()
   function visit(node: MarkdownAstNode): void {
+    if (node.type === 'footnoteReference') {
+      footnoteReferenceNumber(node, footnotes)
+    }
     if (node.type === 'heading' && typeof node.depth === 'number') {
       // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
-      const text = markdownAstNodeToText(node)
-      const id = slugger.slug(text)
-      const title = normalizeMarkdownTocTitle(text)
+      const id = slugger.slug(markdownAstNodeToText(node, footnotes))
+      const title = normalizeMarkdownTocTitle(markdownAstNodeToText(node, null))
       if (title && isMarkdownTocLevel(node.depth)) {
         appendTocItem(stack, { children: [], id, level: node.depth, title })
       }
