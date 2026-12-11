@@ -1,0 +1,230 @@
+From eb7791b339ebcea5999388fc8585cdd942b15bfd Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 13:38:02 -0800
+Subject: [PATCH] fix(ci): address CodeRabbit review feedback on Azure signing
+ and SignPath rehearsal workflows
+
+---
+ .github/workflows/azure-signing-smoke.yml     | 103 +++++++++++++++---
+ .../workflows/windows-signing-rehearsal.yml   |  22 +++-
+ 2 files changed, 104 insertions(+), 21 deletions(-)
+
+diff --git a/.github/workflows/azure-signing-smoke.yml b/.github/workflows/azure-signing-smoke.yml
+index e8fdcabe76e..0840c36fbea 100644
+--- a/.github/workflows/azure-signing-smoke.yml
++++ b/.github/workflows/azure-signing-smoke.yml
+@@ -26,13 +26,12 @@ on:
+ permissions:
+   contents: read
+ 
+-concurrency:
+-  group: azure-signing-smoke
+-  cancel-in-progress: false
+-
+ jobs:
+   smoke-sign:
+     if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && (inputs.mode == '' || inputs.mode == 'smoke')
++    concurrency:
++      group: azure-signing-smoke
++      cancel-in-progress: false
+     runs-on: windows-latest
+     environment: windows-signing
+     timeout-minutes: 15
+@@ -447,6 +446,9 @@ jobs:
+ 
+   sign-artifact:
+     if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.mode == 'sign-artifact'
++    concurrency:
++      group: azure-signing-sign-artifact
++      cancel-in-progress: false
+     runs-on: windows-latest
+     environment: windows-signing
+     timeout-minutes: 30
+@@ -555,6 +557,42 @@ jobs:
+           $auditEntries = New-Object System.Collections.Generic.List[object]
+           $signPaths = New-Object System.Collections.Generic.List[string]
+ 
++          # Bind every manifest explicitly to its referenced installer by files[].url and path so
++          # co-located x64 and ARM64 installers never overwrite each other's manifests.
++          $allManifestFiles = @(
++            Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.yml' |
++              Sort-Object FullName
++          )
++          $manifestsByExe = @{}
++          foreach ($mf in $allManifestFiles) {
++            if ($mf.Name -notin $allowedManifests) {
++              throw "Refusing unexpected YAML manifest '$($mf.Name)' at $($mf.FullName)"
++            }
++            $raw = Get-Content -LiteralPath $mf.FullName -Raw
++            $urlMatches = [regex]::Matches($raw, '(?m)^\s*-\s*url:\s*([^\r\n]+?)\s*$')
++            $pathMatches = [regex]::Matches($raw, '(?m)^path:\s*([^\r\n]+?)\s*$')
++            if ($urlMatches.Count -ne 1 -or $pathMatches.Count -ne 1) {
++              throw "Manifest $($mf.FullName) must have exactly one files[].url and one path entry (found url=$($urlMatches.Count), path=$($pathMatches.Count))."
++            }
++            $urlTarget = $urlMatches[0].Groups[1].Value.Trim().Trim("'").Trim('"')
++            $pathTarget = $pathMatches[0].Groups[1].Value.Trim().Trim("'").Trim('"')
++            if ($urlTarget -ne $pathTarget) {
++              throw "Manifest $($mf.FullName) has mismatched files[].url ('$urlTarget') and path ('$pathTarget')."
++            }
++            if ($urlTarget -notin $allowedInstallers) {
++              throw "Manifest $($mf.FullName) references disallowed or non-local installer '$urlTarget'."
++            }
++            $targetExePath = Join-Path $mf.Directory.FullName $urlTarget
++            if (-not (Test-Path -LiteralPath $targetExePath -PathType Leaf)) {
++              throw "Manifest $($mf.FullName) references missing sibling installer '$targetExePath'."
++            }
++            $targetKey = (Resolve-Path -LiteralPath $targetExePath).Path.ToLowerInvariant()
++            if (-not $manifestsByExe.ContainsKey($targetKey)) {
++              $manifestsByExe[$targetKey] = New-Object System.Collections.Generic.List[System.IO.FileInfo]
++            }
++            $manifestsByExe[$targetKey].Add($mf)
++          }
++
+           foreach ($exe in $installers) {
+             if ($exe.Name -notin $allowedInstallers) {
+               throw "Refusing unexpected executable name '$($exe.Name)' at $($exe.FullName)"
+@@ -564,13 +602,14 @@ jobs:
+             }
+ 
+             $dir = $exe.Directory.FullName
+-            $siblingManifests = @(
+-              Get-ChildItem -LiteralPath $dir -File -Filter '*.yml' |
+-                Where-Object { $_.Name -in $allowedManifests } |
+-                Sort-Object Name
+-            )
++            $exeKey = (Resolve-Path -LiteralPath $exe.FullName).Path.ToLowerInvariant()
++            $siblingManifests = if ($manifestsByExe.ContainsKey($exeKey)) {
++              @($manifestsByExe[$exeKey] | Sort-Object Name)
++            } else {
++              @()
++            }
+             if ($siblingManifests.Count -lt 1) {
+-              throw "Missing sibling updater manifest (.yml) beside $($exe.FullName)"
++              throw "Missing sibling updater manifest (.yml) referencing '$($exe.Name)' beside $($exe.FullName)"
+             }
+ 
+             $manifestVersion = $null
+@@ -749,11 +788,22 @@ jobs:
+           }
+           const unescapedTempUpdateFile = process.argv[2];
+           const expectedPublisher = process.argv[3];
+-          const tempUpdateFile = unescapedTempUpdateFile.replace(/'/g, "''");
+           execFile(
+-            'set "PSModulePath=" & chcp 65001 >NUL & powershell.exe',
+-            ["-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", `"Get-AuthenticodeSignature -LiteralPath '${tempUpdateFile}' | ConvertTo-Json -Compress"`],
+-            { shell: true, timeout: 20 * 1000, windowsHide: true },
++            "powershell.exe",
++            [
++              "-NoProfile",
++              "-NonInteractive",
++              "-InputFormat",
++              "None",
++              "-Command",
++              "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-AuthenticodeSignature -LiteralPath $env:VERIFY_EXE_PATH | ConvertTo-Json -Compress"
++            ],
++            {
++              shell: false,
++              env: { ...process.env, PSModulePath: "", VERIFY_EXE_PATH: unescapedTempUpdateFile },
++              timeout: 20 * 1000,
++              windowsHide: true
++            },
+             (error, stdout, stderr) => {
+               if (error != null || stderr) { console.error(error || stderr); process.exit(1); }
+               const data = JSON.parse(stdout);
+@@ -823,13 +873,30 @@ jobs:
+ 
+             foreach ($mfPath in $item.manifests) {
+               $yml = Get-Content -LiteralPath $mfPath -Raw
+-              $yml = [regex]::Replace($yml, '(?m)^(\s*)sha512: .+$', {
++              $shaPattern = '(?m)^(\s*)sha512: [^\r\n]+(\r?)$'
++              $sizePattern = '(?m)^(\s*)size: \d+(\r?)$'
++              if (-not [regex]::IsMatch($yml, $shaPattern)) {
++                throw "Manifest $mfPath is missing a replaceable sha512 entry."
++              }
++              if (-not [regex]::IsMatch($yml, $sizePattern)) {
++                throw "Manifest $mfPath is missing a replaceable size entry."
++              }
++              $yml = [regex]::Replace($yml, $shaPattern, {
++                param($match)
++                "$($match.Groups[1].Value)sha512: $sha512Base64$($match.Groups[2].Value)"
++              })
++              $yml = [regex]::Replace($yml, $sizePattern, {
+                 param($match)
+-                "$($match.Groups[1].Value)sha512: $sha512Base64"
++                "$($match.Groups[1].Value)size: $($fileInfo.Length)$($match.Groups[2].Value)"
+               })
+-              $yml = [regex]::Replace($yml, '(?m)^    size: \d+$', "    size: $($fileInfo.Length)")
+               # Drop any pre-signing blockMapSize; downstream tests regenerate .blockmap from signed bytes.
+-              $yml = [regex]::Replace($yml, '(?m)^    blockMapSize: \d+\r?\n', '')
++              $yml = [regex]::Replace($yml, '(?m)^(\s*)blockMapSize: \d+\r?\n?', '')
++              if (-not [regex]::IsMatch($yml, "(?m)^\s*sha512: $([regex]::Escape($sha512Base64))\r?$")) {
++                throw "Failed to update sha512 in manifest $mfPath."
++              }
++              if (-not [regex]::IsMatch($yml, "(?m)^\s*size: $($fileInfo.Length)\r?$")) {
++                throw "Failed to update size in manifest $mfPath."
++              }
+               Set-Content -LiteralPath $mfPath -Value $yml -NoNewline
+             }
+ 
+diff --git a/.github/workflows/windows-signing-rehearsal.yml b/.github/workflows/windows-signing-rehearsal.yml
+index 0b1ce5dca53..146a6d7b41c 100644
+--- a/.github/workflows/windows-signing-rehearsal.yml
++++ b/.github/workflows/windows-signing-rehearsal.yml
+@@ -42,12 +42,20 @@ jobs:
+   quota-gate:
+     runs-on: ubuntu-slim
+     timeout-minutes: 5
++    permissions:
++      contents: read
++    outputs:
++      resolved_sha: ${{ steps.resolve-ref.outputs.resolved_sha }}
+     steps:
+-      - name: Require explicit SignPath quota confirmation
++      - name: Require explicit SignPath quota confirmation and resolve immutable SHA
++        id: resolve-ref
+         env:
+           CONFIRM: ${{ inputs.confirm-quota-spend }}
+           VERSION_OVERRIDE: ${{ inputs.version-override }}
++          TARGET_REF: ${{ inputs.ref || github.sha }}
++          GH_TOKEN: ${{ github.token }}
+         run: |
++          set -euo pipefail
+           if [ "$CONFIRM" != "spend-signpath-quota" ]; then
+             echo "::error::windows-signing-rehearsal.yml is paused to preserve remaining SignPath artifact-byte quota (~383 MB per rehearsal). Pass confirm-quota-spend=spend-signpath-quota only when explicitly authorized."
+             exit 1
+@@ -58,6 +66,14 @@ jobs:
+               exit 1
+             fi
+           fi
++          # Resolve inputs.ref once so orcad-template and rehearse always build the exact same commit SHA.
++          RESOLVED_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TARGET_REF}" --jq '.sha')"
++          if ! [[ "$RESOLVED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
++            echo "::error::Could not resolve ref '$TARGET_REF' to a 40-char commit SHA (got '$RESOLVED_SHA')."
++            exit 1
++          fi
++          echo "resolved_sha=$RESOLVED_SHA" >> "$GITHUB_OUTPUT"
++          echo "Resolved ref '$TARGET_REF' -> $RESOLVED_SHA"
+ 
+   # Ship the same qualified template as release-cut so the reseal over SignPath-rewritten binaries is rehearsed too.
+   orcad-template:
+@@ -67,7 +83,7 @@ jobs:
+       actions: read
+     uses: ./.github/workflows/qualified-orcad-template.yml
+     with:
+-      ref: ${{ inputs.ref || github.sha }}
++      ref: ${{ needs.quota-gate.outputs.resolved_sha }}
+       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
+ 
+   rehearse:
+@@ -88,7 +104,7 @@ jobs:
+       - name: Checkout
+         uses: actions/checkout@v6
+         with:
+-          ref: ${{ inputs.ref || github.sha }}
++          ref: ${{ needs.quota-gate.outputs.resolved_sha }}
+           # Why: nothing here pushes; keep the token out of .git/config.
+           persist-credentials: false
+ 
+-- 
+2.55.0.windows.3
+
