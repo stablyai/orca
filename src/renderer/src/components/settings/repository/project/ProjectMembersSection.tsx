@@ -12,7 +12,8 @@ import {
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   Project,
@@ -37,6 +38,7 @@ import {
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import { ConvertFolderProjectToGitButton } from './ConvertFolderProjectToGitButton'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -67,6 +69,7 @@ export function ProjectMembersSection({
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const repos = useAppStore((state) => state.repos)
+  const updateRepo = useAppStore((state) => state.updateRepo)
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -96,6 +99,9 @@ export function ProjectMembersSection({
 
   const repoHostId = getRepoExecutionHostId(repo)
   const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
+  // Why paired hosts only: local Folder projects upgrade on their own, and SSH projects are not proven before the switch.
+  const canOpenAsGit =
+    isFolderRepo(repo) && !repo.connectionId && parseExecutionHostId(repoHostId)?.kind === 'runtime'
 
   const availableRepos = useMemo(
     () =>
@@ -361,6 +367,16 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
+                action={
+                  isAnchor && canOpenAsGit ? (
+                    <ConvertFolderProjectToGitButton
+                      repoId={repo.id}
+                      updateRepo={(repoId, updates) =>
+                        updateRepo(repoId, updates, { hostId: repoHostId })
+                      }
+                    />
+                  ) : undefined
+                }
                 onUpdateDefaults={(updates) => {
                   const nextMembers = members.map((entry) =>
                     entry.id === member.id
