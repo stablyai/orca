@@ -37252,7 +37252,6 @@
       "reposFailed": "Couldn’t load repositories.",
       "noRepos": "No repositories yet. Install the Orca GitHub app on the repository this bot works in.",
       "installApp": "Install on GitHub",
-      "environment": "Environment",
       "noEnvironment": "None for this repository",
       "setUpEnvironment": "Set up",
       "pickEnvironment": "Pick one",
@@ -37266,7 +37265,8 @@
       "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
-      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs."
+      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
+      "projectOrEnvironment": "Project"
     },
     "page": {
       "title": "Orca Cloud bots",
