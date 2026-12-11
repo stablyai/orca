@@ -3,10 +3,7 @@ import { dirname } from 'node:path'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import { DaemonClient } from '../transport/client/daemon-client'
-import type {
-  CompleteHandoverRetirementResult,
-  ExportHandoverStateResult
-} from '../protocol/daemon-handover-protocol'
+import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
 import {
   PROTOCOL_VERSION,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
@@ -17,7 +14,11 @@ import {
   liveHandoverDeclineReason,
   logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
-import { rebindCanonicalEndpoint, stagingEndpointsFor } from './daemon-live-handover-rebind'
+import {
+  completeCrossProtocolRetirement,
+  rebindCanonicalEndpoint,
+  stagingEndpointsFor
+} from './daemon-live-handover-rebind'
 import type { DaemonProcessHandle } from './daemon-spawner'
 
 export { liveHandoverDeclineReason }
@@ -281,9 +282,11 @@ export async function tryCrossProtocolDaemonHandover(params: {
       HANDOVER_RPC_TIMEOUT_MS
     )
     exportedBundlePath = null
-    const retirement = await legacyClient
-      .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
-      .catch(() => null)
+    const retirement = await completeCrossProtocolRetirement(
+      legacyClient,
+      params.legacy,
+      HANDOVER_CONNECT_TIMEOUT_MS
+    )
     const retired = retirement?.retiring === true
     if (retired) {
       // Best-effort cleanup of retired legacy endpoint files; ignore if already removed.
