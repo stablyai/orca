@@ -29,8 +29,11 @@ function createDrainer(
   const sent = new Set<string>()
   const journal: ConnectorReplyJournal = {
     read: async () => [],
-    readOwed: async (_account, _after, limit) =>
-      owed.filter((row) => !sent.has(row.deliveryId)).slice(0, limit),
+    readOwed: async (_account, after, limit) =>
+      owed
+        .filter((row) => !sent.has(row.deliveryId))
+        .filter((row) => after === null || row.deliveryId > after)
+        .slice(0, limit),
     fillOutcomes: async () => true,
     sent: async (keys) => {
       keys.forEach((key) => sent.add(key.deliveryId))
@@ -117,6 +120,26 @@ describe('LarkReplyDrainer', () => {
 
     expect(sent.has('d0000')).toBe(true)
     expect(sent.has('d0001')).toBe(false)
+    store.close()
+  })
+
+  it('delivers later replies while a full page of earlier replies keeps failing', async () => {
+    const { drainer, sent, store } = createDrainer(
+      Array.from({ length: 51 }, (_, i) => quietRow(i)),
+      {
+        recallStatusCard: async (_client, externalId) => {
+          if (externalId !== `${APP}:oc_50`) {
+            throw new Error('bot left the chat')
+          }
+        }
+      }
+    )
+
+    await drainer.drain(APP)
+
+    expect(sent.has('d0050')).toBe(true)
+    expect(sent.has('d0000')).toBe(false)
+    drainer.stop()
     store.close()
   })
 })
