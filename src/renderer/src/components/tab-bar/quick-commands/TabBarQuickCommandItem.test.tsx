@@ -20,7 +20,7 @@ afterEach(() => {
   cleanup()
 })
 
-async function renderMenuItem() {
+async function renderMenuItem(showHostLabel = false) {
   const onRun = vi.fn()
   const onEdit = vi.fn()
   const onDelete = vi.fn()
@@ -30,7 +30,7 @@ async function renderMenuItem() {
       <DropdownMenuContent>
         <TabBarQuickCommandItem
           entry={entry}
-          showHostLabel={false}
+          showHostLabel={showHostLabel}
           menuItem
           onRun={onRun}
           onEdit={onEdit}
@@ -66,13 +66,12 @@ it.each([
   expect(handlers.onRun).not.toHaveBeenCalled()
 })
 
-it('keeps action icons on their button color inside the menu row', async () => {
-  await renderMenuItem()
-  const row = screen.getByRole('menuitem', { name: 'Run quick command: Build' })
-  // The shared menu row mutes every nested svg without a text- class.
-  expect(row.className).toContain("[&_svg:not([class*='text-'])]:text-muted-foreground")
-  for (const name of ['Copy Build', 'Edit Build', 'Remove Build']) {
-    const icon = screen.getByRole('button', { name }).querySelector('svg')
-    expect(icon?.getAttribute('class')).toContain('text-current')
-  }
+it('exposes the command and displayed host as the menu item description', async () => {
+  await renderMenuItem(true)
+  expect(
+    screen.getByRole('menuitem', {
+      name: 'Run quick command: Build',
+      description: 'pnpm build Local'
+    })
+  ).toBe(document.activeElement)
 })

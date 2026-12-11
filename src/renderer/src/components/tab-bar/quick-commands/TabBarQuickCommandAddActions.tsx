@@ -1,7 +1,11 @@
 import { Plus } from 'lucide-react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { Item as DropdownMenuItem } from 'radix-ui/dropdown-menu'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TerminalQuickCommandHost } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+
+const ADD_ROW_CLASS =
+  'flex w-full cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 function AddAction({
   label,
@@ -19,15 +23,14 @@ function AddAction({
     </>
   )
   return menuItem ? (
-    <DropdownMenuItem variant="create" onSelect={onSelect}>
+    <DropdownMenuItem
+      className={cn(ADD_ROW_CLASS, 'outline-none focus:bg-muted focus:text-foreground')}
+      onSelect={onSelect}
+    >
       {contents}
     </DropdownMenuItem>
   ) : (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="flex w-full cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
+    <button type="button" onClick={onSelect} className={ADD_ROW_CLASS}>
       {contents}
     </button>
   )

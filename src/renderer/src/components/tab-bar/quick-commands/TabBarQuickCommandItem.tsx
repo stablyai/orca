@@ -5,7 +5,7 @@ import {
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { Item as DropdownMenuItem } from 'radix-ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
@@ -25,9 +25,6 @@ type TabBarQuickCommandItemProps = {
   onEdit: () => void
   onDelete: () => void
 }
-
-// Why: menu rows mute svgs lacking a text- class; the icons must follow their button's color.
-const ACTION_ICON_CLASS = 'size-3 text-current'
 
 function stopRowSelect(event: MouseEvent | PointerEvent): void {
   // Why: nested actions must preserve search focus without running the command.
@@ -53,6 +50,8 @@ export function TabBarQuickCommandItem({
   const { command } = entry
   const body = getTerminalQuickCommandBody(command)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(body)
+  const bodyId = `${id}-body`
+  const hostId = `${id}-host`
 
   const copyLabel =
     status === 'copied'
@@ -86,10 +85,18 @@ export function TabBarQuickCommandItem({
             {command.label}
           </span>
           {showHostLabel ? (
-            <span className="shrink-0 text-[11px] text-muted-foreground">{entry.hostLabel}</span>
+            <span
+              id={menuItem ? hostId : undefined}
+              className="shrink-0 text-[11px] text-muted-foreground"
+            >
+              {entry.hostLabel}
+            </span>
           ) : null}
         </span>
-        <span className="block truncate font-mono text-[11px] text-muted-foreground">
+        <span
+          id={menuItem ? bodyId : undefined}
+          className="block truncate font-mono text-[11px] text-muted-foreground"
+        >
           {isTerminalAgentQuickCommand(command)
             ? `${getAgentLabel(command.agent)}: ${command.prompt}`
             : command.command}
@@ -106,7 +113,10 @@ export function TabBarQuickCommandItem({
           'auto.components.tab.bar.TabBarQuickCommandsButton.192a4616a5',
           'Quick command actions'
         )}
-        className="flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100 group-focus/qc:opacity-100"
+        className={cn(
+          'flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100',
+          menuItem && 'group-focus/qc:opacity-100 group-focus/qc-menu:opacity-100'
+        )}
       >
         <button
           type="button"
@@ -125,11 +135,7 @@ export function TabBarQuickCommandItem({
           aria-label={copyLabel}
           title={copyLabel}
         >
-          {status === 'copied' ? (
-            <Check className={ACTION_ICON_CLASS} />
-          ) : (
-            <Copy className={ACTION_ICON_CLASS} />
-          )}
+          {status === 'copied' ? <Check className="size-3" /> : <Copy className="size-3" />}
         </button>
         <button
           type="button"
@@ -146,7 +152,7 @@ export function TabBarQuickCommandItem({
             { value0: command.label }
           )}
         >
-          <Pencil className={ACTION_ICON_CLASS} />
+          <Pencil className="size-3" />
         </button>
         <button
           type="button"
@@ -163,7 +169,7 @@ export function TabBarQuickCommandItem({
             { value0: command.label }
           )}
         >
-          <Trash2 className={ACTION_ICON_CLASS} />
+          <Trash2 className="size-3" />
         </button>
       </span>
     </>
@@ -171,8 +177,12 @@ export function TabBarQuickCommandItem({
   if (menuItem) {
     return (
       <DropdownMenuItem
-        variant="create"
-        className="group/qc mx-1 my-0.5"
+        className={cn(
+          rowClassName,
+          // The menu surface retains focus when opened with the mouse.
+          'outline-none focus:bg-accent focus:text-accent-foreground group-focus/qc-menu:bg-accent group-focus/qc-menu:text-accent-foreground'
+        )}
+        aria-describedby={showHostLabel ? `${bodyId} ${hostId}` : bodyId}
         aria-label={t(
           'auto.components.tab.bar.TabBarQuickCommandsButton.b775303755',
           'Run quick command: {{value0}}',

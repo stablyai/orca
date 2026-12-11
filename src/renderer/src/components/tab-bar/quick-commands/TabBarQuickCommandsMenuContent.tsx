@@ -56,6 +56,7 @@ export function TabBarQuickCommandsMenuContent({
   const commandListRef = useRef<HTMLDivElement | null>(null)
   const focusFrameRef = useRef<number | null>(null)
   const menuImeEnter = useImeEnterGestureOwnership()
+  // Only the 0/1-command menu uses Radix row navigation; the search input owns the 2+ list.
   const showSearch = repoCommands.length + globalCommands.length > 1
 
   const filteredRepoCommands = useMemo(
@@ -176,7 +177,7 @@ export function TabBarQuickCommandsMenuContent({
       align="end"
       side="bottom"
       sideOffset={6}
-      className="w-120 max-w-[calc(100vw-1rem)]"
+      className="group/qc-menu w-120 max-w-[calc(100vw-1rem)]"
       onInteractOutside={() => {
         interactedOutsideRef.current = true
       }}
