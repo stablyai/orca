@@ -30,7 +30,8 @@ import {
   getWindowsClaudeHookFileStatus,
   installWindowsClaudeHookExecutable,
   installWindowsClaudeHookFiles,
-  refreshWindowsClaudeHookFiles
+  refreshWindowsClaudeHookFiles,
+  refreshWindowsCodeBuddyHookFile
 } from './hooks/windows-hook-files'
 
 import { getManagedStatusLineScript } from './hooks/statusline-script'
@@ -144,20 +145,11 @@ export class ClaudeHookService {
     const { missing, matchedForms } = findManagedEventHookForms(config, events, (eventName) =>
       getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
     )
-    const presentCount = matchedForms.length
-    const managedHooksPresent = presentCount > 0
-    let state: AgentHookInstallState
-    let detail: string | null
-    if (missing.length === 0) {
-      state = 'installed'
-      detail = null
-    } else if (presentCount === 0) {
-      state = 'not_installed'
-      detail = null
-    } else {
-      state = 'partial'
-      detail = `Managed hook missing for events: ${missing.join(', ')}`
-    }
+    const managedHooksPresent = matchedForms.length > 0
+    const state: AgentHookInstallState =
+      missing.length === 0 ? 'installed' : managedHooksPresent ? 'partial' : 'not_installed'
+    const detail =
+      state === 'partial' ? `Managed hook missing for events: ${missing.join(', ')}` : null
     const status = { agent: this.options.agent, state, configPath, managedHooksPresent, detail }
     const exeRegistered = matchedForms.some((form) => form > 0)
     return this.usesWindowsEntry
@@ -180,7 +172,9 @@ export class ClaudeHookService {
     const payload = this.managedScript()
     await (this.usesWindowsEntry
       ? refreshWindowsClaudeHookFiles(scriptPath, payload)
-      : refreshManagedScriptIfPresent(scriptPath, payload))
+      : this.options.agent === 'codebuddy' && process.platform === 'win32'
+        ? refreshWindowsCodeBuddyHookFile(scriptPath, payload)
+        : refreshManagedScriptIfPresent(scriptPath, payload))
     // Refresh existing statusline scripts without creating new installs.
     await refreshManagedScriptIfPresent(
       getStatusLineScriptPath(this.options.settings),
@@ -201,7 +195,11 @@ export class ClaudeHookService {
     }
 
     const plan = this.managedHookPlan(options)
-    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
+    const helperPath =
+      this.usesWindowsEntry || (this.options.agent === 'codebuddy' && process.platform === 'win32')
+        ? installWindowsClaudeHookExecutable(scriptPath)
+        : null
+    const exePath = this.usesWindowsEntry ? helperPath : null
     const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
     let nextConfig = applyManagedHooks(
       config,

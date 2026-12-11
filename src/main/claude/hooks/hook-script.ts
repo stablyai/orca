@@ -1,6 +1,7 @@
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import {
   buildPosixAgentHookPostCommand,
   buildPosixHookMetadataCacheLines
@@ -47,6 +48,16 @@ export function getManagedScript(
 ): string {
   const source = options.source ?? 'claude'
   if (target === 'local' && process.platform === 'win32') {
+    if (source === 'codebuddy') {
+      return [
+        '@echo off',
+        'setlocal DisableDelayedExpansion',
+        'echo {}',
+        `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" codebuddy >nul 2>&1`,
+        'exit /b 0',
+        ''
+      ].join('\r\n')
+    }
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',

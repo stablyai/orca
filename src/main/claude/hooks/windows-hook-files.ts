@@ -4,6 +4,7 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import { writeManagedScript } from '../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getLockedExecutableAsidePath } from '../../agent-hooks/installation/scripts/locked-executable-rename'
 import {
+  refreshManagedScriptIfPresent,
   restoreManagedScript,
   scriptStillExists
 } from '../../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -104,4 +105,17 @@ export async function refreshWindowsClaudeHookFiles(
   // Publish payload first so a failed migration preserves the old single-file hook.
   await restoreManagedScript(getWindowsClaudeHookPayloadPath(entryPath), payload)
   await restoreManagedScript(entryPath, getWindowsClaudeHookEntry())
+}
+
+export async function refreshWindowsCodeBuddyHookFile(
+  entryPath: string,
+  payload: string
+): Promise<void> {
+  if (!(await scriptStillExists(entryPath))) {
+    return
+  }
+  await publishBundledWindowsNativeHookExecutable(getWindowsClaudeHookExecutablePath(entryPath), {
+    createMissing: true
+  })
+  await refreshManagedScriptIfPresent(entryPath, payload)
 }

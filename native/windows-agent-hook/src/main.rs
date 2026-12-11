@@ -8,6 +8,7 @@
 //! mirrors the managed Windows script in src/main/claude/hook-script.ts. The `antigravity`
 //! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
+//! The CodeBuddy launcher also answers the hook itself and uses bounded stdin.
 
 mod agent_process;
 mod bounded_stdin;
@@ -26,9 +27,9 @@ const TOTAL_TIMEOUT: Duration = Duration::from_millis(1500);
 const ENDPOINT_FILE_BYTE_LIMIT: u64 = 64 * 1024;
 // Same cap as src/shared/agent-hook-listener/request-body.ts HOOK_REQUEST_MAX_BYTES.
 const REQUEST_BYTE_LIMIT: usize = 1_000_000;
-// agy writes its payload at spawn and kills the hook at 10 s, so stdin plus the post must
+// These callers write their payload at spawn and kill the hook at 10 s, so stdin plus the post must
 // stay far below that even when a loaded host delays this process (#41298).
-const ANTIGRAVITY_STDIN_LIMITS: Limits = Limits {
+const BOUNDED_HOOK_STDIN_LIMITS: Limits = Limits {
     first_byte: Duration::from_millis(2000),
     idle: Duration::from_millis(1000),
     total: Duration::from_millis(3000),
@@ -53,7 +54,7 @@ struct Agent {
     /// Seen only by the calling script; agent hosts that run the exe directly get 0.
     exit_code: i32,
     /// How the agent's own process is recognized; anything else first above the shells yields no identity.
-    images: AgentImages,
+    images: Option<AgentImages>,
     /// Refill pane identity from the aliases, as the agent's managed script does (#33286).
     restores_scrubbed_identity: bool,
 }
@@ -78,27 +79,37 @@ fn agent(name: &str) -> Option<Agent> {
             event_var: None,
             exit_code: 0,
             // Native installs run claude.exe; npm and bun installs run Claude Code's package script.
-            images: AgentImages {
+            images: Some(AgentImages {
                 native: &["claude.exe"],
                 runtimes: &["node.exe", "bun.exe"],
                 entrypoints: &["\\@anthropic-ai\\claude-code"],
-            },
+            }),
             restores_scrubbed_identity: true,
         }),
         "antigravity" => Some(Agent {
             source: "antigravity",
             reply: b"",
             exit_vars: &[],
-            stdin_limits: Some(&ANTIGRAVITY_STDIN_LIMITS),
+            stdin_limits: Some(&BOUNDED_HOOK_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
             exit_code: ANTIGRAVITY_HANDLED_EXIT_CODE,
-            images: AgentImages {
+            images: Some(AgentImages {
                 native: &["agy.exe"],
                 runtimes: &[],
                 entrypoints: &[],
-            },
+            }),
             // Like its script: a nested agy must not claim a scrubbed Claude pane.
             restores_scrubbed_identity: false,
+        }),
+        "codebuddy" => Some(Agent {
+            source: "codebuddy",
+            reply: b"",
+            exit_vars: &["CLAUDE_JOB_DIR"],
+            stdin_limits: Some(&BOUNDED_HOOK_STDIN_LIMITS),
+            event_var: None,
+            exit_code: 0,
+            images: None,
+            restores_scrubbed_identity: true,
         }),
         _ => None,
     }
@@ -163,8 +174,15 @@ fn run(agent: &Agent) {
         form.push(("hook_event_name", var(event_var)));
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
-    let identity = agent_process::capture(&agent.images);
-    post(agent.source, &port, &token, &form, &payload, identity.as_deref());
+    let identity = agent.images.as_ref().and_then(agent_process::capture);
+    post(
+        agent.source,
+        &port,
+        &token,
+        &form,
+        &payload,
+        identity.as_deref(),
+    );
 }
 
 fn var(name: &str) -> String {
@@ -301,14 +319,33 @@ mod tests {
     use super::{agent, append_form_field, identity_value, PANE_KEY, REQUEST_BYTE_LIMIT};
 
     #[test]
-    fn only_claude_restores_a_scrubbed_pane_key_from_its_alias() {
-        let scrubbed = |name: &str| if name == "ORCA_AGENT_PANE" { "pane" } else { "" }.into();
+    fn claude_and_codebuddy_restore_a_scrubbed_pane_key_from_its_alias() {
+        let scrubbed = |name: &str| {
+            if name == "ORCA_AGENT_PANE" {
+                "pane"
+            } else {
+                ""
+            }
+            .into()
+        };
         let resolve = |name| {
-            identity_value(PANE_KEY, agent(name).unwrap().restores_scrubbed_identity, scrubbed)
+            identity_value(
+                PANE_KEY,
+                agent(name).unwrap().restores_scrubbed_identity,
+                scrubbed,
+            )
         };
         assert_eq!(resolve("claude"), "pane");
+        assert_eq!(resolve("codebuddy"), "pane");
         assert_eq!(resolve("antigravity"), "");
-        let both = |name: &str| if name == "ORCA_PANE_KEY" { "live" } else { "alias" }.into();
+        let both = |name: &str| {
+            if name == "ORCA_PANE_KEY" {
+                "live"
+            } else {
+                "alias"
+            }
+            .into()
+        };
         assert_eq!(identity_value(PANE_KEY, true, both), "live");
     }
 
