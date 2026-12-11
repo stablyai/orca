@@ -1,4 +1,4 @@
-// Perf contract (item 1435): while a repo's native git-common watch is live, steady-state catalog reads
+// Perf contract (#63763): while a repo's native git-common watch is live, steady-state catalog reads
 // relax the forced-rescan ceiling from 5 min to 30 min; dropping coverage (fallback, error, dispose,
 // network volume, reftable) immediately restores the 5-min ceiling.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -295,14 +295,21 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     for (const count of [10, 100]) {
       let isNativeLiveCalls = 0
       let isDestroyedCalls = 0
+      let reposHasCalls = 0
       const watches: ActiveWatch[] = []
       for (let i = 0; i < count; i += 1) {
         const repoId = `scale-repo-${count}-${i}`
+        const repos = new Map([[repoId, { repoId, repoName: repoId, nestWorkspaces: false }]])
+        const originalHas = repos.has.bind(repos)
+        repos.has = (key: string): boolean => {
+          reposHasCalls += 1
+          return originalHas(key)
+        }
         const watch = {
           key: `git-common:/repos/${repoId}/.git`,
           kind: 'git-common',
           path: `/repos/${repoId}/.git`,
-          repos: new Map([[repoId, { repoId, repoName: repoId, nestWorkspaces: false }]]),
+          repos,
           disposed: false,
           mainWindow: {
             isDestroyed: () => {
@@ -328,7 +335,8 @@ describe('watched worktree reconcile ceiling performance contract', () => {
         for (let i = 0; i < count; i += 1) {
           expect(isLiveNativeGitCommonWatchRepo(`scale-repo-${count}-${i}`)).toBe(true)
         }
-        // O(1) per repo lookup: exactly 1 isNativeLive + 1 isDestroyed call per repo, not O(N^2).
+        // O(1) indexed lookup: 0 candidate map scans and exactly 1 isNativeLive + 1 isDestroyed call per repo.
+        expect(reposHasCalls).toBe(0)
         expect(isNativeLiveCalls).toBe(count)
         expect(isDestroyedCalls).toBe(count)
       } finally {
@@ -339,7 +347,9 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       isNativeLiveCalls = 0
       isDestroyedCalls = 0
+      reposHasCalls = 0
       expect(isLiveNativeGitCommonWatchRepo(`scale-repo-${count}-0`)).toBe(false)
+      expect(reposHasCalls).toBe(0)
       expect(isNativeLiveCalls).toBe(0)
       expect(isDestroyedCalls).toBe(0)
     }
