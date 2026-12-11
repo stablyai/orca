@@ -3,6 +3,8 @@ import { isCollapsibleContentHash } from '../storage/session-search-content-hash
 import type { SessionSearchSort } from './session-search-engine-types'
 
 const LENGTH_PRIOR = 0.02
+// Above any BM25 message score, so a title match always ranks first.
+const TITLE_MATCH_BONUS = 1000
 
 export type SessionRow = {
   id: number
@@ -40,15 +42,22 @@ export type RankedSession = {
 export function rankSessionHits(
   sessions: readonly SessionRow[],
   matches: ReadonlyMap<number, MessageRow>,
-  sort: SessionSearchSort
+  sort: SessionSearchSort,
+  titled: readonly SessionRow[] = []
 ): RankedSession[] {
+  // Title-only sessions have no message hit, so they join the candidates here.
+  const titleMatches = new Set(titled.map((session) => session.id))
+  const candidates = [...sessions.filter((session) => !titleMatches.has(session.id)), ...titled]
   const scored = collapseDuplicates(
-    sessions.map((session) => {
+    candidates.map((session) => {
       const message = matches.get(session.id) ?? null
       return {
         session,
         message,
-        score: (message?.score ?? 0) - LENGTH_PRIOR * Math.log(1 + session.message_count),
+        score:
+          (message?.score ?? 0) +
+          (titleMatches.has(session.id) ? TITLE_MATCH_BONUS : 0) -
+          LENGTH_PRIOR * Math.log(1 + session.message_count),
         duplicateCount: 1
       }
     })

@@ -245,7 +245,8 @@ export class SessionSearchEngine {
         best.set(row.session_row_id, row)
       }
     }
-    const ranked = rankSessionHits(retrieved.sessions, best, sort)
+    const titled = this.retrieval.titled(plan, scope)
+    const ranked = rankSessionHits(retrieved.sessions, best, sort, titled)
     return {
       ranked: ranked.slice(0, this.candidateLimit),
       retrieved,
