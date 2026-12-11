@@ -1,3 +1,4 @@
+import { usePublishedSidebarMembership } from '@/attention/unread/sidebar-unread-chat-scope'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import React, { useCallback, useMemo } from 'react'
@@ -165,6 +166,7 @@ const WorktreeList = React.memo(function WorktreeList({
     prCache,
     agentSendTargetWorktreeId
   })
+  usePublishedSidebarMembership(rowModel.occurrencePlan.preferredByIdentity)
   const visibleProjectRepoIdsBySection = useMemo(
     () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
     [rowModel.occurrencePlan]

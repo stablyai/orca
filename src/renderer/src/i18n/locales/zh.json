@@ -911,6 +911,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "任务栏图标上的未读聊天数",
+        "description": "显示有已完成但尚未阅读的回复的聊天数量。"
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "聊天记录占用较多空间时，建议随工作区一并删除 Orca 聊天。",

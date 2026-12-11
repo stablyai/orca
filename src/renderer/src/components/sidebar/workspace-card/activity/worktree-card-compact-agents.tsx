@@ -3,6 +3,10 @@ import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/pres
 import React, { useCallback, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import {
+  agentRowDisplayDotState as getAgentDotState,
+  isUnreadChatCompletion
+} from '../../../../../../shared/agent-row-dot-state'
 import { IconStack } from '@/components/IconStack'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -34,6 +38,7 @@ type CompactAgentSummaryButtonProps = {
   subjectLabel: string
   expanded: boolean
   onToggle: () => void
+  unreadChats?: ReadonlyMap<string, string>
   unreadByPaneKey?: Readonly<Record<string, boolean>>
 }
 
@@ -89,20 +94,30 @@ export function CompactAgentSummaryButton({
   subjectLabel,
   expanded,
   onToggle,
+  unreadChats,
   unreadByPaneKey
 }: CompactAgentSummaryButtonProps): React.JSX.Element {
   const t = useTranslate()
   const isUnread = unreadByPaneKey
     ? (agent: DashboardAgentRowData) => unreadByPaneKey[agent.paneKey] ?? false
     : undefined
-  const groups: readonly AgentGroupSummary[] =
+  const groups: readonly (AgentGroupSummary & { unreadChat?: boolean })[] =
     precomputedGroups ??
-    buildSummaryAgentGroups(agents).map((group) => ({
-      state: group.state,
-      count: group.agents.length,
-      icons: selectSummaryGroupIconAgents(group.agents, 3),
-      identities: []
-    }))
+    buildSummaryAgentGroups(agents).flatMap((group) => {
+      const unread = group.agents.filter((agent) => unreadChats?.has(agent.paneKey))
+      const rest = unread.length
+        ? group.agents.filter((agent) => !unreadChats?.has(agent.paneKey))
+        : group.agents
+      return [unread, rest]
+        .filter((rows) => rows.length)
+        .map((rows) => ({
+          state: group.state,
+          count: rows.length,
+          unreadChat: rows === unread,
+          icons: selectSummaryGroupIconAgents(rows, 3),
+          identities: []
+        }))
+    })
   const summary = !precomputedGroups
     ? summarizeAgents(agents, subjectLabel, t)
     : groups.length === 1
@@ -111,9 +126,12 @@ export function CompactAgentSummaryButton({
           subject: subjectLabel,
           states: groups.map((group) => formatStateCount(group.state, group.count, t)).join(', ')
         })
-  const unreadCount = isUnread
-    ? agents.reduce((count, agent) => count + (isUnreadDoneAgent(agent, isUnread) ? 1 : 0), 0)
-    : 0
+  const unreadCount = agents.filter((agent) => {
+    if (isUnreadChatCompletion(agent.paneKey, getAgentDotState(agent), true)) {
+      return unreadChats?.has(agent.paneKey)
+    }
+    return isUnread && isUnreadDoneAgent(agent, isUnread)
+  }).length
   const unreadSummary =
     unreadCount > 0
       ? t('auto.components.activity.ActivityTitlebarControls.unreadCount', '{{count}} unread', {
@@ -200,10 +218,16 @@ export function CompactAgentSummaryButton({
               const hiddenIconCount = Math.max(0, group.count - iconAgents.length)
               return (
                 <span
-                  key={group.state}
+                  key={group.state + (group.unreadChat ? '-unread' : '')}
                   className="inline-flex min-w-0 shrink-0 items-center gap-0.5 rounded-sm bg-worktree-sidebar/70 px-1 py-0.5"
                 >
-                  <AgentStateDot state={group.state} size="sm" tooltipSide="right" />
+                  <AgentStateDot
+                    state={group.state}
+                    unread={group.unreadChat}
+                    unreadChatCompletion={group.unreadChat}
+                    size="sm"
+                    tooltipSide="right"
+                  />
                   {/* Overlap identities only within the same status cluster to save width. */}
                   <IconStack
                     items={iconAgents.map((agent) => ({

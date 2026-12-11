@@ -87,7 +87,9 @@ export type AppApi = {
   getKeyboardLayoutSnapshot: () => Promise<KeyboardLayoutSnapshot | null>
   /** Subscribes to active macOS input-source changes. No-op in the browser fallback. */
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void) => () => void
-  /** No-op on Windows/Linux. */
+  /** Windows taskbar overlay. Zero clears the icon. */
+  setUnreadTaskbarBadgeCount: (count: number) => Promise<void>
+  /** macOS Dock badge. Zero clears the count. */
   setUnreadDockBadgeCount: (count: number) => Promise<void>
   getFloatingTerminalCwd: (args?: FloatingTerminalCwdRequest) => Promise<string>
   /** App-owned directory for auto-created Floating Workspace notes. */

@@ -902,6 +902,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "작업 표시줄 아이콘에 읽지 않은 채팅 수 표시",
+        "description": "완료된 응답을 아직 읽지 않은 채팅 수를 표시합니다."
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "채팅 기록이 많은 공간을 차지할 때 Orca 채팅을 워크스페이스와 함께 삭제하도록 제안합니다.",

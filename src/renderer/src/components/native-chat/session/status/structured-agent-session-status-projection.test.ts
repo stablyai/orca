@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import { buildAgentMarkStackSummary } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-mark-stack-summary'
+import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { paneKeyLeaf } from '../../../../../../shared/agent-session/view/chat-read-mark-move'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { projectStatus } from './structured-agent-session-status-projection'
 import type { StructuredTab } from './structured-agent-session-tabs'
@@ -43,10 +47,10 @@ function project(
   return useAppStore.getState().agentStatusByPaneKey
 }
 
+const projection = () => useAppStore.getState().agentStatusByPaneKey.projection
 const sidebarRows = () =>
-  useAppStore
-    .getState()
-    .agentStatusByPaneKey.projection.list(tab.worktreeId)
+  projection()
+    .list(tab.worktreeId)
     .map((row) => row.paneKey)
 
 beforeEach(() => {
@@ -60,6 +64,22 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+it('counts one unread completion for a conversation shown in two tabs, until that turn is read', () => {
+  const secondTab = { ...tab, id: 'second-view' }
+  useAppStore.setState({ unifiedTabsByWorktree: { [tab.worktreeId]: [tab, secondTab] } })
+  const counts = () => useAppStore.getState().agentStatusByPaneKey.projection.unreadChats().size
+  project(summary({ status: 'working', updatedAt: openedAt + 1 }))
+  expect(counts()).toBe(0)
+  const completed = summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt + 2 })
+  project(completed)
+  useAppStore
+    .getState()
+    .transactAgentStatuses((tx) => projectStatus(tx, secondTab, completed, 'live', null))
+  expect(counts()).toBe(1)
+  useAppStore.getState().acknowledgeAgents([paneKey], [])
+  expect(counts()).toBe(0)
 })
 
 it('shows a chat with no request yet as an idle session-boundary row, updated in place by the first send', () => {
@@ -103,4 +123,87 @@ it('accepts an authoritative harness switch on reconnect within 30 minutes witho
   )
   expect(switched.get(paneKey)?.agentType).toBe('codex')
   expect(switched.projection.tabBar().tabAgentTypesByTabId[tab.id]).toBe('codex')
+})
+
+it('distinguishes a restored completion with missing marks from a known unread or newly completed turn', () => {
+  const counts = () => useAppStore.getState().agentStatusByPaneKey.projection.unreadChats().size
+  useAppStore.setState({ chatCompletionBaselineAt: openedAt, acknowledgedAgentsByPaneKey: {} })
+  const historical = summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt - 20 })
+  project(historical)
+  expect(counts()).toBe(0)
+  useAppStore.setState({ acknowledgedAgentsByPaneKey: { [paneKey]: openedAt - 30 } })
+  expect(counts()).toBe(1)
+  useAppStore.setState({
+    acknowledgedAgentsByPaneKey: {},
+    manuallyUnreadTurnsByPaneKey: { [paneKey]: openedAt - 20 }
+  })
+  expect(counts()).toBe(1)
+  useAppStore.getState().clearManuallyUnreadTurns([paneKey])
+  expect(counts()).toBe(1)
+  useAppStore.getState().acknowledgeAgents([paneKey], [])
+  expect(counts()).toBe(0)
+  project(summary({ status: 'working', updatedAt: openedAt - 2 }))
+  project(summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt + 10 }))
+  expect(counts()).toBe(1)
+  useAppStore.setState({ unifiedTabsByWorktree: {} })
+  expect(counts()).toBe(0)
+  useAppStore.setState({ unifiedTabsByWorktree: { [tab.worktreeId]: [tab] } })
+  expect(counts()).toBe(1)
+})
+
+it('applies a legacy acknowledgement when a chat is restored after UI hydration', () => {
+  const alias = `agent-chat-tab-v1-old:${paneKeyLeaf(paneKey)}`
+  useAppStore.setState({ persistedUIWriteBaseline: null, unifiedTabsByWorktree: {} })
+  useAppStore.getState().hydratePersistedUI(
+    makePersistedUI({
+      chatCompletionBaselineAt: openedAt,
+      acknowledgedAgentsByPaneKey: { [alias]: openedAt - 10 }
+    }),
+    'startup'
+  )
+  useAppStore.setState({ unifiedTabsByWorktree: { [tab.worktreeId]: [tab] } })
+  project(summary({ status: 'idle', turnOutcome: 'success', updatedAt: openedAt - 20 }))
+  expect(projection().unreadChats().has(paneKey)).toBe(false)
+
+  useAppStore.setState({ acknowledgedAgentsByPaneKey: { [alias]: openedAt - 30 } })
+  expect(projection().unreadChats().has(paneKey)).toBe(true)
+})
+
+it('rolls a worker chat completion into its parent summary under higher-priority activity', () => {
+  const worker = { ...tab, id: 'worker-tab', entityId: 'session-worker' }
+  const workerKey = chatPaneKey(worker.entityId)
+  useAppStore.setState({ unifiedTabsByWorktree: { [tab.worktreeId]: [tab, worker] } })
+  useAppStore.getState().setRuntimeAgentOrchestrationByPaneKey({
+    [workerKey]: { taskId: 'worker-task', dispatchId: 'worker-dispatch', parentPaneKey: paneKey }
+  })
+  project(summary())
+  useAppStore.getState().transactAgentStatuses((tx) =>
+    projectStatus(
+      tx,
+      worker,
+      summary({
+        sessionId: worker.entityId,
+        status: 'idle',
+        turnOutcome: 'success',
+        updatedAt: openedAt + 1
+      }),
+      'live',
+      null
+    )
+  )
+
+  const stack = () => {
+    const { rootRows, childrenByParentPaneKey } = buildAgentRowLineageTree(
+      projection().list(tab.worktreeId)
+    )
+    return buildAgentMarkStackSummary(
+      rootRows,
+      undefined,
+      childrenByParentPaneKey,
+      projection().unreadChats()
+    )
+  }
+  expect(stack()).toMatchObject({ marks: [{ paneKey, badge: 'unread' }], unreadCount: 1 })
+  project(summary({ status: 'working', updatedAt: openedAt + 2 }))
+  expect(stack()).toMatchObject({ marks: [{ paneKey, badge: 'working' }], unreadCount: 1 })
 })

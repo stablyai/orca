@@ -2464,6 +2464,10 @@
           "unread": "unread"
         }
       },
+      "taskbarUnreadBadge": {
+        "label": "Unread chats on taskbar icon",
+        "description": "Show the number of chats with an unread completed turn."
+      },
       "perfNotices": {
         "disk": {
           "label": "Disk almost full",

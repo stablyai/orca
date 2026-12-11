@@ -15,7 +15,10 @@ import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-ag
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
 import './worktree-card-agent-summary'
-import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
+import {
+  agentRowDisplayDotState as getAgentDotState,
+  isUnreadChatCompletion
+} from '../../../../../../shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
@@ -283,6 +286,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             tooltipSide="right"
             progress={presentation.progress}
             unread={isUnvisited}
+            unreadChatCompletion={isUnreadChatCompletion(agent.paneKey, dotState, isUnvisited)}
           />
           {!hideIcon && (
             <span className="inline-flex shrink-0" title={formatAgentTypeLabel(agent.agentType)}>

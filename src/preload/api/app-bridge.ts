@@ -126,6 +126,8 @@ export const appApi = {
     ipcRenderer.on(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
   },
+  setUnreadTaskbarBadgeCount: (count: number): Promise<void> =>
+    ipcRenderer.invoke('app:setUnreadTaskbarBadgeCount', count),
   setUnreadDockBadgeCount: (count: number): Promise<void> =>
     ipcRenderer.invoke('app:setUnreadDockBadgeCount', count),
   getFloatingTerminalCwd: (args?: FloatingTerminalCwdRequest): Promise<string> =>

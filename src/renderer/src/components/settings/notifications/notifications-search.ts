@@ -287,7 +287,28 @@ const getDockBadgeCatalog = createLocalizedCatalog(() => [
 ])
 
 export function getNotificationsPaneSearchEntries(): ReturnType<typeof getNotificationsCatalog> {
-  // Only the macOS desktop app shows the Dock row.
+  if (getRendererAppPlatform() === 'win32' && !isWebClientLocation()) {
+    return [
+      ...getNotificationsCatalog(),
+      {
+        title: translate(
+          'settings.notifications.taskbarUnreadBadge.label',
+          'Unread chats on taskbar icon'
+        ),
+        description: translate(
+          'settings.notifications.taskbarUnreadBadge.description',
+          'Show the number of chats with an unread completed turn.'
+        ),
+        keywords: [
+          ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.badge', 'badge'),
+          ...translateSearchKeyword(
+            'settings.notifications.dockUnreadBadge.search.unread',
+            'unread'
+          )
+        ]
+      }
+    ]
+  }
   return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
     ? [...getNotificationsCatalog(), ...getDockBadgeCatalog()]
     : getNotificationsCatalog()

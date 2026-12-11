@@ -29,23 +29,30 @@ export const CHAT_READ_MARK_FIELDS: readonly ChatReadMarkField[] = [
 export const paneKeyLeaf = (key: string): string => key.slice(key.lastIndexOf(':') + 1)
 const structuredTabPrefix = structuredAgentSessionTabId('')
 
+export function legacyChatReadMarkLeaf(key: string): string | null {
+  const separator = key.lastIndexOf(':')
+  const tabId = key.slice(0, separator)
+  if (
+    separator === -1 ||
+    (!tabId.startsWith(structuredTabPrefix) &&
+      !isReopenedChatTabId(tabId) &&
+      !isAgentSessionSlotTabId(tabId) &&
+      !isStructuredAgentSessionHostTabId(tabId)) ||
+    chatPaneKeySessionId(key) !== null
+  ) {
+    return null
+  }
+  return key.slice(separator + 1)
+}
+
 export function indexLegacyChatReadMarks(marks: Partial<ChatReadMarks>): LegacyChatReadMarkIndex {
   const index: LegacyChatReadMarkIndex = new Map()
   for (const field of CHAT_READ_MARK_FIELDS) {
     for (const key of Object.keys(marks[field] ?? {})) {
-      const separator = key.lastIndexOf(':')
-      const tabId = key.slice(0, separator)
-      if (
-        separator === -1 ||
-        (!tabId.startsWith(structuredTabPrefix) &&
-          !isReopenedChatTabId(tabId) &&
-          !isAgentSessionSlotTabId(tabId) &&
-          !isStructuredAgentSessionHostTabId(tabId)) ||
-        chatPaneKeySessionId(key) !== null
-      ) {
+      const leaf = legacyChatReadMarkLeaf(key)
+      if (leaf === null) {
         continue
       }
-      const leaf = key.slice(separator + 1)
       let aliases = index.get(leaf)
       if (!aliases) {
         aliases = {}

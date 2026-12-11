@@ -1513,6 +1513,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Discussions non lues sur l’icône de la barre des tâches",
+        "description": "Afficher le nombre de discussions dont une réponse terminée reste à lire."
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "Suggère de supprimer les chats Orca avec leur espace de travail lorsque l’historique des chats prend beaucoup de place.",

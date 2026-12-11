@@ -21,6 +21,9 @@ export type AgentStatusProjectionInputs = Pick<
   | 'runtimeAgentOrchestrationByPaneKey'
   | 'migrationUnsupportedByPtyId'
   | 'agentSenderPublicationsByHost'
+  | 'chatCompletionBaselineAt'
+  | 'manuallyUnreadTurnsByPaneKey'
+  | 'unreadAgentCompletionPanes'
   | 'acknowledgedAgentsByPaneKey'
   | 'repos'
   | 'worktreesByRepo'
@@ -47,6 +50,9 @@ export function captureAgentStatusProjectionInputs(state: AppState): AgentStatus
     runtimeAgentOrchestrationByPaneKey: state.runtimeAgentOrchestrationByPaneKey,
     migrationUnsupportedByPtyId: state.migrationUnsupportedByPtyId,
     agentSenderPublicationsByHost: state.agentSenderPublicationsByHost,
+    chatCompletionBaselineAt: state.chatCompletionBaselineAt,
+    manuallyUnreadTurnsByPaneKey: state.manuallyUnreadTurnsByPaneKey,
+    unreadAgentCompletionPanes: state.unreadAgentCompletionPanes,
     acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state),

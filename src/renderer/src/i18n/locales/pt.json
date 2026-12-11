@@ -2994,6 +2994,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Conversas não lidas no ícone da barra de tarefas",
+        "description": "Mostrar quantas conversas têm uma resposta concluída ainda não lida."
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "Sugere excluir os chats do Orca junto com o espaço de trabalho quando o histórico de chats ocupa muito espaço.",

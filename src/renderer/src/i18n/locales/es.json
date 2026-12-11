@@ -940,6 +940,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Chats sin leer en el icono de la barra de tareas",
+        "description": "Muestra el número de chats con una respuesta terminada sin leer."
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "Sugiere eliminar los chats de Orca junto con su espacio de trabajo cuando el historial de chats ocupa mucho espacio.",

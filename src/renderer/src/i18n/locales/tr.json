@@ -1819,6 +1819,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Görev çubuğu simgesinde okunmamış sohbetler",
+        "description": "Tamamlanan yanıtı henüz okunmamış sohbetlerin sayısını göster."
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "Sohbet geçmişi çok yer kapladığında Orca sohbetlerini çalışma alanlarıyla birlikte silmeyi önerir.",

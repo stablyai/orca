@@ -234,6 +234,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
               : s.workspaceCleanupBrowse,
           // Why: restore only on startup; on 'sync' broadcasts it would clobber the window's current per-window view.
           activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
+          chatCompletionBaselineAt: ui.chatCompletionBaselineAt ?? 0,
           persistedUIReady: true
         }
         keepUnchangedHydratedFields(s, hydrated as Partial<UISlice>)

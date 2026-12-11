@@ -2279,6 +2279,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "工作列圖示上的未讀聊天數",
+        "description": "顯示有已完成但尚未閱讀的回覆的聊天數量。"
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "聊天記錄佔用較多空間時，建議隨工作區一併刪除 Orca 聊天。",

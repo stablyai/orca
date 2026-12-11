@@ -1997,6 +1997,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "Ungelesene Chats auf dem Taskleistensymbol",
+        "description": "Anzahl der Chats mit einer abgeschlossenen, ungelesenen Antwort anzeigen."
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "Schlägt vor, Orca-Chats zusammen mit ihrem Arbeitsbereich zu löschen, wenn der Chatverlauf viel Speicherplatz belegt.",

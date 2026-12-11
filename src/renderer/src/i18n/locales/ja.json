@@ -1090,6 +1090,10 @@
       }
     },
     "notifications": {
+      "taskbarUnreadBadge": {
+        "label": "タスクバーアイコンに未読チャット数を表示",
+        "description": "完了した応答が未読のチャットの数を表示します。"
+      },
       "perfNotices": {
         "orcaChatHistory": {
           "description": "チャット履歴の容量が大きくなると、ワークスペースとともに Orca のチャットを削除する設定を提案します。",

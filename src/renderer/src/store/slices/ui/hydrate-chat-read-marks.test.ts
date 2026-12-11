@@ -72,3 +72,38 @@ it('retains a live chat read and cleared-at mark across hydration even after 500
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps confirmed conversation marks when the desktop restores its tabs after UI hydration', () => {
+  const chat = chatPaneKey('late-chat')
+  const terminalMarks = Object.fromEntries(
+    Array.from({ length: 501 }, (_, i) => [`tab-${i}:leaf`, i + 10])
+  )
+  const store = createUIStore()
+  store.getState().hydratePersistedUI(
+    makePersistedUI({
+      acknowledgedAgentsByPaneKey: { [chat]: 1, ...terminalMarks },
+      manuallyUnreadTurnsByPaneKey: { [chat]: 2, ...terminalMarks }
+    }),
+    'startup'
+  )
+  expect(store.getState().acknowledgedAgentsByPaneKey[chat]).toBe(1)
+  expect(store.getState().manuallyUnreadTurnsByPaneKey[chat]).toBe(2)
+  expect(store.getState().acknowledgedAgentsByPaneKey['tab-0:leaf']).toBeUndefined()
+  expect(Object.keys(store.getState().acknowledgedAgentsByPaneKey)).toHaveLength(501)
+})
+
+it('retains the newest terminal marks when desktop chats have not been restored yet', () => {
+  const chatMarks = Object.fromEntries(
+    Array.from({ length: 500 }, (_, index) => [chatPaneKey(`saved-chat-${index}`), index + 1])
+  )
+  const marks = { ...chatMarks, 'terminal:leaf': 501 }
+  const store = createUIStore()
+  store
+    .getState()
+    .hydratePersistedUI(
+      makePersistedUI({ acknowledgedAgentsByPaneKey: marks, manuallyUnreadTurnsByPaneKey: marks }),
+      'startup'
+    )
+  expect(store.getState().acknowledgedAgentsByPaneKey).toEqual(marks)
+  expect(store.getState().manuallyUnreadTurnsByPaneKey).toEqual(marks)
+})

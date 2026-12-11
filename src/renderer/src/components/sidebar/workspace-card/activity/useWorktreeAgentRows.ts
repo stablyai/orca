@@ -1,3 +1,8 @@
+import {
+  agentRowDisplayDotState,
+  isUnreadChatCompletion
+} from '../../../../../../shared/agent-row-dot-state'
+import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
 import { useAppStateView, useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
@@ -61,4 +66,19 @@ export function useWorktreeAgentRow(paneKey: string): DashboardAgentRow | undefi
     `row\0${paneKey}`,
     useCallback((p) => p.row(paneKey), [paneKey])
   )
+}
+
+export function useRowUnread(paneKey: string, row: DashboardAgentRow | undefined): boolean {
+  const chat = row && isUnreadChatCompletion(paneKey, agentRowDisplayDotState(row), true)
+  const unreadChat = useAgentPresentation(
+    'unread-chats',
+    useCallback((p) => p.unreadChats().has(paneKey), [paneKey]),
+    Boolean(chat)
+  )
+  const acknowledgedAt = useStore(useAppStateView(), (s) =>
+    chat ? 0 : (s.acknowledgedAgentsByPaneKey[paneKey] ?? 0)
+  )
+  return chat
+    ? unreadChat
+    : row?.rowSource === 'live' && acknowledgedAt < agentAttentionTurnAt(row.entry)
 }
