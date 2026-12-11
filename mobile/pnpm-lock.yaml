@@ -225,6 +225,9 @@ importers:
       expo:
         specifier: ~58.0.22
         version: 58.0.22(b2ffcb8c71eee4a24360d0a9a7389bd9)
+      expo-application:
+        specifier: ~58.1.2
+        version: 58.1.2(expo@58.0.22)
       expo-build-properties:
         specifier: ^58.0.12
         version: 58.0.12(expo@58.0.22)
