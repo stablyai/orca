@@ -12,6 +12,8 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { QueuePauseReason } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   orchestrationMailNotice,
   USER_MESSAGE_SOURCE
@@ -21,6 +23,33 @@ export type StructuredAgentSessionLeaseStore = Pick<
   AgentSessionRecordStore,
   'getRecord' | 'updateRecord'
 >
+
+function personSend(submission: AgentJournalSubmission): boolean {
+  return (
+    submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+    (submission.source === undefined && submission.origin === 'client')
+  )
+}
+
+/** Whether a chat holds only other agents' mail: no pause `blocks`, no card a person queued, and no
+ *  pending send `pendingBlocks` (by default, a person's). A read that fails proves nothing, so it holds. */
+export async function holdsOnlyAgentMail(
+  journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>,
+  blocks: (reason: QueuePauseReason) => boolean,
+  pendingBlocks: (submission: AgentJournalSubmission) => boolean = personSend
+): Promise<boolean> {
+  return Promise.all([
+    journal.queuedMessages.pauses(),
+    journal.queuedMessages.list(),
+    journal.reads.pendingSubmissions()
+  ]).then(
+    ([pauses, cards, pending]) =>
+      !pauses.some((pause) => blocks(pause.reason)) &&
+      !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
+      !pending.some(pendingBlocks),
+    () => false
+  )
+}
 
 /** Release the observed child; throw agent_session_checkpoint_stale if ownership changed. */
 export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
@@ -55,21 +84,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   const evictedIdle =
     input.cleanIdleEvict &&
     journal &&
-    (await Promise.all([
-      journal.queuedMessages.pauses(),
-      journal.queuedMessages.list(),
-      journal.reads.pendingSubmissions()
-    ]).then(
-      ([pauses, cards, pending]) =>
-        !pauses.some((pause) => pause.reason === 'failed') &&
-        !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
-        !pending.some(
-          (submission) =>
-            submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
-            (submission.source === undefined && submission.origin === 'client')
-        ),
-      () => false
-    ))
+    (await holdsOnlyAgentMail(journal, (reason) => reason === 'failed'))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {
     sessionId: input.sessionId,
     expectedFence: input.expectedFence,

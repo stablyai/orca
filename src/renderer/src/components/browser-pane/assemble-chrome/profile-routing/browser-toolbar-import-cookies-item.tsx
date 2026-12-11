@@ -6,7 +6,7 @@ import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browse
 export type DetectedBrowserEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string }[]
+  profiles: { name: string; directory: string; account?: string }[]
   selectedProfile: string
 }
 

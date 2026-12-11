@@ -4,6 +4,10 @@ import {
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  dismissAntigravityMailAnnouncement,
+  type AntigravityMailAnnouncementDismissDeps
+} from './antigravity-mail-announcement-dismiss'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -125,16 +129,18 @@ export function hasQuietAntigravityComposer(
   )
 }
 
+type AntigravityMailPreparationOptions = {
+  freshTrigger: boolean
+  reservedByMailbox?: DeferredReservedTypesByMailbox
+  onIdentified: (reservedByMailbox?: DeferredReservedTypesByMailbox) => void
+}
+
 /** Admit a statusless Antigravity terminal with deliverable mail once its quiet composer settles,
  *  or arm a recheck / bounded foreground discovery when it is not ready or not yet identified. */
 export function prepareUnverifiedAntigravityMail(
   ptyId: string,
   deps: AntigravityMailAdmissionDeps,
-  options: {
-    freshTrigger: boolean
-    reservedByMailbox?: DeferredReservedTypesByMailbox
-    onIdentified: (reservedByMailbox?: DeferredReservedTypesByMailbox) => void
-  }
+  options: AntigravityMailPreparationOptions
 ): void {
   const pty = deps.getPty(ptyId)
   if (!pty?.connected || !isStatuslessPty(pty)) {
@@ -187,4 +193,14 @@ export function prepareUnverifiedAntigravityMail(
   } else {
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
+}
+
+/** Run Antigravity's pre-delivery announcement dismissal and statusless-pane admission together. */
+export function prepareAntigravityMailForDelivery(
+  ptyId: string,
+  deps: AntigravityMailAdmissionDeps & AntigravityMailAnnouncementDismissDeps,
+  options: AntigravityMailPreparationOptions
+): void {
+  dismissAntigravityMailAnnouncement(ptyId, deps, options.reservedByMailbox)
+  prepareUnverifiedAntigravityMail(ptyId, deps, options)
 }

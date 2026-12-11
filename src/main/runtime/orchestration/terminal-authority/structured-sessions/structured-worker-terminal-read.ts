@@ -52,8 +52,8 @@ export async function readStructuredWorkerTerminal(args: {
   const { boundStructuredJournalTail } =
     await import('../../workers/archives/structured-worker-journal-archive')
   const bounded = boundStructuredJournalTail(page.items)
-  const lines = bounded.messages.flatMap((message) =>
-    formatWorkerTranscriptMessage(message).split('\n')
+  const lines = bounded.messages.flatMap(
+    (message) => formatWorkerTranscriptMessage(message)?.split('\n') ?? []
   )
   const read = readTerminalTail({
     handle: args.handle,

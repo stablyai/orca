@@ -13,13 +13,6 @@ export function getMiniMaxEndpointUrl(endpoint: MiniMaxEndpoint): string {
   return `${MINIMAX_OVERSEAS_BASE}${MINIMAX_USAGE_PATH}`
 }
 
-/**
- * @deprecated Prefer `getMiniMaxEndpointUrl('overseas')`. Kept for the
- * status-bar copy and any older callers that still compare against the
- * hardcoded URL string.
- */
-export const MINIMAX_USAGE_ENDPOINT = getMiniMaxEndpointUrl('overseas')
-
 // Keep cookie jar origin and Referer aligned with the chosen host, including CN.
 function getMiniMaxOrigin(endpoint: MiniMaxEndpoint): string {
   return endpoint === 'cn' ? MINIMAX_CN_BASE : MINIMAX_OVERSEAS_BASE
