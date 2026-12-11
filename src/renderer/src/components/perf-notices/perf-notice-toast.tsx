@@ -5,6 +5,10 @@ import { useAppStore } from '@/store/index'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { formatBytes } from '../../../../shared/text/format-bytes'
+import {
+  hasEnabledGeneralWorkspaceCleanupRule,
+  normalizeWorkspaceCleanupRules
+} from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { getDeleteOrcaChatsSearchEntry } from '../settings/agents/behavior/delete-agent-history-search'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
@@ -63,7 +67,10 @@ function copyFor(notice: PerfNotice): Copy {
               .updateSettings({ browserGuestWorktreeRetentionBudget: true })
         }
       }
-    case 'disk-almost-full':
+    case 'disk-almost-full': {
+      const rules = normalizeWorkspaceCleanupRules(
+        useAppStore.getState().settings?.workspaceCleanupPolicy
+      )
       return {
         title: translate('perfNotices.disk.title', 'Your disk is almost full'),
         description: translate(
@@ -72,10 +79,13 @@ function copyFor(notice: PerfNotice): Copy {
           { size: formatBytes(notice.freeBytes) }
         ),
         action: {
-          label: translate('perfNotices.disk.reviewWorkspaces', 'Review workspaces'),
-          onClick: () => useAppStore.getState().openModal('workspace-cleanup')
+          label: hasEnabledGeneralWorkspaceCleanupRule(rules)
+            ? translate('perfNotices.disk.reviewAutoCleanup', 'Review auto-cleanup')
+            : translate('perfNotices.disk.turnOnAutoCleanup', 'Turn on auto-cleanup'),
+          onClick: () => useAppStore.getState().openModal('workspace-cleanup-setup')
         }
       }
+    }
     case 'orca-chat-history':
       return {
         title: translate('perfNotices.orcaChatHistory.title', 'Free up space from old chats'),
@@ -123,10 +133,13 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     duration: Infinity,
     classNames: TRAILING_ACTIONS_CLASS_NAMES,
     action: copy.action,
-    cancel: {
-      label: translate('perfNotices.dontShowAgain', "Don't show again"),
-      onClick: () => setPerfNoticeOff(id, true)
-    },
+    cancel:
+      id === 'disk-almost-full'
+        ? undefined
+        : {
+            label: translate('perfNotices.dontShowAgain', "Don't show again"),
+            onClick: () => setPerfNoticeOff(id, true)
+          },
     // Why: the close button is "not now": the notice stays quiet for its snooze window.
     onDismiss: () => snoozePerfNotice(id, Date.now())
   })

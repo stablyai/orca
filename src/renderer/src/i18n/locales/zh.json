@@ -408,6 +408,7 @@
         "enabledToggleLabel": "启用或停用浏览器扩展程序"
       },
       "passwords": {
+        "importFromBrowser": "从其他浏览器导入…",
         "searchKeywords": {
           "passwords": "密码",
           "autofill": "自动填充",
@@ -637,12 +638,9 @@
         "model": "模型",
         "agentDefault": "智能体默认",
         "effortDefault": "默认",
-        "savedModel": "设置中的模型：{{value0}}",
         "chatsOnly": "仅适用于聊天",
         "terminalsOnly": "仅适用于终端",
-        "extraArgs": "额外 CLI 参数",
         "launchOptions": "模型和权限",
-        "savedLaunchOptions": "已保存的选项：{{value0}}。旧版服务器使用其自身的权限设置",
         "effort": "推理强度"
       }
     },
@@ -899,6 +897,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "聊天记录占用较多空间时，建议随工作区一并删除 Orca 聊天。",
+          "label": "聊天记录占用较多空间"
+        },
         "disk": {
           "label": "磁盘空间即将用尽",
           "description": "磁盘空间即将用尽时，提示你清理工作区"
@@ -908,6 +910,8 @@
           "description": "大量隐藏的浏览器标签页仍保持加载时，提示你开启内存节省"
         },
         "search": {
+          "chat": "聊天",
+          "history": "记录",
           "disk": "磁盘",
           "warning": "警告",
           "tabs": "标签页",
@@ -2698,10 +2702,6 @@
           "wslRegistrationUnavailable": "WSL CLI 注册不可用",
           "wslWindowsOnly": "WSL CLI 注册仅适用于 Windows"
         }
-      },
-      "emulator": {
-        "androidSdkNotFound": "未找到 Android SDK，请安装 Android Studio 并设置 ANDROID_HOME",
-        "xcodeSimulatorToolsUnavailable": "Xcode 模拟器工具不可用，请安装完整的 Xcode，打开一次，然后运行 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 选择它"
       },
       "rateLimits": {
         "errors": {
@@ -4719,16 +4719,6 @@
           "f26c4baeda": "关闭",
           "minimize": "最小化"
         },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "没有符合你搜索条件的项目",
-              "bfd8ce21c6": "所有项目",
-              "a58a0cd100": "搜索项目...",
-              "65a3dae41d": "没有项目"
-            }
-          }
-        },
         "sheet": {
           "1189e9fe0a": "关闭"
         },
@@ -5155,6 +5145,7 @@
             "8e9d603a09": "取消固定标签"
           },
           "QuickLaunchButton": {
+            "hostChecking": "正在检查此主机…",
             "348a04c1ad": "代理设置...",
             "ec2adf093e": "在新终端中启动 {{value0}}",
             "e518f544b1": "未检测到代理",
@@ -9266,7 +9257,7 @@
           "nestedWorkerDepthDescription": "工作进程的最大派生代数，设为 1 时代理树扁平，工作进程不再派发子进程",
           "7bc082f4de": "复制安装命令",
           "workerAutoReleaseTitle": "自动关闭已完成的工作者",
-          "workerAutoReleaseDescription": "除非选择“保持打开”，否则工作者完成后 2 分钟会关闭其终端或聊天。如果它再次开始工作，完成后将重新计时 2 分钟",
+          "workerAutoReleaseDescription": "除非选择“保持打开”，否则 Orca 会在编排工作者完成后 2 分钟关闭其终端或聊天。如果它再次开始工作，完成后将重新计时 2 分钟。",
           "workerAutoReleaseKeywordClose": "关闭",
           "workerAutoReleaseKeywordRelease": "释放",
           "8a94078d05": "智能体编排",
@@ -18512,7 +18503,6 @@
             "a771c2b6c8": "浏览器设置...",
             "ed8f54509d": "默认",
             "e5d31de1a9": "视口尺寸",
-            "56f94f4ffa": "从文件...",
             "cf7cdc67ef": "新档案...",
             "7b838540c7": "浏览器菜单",
             "a7a86702b3": "创建并切换到 {{value0}} 配置文件",
@@ -19819,10 +19809,6 @@
         "searchPlaceholder": "搜索工作树...",
         "noMatches": "无匹配项"
       },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google 登录信息未导入",
-        "description": "请直接在 Orca 中登录 Google"
-      },
       "NativeChatResumeOnRestartModal": {
         "activityUnnamed": "未命名",
         "activityApproval": "等待你的批准：{{value0}}",
@@ -19864,10 +19850,6 @@
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
         "streamBrowserUnavailable": "远程浏览器不可用，请检查其在服务器上的设置"
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} 上的浏览器",
-        "remoteNoteRemoteStorage": "导入操作会读取 {{value0}} 上的浏览器，Cookie 存储在该设备上，其屏幕上可能会出现权限提示"
       },
       "native": {
         "chat": {
@@ -21525,15 +21507,6 @@
         "renameSessionTerminal": "在终端中重命名会话",
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI 最新的前沿模型",
-        "grok_4_6": "xAI 上一代前沿模型",
-        "grok_4_5": "xAI 较早的前沿模型",
-        "fable": "最擅长处理最困难、耗时最长的任务",
-        "opus": "最适合日常复杂任务",
-        "sonnet": "高效处理日常任务",
-        "haiku": "快速回答的最快选择"
       },
       "transcript": {
         "imageFallback": "图片"
@@ -23275,6 +23248,18 @@
         "availableEnvVars": "可用的环境变量"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "批准",
+        "approveOrcaYamlAria": "批准 orca.yaml 脚本",
+        "keywordApproval": "批准",
+        "keywordApprove": "授权",
+        "keywordRevoke": "撤销",
+        "keywordTrust": "信任",
+        "orcaYamlApprovalDescription": "批准共享的仓库脚本，使其无需再次确认即可运行。",
+        "orcaYamlApprovalTitle": "orca.yaml 脚本",
+        "orcaYamlApproved": "已批准",
+        "orcaYamlNeedsApproval": "需要批准",
+        "revokeOrcaYamlApproval": "撤销批准",
+        "revokeOrcaYamlApprovalAria": "撤销批准：orca.yaml 脚本",
         "folderRunPolicyDescription": "创建新工作区时的默认行为",
         "folderTitle": "工作区钩子",
         "folderDescription": "创建或移除工作区时在此文件夹中运行的脚本，所有工作区共用此文件夹；本地脚本保存在本机上，`orca.yaml` 脚本与你的团队共享",
@@ -23531,6 +23516,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "聊天记录：{{size}}",
+          "orcaChatHistoryTooltip": "Orca 的聊天记录在 {{host}} 上占用的空间，包括仍存在的工作区中的聊天。",
           "updateFailed": "无法更新 {{host}} 上的设置",
           "recommended": "推荐",
           "unsupported": "请更新 {{host}} 上的 Orca 以在那里使用此设置",
@@ -23767,13 +23754,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
-        "badge": "工作代理",
+        "badge": "工作者",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",
         "bannerFinished": "已完成 · {{countdown}}后关闭",
+        "bannerFinishedShort": "{{countdown}}后关闭",
         "bannerFinishedStatus": "工作代理已完成 · 即将关闭",
         "boundRunning": "随 {{worker}} 一同关闭",
         "boundFinished": "{{worker}} 已完成 · {{countdown}}后关闭",
+        "boundFinishedShort": "{{worker}} · {{countdown}}后关闭",
         "boundFallbackName": "其工作者"
       }
     },
@@ -24318,21 +24308,9 @@
         "importedCount_other": "已导入 {{countLabel}} 个 Cookie",
         "reload": "重新加载"
       },
-      "routedPage": {
-        "label": "此设备上的浏览器",
-        "destination": "导入到 {{host}} 的浏览器",
-        "hostAgents": "{{host}} 上的智能体可以使用这些登录状态，但无法读取 Cookie"
-      },
       "sshPage": {
         "stored": "已存储到 {{host}} 的浏览器",
         "googleCookiesSkipped": "未导入 Google Cookie。请打开一个通过 {{host}} 浏览的页面，然后登录 Google"
-      },
-      "picker": {
-        "menuItem": "导入 Cookie…",
-        "search": "搜索配置文件",
-        "lastUsed": "上次使用",
-        "noMatches": "无匹配项",
-        "googleNote": "Google 登录信息未导入"
       }
     },
     "googleCookieClear": {
@@ -25056,6 +25034,11 @@
     "loadingReviewDetails": "正在加载评审详情…"
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "无法读取此任务文件夹中的其他仓库：{{reason}}",
+      "statusReadFailed": "无法读取此任务文件夹中的仓库。刷新成功后才能提交和推送。",
+      "updateHost": "请在 {{host}} 和用于访问该主机的中转电脑上更新 Orca，以在此处查看此任务文件夹中的所有仓库。"
+    },
     "sectionAgentStarted": "已在 {{value0}} 中启动",
     "actionSaveFailed": "无法保存此操作。请在设置中重试保存",
     "unlinkedPr": {
@@ -25881,6 +25864,9 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。"
+    },
     "recentImages": {
       "pasted": "粘贴的图片",
       "open": "打开预览",
@@ -26276,8 +26262,16 @@
     "alwaysForceDeleteBranchesDescription": "适用于将来删除工作区后保留的分支",
     "moreBranchActions": "更多分支删除选项",
     "alwaysForceDeleteBranches": "始终删除保留的分支",
+    "preservedBranchDescription": "Git 无法安全删除它。",
+    "detachedCommitsWorkspaceTitle": "工作区已删除，提交已保存",
+    "detachedCommitsWorktreeTitle": "工作树已删除，提交已保存",
+    "detachedCommitsDescription": "其未推送的提交已保存在这个新分支上。",
+    "detachedCommitsNotSavedTitle": "工作区已删除，但提交未能保存",
+    "detachedCommitsNotSavedDescription": "Orca 无法将其未推送的提交保留在分支上。请使用以下命令恢复：{{command}}",
+    "copyCommitId": "复制提交 ID",
     "branchRefusal": {
       "batchNoneDeleted_other": "未能删除 {{count}} 个分支",
+      "batchRow": "<branch/>：<reason/>",
       "moreCount_other": "另有 {{count}} 个",
       "notPending": "已不再等待删除。",
       "checkedOut": "已在另一个工作树中检出。",
@@ -31879,6 +31873,11 @@
     "retry": "重试"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "已保存的聊天占用 {{size}}。删除已删除工作区中的聊天可释放空间。",
+      "review": "查看设置",
+      "title": "清理旧聊天以释放空间"
+    },
     "hiddenTabs": {
       "title": "节省非活动标签页占用的内存",
       "description_other": "你有 {{count}} 个标签页已超过 {{hours}} 小时未查看。开启“内存节省”即可释放它们占用的内存",
@@ -31952,6 +31951,18 @@
     "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办",
+    "noMatchingActivity": "没有匹配的活动",
+    "clearFilters": "清除筛选",
+    "statusAll": "全部",
+    "statusAttention": "需要你",
+    "statusDone": "已完成",
+    "statusFailed": "失败",
+    "filterByStatus": "按状态筛选",
+    "statusAllFull": "全部状态",
+    "search": "搜索活动",
+    "searchPlaceholder": "筛选活动…",
+    "clearSearch": "清除搜索",
+    "filterByStatusActive": "筛选：{{status}}",
     "rowCount_other": "{{count}} 项"
   },
   "statusBar": {

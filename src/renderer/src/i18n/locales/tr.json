@@ -560,21 +560,9 @@
         "importedCount_other": "{{countLabel}} çerez içe aktarıldı",
         "reload": "Yeniden yükle"
       },
-      "routedPage": {
-        "label": "Bu cihazdaki tarayıcılar",
-        "destination": "{{host}} tarayıcısına içe aktarır.",
-        "hostAgents": "{{host}} üzerindeki ajanlar bu oturumları kullanabilir ancak çerezleri okuyamaz."
-      },
       "sshPage": {
         "stored": "{{host}} tarayıcısında saklandı.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
-      },
-      "picker": {
-        "menuItem": "Çerezleri İçe Aktar…",
-        "search": "Profillerde ara",
-        "lastUsed": "Son kullanılan",
-        "noMatches": "Eşleşme yok",
-        "googleNote": "Google oturumları içe aktarılmaz"
       }
     },
     "passwords": {
@@ -1195,6 +1183,7 @@
         "enabledToggleLabel": "Tarayıcı uzantılarını aç veya kapat"
       },
       "passwords": {
+        "importFromBrowser": "Başka bir tarayıcıdan…",
         "searchKeywords": {
           "passwords": "parolalar",
           "autofill": "otomatik doldurma",
@@ -1414,12 +1403,9 @@
         "model": "Model",
         "agentDefault": "Ajan varsayılanı",
         "effortDefault": "Varsayılan",
-        "savedModel": "Ayarlar bölümündeki model: {{value0}}",
         "chatsOnly": "Yalnızca sohbetler için geçerlidir",
         "terminalsOnly": "Yalnızca terminaller için geçerlidir",
-        "extraArgs": "Ek CLI argümanları",
         "launchOptions": "Model ve izinler",
-        "savedLaunchOptions": "Kaydedilen seçenekler: {{value0}}. Eski sunucular kendi izin ayarlarını kullanır.",
         "effort": "Çaba"
       }
     },
@@ -1664,6 +1650,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Sohbet geçmişi çok yer kapladığında Orca sohbetlerini çalışma alanlarıyla birlikte silmeyi önerir.",
+          "label": "Çok yer kaplayan sohbet geçmişi"
+        },
         "disk": {
           "label": "Disk dolmak üzere",
           "description": "Disk dolmak üzereyken çalışma alanlarını temizlemeyi önerir."
@@ -1673,6 +1663,8 @@
           "description": "Çok sayıda gizli tarayıcı sekmesi bellekte kaldığında Bellek tasarrufunu önerir."
         },
         "search": {
+          "chat": "sohbet",
+          "history": "geçmiş",
           "disk": "disk",
           "warning": "uyarı",
           "tabs": "sekmeler",
@@ -3526,10 +3518,6 @@
         "serverSshUpdateRequired": "SSH cihazlarındaki bağlantı noktalarını görmek için sunucuyu güncelleyin.",
         "hostMismatch": "Sunucu, bu çalışma alanının çalıştığı cihaz yerine başka bir cihazı taradı."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK bulunamadı. Android Studio'yu yükleyin ve ANDROID_HOME değişkenini ayarlayın.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator araçları kullanılamıyor. Xcode'un tam sürümünü yükleyin, bir kez açın, ardından `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` komutuyla seçin."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "Kullanım sınırlarını okumak için ChatGPT’de oturum açmanız gerekiyor",
@@ -3789,10 +3777,6 @@
         "noHostsMatch": "Eşleşen sunucu yok.",
         "moreHosts_one": "{{count}} sunucu daha var. Bulmak için adıyla arayın.",
         "moreHosts_other": "{{count}} sunucu daha var. Birini bulmak için adıyla arayın."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google oturum açma bilgileri içe aktarılmaz",
-        "description": "Google'da doğrudan Orca içinde oturum açın."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex hâlâ {{value0}} olarak oturum açmış durumda",
@@ -5526,16 +5510,6 @@
           "f26c4baeda": "Kapat",
           "minimize": "Simge durumuna küçült"
         },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "Aramanızla eşleşen proje yok.",
-              "bfd8ce21c6": "Tüm projeler",
-              "a58a0cd100": "Proje ara...",
-              "65a3dae41d": "Proje yok"
-            }
-          }
-        },
         "sheet": {
           "1189e9fe0a": "Kapat"
         },
@@ -5967,6 +5941,7 @@
             "8e9d603a09": "Sekme Sabitlemesini Kaldır"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Bu sunucu kontrol ediliyor…",
             "348a04c1ad": "Ajan ayarları…",
             "ec2adf093e": "{{value0}} öğesini yeni bir terminalde başlat",
             "e518f544b1": "Ajan bulunamadı",
@@ -10224,7 +10199,7 @@
           "nestedWorkerDepthDescription": "Gönderilen çalışanların kendi çalışanlarını kaç nesil boyunca oluşturabileceği. 1 değeri ajan ağacını düz tutar: bir koordinatör çalışanlar gönderir ve bu çalışanlar kendileri çalışan göndermez.",
           "7bc082f4de": "Kurulum komutunu kopyala",
           "workerAutoReleaseTitle": "Tamamlanan çalışanları otomatik kapat",
-          "workerAutoReleaseDescription": "Açık tut seçilmediği sürece çalışanın terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatır. Yeniden çalışmaya başlarsa tamamladığında 2 dakika yeniden başlar.",
+          "workerAutoReleaseDescription": "Açık tut seçilmediği sürece Orca, bir orkestrasyon çalışanının terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatır. Yeniden çalışmaya başlarsa tamamladığında 2 dakika yeniden başlar.",
           "workerAutoReleaseKeywordClose": "kapat",
           "workerAutoReleaseKeywordRelease": "serbest bırak",
           "coordinatorApprovalsTitle": "Koordinatörlerin çalışanların izin istemlerini onaylamasına izin ver",
@@ -19432,7 +19407,6 @@
             "a771c2b6c8": "Tarayıcı Ayarları…",
             "ed8f54509d": "Varsayılan",
             "e5d31de1a9": "Görüntü Alanı Boyutu",
-            "56f94f4ffa": "Dosyadan…",
             "cf7cdc67ef": "Yeni Profil…",
             "7b838540c7": "Tarayıcı menüsü",
             "a7a86702b3": "{{value0}} profili oluşturuldu ve bu profile geçildi",
@@ -20796,10 +20770,6 @@
           "selected_one": "{{count}} seçili",
           "selected_other": "{{count}} seçili"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} üzerindeki tarayıcılar",
-        "remoteNoteRemoteStorage": "İçe aktarmalar {{value0}} üzerindeki tarayıcıları okur. Çerezler o makinede depolanır ve ekranında bir izin istemi görünebilir."
       },
       "native": {
         "chat": {
@@ -22732,15 +22702,6 @@
         "timelineTerminal": "Oturumun zaman çizelgesine terminalde göz at",
         "exportTerminal": "Oturumu terminalde dışa aktar"
       },
-      "modelDescriptions": {
-        "fable": "En zor ve en uzun süren görevler için en yetkin model",
-        "grok_4_5": "xAI'ın daha eski bir öncü modeli",
-        "grok_4_6": "xAI'ın önceki öncü modeli",
-        "grok_4_7": "xAI'ın en yeni öncü modeli",
-        "haiku": "Hızlı yanıtlar için en hızlı model",
-        "opus": "Günlük ve karmaşık görevler için en iyi model",
-        "sonnet": "Rutin görevler için verimli"
-      },
       "transcript": {
         "imageFallback": "Görsel"
       },
@@ -24332,6 +24293,18 @@
         "clearing": "Kaldırılıyor…"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Onayla",
+        "approveOrcaYamlAria": "orca.yaml betiklerini onayla",
+        "keywordApproval": "onay",
+        "keywordApprove": "onayla",
+        "keywordRevoke": "geri al",
+        "keywordTrust": "güven",
+        "orcaYamlApprovalDescription": "Paylaşılan depo betiklerini tekrar onay istenmeden çalışabilmeleri için onaylayın.",
+        "orcaYamlApprovalTitle": "orca.yaml betikleri",
+        "orcaYamlApproved": "Onaylandı",
+        "orcaYamlNeedsApproval": "Onay gerekli",
+        "revokeOrcaYamlApproval": "Onayı geri al",
+        "revokeOrcaYamlApprovalAria": "orca.yaml betikleri için onayı geri al",
         "folderRunPolicyDescription": "Yeni bir çalışma alanı oluşturulduğunda uygulanacak varsayılan davranış.",
         "folderTitle": "Çalışma alanı kancaları",
         "folderDescription": "Çalışma alanı oluşturulurken veya kaldırılırken bu klasörde çalışan betikler. Tüm çalışma alanları aynı klasörü kullanır. Yerel betikler bu bilgisayarda saklanır; `orca.yaml` içindeki betikler ekibinizle paylaşılır.",
@@ -24580,6 +24553,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Sohbet geçmişi: {{size}}",
+          "orcaChatHistoryTooltip": "Orca'nın {{host}} üzerinde sohbet geçmişi için kullandığı alan. Hâlâ var olan çalışma alanlarının sohbetleri de buna dâhil.",
           "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
           "recommended": "Önerilen",
           "unsupported": "Bu ayarı {{host}} üzerinde kullanmak için o bilgisayarda Orca’yı güncelleyin.",
@@ -24799,13 +24774,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",
         "bannerFinished": "Tamamlandı · {{countdown}} içinde kapanır",
+        "bannerFinishedShort": "{{countdown}} içinde kapanır",
         "bannerFinishedStatus": "Çalışan tamamlandı · yakında kapanır",
         "boundRunning": "{{worker}} ile birlikte kapanır",
         "boundFinished": "{{worker}} tamamlandı · {{countdown}} içinde kapanır",
+        "boundFinishedShort": "{{worker}} · {{countdown}} içinde kapanır",
         "boundFallbackName": "ilgili çalışan"
       }
     },
@@ -25331,6 +25309,11 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "Bu Görev Klasöründeki diğer depolar okunamadı: {{reason}}",
+      "statusReadFailed": "Bu Görev Klasöründeki depolar okunamadı. Yenileme başarılı olana kadar Commit ve Push işlemleri devre dışı.",
+      "updateHost": "Bu Görev Klasöründeki tüm depoları burada görmek için Orca'yı {{host}} üzerinde ve bu sunucuya erişmek için kullanılan bilgisayarda güncelleyin."
+    },
     "sectionAgentStarted": "{{value0}} içinde başlatıldı",
     "actionSaveFailed": "Bu eylem kaydedilemedi. Ayarlar bölümünden yeniden kaydetmeyi deneyin.",
     "discard": {
@@ -25837,6 +25820,9 @@
     "copy": "Kopyala"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın."
+    },
     "sessionSaveFailure": {
       "title": "Terminal oturumu kaydedilemedi",
       "capacity": "Bu terminali kaydeden cihaz, depolama alanının dolduğunu veya depolama kotasının aşıldığını bildirdi. O cihazda alan boşaltıp tekrar deneyin.",
@@ -32011,6 +31997,11 @@
     "retry": "Yeniden dene"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Kayıtlı sohbetleriniz {{size}} yer kaplıyor. Yer açmak için silinmiş çalışma alanlarının sohbetlerini silin.",
+      "review": "Ayarı incele",
+      "title": "Eski sohbetlerin kapladığı alanı boşaltın"
+    },
     "hiddenTabs": {
       "title": "Etkin olmayan sekmelerin kullandığı belleği boşalt",
       "description_one": "{{hours}} saati aşkın süredir görüntülemediğiniz {{count}} sekme var. Kullandığı belleği boşaltmak için Bellek Tasarrufu'nu açın.",

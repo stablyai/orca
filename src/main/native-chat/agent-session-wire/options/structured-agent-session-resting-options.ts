@@ -125,7 +125,8 @@ export async function readStructuredAgentSessionOptionsAtRest(
     saved.model ??
     (catalog.origin === 'unknown' ? undefined : models.find((entry) => entry.isDefault)?.id)
   // A chat that ran resumes on the model its cursor names; with no saved level, that level is shown,
-  // not sent. Only saved effort is input; model recommendations remain catalog context.
+  // not sent, or the one a model saved since switches to. Only saved effort is input; model
+  // recommendations remain catalog context.
   const recorded =
     saved.effort === undefined
       ? rules?.recordedModel?.(
@@ -133,11 +134,18 @@ export async function readStructuredAgentSessionOptionsAtRest(
         )
       : undefined
   const ran = recorded ? rules?.listedSelection?.({ model: recorded }, listed ?? []) : null
+  const switched =
+    ran && saved.model ? listed?.find((entry) => entry.id === saved.model) : undefined
   const effort =
     savedEffectiveEffort({ model, effort: saved.effort }, record.provider, {
       inventory: catalog,
       listedModelIds
-    }) ?? (ran && ran.model === model ? ran.effort : undefined)
+    }) ??
+    (ran && ran.model === model
+      ? ran.effort
+      : recorded && switched
+        ? rules?.switchedEffort?.(recorded, switched)
+        : undefined)
   const defaulted = (['model', 'effort'] as const).filter(
     (key) => saved[key] === undefined && Boolean(key === 'model' ? model : effort)
   )

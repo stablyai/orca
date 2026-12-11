@@ -31,6 +31,11 @@
     "scanTooLarge": "A varredura da Abertura rápida é grande demais ({{reason}})."
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "Não foi possível ler os outros repositórios desta pasta de tarefas: {{reason}}",
+      "statusReadFailed": "Não foi possível ler os repositórios desta pasta de tarefas. As ações Commit e Push ficam desativadas até que a atualização seja concluída com sucesso.",
+      "updateHost": "Atualize o Orca em {{host}} e no computador usado para acessar esse host para ver aqui todos os repositórios desta pasta de tarefas."
+    },
     "sectionAgentStarted": "Iniciado em {{value0}}",
     "unlinkedPr": {
       "status": "PR #{{number}} desvinculado"
@@ -1517,21 +1522,9 @@
         "importedCount_many": "Cookies importados: {{countLabel}}",
         "reload": "Recarregar"
       },
-      "routedPage": {
-        "label": "Navegadores neste dispositivo",
-        "destination": "Importa para o navegador de {{host}}.",
-        "hostAgents": "Os agentes em {{host}} podem usar esses logins, mas não podem ler os cookies."
-      },
       "sshPage": {
         "stored": "Salvo no navegador de {{host}}.",
         "googleCookiesSkipped": "Os cookies do Google não foram importados. Abra uma página que navegue por {{host}} e entre no Google."
-      },
-      "picker": {
-        "menuItem": "Importar Cookies…",
-        "search": "Pesquisar perfis",
-        "lastUsed": "Usado por último",
-        "noMatches": "Nenhum resultado",
-        "googleNote": "Logins do Google ficam de fora"
       }
     },
     "googleCookieClear": {
@@ -1985,6 +1978,7 @@
         "enabledToggleLabel": "Ativar ou desativar extensões do navegador"
       },
       "passwords": {
+        "importFromBrowser": "De outro navegador…",
         "searchKeywords": {
           "passwords": "senhas",
           "autofill": "preenchimento automático",
@@ -2329,12 +2323,9 @@
         "model": "Modelo",
         "agentDefault": "Padrão do agente",
         "effortDefault": "Padrão",
-        "savedModel": "Modelo das Configurações: {{value0}}",
         "chatsOnly": "Aplica-se somente a chats",
         "terminalsOnly": "Aplica-se somente a terminais",
-        "extraArgs": "Argumentos de CLI extras",
         "launchOptions": "Modelo e permissões",
-        "savedLaunchOptions": "Opções salvas: {{value0}}. Servidores mais antigos usam as próprias configurações de permissão.",
         "effort": "Esforço"
       }
     },
@@ -2779,6 +2770,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Sugere excluir os chats do Orca junto com o espaço de trabalho quando o histórico de chats ocupa muito espaço.",
+          "label": "Histórico de chats volumoso"
+        },
         "disk": {
           "label": "Disco quase cheio",
           "description": "Sugerir a limpeza de espaços de trabalho quando o disco estiver quase cheio."
@@ -2788,6 +2783,8 @@
           "description": "Sugerir a Economia de Memória quando muitas abas ocultas do navegador continuarem carregadas."
         },
         "search": {
+          "chat": "conversa",
+          "history": "histórico",
           "disk": "disco",
           "warning": "aviso",
           "tabs": "abas",
@@ -4593,10 +4590,6 @@
       "workspacePortScan": {
         "serverSshUpdateRequired": "Atualize o servidor para ver as portas nos hosts SSH dele.",
         "hostMismatch": "O servidor verificou um host diferente daquele em que este espaço de trabalho é executado."
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK não encontrado. Instale o Android Studio e defina ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "As ferramentas do Simulador do Xcode não estão disponíveis. Instale o Xcode completo, abra-o uma vez e depois selecione-o com `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
       },
       "rateLimits": {
         "errors": {
@@ -9995,7 +9988,7 @@
           "nestedWorkerDepthDescription": "Quantas gerações de workers despachados podem gerar seus próprios workers. 1 mantém a árvore de agentes plana: um coordenador despacha workers, e esses workers não despacham.",
           "7bc082f4de": "Copiar comando de instalação",
           "workerAutoReleaseTitle": "Fechar automaticamente workers concluídos",
-          "workerAutoReleaseDescription": "Fecha o terminal ou chat de um worker 2 minutos após a conclusão, a menos que você escolha Manter aberto. Se ele voltar a trabalhar, os 2 minutos recomeçam quando terminar.",
+          "workerAutoReleaseDescription": "O Orca fecha o terminal ou chat de um worker de orquestração 2 minutos após a conclusão, a menos que você escolha Manter aberto. Se ele voltar a trabalhar, os 2 minutos recomeçam quando terminar.",
           "workerAutoReleaseKeywordClose": "fechar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem solicitações de permissão de workers",
@@ -19443,6 +19436,7 @@
             "c5aaee8c39": "Desafixar Aba"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Verificando este host…",
             "348a04c1ad": "Configurações do agente…",
             "ec2adf093e": "Iniciar {{value0}} em um novo terminal",
             "e518f544b1": "Nenhum agente detectado",
@@ -19645,7 +19639,6 @@
             "a771c2b6c8": "Configurações do Navegador…",
             "ed8f54509d": "Padrão",
             "e5d31de1a9": "Tamanho da Viewport",
-            "56f94f4ffa": "De Arquivo…",
             "cf7cdc67ef": "Novo Perfil…",
             "7b838540c7": "Menu do navegador",
             "a7a86702b3": "Perfil {{value0}} criado e ativado",
@@ -21655,16 +21648,6 @@
           "f26c4baeda": "Fechar",
           "minimize": "Minimizar"
         },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "Nenhum projeto corresponde à sua busca.",
-              "bfd8ce21c6": "Todos os projetos",
-              "a58a0cd100": "Buscar projetos...",
-              "65a3dae41d": "Nenhum projeto"
-            }
-          }
-        },
         "sheet": {
           "1189e9fe0a": "Fechar"
         },
@@ -21918,10 +21901,6 @@
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Navegadores em {{value0}}",
-        "remoteNoteRemoteStorage": "As importações leem navegadores em {{value0}}. Os cookies são armazenados nessa máquina, e um prompt de permissão pode aparecer na tela dela."
-      },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Criar worktree",
         "createWorkspace": "Criar espaço de trabalho"
@@ -22056,10 +22035,6 @@
           "localFiles": "Arquivos locais",
           "fileTitle": "Este arquivo quer"
         }
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Logins do Google não são importados",
-        "description": "Entre no Google diretamente no Orca."
       },
       "HostedReviewUnlinkMenuItem": {
         "label": "Desvincular {{value0}} do espaço de trabalho",
@@ -23788,15 +23763,6 @@
         "timelineTerminal": "Explorar a linha do tempo da sessão no terminal",
         "exportTerminal": "Exportar a sessão no terminal"
       },
-      "modelDescriptions": {
-        "grok_4_7": "O modelo de ponta mais recente da xAI",
-        "grok_4_6": "O modelo de ponta anterior da xAI",
-        "grok_4_5": "Um modelo de ponta mais antigo da xAI",
-        "fable": "O mais capaz para as tarefas mais difíceis e demoradas",
-        "opus": "Ideal para tarefas complexas do dia a dia",
-        "sonnet": "Eficiente para tarefas rotineiras",
-        "haiku": "O mais rápido para respostas rápidas"
-      },
       "transcript": {
         "imageFallback": "Imagem"
       },
@@ -25459,6 +25425,18 @@
         "availableEnvVars": "Variáveis de ambiente disponíveis"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Aprovar",
+        "approveOrcaYamlAria": "Aprovar scripts do orca.yaml",
+        "keywordApproval": "aprovação",
+        "keywordApprove": "aprovar",
+        "keywordRevoke": "revogar",
+        "keywordTrust": "confiança",
+        "orcaYamlApprovalDescription": "Aprove os scripts compartilhados do repositório para que possam ser executados sem pedir confirmação.",
+        "orcaYamlApprovalTitle": "Scripts do orca.yaml",
+        "orcaYamlApproved": "Aprovado",
+        "orcaYamlNeedsApproval": "Requer aprovação",
+        "revokeOrcaYamlApproval": "Revogar",
+        "revokeOrcaYamlApprovalAria": "Revogar a aprovação dos scripts do orca.yaml",
         "folderRunPolicyDescription": "Comportamento padrão quando um novo espaço de trabalho é criado.",
         "folderTitle": "Hooks do espaço de trabalho",
         "folderDescription": "Scripts executados nesta pasta quando um espaço de trabalho é criado ou removido. Todos os espaços de trabalho compartilham a pasta. Os scripts locais ficam armazenados nesta máquina; os scripts do `orca.yaml` são compartilhados com sua equipe.",
@@ -25745,6 +25723,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Histórico de chats: {{size}}",
+          "orcaChatHistoryTooltip": "Espaço que o Orca usa em {{host}} para o histórico de chats, incluindo os chats dos espaços de trabalho que você ainda tem.",
           "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
           "recommended": "Recomendado",
           "unsupported": "Atualize o Orca em {{host}} para usar esta configuração lá.",
@@ -25981,13 +25961,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",
         "bannerRunning": "Fecha {{minutes}} min após terminar",
         "bannerFinished": "Concluído · fecha em {{countdown}}",
+        "bannerFinishedShort": "Fecha em {{countdown}}",
         "bannerFinishedStatus": "Worker concluído · fecha em breve",
         "boundRunning": "Fecha com {{worker}}",
         "boundFinished": "{{worker}} concluído · Fecha em {{countdown}}",
+        "boundFinishedShort": "{{worker}} · fecha em {{countdown}}",
         "boundFallbackName": "seu worker"
       }
     },
@@ -26260,6 +26243,9 @@
     "failed": "Não foi possível abrir o arquivo."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança no Windows quando o histórico é compartilhado. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex com a conta selecionada."
+    },
     "recentImages": {
       "pasted": "Imagem colada",
       "open": "Abrir prévia",
@@ -32683,6 +32669,11 @@
     "retry": "Tentar novamente"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Seus chats salvos ocupam {{size}}. Exclua os chats dos espaços de trabalho excluídos para liberar espaço.",
+      "review": "Revisar configuração",
+      "title": "Libere o espaço ocupado por chats antigos"
+    },
     "hiddenTabs": {
       "title": "Economize memória das abas inativas",
       "description_one": "Você tem {{count}} aba que não vê há mais de {{hours}} horas. Ative a Economia de Memória para liberar a memória dela.",

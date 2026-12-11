@@ -9001,6 +9001,21 @@
     "cloneAccessFailed": "このリポジトリが見つからないか、非公開です。{{host}} で {{service}} にサインインしてから再試行してください。",
     "cloneFailedLine": "{{name}} をクローンできませんでした。"
   },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode タグ",
+        "zeroWidth": "ゼロ幅文字",
+        "direction": "文字方向の制御文字",
+        "variationSelector": "対応する文字のない異体字セレクター",
+        "control": "制御文字",
+        "other": "その他の不可視文字"
+      },
+      "removedOne": "隠し文字を1文字削除しました（{{kinds}}）。隠し文字には、目に見えない指示が含まれていることがあります。",
+      "removedMany": "隠し文字を{{count}}文字削除しました（{{kinds}}）。隠し文字には、目に見えない指示が含まれていることがあります。",
+      "listSeparator": "、"
+    }
+  },
   "queueBatch": {
     "changed": "キューが変更されました。最新のメッセージを確認してから、もう一度お試しください。",
     "command": "キュー内のスラッシュコマンドは単独で送信してください。",

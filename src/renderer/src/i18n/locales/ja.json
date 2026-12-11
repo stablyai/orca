@@ -403,6 +403,7 @@
         "enabledToggleLabel": "ブラウザ拡張機能のオン/オフを切り替え"
       },
       "passwords": {
+        "importFromBrowser": "別のブラウザーから…",
         "searchKeywords": {
           "passwords": "パスワード",
           "autofill": "自動入力",
@@ -624,12 +625,9 @@
         "effort": "推論レベル",
         "agentDefault": "Agent の既定",
         "effortDefault": "既定",
-        "savedModel": "設定のモデル: {{value0}}",
         "chatsOnly": "チャットにのみ適用",
         "terminalsOnly": "ターミナルにのみ適用",
-        "extraArgs": "追加の CLI 引数",
-        "launchOptions": "モデルと権限",
-        "savedLaunchOptions": "保存されたオプション: {{value0}}。古いサーバーでは、サーバー側の権限設定が使用されます。"
+        "launchOptions": "モデルと権限"
       }
     },
     "ssh": {
@@ -1057,6 +1055,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "チャット履歴の容量が大きくなると、ワークスペースとともに Orca のチャットを削除する設定を提案します。",
+          "label": "容量の大きいチャット履歴"
+        },
         "disk": {
           "label": "ディスクの空き容量不足",
           "description": "ディスクの空き容量がほとんどないときに、ワークスペースのクリーンアップを提案します。"
@@ -1066,6 +1068,8 @@
           "description": "非表示のブラウザタブが多数読み込まれたままのときに、メモリセーバーを提案します。"
         },
         "search": {
+          "chat": "チャット",
+          "history": "履歴",
           "disk": "ディスク",
           "warning": "警告",
           "tabs": "タブ",
@@ -2684,10 +2688,6 @@
       "workspacePortScan": {
         "serverSshUpdateRequired": "サーバーの SSH ホスト上のポートを表示するには、サーバーを更新してください。",
         "hostMismatch": "サーバーがスキャンしたホストは、このワークスペースが実行されているホストとは異なります。"
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator ツールを利用できません。完全版の Xcode をインストールして一度起動してから、`sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` で選択してください。"
       },
       "rateLimits": {
         "errors": {
@@ -4673,16 +4673,6 @@
           "f26c4baeda": "閉じる",
           "minimize": "最小化"
         },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "検索条件に一致するプロジェクトはありません。",
-              "bfd8ce21c6": "すべてのプロジェクト",
-              "a58a0cd100": "プロジェクトを検索…",
-              "65a3dae41d": "プロジェクトがありません"
-            }
-          }
-        },
         "sheet": {
           "1189e9fe0a": "閉じる"
         },
@@ -5109,6 +5099,7 @@
             "8e9d603a09": "タブの固定を解除する"
           },
           "QuickLaunchButton": {
+            "hostChecking": "このホストを確認中…",
             "348a04c1ad": "Agent 設定…",
             "ec2adf093e": "新規ターミナルで {{value0}} を起動",
             "e518f544b1": "Agent が検出されませんでした",
@@ -9260,7 +9251,7 @@
           "nestedWorkerDepthDescription": "起動されたワーカーが、さらに自分のワーカーを起動できる世代数です。1 にすると Agent ツリーはフラットになります。コーディネーターがワーカーを起動し、そのワーカーはワーカーを起動しません。",
           "7bc082f4de": "インストールコマンドのコピー",
           "workerAutoReleaseTitle": "完了したワーカーを自動的に閉じる",
-          "workerAutoReleaseDescription": "「開いたままにする」を選ばない限り、ワーカーの終了から2分後にターミナルまたはチャットを閉じます。再び作業を開始した場合、終了時に2分のカウントがやり直されます。",
+          "workerAutoReleaseDescription": "「開いたままにする」を選ばない限り、オーケストレーションワーカーの終了から2分後に Orca がターミナルまたはチャットを閉じます。再び作業を開始した場合、終了時に2分のカウントがやり直されます。",
           "workerAutoReleaseKeywordClose": "閉じる",
           "workerAutoReleaseKeywordRelease": "解放",
           "coordinatorApprovalsTitle": "コーディネーターがワーカーの許可プロンプトを承認できるようにする",
@@ -18431,7 +18422,6 @@
             "a771c2b6c8": "ブラウザ設定…",
             "ed8f54509d": "デフォルト",
             "e5d31de1a9": "ビューポートのサイズ",
-            "56f94f4ffa": "ファイルから…",
             "cf7cdc67ef": "新規プロファイル…",
             "7b838540c7": "ブラウザメニュー",
             "a7a86702b3": "{{value0}} プロファイルを作成して切り替えました",
@@ -19739,10 +19729,6 @@
         "searchPlaceholder": "ワークスペースを検索...",
         "noMatches": "一致する項目がありません。"
       },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google ログインはインポートされません",
-        "description": "Orca で直接 Google にサインインします。"
-      },
       "NativeChatResumeOnRestartModal": {
         "activityUnnamed": "名前なし",
         "activityApproval": "承認待ち: {{value0}}",
@@ -19784,10 +19770,6 @@
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
         "streamBrowserUnavailable": "リモートブラウザを利用できません。サーバーでのセットアップを確認してください。"
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} のブラウザ",
-        "remoteNoteRemoteStorage": "{{value0}} に読み取りブラウザをインポートします。 Cookie はそのマシンに保存され、画面に許可のプロンプトが表示される場合があります。"
       },
       "native": {
         "chat": {
@@ -21582,15 +21564,6 @@
         "timelineTerminal": "ターミナルでセッションのタイムラインを参照",
         "exportTerminal": "ターミナルでセッションをエクスポート"
       },
-      "modelDescriptions": {
-        "grok_4_7": "xAI の最新のフロンティアモデル",
-        "grok_4_6": "xAI の前世代のフロンティアモデル",
-        "grok_4_5": "xAI の以前のフロンティアモデル",
-        "fable": "最も難しく、長時間かかるタスクに最適",
-        "opus": "日常の複雑なタスクに最適",
-        "sonnet": "日常のタスクを効率的に処理",
-        "haiku": "素早い回答に最適"
-      },
       "transcript": {
         "imageFallback": "画像"
       },
@@ -23194,6 +23167,18 @@
         "availableEnvVars": "利用可能な環境変数"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "承認",
+        "approveOrcaYamlAria": "orca.yaml のスクリプトを承認",
+        "keywordApproval": "承認",
+        "keywordApprove": "承認する",
+        "keywordRevoke": "取り消し",
+        "keywordTrust": "信頼",
+        "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
+        "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
+        "orcaYamlApproved": "承認済み",
+        "orcaYamlNeedsApproval": "承認が必要",
+        "revokeOrcaYamlApproval": "承認を取り消す",
+        "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す",
         "folderRunPolicyDescription": "新しいワークスペースが作成されたときのデフォルトの動作です。",
         "folderTitle": "ワークスペースフック",
         "folderDescription": "ワークスペースの作成時または削除時にこのフォルダーで実行されるスクリプトです。すべてのワークスペースがこのフォルダーを共有します。ローカルスクリプトはこのマシンに保存され、`orca.yaml` のスクリプトはチームと共有されます。",
@@ -23227,6 +23212,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "チャット履歴: {{size}}",
+          "orcaChatHistoryTooltip": "{{host}} で Orca のチャット履歴が使用している容量です。現在もあるワークスペースのチャットも含まれます。",
           "updateFailed": "{{host}} の設定を更新できませんでした。",
           "recommended": "推奨",
           "unsupported": "この設定を使用するには、{{host}} の Orca を更新してください。",
@@ -23692,13 +23679,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "オーケストレーションワーカー",
         "keepOpen": "開いたままにする",
         "badge": "ワーカー",
         "bannerRunning": "完了の{{minutes}}分後に閉じます",
         "bannerFinished": "完了 · {{countdown}}後に閉じます",
+        "bannerFinishedShort": "{{countdown}}後に閉じます",
         "bannerFinishedStatus": "ワーカーが完了 · まもなく閉じます",
         "boundRunning": "{{worker}} と一緒に閉じます",
         "boundFinished": "{{worker}} が完了しました · {{countdown}} 後に閉じます",
+        "boundFinishedShort": "{{worker}} · {{countdown}}後に閉じます",
         "boundFallbackName": "そのワーカー"
       }
     },
@@ -24235,21 +24225,9 @@
         "importedCount_other": "Cookie を {{countLabel}} 件インポートしました",
         "reload": "再読み込み"
       },
-      "routedPage": {
-        "label": "このデバイスのブラウザ",
-        "destination": "{{host}} 用のブラウザにインポートします。",
-        "hostAgents": "{{host}} の Agent はこれらのサインインを使用できますが、Cookie を読み取ることはできません。"
-      },
       "sshPage": {
         "stored": "{{host}} 用のブラウザに保存しました。",
         "googleCookiesSkipped": "Google の Cookie はインポートされませんでした。{{host}} 経由で閲覧するページを開き、Google にサインインしてください。"
-      },
-      "picker": {
-        "menuItem": "Cookie のインポート…",
-        "search": "プロファイルを検索",
-        "lastUsed": "前回使用",
-        "noMatches": "一致する項目がありません",
-        "googleNote": "Google ログインは対象外です"
       }
     },
     "passwords": {
@@ -24944,6 +24922,11 @@
     "loadingReviewDetails": "レビューの詳細を読み込み中…"
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "このタスクフォルダー内の他のリポジトリを読み込めませんでした: {{reason}}",
+      "statusReadFailed": "このタスクフォルダー内のリポジトリを読み込めませんでした。再読み込みに成功するまで、コミットとプッシュは無効です。",
+      "updateHost": "ここにこのタスクフォルダーの全リポジトリを表示するには、{{host}} と、そのホストへの接続に使うコンピューターの両方で Orca を更新してください。"
+    },
     "sectionAgentStarted": "{{value0}} で開始しました",
     "actionSaveFailed": "このアクションを保存できませんでした。設定でもう一度保存してください。",
     "unlinkedPr": {
@@ -25761,6 +25744,9 @@
     "failed": "ファイルを開けませんでした。"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。"
+    },
     "sessionSaveFailure": {
       "title": "ターミナルセッションを保存できませんでした",
       "capacity": "このターミナルを保存しているデバイスから、ストレージがいっぱいであるか、ストレージクォータを超えていることが報告されました。そのデバイス上のスペースを解放してから、再試行してください。",
@@ -27069,6 +27055,19 @@
     },
     "messageTime": {
       "yesterday": "昨日 {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode タグ",
+        "zeroWidth": "ゼロ幅文字",
+        "direction": "文字方向の制御文字",
+        "variationSelector": "対応する文字のない異体字セレクター",
+        "control": "制御文字",
+        "other": "その他の不可視文字"
+      },
+      "removedOne": "隠し文字を1文字削除しました（{{kinds}}）。隠し文字には、目に見えない指示が含まれていることがあります。",
+      "removedMany": "隠し文字を{{count}}文字削除しました（{{kinds}}）。隠し文字には、目に見えない指示が含まれていることがあります。",
+      "listSeparator": "、"
     }
   },
   "runtime": {
@@ -31732,6 +31731,11 @@
     "retry": "再試行"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "保存したチャットは {{size}} の容量を使用しています。削除済みのワークスペースのチャットを削除すると、空き容量を増やせます。",
+      "review": "設定を確認",
+      "title": "古いチャットを整理して空き容量を増やす"
+    },
     "hiddenTabs": {
       "title": "非アクティブなタブのメモリを節約",
       "description_other": "{{hours}} 時間以上表示していないタブが {{count}} 個あります。メモリセーバーをオンにすると、それらのメモリを解放できます。",

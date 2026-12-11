@@ -289,6 +289,10 @@
       "uiZoom": {
         "zoomOut": "축소",
         "zoomIn": "확대"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR 중심",
+        "minimal": "미니멀"
       }
     },
     "browser": {
@@ -403,6 +407,7 @@
         "enabledToggleLabel": "브라우저 확장 프로그램 켜기/끄기"
       },
       "passwords": {
+        "importFromBrowser": "다른 브라우저에서…",
         "searchKeywords": {
           "passwords": "비밀번호",
           "autofill": "자동 완성",
@@ -624,12 +629,9 @@
         "effort": "추론 수준",
         "agentDefault": "에이전트 기본값",
         "effortDefault": "기본값",
-        "savedModel": "설정의 모델: {{value0}}",
         "chatsOnly": "채팅에만 적용",
         "terminalsOnly": "터미널에만 적용",
-        "extraArgs": "추가 CLI 인수",
-        "launchOptions": "모델 및 권한",
-        "savedLaunchOptions": "저장된 옵션: {{value0}}. 이전 서버는 서버의 권한 설정을 사용합니다."
+        "launchOptions": "모델 및 권한"
       }
     },
     "ssh": {
@@ -876,6 +878,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "채팅 기록이 많은 공간을 차지할 때 Orca 채팅을 워크스페이스와 함께 삭제하도록 제안합니다.",
+          "label": "대용량 채팅 기록"
+        },
         "disk": {
           "label": "디스크 공간 부족",
           "description": "디스크가 거의 찼을 때 워크스페이스 정리를 제안합니다."
@@ -885,6 +891,8 @@
           "description": "숨겨진 브라우저 탭이 많이 로드된 채로 남아 있으면 메모리 절약을 제안합니다."
         },
         "search": {
+          "chat": "채팅",
+          "history": "기록",
           "disk": "디스크",
           "warning": "경고",
           "tabs": "탭",
@@ -2718,10 +2726,6 @@
       "workspacePortScan": {
         "serverSshUpdateRequired": "서버의 SSH 호스트 포트를 보려면 서버를 업데이트하세요.",
         "hostMismatch": "서버가 이 워크스페이스가 실행되는 호스트와 다른 호스트를 스캔했습니다."
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요."
       },
       "rateLimits": {
         "errors": {
@@ -4699,16 +4703,6 @@
           "f26c4baeda": "닫기",
           "minimize": "최소화"
         },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "검색어와 일치하는 프로젝트가 없습니다.",
-              "bfd8ce21c6": "모든 프로젝트",
-              "a58a0cd100": "프로젝트 검색...",
-              "65a3dae41d": "프로젝트 없음"
-            }
-          }
-        },
         "sheet": {
           "1189e9fe0a": "닫기"
         },
@@ -5140,6 +5134,7 @@
             "8e9d603a09": "탭 고정 해제"
           },
           "QuickLaunchButton": {
+            "hostChecking": "이 호스트를 확인하는 중…",
             "348a04c1ad": "에이전트 설정…",
             "ec2adf093e": "새 터미널에서 {{value0}} 실행",
             "e518f544b1": "감지된 에이전트가 없습니다.",
@@ -7268,7 +7263,8 @@
           "optionsActiveFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
           "optionsActiveFilters_other": "워크스페이스 옵션(필터 {{count}}개 활성)",
           "optionsFilterCount_one": "워크스페이스 옵션 (필터 {{count}}개)",
-          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)"
+          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)",
+          "clearProjectFilter": "프로젝트 필터 해제"
         },
         "SshTargetRow": {
           "4677394048": "연결 중…",
@@ -9339,7 +9335,7 @@
           "nestedWorkerDepthDescription": "하위 에이전트를 몇 단계까지 생성할 수 있는지 설정합니다. 1이면 조율 에이전트만 하위 에이전트를 생성할 수 있고, 생성된 하위 에이전트는 자신의 하위 에이전트를 생성할 수 없습니다.",
           "7bc082f4de": "설치 명령 복사",
           "workerAutoReleaseTitle": "완료된 워커 자동 닫기",
-          "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 워커가 완료된 지 2분 후 터미널 또는 채팅을 닫습니다. 다시 작업을 시작하면 완료 시 2분이 다시 시작됩니다.",
+          "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 오케스트레이션 워커가 완료된 지 2분 후 Orca가 터미널 또는 채팅을 닫습니다. 다시 작업을 시작하면 완료 시 2분이 다시 시작됩니다.",
           "workerAutoReleaseKeywordClose": "닫기",
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
@@ -18600,7 +18596,6 @@
             "a771c2b6c8": "브라우저 설정…",
             "ed8f54509d": "기본",
             "e5d31de1a9": "뷰포트 크기",
-            "56f94f4ffa": "파일에서…",
             "cf7cdc67ef": "새 프로필…",
             "7b838540c7": "브라우저 메뉴",
             "a7a86702b3": "{{value0}} 프로필을 만들고 전환했습니다.",
@@ -19936,10 +19931,6 @@
         "searchPlaceholder": "워크스페이스 검색...",
         "noMatches": "일치하는 항목이 없습니다."
       },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google 로그인을 가져올 수 없습니다.",
-        "description": "Orca에서 직접 Google에 로그인하세요."
-      },
       "NativeChatResumeOnRestartModal": {
         "activityUnnamed": "이름 없음",
         "activityApproval": "승인 대기 중: {{value0}}",
@@ -19983,10 +19974,6 @@
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
         "streamBrowserUnavailable": "원격 브라우저를 사용할 수 없습니다. 서버에서 설정을 확인하세요."
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}}의 브라우저",
-        "remoteNoteRemoteStorage": "{{value0}}에서 읽기 브라우저를 가져옵니다. 쿠키는 해당 컴퓨터에 저장되며 화면에 권한 메시지가 나타날 수 있습니다."
       },
       "native": {
         "chat": {
@@ -21844,15 +21831,6 @@
         "timelineTerminal": "터미널에서 세션 타임라인 보기",
         "exportTerminal": "터미널에서 세션 내보내기"
       },
-      "modelDescriptions": {
-        "grok_4_7": "xAI의 최신 프런티어 모델",
-        "grok_4_6": "xAI의 이전 프런티어 모델",
-        "grok_4_5": "xAI의 초기 프런티어 모델",
-        "fable": "가장 어렵고 오래 걸리는 작업에 가장 적합",
-        "opus": "일상적인 복잡한 작업에 가장 적합",
-        "sonnet": "일상 작업에 효율적",
-        "haiku": "빠른 답변에 가장 빠름"
-      },
       "transcript": {
         "imageFallback": "이미지"
       },
@@ -23478,6 +23456,18 @@
         "availableEnvVars": "사용 가능한 환경 변수"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "승인",
+        "approveOrcaYamlAria": "orca.yaml 스크립트 승인",
+        "keywordApproval": "승인",
+        "keywordApprove": "허용",
+        "keywordRevoke": "철회",
+        "keywordTrust": "신뢰",
+        "orcaYamlApprovalDescription": "저장소의 공유 스크립트가 확인 메시지 없이 실행될 수 있도록 승인합니다.",
+        "orcaYamlApprovalTitle": "orca.yaml 스크립트",
+        "orcaYamlApproved": "승인됨",
+        "orcaYamlNeedsApproval": "승인 필요",
+        "revokeOrcaYamlApproval": "승인 철회",
+        "revokeOrcaYamlApprovalAria": "orca.yaml 스크립트 승인 철회",
         "folderRunPolicyDescription": "새 워크스페이스를 만들 때의 기본 동작입니다.",
         "folderTitle": "워크스페이스 훅",
         "folderDescription": "워크스페이스를 만들거나 제거할 때 이 폴더에서 실행되는 스크립트입니다. 모든 워크스페이스가 폴더를 공유합니다. 로컬 스크립트는 이 컴퓨터에 저장되고, `orca.yaml` 스크립트는 팀과 공유됩니다.",
@@ -23745,6 +23735,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "채팅 기록: {{size}}",
+          "orcaChatHistoryTooltip": "Orca가 {{host}}에서 채팅 기록을 저장하는 데 쓰는 공간입니다. 아직 있는 워크스페이스의 채팅도 포함됩니다.",
           "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
           "recommended": "권장",
           "unsupported": "{{host}}에서 이 설정을 사용하려면 해당 호스트의 Orca를 업데이트하세요.",
@@ -23987,13 +23979,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "오케스트레이션 워커",
         "keepOpen": "열어 두기",
         "badge": "워커",
         "bannerRunning": "완료 {{minutes}}분 후 닫힘",
         "bannerFinished": "완료 · {{countdown}} 후 닫힘",
+        "bannerFinishedShort": "{{countdown}} 후 닫힘",
         "bannerFinishedStatus": "워커 완료 · 곧 닫힘",
         "boundRunning": "{{worker}}와(과) 함께 닫힘",
         "boundFinished": "{{worker}} 완료 · {{countdown}} 후 닫힘",
+        "boundFinishedShort": "{{worker}} · {{countdown}} 후 닫힘",
         "boundFallbackName": "해당 워커"
       }
     },
@@ -24531,21 +24526,9 @@
         "importedCount_other": "쿠키 {{countLabel}}개를 가져왔습니다",
         "reload": "새로고침"
       },
-      "routedPage": {
-        "label": "이 기기의 브라우저",
-        "destination": "{{host}}용 브라우저로 가져옵니다.",
-        "hostAgents": "{{host}}의 에이전트는 이 로그인을 사용할 수 있지만 쿠키를 읽을 수는 없습니다."
-      },
       "sshPage": {
         "stored": "{{host}}용 브라우저에 저장했습니다.",
         "googleCookiesSkipped": "Google 쿠키는 가져오지 않았습니다. {{host}}을(를) 통해 탐색하는 페이지를 열고 Google에 로그인하세요."
-      },
-      "picker": {
-        "menuItem": "쿠키 가져오기…",
-        "search": "프로필 검색",
-        "lastUsed": "최근 사용",
-        "noMatches": "일치하는 항목 없음",
-        "googleNote": "Google 로그인을 가져올 수 없습니다"
       }
     },
     "passwords": {
@@ -24796,10 +24779,38 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
+      "classicTitle": "미니멀 카드 사용해 보기",
+      "v1Title": "미니멀 카드 소개",
+      "minimalTitle": "카드에 표시할 항목 선택",
       "dismiss": "나중에",
+      "classicBody": "사이드바에서 미리 보고, 클래식과 비교하거나 카드에 표시할 항목을 고를 수 있습니다.",
+      "v1Body": "PR 중심 카드보다 단순한 스타일입니다. 사이드바에서 미리 보고 스타일이나 표시 항목을 고를 수 있습니다.",
+      "minimalBodyGit": "워크스페이스 카드에 표시할 에이전트 상태, PR, 브랜치 이름 등의 항목을 고를 수 있습니다.",
+      "minimalBodyFolder": "워크스페이스 카드에 표시할 에이전트 상태, 폴더 경로, 포트, 메모 등의 항목을 고를 수 있습니다.",
+      "minimalBodyMixed": "워크스페이스 카드에 표시할 에이전트 상태, PR, 경로 등의 항목을 고를 수 있습니다.",
+      "showOnCards": "카드 표시 항목",
+      "elements": {
+        "agents": "에이전트 상태",
+        "pr": "PR / MR",
+        "branch": "브랜치",
+        "folderPath": "폴더 경로",
+        "branchOrPath": "브랜치 / 경로",
+        "issues": "이슈",
+        "ports": "포트",
+        "notes": "메모"
+      },
       "switchLabel": "카드 스타일",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
+      "keepMinimal": "미니멀 유지",
+      "keepClassic": "클래식 유지",
+      "keepPrFocused": "PR 중심 유지",
+      "gotIt": "확인",
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 미니멀 카드를 사용해 볼 수 있습니다.",
+      "minimalLaterToast": "워크스페이스 옵션 › 카드 표시에서 언제든지 표시 항목을 바꿀 수 있습니다.",
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
+      "keptTitleMinimal": "미니멀 카드가 적용되었습니다",
+      "keptTitleDisplay": "언제든지 카드 표시 항목 변경 가능",
+      "keptBodyWithStyle": "여기에서 언제든지 카드 스타일이나 카드 표시 항목을 바꿀 수 있습니다.",
+      "keptBodyDisplayOnly": "이 메뉴의 카드 표시에서 표시 항목을 고를 수 있습니다."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",
@@ -25265,6 +25276,40 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "heading": "워크스페이스 저장소 ({{count}}개)",
+      "updateHost": "이 작업 폴더의 모든 저장소를 보려면 {{host}} 및 해당 호스트에 연결할 때 거치는 컴퓨터의 Orca를 업데이트해야 합니다.",
+      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로 고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
+      "otherReposUnreadable": "이 작업 폴더의 다른 저장소를 읽지 못했습니다: {{reason}}",
+      "clean": "작업 트리에 변경 사항 없음",
+      "emptyDiff": "표시할 텍스트 변경 사항 없음",
+      "includeRepo": "일괄 작업에 {{name}} 포함",
+      "excluded": "제외됨",
+      "pushPr": "푸시 및 PR",
+      "loadingDiff": "변경 사항을 불러오는 중…",
+      "allRepos": "모든 저장소",
+      "refresh": "저장소 새로 고침",
+      "prSummaryTooltip": "저장소 전체의 PR",
+      "prCountSummary": "PR {{open}}/{{total}}",
+      "prPopoverTitle": "풀 리퀘스트",
+      "refreshPrs": "PR 새로 고침",
+      "createPrShort": "PR 만들기",
+      "noPr": "PR 없음",
+      "prRefreshFailed": "PR 상태를 새로 고치지 못했습니다.",
+      "committed": "{{name}}에 커밋했습니다({{hash}}).",
+      "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
+      "batchCommitted": "커밋 완료 ({{summary}})",
+      "batchPushed": "푸시 완료 ({{repos}})",
+      "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
+      "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
+      "commitStaged": "스테이징된 변경 커밋",
+      "stageAllAndCommit": "모두 스테이징 후 커밋",
+      "commitPlaceholder": "커밋 메시지…",
+      "batchCommitPlaceholder": "선택한 저장소 {{count}}개의 커밋 메시지…",
+      "batchPushPr": "푸시 및 PR ({{count}})",
+      "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
+      "includeAll": "모두 포함"
+    },
     "sectionAgentStarted": "{{value0}}에서 시작했습니다",
     "actionSaveFailed": "이 작업을 저장하지 못했습니다. 설정에서 다시 저장해 보세요.",
     "unlinkedPr": {
@@ -26096,6 +26141,9 @@
     "failed": "파일을 열지 못했습니다."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Windows에서 기록을 공유하는 경우 Orca가 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 선택한 계정으로 새 Codex 패널을 여세요."
+    },
     "recentImages": {
       "pasted": "붙여넣은 이미지",
       "open": "미리보기 열기",
@@ -26382,13 +26430,27 @@
       }
     },
     "archiveTrust": {
-      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠어요?",
-      "deletedApproveBody": "스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 제거할 때 이 스크립트를 실행할 수 있습니다. <repo/> 저장소를 신뢰하는 경우에만 승인하세요.",
+      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
+      "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
-      "inspectionFailedDescription": "저장소의 호스트에 연결할 수 있는지, orca.yaml이 유효한지 확인한 후 다시 시도하세요."
+      "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도할 수 있습니다."
     },
     "archiveWarning": {
+      "failedExited": "삭제 전에 아카이브 스크립트 실행이 실패했습니다(종료 코드 {{exitCode}}).",
+      "failedHowToRun": "워크트리 삭제는 계속 진행되었습니다. 저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "failedToStart": "삭제 전에 아카이브 스크립트를 시작하지 못했거나 실행을 완료하지 못했습니다.",
+      "manualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "checkoutMissing": "워크트리 체크아웃이 이미 없어 아카이브 스크립트가 실행되지 않았습니다.",
+      "checkoutMissingHowToRun": "정리가 더 필요하다면 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "hostUnsupported": "워크스페이스 호스트에 업데이트가 필요해 아카이브 스크립트를 실행하지 않았습니다.",
+      "hostUnsupportedHowToRun": "워크스페이스 호스트의 Orca를 업데이트하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "unapproved": "orca.yaml 승인이 없어 아카이브 스크립트를 실행하지 않았습니다.",
+      "reviewHowToRun": "프로젝트 설정 › 훅에서 검토하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
       "orManualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행할 수도 있습니다.",
+      "trustCheckFailed": "삭제 전에 orca.yaml의 신뢰 여부를 확인하지 못해 아카이브 스크립트가 실행되지 않았습니다.",
+      "undecided": "삭제 전에 훅 승인 절차가 끝나지 않아 아카이브 스크립트가 실행되지 않았습니다.",
+      "notAttempted": "워크트리를 삭제하는 동안 아카이브 스크립트 실행을 시도하지 않았습니다.",
+      "openSettings": "프로젝트 설정",
       "reviewAndApprove": "검토 및 승인"
     }
   },
@@ -27413,6 +27475,19 @@
     },
     "messageTime": {
       "yesterday": "어제 {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "유니코드 태그",
+        "zeroWidth": "너비가 0인 문자",
+        "direction": "텍스트 방향 제어 문자",
+        "variationSelector": "불필요한 변형 선택자",
+        "control": "제어 문자",
+        "other": "기타 보이지 않는 문자"
+      },
+      "removedOne": "보이지 않는 문자 1개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "removedMany": "보이지 않는 문자 {{count}}개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "listSeparator": ", "
     }
   },
   "runtime": {
@@ -32082,6 +32157,11 @@
     "retry": "다시 시도"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "저장된 채팅이 {{size}}를 사용하고 있습니다. 공간을 확보하려면 삭제된 워크스페이스의 채팅을 삭제하세요.",
+      "review": "설정 확인",
+      "title": "오래된 채팅을 정리해 공간 확보"
+    },
     "hiddenTabs": {
       "title": "비활성 탭의 메모리 절약",
       "description_one": "{{hours}}시간이 넘도록 보지 않은 탭이 {{count}}개 있습니다. 메모리 절약을 켜서 메모리를 확보하세요.",
