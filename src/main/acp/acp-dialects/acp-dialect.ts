@@ -18,6 +18,7 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
+import type { AcpModelCommand } from './acp-model-command-dialect'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
@@ -202,11 +203,6 @@ export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
-
-/** What the agent's own model command reported: the model it now runs, or why it refused. */
-export type AcpModelCommandReply =
-  | { applied: string }
-  | { refused: 'notSignedIn' | 'modelUnavailable'; detail: string }
 
 /** A listed chat model and the choices a CLI model id encodes for it. */
 export type AcpListedChatModel = {
@@ -395,16 +391,7 @@ export type AcpDialect = {
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent's own model command resolves selections its model option cannot name. */
-  modelCommand?: {
-    /** Only the model option's own "unknown model" refusal sends the value to the command. */
-    refusedByOption(error: AcpAgentError): boolean
-    /** The prompt failed because no model resolved, not because the agent is signed out. */
-    noModel(error: AcpAgentError): boolean
-    /** The first release whose command resolves what its option refuses; older ones take ids only. */
-    resolvesSelectorsFrom: string
-    text(value: string): string
-    reply(text: string): AcpModelCommandReply
-  }
+  modelCommand?: AcpModelCommand
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to
