@@ -209,7 +209,7 @@ export function MobileNativeChatComposerField({
           if (action !== 'pass') {
             event.preventDefault()
             if (action === 'submit') {
-              onKeyboardSubmit?.()
+              onKeyboardSubmit?.(true)
             } else if (action === 'accept-suggestion') {
               onAcceptSuggestion?.()
             }
