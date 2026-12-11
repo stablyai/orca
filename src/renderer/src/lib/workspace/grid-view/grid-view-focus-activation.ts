@@ -6,9 +6,25 @@ import { getShownWorkspaceIds, gridViewStore } from './grid-view-core-store'
 const USER_INPUT_WINDOW_MS = 1000
 
 let lastUserInputAt = Number.NEGATIVE_INFINITY
+// The last input was a press (in that cell, or outside every cell when null), or Tab when undefined.
+let lastPress: { cell: string | null } | undefined
 
-export function noteGridUserInput(at: number = Date.now()): void {
+/** A press passes the cell it landed in; Tab passes nothing, since it may move focus into any cell. */
+export function noteGridUserInput(at: number = Date.now(), press?: { cell: string | null }): void {
   lastUserInputAt = at
+  lastPress = press
+}
+
+/** The grid cell an element sits in: its surface or its header. */
+function cellOf(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) {
+    return null
+  }
+  return (
+    target.closest('[data-workspace-surface-id]')?.getAttribute('data-workspace-surface-id') ??
+    target.closest('[data-grid-view-cell-header]')?.getAttribute('data-grid-view-cell-header') ??
+    null
+  )
 }
 
 /**
@@ -27,7 +43,10 @@ if (typeof window !== 'undefined') {
   const note = (event: Event): void => {
     const key = event instanceof KeyboardEvent ? event.key : undefined
     if (isCellNavigationInput({ type: event.type, isTrusted: event.isTrusted, key })) {
-      noteGridUserInput()
+      noteGridUserInput(
+        Date.now(),
+        event.type === 'pointerdown' ? { cell: cellOf(event.target) } : undefined
+      )
     }
   }
   window.addEventListener('pointerdown', note, true)
@@ -49,7 +68,9 @@ export function activateGridCellFromFocus(workspaceId: string, now: number = Dat
   ) {
     return true
   }
-  if (now - lastUserInputAt > USER_INPUT_WINDOW_MS) {
+  // A press in one cell activates that cell itself; it never authorises another cell's late focus.
+  const pressedElsewhere = lastPress !== undefined && lastPress.cell !== workspaceId
+  if (now - lastUserInputAt > USER_INPUT_WINDOW_MS || pressedElsewhere) {
     console.warn(
       `[grid-view] focus moved into cell ${workspaceId} without user input; not activating it`,
       new Error('grid cell focus without user input').stack
