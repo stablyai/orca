@@ -6,7 +6,10 @@ import {
   applyStructuredAgentSessionOptions,
   createStructuredAgentSessionOptionState
 } from '../../../../../../../shared/agent-session/options/structured-agent-session-options'
-import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import {
+  structuredAgentSessionCarriedEffort,
+  structuredAgentSessionShownSnapshot
+} from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 
 type Current = AgentSessionOptionsResult['current']
@@ -79,9 +82,20 @@ function optionState(chat: Chat) {
   )
 }
 
-/** A pick saves only its own key; the cursor stays until the chat runs again. */
+/** A pick saves only its own key; the cursor stays until the chat runs again. An unstarted chat's
+ *  model pick also pins the level agy would carry, and drops a held level the model lacks, as the
+ *  options write owner does. */
 function picked(chat: Chat, id: string, value: string): Chat {
-  return { ...chat, saved: { ...chat.saved, [id]: value } }
+  const saved = { ...chat.saved, [id]: value }
+  if (id === 'model' && chat.newLaunch) {
+    const carried = structuredAgentSessionCarriedEffort(optionState(chat), value)
+    if (carried) {
+      saved.effort = carried
+    } else if (saved.effort && !levelsOf(value).includes(saved.effort)) {
+      delete saved.effort
+    }
+  }
+  return { ...chat, saved }
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 250))
@@ -126,6 +140,11 @@ function picker(start: Chat) {
 /** A new chat with no model picked starts on the settings' model and level. */
 export const unpickedSettingsDefault = picker({ saved: {}, newLaunch: true })
 
+/** The same chat after picking Neon: the shown level stays as its pick, and runs. */
+export const pickedFromSettings = picker(
+  picked({ saved: {}, newLaunch: true }, 'model', 'gemini-4-neon')
+)
+
 /** An idle chat that picked Neon and ran at Medium resumes there. */
 export const restingAfterRun = picker({
   saved: { model: 'gemini-4-neon' },
@@ -133,5 +152,5 @@ export const restingAfterRun = picker({
   newLaunch: false
 })
 
-/** A picked model that has not started yet: agy chooses the level when it opens. */
+/** A model picked before this change, with no level: agy chooses it when it opens. */
 export const pickedNotStarted = picker({ saved: { model: 'gemini-4-neon' }, newLaunch: true })

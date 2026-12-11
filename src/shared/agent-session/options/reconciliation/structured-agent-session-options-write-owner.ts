@@ -7,9 +7,15 @@ import type {
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
 import { canSetStructuredAgentSessionOption } from '../view/structured-agent-session-option-snapshot'
 import {
+  structuredAgentSessionCarriedEffort,
+  structuredAgentSessionModelOffers
+} from '../view/structured-agent-session-option-view'
+import {
+  commitStructuredAgentSessionOptionValues,
   structuredAgentSessionOptionPicks,
   type StructuredAgentSessionOptionState
 } from '../structured-agent-session-options'
+import { cloneStructuredAgentSessionOptionRecord } from './structured-agent-session-option-state'
 import type {
   SelectionOperation,
   SelectionOutcome,
@@ -29,7 +35,9 @@ type WriteContext = {
   hold?: (
     id: string,
     encoded: string,
-    view: StructuredAgentSessionOptionState
+    view: StructuredAgentSessionOptionState,
+    /** The pick is the chat's own, never remembered as the person's preference. */
+    unremembered?: true
   ) => Promise<SelectionOutcome> | null
   /** `queued` is true when it sends picks taken before the chat attached. */
   flush: (isCurrent: () => boolean, queued?: boolean) => void
@@ -170,10 +178,19 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
           context.revalidate()
         }
       }
+      const carried =
+        id === 'model' ? structuredAgentSessionCarriedEffort(view, encoded) : undefined
       if (context.hold) {
         const held = context.hold(id, encoded, view)
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
+        if (held && carried) {
+          const picked = commitStructuredAgentSessionOptionValues(
+            { ...view, record: cloneStructuredAgentSessionOptionRecord(view.record) },
+            { model: encoded }
+          )
+          void context.hold('effort', carried, picked, true)
+        }
         return held !== null
       }
       const presents = context.capturePresentation?.()
@@ -186,7 +203,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         id,
         encoded,
         pick?.modelId ?? null,
-        undefined,
+        id === 'model' ? structuredAgentSessionModelOffers(view, encoded) : undefined,
         (operation) => {
           receipt = {
             operation,
@@ -197,12 +214,14 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         },
         pick?.adoptModelAsLaunchDefault === false ? false : undefined
       )
+      // Issued after the model so it lands under it, and never remembered as the person's pick.
+      const carriedOperation = carried ? controller.issue('effort', carried, null) : undefined
       context.flush(isCurrent)
       if (context.queues) {
         void operation.result.then((outcome) => settled(outcome, presents?.() ?? true))
         return operation.outcome?.kind !== 'refused'
       }
-      const outcome = await operation.result
+      const [outcome] = await Promise.all([operation.result, carriedOperation?.result])
       settled(outcome, presents?.() ?? true)
       return outcome.kind !== 'refused'
     }

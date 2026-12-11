@@ -122,6 +122,52 @@ export function structuredAgentSessionShownSnapshot(
   )
 }
 
+/** agy keeps its level across a model switch, so an unstarted chat's first model pick keeps the
+ *  settings level it shows as its own pick, sent and run like one, while the model offers it. */
+export function structuredAgentSessionCarriedEffort(
+  view: StructuredAgentSessionOptionState,
+  model: string
+): string | undefined {
+  if (
+    !appliesConfiguredEffortUnpicked(view.record.agent) ||
+    view.record.values.effort !== undefined
+  ) {
+    return undefined
+  }
+  const shown = structuredAgentSessionShownSnapshot(view).find((entry) => entry.id === 'effort')
+  const level =
+    shown?.valueSource === 'default' && shown.kind.type === 'select'
+      ? shown.kind.currentValue
+      : undefined
+  return level && structuredAgentSessionModelOffers(view, model)?.('effort', level)
+    ? level
+    : undefined
+}
+
+const MODEL_SCOPED_OPTION_IDS: readonly string[] = ['effort', 'fastMode', 'serviceTier']
+
+/** For Antigravity, whose listed levels are each model's whole menu: whether a pick still applies
+ *  under a picked model. A model-scoped value applies only where that model's menu offers it; other
+ *  picks, and models the catalog does not describe, keep theirs. Other agents keep every pick. */
+export function structuredAgentSessionModelOffers(
+  view: StructuredAgentSessionOptionState,
+  model: string
+): ((key: string, value: string) => boolean) | undefined {
+  if (!appliesConfiguredEffortUnpicked(view.record.agent)) {
+    return undefined
+  }
+  const described = structuredAgentSessionDescribedModel(view, model)
+  return (key, value) => {
+    if (!described || !MODEL_SCOPED_OPTION_IDS.includes(key)) {
+      return true
+    }
+    const kind = described.options.find((option) => option.id === key)?.kind
+    return kind?.type === 'select'
+      ? kind.choices.some((c) => c.value === value)
+      : kind !== undefined
+  }
+}
+
 function modelOptionView(
   state: StructuredAgentSessionOptionState,
   seed: Readonly<Record<string, string>> | undefined,

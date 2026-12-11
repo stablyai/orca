@@ -8,6 +8,7 @@ import { parseAgyModelListing } from '../../../antigravity/antigravity-model-lis
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   applyStructuredAgentSessionOptions,
+  commitStructuredAgentSessionOptionValues,
   createStructuredAgentSessionOptionState,
   type StructuredAgentSessionOptionState
 } from '../../../../shared/agent-session/options/structured-agent-session-options'
@@ -16,6 +17,9 @@ import {
   structuredAgentSessionMessageSelection,
   structuredAgentSessionShownSnapshot
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import { createStructuredSessionSelectionController } from '../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
+import { createStructuredAgentSessionOptionsWriteOwner } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+import { cloneStructuredAgentSessionOptionRecord } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
 import { commitAgentSessionProviderSwitch } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
@@ -226,6 +230,15 @@ it('shows the level a resting Antigravity chat resumes on, without sending it', 
 
 // The catalog's saved settings facts: a new unpicked chat starts on `row` at `level`. A declaration
 // is in memory only, from a discovery in this process; a restart drops it.
+// A family offering only Low and High, and a model agy lists with no levels.
+const AGY_EXTRA_MODELS = parseAgyModelListing(
+  [
+    'gemini-3.8-flash-high\tGemini 3.8 Flash (High)',
+    'gemini-3.8-flash-low\tGemini 3.8 Flash (Low)',
+    'gemini-pro-orchestrator\tGemini Pro Orchestrator'
+  ].join('\n')
+)
+
 async function agySettingsState(
   options: Record<string, string>,
   {
@@ -236,7 +249,7 @@ async function agySettingsState(
 ) {
   const seed = getAgentSessionOptionCatalog('antigravity')!
   const host = antigravityHost(options)
-  host.models = AGY_FAMILY_CATALOG.map((model) =>
+  host.models = [...AGY_FAMILY_CATALOG, ...AGY_EXTRA_MODELS].map((model) =>
     model.id === row
       ? { ...model, isDefault: true, defaultEffort: level, declaredDefaultEffort: declared }
       : model
@@ -275,6 +288,133 @@ it("shows the settings level only for an Antigravity chat that starts on the set
   expect(
     shownEffort(await agySettingsState({ model: 'gemini-4-neon' }, { declared: 'high' }))
   ).toEqual(unknown)
+})
+
+it('pins the level agy would carry when an unstarted Antigravity chat picks a model', async () => {
+  // One composer: each pick reads the view with the picks so far, as the desktop and phone do.
+  const composer = (initial: StructuredAgentSessionOptionState) => {
+    const remembered: string[] = []
+    const controller = createStructuredSessionSelectionController((picks) =>
+      remembered.push(...picks.map((pick) => `${pick.optionId}=${String(pick.value)}`))
+    )
+    const view = () =>
+      commitStructuredAgentSessionOptionValues(
+        { ...initial, record: cloneStructuredAgentSessionOptionRecord(initial.record) },
+        controller.overlay()
+      )
+    const writer = createStructuredAgentSessionOptionsWriteOwner(() => ({
+      controller,
+      record: initial.record,
+      view: view(),
+      snapshot: structuredAgentSessionOptionSnapshot(view()),
+      ready: true,
+      providerStarting: false,
+      existingChat: false,
+      isCurrentContext: () => true,
+      flush: () => {},
+      queues: true,
+      revalidate: () => {},
+      revalidateOn: 'settled' as const
+    }))
+    return {
+      pick: async (model: string) => {
+        expect(await writer.setOption('model', model)).toBe(true)
+        return controller.overlay()
+      },
+      accept: () => {
+        for (const operation of controller.pending()) {
+          controller.settle(operation, {
+            kind: 'accepted',
+            options: { [operation.key]: operation.value }
+          })
+        }
+        return remembered
+      }
+    }
+  }
+
+  // Unpicked on Carbon at Medium: agy carries Medium to Neon, so the pick pins it and sends it.
+  const carbonMedium = await agySettingsState({}, { row: 'gemini-4-carbon', level: 'medium' })
+  const chat = composer(carbonMedium)
+  expect(await chat.pick('gemini-4-neon')).toEqual({ model: 'gemini-4-neon', effort: 'medium' })
+  // Flash lacks Medium: the held Medium is dropped, never sent to Flash.
+  expect(await chat.pick('gemini-3.8-flash')).toEqual({ model: 'gemini-3.8-flash' })
+  // A model with no levels drops the level instead of sending one it lacks.
+  expect(await chat.pick('gemini-pro-orchestrator')).toEqual({ model: 'gemini-pro-orchestrator' })
+  // Only the person's model pick is remembered, never a pinned level.
+  expect(chat.accept()).toEqual(['model=gemini-pro-orchestrator'])
+
+  // Carbon has no Extra high, so no level is pinned.
+  const neonXhigh = await agySettingsState({}, { level: 'xhigh' })
+  expect(await composer(neonXhigh).pick('gemini-4-carbon')).toEqual({ model: 'gemini-4-carbon' })
+  // A started chat's level is the reported one; an offered own pick stays as it is.
+  expect(
+    await composer({ ...carbonMedium, sessionNeverStarted: false }).pick('gemini-4-neon')
+  ).toEqual({ model: 'gemini-4-neon' })
+  const ownLow = await agySettingsState(
+    { effort: 'low' },
+    { row: 'gemini-4-carbon', level: 'medium' }
+  )
+  expect(await composer(ownLow).pick('gemini-4-neon')).toEqual({ model: 'gemini-4-neon' })
+})
+
+it("leaves another agent's held level alone when it picks a model", async () => {
+  // The same menus under another agent: only Antigravity's listed levels are a model's whole menu.
+  const agy = await agySettingsState({}, { row: 'gemini-4-carbon', level: 'medium' })
+  for (const agent of ['antigravity', 'opencode'] as const) {
+    const state = { ...agy, record: { ...agy.record, agent } }
+    const controller = createStructuredSessionSelectionController(() => {})
+    const writer = createStructuredAgentSessionOptionsWriteOwner(() => ({
+      controller,
+      record: state.record,
+      view: state,
+      snapshot: structuredAgentSessionOptionSnapshot(state),
+      ready: true,
+      providerStarting: false,
+      existingChat: false,
+      isCurrentContext: () => true,
+      flush: () => {},
+      queues: true,
+      revalidate: () => {},
+      revalidateOn: 'settled' as const
+    }))
+    expect(await writer.setOption('effort', 'medium')).toBe(true)
+    expect(await writer.setOption('model', 'gemini-3.8-flash')).toBe(true)
+    expect(controller.overlay()).toEqual(
+      agent === 'opencode'
+        ? { model: 'gemini-3.8-flash', effort: 'medium' }
+        : { model: 'gemini-3.8-flash' }
+    )
+  }
+})
+
+it('holds the pinned level under the picked model before the chat is published', async () => {
+  const held: string[] = []
+  const state = await agySettingsState({}, { row: 'gemini-4-carbon', level: 'medium' })
+  const writer = createStructuredAgentSessionOptionsWriteOwner(() => ({
+    controller: createStructuredSessionSelectionController(() => {}),
+    record: state.record,
+    view: state,
+    snapshot: structuredAgentSessionOptionSnapshot(state),
+    ready: true,
+    providerStarting: false,
+    existingChat: false,
+    isCurrentContext: () => true,
+    hold: (id, encoded, view, unremembered) => {
+      held.push(
+        `${id}=${encoded} under ${view.record.values.model?.value}${unremembered ? ', unremembered' : ''}`
+      )
+      return Promise.resolve({ kind: 'accepted', options: { [id]: encoded } } as const)
+    },
+    flush: () => {},
+    revalidate: () => {},
+    revalidateOn: 'settled' as const
+  }))
+  expect(await writer.setOption('model', 'gemini-4-neon')).toBe(true)
+  expect(held).toEqual([
+    'model=gemini-4-neon under gemini-4-carbon',
+    'effort=medium under gemini-4-neon, unremembered'
+  ])
 })
 
 it('keeps the literal effort pick across model picks and shows it only under a model that lists it', async () => {
