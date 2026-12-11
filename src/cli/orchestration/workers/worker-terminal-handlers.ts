@@ -20,6 +20,7 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
+import { readAllWorkerListPages } from './worker-list-all-pages'
 
 type WorkerApprovalAnswerView = {
   approvalId: string
@@ -169,9 +170,16 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     const cursor = getPresentStringFlag(flags, 'cursor')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     const scope = await resolveWorkerListRunScope(flags, cwd, client)
+    const all = flags.has('all')
+    if (all && (cursor !== undefined || !scope.run)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--all requires a bound Run or --run, and cannot be combined with --cursor.'
+      )
+    }
     const requiresCurrentListSemantics =
-      flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
-    const result = await client.call<WorkerListResult>('orchestration.workerList', {
+      all || flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
+    const params = {
       paginate: true,
       run: scope.run,
       terminalState,
@@ -179,11 +187,20 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       on: getOptionalStringFlag(flags, 'on'),
       cursor,
       limit
-    })
+    }
+    let result = await client.call<WorkerListResult>('orchestration.workerList', params)
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'The connected Orca runtime did not prove support for the requested worker-list flags, so no inventory was printed. Update the connected Orca runtime and retry.'
+      )
+    }
+    if (all) {
+      result = await readAllWorkerListPages(result, (nextCursor) =>
+        client.call<WorkerListResult>('orchestration.workerList', {
+          ...params,
+          cursor: nextCursor
+        })
       )
     }
     if (!flags.has('full')) {

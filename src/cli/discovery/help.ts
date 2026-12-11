@@ -141,6 +141,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'orchestration worker-list' && flag === 'cursor') {
     return '--cursor <cursor>      Opaque page cursor copied from nextCursor'
   }
+  if (command === 'orchestration worker-list' && flag === 'all') {
+    return '--all                  Read every page for the explicit or bound Run; excludes --cursor'
+  }
   if (command === 'orchestration worker-list' && flag === 'terminal-state') {
     return '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released'
   }
