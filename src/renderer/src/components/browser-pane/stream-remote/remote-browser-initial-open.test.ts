@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 
-// Drives the window-owned store's staging rows; the marks themselves read no switch.
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: vi.fn(async () => ({ browserPageId: 'host-port-page' }))
 }))
@@ -14,6 +10,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
 }))
 
 const { useAppStore } = await import('@/store/index')
+const { makeWorktree } = await import('@/store/slices/worktrees/worktree.test-fixture')
 const { markHydratedBrowserPageHandles } =
   await import('@/store/slices/browser/hosts/browser-initialization-presentation-ownership')
 const staging = await import('@/runtime/browser/creation/web-runtime-browser-tab-staging')
@@ -112,6 +109,28 @@ function mirrorRow(pageId: string, url = 'about:blank'): string {
 describe('remote browser pending initial open', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    useAppStore.setState({
+      repos: [
+        {
+          id: 'repo-remote',
+          path: '/remote/repo',
+          displayName: 'remote',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: `runtime:${ENV}`
+        }
+      ],
+      worktreesByRepo: {
+        'repo-remote': [
+          makeWorktree({
+            id: WT,
+            repoId: 'repo-remote',
+            path: '/remote/repo',
+            hostId: `runtime:${ENV}`
+          })
+        ]
+      }
+    })
   })
   afterEach(() => {
     for (const pageId of touched) {

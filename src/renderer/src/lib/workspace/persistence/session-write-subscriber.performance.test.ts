@@ -14,16 +14,13 @@ import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspa
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 
-// It reads tab writes back from the window store; with the switch on they go to main first.
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
-
 // Perf contract (#45731): one background title change rebuilt and routed every workspace's saved tabs and layouts,
 // so the write walked and deep-compared the whole fleet. Counts deep compares and keys routed to a host.
 
 const DEBOUNCE_MS = 150
 const OVER_CAP_TAB_IDS = new Set(['tab-0-b', 'tab-1-b'])
+// Paired legacy runtime partitions keep renderer-driven keyed session writes under main-owned local layout.
+const RUNTIME_HOST_ID = 'runtime:env-1' as const
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -32,32 +29,38 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// Main's local partition, rebuilt from each entries patch the way main applies it.
+// Paired runtime partition, rebuilt from each entries patch the way main applies it.
 function receivingMain() {
-  let stored: WorkspaceSessionState = getDefaultWorkspaceSession()
+  const partitions = new Map<string, WorkspaceSessionState>()
   let nextFault: 'reject' | 'fence' | 'loseReply' | undefined
   const api: SessionApi = {
-    get: async () => stored,
+    get: async (hostId = 'local') => partitions.get(hostId) ?? getDefaultWorkspaceSession(),
     patch: async () => {},
-    patchEntries: async (patch) => {
-      const fault = nextFault
-      nextFault = undefined
-      if (fault === 'reject') {
-        throw new Error('main rejected the save')
+    patchEntries: async (patch, hostId = 'local') => {
+      if (hostId === RUNTIME_HOST_ID) {
+        const fault = nextFault
+        nextFault = undefined
+        if (fault === 'reject') {
+          throw new Error('main rejected the save')
+        }
+        if (fault === 'fence') {
+          return { status: 'skipped' }
+        }
+        const before = partitions.get(hostId) ?? getDefaultWorkspaceSession()
+        partitions.set(hostId, { ...before, ...applyWorkspaceSessionEntriesPatch(before, patch) })
+        if (fault === 'loseReply') {
+          throw new Error('reply lost after main applied the save')
+        }
+        return { status: 'applied' }
       }
-      if (fault === 'fence') {
-        return { status: 'skipped' }
-      }
-      stored = { ...stored, ...applyWorkspaceSessionEntriesPatch(stored, patch) }
-      if (fault === 'loseReply') {
-        throw new Error('reply lost after main applied the save')
-      }
+      const before = partitions.get(hostId) ?? getDefaultWorkspaceSession()
+      partitions.set(hostId, { ...before, ...applyWorkspaceSessionEntriesPatch(before, patch) })
       return { status: 'applied' }
     }
   }
   return {
     api,
-    stored: () => stored,
+    stored: () => partitions.get(RUNTIME_HOST_ID) ?? getDefaultWorkspaceSession(),
     faultNextSave: (fault: NonNullable<typeof nextFault>) => {
       nextFault = fault
     }
@@ -80,10 +83,12 @@ async function workForTitleChanges(size: number) {
       makeWorktree({
         id: `${TEST_REPO.id}::/wt-${index}`,
         repoId: TEST_REPO.id,
-        path: `/wt-${index}`
+        path: `/wt-${index}`,
+        hostId: RUNTIME_HOST_ID
       })
     )
     seedStore(store, {
+      repos: [{ ...TEST_REPO, executionHostId: RUNTIME_HOST_ID }],
       worktreesByRepo: { [TEST_REPO.id]: worktrees },
       activeWorktreeId: worktrees[0]!.id
     })
@@ -91,7 +96,7 @@ async function workForTitleChanges(size: number) {
       store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-a` })
       store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-b` })
     }
-    // Saved scrollback on every tab: a live local tab's copy is stripped on save, a dormant one's kept,
+    // Saved scrollback on every tab: paired runtime partitions keep live scrollback,
     // and two dormant tabs hold more than the session cap in both scrollback homes, so they are capped.
     const { tabsByWorktree, terminalLayoutsByTabId } = store.getState()
     const overCap = 'x'.repeat(600 * 1024)
@@ -240,7 +245,7 @@ it('a title change compares and routes only its workspace’s entries at N and 1
     hostUnions: 1,
     repeatedPlacementChecks: 0,
     measuredScrollback: {
-      liveStripped: true,
+      liveStripped: false,
       dormantLayoutCapped: true,
       dormantLocalCapped: true
     },

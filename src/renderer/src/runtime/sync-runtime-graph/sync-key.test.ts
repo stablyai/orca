@@ -16,11 +16,6 @@ import {
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
-// It reads tab writes back from the window store; with the switch on they go to main first.
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
-
 function fullTabsSignature(tabsByWorktree: Record<string, TerminalTab[]>): string {
   return Object.entries(tabsByWorktree)
     .map(
@@ -113,10 +108,18 @@ describe('runtime mobile session sync key on main-derived terminal titles', () =
     // Renderer-owned AI Vault title MUST move the sync key.
     prevState = nextState
     prevKey = nextKey
-    store.getState().setAiVaultTabTitle('tab-1', {
-      title: 'Fix login race',
-      sessionId: 'sess-1',
-      agent: 'claude'
+    store.setState({
+      tabsByWorktree: replaceTabBuckets<TerminalTab>(prevState.tabsByWorktree, [
+        [
+          'wt-1',
+          [
+            {
+              ...prevState.tabsByWorktree['wt-1']![0]!,
+              aiVaultTitle: { title: 'Fix login race', sessionId: 'sess-1', agent: 'claude' }
+            }
+          ]
+        ]
+      ])
     })
     nextState = store.getState()
     nextKey = getRuntimeMobileSessionSyncKey(nextState, prevState, prevKey, false)

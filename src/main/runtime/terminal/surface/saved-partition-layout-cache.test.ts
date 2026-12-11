@@ -34,14 +34,6 @@ import { TerminalSurfaceIndex } from './terminal-surface-index'
 import * as partitionReload from './workspace-layout-partition-reload'
 import { WorkspaceLayoutProjection } from './workspace-layout-projection'
 
-const ownerSwitch = vi.hoisted(() => ({ main: true }))
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return ownerSwitch.main
-  }
-}))
-
 const WORKSPACES = 40
 const key = (n: number): string => `repo-1::/fleet/w${n}`
 const leafId = (n: number): string =>
@@ -206,7 +198,6 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
   const originalOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
 
   afterEach(() => {
-    ownerSwitch.main = true
     if (originalOracle === undefined) {
       delete process.env[LAYOUT_CACHE_ORACLE_ENV]
     } else {
@@ -485,16 +476,6 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
       loadedB.layout.workspaces[ws]!.groups.find((group) => group.id === 'g0-b')?.tabOrder
     ).toContain(orphanTabId)
     expect(loadedB.layout.workspaces[key(1)]).toBe(loadedA.layout.workspaces[key(1)])
-  })
-
-  it('bypasses the cache completely when ORCA_LAYOUT_OWNER_IS_MAIN is false', () => {
-    ownerSwitch.main = false
-    const { session } = buildFleetWithChats()
-    const owner = {}
-    const first = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), owner).loaded
-    const second = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), owner).loaded
-    expect(second).not.toBe(first)
-    expect(second.layout.workspaces).toEqual(first.layout.workspaces)
   })
 
   it('releases cached host partitions when a host is forgotten or pruned', () => {

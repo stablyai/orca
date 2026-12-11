@@ -1,8 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
-
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
+import { afterEach, expect, it } from 'vitest'
 
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
@@ -43,6 +39,10 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       terminals.push(selector)
       return { handle: terminalId }
     },
+    answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
+      ...(await run()),
+      frameSeq: 1
+    }),
     tabListHolderOf: async () => undefined,
     teammateChatList: () => undefined,
     bots: { list: () => [] },

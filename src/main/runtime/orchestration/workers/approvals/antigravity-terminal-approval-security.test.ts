@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
-
 import { z } from 'zod'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { setPluginHookRunner } from '../../../../plugins/hooks/plugin-hook-dispatch'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { parseAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
@@ -63,7 +61,7 @@ async function setupRuntimeApprovalWorker(options: {
   promptOutput: string
   onWrite?: (data: string) => void
 }) {
-  const runtime = new OrcaRuntimeService(null)
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   const database = new OrchestrationDb(':memory:')
   db = database
   runtime.setOrchestrationDb(database)
@@ -88,7 +86,7 @@ async function setupRuntimeApprovalWorker(options: {
     getSize: () => ({ cols: options.cols, rows: 30 })
   })
 
-  runtime.registerPty(ptyId, worktreeId, null, { tabId, leafId, terminalHandle: handle })
+  registerBoundPty(runtime, ptyId, worktreeId, null, { tabId, leafId, terminalHandle: handle })
   runtime.onPtyData(ptyId, options.promptOutput, seq)
   await runtime.readTerminal(handle, { screen: true })
 

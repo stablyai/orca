@@ -48,14 +48,6 @@ import {
 } from './workspace-layout-projection'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
 
-const ownerSwitch = vi.hoisted(() => ({ main: true }))
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return ownerSwitch.main
-  }
-}))
-
 const key = (n: number): string => `repo-1::/overlay/w${n}`
 const leafId = (n: number): string =>
   `${n.toString(16).padStart(8, '0')}-1111-4000-8000-000000000000`
@@ -330,7 +322,6 @@ describe('consolidated single saved-partition cache + thin runtime overlay', () 
   const originalOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
 
   afterEach(() => {
-    ownerSwitch.main = true
     if (originalOracle === undefined) {
       delete process.env[LAYOUT_CACHE_ORACLE_ENV]
     } else {
@@ -717,25 +708,6 @@ describe('consolidated single saved-partition cache + thin runtime overlay', () 
       ).toBeUndefined()
     }
     expect(actual.layout.workspaces[key(0)]?.groups.map((g) => g.id)).toEqual(['g0'])
-  })
-
-  it('keeps switch-off behavior unchanged when ORCA_LAYOUT_OWNER_IS_MAIN is false', () => {
-    ownerSwitch.main = false
-    const session = buildSession(4)
-    const store = makeStore(session, {
-      getPtyBindingGeneration: () => 9,
-      getPtyBindingGenerationVersion: () => 3,
-      getHeldLayouts: () => ({ [key(0)]: { emptyGroups: [{ groupId: 'g-empty' }] } })
-    })
-    const projection = new WorkspaceLayoutProjection({
-      store: () => store,
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID
-    })
-    const unwatched1 = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)!
-    const unwatched2 = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)!
-    expect(unwatched2).not.toBe(unwatched1)
-    expect(unwatched1.layout.workspaces[key(0)]?.leaves?.[leafId(1)]?.ptyGeneration).toBeUndefined()
-    expect(unwatched1.layout.workspaces[key(0)]?.groups.map((g) => g.id)).toEqual(['g0'])
   })
 
   it('drops cached runtime-environment partitions on retireRemovedRuntimeEnvironment and falls back cleanly on legacy surface tombstones', async () => {

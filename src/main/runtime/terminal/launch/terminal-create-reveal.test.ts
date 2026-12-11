@@ -1,12 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { revealCreatedTerminal } from './terminal-create-reveal'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
@@ -46,10 +38,6 @@ describe('revealCreatedTerminal without a window to reveal into', () => {
 })
 
 describe('revealCreatedTerminal for a background create', () => {
-  beforeEach(() => {
-    layoutOwner.isMain = false
-  })
-
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -70,13 +58,10 @@ describe('revealCreatedTerminal for a background create', () => {
     return { reveal, result }
   }
 
-  it('gives a pane minted here an inactive tab, but leaves a caller-named or adopted pane alone', async () => {
+  it('skips window reveal for minted, caller-named, and adopted background panes because main layout already owns the tab', async () => {
     const minted = revealBackground()
-    expect(await minted.result).toEqual({ surface: 'visible' })
-    expect(minted.reveal).toHaveBeenCalledWith(
-      'repo::/w',
-      expect.objectContaining({ activate: false, presentation: 'background', leafId: 'leaf-1' })
-    )
+    expect(await minted.result).toEqual({ surface: 'background', warning: undefined })
+    expect(minted.reveal).not.toHaveBeenCalled()
 
     const named = revealBackground({ opts: { tabId: 'tab-1', leafId: 'leaf-1' } })
     expect(await named.result).toEqual({ surface: 'background', warning: undefined })
@@ -85,23 +70,5 @@ describe('revealCreatedTerminal for a background create', () => {
     const adopted = revealBackground({ adoptedStablePane: true })
     expect(await adopted.result).toEqual({ surface: 'background', warning: undefined })
     expect(adopted.reveal).not.toHaveBeenCalled()
-  })
-
-  it('returns no warning when a background reveal fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const failing = revealBackground({
-      reveal: vi.fn(async () => {
-        throw new Error('renderer_unavailable')
-      })
-    })
-    expect(await failing.result).toEqual({ surface: 'background', warning: undefined })
-    expect(failing.reveal).toHaveBeenCalled()
-  })
-
-  it('skips window reveal on main-owned builds because main layout already owns the tab', async () => {
-    layoutOwner.isMain = true
-    const minted = revealBackground()
-    expect(await minted.result).toEqual({ surface: 'background', warning: undefined })
-    expect(minted.reveal).not.toHaveBeenCalled()
   })
 })
