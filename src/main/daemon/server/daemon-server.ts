@@ -282,7 +282,7 @@ export class DaemonServer {
       connections: this.connections
     })
 
-  private handleRequest(socket: Socket, clientId: string, request: DaemonRequest): Promise<void> {
+  private async handleRequest(socket: Socket, clientId: string, request: DaemonRequest) {
     const client = this.connections.get(clientId)
     return answerDaemonControlRequest(
       socket,
