@@ -18,7 +18,7 @@ export type MarkdownTocItem = {
   title: string
 }
 
-function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
+export function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
   return value >= 1 && value <= 5
 }
 
@@ -32,30 +32,39 @@ function nearestParent(stack: MarkdownTocItem[], level: MarkdownTocLevel): Markd
   return stack[0]
 }
 
-function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
+export function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
   nearestParent(stack, item.level).children.push(item)
   Reflect.set(stack, item.level, item)
   stack.length = item.level + 1
 }
 
-type MarkdownAstNode = {
+export type MarkdownAstNode = {
   alt?: string | null
   children?: MarkdownAstNode[]
   depth?: number
+  position?: { start: { offset?: number } }
   type?: string
   value?: string
 }
 
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
 // line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
-function markdownAstNodeToText(node: MarkdownAstNode): string {
+export function markdownAstNodeToText(
+  node: MarkdownAstNode,
+  /** A node's text where a caller renders it differently; undefined keeps the default. */
+  textOf: (node: MarkdownAstNode) => string | undefined = () => undefined
+): string {
+  const text = textOf(node)
+  if (text !== undefined) {
+    return text
+  }
   if (typeof node.value === 'string') {
     return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map(markdownAstNodeToText).join('')
+  return (node.children ?? []).map((child) => markdownAstNodeToText(child, textOf)).join('')
 }
 
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
