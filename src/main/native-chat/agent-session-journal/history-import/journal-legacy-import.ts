@@ -13,6 +13,7 @@ import { prepareAntigravityImport } from './journal-antigravity-import'
 import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
 import { prepareDshImport } from './journal-dsh-import'
+import { prepareQoderImport } from './journal-qoder-import'
 import { replacementItems } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
@@ -122,6 +123,14 @@ export async function prepareLegacyTranscriptImport(input: {
     options.filePath ?? (await resolveSessionFilePath(input.agent, input.sessionId, options))
   if (!filePath) {
     return { ok: false, error: `No transcript found for ${input.agent} session ${input.sessionId}` }
+  }
+  if (transcriptAgent === 'qoder') {
+    return prepareQoderImport(
+      input.sessionId,
+      { filePath, source: options.source, signal: options.signal },
+      limits,
+      MAX_LEGACY_IMPORT_RETAINED_BYTES
+    )
   }
 
   try {

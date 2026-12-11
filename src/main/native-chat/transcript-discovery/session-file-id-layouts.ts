@@ -11,6 +11,7 @@ export type SessionIdLookupAgent =
   | 'grok'
   | 'grok-agent-host'
   | 'omp'
+  | 'qoder'
 
 export type SessionFileIdLayout = {
   fileMatchesId: (path: string, sessionId: string) => boolean
@@ -61,5 +62,10 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
     },
     // Prune subagent artifact directories: their suffix can match the parent ID and steal its transcript.
     directoryPredicate: isOmpConversationDirectory
+  },
+  // Qoder keeps Claude's `<projects>/<bucket>/<id>.jsonl` layout; subagent folders sit below the buckets.
+  qoder: {
+    fileMatchesId: (path, id) => win32.basename(path) === `${id}.jsonl`,
+    directoryPredicate: isClaudeProjectBucketDirectory
   }
 }

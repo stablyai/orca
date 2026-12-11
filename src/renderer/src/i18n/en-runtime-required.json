@@ -54,6 +54,7 @@
     "ompProduct": "OMP",
     "opencode2Product": "OpenCode 2",
     "opencodeProduct": "OpenCode",
+    "qoderProduct": "Qoder CLI",
     "qwenCodeProduct": "Qwen Code",
     "statusCount_one": "{{count}} CLI update",
     "statusCount_other": "{{count}} CLI updates",
