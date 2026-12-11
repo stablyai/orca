@@ -13,11 +13,9 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
-import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
-import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
-import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
+import { triggerUninstallPreflightIfRequested } from './startup/uninstall/uninstall-preflight-dispatch'
 import {
   runMainCompileCacheGenerationPreflight,
   scheduleMacMainCompileCachePrune
@@ -82,6 +80,8 @@ installWorkerThreadDiagnostics()
 installNativeSha256Digest()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
+  const { openMainWindow: openMainWindowController } =
+    await import('./startup/main-window/main-window-controller')
   return await openMainWindowController(options)
 }
 
@@ -175,8 +175,7 @@ ignoreInheritedWslHostsGateState()
 // Build-time cache generation and uninstaller cleanups run instead of the app, never alongside it.
 const preflightReady =
   !runMainCompileCacheGenerationPreflight(__dirname) &&
-  !runWslHolderUninstallPreflight() &&
-  !runAgentHooksUninstallPreflight() &&
+  !triggerUninstallPreflightIfRequested() &&
   runMainProcessPreflight({
     focusExistingWindow,
     requestDesktopActivation

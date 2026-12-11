@@ -21,12 +21,32 @@ const e2eTerminalAckGatePtyIds = new Set<string>()
 const e2eTerminalAckGateHeldChars = new Map<string, number>()
 // Cumulative processed-character ACKs recover lost messages; clear on PTY exit/reload to align reused IDs with main’s fresh totals.
 const processedPtyCharTotals = new Map<string, number>()
+// Coalesce same-turn ACKs per PTY into one IPC message without adding frame latency.
+const pendingPtyAckDeltas = new Map<string, number>()
+let ackFlushScheduled = false
+
+function flushPendingPtyAcks(): void {
+  ackFlushScheduled = false
+  if (pendingPtyAckDeltas.size === 0) {
+    return
+  }
+  const batch = Array.from(pendingPtyAckDeltas.entries())
+  pendingPtyAckDeltas.clear()
+  for (const [ptyId, chars] of batch) {
+    const processedChars = processedPtyCharTotals.get(ptyId) ?? chars
+    // Keep per-chunk deltas for older main during mixed-version hot reload.
+    window.api.pty.ackData?.(ptyId, chars, processedChars)
+  }
+}
 
 function sendPtyAck(ptyId: string, chars: number): void {
   const processedChars = (processedPtyCharTotals.get(ptyId) ?? 0) + chars
   processedPtyCharTotals.set(ptyId, processedChars)
-  // Keep per-chunk deltas for older main during mixed-version hot reload.
-  window.api.pty.ackData?.(ptyId, chars, processedChars)
+  pendingPtyAckDeltas.set(ptyId, (pendingPtyAckDeltas.get(ptyId) ?? 0) + chars)
+  if (!ackFlushScheduled) {
+    ackFlushScheduled = true
+    queueMicrotask(flushPendingPtyAcks)
+  }
 }
 
 function releaseE2eTerminalAckGate(): void {
@@ -92,4 +112,5 @@ export function getProcessedPtyCharTotals(): Record<string, number> {
 
 export function clearProcessedPtyCharTotal(ptyId: string): void {
   processedPtyCharTotals.delete(ptyId)
+  pendingPtyAckDeltas.delete(ptyId)
 }

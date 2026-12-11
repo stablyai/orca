@@ -21,6 +21,8 @@ const SCOPED_LEAK_PATTERN = /(?:^|[:/|])shared~[A-Za-z0-9_-]{1,128}~[^\s]/
 const PERSON_PREFIXES = ['teammate-view:', 'owner-view:', 'id:', ''] as const
 const FOLDER_PREFIXES = ['id:folder:', 'folder:', ''] as const
 const knownRawFolderIdsByShare = new Map<string, Set<string>>()
+const MAX_TRACKED_SHARES = 64
+const MAX_TRACKED_FOLDERS_PER_SHARE = 512
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype
@@ -32,7 +34,25 @@ function rememberRaw(shareId: string, raw: unknown): void {
   if (typeof raw !== 'string' || !raw || /\s/.test(raw) || parseSharedFolderWorkspaceId(raw)) {
     return
   }
-  const known = knownRawFolderIdsByShare.get(shareId) ?? new Set<string>()
+  const existing = knownRawFolderIdsByShare.get(shareId)
+  const known = existing ?? new Set<string>()
+  // Refresh LRU order on both the share map and per-share folder set.
+  if (existing) {
+    knownRawFolderIdsByShare.delete(shareId)
+  } else if (knownRawFolderIdsByShare.size >= MAX_TRACKED_SHARES) {
+    const oldestShare = knownRawFolderIdsByShare.keys().next().value
+    if (oldestShare !== undefined) {
+      knownRawFolderIdsByShare.delete(oldestShare)
+    }
+  }
+  if (known.has(raw)) {
+    known.delete(raw)
+  } else if (known.size >= MAX_TRACKED_FOLDERS_PER_SHARE) {
+    const oldestRaw = known.values().next().value
+    if (oldestRaw !== undefined) {
+      known.delete(oldestRaw)
+    }
+  }
   known.add(raw)
   knownRawFolderIdsByShare.set(shareId, known)
 }
