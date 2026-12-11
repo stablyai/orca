@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { View, Text } from 'react-native'
-import type { Translate } from '../../i18n/mobile-i18n'
+import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { gitLabTodoTargetLabel } from './mobile-tasks-item-mapping'
 import { COMMENT_REACTION_EMOJI } from '../task-list/mobile-tasks-options'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
@@ -8,51 +8,77 @@ import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { MobileTasksStyles } from '../mobile-tasks-legacy-styles'
 
-export function taskKindLabel(item: TaskItem): string {
+export function taskKindLabel(item: TaskItem, t: Translate = translate): string {
   if (item.provider === 'github') {
-    return item.source.type === 'pr' ? 'Pull request' : 'Issue'
+    return item.source.type === 'pr'
+      ? t('tasks.projectDetailDrawer.pullRequest', 'Pull request')
+      : t('tasks.projectDetailDrawer.issue', 'Issue')
   }
   if (item.provider === 'gitlab') {
-    return item.source.type === 'mr' ? 'Merge request' : 'Issue'
+    return item.source.type === 'mr'
+      ? t('sourceControl.hubTab.mergeRequest', 'Merge request')
+      : t('tasks.projectDetailDrawer.issue', 'Issue')
   }
   if (item.provider === 'gitlabTodo') {
-    return `${gitLabTodoTargetLabel(item.source)} todo`
+    return t('tasks.itemComments.gitlabTodoKind', '{{target}} todo', {
+      target: gitLabTodoTargetLabel(item.source, t)
+    })
   }
   if (item.provider === 'jira') {
-    return 'Jira issue'
+    return t('hostScreen.workspaceOptionControls.jiraIssue', 'Jira issue')
   }
-  return 'Linear ticket'
+  return t('tasks.itemComments.linearTicket', 'Linear ticket')
 }
 
-export function taskExternalOpenLabel(item: TaskItem): string {
+export function taskExternalOpenLabel(item: TaskItem, t: Translate = translate): string {
   if (item.provider === 'github') {
-    return 'Open in GitHub'
+    return t('tasks.projectDetailDrawer.openInGitHub', 'Open in GitHub')
   }
   if (item.provider === 'gitlab' || item.provider === 'gitlabTodo') {
-    return 'Open in GitLab'
+    return t('tasks.itemComments.openInGitLab', 'Open in GitLab')
   }
   if (item.provider === 'jira') {
-    return 'Open in Jira'
+    return t('tasks.itemComments.openInJira', 'Open in Jira')
   }
-  return 'Open in Linear'
+  return t('tasks.itemComments.openInLinear', 'Open in Linear')
 }
 
-export function taskStatusActionLabel(item: TaskItem): string {
-  const verb =
-    item.provider === 'github' || item.provider === 'gitlab'
-      ? item.source.state === 'closed'
-        ? 'Reopen'
-        : 'Close'
-      : ''
-  return verb ? `${verb} ${taskKindLabel(item).toLowerCase()}` : ''
+export function taskStatusActionLabel(item: TaskItem, t: Translate = translate): string {
+  if (item.provider === 'github') {
+    const reopen = item.source.state === 'closed'
+    if (item.source.type === 'pr') {
+      return reopen
+        ? t('tasks.itemComments.reopenPullRequest', 'Reopen pull request')
+        : t('tasks.itemComments.closePullRequest', 'Close pull request')
+    }
+    return reopen
+      ? t('tasks.itemComments.reopenIssue', 'Reopen issue')
+      : t('tasks.itemComments.closeIssue', 'Close issue')
+  }
+  if (item.provider === 'gitlab') {
+    const reopen = item.source.state === 'closed'
+    if (item.source.type === 'mr') {
+      return reopen
+        ? t('tasks.itemComments.reopenMergeRequest', 'Reopen merge request')
+        : t('tasks.itemComments.closeMergeRequest', 'Close merge request')
+    }
+    return reopen
+      ? t('tasks.itemComments.reopenIssue', 'Reopen issue')
+      : t('tasks.itemComments.closeIssue', 'Close issue')
+  }
+  return ''
 }
 
 export function isGitHubPrMergeBlocked(item: Extract<TaskItem, { provider: 'github' }>): boolean {
   return item.source.type === 'pr' && item.source.mergeable === 'CONFLICTING'
 }
 
-export function commentAuthor(comment: DetailComment): string {
-  return comment.author ?? comment.user?.displayName ?? 'unknown'
+export function commentAuthor(comment: DetailComment, t: Translate = translate): string {
+  return (
+    comment.author ??
+    comment.user?.displayName ??
+    t('pullRequest.prCheckDetailContent.unknown', 'unknown')
+  )
 }
 
 export function commentDate(value: string | undefined): string {
@@ -74,7 +100,7 @@ export function formatDurationSeconds(value: number | null | undefined): string 
   return `${seconds}s`
 }
 
-export function commentSourceLabel(comment: DetailComment): string {
+export function commentSourceLabel(comment: DetailComment, t: Translate = translate): string {
   if (comment.path) {
     const line =
       typeof comment.line === 'number'
@@ -83,12 +109,17 @@ export function commentSourceLabel(comment: DetailComment): string {
           : String(comment.line)
         : ''
     const location = line ? `${comment.path}:${line}` : comment.path
-    return `${comment.isResolved ? 'Resolved review' : 'Review'} · ${location}`
+    const label = comment.isResolved
+      ? t('tasks.itemComments.resolvedReview', 'Resolved review')
+      : t('tasks.itemComments.review', 'Review')
+    return `${label} · ${location}`
   }
   if (comment.threadId) {
-    return comment.isResolved ? 'Resolved review thread' : 'Review thread'
+    return comment.isResolved
+      ? t('tasks.itemComments.resolvedReviewThread', 'Resolved review thread')
+      : t('tasks.itemComments.reviewThread', 'Review thread')
   }
-  return 'Top-level comment'
+  return t('tasks.itemComments.topLevelComment', 'Top-level comment')
 }
 
 export function groupDetailComments(comments: DetailComment[]): DetailCommentGroup[] {
