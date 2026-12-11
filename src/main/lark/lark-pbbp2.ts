@@ -1,34 +1,29 @@
-// Protobuf wire codec for Feishu/Lark pbbp2.Header (lib/index.js:101512-101631) and pbbp2.Frame (101739-101969).
-const MAX_UINT64 = 0xffff_ffff_ffff_ffffn
-const MAX_UINT32 = 0xffff_ffff
-const MIN_INT32 = -0x8000_0000
-const MAX_INT32 = 0x7fff_ffff
-const WIRE = { VARINT: 0, FIXED64: 1, BYTES: 2, FIXED32: 5 } as const
+// Protobuf wire codec for Feishu/Lark pbbp2.Header (lib/index.js:101512-101631) and pbbp2.Frame (101739-101969),
+// plus pure wire payload helpers: ClientConfig patch (102639-102642, 102931-102937), DataCache fragments (102241-102291), and v2 event dispatch/ACK (100910-100916, 102942-102992).
+import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
 
 export type Pbbp2Header = { key: string; value: string }
-
 export type Pbbp2Frame = {
   seqId: bigint
   logId: bigint
   service: number
   method: number
   headers: Pbbp2Header[]
-  payloadEncoding?: string
-  payloadType?: string
   payload?: Buffer
   logIdNew?: string
 }
-
-export class Pbbp2DecodeError extends Error {
-  override readonly name = 'Pbbp2DecodeError'
+export type LarkWsTimingConfig = {
+  pingMs: number
+  reconnectCount: number
+  intervalMs: number
+  nonceMs: number
 }
+export type LarkFragmentMap = Map<string, { chunks: (Buffer | undefined)[]; at: number }>
+export type LarkWsEventHandlers = Record<string, (payload: unknown) => unknown>
 
-function encodeVarint64(value: bigint): Buffer {
-  if (value < 0n || value > MAX_UINT64) {
-    throw new RangeError(`uint64 out of range: ${value.toString()}`)
-  }
+function encodeVarint(value: bigint): Buffer {
   const bytes: number[] = []
-  let v = value
+  let v = value < 0n ? BigInt.asUintN(64, value) : value
   while (v >= 0x80n) {
     bytes.push(Number((v & 0x7fn) | 0x80n))
     v >>= 7n
@@ -37,53 +32,38 @@ function encodeVarint64(value: bigint): Buffer {
   return Buffer.from(bytes)
 }
 
-function encodeInt(value: number, min: number, max: number, label: string): Buffer {
-  if (!Number.isInteger(value) || value < min || value > max) {
-    throw new RangeError(`${label} out of range: ${value}`)
-  }
-  // Negative protobuf int32 values are sign-extended to 64-bit two's-complement varints.
-  return encodeVarint64(value < 0 ? BigInt.asUintN(64, BigInt(value)) : BigInt(value))
-}
-
-const tagBuf = (field: number, wire: number): Buffer =>
-  encodeInt((field << 3) | wire, 0, MAX_UINT32, 'uint32')
+const varintField = (field: number, value: bigint): Buffer =>
+  Buffer.concat([encodeVarint(BigInt(field << 3)), encodeVarint(value)])
 const bytesField = (field: number, data: Uint8Array): Buffer =>
   Buffer.concat([
-    tagBuf(field, WIRE.BYTES),
-    encodeInt(data.byteLength, 0, MAX_UINT32, 'uint32'),
+    encodeVarint(BigInt((field << 3) | 2)),
+    encodeVarint(BigInt(data.byteLength)),
     data
   ])
 const strField = (field: number, value: string): Buffer =>
   bytesField(field, Buffer.from(value, 'utf-8'))
 
 export function encodePbbp2Frame(frame: Pbbp2Frame): Buffer {
-  const parts: Buffer[] = [
-    tagBuf(1, WIRE.VARINT),
-    encodeVarint64(frame.seqId),
-    tagBuf(2, WIRE.VARINT),
-    encodeVarint64(frame.logId),
-    tagBuf(3, WIRE.VARINT),
-    encodeInt(frame.service, MIN_INT32, MAX_INT32, 'int32'),
-    tagBuf(4, WIRE.VARINT),
-    encodeInt(frame.method, MIN_INT32, MAX_INT32, 'int32'),
+  return Buffer.concat([
+    varintField(1, frame.seqId),
+    varintField(2, frame.logId),
+    varintField(3, BigInt(frame.service)),
+    varintField(4, BigInt(frame.method)),
     ...frame.headers.map((h) =>
       bytesField(5, Buffer.concat([strField(1, h.key), strField(2, h.value)]))
     ),
-    ...(frame.payloadEncoding !== undefined ? [strField(6, frame.payloadEncoding)] : []),
-    ...(frame.payloadType !== undefined ? [strField(7, frame.payloadType)] : []),
     ...(frame.payload !== undefined ? [bytesField(8, frame.payload)] : []),
     ...(frame.logIdNew !== undefined ? [strField(9, frame.logIdNew)] : [])
-  ]
-  return Buffer.concat(parts)
+  ])
 }
 
-function readVarint64(buf: Uint8Array, pos: number, end: number): { value: bigint; next: number } {
+function readVarint(buf: Uint8Array, pos: number, end: number): { value: bigint; next: number } {
   let result = 0n
   let shift = 0n
   while (pos < end) {
     const byte = buf[pos++]!
     if (shift === 63n && byte > 1) {
-      throw new Pbbp2DecodeError('varint exceeds 64 bits')
+      throw new Error('pbbp2 varint exceeds 64 bits')
     }
     result |= BigInt(byte & 0x7f) << shift
     if ((byte & 0x80) === 0) {
@@ -91,131 +71,208 @@ function readVarint64(buf: Uint8Array, pos: number, end: number): { value: bigin
     }
     shift += 7n
     if (shift > 63n) {
-      throw new Pbbp2DecodeError('varint exceeds 10 bytes')
+      throw new Error('pbbp2 varint exceeds 10 bytes')
     }
   }
-  throw new Pbbp2DecodeError('truncated varint')
-}
-
-function readTag(buf: Uint8Array, pos: number, end: number) {
-  const raw = readVarint64(buf, pos, end)
-  if (raw.value === 0n || raw.value > BigInt(MAX_UINT32)) {
-    throw new Pbbp2DecodeError(`invalid field tag: ${raw.value.toString()}`)
-  }
-  const tag = Number(raw.value)
-  const field = tag >>> 3
-  if (field === 0) {
-    throw new Pbbp2DecodeError('field number 0 is invalid')
-  }
-  return { field, wire: tag & 7, next: raw.next }
+  throw new Error('pbbp2 truncated varint')
 }
 
 function readBytes(buf: Uint8Array, pos: number, end: number): { slice: Buffer; next: number } {
-  const len = readVarint64(buf, pos, end)
+  const len = readVarint(buf, pos, end)
   if (len.value > BigInt(end - len.next)) {
-    throw new Pbbp2DecodeError('length-delimited field exceeds frame bounds')
+    throw new Error('pbbp2 field exceeds frame bounds')
   }
   const size = Number(len.value)
   return { slice: Buffer.from(buf.buffer, buf.byteOffset + len.next, size), next: len.next + size }
 }
 
 function skipField(buf: Uint8Array, pos: number, end: number, wire: number): number {
-  if (wire === WIRE.VARINT) {
-    return readVarint64(buf, pos, end).next
+  if (wire === 0 || wire === 2) {
+    return (wire === 0 ? readVarint(buf, pos, end) : readBytes(buf, pos, end)).next
   }
-  if (wire === WIRE.FIXED64 || wire === WIRE.FIXED32) {
-    const size = wire === WIRE.FIXED64 ? 8 : 4
-    if (pos + size > end) {
-      throw new Pbbp2DecodeError(`truncated ${size * 8}-bit fixed field`)
+  if (wire === 1 || wire === 5) {
+    const next = pos + (wire === 1 ? 8 : 4)
+    if (next > end) {
+      throw new Error('pbbp2 truncated fixed field')
     }
-    return pos + size
+    return next
   }
-  if (wire === WIRE.BYTES) {
-    return readBytes(buf, pos, end).next
-  }
-  throw new Pbbp2DecodeError(`unsupported wire type: ${wire}`)
-}
-
-function expectWire(field: number, actual: number, expected: number): void {
-  if (actual !== expected) {
-    throw new Pbbp2DecodeError(`unexpected wire type ${actual} for field ${field}`)
-  }
+  throw new Error(`pbbp2 unsupported wire type: ${wire}`)
 }
 
 function decodeHeader(buf: Uint8Array): Pbbp2Header {
   let key = ''
   let value = ''
-  let seen = 0
   for (let pos = 0; pos < buf.byteLength;) {
-    const tag = readTag(buf, pos, buf.byteLength)
-    pos = tag.next
-    if (tag.field === 1 || tag.field === 2) {
-      expectWire(tag.field, tag.wire, WIRE.BYTES)
-      const data = readBytes(buf, pos, buf.byteLength)
+    const tag = readVarint(buf, pos, buf.byteLength)
+    const field = Number(tag.value >> 3n)
+    const wire = Number(tag.value & 7n)
+    if (wire === 2 && (field === 1 || field === 2)) {
+      const data = readBytes(buf, tag.next, buf.byteLength)
       pos = data.next
-      if (tag.field === 1) {
-        key = data.slice.toString('utf-8')
+      const text = data.slice.toString('utf-8')
+      if (field === 1) {
+        key = text
       } else {
-        value = data.slice.toString('utf-8')
+        value = text
       }
-      seen |= tag.field
     } else {
-      pos = skipField(buf, pos, buf.byteLength, tag.wire)
+      pos = skipField(buf, tag.next, buf.byteLength, wire)
     }
-  }
-  if ((seen & 3) !== 3) {
-    throw new Pbbp2DecodeError(
-      (seen & 1) === 0 ? "missing required Header 'key'" : "missing required Header 'value'"
-    )
   }
   return { key, value }
 }
 
 export function decodePbbp2Frame(buf: Uint8Array): Pbbp2Frame {
   const frame: Pbbp2Frame = { seqId: 0n, logId: 0n, service: 0, method: 0, headers: [] }
-  let seen = 0
   const end = buf.byteLength
   for (let pos = 0; pos < end;) {
-    const tag = readTag(buf, pos, end)
-    pos = tag.next
-    if (tag.field >= 1 && tag.field <= 4) {
-      expectWire(tag.field, tag.wire, WIRE.VARINT)
-      const v = readVarint64(buf, pos, end)
+    const tag = readVarint(buf, pos, end)
+    const field = Number(tag.value >> 3n)
+    const wire = Number(tag.value & 7n)
+    if (field === 0) {
+      throw new Error('pbbp2 invalid field 0')
+    }
+    if (wire === 0 && field >= 1 && field <= 4) {
+      const v = readVarint(buf, tag.next, end)
       pos = v.next
-      seen |= 1 << (tag.field - 1)
-      if (tag.field === 1) {
+      if (field === 1) {
         frame.seqId = v.value
-      } else if (tag.field === 2) {
+      } else if (field === 2) {
         frame.logId = v.value
-      } else if (tag.field === 3) {
+      } else if (field === 3) {
         frame.service = Number(BigInt.asIntN(32, v.value))
       } else {
         frame.method = Number(BigInt.asIntN(32, v.value))
       }
-    } else if (tag.field >= 5 && tag.field <= 9) {
-      expectWire(tag.field, tag.wire, WIRE.BYTES)
-      const data = readBytes(buf, pos, end)
+    } else if (wire === 2 && (field === 5 || field === 8 || field === 9)) {
+      const data = readBytes(buf, tag.next, end)
       pos = data.next
-      if (tag.field === 5) {
+      if (field === 5) {
         frame.headers.push(decodeHeader(data.slice))
-      } else if (tag.field === 6) {
-        frame.payloadEncoding = data.slice.toString('utf-8')
-      } else if (tag.field === 7) {
-        frame.payloadType = data.slice.toString('utf-8')
-      } else if (tag.field === 8) {
+      } else if (field === 8) {
         frame.payload = Buffer.from(data.slice)
       } else {
         frame.logIdNew = data.slice.toString('utf-8')
       }
     } else {
-      pos = skipField(buf, pos, end, tag.wire)
+      pos = skipField(buf, tag.next, end, wire)
     }
   }
-  if ((seen & 0b1111) !== 0b1111) {
-    const missing = ['SeqID', 'LogID', 'service', 'method'].filter(
-      (_, i) => (seen & (1 << i)) === 0
-    )
-    throw new Pbbp2DecodeError(`missing required Frame field(s): ${missing.join(', ')}`)
-  }
   return frame
+}
+
+export function applyLarkWsConfig(target: LarkWsTimingConfig, raw: unknown): void {
+  const r = asLarkRecord(raw)
+  if (!r) {
+    return
+  }
+  const ping = asLarkNumber(r.PingInterval)
+  const count = asLarkNumber(r.ReconnectCount)
+  const interval = asLarkNumber(r.ReconnectInterval)
+  const nonce = asLarkNumber(r.ReconnectNonce)
+  if (ping !== undefined && ping > 0) {
+    target.pingMs = ping * 1000
+  }
+  if (count !== undefined && Number.isInteger(count)) {
+    target.reconnectCount = count
+  }
+  if (interval !== undefined && interval >= 0) {
+    target.intervalMs = interval * 1000
+  }
+  if (nonce !== undefined && nonce >= 0) {
+    target.nonceMs = nonce * 1000
+  }
+}
+
+export async function processLarkWsFrame(
+  buf: Uint8Array,
+  cfg: LarkWsTimingConfig,
+  fragments: LarkFragmentMap,
+  handlers: LarkWsEventHandlers
+): Promise<Buffer | null> {
+  const frame = decodePbbp2Frame(buf)
+  const h = Object.fromEntries(frame.headers.map((entry) => [entry.key, entry.value]))
+  if (frame.method === 0) {
+    if (h.type === 'pong' && frame.payload && frame.payload.byteLength > 0) {
+      try {
+        applyLarkWsConfig(cfg, JSON.parse(frame.payload.toString('utf-8')))
+      } catch {}
+    }
+    return null
+  }
+  if (frame.method !== 1 || h.type !== 'event') {
+    return null
+  }
+  const msgId = h.message_id ?? ''
+  const sum = Number(h.sum)
+  const seq = Number(h.seq)
+  if (
+    !msgId ||
+    !Number.isInteger(sum) ||
+    sum <= 0 ||
+    sum > 1024 ||
+    !Number.isInteger(seq) ||
+    seq < 0 ||
+    seq >= sum
+  ) {
+    throw new Error(`invalid event fragment metadata (sum: ${sum}, seq: ${seq})`)
+  }
+  const cutoff = Date.now() - 10_000
+  for (const [k, v] of fragments) {
+    if (v.at < cutoff) {
+      fragments.delete(k)
+    }
+  }
+  let data = frame.payload ?? Buffer.alloc(0)
+  if (sum > 1) {
+    let entry = fragments.get(msgId)
+    if (!entry) {
+      if (fragments.size >= 64) {
+        fragments.clear()
+      }
+      entry = { chunks: Array.from<Buffer | undefined>({ length: sum }), at: Date.now() }
+      fragments.set(msgId, entry)
+    } else if (entry.chunks.length !== sum) {
+      throw new Error(
+        `invalid event fragment metadata (sum: ${sum}, expected: ${entry.chunks.length})`
+      )
+    }
+    entry.chunks[seq] = data
+    if (!entry.chunks.every(Boolean)) {
+      return null
+    }
+    fragments.delete(msgId)
+    data = Buffer.concat(entry.chunks.filter((c): c is Buffer => c !== undefined))
+  }
+  const merged = asLarkRecord(JSON.parse(data.toString('utf-8')))
+  if (!merged) {
+    throw new Error('event payload is not a JSON object')
+  }
+  const { header: rawHeader, event: rawEvent, ...rest } = merged
+  const header = asLarkRecord(rawHeader)
+  const event = asLarkRecord(rawEvent)
+  const eventType = asLarkString(header?.event_type)
+  const resp: { code: number; data?: string } = { code: 200 }
+  const startTime = Date.now()
+  const handler = eventType ? handlers[eventType] : undefined
+  if (handler) {
+    try {
+      const result = await handler({ ...rest, ...header, ...event })
+      if (result !== undefined && result !== null && result !== false && result !== '') {
+        resp.data = Buffer.from(JSON.stringify(result), 'utf-8').toString('base64')
+      }
+    } catch (err) {
+      resp.code = 500
+      console.warn('[lark-ws] event handler failed', err)
+    }
+  }
+  return encodePbbp2Frame({
+    ...frame,
+    headers: [
+      ...frame.headers,
+      { key: 'biz_rt', value: String(Math.max(0, Date.now() - startTime)) }
+    ],
+    payload: Buffer.from(JSON.stringify(resp), 'utf-8')
+  })
 }

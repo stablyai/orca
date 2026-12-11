@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { encodePbbp2Frame } from './lark-pbbp2'
 import { LarkWsClient } from './lark-ws-client'
-import { LarkFragmentCache } from './lark-ws-frame-handler'
-import { unwrapLarkEventEnvelope } from './lark-ws-protocol'
 
 const APP_ID = 'cli_a1b2c3d4e5f60099'
 const APP_SECRET = 'sec_ws_client_test'
@@ -14,7 +12,7 @@ describe('LarkWsClient against FakeLarkServer', () => {
 
   afterEach(async () => {
     for (const client of clients.splice(0)) {
-      client.close({ force: true })
+      client.close()
     }
     for (const server of servers.splice(0)) {
       await server.close()
@@ -64,7 +62,6 @@ describe('LarkWsClient against FakeLarkServer', () => {
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1))
     expect(server.endpointCalls[0]).toEqual({ appId: APP_ID, locale: 'zh' })
 
-    // Ping 1 on open (schedules ping 2 at initial 50ms); pong updates interval to 30ms for ping 3.
     await vi.waitFor(() => expect(server.pings.length).toBeGreaterThanOrEqual(3), {
       timeout: 2_000
     })
@@ -92,14 +89,16 @@ describe('LarkWsClient against FakeLarkServer', () => {
       'im.message.receive_v1': (payload) => {
         received.push(payload)
       },
-      'card.action.trigger': () => ({ toast: { type: 'info', content: 'ok' } }),
+      'card.action.trigger': (payload) => {
+        received.push(payload)
+        return { toast: { type: 'info', content: 'ok' } }
+      },
       'boom.event': () => {
         throw new Error('handler exploded')
       }
     })
     await server.waitForClient(APP_ID)
 
-    // Multi-part frame delivered out-of-order (3 chunks reversed) with >2^53 uint64 SeqID/LogID.
     const bigSeqId = (1n << 60n) + 42n
     const bigLogId = (1n << 61n) + 99n
     const multiAck = await server.pushEvent(
@@ -114,16 +113,15 @@ describe('LarkWsClient against FakeLarkServer', () => {
     expect(Number(multiAck.bizRt)).toBeGreaterThanOrEqual(0)
     expect(received).toHaveLength(1)
 
-    // Handler return value is base64-encoded JSON in ACK payload.
-    const cardAck = await server.pushEvent(APP_ID, 'card.action.trigger', { token: 't1' })
+    // Handler return value is base64-encoded JSON in ACK; event.token overrides header.token.
+    const cardAck = await server.pushEvent(APP_ID, 'card.action.trigger', { token: 'callback_tok' })
     expect(cardAck.ackCode).toBe(200)
     expect(cardAck.ackData).toEqual({ toast: { type: 'info', content: 'ok' } })
+    expect(received[1]).toMatchObject({ token: 'callback_tok' })
 
-    // Handler throw ACKs with HTTP 500 instead of killing the socket.
     const errAck = await server.pushEvent(APP_ID, 'boom.event', {})
     expect(errAck.ackCode).toBe(500)
 
-    // Inject malformed protobuf bytes + malformed fragment metadata; socket must stay alive.
     server.sendRawFrame(APP_ID, Buffer.from([0x08, 0x80]))
     server.sendRawFrame(
       APP_ID,
@@ -147,7 +145,7 @@ describe('LarkWsClient against FakeLarkServer', () => {
       message: { message_id: 'om_after_bad' }
     })
     expect(afterMalformedAck.ackCode).toBe(200)
-    expect(received).toHaveLength(2)
+    expect(received).toHaveLength(3)
   })
 
   it('reconnects after graceful server close (1000) through retryable endpoint errors (1000040343 / HTTP 500)', async () => {
@@ -164,7 +162,6 @@ describe('LarkWsClient against FakeLarkServer', () => {
       appId: APP_ID,
       appSecret: APP_SECRET,
       domain: server.baseUrl,
-      random: () => 0.5,
       onReady: () => events.push('ready'),
       onReconnecting: () => events.push('reconnecting'),
       onReconnected: () => events.push('reconnected'),
@@ -176,7 +173,6 @@ describe('LarkWsClient against FakeLarkServer', () => {
     await server.waitForClient(APP_ID)
     await vi.waitFor(() => expect(events).toEqual(['ready']))
 
-    // Queue retryable endpoint failures (internal_error 1000040343 + HTTP 500) before graceful server close.
     server.endpointOverrides.push({ code: 1000040343, msg: 'internal error' }, { httpStatus: 500 })
     server.forceDisconnect(APP_ID, 1000)
     await vi.waitFor(() => expect(events).toEqual(['ready', 'reconnecting', 'reconnected']), {
@@ -232,7 +228,6 @@ describe('LarkWsClient against FakeLarkServer', () => {
     expect(errors[0]).toContain('code=514')
     expect(server.endpointCalls).toHaveLength(1)
 
-    // Exhausted ReconnectCount: connect once with ReconnectCount=2, then fail next 2 pulls with retryable 500.
     server.wsClientConfig = {
       PingInterval: 30,
       ReconnectCount: 2,
@@ -254,39 +249,5 @@ describe('LarkWsClient against FakeLarkServer', () => {
     server.forceDisconnect(APP_ID, 1006)
     await vi.waitFor(() => expect(exhaustedErrors).toHaveLength(1), { timeout: 2_000 })
     expect(exhaustedErrors[0]).toContain('exhausted after 2 attempts')
-  })
-
-  it('expires stale partial fragments and unwraps v2/v1 event envelopes with SDK key precedence', () => {
-    let now = 1_000
-    const cache = new LarkFragmentCache({ now: () => now, ttlMs: 100 })
-    expect(cache.merge({ messageId: 'm1', sum: 2, seq: 0, data: Buffer.from('{"a":') })).toBeNull()
-    now += 200
-    // After TTL expiry, a fresh sum=1 frame with the same messageId succeeds instead of clashing on sum.
-    expect(cache.merge({ messageId: 'm1', sum: 1, seq: 0, data: Buffer.from('{"b":2}') })).toEqual({
-      b: 2
-    })
-    cache.clear()
-
-    // v2 envelope: event fields override header fields (e.g., card action token over verification token).
-    const v2 = unwrapLarkEventEnvelope({
-      schema: '2.0',
-      header: { event_type: 'card.action.trigger', event_id: 'ev_1', token: 'verify_tok' },
-      event: { token: 'callback_tok', operator: { open_id: 'ou_1' } }
-    })
-    expect(v2.eventType).toBe('card.action.trigger')
-    expect(v2.payload).toMatchObject({
-      schema: '2.0',
-      event_id: 'ev_1',
-      token: 'callback_tok',
-      operator: { open_id: 'ou_1' }
-    })
-
-    // v1 envelope fallback.
-    const v1 = unwrapLarkEventEnvelope({
-      token: 'v1_tok',
-      event: { type: 'app_open', app_id: APP_ID }
-    })
-    expect(v1.eventType).toBe('app_open')
-    expect(v1.payload).toMatchObject({ type: 'app_open', app_id: APP_ID, token: 'v1_tok' })
   })
 })

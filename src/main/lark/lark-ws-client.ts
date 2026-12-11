@@ -3,74 +3,68 @@
  * Replaces `@larksuiteoapi/node-sdk` WSClient + EventDispatcher for Orca's Lark connector.
  *
  * Protocol reference (@larksuiteoapi/node-sdk@1.77.0 lib/index.js):
- * - Event envelope unwrap & handler dispatch (RequestHandle.parse / EventDispatcher): lib/index.js:100893-100916, 101100-101123
- * - Protobuf pbbp2.Frame / pbbp2.Header wire schema: lib/index.js:101512-101969 (./lark-pbbp2.ts)
- * - Default WSConfig (120s ping, -1 reconnectCount, 120s interval, 30s nonce): lib/index.js:102193-102239
- * - Multi-part DataCache fragment reassembly & 10s expiry: lib/index.js:102241-102329 (./lark-ws-frame-handler.ts)
- * - Error codes, frame methods, header keys, message types, HTTP ACK codes: lib/index.js:102331-102370
- * - Liveness pong watchdog (armLiveness / clearLiveness): lib/index.js:102498-102518
- * - Socket detachment with 'error' sink before terminate/close (node-sdk#197): lib/index.js:102535-102544
- * - Endpoint discovery POST /callback/ws/endpoint & error classification: lib/index.js:102584-102656
- * - WebSocket handshake & handshakeTimeoutMs watchdog: lib/index.js:102657-102710
- * - Generation-guarded reconnect loop (nonce jitter, interval, count): lib/index.js:102711-102857
- * - Control pingLoop (method=0, type=ping, SeqID=0, LogID=0, service=serviceId): lib/index.js:102858-102877
- * - Inbound frame dispatch & error isolation (communicate): lib/index.js:102878-102909
- * - Pong handling & live ClientConfig update (handleControlData): lib/index.js:102910-102941
- * - Data event handling, handler invocation, and 3s ACK frame (handleEventData/sendMessage): lib/index.js:102942-103004
+ * - Event envelope unwrap & dispatch (RequestHandle.parse / EventDispatcher): 100893-100916, 101100-101123
+ * - Protobuf pbbp2.Frame / pbbp2.Header, DataCache reassembly & ACK: 101512-101969, 102241-102329, 102910-103004 (see ./lark-pbbp2.ts)
+ * - Default WSConfig (120s ping, -1 reconnectCount, 120s interval, 30s nonce) & enums: 102193-102239, 102331-102370
+ * - Liveness pong watchdog & detachSocket error sink (node-sdk#197): 102498-102544
+ * - Endpoint discovery POST /callback/ws/endpoint & error classification: 102584-102656
+ * - WebSocket handshake, handshakeTimeoutMs & reconnect loop (nonce/interval/count): 102657-102857
+ * - Control pingLoop (method=0, type=ping, SeqID=0, LogID=0, service=serviceId): 102858-102877
  *   (Note: SDK 1.77.0 line 102990 computes biz_rt as startTime - endTime; we report elapsed endTime - startTime.)
- * - Manual close({ force }) & start() appId validation (/^cli_[0-9a-fA-F]{16}$/): lib/index.js:103038-103099
  */
 import WebSocket, { type RawData } from 'ws'
+import { createEnvProxiedWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
+import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
 import {
-  encodeLarkPingFrame,
-  LarkFragmentCache,
-  processLarkInboundRaw,
-  type LarkWsEventHandlers
-} from './lark-ws-frame-handler'
-import {
-  detachAndCloseLarkSocket,
-  LARK_WS_DEFAULT_CONFIG,
-  openLarkWebSocket,
-  pullLarkWsEndpoint
-} from './lark-ws-protocol'
+  applyLarkWsConfig,
+  encodePbbp2Frame,
+  processLarkWsFrame,
+  type LarkFragmentMap,
+  type LarkWsEventHandlers,
+  type LarkWsTimingConfig
+} from './lark-pbbp2'
 
-export type { LarkWsEventHandler, LarkWsEventHandlers } from './lark-ws-frame-handler'
-
-const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
-
+export type { LarkWsEventHandlers } from './lark-pbbp2'
 export type LarkWsClientOptions = {
   appId: string
   appSecret: string
   domain: string
-  autoReconnect?: boolean
   handshakeTimeoutMs?: number
   pingTimeoutSec?: number
-  fetchFn?: typeof fetch
-  random?: () => number
   onReady?: () => void
   onReconnecting?: () => void
   onReconnected?: () => void
   onError?: (error: Error) => void
 }
+type TimerKey = 'ping' | 'reconnect' | 'liveness'
+type EndpointResult =
+  | { ok: true; url: string; serviceId: number; rawConfig: unknown }
+  | { ok: false; retryable: boolean; error?: string }
 
-type ConnectResult = { ok: true } | { ok: false; retryable: boolean; error?: string }
+function detachAndTerminate(socket: WebSocket): void {
+  socket.removeAllListeners()
+  // Keep an 'error' sink so async abortHandshake() errors cannot crash Node (larksuite/node-sdk#197).
+  socket.on('error', () => undefined)
+  try {
+    socket.terminate()
+  } catch {}
+}
 
 export class LarkWsClient {
   private readonly opts: LarkWsClientOptions
-  private readonly fragmentCache = new LarkFragmentCache()
-  private readonly config = { ...LARK_WS_DEFAULT_CONFIG }
+  private readonly cfg: LarkWsTimingConfig = {
+    pingMs: 120_000,
+    reconnectCount: -1,
+    intervalMs: 120_000,
+    nonceMs: 30_000
+  }
+  private readonly fragments: LarkFragmentMap = new Map()
+  private readonly timers: Partial<Record<TimerKey, ReturnType<typeof setTimeout>>> = {}
   private handlers: LarkWsEventHandlers = {}
   private serviceId = 0
   private socket: WebSocket | null = null
-  private pendingSocket: WebSocket | null = null
-  private pullAbortController: AbortController | null = null
-  private readonly timers: {
-    ping?: ReturnType<typeof setTimeout>
-    reconnect?: ReturnType<typeof setTimeout>
-    liveness?: ReturnType<typeof setTimeout>
-  } = {}
   private generation = 0
-  private isConnecting = false
   private closed = false
   private hasEverConnected = false
 
@@ -79,29 +73,36 @@ export class LarkWsClient {
   }
 
   start(handlers: LarkWsEventHandlers): void {
-    if (!LARK_APP_ID_PATTERN.test(this.opts.appId)) {
-      return
-    }
     this.closed = false
     this.handlers = handlers
-    void this.reConnect(true)
+    void this.connectLoop(++this.generation, true)
   }
 
-  close(params: { force?: boolean } = {}): void {
+  close(): void {
     this.closed = true
     this.generation += 1
-    this.pullAbortController?.abort()
-    this.pullAbortController = null
     this.clearTimers()
-    this.fragmentCache.clear()
-    this.isConnecting = false
-    if (this.pendingSocket) {
-      detachAndCloseLarkSocket(this.pendingSocket, true)
-      this.pendingSocket = null
-    }
+    this.fragments.clear()
     if (this.socket) {
-      detachAndCloseLarkSocket(this.socket, params.force ?? false)
+      detachAndTerminate(this.socket)
       this.socket = null
+    }
+  }
+
+  private armTimer(key: TimerKey, ms: number, fn: () => void): void {
+    clearTimeout(this.timers[key])
+    const t = setTimeout(() => {
+      this.timers[key] = undefined
+      fn()
+    }, ms)
+    t.unref?.()
+    this.timers[key] = t
+  }
+
+  private clearTimers(): void {
+    for (const key of ['ping', 'reconnect', 'liveness'] as const) {
+      clearTimeout(this.timers[key])
+      this.timers[key] = undefined
     }
   }
 
@@ -109,162 +110,143 @@ export class LarkWsClient {
     return !this.closed && gen === this.generation && this.socket === socket
   }
 
-  private clearTimers(): void {
-    clearTimeout(this.timers.ping)
-    clearTimeout(this.timers.reconnect)
-    clearTimeout(this.timers.liveness)
-    this.timers.ping = this.timers.reconnect = this.timers.liveness = undefined
-  }
-
-  private safeInvoke<T extends unknown[]>(
-    fn: ((...args: T) => void) | undefined,
-    ...args: T
-  ): void {
+  private async pullEndpoint(): Promise<EndpointResult> {
     try {
-      fn?.(...args)
-    } catch (error) {
-      console.warn('[lark-ws] lifecycle callback error', error)
-    }
-  }
-
-  private async tryConnect(gen: number): Promise<ConnectResult> {
-    const abortController = new AbortController()
-    this.pullAbortController = abortController
-    const pull = await pullLarkWsEndpoint({
-      domain: this.opts.domain,
-      appId: this.opts.appId,
-      appSecret: this.opts.appSecret,
-      fetchFn: this.opts.fetchFn,
-      signal: abortController.signal
-    })
-    if (this.pullAbortController === abortController) {
-      this.pullAbortController = null
-    }
-    if (this.closed || gen !== this.generation) {
+      const res = await fetchWithNodeEnvProxy(
+        `${this.opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            locale: 'zh',
+            'User-Agent': 'orca-lark-ws/1.0'
+          },
+          body: JSON.stringify({ AppID: this.opts.appId, AppSecret: this.opts.appSecret }),
+          signal: AbortSignal.timeout(15_000)
+        }
+      )
+      const body = res.ok ? asLarkRecord(await res.json()) : null
+      const code = asLarkNumber(body?.code)
+      if (code === undefined || code === 1000040343) {
+        return { ok: false, retryable: true }
+      }
+      if (code !== 0) {
+        const reason = code === 1 ? 'system busy' : (asLarkString(body?.msg) ?? '')
+        return {
+          ok: false,
+          retryable: false,
+          error: `pullConnectConfig failed: code=${code}, msg=${reason}`
+        }
+      }
+      const data = asLarkRecord(body?.data)
+      const url = asLarkString(data?.URL)
+      if (!url) {
+        return { ok: false, retryable: true }
+      }
+      const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
+      return {
+        ok: true,
+        url,
+        serviceId: Number.isInteger(sid) ? sid : 0,
+        rawConfig: data?.ClientConfig
+      }
+    } catch {
       return { ok: false, retryable: true }
     }
-    if (!pull.ok) {
-      return pull
-    }
-    const parsedServiceId = Number(pull.serviceId)
-    this.serviceId = Number.isInteger(parsedServiceId) ? parsedServiceId : 0
-    Object.assign(this.config, pull.configPatch)
-    const ok = await openLarkWebSocket({
-      connectUrl: pull.connectUrl,
-      handshakeTimeoutMs: this.opts.handshakeTimeoutMs ?? 0,
-      onPending: (ws, pending) => {
-        if (pending) {
-          this.pendingSocket = ws
-        } else if (this.pendingSocket === ws) {
-          this.pendingSocket = null
+  }
+
+  private openSocket(url: string, gen: number): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      let ws: WebSocket
+      try {
+        ws = createEnvProxiedWebSocket(url)
+      } catch {
+        resolve(false)
+        return
+      }
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const finish = (ok: boolean): void => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          if (!ok) {
+            detachAndTerminate(ws)
+          }
+          resolve(ok)
         }
-      },
-      onOpen: (ws) => {
+      }
+      if ((this.opts.handshakeTimeoutMs ?? 0) > 0) {
+        timer = setTimeout(() => finish(false), this.opts.handshakeTimeoutMs)
+        timer.unref?.()
+      }
+      ws.once('open', () => {
         if (this.closed || gen !== this.generation) {
-          return false
+          finish(false)
+          return
         }
         this.socket = ws
         this.attachHandlers(ws, gen)
         this.pingLoop(ws, gen)
-        return true
-      }
+        finish(true)
+      })
+      ws.once('error', () => finish(false))
+      ws.once('close', () => finish(false))
     })
-    return ok ? { ok: true } : { ok: false, retryable: true }
   }
 
-  private async reConnect(isStart = false): Promise<void> {
-    if (this.closed || (this.isConnecting && !isStart)) {
-      return
-    }
-    this.isConnecting = true
-    const gen = ++this.generation
+  private async connectLoop(gen: number, isStart: boolean): Promise<void> {
     this.clearTimers()
     if (this.socket) {
-      detachAndCloseLarkSocket(this.socket, true)
+      detachAndTerminate(this.socket)
       this.socket = null
     }
-    if (isStart) {
-      let result: ConnectResult = { ok: false, retryable: true }
-      try {
-        result = await this.tryConnect(gen)
-      } finally {
-        this.isConnecting = false
-      }
-      if (!this.handleAttempt(gen, result, true) && !this.closed && gen === this.generation) {
-        void this.reConnect(false)
-      }
-      return
+    if (!isStart && this.hasEverConnected) {
+      this.opts.onReconnecting?.()
     }
-    if (this.opts.autoReconnect === false) {
-      this.isConnecting = false
-      if (!this.hasEverConnected) {
-        this.safeInvoke(
-          this.opts.onError,
-          new Error('WebSocket connect failed and autoReconnect is disabled')
+    for (let attempt = 0; !this.closed && gen === this.generation; attempt += 1) {
+      if (!isStart || attempt > 0) {
+        const delayMs =
+          attempt === 0 || (isStart && attempt === 1)
+            ? this.cfg.nonceMs * Math.random()
+            : this.cfg.intervalMs
+        const keepGoing = await new Promise<boolean>((resolve) =>
+          this.armTimer('reconnect', delayMs, () =>
+            resolve(!this.closed && gen === this.generation)
+          )
         )
+        if (!keepGoing) {
+          return
+        }
       }
-      return
+      const pull = await this.pullEndpoint()
+      if (this.closed || gen !== this.generation) {
+        return
+      }
+      if (!pull.ok && !pull.retryable) {
+        this.hasEverConnected = false
+        this.opts.onError?.(new Error(pull.error ?? 'WebSocket connect failed'))
+        return
+      }
+      if (pull.ok) {
+        this.serviceId = pull.serviceId
+        applyLarkWsConfig(this.cfg, pull.rawConfig)
+        if (await this.openSocket(pull.url, gen)) {
+          const wasConnected = this.hasEverConnected
+          this.hasEverConnected = true
+          ;(wasConnected ? this.opts.onReconnected : this.opts.onReady)?.()
+          return
+        }
+        if (this.closed || gen !== this.generation) {
+          return
+        }
+      }
+      const retries = isStart ? attempt : attempt + 1
+      if (this.cfg.reconnectCount >= 0 && retries >= this.cfg.reconnectCount) {
+        this.opts.onError?.(new Error(`WebSocket reconnect exhausted after ${retries} attempts`))
+        return
+      }
     }
-    if (this.hasEverConnected) {
-      this.safeInvoke(this.opts.onReconnecting)
-    }
-    const nonceDelayMs =
-      this.config.reconnectNonceMs > 0
-        ? this.config.reconnectNonceMs * (this.opts.random ?? Math.random)()
-        : 0
-    this.scheduleReconnect(gen, 0, nonceDelayMs)
-  }
-
-  private handleAttempt(gen: number, result: ConnectResult, isStart: boolean): boolean {
-    if (this.closed) {
-      this.close({ force: true })
-      return true
-    }
-    if (gen !== this.generation) {
-      return true
-    }
-    if (result.ok) {
-      this.isConnecting = false
-      const wasConnected = this.hasEverConnected
-      this.hasEverConnected = true
-      this.safeInvoke(!isStart && wasConnected ? this.opts.onReconnected : this.opts.onReady)
-      return true
-    }
-    if (!result.retryable) {
-      this.isConnecting = false
-      this.hasEverConnected = false
-      this.safeInvoke(this.opts.onError, new Error(result.error ?? 'WebSocket connect failed'))
-      return true
-    }
-    return false
-  }
-
-  private scheduleReconnect(gen: number, prevCount: number, delayMs: number): void {
-    this.timers.reconnect = setTimeout(() => {
-      this.timers.reconnect = undefined
-      void this.runReconnectAttempt(gen, prevCount)
-    }, delayMs)
-    this.timers.reconnect.unref?.()
-  }
-
-  private async runReconnectAttempt(gen: number, prevCount: number): Promise<void> {
-    if (this.closed || gen !== this.generation) {
-      return
-    }
-    const count = prevCount + 1
-    const result = await this.tryConnect(gen)
-    if (this.handleAttempt(gen, result, false)) {
-      return
-    }
-    if (this.config.reconnectCount >= 0 && count >= this.config.reconnectCount) {
-      this.isConnecting = false
-      this.safeInvoke(
-        this.opts.onError,
-        new Error(`WebSocket reconnect exhausted after ${count} attempts`)
-      )
-      return
-    }
-    this.scheduleReconnect(gen, count, this.config.reconnectIntervalMs)
   }
 
   private pingLoop(socket: WebSocket, gen: number): void {
@@ -272,26 +254,27 @@ export class LarkWsClient {
       return
     }
     if (socket.readyState === WebSocket.OPEN) {
-      socket.send(encodeLarkPingFrame(this.serviceId), () => undefined)
-      const pingTimeoutSec = this.opts.pingTimeoutSec ?? 0
-      if (pingTimeoutSec > 0) {
-        clearTimeout(this.timers.liveness)
-        this.timers.liveness = setTimeout(() => {
-          this.timers.liveness = undefined
-          if (this.socket === socket && !this.closed) {
+      socket.send(
+        encodePbbp2Frame({
+          seqId: 0n,
+          logId: 0n,
+          service: this.serviceId,
+          method: 0,
+          headers: [{ key: 'type', value: 'ping' }]
+        }),
+        () => undefined
+      )
+      if ((this.opts.pingTimeoutSec ?? 0) > 0) {
+        this.armTimer('liveness', (this.opts.pingTimeoutSec ?? 0) * 1000, () => {
+          if (this.isActive(socket, gen)) {
             try {
               socket.terminate()
             } catch {}
           }
-        }, pingTimeoutSec * 1000)
-        this.timers.liveness.unref?.()
+        })
       }
     }
-    this.timers.ping = setTimeout(() => {
-      this.timers.ping = undefined
-      this.pingLoop(socket, gen)
-    }, this.config.pingIntervalMs)
-    this.timers.ping.unref?.()
+    this.armTimer('ping', this.cfg.pingMs, () => this.pingLoop(socket, gen))
   }
 
   private attachHandlers(socket: WebSocket, gen: number): void {
@@ -302,29 +285,28 @@ export class LarkWsClient {
       }
       clearTimeout(this.timers.liveness)
       this.timers.liveness = undefined
-      void processLarkInboundRaw({
-        raw,
-        fragmentCache: this.fragmentCache,
-        handlers: this.handlers,
-        onConfigPatch: (patch) => Object.assign(this.config, patch)
-      })
+      const buf = Buffer.isBuffer(raw)
+        ? raw
+        : Array.isArray(raw)
+          ? Buffer.concat(raw)
+          : Buffer.from(raw)
+      void processLarkWsFrame(buf, this.cfg, this.fragments, this.handlers)
         .then((ack) => {
           if (ack && this.isActive(socket, gen) && socket.readyState === WebSocket.OPEN) {
             socket.send(ack, () => undefined)
           }
         })
-        .catch((error: unknown) => {
-          console.warn('[lark-ws] failed to handle inbound frame', error)
+        .catch((err: unknown) => {
+          console.warn('[lark-ws] failed to handle inbound frame', err)
         })
     })
     socket.on('error', () => undefined)
     socket.on('close', () => {
-      if (!this.isActive(socket, gen)) {
-        return
+      if (this.isActive(socket, gen)) {
+        this.socket = null
+        this.fragments.clear()
+        void this.connectLoop(++this.generation, false)
       }
-      this.socket = null
-      this.clearTimers()
-      void this.reConnect(false)
     })
   }
 }

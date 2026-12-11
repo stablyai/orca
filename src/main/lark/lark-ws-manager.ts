@@ -121,7 +121,6 @@ export class LarkWsManager {
       appId: config.appId,
       appSecret: config.appSecret,
       domain,
-      autoReconnect: true,
       onReady: () => recordState('connected'),
       onReconnecting: () => recordState('reconnecting'),
       onReconnected: () => recordState('connected', 'reconnected'),
@@ -195,7 +194,7 @@ export class LarkWsManager {
       existing.history.shift()
     }
     try {
-      existing.client.close({ force: true })
+      existing.client.close()
     } catch {
       // Best-effort close on torn-down socket.
     }
