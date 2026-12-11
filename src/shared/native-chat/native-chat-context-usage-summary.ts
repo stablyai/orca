@@ -13,7 +13,7 @@ export type NativeChatContextUsageSummary = {
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
-const CRITICAL_PERCENTAGE = 90
+export const CONTEXT_USAGE_CRITICAL_PERCENTAGE = 90
 
 /** What a ring draws: its fill clamped to 0-100, the red state, and the token counts as shown. */
 export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
@@ -24,7 +24,7 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
 } {
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
-    critical: usage.percentage >= CRITICAL_PERCENTAGE,
+    critical: usage.percentage >= CONTEXT_USAGE_CRITICAL_PERCENTAGE,
     tokens:
       usage.usedTokens === null || usage.windowTokens === null
         ? null

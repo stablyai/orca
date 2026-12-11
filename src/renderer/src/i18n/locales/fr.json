@@ -22181,6 +22181,7 @@
         "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}"
       },
       "contextUsage": {
+        "warning": "L’utilisation du contexte a atteint 40 %",
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
@@ -23959,6 +23960,8 @@
         "inlineVisualsCopy": "Laissez l'agent afficher des graphiques, des diagrammes et des maquettes dans ses réponses. S'applique aux nouveaux chats.",
         "inlineVisualsToggleLabel": "Activer/désactiver les visuels intégrés",
         "behaviorTitle": "Comportement",
+        "contextWarningTitle": "Alerte d’utilisation du contexte",
+        "contextWarningCopy": "Marque le seuil de 40 % sur les indicateurs de contexte. La part utilisée entre 40 % et 90 % s’affiche en orange, puis en rouge au-delà de 90 %.",
         "resumeSearchUpdate": "mise à jour",
         "resumeSearchRelaunch": "relancer",
         "queueSearchQueue": "file d'attente",
