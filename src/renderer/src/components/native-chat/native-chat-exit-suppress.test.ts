@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  clearNativeChatExitSuppressForTests,
   getNativeChatExitSuppressRemainingMs,
   NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS,
+  NATIVE_CHAT_EXIT_SUPPRESS_PANE_CACHE_MAX,
   recordNativeChatOptimisticSendForExitGuard,
+  scheduleNativeChatExitRecheckAfterSuppression,
   shouldSuppressNativeChatExitForPane
 } from './native-chat-exit-suppress'
 import { resolveNativeChatLeafRoute } from './pane/routing/native-chat-leaf-routing'
@@ -15,6 +16,7 @@ import {
 } from './session/terminal/delivery/native-chat-pending'
 
 afterEach(() => {
+  vi.useRealTimers()
   clearPendingSendCacheForTests()
 })
 
@@ -60,6 +62,54 @@ describe('shouldSuppressNativeChatExitForPane', () => {
         1_000 + NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS
       )
     ).toBe(0)
+  })
+
+  it('bounds remembered pane timestamps and evicts the oldest pane', () => {
+    const empty = new Map<string, { sentAt: number }[]>()
+    for (let index = 0; index <= NATIVE_CHAT_EXIT_SUPPRESS_PANE_CACHE_MAX; index += 1) {
+      recordNativeChatOptimisticSendForExitGuard(`tab:leaf-${index}`, 1_000)
+    }
+
+    expect(shouldSuppressNativeChatExitForPane('tab:leaf-0', empty, 1_001)).toBe(false)
+    expect(
+      shouldSuppressNativeChatExitForPane(
+        `tab:leaf-${NATIVE_CHAT_EXIT_SUPPRESS_PANE_CACHE_MAX}`,
+        empty,
+        1_001
+      )
+    ).toBe(true)
+  })
+
+  it('does not replay a delayed exit after the chat agent becomes eligible again', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(1_000))
+    recordNativeChatOptimisticSendForExitGuard('tab:leaf', 1_000)
+    const timerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null }
+    const isEligibleRef = { current: () => true }
+    const exitedLeafIds: string[] = []
+    const onAgentExitedRef = { current: (leafId: string) => exitedLeafIds.push(leafId) }
+
+    scheduleNativeChatExitRecheckAfterSuppression({
+      paneKey: 'tab:leaf',
+      leafId: 'leaf',
+      timerRef,
+      isChatEligibleForLeafRef: isEligibleRef,
+      onAgentExitedRef
+    })
+    vi.advanceTimersByTime(NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS)
+    expect(exitedLeafIds).toEqual([])
+
+    isEligibleRef.current = () => false
+    recordNativeChatOptimisticSendForExitGuard('tab:leaf', Date.now())
+    scheduleNativeChatExitRecheckAfterSuppression({
+      paneKey: 'tab:leaf',
+      leafId: 'leaf',
+      timerRef,
+      isChatEligibleForLeafRef: isEligibleRef,
+      onAgentExitedRef
+    })
+    vi.advanceTimersByTime(NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS)
+    expect(exitedLeafIds).toEqual(['leaf'])
   })
 })
 
@@ -116,5 +166,18 @@ describe('native-chat exit suppression integration', () => {
         suppressExitChat: true
       })
     ).toEqual({ chatLeafId: 'sending-leaf', exitChat: false })
+  })
+
+  it('keeps an eligible owner in Chat when a delayed exit is rechecked after recovery', () => {
+    expect(
+      resolveNativeChatLeafRoute({
+        isChatViewMode: true,
+        chatLeafId: 'recovered-leaf',
+        activeLeafId: 'recovered-leaf',
+        chatLeafStillMounted: true,
+        activeLeafIsEligible: true,
+        chatLeafHasConfirmedAgentExit: false
+      })
+    ).toEqual({ chatLeafId: 'recovered-leaf', exitChat: false })
   })
 })

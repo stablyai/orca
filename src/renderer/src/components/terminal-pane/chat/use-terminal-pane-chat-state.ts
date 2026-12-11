@@ -15,10 +15,7 @@ import { readTerminalComposerDraft } from './terminal-composer-draft-read'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
 import { shouldSuppressNativeChatExitForPane } from '../../native-chat/session/terminal/delivery/native-chat-pending'
-import {
-  getNativeChatExitSuppressRemainingMs,
-  NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS
-} from '../../native-chat/native-chat-exit-suppress'
+import { scheduleNativeChatExitRecheckAfterSuppression } from '../../native-chat/native-chat-exit-suppress'
 
 export function useTerminalPaneChatState(controller: TerminalPaneTitleController) {
   const {
@@ -129,6 +126,7 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
       resolveTitleAgentForLeaf
     ]
   )
+  const isChatEligibleForLeafRef = useRef(isChatEligibleForLeaf)
   const pendingConfirmedExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const applyNativeChatLeafRoute = useCallback(
     (route: NativeChatLeafRoute): void => {
@@ -189,19 +187,13 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
           reason: 'recent_chat_send',
           paneKey
         })
-        // Why: re-evaluate after grace so a genuine exit is not stuck forever.
-        if (pendingConfirmedExitTimerRef.current) {
-          clearTimeout(pendingConfirmedExitTimerRef.current)
-        }
-        // Why: pending sends have no fixed end — fall back to the full grace.
-        const remainingMs = Math.max(
-          1,
-          getNativeChatExitSuppressRemainingMs(paneKey) || NATIVE_CHAT_EXIT_SUPPRESS_AFTER_SEND_MS
-        )
-        pendingConfirmedExitTimerRef.current = setTimeout(() => {
-          pendingConfirmedExitTimerRef.current = null
-          onAgentExitedRef.current(leafId)
-        }, remainingMs)
+        scheduleNativeChatExitRecheckAfterSuppression({
+          paneKey,
+          leafId,
+          timerRef: pendingConfirmedExitTimerRef,
+          isChatEligibleForLeafRef,
+          onAgentExitedRef
+        })
       }
       applyNativeChatLeafRoute(
         resolveNativeChatLeafRoute({
@@ -215,11 +207,20 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
         })
       )
     },
-    [applyNativeChatLeafRoute, chatLeafId, isChatEligibleForLeaf, isChatViewMode, managerRef, tabId]
+    [
+      applyNativeChatLeafRoute,
+      chatLeafId,
+      isChatEligibleForLeaf,
+      isChatViewMode,
+      managerRef,
+      onAgentExitedRef,
+      tabId
+    ]
   )
   useEffect(() => {
+    isChatEligibleForLeafRef.current = isChatEligibleForLeaf
     onAgentExitedRef.current = handleConfirmedAgentExit
-  }, [handleConfirmedAgentExit, onAgentExitedRef])
+  }, [handleConfirmedAgentExit, isChatEligibleForLeaf, onAgentExitedRef])
   useEffect(() => {
     return () => {
       if (pendingConfirmedExitTimerRef.current) {
