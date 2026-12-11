@@ -7715,7 +7715,9 @@
           "updateFirstTitle": "Mettre à jour Orca d'abord ?",
           "updateFirstDescription": "La version {{version}} est disponible et corrige peut-être déjà ce problème.",
           "updateFirstScreenshotsLost": "Les captures d'écran ne seront pas conservées après le redémarrage.",
-          "sendAnyway": "Envoyer quand même"
+          "sendAnyway": "Envoyer quand même",
+          "updateFirstStopped": "La mise à jour n'a pas abouti.",
+          "updateFirstTextKept": "Votre texte sera là la prochaine fois que vous enverrez un commentaire."
         },
         "SidebarFilter": {
           "e3b3898218": "Ajouter un projet",

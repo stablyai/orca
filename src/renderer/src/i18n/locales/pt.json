@@ -13787,7 +13787,9 @@
           "updateFirstTitle": "Atualizar o Orca primeiro?",
           "updateFirstDescription": "A versão {{version}} já está disponível e pode já corrigir isso.",
           "updateFirstScreenshotsLost": "As capturas de tela não serão mantidas após reiniciar.",
-          "sendAnyway": "Enviar mesmo assim"
+          "sendAnyway": "Enviar mesmo assim",
+          "updateFirstStopped": "A atualização não foi concluída.",
+          "updateFirstTextKept": "Seu texto estará de volta na próxima vez que você enviar feedback."
         },
         "AddRepoServerStartStep": {
           "ae990c86a0": "Voltar às opções de adição",

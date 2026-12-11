@@ -7923,7 +7923,9 @@
           "updateFirstTitle": "Orca zuerst aktualisieren?",
           "updateFirstDescription": "Version {{version}} ist verfügbar und behebt das vielleicht schon.",
           "updateFirstScreenshotsLost": "Screenshots gehen beim Neustart verloren.",
-          "sendAnyway": "Trotzdem senden"
+          "sendAnyway": "Trotzdem senden",
+          "updateFirstStopped": "Das Update wurde nicht abgeschlossen.",
+          "updateFirstTextKept": "Dein Text ist wieder da, wenn du das nächste Mal Feedback sendest."
         },
         "SidebarFilter": {
           "e3b3898218": "Projekt hinzufügen",

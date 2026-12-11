@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
 import { SidebarFeedbackDialog } from './SidebarFeedbackDialog'
@@ -43,4 +44,20 @@ export const readyWithScreenshots = defineFixture({
       <FeedbackUpdatePromptDialog hasImages onSendAnyway={noop} onClose={noop} />
     </div>
   )
+})
+
+export const updateStopped = defineFixture({
+  width: 480,
+  store: { updateStatus: { state: 'downloading', version: '1.4.246', percent: 42 } },
+  render: () => (
+    <div className="h-[260px]">
+      <FeedbackUpdatePromptDialog hasImages={false} onSendAnyway={noop} onClose={noop} />
+    </div>
+  ),
+  interact: async () => {
+    useAppStore.setState({
+      updateStatus: { state: 'error', message: 'Download failed', version: '1.4.246' }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
 })

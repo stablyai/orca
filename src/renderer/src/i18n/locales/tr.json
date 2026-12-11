@@ -7927,7 +7927,9 @@
           "updateFirstTitle": "Önce Orca güncellensin mi?",
           "updateFirstDescription": "{{version}} sürümü çıktı ve bu sorunu zaten düzeltmiş olabilir.",
           "updateFirstScreenshotsLost": "Ekran görüntüleri yeniden başlatmadan sonra korunmaz.",
-          "sendAnyway": "Yine de gönder"
+          "sendAnyway": "Yine de gönder",
+          "updateFirstStopped": "Güncelleme tamamlanamadı.",
+          "updateFirstTextKept": "Bir sonraki geri bildiriminizde metniniz yerinde olacak."
         },
         "SidebarFilter": {
           "e3b3898218": "Proje ekle",

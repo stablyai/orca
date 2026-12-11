@@ -7833,7 +7833,9 @@
           "updateFirstTitle": "先更新 Orca？",
           "updateFirstDescription": "{{version}} 版已推出，可能已修正此問題。",
           "updateFirstScreenshotsLost": "重新啟動後不會保留螢幕截圖。",
-          "sendAnyway": "仍要傳送"
+          "sendAnyway": "仍要傳送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次傳送回饋時，你輸入的內容仍會保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "新增專案",

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -7,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
+import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { getKnownNewerUpdate, takeFeedbackTextSavedForRestart } from './feedback-update-prompt'
@@ -22,12 +23,18 @@ export function FeedbackUpdatePromptDialog({
   hasImages,
   onSendAnyway,
   onClose
-}: FeedbackUpdatePromptDialogProps): React.JSX.Element | null {
+}: FeedbackUpdatePromptDialogProps): React.JSX.Element {
   const t = useTranslate()
   // Mounted only while asking, so download progress does not re-render the feedback dialog.
   const update = useAppStore((s) => getKnownNewerUpdate(s.updateStatus))
-  if (!update) {
-    return null
+  // Keep the version on screen if the update fails or leaves these states while asking.
+  const [shownVersion, setShownVersion] = useState(update?.version ?? '')
+  // No Radix trigger here, so closing would otherwise drop focus to the body.
+  const [returnFocusTo] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null
+  )
+  if (update && update.version !== shownVersion) {
+    setShownVersion(update.version)
   }
 
   const restartToUpdate = (): void => {
@@ -36,24 +43,23 @@ export function FeedbackUpdatePromptDialog({
     })
   }
 
-  const primaryButton =
-    update.state === 'available' ? (
-      <Button size="sm" onClick={() => void window.api.updater.download()}>
-        {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-      </Button>
-    ) : update.state === 'downloading' ? (
-      <Button size="sm" disabled>
-        {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
-          percent: Math.round(update.percent)
-        })}
-      </Button>
-    ) : (
-      <Button size="sm" onClick={restartToUpdate} disabled={update.installing === true}>
-        {update.installing
-          ? t('auto.components.UpdateCard.09a55c39b5', 'Installing...')
-          : t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
-      </Button>
-    )
+  const primaryButton = !update ? null : update.state === 'available' ? (
+    <Button size="sm" onClick={() => void window.api.updater.download()}>
+      {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+    </Button>
+  ) : update.state === 'downloading' ? (
+    <Button size="sm" className="tabular-nums" disabled>
+      {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
+        percent: Math.round(update.percent)
+      })}
+    </Button>
+  ) : (
+    <Button size="sm" onClick={restartToUpdate} disabled={update.installing === true}>
+      {update.installing
+        ? t('auto.components.UpdateCard.09a55c39b5', 'Installing...')
+        : t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
+    </Button>
+  )
 
   return (
     <Dialog
@@ -66,7 +72,14 @@ export function FeedbackUpdatePromptDialog({
         }
       }}
     >
-      <DialogContent size="confirm" initialFocus="cancel">
+      <DialogContent
+        size="confirm"
+        initialFocus="cancel"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocusTo?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -78,11 +91,27 @@ export function FeedbackUpdatePromptDialog({
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstDescription',
               'Version {{version}} is out and may already fix this.',
-              { version: update.version }
+              { version: shownVersion }
             )}
           </DialogDescription>
         </DialogHeader>
-        {update.state === 'downloaded' && hasImages ? (
+        {!update ? (
+          <DialogError>
+            {t(
+              'auto.components.sidebar.SidebarFeedbackDialog.updateFirstStopped',
+              "The update didn't finish."
+            )}
+          </DialogError>
+        ) : null}
+        {update?.state === 'downloaded' ? (
+          <p className="text-[13px] text-muted-foreground">
+            {t(
+              'auto.components.sidebar.SidebarFeedbackDialog.updateFirstTextKept',
+              'Your text will be back the next time you send feedback.'
+            )}
+          </p>
+        ) : null}
+        {update?.state === 'downloaded' && hasImages ? (
           <DialogWarning>
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstScreenshotsLost',

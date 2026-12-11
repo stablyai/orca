@@ -7020,7 +7020,9 @@
           "updateFirstTitle": "先に Orca をアップデートしますか？",
           "updateFirstDescription": "バージョン {{version}} が公開されており、すでに修正されている可能性があります。",
           "updateFirstScreenshotsLost": "再起動するとスクリーンショットは保持されません。",
-          "sendAnyway": "このまま送信"
+          "sendAnyway": "このまま送信",
+          "updateFirstStopped": "アップデートが完了しませんでした。",
+          "updateFirstTextKept": "次にフィードバックを送信するときに、入力したテキストが戻ります。"
         },
         "SidebarFilter": {
           "e3b3898218": "プロジェクトを追加",

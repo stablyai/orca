@@ -8603,7 +8603,9 @@
           "updateFirstTitle": "Сначала обновить Orca?",
           "updateFirstDescription": "Вышла версия {{version}}, возможно, в ней это уже исправлено.",
           "updateFirstScreenshotsLost": "Скриншоты не сохранятся после перезапуска.",
-          "sendAnyway": "Всё равно отправить"
+          "sendAnyway": "Всё равно отправить",
+          "updateFirstStopped": "Обновление не завершилось.",
+          "updateFirstTextKept": "Ваш текст вернётся, когда вы в следующий раз отправите отзыв."
         },
         "SidebarFilter": {
           "e3b3898218": "Добавить проект",

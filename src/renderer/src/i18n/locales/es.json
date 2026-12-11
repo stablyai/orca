@@ -7288,7 +7288,9 @@
           "updateFirstTitle": "¿Actualizar Orca primero?",
           "updateFirstDescription": "La versión {{version}} ya está disponible y quizá ya lo solucione.",
           "updateFirstScreenshotsLost": "Las capturas de pantalla no se conservarán tras el reinicio.",
-          "sendAnyway": "Enviar de todos modos"
+          "sendAnyway": "Enviar de todos modos",
+          "updateFirstStopped": "La actualización no se completó.",
+          "updateFirstTextKept": "Tu texto seguirá aquí la próxima vez que envíes comentarios."
         },
         "SidebarFilter": {
           "e3b3898218": "Agregar proyecto",
