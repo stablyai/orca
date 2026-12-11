@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
@@ -69,4 +77,23 @@ it('records a save made before any chat read MEMORY.md as the owner taking the l
       change: { added: [], removed: [expect.objectContaining({ line: '- drop' })] }
     }
   ])
+})
+
+it('leaves the file as a later save wrote it when an earlier save is recorded after it', async () => {
+  mkdirSync(join(dir, 'later', 'scout'), { recursive: true })
+  const path = join(dir, 'later', 'scout', 'MEMORY.md')
+  const [both, one] = ['- a\n- b\n', '- a\n']
+  writeFileSync(path, both)
+  const record = createBotMemoryRecord(localBotHomeFilesystem)
+  const save = () => botMemoryEditorSave(path, { ...host(join(dir, 'later')).host, record })
+
+  // An overwrite and a save both read the file; the save lands first, the overwrite last.
+  const [overwrite, earlier] = [await save(), await save()]
+  writeFileSync(path, one)
+  writeFileSync(path, both)
+  earlier?.(one)
+  overwrite?.(both)
+  await record.after('bot-1', async () => undefined)
+
+  expect(readFileSync(path, 'utf8')).toBe(both)
 })
