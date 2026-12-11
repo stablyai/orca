@@ -70,7 +70,7 @@ describe('checkOrcadPinnedVersion', () => {
   })
 
   it('blocks a version below the team minimum and still enforces delay above the minimum', async () => {
-    seedTeamPolicy({ orgIds: ['org_1'], minimumVersion: '1.5.0', updateDelayDays: 7 })
+    seedTeamPolicy({ orgIds: ['org_1'], minimumVersion: 'v1.5.0', updateDelayDays: 7 })
     const oneHourAgo = new Date(NOW_MS - 60 * 60 * 1000).toISOString()
 
     await expect(checkOrcadPinnedVersion('1.4.300', 'v1.4.301')).resolves.toBe('blocked')

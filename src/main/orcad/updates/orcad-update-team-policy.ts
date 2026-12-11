@@ -13,7 +13,7 @@ import {
   getEmergencyUpdateFloor,
   watchEmergencyUpdateFloor
 } from '../../updater/releases/updater-emergency-policy'
-import { isPrereleaseVersion } from '../../updater/releases/updater-fallback'
+import { compareVersions, isPrereleaseVersion } from '../../updater/releases/updater-fallback'
 import {
   applyEmergencyUpdateFloor,
   isTeamUpdatesDisabled,
@@ -208,7 +208,11 @@ export async function checkOrcadPinnedVersion(
     ignoreDelay: false,
     getUpdateDelayDays: null
   })
-  if (selection.delayDays <= 0 || selection.minimumVersion === normalized) {
+  if (
+    selection.delayDays <= 0 ||
+    (selection.minimumVersion !== undefined &&
+      compareVersions(normalized, selection.minimumVersion) === 0)
+  ) {
     return 'allow'
   }
   const fetchFn: OrcadUpdatePolicyFetch =
