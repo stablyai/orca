@@ -1,39 +1,22 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { remapBrowserPageDocLocation } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+import type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow
 } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  replaceRecordEntries,
-  replaceTabBuckets
-} from '../../../record-transitions/keyed-record-transitions'
+import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
+import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
 
 function isRemoteTabExecutionHost(executionHostId: string | undefined): boolean {
   return Boolean(executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID)
-}
-
-function partitionGroup(
-  group: TabGroup,
-  keep: (id: string) => boolean,
-  targetWorktreeId: string
-): TabGroup {
-  const tabOrder = group.tabOrder.filter(keep)
-  const recentTabIds = group.recentTabIds?.filter(keep)
-  const activeTabId =
-    group.activeTabId && tabOrder.includes(group.activeTabId)
-      ? group.activeTabId
-      : (tabOrder[0] ?? null)
-  return {
-    ...group,
-    worktreeId: targetWorktreeId,
-    tabOrder,
-    activeTabId,
-    ...(recentTabIds !== undefined ? { recentTabIds } : {})
-  }
 }
 
 export function hasRemoteFolderTwin(s: AppState, oldWorktreeId: string): boolean {
@@ -79,74 +62,56 @@ export function buildLocalFolderUpgradeRenameState(
   const remoteUnified = existingUnified.filter((tab) =>
     isRemoteTabExecutionHost(tab.executionHostId)
   )
-  const localUnified = existingUnified
-    .filter((tab) => !isRemoteTabExecutionHost(tab.executionHostId))
-    .map((tab) => ({ ...tab, worktreeId: newWorktreeId }))
   const remoteTabIds = new Set(remoteUnified.map((tab) => tab.id))
-
-  const patch: Partial<AppState> = {}
-  if (oldWorktreeId in s.unifiedTabsByWorktree) {
-    patch.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
-      [oldWorktreeId, remoteUnified.length > 0 ? remoteUnified : null],
-      ...(localUnified.length > 0 ? [[newWorktreeId, localUnified] as const] : [])
-    ])
+  const remoteBrowserIds = new Set(
+    remoteUnified.filter((tab) => tab.contentType === 'browser').map((tab) => tab.entityId)
+  )
+  const oldWorktreePath = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
+  const newWorktreePath = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
+  const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T => {
+    const renamedValue =
+      value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
+    return value.docLocation?.worktreeId === oldWorktreeId
+      ? {
+          ...renamedValue,
+          docLocation: remapBrowserPageDocLocation(
+            value.docLocation,
+            oldWorktreeId,
+            newWorktreeId,
+            oldWorktreePath,
+            newWorktreePath
+          )
+        }
+      : renamedValue
   }
 
-  if (oldWorktreeId in s.tabsByWorktree) {
-    const existingTabs = s.tabsByWorktree[oldWorktreeId] ?? []
-    const remoteTermTabs = existingTabs.filter((tab) => remoteTabIds.has(tab.id))
-    const localTermTabs = existingTabs
-      .filter((tab) => !remoteTabIds.has(tab.id))
-      .map((tab) => ({ ...tab, worktreeId: newWorktreeId }))
-    patch.tabsByWorktree = replaceTabBuckets(s.tabsByWorktree, [
-      [oldWorktreeId, remoteTermTabs.length > 0 ? remoteTermTabs : null],
-      ...(localTermTabs.length > 0 ? [[newWorktreeId, localTermTabs] as const] : [])
-    ])
+  const patch: Partial<AppState> = {
+    ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, withNewBrowserWorktreeId, {
+      preserveRemoteHost: true
+    })
   }
 
-  if (oldWorktreeId in s.groupsByWorktree) {
-    const existingGroups = s.groupsByWorktree[oldWorktreeId] ?? []
-    const remoteGroups = existingGroups
-      .map((group) => partitionGroup(group, (id) => remoteTabIds.has(id), oldWorktreeId))
-      .filter(
-        (group) =>
-          group.tabOrder.length > 0 || (remoteUnified.length > 0 && existingGroups.length === 1)
+  const localBrowserIds = new Set(
+    (s.browserTabsByWorktree?.[oldWorktreeId] ?? [])
+      .filter((ws) => !remoteBrowserIds.has(ws.id))
+      .map((ws) => ws.id)
+  )
+  const currentBrowserPages = s.browserPagesByWorkspace ?? {}
+  const movedBrowserPages = Object.entries(currentBrowserPages).filter(
+    ([workspaceId, pages]) =>
+      localBrowserIds.has(workspaceId) &&
+      pages.some(
+        (page) =>
+          page.worktreeId === oldWorktreeId || page.docLocation?.worktreeId === oldWorktreeId
       )
-    const localGroups = existingGroups
-      .map((group) => partitionGroup(group, (id) => !remoteTabIds.has(id), newWorktreeId))
-      .filter(
-        (group) =>
-          group.tabOrder.length > 0 || (localUnified.length > 0 && existingGroups.length === 1)
-      )
-    patch.groupsByWorktree = replaceRecordEntries(s.groupsByWorktree, [
-      [oldWorktreeId, remoteGroups.length > 0 ? remoteGroups : null],
-      ...(localGroups.length > 0 ? [[newWorktreeId, localGroups] as const] : [])
-    ])
-  }
-
-  if (oldWorktreeId in s.layoutByWorktree && localUnified.length > 0) {
-    patch.layoutByWorktree = replaceRecordEntries(s.layoutByWorktree, [
-      [newWorktreeId, s.layoutByWorktree[oldWorktreeId]]
-    ])
-  }
-  if (oldWorktreeId in s.activeGroupIdByWorktree && localUnified.length > 0) {
-    patch.activeGroupIdByWorktree = replaceRecordEntries(s.activeGroupIdByWorktree, [
-      [newWorktreeId, s.activeGroupIdByWorktree[oldWorktreeId]]
-    ])
-  }
-
-  if (
-    s.openFiles?.some(
-      (file) =>
-        file.worktreeId === oldWorktreeId &&
-        !remoteTabIds.has(file.id) &&
-        !file.runtimeEnvironmentId
-    )
-  ) {
-    patch.openFiles = s.openFiles.map((file) =>
-      file.worktreeId === oldWorktreeId && !remoteTabIds.has(file.id) && !file.runtimeEnvironmentId
-        ? { ...file, worktreeId: newWorktreeId }
-        : file
+  )
+  if (movedBrowserPages.length > 0) {
+    const movedIds = new Set(movedBrowserPages.map(([workspaceId]) => workspaceId))
+    patch.browserPagesByWorkspace = Object.fromEntries(
+      Object.entries(currentBrowserPages).map(([workspaceId, pages]) => [
+        workspaceId,
+        movedIds.has(workspaceId) ? pages.map(withNewBrowserWorktreeId) : pages
+      ])
     )
   }
 

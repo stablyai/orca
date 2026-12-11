@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { HostQualifiedDetectedWorktreeResult } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   DirectSshWorktreeFetchOptions,
@@ -207,5 +211,139 @@ describe('project-group Multi-Repo upgrade renderer migration', () => {
     expect(next.activeWorktreeId).toBe(OLD_WORKTREE_ID)
     expect(next.activeWorkspaceKey).toBe(OLD_WORKTREE_ID)
     expect(next.activeWorkspaceExecutionHostId).toBe('ssh:remote-box')
+  })
+
+  it('migrates local browser tabs/pages and prunes split layouts when local and remote twins have separate groups', async () => {
+    const localTab = makeUnifiedTab({
+      id: 'local-browser-tab',
+      worktreeId: OLD_WORKTREE_ID,
+      groupId: 'gL',
+      executionHostId: 'local',
+      contentType: 'browser',
+      entityId: 'browser-local',
+      sortOrder: 0,
+      createdAt: 100
+    })
+    const remoteTab = makeUnifiedTab({
+      id: 'remote-browser-tab',
+      worktreeId: OLD_WORKTREE_ID,
+      groupId: 'gR',
+      executionHostId: 'ssh:remote-box',
+      contentType: 'browser',
+      entityId: 'browser-remote',
+      sortOrder: 1,
+      createdAt: 101
+    })
+    const groupLocal = makeTabGroup({
+      id: 'gL',
+      worktreeId: OLD_WORKTREE_ID,
+      tabOrder: [localTab.id],
+      activeTabId: localTab.id
+    })
+    const groupRemote = makeTabGroup({
+      id: 'gR',
+      worktreeId: OLD_WORKTREE_ID,
+      tabOrder: [remoteTab.id],
+      activeTabId: remoteTab.id
+    })
+    const makeBrowserWorkspace = (id: string): BrowserWorkspace => ({
+      id,
+      worktreeId: OLD_WORKTREE_ID,
+      url: 'https://example.com',
+      title: id,
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 100
+    })
+    const makeBrowserPage = (id: string, workspaceId: string): BrowserPage => ({
+      id,
+      workspaceId,
+      worktreeId: OLD_WORKTREE_ID,
+      url: 'https://example.com',
+      title: id,
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 100
+    })
+
+    const fetchWorktreesSpy = vi.fn()
+    function fetchWorktrees(
+      repoId: string,
+      options: DirectSshWorktreeFetchOptions
+    ): Promise<HostQualifiedDetectedWorktreeResult>
+    function fetchWorktrees(repoId: string, options?: WorktreeFetchOptions): Promise<boolean>
+    function fetchWorktrees(
+      repoId: string,
+      options?: DirectSshWorktreeFetchOptions | WorktreeFetchOptions
+    ): Promise<HostQualifiedDetectedWorktreeResult | boolean> {
+      fetchWorktreesSpy(repoId, options)
+      if (options && 'directSshAuthority' in options) {
+        return initial.fetchWorktrees(repoId, options)
+      }
+      return Promise.resolve(true)
+    }
+
+    useAppStore.setState({
+      unifiedTabsByWorktree: { [OLD_WORKTREE_ID]: [localTab, remoteTab] },
+      groupsByWorktree: { [OLD_WORKTREE_ID]: [groupLocal, groupRemote] },
+      layoutByWorktree: {
+        [OLD_WORKTREE_ID]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'gL' },
+          second: { type: 'leaf', groupId: 'gR' },
+          ratio: 0.5
+        }
+      },
+      activeGroupIdByWorktree: { [OLD_WORKTREE_ID]: 'gR' },
+      browserTabsByWorktree: {
+        [OLD_WORKTREE_ID]: [
+          makeBrowserWorkspace('browser-local'),
+          makeBrowserWorkspace('browser-remote')
+        ]
+      },
+      activeBrowserTabIdByWorktree: { [OLD_WORKTREE_ID]: 'browser-remote' },
+      browserPagesByWorkspace: {
+        'browser-local': [makeBrowserPage('page-local', 'browser-local')],
+        'browser-remote': [makeBrowserPage('page-remote', 'browser-remote')]
+      },
+      fetchReposForAllHosts: vi.fn(async () => {}),
+      fetchProjectGroupsForAllHosts: vi.fn(async () => {}),
+      fetchFolderWorkspacesForAllHosts: vi.fn(async () => {}),
+      fetchWorktrees
+    })
+
+    await applyMultiRepoProjectUpgradeResult({
+      upgraded: true,
+      projectId: 'proj-1',
+      repoId: 'repo-anchor',
+      migratedWorktreeIds: [[OLD_WORKTREE_ID, NEW_WORKTREE_ID]]
+    })
+
+    const next = useAppStore.getState()
+    expect(next.layoutByWorktree[NEW_WORKTREE_ID]).toEqual({ type: 'leaf', groupId: 'gL' })
+    expect(next.layoutByWorktree[OLD_WORKTREE_ID]).toEqual({ type: 'leaf', groupId: 'gR' })
+    expect(next.activeGroupIdByWorktree[NEW_WORKTREE_ID]).toBe('gL')
+    expect(next.activeGroupIdByWorktree[OLD_WORKTREE_ID]).toBe('gR')
+    expect(next.browserTabsByWorktree[NEW_WORKTREE_ID]?.map((b) => [b.id, b.worktreeId])).toEqual([
+      ['browser-local', NEW_WORKTREE_ID]
+    ])
+    expect(next.browserTabsByWorktree[OLD_WORKTREE_ID]?.map((b) => [b.id, b.worktreeId])).toEqual([
+      ['browser-remote', OLD_WORKTREE_ID]
+    ])
+    expect(next.activeBrowserTabIdByWorktree[NEW_WORKTREE_ID]).toBe('browser-local')
+    expect(next.activeBrowserTabIdByWorktree[OLD_WORKTREE_ID]).toBe('browser-remote')
+    expect(next.browserPagesByWorkspace['browser-local']?.map((p) => p.worktreeId)).toEqual([
+      NEW_WORKTREE_ID
+    ])
+    expect(next.browserPagesByWorkspace['browser-remote']?.map((p) => p.worktreeId)).toEqual([
+      OLD_WORKTREE_ID
+    ])
   })
 })

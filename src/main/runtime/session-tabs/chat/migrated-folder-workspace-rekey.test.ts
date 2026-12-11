@@ -86,20 +86,29 @@ describe('StructuredSessionWorkspaceScope startup recovery and writability guard
     }
   })
 
-  it('reconciles migrated folder pairs during startup restoration', async () => {
+  it('flushes pending profile writes before reconciling migrated folder pairs during startup restoration', async () => {
+    const order: string[] = []
     const store = partialRuntimeStore({
       getFolderWorkspaces: () => [],
       getAllWorktreeMeta: () => ({
         'repo-anchor::/projects/acme::workspace:ws-1': makeMeta({
           priorWorktreeIds: ['folder:ws-1']
         })
+      }),
+      flushPendingOrThrowAsync: vi.fn(async () => {
+        order.push('flush')
       })
     })
     const runtime = new OrcaRuntimeService(store)
-    const rekeySpy = vi.spyOn(runtime, 'rekeyMigratedWorkspaceSessions').mockResolvedValue()
+    const rekeySpy = vi
+      .spyOn(runtime, 'rekeyMigratedWorkspaceSessions')
+      .mockImplementation(async () => {
+        order.push('rekey')
+      })
 
     await runtime.reconcileMigratedFolderWorkspaceSessions()
 
+    expect(order).toEqual(['flush', 'rekey'])
     expect(rekeySpy).toHaveBeenCalledWith([
       ['folder:ws-1', 'repo-anchor::/projects/acme::workspace:ws-1']
     ])

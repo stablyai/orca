@@ -86,14 +86,18 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   }
 
   async reconcileMigratedFolderWorkspaceSessions(): Promise<void> {
-    if (!this.store) {
-      return
-    }
-    const pairs = collectMigratedFolderWorktreePairs(this.store)
-    if (pairs.length === 0) {
+    if (!this.store || collectMigratedFolderWorktreePairs(this.store).length === 0) {
       return
     }
     try {
+      await this.store.flushPendingOrThrowAsync?.({
+        drainToStableGeneration: false,
+        trackedOnly: true
+      })
+      const pairs = collectMigratedFolderWorktreePairs(this.store)
+      if (pairs.length === 0) {
+        return
+      }
       await this.rekeyMigratedWorkspaceSessions(pairs)
     } catch (error) {
       getStructuredAgentSessionHost()?.deps.logger.warn(
