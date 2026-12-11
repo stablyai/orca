@@ -24,6 +24,7 @@ import type {
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { ThisComputerWindow } from './paired-terminal-desktop-reveal'
 
 export function formatTerminalList(
   result: WithAnnotatedHostScope<RuntimeTerminalListResult>
@@ -250,7 +251,17 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
   return `Split pane ${result.split.handle} in tab ${result.split.tabId}`
 }
 
-export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
+export function formatTerminalFocus(result: {
+  focus: RuntimeTerminalFocus & { thisComputerWindow?: ThisComputerWindow }
+}): string {
+  const { handle, thisComputerWindow } = result.focus
+  if (thisComputerWindow) {
+    return {
+      requested: `Asked the Orca window on this computer to show terminal ${handle}.`,
+      none: 'No Orca window is open on this computer; nothing was opened.',
+      unavailable: `The Orca window on this computer did not show terminal ${handle}.`
+    }[thisComputerWindow]
+  }
   if (result.focus.navigated === false) {
     return `Focus request for terminal ${result.focus.handle} was not confirmed.`
   }

@@ -22,7 +22,7 @@ export async function revealTerminalPaneInWindow(
     timeoutError: 'terminal_reveal_timeout'
   })
   const revealed = reply.revealed === true
-  if (revealed) {
+  if (revealed || reply.workspaceShown === true) {
     focusExistingMainWindow({
       app,
       getWindow: () => mainWindow,
