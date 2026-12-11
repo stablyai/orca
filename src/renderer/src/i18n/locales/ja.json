@@ -27186,6 +27186,7 @@
       "windowsGitTooOld": "Git for Windows を 2.31 以降に更新し（現在のバージョンは {{version}}）、もう一度「修復」を選択してください。",
       "blockedTitle": "修復による変更はありません",
       "blockedMissing": "{{path}}（フォルダーがなくなっています）",
+      "blockedUnreadable": "{{path}} (Orca がフォルダーにアクセスできません)",
       "blockedOutOfReach": "{{path}}（この Git からパスにアクセスできません）",
       "blockedOtherRepo": "{{path}}（現在、このフォルダーには別のリポジトリのワークツリーがあります）",
       "blockedWindowsGit": "すべてのワークツリーが修復可能である必要があります。次のワークツリーは修復できません。{{list}}。フォルダーがなくなったものは、プロジェクト内で Git for Windows を使い、git worktree remove --force の後にそのパスを指定して実行してください。それ以外は、同じ場所で git worktree list の出力を確認してください。その後、もう一度「修復」を選択してください。",
@@ -27402,9 +27403,6 @@
       "move": "{{distro}} ホストに移動…",
       "remove": "Orca から削除…",
       "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。"
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca がフォルダーにアクセスできません)"
     }
   },
   "automations": {

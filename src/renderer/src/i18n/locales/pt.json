@@ -27961,6 +27961,7 @@
       "windowsGitTooOld": "Atualize o Git para Windows para a versão 2.31 ou mais recente (versão instalada: {{version}}) e selecione “Reparar” novamente.",
       "blockedTitle": "O reparo não alterou nada",
       "blockedMissing": "{{path}} (a pasta não existe mais)",
+      "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)",
       "blockedOutOfReach": "{{path}} (esta instalação do Git não consegue acessar o caminho)",
       "blockedOtherRepo": "{{path}} (a pasta agora contém uma worktree de outro repositório)",
       "blockedWindowsGit": "Todas as worktrees precisam poder ser reparadas. Estas não podem: {{list}}. Se a pasta de uma delas não existir mais, execute git worktree remove --force seguido do caminho dela no projeto, usando o Git para Windows. Para as demais, confira ali a saída de git worktree list. Depois, selecione “Reparar” novamente.",
@@ -28177,9 +28178,6 @@
       "move": "Mover para o host {{distro}}…",
       "remove": "Remover do Orca…",
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)"
     }
   },
   "automations": {

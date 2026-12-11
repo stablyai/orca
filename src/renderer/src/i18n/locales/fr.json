@@ -28027,6 +28027,7 @@
       "windowsGitTooOld": "Mettez à jour Git pour Windows vers la version 2.31 ou ultérieure (version installée : {{version}}), puis choisissez de nouveau « Réparer ».",
       "blockedTitle": "La réparation n’a rien modifié",
       "blockedMissing": "{{path}} (son dossier n’existe plus)",
+      "blockedUnreadable": "{{path}} (Orca ne peut pas accéder à son dossier)",
       "blockedOutOfReach": "{{path}} (cette installation de Git ne peut pas accéder à ce chemin)",
       "blockedOtherRepo": "{{path}} (son dossier contient désormais un worktree d’un autre dépôt)",
       "blockedWindowsGit": "Tous les worktrees doivent pouvoir être réparés. Ce n’est pas le cas des suivants : {{list}}. Si le dossier d’un worktree a disparu, exécutez dans le projet avec Git pour Windows git worktree remove --force suivi de son chemin. Dans les autres cas, consultez au même endroit la sortie de git worktree list. Choisissez ensuite de nouveau « Réparer ».",
@@ -28243,9 +28244,6 @@
       "move": "Déplacer vers l’hôte {{distro}}…",
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca ne peut pas accéder à son dossier)"
     }
   },
   "automations": {
