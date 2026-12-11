@@ -5,6 +5,8 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
+import type { TelegramHostService } from '../telegram/telegram-host-service'
+import type { LarkHostService } from '../lark/lark-host-service'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -16,6 +18,7 @@ import {
 } from '../bots/bot-look-around-store'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
+import { hostSalvageStore } from '../bots/bot-memory-salvage-store'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../bots/sharing/bot-share-service'
@@ -56,6 +59,12 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
+  /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
+  telegramHost: TelegramHostService | null = null
+  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
+  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
+  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  larkHost: LarkHostService | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -112,8 +121,18 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
+      await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
+      void hostSalvageStore()
+        .forget(botId)
+        .catch(() => undefined)
       await this.forgetSharedBot(botId)
+      void (
+        this.telegramHost
+          ? this.telegramHost.forgetBot(botId)
+          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+      )?.catch(() => undefined)
+      void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
@@ -194,7 +213,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   /** The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread. */
-  private readonly botsDb = new BotsDbWorkerClient()
+  private readonly botsDb = this.createBotsDbWorkerClient()
 
   /** Which worker each bot conversation's code work went to. */
   readonly botWork = runtimeBotWork(this.botWorkRuntime, this.botsDb)
@@ -216,7 +235,33 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
 
+  /** Called while fields initialize, so an override must not read its own class's fields. Its worker
+   *  entry is build output; test runtimes run the same handler in process instead. */
+  protected createBotsDbWorkerClient(): BotsDbWorkerClient {
+    return new BotsDbWorkerClient()
+  }
+
   protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
+
+  protected readonly botItemDispatchHolds = {
+    writeRevision: () => this.botItems.itemWrites.value,
+    readHeldDispatches: async (dispatchIds: readonly string[]) => {
+      try {
+        const store = await this.botItems.existingStore(false)
+        if (!store) {
+          return new Set<string>()
+        }
+        const holds = await store.activeCleanupHolds({
+          dispatches: dispatchIds,
+          prs: [],
+          automations: []
+        })
+        return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
+      } catch {
+        return 'unverified' as const
+      }
+    }
+  }
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>

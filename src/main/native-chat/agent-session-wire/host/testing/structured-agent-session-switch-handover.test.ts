@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import Database from '../../../../sqlite/sync-database'
+import { journalDomainDatabasePath } from '../../../agent-session-journal/database/journal-host-database'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  claudeAndCodexDeclared,
+  structuredAgentsDeclaringNothing
+} from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import {
   createQueuedMessageTestRig,
@@ -391,8 +397,14 @@ describe('send-bound in-chat switching at handover', () => {
 
   it('8. Pi approval refusal is re-checked at handover and returns the pick as a failed card without switching', async () => {
     const resolveSwitchAccountHome = vi.fn(async () => piHome)
+    const baseAgents = claudeAndCodexDeclared()
+    const agents = structuredAgentsDeclaringNothing([
+      baseAgents.definition('claude')!,
+      baseAgents.definition('codex')!,
+      { ...baseAgents.definition('codex')!, agent: 'pi' }
+    ])
     const current = await createRig({
-      hostDeps: { resolveSwitchAccountHome }
+      hostDeps: { agents, resolveSwitchAccountHome }
     })
     await current.store.replaceSessionOptions({
       sessionId: SESSION,
@@ -490,7 +502,11 @@ describe('send-bound in-chat switching at handover', () => {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     }).result
     expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
-    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    const failedId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect((await current.submission(failedId))?.dispatchState).toBe('rejected')
+    })
     expect(await listDividers(current)).toHaveLength(1)
 
     await current.crashRestartHostFromDisk()
@@ -571,39 +587,12 @@ describe('send-bound in-chat switching at handover', () => {
   it('12. Send all keeps later agent-split runs waiting if Run 0 fails instead of executing out of order', async () => {
     const current = await createRig()
     const running = await current.workingSend()
-    const batchSends: [string, { agent: 'claude' | 'codex'; options?: { model: string } }][] = [
-      ['Claude one', { agent: 'claude' }],
-      ['Claude two', { agent: 'claude' }],
-      ['Codex one', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }],
-      ['Codex two', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }]
-    ]
-    for (const [text, targetSelection] of batchSends) {
-      expect(await current.send(text, 'queue-if-active', { targetSelection }).result).toMatchObject(
-        { ok: true, value: { queued: {} } }
-      )
-    }
+    await queueClaudeThenCodex(current)
     expect(await current.stop()).toMatchObject({ ok: true })
     expect(running).toBeDefined()
 
-    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
-    if (!page.ok || !page.page.queuedMessages?.length) {
-      throw new Error('expected published queued cards')
-    }
-    const batch = {
-      revision: page.page.queuedMessages[0]!.batchRevision!,
-      messageIds: page.page.queuedMessages.map((entry) => entry.messageId)
-    }
-    current.failNextStart(new AgentSessionAcquisitionRefusal('Claude offline', 'notSignedIn'))
     const before = current.dispatch.mock.calls.length
-    const clientMessageId = hostTestOperationId()
-    const sentAll = await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
-      envelope: {
-        ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', clientMessageId),
-        expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
-      },
-      batch
-    })
-    expect(sentAll).toMatchObject({ ok: true, value: { clientMessageId } })
+    await sendAllWithRun0Failing(current)
 
     await eventually(() =>
       expect(
@@ -628,4 +617,71 @@ describe('send-bound in-chat switching at handover', () => {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     })
   })
+
+  // A restart's hold may later be released, so a later part it already covers is still recorded
+  // as held for the person.
+  it('13. Send all records later agent-split runs as held when a restart already holds them', async () => {
+    const current = await createRig()
+    await current.workingSend()
+    await queueClaudeThenCodex(current)
+    await current.restartHostProcess()
+    await eventually(async () =>
+      expect(await current.queuePause()).toEqual({ reason: 'restarted' })
+    )
+    expect(savedHeldSequence(current)).toBe(0)
+
+    await sendAllWithRun0Failing(current)
+
+    await current.host.flushAllStreamedEvents()
+    expect(savedHeldSequence(current)).toBeGreaterThan(0)
+  })
 })
+
+async function queueClaudeThenCodex(current: QueuedMessageTestRig): Promise<void> {
+  const sends: [string, { agent: 'claude' | 'codex'; options?: { model: string } }][] = [
+    ['Claude one', { agent: 'claude' }],
+    ['Claude two', { agent: 'claude' }],
+    ['Codex one', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }],
+    ['Codex two', { agent: 'codex', options: { model: 'gpt-6.2-sol' } }]
+  ]
+  for (const [text, targetSelection] of sends) {
+    expect(await current.send(text, 'queue-if-active', { targetSelection }).result).toMatchObject({
+      ok: true,
+      value: { queued: {} }
+    })
+  }
+}
+
+async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<void> {
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok || !page.page.queuedMessages?.length) {
+    throw new Error('expected published queued cards')
+  }
+  const batch = {
+    revision: page.page.queuedMessages[0]!.batchRevision!,
+    messageIds: page.page.queuedMessages.map((entry) => entry.messageId)
+  }
+  current.failNextStart(new AgentSessionAcquisitionRefusal('Claude offline', 'notSignedIn'))
+  const clientMessageId = hostTestOperationId()
+  const sentAll = await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+    envelope: {
+      ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', clientMessageId),
+      expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+    },
+    batch
+  })
+  expect(sentAll).toMatchObject({ ok: true, value: { clientMessageId } })
+}
+
+/** The saved held boundary, read through a separate read-only connection. */
+function savedHeldSequence(current: QueuedMessageTestRig): number {
+  const db = new Database(journalDomainDatabasePath(current.root), { readonly: true })
+  try {
+    const row = db
+      .prepare('SELECT queue_held_sequence AS held FROM journal_chat_state WHERE session_id=?')
+      .get(SESSION)
+    return Number(row?.held ?? 0)
+  } finally {
+    db.close()
+  }
+}

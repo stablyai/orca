@@ -11,6 +11,7 @@ import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import { spawnDaemonAttachOnly } from './daemon-session-owner-attach'
+import { resolveDaemonSessionOwnerForAttach } from './daemon-session-owner-attach-lookup'
 import { probeDaemonSessionOwner } from './daemon-session-owner-liveness'
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 
@@ -94,12 +95,30 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   async resolve(
     sessionId: string,
     expectedIncarnationId?: string,
-    expectedIncarnationIsAuthoritative = false
+    authoritative = false
   ): Promise<DaemonSessionOwnerResolution<T>> {
     const inventory = await this.inventory()
     if (inventory.epoch !== this.epoch) {
       return { kind: 'unknown' }
     }
+    return this.resolveInventory(inventory, sessionId, expectedIncarnationId, authoritative)
+  }
+
+  resolveForAttach(opts: PtySpawnOptions & { sessionId: string }) {
+    return resolveDaemonSessionOwnerForAttach(opts, {
+      timeoutMs: OWNER_RESOLUTION_TIMEOUT_MS,
+      inventory: () => this.inventory(),
+      currentEpoch: () => this.epoch,
+      resolveInventory: (...args) => this.resolveInventory(...args)
+    })
+  }
+
+  private resolveInventory(
+    inventory: OwnerInventory<T>,
+    sessionId: string,
+    expectedIncarnationId: string | undefined,
+    expectedIncarnationIsAuthoritative: boolean
+  ): DaemonSessionOwnerResolution<T> {
     const resolution = resolveDaemonInventoryOwner(
       inventory,
       sessionId,

@@ -11,6 +11,7 @@ import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/prot
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import type { CredentialReservation } from './edge-backend'
 import { b64url } from './bytes'
+import { metric } from './metrics'
 import { HostRelayControl } from './host-relay-control'
 import { GENERIC_REJECT_REASON, type Conn, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
 
@@ -80,6 +81,8 @@ export abstract class HostRelayPhones extends HostRelayControl {
       // The spike backend has no user binding; the database path must match the seated user.
       (reservation.userId === '' || reservation.userId === control.a.claims.userId)
     if (!seated || !control) {
+      const why = !control || control.a.generation === undefined ? 'no_control' : !this.authActive(control.a) ? 'auth_expired' : 'user_mismatch'
+      metric(this.env, 'phone_unseated', 1, why, [], '', control?.a.place)
       await this.backend.failReservation(reservation).catch(() => {})
       return this.missedSeat(reservation)
     }
@@ -103,7 +106,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
       e2eeHello.length > 0 &&
       e2eeHello.length <= MAX_EARLY_E2EE_HEADER_BYTES &&
       control.a.caps.includes(RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO)
-    this.send(control.ws, {
+    this.sendConnOpen(control.ws, {
       type: 'conn-open',
       connId,
       connTicket,
@@ -115,6 +118,15 @@ export abstract class HostRelayPhones extends HostRelayControl {
     // The first phone of a keepalive host arms its silence check (reschedule).
     if (this.keepalive(control.a)) { await this.reschedule() }
     return { ok: true, connTicket, generation, ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}) }
+  }
+
+  // A conn-open the seat cannot take (its socket is closing) is otherwise silent until the phone's attach deadline.
+  private sendConnOpen(ws: WebSocket, payload: Record<string, unknown>): void {
+    try {
+      ws.send(JSON.stringify(payload))
+    } catch (error) {
+      metric(this.env, 'conn_open_send_failed', 1, error instanceof Error ? error.name : 'unknown', [], '', this.attachment(ws)?.place)
+    }
   }
 
   protected async missedSeat(reservation: CredentialReservation): Promise<AuthorizeResult> {

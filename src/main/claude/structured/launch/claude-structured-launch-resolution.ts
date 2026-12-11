@@ -29,6 +29,7 @@ import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
+import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import {
   deliverHostMcpServers,
   noteSessionIgnoresHostMcp
@@ -251,6 +252,7 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,

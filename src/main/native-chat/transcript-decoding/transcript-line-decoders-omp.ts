@@ -43,8 +43,7 @@ export function decodeOmpTranscriptLine(
   }
 
   if (record.type === 'custom_message') {
-    // Match OMP visibility: undisplayed custom messages are hidden extension state.
-    const customBlocks = record.display === true ? ompCustomMessageBlocks(record) : []
+    const customBlocks = displayedCustomMessageBlocks(record)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -198,6 +197,11 @@ function ompFileMentionPaths(files: unknown): string[] {
     }
   }
   return paths
+}
+
+/** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
+export function displayedCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  return record.display === true ? ompCustomMessageBlocks(record) : []
 }
 
 function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {

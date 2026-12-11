@@ -3,6 +3,7 @@ import { getFishCodexShellLaunchPreflight } from '../launch/agents/codex-shell-f
 import { FISH_CWD_REPORT_BLOCK } from '../fish-cwd-report'
 import { buildPosixStdoutFence, type PosixStdoutFence } from '../launch/posix-stdout-fence'
 import { quotePosixShell } from '../launch/shell-argument-quoting'
+import { wslShellExitMarkerPrintf } from './wsl-shell-exit-marker'
 
 /** Use --exec to preserve guest argv. WSL’s -- expands $name even without a shell, corrupting scripts such as awk field references; host escaping cannot reliably prevent it. */
 export function buildWslExecArgs(
@@ -50,9 +51,36 @@ export function buildWslCapturedLoginShellCommand(
 
 /** A bridge fish pane's `-C`: run after the user's config.fish, so it adds and never replaces. */
 export function getWslFishInitCommand(): string {
-  return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}`
+  return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}\n${WSL_FISH_SHELL_EXIT_MARKER}`
 }
 
+// `exit` reports its status so the host can tell fish's own exit from the distro stopping, then
+// exits with that same status. Ctrl-D, signals and a terminate never run it. A user's own `exit`
+// function stays; a command substitution's exit, or one fish would refuse (jobs left, or more than one argument), reports nothing.
+const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid; and not functions -q exit
+    function exit
+        set -l __orca_status $status
+        if test (count $argv) -gt 1
+            builtin exit $argv
+            return
+        end
+        set -q argv[1]; and set __orca_status $argv[1]
+        if not status is-command-substitution; and not jobs -q; and string match -qr '^[0-9]+$' -- $__orca_status
+            ${wslShellExitMarkerPrintf('$__orca_status')}
+        end
+        builtin exit $__orca_status
+    end
+end`
+
+// Mirrors the host scanner's OSC 777 ready marker; shared code cannot import the main-process constant.
+const WSL_SHELL_READY_MARKER_PRINTF = 'printf "\\033]777;orca-shell-ready\\007"'
+
+/**
+ * When the host asks for readiness (ORCA_SHELL_FEATURES has `ready`), the bash/zsh wrapper emits the
+ * marker at its first prompt. A guest shell with no such wrapper (fish, sh, unknown shells, or a root
+ * the guest cannot reach) gets the marker from this script instead, so a held startup command never
+ * waits for the host's timeout: fish after its config via -C, the others right before exec.
+ */
 export function buildWslInteractiveLoginShellCommand(): string {
   return [
     '_orca_wsl_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)',
@@ -69,6 +97,10 @@ export function buildWslInteractiveLoginShellCommand(): string {
     'elif [ -n "${ORCA_USER_DATA_PATH:-}" ]; then',
     '  _orca_shell_ready_root="${ORCA_USER_DATA_PATH%/}/shell-ready"',
     'fi',
+    '_orca_ready_pending=""',
+    'case ",${ORCA_SHELL_FEATURES:-}," in',
+    '  *,ready,*) _orca_ready_pending=1 ;;',
+    'esac',
     '_orca_wsl_shell_name=$(basename "$_orca_wsl_shell" | tr "[:upper:]" "[:lower:]")',
     'case "$_orca_wsl_shell_name" in',
     '  bash)',
@@ -83,12 +115,20 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '    _orca_fish_version=$("$_orca_wsl_shell" --version 2>&1)',
     '    case "${_orca_fish_version##*version }" in',
     '      [01].*|2.[0-6]|2.[0-6].*) ;;',
-    `      *) exec "$_orca_wsl_shell" -l -C ${quotePosixShell(getWslFishInitCommand())} ;;`,
+    '      *)',
+    '        _orca_fish_ready=""',
+    '        if [ -n "$_orca_ready_pending" ]; then',
+    `          _orca_fish_ready=${quotePosixShell(`\n${WSL_SHELL_READY_MARKER_PRINTF}\n`)}`,
+    '          unset ORCA_SHELL_FEATURES',
+    '        fi',
+    `        exec "$_orca_wsl_shell" -l -C ${quotePosixShell(getWslFishInitCommand())}"$_orca_fish_ready"`,
+    '        ;;',
     '    esac',
     '    ;;',
     '  zsh)',
     '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -d "${_orca_shell_ready_root}/zsh" ]; then',
     '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
+    '      _orca_ready_pending=""',
     '    fi',
     '    ;;',
     // Why ENV: dash has no rcfile flag or prompt hook; an interactive sh reads $ENV after ~/.profile.
@@ -107,6 +147,10 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '    fi',
     '    ;;',
     'esac',
+    'if [ -n "$_orca_ready_pending" ]; then',
+    '  unset ORCA_SHELL_FEATURES',
+    `  ${WSL_SHELL_READY_MARKER_PRINTF}`,
+    'fi',
     'exec "$_orca_wsl_shell" -l'
   ].join('\n')
 }

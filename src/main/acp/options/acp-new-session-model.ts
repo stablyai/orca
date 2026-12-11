@@ -23,6 +23,20 @@ type AcpNewSessionModelInput = {
   signal: AbortSignal
 }
 
+function isHandshakePassthroughError(
+  error: unknown,
+  connection: Pick<AcpStructuredConnection, 'exited' | 'closed'>,
+  signal: AbortSignal
+): boolean {
+  return (
+    signal.aborted ||
+    connection.exited ||
+    connection.closed ||
+    error instanceof AcpAuthRequiredError ||
+    isAcpAuthenticateFailure(error)
+  )
+}
+
 export async function restoreReplacementModel(
   { launch, connection, options, signal }: AcpNewSessionModelInput,
   backend: AcpConversationBackend,
@@ -53,26 +67,19 @@ export async function restoreReplacementModel(
       'never',
       agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
     )
-  if (
-    !entry ||
-    (targetEffort !== undefined &&
-      entry.effortsKnown !== false &&
-      entry.efforts.length > 0 &&
-      !entry.efforts.some((effort) => effort.value === targetEffort))
-  ) {
+  if (!entry) {
     throw unavailable()
   }
-  const passthrough = (error: unknown) =>
-    signal.aborted ||
-    connection.exited ||
-    connection.closed ||
-    error instanceof AcpAuthRequiredError ||
-    isAcpAuthenticateFailure(error)
+  const listedRefusesEffort =
+    targetEffort !== undefined &&
+    entry.effortsKnown !== false &&
+    entry.efforts.length > 0 &&
+    !entry.efforts.some((effort) => effort.value === targetEffort)
   const apply = async (key: 'model' | 'effort', value: string) => {
     try {
       await write(key, value)
     } catch (error) {
-      throw passthrough(error) ? error : unavailable(error)
+      throw isHandshakePassthroughError(error, connection, signal) ? error : unavailable(error)
     }
     if (options.read().current[key] !== value) {
       throw unavailable()
@@ -82,10 +89,12 @@ export async function restoreReplacementModel(
     await apply('model', targetModel)
   }
   if (targetEffort !== undefined) {
-    if (options.refusesEffort(targetEffort)) {
+    // The switched model's live menu decides; the listed efforts only stand in without one.
+    const offered = options.offersEffort(targetEffort)
+    if (options.refusesEffort(targetEffort) || (!offered && listedRefusesEffort)) {
       throw unavailable()
     }
-    if (options.offersEffort(targetEffort) && options.read().current.effort !== targetEffort) {
+    if (offered && options.read().current.effort !== targetEffort) {
       await apply('effort', targetEffort)
     }
   }
@@ -124,10 +133,16 @@ export async function applyAcpConfiguredModel(
   bound: AcpOptionWriteBound
 ): Promise<string | undefined> {
   const { spec, intendedOptions } = launch
-  if (!spec.configuredModel || intendedOptions?.model || options.picked.has('model')) {
+  if (
+    !spec.configuredModel ||
+    launch.allowUserOverrides === false ||
+    launch.toolFree ||
+    intendedOptions?.model ||
+    options.picked.has('model')
+  ) {
     return undefined
   }
-  const configured = await spec.configuredModel(launch.env)
+  const configured = await spec.configuredModel(launch.env, launch.antigravityChatAuth)
   const listed = options.read().models
   const select = (effort?: string) =>
     acpConfiguredSelection(spec.dialect, configured, available, listed, effort)
@@ -158,7 +173,7 @@ export async function applyAcpConfiguredModel(
       await write('effort', target.effort)
     }
   } catch (error) {
-    if (signal.aborted || connection.exited || connection.closed) {
+    if (isHandshakePassthroughError(error, connection, signal)) {
       throw error
     }
     deps.logger?.warn('ACP configured model was not applied', {

@@ -1,4 +1,6 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import type { BotRosterEntry } from '../../../../shared/bot-roster'
+import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -15,8 +17,6 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
-import { composioSetupHomes } from '../../../composio/composio-setup-homes'
-import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
@@ -25,20 +25,17 @@ import { connectedClientRosters } from '../../orchestration/federation/client-as
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
-import { forgetDeletedBotTools } from './bots-tools'
-import { composioBotsOf } from './bots-composio'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
-import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
+import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { releaseDeletedBotLinks } from './bots-home-release'
-import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { deleteBotHandler } from './bots-delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
@@ -47,7 +44,6 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bo
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
-import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -147,21 +143,29 @@ export const BOT_METHODS = [
               return rosters
             })
           : null
-      const own = await Promise.all(
-        (await runtime.bots.roster()).map(async (rosterEntry) => {
-          const bot = records.find((record) => record.id === rosterEntry.id)
+      const roster = await runtime.bots.roster()
+      if (
+        !params.withoutChats &&
+        roster.some((rosterEntry) => records.some((record) => record.id === rosterEntry.id))
+      ) {
+        await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      }
+      const own: BotRosterEntry[] = []
+      for (const rosterEntry of roster) {
+        const bot = records.find((record) => record.id === rosterEntry.id)
+        let chats: BotRosterEntry['chats'] | null = null
+        if (bot && !params.withoutChats) {
+          await yieldToEventLoop()
           // Unreadable chats leave the list printing, without that line.
-          const chats =
-            bot && !params.withoutChats
-              ? await Promise.resolve()
-                  .then(() => readBotChats(runtime, bot, caller ? (sid ?? null) : null))
-                  .then(botChatsSummary)
-                  .catch(() => null)
-              : null
-          const entry = chats ? { ...rosterEntry, chats } : rosterEntry
-          return entry.id === caller?.id ? { ...entry, self: true as const } : entry
-        })
-      )
+          try {
+            chats = botChatsSummary(readBotChatsNow(runtime, bot, caller ? (sid ?? null) : null))
+          } catch {
+            chats = null
+          }
+        }
+        const entry = chats ? { ...rosterEntry, chats } : rosterEntry
+        own.push(entry.id === caller?.id ? { ...entry, self: true as const } : entry)
+      }
       const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
       // Computers paired to this one, connected now, and the bots each lets this Orca's agents ask:
       // only for this host's own callers, so a paired computer reading it never lists itself.
@@ -253,25 +257,7 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: async (params, { runtime }) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
-      if (bot) {
-        // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.
-        refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-        // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
-        await composioBotsOf(runtime).willDelete(bot.id)
-        await forgetDeletedBotTools(runtime, bot)
-      }
-      const deleted = await runtime.bots.delete(params)
-      if (bot) {
-        releaseDeletedBotLinks(runtime, bot)
-        await composioBotsOf(runtime).forget(bot.id)
-      }
-      await dropUnreadBotRequests(runtime, params.botId, 'deleted')
-      googleSetupRuns().forget(params.botId)
-      await composioSetupHomes().forget(params.botId)
-      return deleted
-    }
+    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({
