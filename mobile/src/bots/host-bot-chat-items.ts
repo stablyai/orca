@@ -99,6 +99,12 @@ export function hostBotChatItems(args: {
       }
     })
     if (!chatView.open) {
+      // A folded chat still shows the worker in front, as a left-out chat's does.
+      for (const branch of chatView.lines) {
+        if (branch.lines.some((line) => line.row.isActive)) {
+          leftOut.push(...lineItems(branch, view.notes.get(branch.id)))
+        }
+      }
       continue
     }
     for (const branch of chatView.lines) {
