@@ -19,6 +19,7 @@ it('translates general-purpose role while leaving other roles and default unchan
   expect(subagentRoleLabel('general-purpose')).toBe('General purpose')
   expect(subagentRoleLabel('general-purpose', t)).toBe('一般用途')
   expect(subagentRoleLabel('general_purpose', t)).toBe('一般用途')
+  expect(subagentRoleLabel('General-Purpose', t)).toBe('General Purpose')
   expect(subagentRoleLabel('code-reviewer', t)).toBe('Code reviewer')
   expect(subagentRoleLabel('default', t)).toBeNull()
 })

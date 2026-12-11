@@ -92,7 +92,7 @@ export function subagentRoleLabel(
   if (!words || words === 'default') {
     return null
   }
-  if (words.toLowerCase() === 'general purpose') {
+  if (words === 'general purpose' || words === 'General purpose') {
     return t('components.native-chat.subagents.role.generalPurpose', 'General purpose')
   }
   return words.charAt(0).toUpperCase() + words.slice(1)
