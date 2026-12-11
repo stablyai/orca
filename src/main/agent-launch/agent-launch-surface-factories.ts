@@ -21,6 +21,8 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import { chatOnlyLaunchRefusal } from './agent-launch-surface-refusal'
+import { isChatOnlyTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
 
 /** Inject creation so orchestration can add subscriptions without duplicating launch sequencing. */
@@ -159,6 +161,13 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  // Not a surface refusal: this can run after a new workspace exists, which keeps that effect.
+  if (mode === 'terminal' && isChatOnlyTuiAgent(intent.agent)) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      chatOnlyLaunchRefusal(intent.agent).message
+    )
+  }
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&

@@ -1,4 +1,5 @@
 import type { AgentType } from '../contracts/agent-status-types'
+import { customAcpAgentName } from '../../agent-launch/catalog/custom-acp-agent-name'
 
 // Share agent names across desktop and mobile.
 const WELL_KNOWN_LABELS: Record<string, string> = {
@@ -40,12 +41,16 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   dsb: 'DeepSeek Build',
   reasonix: 'Reasonix',
   jcode: 'Jcode',
-  kiro: 'Kiro'
+  kiro: 'Kiro',
+  'custom-acp': 'Custom ACP agent'
 }
 
 export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
   if (!agentType || agentType === 'unknown') {
     return 'Agent'
+  }
+  if (agentType === 'custom-acp') {
+    return customAcpAgentName() ?? WELL_KNOWN_LABELS[agentType]!
   }
   // Own-property check avoids Object.prototype hits like __proto__ or constructor.
   return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType]! : agentType

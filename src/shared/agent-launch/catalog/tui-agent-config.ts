@@ -189,10 +189,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'goose',
     promptInjectionMode: 'stdin-after-start'
   },
-  amp: {
-    detectCmd: 'amp',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  amp: { detectCmd: 'amp', promptInjectionMode: 'stdin-after-start' },
   kilo: {
     detectCmd: 'kilo',
     promptInjectionMode: 'stdin-after-start'
@@ -341,7 +338,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Its command, args and env come from Agent settings; it runs only as an ACP chat.
+  'custom-acp': { detectCmd: 'custom-acp', promptInjectionMode: 'argv', chatOnly: true }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
