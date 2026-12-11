@@ -126,6 +126,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'activityInboxStatusFilter',
   'uiZoomLevel',
   'editorFontZoomLevel',
+  'paletteVimNavigation',
   'worktreeCardProperties',
   '_worktreeCardModeDefaulted',
   'showAgentModels',

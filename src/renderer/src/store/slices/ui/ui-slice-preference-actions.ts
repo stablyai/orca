@@ -197,6 +197,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
     },
 
+    paletteVimNavigation: true,
+    setPaletteVimNavigation: (enabled) => {
+      set({ paletteVimNavigation: enabled })
+      window.api.ui.set({ paletteVimNavigation: enabled }).catch(console.error)
+    },
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
     setWorktreeCardMode: (mode) => {

@@ -141,6 +141,7 @@ export type PersistedUIState = {
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number
+  paletteVimNavigation?: boolean
   worktreeCardProperties: WorktreeCardProperty[]
   /** One-shot migration flag for deriving card properties from the two worktree card modes. */
   _worktreeCardModeDefaulted?: boolean

@@ -4,12 +4,15 @@ import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../../store/index'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
-import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { ShortcutFilterRail } from './ShortcutFilterRail'
 import type { ShortcutFilter } from './ShortcutFilterRail'
 import { ShortcutRowsList } from './ShortcutRowsList'
 import { ShortcutTerminalPolicyControl } from './ShortcutTerminalPolicyControl'
-import { getTerminalShortcutPolicySearchEntry } from './shortcuts-search'
+import {
+  getPaletteVimNavigationSearchEntry,
+  getTerminalShortcutPolicySearchEntry
+} from './shortcuts-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { clearRecordingActionForShortcutMutation } from './shortcut-recording-state'
 import { adjustRecordingIndexAfterRemove, removeBindingAt } from './shortcut-binding-list-mutations'
@@ -18,6 +21,7 @@ import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-
 import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
 import type {
@@ -35,6 +39,8 @@ export function ShortcutsPane(): React.JSX.Element {
   const terminalShortcutPolicy = useAppStore(
     (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
   )
+  const paletteVimNavigation = useAppStore((state) => state.paletteVimNavigation)
+  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const disableKeybindingAction = useAppStore((state) => state.disableKeybindingAction)
   const {
@@ -166,18 +172,36 @@ export function ShortcutsPane(): React.JSX.Element {
     setRecordingActionId((current) => clearRecordingActionForShortcutMutation(current, actionId))
   }
 
-  const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
+  const terminalPolicySearch = getTerminalShortcutPolicySearchEntry()
+  const paletteNavigationSearch = getPaletteVimNavigationSearchEntry()
+  const showPolicy = matchesSettingsSearch(searchQuery, terminalPolicySearch)
+  const showPaletteNavigation = matchesSettingsSearch(searchQuery, paletteNavigationSearch)
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-6 overflow-hidden">
       <section className="flex min-h-0 flex-1 flex-col space-y-3">
-        {showPolicy ? (
+        {showPolicy || showPaletteNavigation ? (
           <SettingsGroup>
-            <ShortcutTerminalPolicyControl
-              terminalShortcutPolicy={terminalShortcutPolicy}
-              keywords={getTerminalShortcutPolicySearchEntry().keywords}
-              updateSettings={updateSettings}
-            />
+            {showPolicy ? (
+              <ShortcutTerminalPolicyControl
+                terminalShortcutPolicy={terminalShortcutPolicy}
+                keywords={terminalPolicySearch.keywords}
+                updateSettings={updateSettings}
+              />
+            ) : null}
+            {showPaletteNavigation ? (
+              <SearchableSetting id="palette-vim-navigation" {...paletteNavigationSearch}>
+                <SettingsSwitchRow
+                  label={paletteNavigationSearch.title}
+                  description={paletteNavigationSearch.description}
+                  checked={paletteVimNavigation}
+                  disabled={!persistedUIReady}
+                  onChange={() =>
+                    useAppStore.getState().setPaletteVimNavigation(!paletteVimNavigation)
+                  }
+                />
+              </SearchableSetting>
+            ) : null}
           </SettingsGroup>
         ) : null}
 

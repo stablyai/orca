@@ -907,6 +907,11 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "paletteVimNavigation": {
+      "title": "Vim-style palette navigation",
+      "description": "Use Control with J, K, N, or P to move through results in Quick Open and other palettes.",
+      "emacs": "Emacs"
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",

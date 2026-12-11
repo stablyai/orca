@@ -172,6 +172,7 @@ export function getDefaultUIState(): PersistedUIState {
     collapsedGroups: [],
     uiZoomLevel: 0,
     editorFontZoomLevel: 0,
+    paletteVimNavigation: true,
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
     showAgentModels: false,

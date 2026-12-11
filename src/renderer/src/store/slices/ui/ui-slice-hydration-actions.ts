@@ -139,6 +139,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
+          paletteVimNavigation: ui.paletteVimNavigation !== false,
           worktreeCardProperties: normalizeWorktreeCardProperties(ui.worktreeCardProperties),
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
           showAgentModels: ui.showAgentModels === true,

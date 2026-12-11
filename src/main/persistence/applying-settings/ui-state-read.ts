@@ -51,6 +51,7 @@ export function getPersistedUI(
       state.ui?.rightSidebarExplorerView,
       state.ui?.rightSidebarTab
     ),
+    paletteVimNavigation: state.ui?.paletteVimNavigation !== false,
     worktreeCardProperties: normalizeWorktreeCardProperties(state.ui?.worktreeCardProperties),
     showAgentModels: state.ui?.showAgentModels === true,
     agentActivityDisplayMode: normalizeAgentActivityDisplayMode(state.ui?.agentActivityDisplayMode),

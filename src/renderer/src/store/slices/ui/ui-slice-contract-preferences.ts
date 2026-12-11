@@ -125,6 +125,8 @@ export type UISlicePreferences = {
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void
+  paletteVimNavigation: boolean
+  setPaletteVimNavigation: (enabled: boolean) => void
   worktreeCardProperties: WorktreeCardProperty[]
   _worktreeCardModeDefaulted: boolean
   setWorktreeCardMode: (mode: WorktreeCardMode) => void
