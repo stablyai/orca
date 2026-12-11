@@ -261,6 +261,7 @@ export async function setStructuredAgentSessionOption(
         }
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
+          context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)

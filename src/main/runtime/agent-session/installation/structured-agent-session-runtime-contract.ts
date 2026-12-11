@@ -146,6 +146,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** See `StructuredAgentSessionHostDeps.onSessionTabHidden`. */
   onSessionTabHidden?: StructuredAgentSessionHostDeps['onSessionTabHidden']
+  /** See `StructuredAgentSessionHostDeps.onPermissionPicked`. */
+  onPermissionPicked?: StructuredAgentSessionHostDeps['onPermissionPicked']
   assertNoTerminalWriter?: StructuredAgentSessionHostDeps['assertNoTerminalWriter']
   /** Host-owned phone delivery and reconciliation from the current journal projection. */
   attentionDelivery?: StructuredAttentionMobileDelivery

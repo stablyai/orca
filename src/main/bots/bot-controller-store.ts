@@ -164,6 +164,10 @@ export function homesFollowed(
 ): Bot['homePermissionFollowed'] {
   const entries = changes?.replace ? {} : { ...bot.homePermissionFollowed }
   for (const [sessionId, entry] of Object.entries(changes?.entries ?? {})) {
+    // Only a reset to Default undoes a pick; a pass's change comes from an older read.
+    if (!changes?.replace && entries[sessionId] === 'picked') {
+      continue
+    }
     if (entry) {
       entries[sessionId] = entry
     } else {

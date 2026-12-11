@@ -101,27 +101,54 @@ async function setHomeMode(
   mode: string
 ): Promise<boolean> {
   const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
-  const result = await host.mutations.setOption(
-    { callerKey: `bot:${bot.id}` },
-    {
-      // The read fence: a chat that switched agents since refuses the pick.
-      envelope: {
-        sessionId,
-        clientOperationId: mintAgentSessionOperationId(Date.now()),
-        expectedRuntimeFence: record.lease.runtimeFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.setOption',
+  const result = await host.mutations
+    .setOption(
+      { callerKey: `bot:${bot.id}` },
+      {
+        // The read fence: a chat that switched agents since refuses the pick.
+        envelope: {
           sessionId,
-          fields
-        })
-      },
-      ...fields
-    }
-  )
+          clientOperationId: mintAgentSessionOperationId(Date.now()),
+          expectedRuntimeFence: record.lease.runtimeFence,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.setOption',
+            sessionId,
+            fields
+          })
+        },
+        ...fields
+      }
+    )
+    // A write that committed before its settlement failed reads as following on the next pass.
+    .catch((error: unknown) => ({ ok: false as const, error }))
   if (!result.ok) {
     console.warn('[bots] could not apply the bot permission to its Home chat', bot.id, result)
   }
   return result.ok
+}
+
+/** A Default bot's Home picked in that chat, by anyone but the bot's own sync, keeps that mode. */
+export function noteBotHomePermissionPicked(
+  bots: Pick<HomePermissionRuntime['bots'], 'list' | 'setHomePermissionFollowed'>,
+  sessionId: string,
+  callerKey: string
+): void {
+  try {
+    const bot = bots
+      .list()
+      .find((entry) => botHomes(entry).some((home) => home.sessionId === sessionId))
+    if (!bot || bot.permissionMode || callerKey === `bot:${bot.id}`) {
+      return
+    }
+    void bots
+      .setHomePermissionFollowed(bot.id, { entries: { [sessionId]: 'picked' } })
+      .catch((error: unknown) =>
+        console.warn('[bots] could not record a Home chat permission pick', bot.id, error)
+      )
+  } catch (error: unknown) {
+    // Runs inside the pick's commit, which must not fail on its account.
+    console.warn('[bots] could not record a Home chat permission pick', error)
+  }
 }
 
 const PERMISSION_DEFAULT_SETTINGS = [
