@@ -7,8 +7,10 @@
 // like a pick.
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -21,6 +23,7 @@ import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
@@ -102,6 +105,7 @@ export function BotItemQuestionStep({
   const t = useTranslate()
   const rows = useRef<HTMLDivElement | null>(null)
   const sendButton = useRef<HTMLButtonElement | null>(null)
+  const noteId = useId()
   // After a pick, focus moves on: to the next open line's first control, else to Send.
   const moveFocus = useRef(false)
   // Per line, words typed in Other… and not held yet: kept while another line shows.
@@ -353,6 +357,20 @@ export function BotItemQuestionStep({
           </div>
         </div>
       ) : null}
+      <div className="mt-3 space-y-2">
+        <Label htmlFor={noteId} variant="settings">
+          {t('bots.items.ask.note', 'Note for all answers')}
+        </Label>
+        <Textarea
+          id={noteId}
+          rows={2}
+          className="min-h-0 resize-y"
+          maxLength={BOT_ITEM_LIMITS.text}
+          value={steps.note.value}
+          onChange={(event) => steps.note.onChange(event.target.value)}
+          disabled={sending}
+        />
+      </div>
       <div className="mt-2 flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {skipped.length > 0

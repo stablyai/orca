@@ -7150,6 +7150,8 @@
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
         "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again.",
+        "note": "Note for all answers",
+        "noteTextLimit": "The answers and note share a {{max}}-character limit. Shorten them and try again.",
         "sending": "Sending…"
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",

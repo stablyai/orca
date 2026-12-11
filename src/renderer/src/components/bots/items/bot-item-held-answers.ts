@@ -9,7 +9,9 @@ import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-a
 import {
   botItemHeldAnswersAfterDelivery,
   readBotItemHeldAnswers,
+  readBotItemHeldDraft,
   writeBotItemHeldAnswers,
+  writeBotItemHeldNote,
   type BotItemHeldAnswer,
   type BotItemHeldAnswers,
   type BotItemHeldAnswersLimit
@@ -77,24 +79,37 @@ export function useBotItemHeldAnswers(
   scopeKey: string,
   shape: BotItemQuestionShape,
   boxScope?: string
-): { held: (BotItemHeldAnswer | null)[]; hold: (answers: BotItemHeldAnswers) => void } {
+): {
+  held: (BotItemHeldAnswer | null)[]
+  hold: (answers: BotItemHeldAnswers, nextNote?: string) => void
+  note: string
+  setNote: (note: string) => void
+} {
   const { draft, setDraft } = useNativeChatDraft(scopeKey, NOT_COMPOSING)
-  const held = useMemo(() => readBotItemHeldAnswers(shape, draft), [shape, draft])
+  const { held, note } = useMemo(() => readBotItemHeldDraft(shape, draft), [shape, draft])
   const hold = useCallback(
-    (answers: BotItemHeldAnswers) => {
+    (answers: BotItemHeldAnswers, nextNote?: string) => {
       if (boxScope) {
         syncHeldStagedInput(boxScope, scopeKey, answers)
       }
-      setDraft(writeBotItemHeldAnswers(shape, answers))
+      setDraft((stored) =>
+        writeBotItemHeldAnswers(
+          shape,
+          answers,
+          nextNote ?? readBotItemHeldDraft(shape, stored).note
+        )
+      )
     },
     [boxScope, scopeKey, setDraft, shape]
   )
+  const setNote = (next: string): void =>
+    setDraft((stored) => writeBotItemHeldNote(shape, stored, next))
   useEffect(() => {
     if (boxScope) {
       syncHeldStagedInput(boxScope, scopeKey, held)
     }
   }, [boxScope, scopeKey, held])
-  return { held, hold }
+  return { held, hold, note, setNote }
 }
 
 /** The host has a send (or may: one discarded after it may have arrived): each answer it sent leaves
@@ -145,8 +160,15 @@ export function returnBotItemHeldAnswer(
 /** Why an answer was kept back: the held answers with it would pass one comment's limit. */
 export function botItemHeldAnswersLimitNotice(
   t: Translate,
-  { kind, max, alone }: BotItemHeldAnswersLimit
+  { kind, max, alone, withNote }: BotItemHeldAnswersLimit
 ): string {
+  if (kind === 'text' && withNote) {
+    return t(
+      'bots.items.ask.noteTextLimit',
+      'The answers and note share a {{max}}-character limit. Shorten them and try again.',
+      { max }
+    )
+  }
   if (kind === 'text' && alone) {
     return t(
       'bots.items.commentTextLimit',

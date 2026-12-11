@@ -27,6 +27,7 @@ import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/p
 type Draft = {
   askId: string
   questions: Readonly<Record<string, MobileNativeChatAskDraft>>
+  note: string
   /** When the card was last saved or shown waiting, so a list read asked earlier can't drop it. */
   at: number
 }
@@ -75,6 +76,11 @@ export function readBotItemAskCardDraft(
   return draft?.askId === askId ? draft.questions : undefined
 }
 
+export function readBotItemAskCardNote(itemKey: string, askId: string): string {
+  const draft = findDraft(itemKey)
+  return draft?.askId === askId ? draft.note : ''
+}
+
 /** Keeps the whole card as it stands, so a line left untouched since a failed Send stays too. */
 export function saveBotItemAskCardDraft(
   itemKey: string,
@@ -84,7 +90,20 @@ export function saveBotItemAskCardDraft(
   const kept = Object.fromEntries(
     Object.entries(questions).filter(([, { picks, other }]) => picks.length > 0 || other)
   )
-  if (Object.keys(kept).length === 0) {
+  saveDraft(itemKey, askId, kept, readBotItemAskCardNote(itemKey, askId))
+}
+
+export function saveBotItemAskCardNote(itemKey: string, askId: string, note: string): void {
+  saveDraft(itemKey, askId, readBotItemAskCardDraft(itemKey, askId) ?? {}, note)
+}
+
+function saveDraft(
+  itemKey: string,
+  askId: string,
+  questions: Readonly<Record<string, MobileNativeChatAskDraft>>,
+  note: string
+): void {
+  if (Object.keys(questions).length === 0 && !note) {
     dropDraft(itemKey)
     return
   }
@@ -94,7 +113,7 @@ export function saveBotItemAskCardDraft(
     cards = new Map()
     drafts.set(bot, cards)
   }
-  cards.set(uid, { askId, questions: kept, at: ++clock })
+  cards.set(uid, { askId, questions, note, at: ++clock })
 }
 
 /** Drops the item's card once the host's read shows its ask over: the item closed, the read names

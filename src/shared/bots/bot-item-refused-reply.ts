@@ -1,6 +1,6 @@
 // What an item reply the host refused as replaced gives back to the comment box, on desktop and phone.
-import { botItemAnswersText } from './bot-item-answer-lines'
-import { botItemHeldAnswerWas, readBotItemHeldAnswers } from './bot-item-held-answers'
+import { botItemAnswerNote, botItemAnswersText } from './bot-item-answer-lines'
+import { botItemHeldAnswerWas, readBotItemHeldDraft } from './bot-item-held-answers'
 import type { BotItemPendingIntent } from './bot-item-pending-comments'
 
 /** What a refused reply gives back to the comment box. An ask of several questions keeps the answers
@@ -14,8 +14,8 @@ export function botItemRefusedReplyText(
   if (!intent || intent.shape.decisions.length < 2) {
     return text
   }
-  const { shape, answers, rideAlongText } = intent
-  const kept = readBotItemHeldAnswers(shape, held)
+  const { shape, answers, rideAlongText, note } = intent
+  const { held: kept, note: keptNote } = readBotItemHeldDraft(shape, held)
   // Image marks alone go: the box gets words back, not the images.
   const unheld = answers.flatMap((words, index) =>
     words?.replace(/\[Image #\d+\]/g, '').trim() &&
@@ -23,6 +23,11 @@ export function botItemRefusedReplyText(
       ? [words.trim()]
       : []
   )
+  if (note !== undefined) {
+    return [...unheld, rideAlongText ?? '', note === keptNote.trim() ? '' : botItemAnswerNote(note)]
+      .filter((part) => part.trim())
+      .join('\n')
+  }
   const original = rideAlongText ?? text
   const prefix = rideAlongText === undefined ? botItemAnswersText(shape, answers) : ''
   if (!original.startsWith(prefix)) {

@@ -116,6 +116,21 @@ export function BotItemQuestionLines({
   // A line answered meanwhile shows its answer; its held one is not put back in the box.
   const unsentHeld = botItemUnsentAnswers(stored.held, answered)
   const unsent = !waiting && heldScope && unsentHeld.some(Boolean) ? unsentHeld : null
+  const unsentNote = !waiting && heldScope && !sent ? stored.note.trim() : ''
+  const restoreDraft = (): void => {
+    const { text, paths, skills } = botItemHeldAnswersComment(
+      shape,
+      unsentHeld,
+      undefined,
+      unsentNote
+    )
+    if (actions?.restore({ words: text, images: paths, skills }, true)) {
+      stored.hold(
+        stored.held.map((entry, index) => (sent?.[index] ? entry : null)),
+        unsentNote ? '' : undefined
+      )
+    }
+  }
   const shownEnd = botItemShownAskEnd(ended, answered)
   return (
     <div data-bot-item-question={waiting ? 'waiting' : 'closed'} className={spacing}>
@@ -143,13 +158,7 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   words={shown.words}
                   // Not sent: into the box, its files and skills too, to send as a comment.
-                  onClick={() => {
-                    const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
-                    // Held until the box's draft is saved, so a reload can't lose them.
-                    if (actions.restore({ words: text, images: paths, skills }, true)) {
-                      stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
-                    }
-                  }}
+                  onClick={restoreDraft}
                 />
                 <BotItemHeldAnswerAttachments images={shown.images} files={shown.files} />
               </div>
@@ -193,6 +202,13 @@ export function BotItemQuestionLines({
           )
         })}
       </div>
+      {unsentNote && actions ? (
+        <BotItemAnswerLine
+          question={t('bots.items.ask.note', 'Note for all answers')}
+          words={unsentNote}
+          onClick={restoreDraft}
+        />
+      ) : null}
       {shownEnd === 'replaced' && onShowLive ? (
         <button
           type="button"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, MessageCircleQuestion } from 'lucide-react-native'
 import type {
@@ -73,6 +73,8 @@ type Props = {
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
   files?: MobileNativeChatAskFiles | null
+  /** A field for the whole card, below the scrolling questions. */
+  footerField?: { content: ReactNode; explicitSend: boolean }
   onStepChange?: (index: number) => void
 }
 
@@ -94,6 +96,7 @@ export function MobileNativeChatAsk({
   answerLines,
   autoFocus = true,
   files: askFiles = null,
+  footerField,
   onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
@@ -381,7 +384,7 @@ export function MobileNativeChatAsk({
             // A declared input (Pi's `input`) is one line unless it asks for more, as on desktop.
             multiline={freeTextInput ? freeTextInput.multiline === true : true}
             lines={answerLines}
-            onSubmitEditing={confirm}
+            onSubmitEditing={footerField?.explicitSend && isLast ? undefined : confirm}
             autoFocus={autoFocus}
             leading={askFiles && takesFiles(index) ? askFiles.button(submitting) : undefined}
           />
@@ -389,6 +392,7 @@ export function MobileNativeChatAsk({
         {askFiles?.strip(submitting)}
       </ScrollView>
 
+      {footerField?.content}
       <View style={styles.footer}>
         <MobileNativeChatPromptCardNotNow
           // Folding writes nothing; a card that can't fold declines instead.
