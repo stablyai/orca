@@ -18,6 +18,9 @@ import {
   readAntigravityLinuxCredential
 } from './native-linux-credentials'
 import { hasAntigravityWindowsCredential } from './native-windows-credentials'
+import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
+import { antigravitySessionSlotsRoot } from './antigravity-session-store'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
  *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
@@ -31,6 +34,18 @@ export type AgyCredentialPresenceOptions = {
   /** Require a confirmed stored credential; report `keyring-tool-missing` when Linux `secret-tool` is missing and no token file exists. */
   requireConfirmedCredentials?: boolean
   signal?: AbortSignal
+}
+
+// False where Orca's data folder can't be resolved.
+const strandedLoginPublished = async (homePath: string): Promise<boolean> => {
+  try {
+    return await publishStrandedAgyLoginFromSlots(
+      antigravitySessionSlotsRoot(getProfileUserDataPath()),
+      homePath
+    )
+  } catch {
+    return false
+  }
 }
 
 const exists = (path: string): Promise<boolean> =>
@@ -94,7 +109,12 @@ export async function agyCredentialPresence(
   if (process.platform === 'darwin') {
     const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
-    return macPresence === 'absent' ? tokenFile() : macPresence
+    if (macPresence !== 'absent') {
+      return macPresence
+    }
+    const file = await tokenFile()
+    // A chat's agy may have moved the login into its slot and deleted the keychain item.
+    return file === 'absent' && (await strandedLoginPublished(homePath)) ? 'present' : file
   }
   if (process.platform === 'win32') {
     const found = await hasAntigravityWindowsCredential().then(

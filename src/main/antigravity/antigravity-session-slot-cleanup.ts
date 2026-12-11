@@ -37,7 +37,10 @@ function antigravitySlotDirsForSession(
 
 /** Removes secrets and rebuildable binaries from an at-rest slot, keeping conversations and brain.
  *  Returns true only when at least one file or folder was removed. */
-export function stripAntigravitySessionSlotDir(slotDir: string): Promise<boolean> {
+export function stripAntigravitySessionSlotDir(
+  slotDir: string,
+  userHome = homedir()
+): Promise<boolean> {
   return withAntigravitySlotTurn(slotDir, async () => {
     const rootStat = await lstatSafe(slotDir)
     // Never follow a symlink or junction at slotDir.
@@ -63,7 +66,7 @@ export function stripAntigravitySessionSlotDir(slotDir: string): Promise<boolean
     }
     // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
     if (hasLoginToken) {
-      await removeAgyLoginFromAppDataDir(slotDir)
+      await removeAgyLoginFromAppDataDir(slotDir, userHome)
     }
     if (stripMcp) {
       await fs.rm(mcpPath, { force: true, maxRetries: 3 })
@@ -82,7 +85,7 @@ export async function stripAntigravitySessionSlot(
 ): Promise<boolean> {
   let stripped = false
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
-    if (await stripAntigravitySessionSlotDir(dir)) {
+    if (await stripAntigravitySessionSlotDir(dir, options?.userHome)) {
       stripped = true
     }
   }
@@ -90,7 +93,10 @@ export async function stripAntigravitySessionSlot(
 }
 
 /** Removes secrets first, then deletes the slot directory itself without following a symlinked root. */
-export function deleteAntigravitySessionSlotDir(slotDir: string): Promise<void> {
+export function deleteAntigravitySessionSlotDir(
+  slotDir: string,
+  userHome = homedir()
+): Promise<void> {
   return withAntigravitySlotTurn(slotDir, async () => {
     const rootStat = await lstatSafe(slotDir)
     if (!rootStat) {
@@ -100,7 +106,7 @@ export function deleteAntigravitySessionSlotDir(slotDir: string): Promise<void> 
       await fs.rm(slotDir, { force: true, maxRetries: 3 })
       return
     }
-    await removeAgyLoginFromAppDataDir(slotDir).catch(() => undefined)
+    await removeAgyLoginFromAppDataDir(slotDir, userHome).catch(() => undefined)
     await fs
       .rm(join(slotDir, MCP_TOKENS_FILE), { force: true, maxRetries: 3 })
       .catch(() => undefined)
@@ -114,6 +120,6 @@ export async function deleteAntigravitySessionSlot(
   options?: { userHome?: string; platform?: NodeJS.Platform }
 ): Promise<void> {
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
-    await deleteAntigravitySessionSlotDir(dir).catch(() => undefined)
+    await deleteAntigravitySessionSlotDir(dir, options?.userHome).catch(() => undefined)
   }
 }
