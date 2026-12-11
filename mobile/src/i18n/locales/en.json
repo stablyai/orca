@@ -7165,6 +7165,7 @@
       "pairedAsk": "{{from}} wants to message {{name}}",
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
+      "questionWithCount": "{{question}} · {{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
       "listSeparator": ", ",
       "sent": "Sent “{{answer}}”",
