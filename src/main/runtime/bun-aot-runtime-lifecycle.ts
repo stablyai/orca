@@ -1,6 +1,6 @@
 import type { Dirent } from 'node:fs'
 import { access, readdir, readFile, rm } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 import process from 'node:process'
 import {
   compareAppVersions,
@@ -38,76 +38,63 @@ function defaultIsPidAlive(pid: number): boolean {
   }
 }
 
-function extractBunAotVersionFromPath(rootDir: string, candidatePath: unknown): string | null {
-  if (typeof candidatePath !== 'string' || candidatePath.length === 0) {
-    return null
-  }
-  const rel = relative(rootDir, candidatePath)
-  if (!rel || rel.startsWith('..') || rel.startsWith(sep)) {
-    return null
-  }
-  const firstSegment = rel.split(/[\\/]/)[0]
-  return firstSegment && firstSegment !== '.' && firstSegment !== '..' ? firstSegment : null
-}
-
 /**
- * Finds `runtime/bun-aot/<version>` directories still pinned by a live detached daemon so
- * pruning never unlinks `process.execPath` out from under an adopted daemon.
+ * Finds `runtime/bun-aot/<version>` directories still pinned by a live detached terminal or
+ * provider-relay daemon so pruning never unlinks `process.execPath` out from under it.
+ * Fails closed (`unsafeToPrune: true`) if a pid-record swap/hold is mid-flight or unreadable.
  */
 export async function findLiveDaemonPinnedBunAotVersions(
   userDataPath: string,
   isPidAlive: (pid: number) => boolean = defaultIsPidAlive
-): Promise<Set<string>> {
+): Promise<{ pinned: Set<string>; unsafeToPrune: boolean }> {
   const pinned = new Set<string>()
-  const daemonDir = join(userDataPath, 'daemon')
-  const bunAotRoot = join(userDataPath, 'runtime', 'bun-aot')
-  let files: string[]
-  try {
-    files = await readdir(daemonDir)
-  } catch {
-    return pinned
-  }
+  let unsafeToPrune = false
+  const daemonDirs = [join(userDataPath, 'daemon'), join(userDataPath, 'daemon', 'relay')]
+
   await Promise.all(
-    files
-      .filter((name) => name.endsWith('.pid'))
-      .map(async (name) => {
-        let parsed: unknown
-        try {
-          parsed = JSON.parse(await readFile(join(daemonDir, name), 'utf8'))
-        } catch {
-          return
-        }
-        if (typeof parsed !== 'object' || parsed === null) {
-          return
-        }
-        const pid = 'pid' in parsed && typeof parsed.pid === 'number' ? parsed.pid : null
-        if (pid === null || pid <= 0 || !isPidAlive(pid)) {
-          return
-        }
-        if ('appVersion' in parsed && typeof parsed.appVersion === 'string') {
-          pinned.add(normalizeTagToVersion(parsed.appVersion))
-        }
-        if ('spawnerExecPath' in parsed) {
-          const v = extractBunAotVersionFromPath(bunAotRoot, parsed.spawnerExecPath)
-          if (v) {
-            pinned.add(v)
-          }
-        }
-        if ('entryPath' in parsed) {
-          const v = extractBunAotVersionFromPath(bunAotRoot, parsed.entryPath)
-          if (v) {
-            pinned.add(v)
-          }
-        }
-      })
+    daemonDirs.map(async (dir) => {
+      let files: string[]
+      try {
+        files = await readdir(dir)
+      } catch {
+        return
+      }
+      if (files.some((name) => name.includes('.swap-') || name.includes('.hold-'))) {
+        unsafeToPrune = true
+      }
+      await Promise.all(
+        files
+          .filter((name) => name.endsWith('.pid'))
+          .map(async (name) => {
+            let parsed: unknown
+            try {
+              parsed = JSON.parse(await readFile(join(dir, name), 'utf8'))
+            } catch {
+              unsafeToPrune = true
+              return
+            }
+            if (typeof parsed !== 'object' || parsed === null) {
+              unsafeToPrune = true
+              return
+            }
+            const pid = 'pid' in parsed && typeof parsed.pid === 'number' ? parsed.pid : null
+            if (pid === null || pid <= 0 || !isPidAlive(pid)) {
+              return
+            }
+            if ('appVersion' in parsed && typeof parsed.appVersion === 'string') {
+              pinned.add(normalizeTagToVersion(parsed.appVersion))
+            }
+          })
+      )
+    })
   )
-  return pinned
+  return { pinned, unsafeToPrune }
 }
 
 /**
- * Keeps disk usage bounded to the active version, any newer pre-staged update, and any version
- * pinned by a live detached daemon; reclaims the rest (or the whole directory when opted out
- * and no live daemon pins a version).
+ * Keeps disk usage bounded to the active version, at most one newest pre-staged update, and any
+ * version pinned by a live detached terminal/relay daemon; reclaims the rest (or the whole
+ * directory when opted out and no live daemon pins a version).
  */
 export async function pruneBunAotRuntimes(options: {
   userDataPath: string
@@ -117,13 +104,17 @@ export async function pruneBunAotRuntimes(options: {
   isPidAlive?: (pid: number) => boolean
 }): Promise<void> {
   const rootDir = join(options.userDataPath, 'runtime', 'bun-aot')
-  const pinnedByLiveDaemon = await findLiveDaemonPinnedBunAotVersions(
+  const { pinned, unsafeToPrune } = await findLiveDaemonPinnedBunAotVersions(
     options.userDataPath,
     options.isPidAlive
   )
-  const keepSet = new Set<string>([...options.keepVersions, ...pinnedByLiveDaemon])
+  if (unsafeToPrune) {
+    return
+  }
+  const keepSet = new Set<string>([...options.keepVersions, ...pinned])
+  const keepNewerThan = options.keepNewerThanVersion
 
-  if (keepSet.size === 0 && !options.keepNewerThanVersion) {
+  if (keepSet.size === 0 && !keepNewerThan) {
     await rm(rootDir, { recursive: true, force: true }).catch(() => {})
     return
   }
@@ -133,14 +124,26 @@ export async function pruneBunAotRuntimes(options: {
   } catch {
     return
   }
+
+  // Keep only the single newest pre-staged update so repeated hourly pre-stages never accumulate.
+  let newestStaged: string | null = null
+  if (keepNewerThan) {
+    for (const entry of entries) {
+      if (isValidAppVersion(entry.name) && compareAppVersions(entry.name, keepNewerThan) > 0) {
+        if (!newestStaged || compareAppVersions(entry.name, newestStaged) > 0) {
+          newestStaged = entry.name
+        }
+      }
+    }
+    if (newestStaged) {
+      keepSet.add(newestStaged)
+    }
+  }
+
   await Promise.all(
     entries.map(async (entry) => {
       const entryPath = join(rootDir, entry.name)
-      const isNewerStaged =
-        Boolean(options.keepNewerThanVersion) &&
-        isValidAppVersion(entry.name) &&
-        compareAppVersions(entry.name, options.keepNewerThanVersion!) > 0
-      if (!keepSet.has(entry.name) && !isNewerStaged) {
+      if (!keepSet.has(entry.name)) {
         // Ignore EBUSY/EPERM on Windows if an older helper is still exiting; next boot removes it.
         await rm(entryPath, { recursive: true, force: true }).catch(() => {})
         return
@@ -200,22 +203,20 @@ export function createBunAotRuntimeLifecycleController(options: {
     ) {
       return
     }
-    if (inFlightPrestageVersion === nextVersion && prestageController) {
+    if (inFlightPrestageVersion === nextVersion) {
       return
     }
     const target = resolveBunAotTarget()
     if (!target) {
       return
     }
-    const installPath = bunAotRuntimeInstallPath(options.userDataPath, nextVersion)
-    if (await pathExists(installPath)) {
-      return
-    }
+    // Claim in-flight slot synchronously before awaiting pathExists to dedupe same-tick calls.
     prestageController?.abort()
     const controller = new AbortController()
     prestageController = controller
     inFlightPrestageVersion = nextVersion
-    const url = bunAotRuntimeDownloadUrl(nextVersion, target.platform, target.arch)
+
+    const installPath = bunAotRuntimeInstallPath(options.userDataPath, nextVersion)
     let stallTimer: ReturnType<typeof setTimeout> | null = null
     const clearStall = (): void => {
       if (stallTimer !== null) {
@@ -228,8 +229,15 @@ export function createBunAotRuntimeLifecycleController(options: {
       stallTimer = setTimeout(() => controller.abort(), BUN_AOT_STALL_TIMEOUT_MS)
       unrefTimer(stallTimer)
     }
-    armStall()
     try {
+      if (await pathExists(installPath)) {
+        return
+      }
+      if (controller.signal.aborted) {
+        return
+      }
+      const url = bunAotRuntimeDownloadUrl(nextVersion, target.platform, target.arch)
+      armStall()
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
