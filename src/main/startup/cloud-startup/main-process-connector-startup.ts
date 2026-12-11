@@ -14,11 +14,15 @@ import { onSystemResume } from '../../power/system-power-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import type { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
 import { stopQuitService } from '../quit/quit-service-stop'
+import {
+  fenceMainProcessCloudOnQuit,
+  isMainProcessCloudFenced,
+  registerMainProcessCloudQuitFence
+} from './cloud-quit-fence'
+
+export { fenceMainProcessCloudOnQuit, isMainProcessCloudFenced }
 
 let sharedBotHosts: SharedBotHosts | null = null
-let cloudExitCommitted = false
-
-export const isMainProcessCloudFenced = (): boolean => cloudExitCommitted
 
 /**
  * The desktop's or Electron `orca serve`'s connector, as this process's own Orca account.
@@ -28,6 +32,11 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   if (isMainProcessCloudFenced() || !state.core.runtime || !state.store) {
     return
   }
+  registerMainProcessCloudQuitFence(() => {
+    // Stop share reads before they can apply the fenced connector's sign-out refusal.
+    stopQuitService('shared agents', () => sharedBotHosts?.stop())
+    stopQuitService('connector', () => mainProcessConnectorCloud()?.fence())
+  })
   const runtime = state.core.runtime
   const userDataPath = getProfileUserDataPath()
   const host = installConnectorHost({
@@ -99,18 +108,6 @@ export function refreshSharedBotHosts(): void {
 /** This process's connector, for the startup, auth and quit hooks. */
 export function mainProcessConnectorCloud(): ConnectorCloud | null {
   return state.core.runtime?.getConnectorCloud() ?? null
-}
-
-/** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */
-export function fenceMainProcessCloudOnQuit(): void {
-  if (cloudExitCommitted) {
-    return
-  }
-  cloudExitCommitted = true
-  // Stop share reads before they can apply the fenced connector's sign-out refusal.
-  stopQuitService('shared agents', () => sharedBotHosts?.stop())
-  stopQuitService('connector', () => mainProcessConnectorCloud()?.fence())
-  stopQuitService('phone relay', () => state.core.relayHost?.stop())
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.

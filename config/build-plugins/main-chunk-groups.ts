@@ -200,7 +200,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
-            isMainStatic
+            isMainStatic || zodFreeWorkerIds.has(id)
               ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
               : `${UNPACKED_CHUNK_PREFIX}session-scanner`
           )

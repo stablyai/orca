@@ -13,7 +13,6 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
-import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
@@ -82,6 +81,8 @@ installWorkerThreadDiagnostics()
 installNativeSha256Digest()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
+  const { openMainWindow: openMainWindowController } =
+    await import('./startup/main-window/main-window-controller')
   return await openMainWindowController(options)
 }
 

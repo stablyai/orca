@@ -44,16 +44,9 @@ import {
 import { setSpawnObserver } from '@orca/process-host/spawn-observer'
 import { setDefaultProcessLauncher } from '@orca/process-host'
 import { launchPlainProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { settledDiffCache } from '../git/source-control/git-read-cache-invalidation'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
 import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
-import {
-  shouldBypassSingleInstanceLock,
-  shouldSkipSingleInstanceLock,
-  acquireSingleInstanceLock,
-  logSingleInstanceLockBypass,
-  logSingleInstanceLockFailure
-} from './profile-startup/single-instance-lock'
+import * as lock from './profile-startup/single-instance-lock'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
@@ -80,13 +73,8 @@ import {
   hasUsableLinuxDisplay,
   missingLinuxDisplayMessage
 } from './linux-display/ensure-virtual-display'
-import {
-  createGpuCrashDiagnosticsRecorder,
-  maybeApplyGpuFallbackForThisLaunch,
-  registerGpuLifecycleHandlers
-} from './gpu-recovery/gpu-lifecycle'
+import * as gpuLifecycle from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
-import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 import { initializeBrowserProcessUserAgent } from '../browser/identity/browser-process-user-agent'
 import { initializeBrowserIdentityModeStore } from '../browser/identity/mode/browser-identity-mode-store'
 import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
@@ -237,20 +225,23 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   if (isMainThreadDiagnosticsEnabled()) {
     // Include process-host spawns too; Git-only probe sites miss rg/ps/PTY helpers.
     setSpawnObserver(recordSubprocessSpawn)
+    void import('../git/source-control/git-read-cache-invalidation').then((m) =>
+      startMainThreadChurnProbe({ extraStats: () => ({ diffCache: m.settledDiffCache.stats() }) })
+    )
   }
   // posix_spawn blocks its caller; under memory/disk pressure a launch on main froze the window for minutes.
   if (process.platform !== 'win32' && process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
     setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
   }
-  startMainThreadChurnProbe({ extraStats: () => ({ diffCache: settledDiffCache.stats() }) })
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
-  const bypass = shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
-  const skip = shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
+  const bypass = lock.shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
+  const skip = lock.shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
   if (bypass) {
     // Allow diagnosis of false macOS lock loss before ordinary logs exist.
-    logSingleInstanceLockBypass()
+    lock.logSingleInstanceLockBypass()
   }
-  const hasLock = skip || bypass || acquireSingleInstanceLock(app, options.requestDesktopActivation)
+  const hasLock =
+    skip || bypass || lock.acquireSingleInstanceLock(app, options.requestDesktopActivation)
   if (state.startupDiagnosticsEnabled) {
     logStartupDiagnostic('single-instance-lock-result', {
       acquired: hasLock,
@@ -260,7 +251,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
   if (!hasLock) {
     // A false lock loss otherwise resembles a silent crash; stderr remains available to packaged macOS and dev callers.
-    logSingleInstanceLockFailure({
+    lock.logSingleInstanceLockFailure({
       isDevDesktop: isDev && !state.isServeMode,
       userDataPath: app.getPath('userData')
     })
@@ -310,7 +301,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Install Crashpad before first renderer; earlier CHECK failures have exit-code evidence only.
   startCrashpadCapture()
   state.crashReports = CrashReportStore.fromUserData()
-  state.gpuCrashDiagnostics = createGpuCrashDiagnosticsRecorder()
+  state.gpuCrashDiagnostics = gpuLifecycle.createGpuCrashDiagnosticsRecorder()
   recordCrashBreadcrumb('app_started', {
     packaged: app.isPackaged,
     platform: process.platform,
@@ -321,7 +312,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
-  maybeApplyGpuFallbackForThisLaunch()
+  gpuLifecycle.maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {
     enableMainProcessGpuFeatures()
   }
@@ -334,7 +325,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     process.stderr.write(`${missingLinuxDisplayMessage(true)}\n`)
     app.exit(1)
   }
-  initializeSyntheticTitleRuntime()
-  registerGpuLifecycleHandlers()
+  const ready = app.whenReady()
+  void ready.then(() =>
+    import('./main-window/synthetic-title-runtime').then((m) => m.initializeSyntheticTitleRuntime())
+  )
+  gpuLifecycle.registerGpuLifecycleHandlers()
   return true
 }
