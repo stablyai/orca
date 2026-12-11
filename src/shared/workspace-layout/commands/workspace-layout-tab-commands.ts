@@ -190,7 +190,7 @@ export function setTabProps(
   if (!tab) {
     return refuse('tab_not_found')
   }
-  if (command.clearLaunchAgent && tab.kind !== 'terminal') {
+  if ((command.clearLaunchAgent || command.viewMode !== undefined) && tab.kind !== 'terminal') {
     return refuse('invalid_params')
   }
   const props = {

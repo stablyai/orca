@@ -161,7 +161,16 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     },
     [openLinearDetailPage]
   )
+  const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
+  const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
+    null
+  )
+  const setSelectedJiraIssue = useCallback((issue: JiraIssue | null) => {
+    setSelectedJiraIssueKey(issue?.key ?? null)
+    setSelectedJiraIssueFallback(issue)
+  }, [])
   const closeTaskDetailPage = useCallback(() => {
+    setSelectedJiraIssue(null)
     const state = useAppStore.getState()
     const currentEntry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
     if (
@@ -188,11 +197,7 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
         openJiraSourceContext: undefined
       }
     }))
-  }, [clearSelectedLinearIssue, setDialogWorkItem])
-  const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
-  const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
-    null
-  )
+  }, [clearSelectedLinearIssue, setDialogWorkItem, setSelectedJiraIssue])
   const selectedJiraIssueKey = pageData.openJiraIssue?.key ?? selectedJiraIssueKeyState
   const selectedJiraIssueFallback = pageData.openJiraIssue ?? selectedJiraIssueFallbackState
   const jiraCacheSnapshot = useAppStore(
@@ -240,10 +245,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     pageData.openJiraSourceContext,
     selectedJiraIssue
   ])
-  const setSelectedJiraIssue = useCallback((issue: JiraIssue | null) => {
-    setSelectedJiraIssueKey(issue?.key ?? null)
-    setSelectedJiraIssueFallback(issue)
-  }, [])
   const openJiraDetailPage = useCallback(
     (issue: JiraIssue) => {
       openTaskPage(

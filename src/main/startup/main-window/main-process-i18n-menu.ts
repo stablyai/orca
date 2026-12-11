@@ -18,22 +18,21 @@ import {
   sendOpenSetupGuide,
   sendOpenWorktreePalette
 } from './main-window-actions'
-import { ensureAutoUpdaterConfigured } from '../../updater/lifecycle/main-window-updater'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 
 export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   const store = state.store
-  if (!store) {
+  const settingsSource = store ?? state.nativeSettings
+  if (!settingsSource) {
     throw new Error('Store must be initialized before menu')
   }
-  await setMainUiLanguage(store.getSettings().uiLanguage)
+  await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
   logStartupMilestone('i18n-ready')
   registerAppMenu({
     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
     ...getAppMenuQuitHandlers(),
     onCheckForUpdates: (options) => {
-      ensureAutoUpdaterConfigured()
       runUserInitiatedUpdateCheck(options)
     },
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
@@ -45,7 +44,8 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     onOpenSettings: openSettingsFromSystemMenu,
     onOpenWorktreePalette: (targetWindow) =>
       sendOpenWorktreePalette(targetWindow instanceof BrowserWindow ? targetWindow : null),
-    toggleFocusedPageDevTools: (focused) => browserManager.toggleDevToolsOfFocusedPage(focused),
+    toggleFocusedPageDevTools: (focused, window) =>
+      browserManager.toggleDevToolsOfFocusedPage(focused, window),
     onOpenSetupGuide: (targetWindow) => {
       recordCrashBreadcrumb('setup_guide_opened')
       sendOpenSetupGuide(targetWindow instanceof BrowserWindow ? targetWindow : null)
@@ -83,19 +83,25 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         state.mainWindow?.webContents.send('ui:toggleStatusBar')
         return
       }
+      if (!store) {
+        return
+      }
       const current = store.getSettings()
-      // Missing default-on values must toggle from visible to hidden.
-      const next = getNextDefaultOnAppearanceSettingValue(current[key])
+      // Missing default-on values must toggle from visible to hidden; the Mobile item is default-off.
+      const next =
+        key === 'showMobileButton'
+          ? current.showMobileButton !== true
+          : getNextDefaultOnAppearanceSettingValue(current[key])
       store.updateSettings({ [key]: next }, { notifyListeners: true })
       rebuildAppMenu()
     },
     getAppearanceState: () => {
-      const settings = store.getSettings()
-      const ui = store.getUI()
+      const settings = settingsSource.getSettings()
+      const ui = settingsSource.getUI()
       return {
         showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,
-        showMobileButton: settings.showMobileButton !== false,
+        showMobileButton: settings.showMobileButton === true,
         showTitlebarAppName: settings.showTitlebarAppName !== false,
         statusBarVisible: ui.statusBarVisible !== false
       }

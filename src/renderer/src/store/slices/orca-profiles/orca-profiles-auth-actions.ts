@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isSignInNoticeVisible } from '@/lib/orca-cloud/sign-in-notice-visibility'
+import { showAccountSwitchRefusal } from '@/lib/orca-cloud/account-switch-refusal'
 import { ORCA_CLOUD_AUTH_SSO_REQUIRED_ERROR } from '../../../../../shared/orca-profile-reconnect-reason'
 import type {
   ConnectCurrentOrcaProfileResult,
@@ -25,7 +26,9 @@ export type OrcaProfilesAuthActions = {
   refreshCurrentOrcaProfileAuth: (args?: {
     silent?: boolean
   }) => Promise<RefreshCurrentOrcaProfileAuthResult | null>
-  signOutCurrentOrcaProfile: () => Promise<SignOutCurrentOrcaProfileResult | null>
+  signOutCurrentOrcaProfile: (options?: {
+    suppressSuccessToast?: boolean
+  }) => Promise<SignOutCurrentOrcaProfileResult | null>
   selectOrcaProfileOrg: (orgId: string | null) => Promise<SelectOrcaProfileOrgResult | null>
 }
 
@@ -124,6 +127,9 @@ export const createOrcaProfilesAuthActions: StateCreator<
               'Sign-in didn’t finish. Try again.'
             )
           )
+        } else if (result.status === 'failed' && result.accountSwitchRefused) {
+          // Said even while signed in: the person picked another account and stayed on this one.
+          showAccountSwitchRefusal(result.error)
         } else if (
           result.status === 'failed' &&
           !alreadyConnected &&
@@ -215,7 +221,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
       }
     },
 
-    signOutCurrentOrcaProfile: async () => {
+    signOutCurrentOrcaProfile: async (options) => {
       nextConnectAttempt += 1
       appliedConnectAttempt = nextConnectAttempt
       try {
@@ -225,7 +231,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
           orcaProfiles: result.profiles,
           orcaProfileAuthStatus: result.auth
         })
-        if (result.auth.state !== 'connected') {
+        if (!options?.suppressSuccessToast && result.auth.state !== 'connected') {
           toast.success(
             translate('auto.store.slices.orca.profiles.a37b5e6d37', 'Signed out of Orca')
           )

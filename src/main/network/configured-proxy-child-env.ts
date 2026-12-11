@@ -1,34 +1,114 @@
 import {
   buildConfiguredProxyEnv,
   getProxyBypassRulesFromEnvironment,
+  normalizeProxyBypassRules,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 
-const GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS = new Set(['socks:', 'socks4:'])
+export const GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS = new Set(['socks:', 'socks4:'])
 const PROXY_URL_KEYS = new Set(PROXY_ENV_KEYS.map((key) => key.toLowerCase()))
+const NO_PROXY_KEY_LOWER = 'no_proxy'
+const SCHEME_ENV_PAIRS = [
+  ['HTTP_PROXY', 'http_proxy'],
+  ['HTTPS_PROXY', 'https_proxy'],
+  ['ALL_PROXY', 'all_proxy']
+] as const
+
+export function hasAnyInheritedProxyEnv(env: NodeJS.ProcessEnv): boolean {
+  return Object.entries(env).some(
+    ([key, value]) => PROXY_URL_KEYS.has(key.toLowerCase()) && Boolean(value?.trim())
+  )
+}
+
+export function hasEnvKeyValue(
+  env: NodeJS.ProcessEnv,
+  names: readonly string[],
+  platform: NodeJS.Platform
+): boolean {
+  if (platform === 'win32') {
+    const target = new Set(names.map((name) => name.toLowerCase()))
+    return Object.entries(env).some(
+      ([key, value]) => target.has(key.toLowerCase()) && Boolean(value?.trim())
+    )
+  }
+  return names.some((name) => Boolean(env[name]?.trim()))
+}
+
+export function readInheritedBypassRules(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const direct = getProxyBypassRulesFromEnvironment(env)
+  if (direct) {
+    return direct.split(';').filter(Boolean)
+  }
+  if (platform === 'win32') {
+    for (const [key, value] of Object.entries(env)) {
+      if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
+        return normalizeProxyBypassRules(value).split(';').filter(Boolean)
+      }
+    }
+  }
+  return []
+}
+
+export function applyProxyEnvToChild(
+  baseEnv: NodeJS.ProcessEnv,
+  proxyUrl: string,
+  extraBypassRules: readonly string[],
+  options: { preserveExistingSchemeKeys?: boolean; platform?: NodeJS.Platform } = {}
+): NodeJS.ProcessEnv {
+  const platform = options.platform ?? process.platform
+  const proxyEnv = buildConfiguredProxyEnv({ httpProxyUrl: proxyUrl })
+  const nextEnv: NodeJS.ProcessEnv = { ...baseEnv }
+  const preserve = options.preserveExistingSchemeKeys === true
+  for (const [upper, lower] of SCHEME_ENV_PAIRS) {
+    if (preserve && hasEnvKeyValue(baseEnv, [upper, lower], platform)) {
+      continue
+    }
+    for (const key of Object.keys(nextEnv)) {
+      if (platform === 'win32' ? key.toLowerCase() === lower : key === upper || key === lower) {
+        delete nextEnv[key]
+      }
+    }
+    nextEnv[upper] = proxyEnv[upper]
+    nextEnv[lower] = proxyEnv[lower]
+  }
+  for (const key of Object.keys(nextEnv)) {
+    if (
+      platform === 'win32'
+        ? key.toLowerCase() === NO_PROXY_KEY_LOWER
+        : key === 'NO_PROXY' || key === 'no_proxy'
+    ) {
+      delete nextEnv[key]
+    }
+  }
+  const noProxy = [
+    ...new Set([...readInheritedBypassRules(baseEnv, platform), ...extraBypassRules])
+  ].join(',')
+  nextEnv.NO_PROXY = noProxy
+  nextEnv.no_proxy = noProxy
+  return nextEnv
+}
 
 // For Go-based CLIs such as glab: unlike buildConfiguredProxyEnv's shared policy, an inherited
 // proxy env wins and NO_PROXY is unioned so no working setup regresses.
 export function withConfiguredProxyEnv(
-  env: NodeJS.ProcessEnv | undefined
+  env: NodeJS.ProcessEnv | undefined,
+  settings = readNetworkProxySettings(),
+  platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv | undefined {
-  const proxyEnv = buildConfiguredProxyEnv(readNetworkProxySettings())
+  const proxyEnv = buildConfiguredProxyEnv(settings)
   const proxyUrl = proxyEnv.HTTPS_PROXY
   if (!proxyUrl || GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS.has(new URL(proxyUrl).protocol)) {
     return env
   }
   const baseEnv = env ?? process.env
-  const hasInheritedProxy = Object.entries(baseEnv).some(
-    ([key, value]) => PROXY_URL_KEYS.has(key.toLowerCase()) && Boolean(value?.trim())
-  )
-  if (hasInheritedProxy) {
+  if (hasAnyInheritedProxyEnv(baseEnv)) {
     return env
   }
-  const bypassRules = [
-    ...getProxyBypassRulesFromEnvironment(baseEnv).split(';'),
-    ...proxyEnv.NO_PROXY.split(',')
-  ].filter(Boolean)
-  const noProxy = [...new Set(bypassRules)].join(',')
-  return { ...baseEnv, ...proxyEnv, NO_PROXY: noProxy, no_proxy: noProxy }
+  return applyProxyEnvToChild(baseEnv, proxyUrl, proxyEnv.NO_PROXY.split(',').filter(Boolean), {
+    platform
+  })
 }

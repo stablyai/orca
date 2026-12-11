@@ -1,8 +1,22 @@
 import { GitMerge, GitPullRequestClosed, GitPullRequestDraft, type LucideIcon } from 'lucide-react'
+import type {
+  CheckStatus,
+  ProviderCheckSummary
+} from '../../../../shared/github/pull-requests/pull-request-types'
+import {
+  getProviderChecksOutcome,
+  type CheckPresentationOutcome
+} from '../../../../shared/source-control/checks/provider-check-summary'
 import type { HostedReviewState } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 
 /** Every review surface renders state from here; `unknown` means we have a number but no fetched state. */
 export type ReviewStateForDisplay = HostedReviewState | 'unknown' | null | undefined
+
+export type ReviewIconToneInput = {
+  state?: HostedReviewState
+  status?: CheckStatus
+  checksSummary?: ProviderCheckSummary
+}
 
 /** Also the tone for an open issue, which reads the same as an open review. */
 export const OPEN_REVIEW_STATE_TONE =
@@ -36,4 +50,44 @@ export function getReviewStateIcon(state: ReviewStateForDisplay): LucideIcon | n
     return GitPullRequestDraft
   }
   return null
+}
+
+// Open reviews take check tones; draft/closed/merged keep state tones, and unconfirmed stateless rows flag problems only.
+export function getReviewChecksTone(status: CheckPresentationOutcome | undefined): string | null {
+  if (status === 'failure') {
+    return 'text-rose-600/90 dark:text-rose-400/90'
+  }
+  if (status === 'pending') {
+    return 'text-amber-700/90 dark:text-amber-500/85'
+  }
+  if (status === 'success') {
+    return 'text-emerald-600 dark:text-emerald-500/80'
+  }
+  return status === 'cancelled' ? 'text-muted-foreground/80 dark:text-muted-foreground/75' : null
+}
+
+export function getCheckTone(review: ReviewIconToneInput): string | null {
+  if ((review.state && review.state !== 'open') || (!review.state && review.status === 'success')) {
+    return null
+  }
+  return getReviewChecksTone(
+    review.status ? getProviderChecksOutcome(review.checksSummary, review.status) : undefined
+  )
+}
+
+export function getStateTone(state: HostedReviewState | undefined): string {
+  if (state === 'merged') {
+    return 'text-purple-600/70 dark:text-purple-400/80'
+  }
+  if (state === 'open') {
+    return 'text-emerald-600 dark:text-emerald-500/80'
+  }
+  return 'text-muted-foreground/80 dark:text-muted-foreground/75'
+}
+
+export function getReviewIconTone(
+  review: ReviewIconToneInput,
+  { showChecks = true }: { showChecks?: boolean } = {}
+): string {
+  return (showChecks ? getCheckTone(review) : null) ?? getStateTone(review.state)
 }

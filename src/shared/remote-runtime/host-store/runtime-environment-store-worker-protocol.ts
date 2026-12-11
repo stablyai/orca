@@ -84,6 +84,11 @@ export type EnvironmentStoreCommand =
     }
   | { operation: 'setWslHostPendingStop'; args: Parameters<typeof core3.setWslHostPendingStop> }
   | {
+      operation: 'setWslHostConnectOnLaunch'
+      args: Parameters<typeof core3.setWslHostConnectOnLaunch>
+    }
+  | { operation: 'setWslHostDistroId'; args: Parameters<typeof core3.setWslHostDistroId> }
+  | {
       operation: 'removeWslHostEnvironment'
       args: Parameters<typeof core3.removeWslHostEnvironment>
     }
@@ -174,6 +179,11 @@ export type EnvironmentStoreSuccess =
       value: ReturnType<typeof core3.reconcileWslHostBridgePorts>
     }
   | { operation: 'setWslHostPendingStop'; value: ReturnType<typeof core3.setWslHostPendingStop> }
+  | {
+      operation: 'setWslHostConnectOnLaunch'
+      value: ReturnType<typeof core3.setWslHostConnectOnLaunch>
+    }
+  | { operation: 'setWslHostDistroId'; value: ReturnType<typeof core3.setWslHostDistroId> }
   | {
       operation: 'removeWslHostEnvironment'
       value: ReturnType<typeof core3.removeWslHostEnvironment>

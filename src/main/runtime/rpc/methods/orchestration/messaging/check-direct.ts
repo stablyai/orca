@@ -10,6 +10,9 @@ import { staleDelivery } from '../../../../orchestration/db/messages/role-mailbo
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
+import { resolveCheckMailAudience } from './check-mail-audience'
+import { readAudienceFilteredDirectMessages } from './check-direct-audience'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -35,15 +38,27 @@ export async function checkDirectMailbox(args: {
   // Honor legacy unread:false callers for compatibility (design doc §5).
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const consumeUnread = !showAll && params.peek !== true
+  const readerSessionId = args.reader?.sessionId
+  const audience = showAll ? null : resolveCheckMailAudience(runtime, readerSessionId)
   const readAndReturn = async () => {
     if (consumeUnread) {
       args.revalidateConsumer()
     }
-    const messages = (
-      showAll
-        ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
-        : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
-    ).filter((message) => args.runId === undefined || message.run_id === args.runId)
+    const messages =
+      audience && readerSessionId
+        ? readAudienceFilteredDirectMessages({
+            runtime,
+            db,
+            handle,
+            sessionId: readerSessionId,
+            audience,
+            typeFilter,
+            runId: args.runId
+          })
+        : (showAll
+            ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
+            : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
+          ).filter((message) => args.runId === undefined || message.run_id === args.runId)
     if (
       consumeUnread &&
       messages.some((message) => message.run_id === ORCHESTRATION_LEGACY_RUN_ID)
@@ -59,7 +74,11 @@ export async function checkDirectMailbox(args: {
         messages: exposeMessages(visibleMessages),
         count: visibleMessages.length,
         ...(params.format || params.inject
-          ? { formatted: visibleMessages.map(formatMessageBanner).join('\n\n') }
+          ? {
+              formatted: visibleMessages
+                .map((message) => formatMessageBanner(message, { peerMail: db }))
+                .join('\n\n')
+            }
           : {})
       })
     return consumeUnread && messages.length
@@ -79,7 +98,7 @@ export async function checkDirectMailbox(args: {
   if (result.count > 0 || !params.wait) {
     return result
   }
-  const deadline = params.timeoutMs == null ? undefined : Date.now() + params.timeoutMs
+  const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   for (;;) {
     // Abort on socket close to release the long-poll slot immediately (design doc §3.1).
     const waitResult = await runtime.waitForMessage(handle, {
@@ -97,8 +116,8 @@ export async function checkDirectMailbox(args: {
       )
     }
     const next = await readAndReturn()
-    // A wake for other mail at this address does not answer a check for one Run id's mail.
-    if (next.count > 0 || waitResult === 'timed_out' || args.runId === undefined) {
+    // A wake for other mail at this address does not answer a check for one Run id's or audience's mail.
+    if (next.count > 0 || waitResult === 'timed_out' || (args.runId === undefined && !audience)) {
       return next
     }
   }

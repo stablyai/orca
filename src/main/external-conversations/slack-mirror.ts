@@ -9,10 +9,10 @@ import type {
   SlackMirrorDeleteBody,
   SlackMirrorStatus
 } from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
 import {
   conversationOpener,
   slackMirrorAvailable,
-  slackMirrorDefault,
   slackMirrorMayPost,
   slackMirrorPosts
 } from '../../shared/connectors/slack-mirror-state'
@@ -93,7 +93,12 @@ export class SlackMirror extends SlackMirrorLinks {
       return linked
     }
     const opener = conversationOpener(asker)
-    const mirror = slackMirrorDefault(opener, this.deps.botSetting(link.bot.botId))
+    const mirror = slackMirrorDefault(
+      opener,
+      asker.place.kind,
+      link.externalId,
+      this.deps.botSetting(link.bot.botId)
+    )
     const next = { ...link, opener, mirror }
     return this.write(linked, next) ? { workspace, link: next } : linked
   }
@@ -169,10 +174,12 @@ export class SlackMirror extends SlackMirrorLinks {
       return false
     }
     const body = await this.deps.readMessage(sessionId, itemId)
-    if (!body) {
+    // Read again after the wait: the link may have changed meanwhile (a mute), and is written whole.
+    const current = this.linkOfSession(sessionId)
+    if (!body || !current) {
       return false
     }
-    this.record(linked, itemId, { state: 'posting', at: Date.now() })
+    this.record(current, itemId, { state: 'posting', at: Date.now() })
     await this.postOnce(sessionId, itemId, clientMessageId, body)
     return true
   }

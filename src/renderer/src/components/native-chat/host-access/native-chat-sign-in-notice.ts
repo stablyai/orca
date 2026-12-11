@@ -22,7 +22,26 @@ export type NativeChatSignInNoticeView = {
   steps?: string
 }
 
-export function nativeChatNotSignedInSentence(agentName: string, t: Translate = translate): string {
+export function nativeChatNotSignedInSentence(
+  agentName: string,
+  t: Translate = translate,
+  setup?: Pick<NativeChatHostSetup, 'signInAccountLabel' | 'switchedToSignInAccount'> | null
+): string {
+  const account = setup?.signInAccountLabel?.trim()
+  if (account) {
+    if (setup?.switchedToSignInAccount) {
+      return t(
+        'components.native-chat.signInNotice.switchedAccountNotSignedIn',
+        "Orca switched this chat to {{account}}, which isn't signed in.",
+        { account }
+      )
+    }
+    return t(
+      'components.native-chat.signInNotice.notSignedInOnAccount',
+      "{{agent}} isn't signed in on {{account}}.",
+      { agent: agentName, account }
+    )
+  }
   return t('components.native-chat.signInNotice.notSignedIn', "{{agent}} isn't signed in.", {
     agent: agentName
   })
@@ -63,8 +82,9 @@ export function nativeChatSignInNoticeView(
     return null
   }
   const entry = agentSessionSetupFor(input.agent)
-  // Antigravity chats keep Orca's own sign-in; chats on the host's agy (`system`) use agy's.
-  if (entry?.agent === 'antigravity' && input.account !== 'system') {
+  // Antigravity signs agy in from here where agy's login serves the chat (setup offers it), else
+  // Settings has the saved method: a key, gcloud or Enterprise's project.
+  if (entry?.agent === 'antigravity' && !input.setup?.signIn) {
     const host = input.setup?.host
     return {
       signedIn: false,
@@ -117,14 +137,29 @@ function signInDescription(
   signIn: NativeChatSignIn,
   t: Translate
 ): string {
+  if (entry?.agent === 'antigravity') {
+    return t(
+      'components.native-chat.signInNotice.signsInAgy',
+      'Signs agy in with Google in your browser'
+    )
+  }
+  if (!signIn.loginCommand && entry?.agent === 'codex') {
+    return t(
+      'components.native-chat.signInNotice.signsInCodexAccount',
+      'Signs in this Codex account'
+    )
+  }
   if (!signIn.loginCommand) {
     return t(
       'components.native-chat.signInNotice.signsInClaudeAccount',
       'Signs in this Claude account'
     )
   }
-  // Claude's system login is a wrapper script; name the command the user would recognize.
-  const command = entry?.agent === 'claude' ? entry.loginCommand.join(' ') : signIn.loginCommand
+  // Claude's system login is a wrapper script; name the command the user would recognize if raw.
+  const command =
+    entry?.agent === 'claude' && signIn.loginCommand.includes('ORCA_CLAUDE_INJECTED_CONFIG_DIR')
+      ? entry.loginCommand.join(' ')
+      : signIn.loginCommand
   return t('components.native-chat.signInNotice.runsCommand', 'Runs {{command}} in a terminal', {
     command
   })

@@ -23,3 +23,7 @@ export function structuredAgentSessionCommandTurn(clientMessageId: string): {
     resultIdentity: { provider: 'orca', clientMessageId: `command-result:${clientMessageId}` }
   }
 }
+
+export function isStructuredAgentSessionCommandTurnId(turnId: string): boolean {
+  return turnId.startsWith('compact:')
+}

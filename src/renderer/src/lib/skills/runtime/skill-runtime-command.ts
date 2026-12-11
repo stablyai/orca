@@ -8,7 +8,11 @@ import {
 } from '../../../../../shared/shell/launch/powershell-native-argument'
 import { buildWslLoginShellCommand } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
 import { isWslShellName } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { resolveWindowsShellStartupFamily } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveWindowsShellStartupFamily
+} from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -187,9 +191,11 @@ function wrapWindowsSkillCommandWithNpxPrerequisite(
 }
 
 function isPosixFamilyWindowsShellConfigured(): boolean {
-  return ['posix', 'unix'].includes(
-    resolveWindowsShellStartupFamily(useAppStore.getState().settings?.terminalWindowsShell)
+  const shell = resolveAvailableWindowsTerminalShell(
+    useAppStore.getState().settings?.terminalWindowsShell,
+    readLocalGitBashAvailability()
   )
+  return ['posix', 'unix'].includes(resolveWindowsShellStartupFamily(shell))
 }
 
 function isRemoteRuntimeEnvironmentFocused(): boolean {

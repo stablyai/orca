@@ -5,8 +5,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { WorkspaceCleanupForgetLocallyButton } from '../removal/workspace-cleanup-forget-locally-button'
+import type { WorkspaceCleanupReviewInfo } from '../candidate-evidence/workspace-cleanup-review-lookup'
+import { getWorkspaceCleanupReviewStateLabel } from '../browse/workspace-cleanup-facet-labels'
 import { getWorkspaceCleanupCandidateAccessibleName } from './workspace-cleanup-host-label'
+import { getReviewTooltip } from './workspace-cleanup-review-labels'
 
 type CandidateRowTrailingProps = {
   candidate: WorkspaceCleanupCandidate
@@ -15,33 +17,33 @@ type CandidateRowTrailingProps = {
   hasExpandableDetails: boolean
   /** Queueable and not already deleting; gates Remove. */
   selectable: boolean
+  reviewInfo: WorkspaceCleanupReviewInfo
   lastActivityLabel: string
-  /** Joined from the workspace-space scan; null when this row was not measured. */
+  lastActiveDetail: string
   sizeLabel: string | null
-  /** False until any row has a measured size. */
   showSizeColumn: boolean
   onIgnore: (candidate: WorkspaceCleanupCandidate) => void
   onRestore: (candidate: WorkspaceCleanupCandidate) => void
   onRemove: (candidate: WorkspaceCleanupCandidate) => void
-  onForgetLocally?: (candidate: WorkspaceCleanupCandidate) => void
   onToggleExpanded: (identity: string) => void
   onView: (candidate: WorkspaceCleanupCandidate) => void
 }
 
-/** Hover actions, then fixed time/size columns, then the chevron, so the numbers never move. */
+/** Hover actions, review pill, fixed activity/size columns, then chevron so numbers stay aligned. */
 export function CandidateRowTrailing({
   candidate,
   identity,
   expanded,
   hasExpandableDetails,
   selectable,
+  reviewInfo,
   lastActivityLabel,
+  lastActiveDetail,
   sizeLabel,
   showSizeColumn,
   onIgnore,
   onRestore,
   onRemove,
-  onForgetLocally,
   onToggleExpanded,
   onView
 }: CandidateRowTrailingProps): React.JSX.Element {
@@ -50,9 +52,10 @@ export function CandidateRowTrailing({
   const expandLabel = expanded
     ? t('auto.components.workspace.cleanup.candidateRow.collapseDetails', 'Collapse details')
     : t('auto.components.workspace.cleanup.candidateRow.expandDetails', 'Expand details')
+  const activityUnknown = candidate.lastActivityAt === 0
 
   return (
-    <div className="flex h-6 shrink-0 items-center gap-3">
+    <div className="flex h-6 shrink-0 items-center gap-2.5">
       {/* Secondary actions surface on row hover or keyboard focus; touch screens always show them. */}
       <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 [[class~='group/row']:has(:focus-visible)_&]:opacity-100 [@media(hover:none)]:opacity-100">
         <RowIconAction
@@ -104,31 +107,56 @@ export function CandidateRowTrailing({
               { value0: accessibleName }
             )}
             className="text-destructive hover:text-destructive"
+            removeTarget={identity}
             onClick={() => onRemove(candidate)}
           />
-        ) : candidate.blockers.includes('ssh-disconnected') && onForgetLocally ? (
-          <WorkspaceCleanupForgetLocallyButton candidate={candidate} onForget={onForgetLocally} />
         ) : (
           <ActionSlotPlaceholder />
         )}
       </div>
-      <div className="flex items-center gap-4 text-xs tabular-nums text-muted-foreground">
-        <RowMetric
-          label={t('components.workspace.cleanup.browse.lastActive', 'Last active {{value0}}', {
-            value0: lastActivityLabel
-          })}
-          value={lastActivityLabel}
-        />
-        {showSizeColumn ? (
+
+      {reviewInfo.label ? <ReviewPill reviewInfo={reviewInfo} /> : null}
+
+      <div className="flex items-center text-xs tabular-nums text-muted-foreground">
+        {activityUnknown ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                className="inline-flex min-w-16 items-center justify-end gap-1.5"
+                aria-label={lastActiveDetail}
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-status-warning"
+                  aria-hidden="true"
+                />
+                <span>{t('components.workspace.cleanup.row.activityUnknownShort', 'Unknown')}</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {lastActiveDetail}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
           <RowMetric
-            label={t('components.workspace.cleanup.browse.sizeOnDisk', 'Size on disk: {{value0}}', {
-              value0:
-                sizeLabel ?? t('components.workspace.cleanup.browse.notMeasured', 'Not measured')
+            label={t('components.workspace.cleanup.browse.lastActive', 'Last active {{value0}}', {
+              value0: lastActivityLabel
             })}
-            value={sizeLabel ?? '—'}
+            value={lastActivityLabel}
           />
-        ) : null}
+        )}
       </div>
+
+      {showSizeColumn ? (
+        <span
+          className={cn(
+            'min-w-14 shrink-0 text-right text-xs tabular-nums',
+            sizeLabel ? 'text-muted-foreground' : 'text-muted-foreground/60'
+          )}
+        >
+          {sizeLabel ?? '—'}
+        </span>
+      ) : null}
+
       {hasExpandableDetails ? (
         <RowIconAction
           tooltip={expandLabel}
@@ -145,12 +173,42 @@ export function CandidateRowTrailing({
   )
 }
 
+function ReviewPill({ reviewInfo }: { reviewInfo: WorkspaceCleanupReviewInfo }): React.JSX.Element {
+  const merged = reviewInfo.state === 'merged'
+  const stateLabel =
+    reviewInfo.state && reviewInfo.state !== 'unknown'
+      ? getWorkspaceCleanupReviewStateLabel(reviewInfo.state)
+      : null
+  const text = stateLabel ? `${reviewInfo.label} · ${stateLabel}` : reviewInfo.label
+  const tooltip = getReviewTooltip(reviewInfo)
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            'inline-flex h-5 max-w-36 shrink-0 items-center truncate rounded-full px-2 text-2xs font-medium',
+            merged
+              ? 'bg-callout-important/10 text-callout-important'
+              : 'bg-muted/50 text-muted-foreground ring-1 ring-inset ring-border/60'
+          )}
+          aria-label={tooltip}
+        >
+          <span className="truncate">{text}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 // Self-describing values ("2h ago", "4.8 GB") right-aligned so rows compare down the column.
 function RowMetric({ label, value }: { label: string; value: string }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="w-16 truncate text-right" aria-label={label}>
+        <span className="min-w-16 max-w-24 truncate text-right" aria-label={label}>
           {value}
         </span>
       </TooltipTrigger>
@@ -168,6 +226,7 @@ function RowIconAction({
   ariaLabel,
   ariaExpanded,
   className,
+  removeTarget,
   onClick
 }: {
   icon?: LucideIcon
@@ -176,6 +235,8 @@ function RowIconAction({
   ariaLabel: string
   ariaExpanded?: boolean
   className?: string
+  /** Marks a row's Remove so Back from confirmation can return focus to it. */
+  removeTarget?: string
   onClick: () => void
 }): React.JSX.Element {
   return (
@@ -187,6 +248,7 @@ function RowIconAction({
           aria-label={ariaLabel}
           aria-expanded={ariaExpanded}
           className={className}
+          data-workspace-cleanup-remove={removeTarget}
           onClick={onClick}
         >
           {Icon ? <Icon className="size-3.5" /> : children}

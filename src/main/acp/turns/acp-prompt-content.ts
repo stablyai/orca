@@ -20,6 +20,7 @@ import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
 } from '../../../shared/file-content/node-bounded-file-reader'
+import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -191,6 +192,42 @@ export async function acpPromptBlocks(
   return blocks
 }
 
+function withEscapedContext(
+  body: AgentJournalMessageItem,
+  context: AgentSessionPrependedContext | undefined,
+  escape: ((text: string) => string) | undefined
+): AgentJournalMessageItem {
+  if (!context || !escape) {
+    return body
+  }
+  if ('blocks' in context) {
+    const blocks = body.blocks.map((block, index) =>
+      index < context.blocks && block.type === 'text'
+        ? { ...block, text: escape(block.text) }
+        : block
+    )
+    return { ...body, blocks }
+  }
+  const [merged, ...rest] = body.blocks
+  if (merged?.type !== 'text') {
+    return body
+  }
+  const text =
+    escape(merged.text.slice(0, context.textChars)) + merged.text.slice(context.textChars)
+  return { ...body, blocks: [{ ...merged, text }, ...rest] }
+}
+
+/** Ends each text block that another follows: Orca's leading context blocks with a paragraph
+ *  break, as one merged block has it, and the rest with the line break the journal joins them by. */
+function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): ContentBlock[] {
+  const lastText = blocks.findLastIndex((block) => block.type === 'text')
+  return blocks.map((block, index) =>
+    block.type === 'text' && index < lastText
+      ? { ...block, text: `${block.text}${index < contextBlocks ? '\n\n' : '\n'}` }
+      : block
+  )
+}
+
 function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
   const [block, ...rest] = body.blocks
   const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
@@ -204,7 +241,8 @@ export async function acpDispatchPrompt(
     spec: Pick<AcpLaunchSpec, 'agent' | 'dialect'>
     connection: Pick<AcpStructuredConnection, 'initialize'>
     cwd: string
-  }
+  },
+  prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
   if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
@@ -213,11 +251,17 @@ export async function acpDispatchPrompt(
     })
   }
   try {
-    return await acpPromptBlocks(
-      body,
+    const blocks = await acpPromptBlocks(
+      withEscapedContext(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined
     )
+    return session.spec.dialect.gluesTextBlocks
+      ? separatedTextBlocks(
+          blocks,
+          prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+        )
+      : blocks
   } catch (error) {
     if (error instanceof AcpPromptContentError) {
       return agentSessionFailureWords(error.failure, {

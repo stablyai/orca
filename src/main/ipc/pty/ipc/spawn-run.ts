@@ -3,7 +3,7 @@ import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { checkPtyIpcLaunchPane, resolveEarlyPaneKey } from './spawn-begin'
 import { stopReplacedPaneOwner } from '../pane/pane-owner-replacement'
-import { keepAbsentBindingForSwap } from './spawn-absent-binding-swap'
+import { keepsAbsentBindingForSwap } from './spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
@@ -20,6 +20,44 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
+import {
+  prepareWindowsCodexAccountRestart,
+  rememberWindowsFallbackLockProvenPty
+} from '../host-env/codex-restart-runtime'
+import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
+
+async function replacePty(
+  ctx: ReturnType<typeof createPtyIpcSpawnState>,
+  replacesPtyId: string
+): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
+  const { deps, args } = ctx
+  const resumesAgent =
+    !args.connectionId && normalizeAgentProviderSession(args.resumeProviderSession) !== null
+  const stop = async () => {
+    ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
+      replacesPtyId,
+      paneKey: resolveEarlyPaneKey(args),
+      worktreeId: args.worktreeId,
+      connectionId: args.connectionId,
+      resumesAgent
+    })
+  }
+  if (args.launchAgent !== 'codex' || args.connectionId) {
+    await stop()
+    return null
+  }
+  return prepareWindowsCodexAccountRestart({
+    replacesPtyId,
+    resumeProviderSession: args.resumeProviderSession,
+    command: args.command,
+    launchEnv: args.env,
+    shareHistoryAcrossAccounts: deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
+    prepareCodexResumeHome: deps.prepareCodexResumeHome,
+    stop,
+    hasStopResult: () => Boolean(ctx.replacedPaneOwner)
+  })
+}
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
@@ -69,6 +107,8 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         ctx.launchCommand = undefined
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
+        ctx.antigravityLaunchAccountId = undefined
+        ctx.antigravityLaunchSelectionRevision = undefined
       },
       paneKey: ctx.reservationPaneKey,
       preAllocatedHandle: ctx.preAllocatedHandle,
@@ -101,21 +141,23 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         deps.transitionSpawnHiddenRendererPtyDeliveryState(ctx.preSpawnHiddenMarkId, false)
       }
     },
-    adoption: () => ({ renderer: true, keepAbsentBinding: keepAbsentBindingForSwap(ctx) }),
+    adoption: () => ({ renderer: true, keepAbsentBinding: keepsAbsentBindingForSwap(ctx) }),
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
-              replacesPtyId: args.replacesPtyId!,
-              paneKey: resolveEarlyPaneKey(args),
-              worktreeId: args.worktreeId,
-              connectionId: args.connectionId
-            })
+            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!)
+            if (preparedCodexRestart) {
+              // This spawn already prepared the home under the replacement reservation.
+              ctx.deps = { ...deps, prepareCodexResumeHome: () => preparedCodexRestart.prepared }
+            }
             await admit()
           }
         }
       : {})
   })
+  if (ctx.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount && outcome.result.id) {
+    rememberWindowsFallbackLockProvenPty(outcome.result.id)
+  }
   return args.agentLaunch === undefined
     ? outcome.result
     : typeof args.agentLaunch === 'object' &&

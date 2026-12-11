@@ -4,10 +4,13 @@ import { publishTerminalViewAttributesAtAppStart } from './terminal-appearance'
 import { subscribeToPublishedTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { remoteRuntimeTerminalColorPush } from '../../../runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
 import { useAppStore } from '../../../store/index'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 
 /** Reports this window's terminal theme to its own host and to every paired host. */
 export function useTerminalViewerColorPublication(): void {
   const settings = useAppStore((s) => s.settings)
+  // Why: a contrast-theme change re-publishes once the palette cache has refreshed.
+  const forcedColors = useForcedColorsPalette()
 
   // Publish without open panes so hosts receive theme changes; deduplication makes unrelated preference edits free.
   useEffect(() => {
@@ -21,7 +24,7 @@ export function useTerminalViewerColorPublication(): void {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     mq.addEventListener('change', publish)
     return () => mq.removeEventListener('change', publish)
-  }, [settings])
+  }, [settings, forcedColors])
 
   useEffect(() => {
     const unsubscribe = subscribeToPublishedTerminalViewAttributes(

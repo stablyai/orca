@@ -30,6 +30,8 @@ export type CookieClearStore = Pick<Cookies, 'get' | 'remove'> & {
 // Write through CDP identities because Electron cookies.set loses partition keys.
 export type CookieImportWriteStore = Pick<Cookies, 'get' | 'remove'> & {
   writeCookieIdentity(identity: CookieClearIdentity): Promise<void>
+  writeCookieIdentities?(identities: readonly CookieClearIdentity[]): Promise<void>
+  readAllCdpCookies?(): Promise<CdpCookie[]>
 }
 
 // Why: cookies.get() leaves out partitionKey, so a whole-jar copy reads through CDP too.

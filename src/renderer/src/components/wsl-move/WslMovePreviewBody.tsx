@@ -15,7 +15,8 @@ import {
   wslMoveChatsStayCopy,
   wslMoveRefusalMessage
 } from './wsl-move-copy'
-import { wslMoveScopeRefusalReason } from './wsl-move-scope-refusal-copy'
+import { wslMoveRefusalRepairable, wslMoveScopeRefusalReason } from './wsl-move-scope-refusal-copy'
+import { WslMoveNotMovingList, type WslMoveNotMovingLine } from './WslMoveNotMovingList'
 import type { WslMoveCounts, WslMoveProjectRow } from './wsl-move-scope-rows'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
@@ -23,11 +24,14 @@ export type WslMovePreviewBodyProps = {
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
-  counts: WslMoveCounts
+  /** From the selection's preview; null until it is ready. */
+  counts: WslMoveCounts | null
   /** The selection's preview; null while it is being checked. */
   preview: WslMovePreview | null
   /** Listed by the whole-distro preview but not moved, each with why. */
-  notMoving: { name: string; why: string }[]
+  notMoving: WslMoveNotMovingLine[]
+  /** Repairs a refused repo's worktree links, then checks the distro again. */
+  onRepair?: (repoId: string) => Promise<void>
   blockers: WslMoveBlockerView[]
   onToggle: (ref: WslMoveRowRef, checked: boolean) => void
   onSkip: (refs: WslMoveRowRef[]) => void
@@ -56,8 +60,8 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
       <div className="space-y-3 text-sm">
         <p data-testid="wsl-move-why">
           {t(
-            'wslMove.preview.why',
-            'Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change, and you can move any project back with “Use on this computer again”.'
+            'wslMove.preview.whyHost',
+            'Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change.'
           )}
         </p>
         <p className="text-muted-foreground">
@@ -97,29 +101,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
-            {selected.length > 0 ? (
+            {selected.length > 0 && props.counts ? (
               <div className="text-xs text-muted-foreground" data-testid="wsl-move-counts">
                 {countsLine(props.counts, t)}
               </div>
             ) : null}
           </div>
         ) : null}
-        {props.notMoving.length > 0 ? (
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-muted-foreground">
-              {t('wslMove.preview.notMoving', 'Not moving')}
-            </div>
-            <ul className="space-y-0.5 text-xs">
-              {props.notMoving.map((entry) => (
-                <li key={entry.name} className="text-muted-foreground">
-                  <span className="text-foreground">{entry.name}</span>
-                  {' — '}
-                  {entry.why}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        <WslMoveNotMovingList lines={props.notMoving} distro={distro} onRepair={props.onRepair} />
         {preview === null && selected.length > 0 ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <LoadingSpinner className="size-3.5" />
@@ -182,10 +171,13 @@ export function wslMoveNotMovingLines(
   nameOf: (ref: WslMoveRowRef) => string,
   distro: string,
   t: Translate = translate
-): { name: string; why: string }[] {
+): WslMoveNotMovingLine[] {
   const refused = preview.refused?.map((entry) => ({
     name: nameOf({ kind: entry.kind === 'repo' ? 'repo' : 'folder', id: entry.id }),
-    why: wslMoveScopeRefusalReason(entry.reason, t)
+    why: wslMoveScopeRefusalReason(entry.reason, t),
+    ...(entry.kind === 'repo' && wslMoveRefusalRepairable(entry.reason)
+      ? { repairRepoId: entry.id }
+      : {})
   }))
   if (preview.outcome !== 'ready') {
     // A refused preview carries why each project can't move when none can.

@@ -31,6 +31,7 @@ export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
 }
 
 // Wildcard bind addresses are not connectable on Windows; use their matching loopback for proxy targets.
+// Sockets take the bare IPv6 literal; URL hosts need the brackets back.
 export function connectableLoopbackHost(hostname: string): string {
   const bare = normalizeLocalhostHostname(hostname)
   if (bare === '0.0.0.0') {
@@ -39,7 +40,7 @@ export function connectableLoopbackHost(hostname: string): string {
   if (bare === '::') {
     return '::1'
   }
-  return hostname
+  return bare
 }
 
 export type LocalhostWorktreeLabelInput = {

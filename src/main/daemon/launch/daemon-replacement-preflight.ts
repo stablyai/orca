@@ -1,6 +1,10 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
+import {
+  recheckHealthAfterTasksMaxRelax,
+  relaxAdoptedDaemonScopeTasksMax
+} from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
@@ -22,6 +26,15 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
 
+export type DaemonLaunchPolicy = {
+  macosLoginSessionWatch?: boolean
+  startupTimeoutMs?: number
+  spawnAdmission?: 'observe' | 'enforce'
+  disableRustDaemon?: boolean
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+}
+
 type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
 
 type ReplacementPreflightOptions = {
@@ -34,6 +47,7 @@ type ReplacementPreflightOptions = {
   attributedReason: DaemonReplaceReason | null
   releaseAdoptionClient: () => void
   preserveDaemon: PreserveDaemon
+  tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
   launchNonce: string
 }
 
@@ -49,6 +63,7 @@ export async function prepareDaemonReplacement(
     attributedReason,
     releaseAdoptionClient,
     preserveDaemon,
+    tryLiveHandover,
     launchNonce
   } = options
   let pendingReplacement:
@@ -58,12 +73,35 @@ export async function prepareDaemonReplacement(
       }
     | undefined
   let confirmedReplacement = false
-  const health = await checkDaemonHealth(socketPath, tokenPath)
+  const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
+  let health = await probeHealth()
+  const pidRecord =
+    health === 'healthy' || health === 'pty-spawn-unhealthy'
+      ? readDaemonPidRecord(getDaemonPidPath(runtimeDir))
+      : null
+  // A daemon whose scope already hit DefaultTasksMax fails the PTY spawn health check; lift its cap and recheck.
+  if (pidRecord) {
+    health = await recheckHealthAfterTasksMaxRelax(
+      health,
+      () => relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }),
+      probeHealth,
+      () =>
+        console.warn(
+          `[daemon] Lifted DefaultTasksMax on saturated daemon PID ${pidRecord.pid}'s durable scope; rechecking health`
+        )
+    )
+  }
   if (health === 'healthy') {
-    const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
     if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
       console.warn(
         `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
+      )
+    } else if (
+      pidRecord &&
+      (await relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }))
+    ) {
+      console.warn(
+        `[daemon] Lifted DefaultTasksMax on adopted daemon PID ${pidRecord.pid}'s durable scope`
       )
     }
     // Check image loss before path mismatch can preserve it as a normal target for fresh terminals.
@@ -121,31 +159,40 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        // Code freshness must not cost live PTYs.
+        // Code freshness must not cost live PTYs; release our own adoption probe connection first
+        // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
+        releaseAdoptionClient()
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
-        if (
-          await shouldPreserveDaemonWithLiveSessions(
-            socketPath,
-            tokenPath,
-            recoveryDeadlineMs,
-            replacementLabel
+        const { cleaned } = await cleanupDaemonForProtocol(
+          runtimeDir,
+          PROTOCOL_VERSION,
+          undefined,
+          {
+            idleOnly: true
+          }
+        )
+        if (!cleaned) {
+          const handedOver = await tryLiveHandover?.()
+          if (handedOver) {
+            return handedOver
+          }
+          console.warn(
+            `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
           )
-        ) {
           return preserveDaemon()
         }
         console.warn(
           stalePackagedBundle
-            ? '[daemon] Replacing daemon launched before the current app bundle was installed'
-            : '[daemon] Replacing daemon launched from a different app path'
+            ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
+            : '[daemon] Replaced idle daemon launched from a different app path'
         )
         pendingReplacement = {
           reason: stalePackagedBundle ? 'stale_bundle' : 'different_app_path',
           liveSessionCount: 0
         }
-        confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
-          .cleaned
+        confirmedReplacement = true
       } else {
         const attributionHealth = await getMacDaemonTccAttributionHealth(
           runtimeDir,
@@ -254,26 +301,4 @@ export async function prepareDaemonReplacement(
     trackDaemonReplaced(pendingReplacement.reason, pendingReplacement.liveSessionCount)
   }
   return null
-}
-
-async function shouldPreserveDaemonWithLiveSessions(
-  socketPath: string,
-  tokenPath: string,
-  recoveryDeadlineMs: number,
-  replacementLabel: string
-): Promise<boolean> {
-  const liveSessionCount = await getAliveDaemonSessionCount(
-    socketPath,
-    tokenPath,
-    recoveryDeadlineMs
-  )
-  if (liveSessionCount === 0) {
-    return false
-  }
-  console.warn(
-    liveSessionCount === null
-      ? `[daemon] Preserving daemon ${replacementLabel} because live session state could not be verified`
-      : `[daemon] Preserving daemon ${replacementLabel} because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
-  )
-  return true
 }

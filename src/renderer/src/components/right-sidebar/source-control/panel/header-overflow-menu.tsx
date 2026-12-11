@@ -1,13 +1,5 @@
 import React from 'react'
-import {
-  List,
-  ListTree,
-  MessageSquare,
-  MoreHorizontal,
-  RefreshCw,
-  Settings2,
-  Unlink
-} from 'lucide-react'
+import { GitGraph, MessageSquare, MoreHorizontal, RefreshCw, Settings2, Unlink } from 'lucide-react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '@/components/ui/button'
@@ -24,7 +16,7 @@ import { useAppStore } from '@/store'
 import { unnestWorktrees } from '../../../sidebar/workspace-actions/parenting/worktree-unnest'
 import { useSourceControlScopeOwner } from './worktree-scope'
 
-type PanelActions = {
+export type SourceControlPanelActions = {
   sourceControlViewMode: SourceControlViewMode
   viewModeToggleDisabled: boolean
   onToggleViewMode: () => void
@@ -33,22 +25,23 @@ type PanelActions = {
   branchCompareRefreshDisabled: boolean
   diffCommentCount: number
   onExpandNotes: () => void
+  /** Absent where the context has no Git history (folders). */
+  onOpenGitGraph?: () => void
+  gitGraphDisabled: boolean
 }
 
 export function SourceControlHeaderOverflowMenu({
   panelActions,
-  worktree
+  worktree,
+  triggerClassName
 }: {
-  panelActions?: PanelActions
+  panelActions?: SourceControlPanelActions
   worktree?: Worktree
+  triggerClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const scopeOwner = useSourceControlScopeOwner()
   const ownerWorktree = worktree ?? scopeOwner?.worktree
-  const viewModeLabel =
-    panelActions?.sourceControlViewMode === 'tree'
-      ? t('auto.components.right.sidebar.SourceControl.a91f8e2b01', 'View as list')
-      : t('auto.components.right.sidebar.SourceControl.b82e9f3c12', 'View as tree')
 
   return (
     <DropdownMenu>
@@ -59,7 +52,7 @@ export function SourceControlHeaderOverflowMenu({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className={ownerWorktree ? 'size-6' : 'size-7'}
+              className={triggerClassName ?? (ownerWorktree ? 'size-6' : 'size-7')}
               aria-label={t(
                 'auto.components.right.sidebar.SourceControl.f71c4a8d90',
                 'More source control actions'
@@ -79,17 +72,15 @@ export function SourceControlHeaderOverflowMenu({
       <DropdownMenuContent align="end" className="min-w-[180px]">
         {panelActions ? (
           <>
-            <DropdownMenuItem
-              disabled={panelActions.viewModeToggleDisabled}
-              onSelect={panelActions.onToggleViewMode}
-            >
-              {panelActions.sourceControlViewMode === 'tree' ? (
-                <List className="size-3.5" />
-              ) : (
-                <ListTree className="size-3.5" />
-              )}
-              {viewModeLabel}
-            </DropdownMenuItem>
+            {panelActions.onOpenGitGraph ? (
+              <DropdownMenuItem
+                disabled={panelActions.gitGraphDisabled}
+                onSelect={panelActions.onOpenGitGraph}
+              >
+                <GitGraph className="size-3.5" />
+                {t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={panelActions.onChangeBaseRef}>
               <Settings2 className="size-3.5" />
               {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}…

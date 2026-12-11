@@ -1,6 +1,6 @@
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import type { Translate } from '../i18n/mobile-i18n'
-import { colors } from '../theme/mobile-theme'
+import type { MobilePalette } from '../theme/mobile-theme'
 import type { CloudWorkspace, CloudWorkspaceStatus } from './cloud-control-plane-client'
 
 export function cloudStatusLabel(status: CloudWorkspaceStatus, t: Translate): string {
@@ -26,8 +26,8 @@ export function cloudStatusLabel(status: CloudWorkspaceStatus, t: Translate): st
   }
 }
 
-/** Read at render time: colors are scheme-dependent getters. */
-export function cloudStatusColor(status: CloudWorkspaceStatus): string {
+/** `colors` is the render's palette (useMobileColors()), so the ink follows the scheme. */
+export function cloudStatusColor(status: CloudWorkspaceStatus, colors: MobilePalette): string {
   switch (status) {
     // Glossary CloudStateDot: shapes carry the state in a neutral ink; colour is only for problems.
     case 'running':

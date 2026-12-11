@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { buildRunTargetRows } from '@/components/new-workspace/run-target/run-target-options'
+import type { RunTargetHostOption } from '@/components/new-workspace/run-target/run-target-options'
+import { cloudBotComputerPickerProps } from './cloud-bot-computer-picker'
+
+const host = (id: string): RunTargetHostOption => ({
+  id,
+  hostId: id === 'local' ? 'local' : `runtime:${id}`,
+  label: id,
+  detail: '',
+  available: true
+})
+
+describe('New bot Computer list with Orca Cloud', () => {
+  it('adds Orca Cloud as its own row and never as a host', () => {
+    let selected = false
+    const props = cloudBotComputerPickerProps({
+      offered: true,
+      selected,
+      setSelected: (next) => {
+        selected = next
+      }
+    })
+    const hosts = [host('local'), host('g16')]
+    const { rows } = buildRunTargetRows({
+      hostOptions: hosts,
+      recipes: props.recipes ?? [],
+      query: '',
+      hasAddHost: false
+    })
+    expect(rows.map((row) => row.kind)).toEqual(['host', 'orca-cloud', 'host'])
+    expect(rows.filter((row) => row.kind === 'host').map((row) => row.option.id)).toEqual([
+      'local',
+      'g16'
+    ])
+    props.onRecipeChange?.('cloud-bot')
+    expect(selected).toBe(true)
+    props.onRecipeChange?.(null)
+    expect(selected).toBe(false)
+  })
+
+  it('offers nothing to an account without cloud.bots', () => {
+    expect(
+      cloudBotComputerPickerProps({ offered: false, selected: false, setSelected: () => {} })
+    ).toEqual({})
+  })
+})

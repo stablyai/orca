@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import type { GitlabGithubStatusActionsModel } from './use-mobile-tasks-gitlab-github-status-actions'
 import { useCallback } from 'react'
@@ -119,6 +120,7 @@ export function useMobileTasksHostedMetadataActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update GitHub pull request')
       } finally {
         finish()
@@ -253,14 +255,15 @@ export function useMobileTasksHostedMetadataActions<
         }
         refreshList()
       } catch (err) {
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
       } finally {
         finish()
       }
     },
-    [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
+    [client, detailPayload, captureTaskListRefresh, tryBeginMutation]
   )
-  return Object.assign(model, { updateGitHubPullRequestMetadata, updateGitLabIssueMetadata })
+  return { ...model, updateGitHubPullRequestMetadata, updateGitLabIssueMetadata }
 }
 
 export type HostedMetadataActionsModel = GitlabGithubStatusActionsModel &

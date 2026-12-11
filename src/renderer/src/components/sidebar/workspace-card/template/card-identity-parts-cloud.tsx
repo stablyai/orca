@@ -58,6 +58,7 @@ export function createCardHostParts(sshControl: SshControl) {
         runtimeMark={
           props.runtime === true ? (
             <WorktreeCardRuntimeHostMark
+              hostId={card.runtimeHostId}
               disconnected={card.isRuntimeDisconnected}
               hostLabel={card.runtimeHostLabel}
             />

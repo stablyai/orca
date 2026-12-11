@@ -2,12 +2,14 @@ import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pan
 import { useTerminalSelectionSearch } from '../../search/use-terminal-selection-search'
 import { useCallback, useEffect, useRef } from 'react'
 import { onActiveTerminalPaneCloseRequest } from './request-active-terminal-pane-close'
+import { registerMountedTerminalLeafCloser } from './mounted-terminal-leaf-close-registry'
+import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '../../../../store/index'
 import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-terminal-pane'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
-import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/running-terminal-close-guard'
+import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
 import { probePtyRunningWork } from '../../../terminal/tab-lifecycle/pty-running-work-probe'
 import { clearPaneTerminalError } from '../../errors/terminal-error-accumulation'
 import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
@@ -230,6 +232,27 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     () => onActiveTerminalPaneCloseRequest(tabId, closeActivePane),
     [closeActivePane, tabId]
   )
+  const closeLeafById = useCallback(
+    (leafId: string): boolean => {
+      const manager = managerRef.current
+      const paneId = manager?.getNumericIdForLeaf(leafId) ?? null
+      if (paneId === null) {
+        return false
+      }
+      if ((manager?.getPanes().length ?? 0) <= 1) {
+        closeTerminalTab(tabId, {
+          reason: 'user',
+          force: true,
+          skipRunningProcessConfirm: true
+        })
+        return true
+      }
+      executeClosePane(paneId, 'user')
+      return true
+    },
+    [executeClosePane, managerRef, tabId]
+  )
+  useEffect(() => registerMountedTerminalLeafCloser(tabId, closeLeafById), [closeLeafById, tabId])
   const { handleSearchSelectedText } = useTerminalSelectionSearch()
   const handleConfirmClose = useCallback(
     (dontAskAgain: boolean) => {

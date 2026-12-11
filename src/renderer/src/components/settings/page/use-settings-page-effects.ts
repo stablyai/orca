@@ -1,14 +1,15 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
+import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
+import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
 import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { resolveAppearanceAccordionDeepLink } from '../appearance/appearance-usage-percentage-search'
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { translate } from '@/i18n/i18n'
 import {
@@ -16,17 +17,21 @@ import {
   resolveSettingsTargetRepoId
 } from '../navigation/settings-project-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
+import { useSettingsFindShortcut } from './use-settings-find-shortcut'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
-import { setSettingsActiveSection } from '../host-scope/settings-active-section'
 import {
-  resolveAccountBillingTarget,
-  resolveCloudAgentSignInsTarget
-} from '@/hooks/settings-navigation-orca-cloud-sections'
+  resolveCloudSettingsNavigationTarget,
+  usePublishSettingsActiveSection
+} from './settings-page-cloud-navigation'
 import {
   getSettingsSectionId,
   SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID,
   SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS
 } from '../navigation/settings-navigation-foundations'
+import {
+  cancelPendingSettingsTargetFocus,
+  holdSettingsTargetFocusRequest
+} from '../navigation/settings-target-focus'
 
 export function useSettingsPageEffects(
   model: SettingsStoreModel,
@@ -35,6 +40,9 @@ export function useSettingsPageEffects(
   const {
     activeSectionId,
     setGeneralSubPage,
+    setMcpServerSubPage,
+    setProjectSubPage,
+    settingsHostScope,
     clearSettingsTarget,
     fetchKeybindings,
     fetchSettings,
@@ -62,21 +70,28 @@ export function useSettingsPageEffects(
     hasUnsavedSourceControlAiPromptChangesRef,
     pendingNavSectionRef,
     pendingScrollTargetRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     promptDiscardSourceControlAiPromptChanges,
     searchInputRef,
     shortcutsEscapeConfirmUntilRef
   } = interactions
 
-  useEffect(() => {
-    setSettingsActiveSection(activeSectionId)
-    return () => setSettingsActiveSection(null)
-  }, [activeSectionId])
+  usePublishSettingsActiveSection(activeSectionId)
 
   useEffect(() => {
     if (activeSectionId !== 'general') {
       setGeneralSubPage(null)
     }
   }, [activeSectionId, setGeneralSubPage])
+
+  // A server's page is one host's; another host or section goes back to the list.
+  const settingsHostKey = runtimeTargetEnvironmentId(settingsHostScope.target)
+  useEffect(() => {
+    setMcpServerSubPage((page) =>
+      page && activeSectionId === 'mcp-servers' && page.host === settingsHostKey ? page : null
+    )
+  }, [activeSectionId, settingsHostKey, setMcpServerSubPage])
 
   useEffect(() => {
     fetchSettings()
@@ -167,37 +182,16 @@ export function useSettingsPageEffects(
     }
   }, [hasUnsavedSourceControlAiPromptChangesRef, promptDiscardSourceControlAiPromptChanges])
 
-  useEffect(() => {
-    const handleFindShortcut = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) {
-        return
-      }
-      if (!keybindingMatchesAction('settings.search', event, getShortcutPlatform(), keybindings)) {
-        return
-      }
-      const input = searchInputRef.current
-      if (!input) {
-        return
-      }
-      event.preventDefault()
-      input.focus()
-      input.select()
-    }
-
-    document.addEventListener('keydown', handleFindShortcut)
-    return () => document.removeEventListener('keydown', handleFindShortcut)
-  }, [keybindings, searchInputRef])
+  useSettingsFindShortcut(keybindings, searchInputRef)
 
   useEffect(() => {
     if (!settings || !requestedNavigationTarget) {
       return
     }
-    // Plan & billing is part of Account + Billing in Orca Cloud builds; old links land on that part.
-    // Old links to Agent accounts' Orca Cloud part land on Cloud agent sign-ins.
-    const cloudSettingsAvailable = orcaCloudApiAvailable && showDesktopOnlySettings
-    const settingsNavigationTarget = resolveCloudAgentSignInsTarget(
-      resolveAccountBillingTarget(requestedNavigationTarget, cloudSettingsAvailable),
-      cloudSettingsAvailable
+    // Old links land where an Orca Cloud build moved their section.
+    const settingsNavigationTarget = resolveCloudSettingsNavigationTarget(
+      requestedNavigationTarget,
+      orcaCloudApiAvailable && showDesktopOnlySettings
     )
 
     const paneSectionId = getSettingsSectionId(
@@ -232,16 +226,30 @@ export function useSettingsPageEffects(
         )
       }
     }
-    if (settingsNavigationTarget.pane === 'general') {
+    if (settingsNavigationTarget.pane === 'repo') {
+      setProjectSubPage(resolveProjectSubPage(settingsNavigationTarget.sectionId))
+    } else if (settingsNavigationTarget.pane === 'general') {
       setGeneralSubPage(resolveGeneralSubPage(settingsNavigationTarget.sectionId))
+    } else if (settingsNavigationTarget.pane === 'mcp-servers') {
+      setMcpServerSubPage(
+        mcpServerSubPageFromNavigation(settingsNavigationTarget, settingsHostScope.target)
+      )
     }
     cancelSettingsListReveal()
     consumeSettingsNavigation(requestedNavigationTarget)
+    // A newer navigation supersedes any focus an earlier deep link is still waiting to give.
+    cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
     pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots'
+      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
         ? paneSectionId
         : (settingsNavigationTarget.sectionId ?? paneSectionId)
+    if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {
+      holdSettingsTargetFocusRequest(
+        { pendingFocusTargetRef, pendingFocusWatchRef },
+        settingsNavigationTarget.sectionId
+      )
+    }
     setHighlightedSettingsTarget(
       settingsNavigationTarget.pane === 'developer-permissions' &&
         settingsNavigationTarget.sectionId
@@ -277,6 +285,8 @@ export function useSettingsPageEffects(
     closeSettingsPageWithPromptGuard,
     pendingNavSectionRef,
     pendingScrollTargetRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     repoIdToHostSelection,
     repoIdToRepresentative,
     setHighlightedSettingsTarget,
@@ -286,6 +296,9 @@ export function useSettingsPageEffects(
     setRemoteServerAddIntentSignal,
     consumeSettingsNavigation,
     setGeneralSubPage,
+    setMcpServerSubPage,
+    setProjectSubPage,
+    settingsHostScope.target,
     setSettingsProjectHostSelection,
     setSshHostAddIntentSignal,
     settings,

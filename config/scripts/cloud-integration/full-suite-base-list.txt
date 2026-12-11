@@ -38,6 +38,10 @@ src/main/ipc/notifications-subject-retirement.test.ts
 src/main/orcad/orcad-forked-child-paths.test.ts
 src/main/runtime/push/notifications/mobile-notification-dismissal-read-failure.test.ts
 src/main/runtime/push/notifications/mobile-notification-dismissal-store.test.ts
+# sync-1207: fails identically on upstream ca0e83a4b959 on omarchy (the staged-prompt pointer embeds TMPDIR: 309 chars, not < 300).
+src/main/runtime/terminal/input/terminal-agent-prompt-resubmit.test.ts
+# sync-1207: fails identically on upstream ca0e83a4b959 on omarchy.
+src/main/startup/pty-startup/legacy-relay-host-reattach.test.ts
 src/main/text-generation/source-control-wsl-prompt.test.ts
 src/shared/remote-runtime/host-store/wsl-host-deployment-store.test.ts
 tests/e2e/helpers/persisted-profile-state.unit.test.ts
@@ -52,3 +56,6 @@ src/main/daemon/shell-readiness/testing/shell-ready-bash-wrapper.test.ts
 src/main/native-chat/agent-session-journal/journal-domain-lifecycle.test.ts
 src/main/providers/local-pty/local-pty-shell-ready-wrapper-generation.test.ts
 src/main/ssh/legacy-relay/endpoints/ssh-relay-endpoint-incumbent-shell.integration.test.ts
+# sync-1210: fails identically on upstream cb626cc5e6e7 (same test and code) on omarchy, whose global git config sets
+# diff.mnemonicPrefix=true, so headers read c/ i/ instead of a/ b/.
+src/main/runtime/workspaces/task-folder/project-worktree-companion-actions.test.ts

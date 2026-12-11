@@ -35,7 +35,9 @@ export function useComposerQuickAgent(
   cardProps: ComposerQuickAgentProps,
   settings: (NewTabAgentMenuSettings & AgentPickerDefaultSettings) | null | undefined,
   quickAgentOverride: TuiAgent | null | undefined,
-  setQuickAgentOverride: (agent: TuiAgent | null | undefined) => void
+  setQuickAgentOverride: (agent: TuiAgent | null | undefined) => void,
+  /** The picker rows' host list (a paired server's, or this client's while it hasn't stated one). */
+  hostPreferences: { disabledTuiAgents: Iterable<unknown> | null | undefined; inherited: boolean }
 ) {
   // The picker rows' workspace when known, so the offered list and the rows read one host.
   const launchWorkspace =
@@ -52,13 +54,20 @@ export function useComposerQuickAgent(
   const detected = detectedAgentIds ? [...detectedAgentIds] : null
   const choicePending = (agent: TuiAgent): boolean =>
     !orcaCloud && agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
+  // Orca Cloud follows this client's settings. Elsewhere the rows' host list governs picks; until a
+  // paired server states it, preselect by this client's list.
+  const disabledTuiAgents = orcaCloud
+    ? settings?.disabledTuiAgents
+    : hostPreferences.disabledTuiAgents
+  const preselectDisabledTuiAgents =
+    orcaCloud || hostPreferences.inherited ? settings?.disabledTuiAgents : disabledTuiAgents
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = orcaCloud
     ? pickOrcaCloudAgent(settings?.defaultTuiAgent, settings?.disabledTuiAgents)
     : pickQuickWorkspaceAgent(
         settings?.defaultTuiAgent,
         detectedAgentIds,
-        settings?.disabledTuiAgents,
+        preselectDisabledTuiAgents,
         offeredAgentIds,
         choicePending
       )
@@ -69,7 +78,7 @@ export function useComposerQuickAgent(
     detectedAgentIds,
     offeredAgentIds,
     selectedChoiceUnresolved: Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
-    disabledTuiAgents: settings?.disabledTuiAgents
+    disabledTuiAgents
   })
   // Repair invalid picks before children render them. Orca Cloud only derives its agent, so a
   // local-only pick returns when the user switches back to a host that has it.
@@ -86,5 +95,13 @@ export function useComposerQuickAgent(
   const agentNotice: string | undefined = undefined
   // Inside the open menu only, which image agents a cloud workspace can run as-is.
   const statusLabels = useOrcaCloudAgentPickerStatusLabels(orcaCloud)
-  return { orcaCloud, orcaCloudModel, quickAgent, chipAgentIds, agentNotice, statusLabels }
+  return {
+    orcaCloud,
+    orcaCloudModel,
+    launchWorkspace,
+    quickAgent,
+    chipAgentIds,
+    agentNotice,
+    statusLabels
+  }
 }

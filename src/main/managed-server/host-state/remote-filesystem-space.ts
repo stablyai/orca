@@ -9,5 +9,6 @@ export function formatKb(kb: number): string {
     return `${kb} KB`
   }
   const mb = kb / 1024
-  return mb < 1024 ? `${mb.toFixed(1)} MB` : `${(mb / 1024).toFixed(1)} GB`
+  const mbLabel = mb.toFixed(1)
+  return Number(mbLabel) < 1024 ? `${mbLabel} MB` : `${(mb / 1024).toFixed(1)} GB`
 }

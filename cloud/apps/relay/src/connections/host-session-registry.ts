@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { RELAY_DEFAULT_REGION, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
-import { AuthRefreshSchema, DeviceRevokeSchema, HostChallengeAckSchema, HostHelloSchema, InviteCreateSchema, RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS, RELAY_HOST_CAPABILITY_IDLE_REGIONAL_REHOME } from '@orca-cloud/relay-contract/control-messages'
+import { AuthRefreshSchema, DeviceRevokeSchema, HostChallengeAckSchema, HostHelloSchema, InviteCreateSchema, MAX_EARLY_E2EE_HEADER_BYTES, RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO, RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS, RELAY_HOST_CAPABILITY_IDLE_REGIONAL_REHOME } from '@orca-cloud/relay-contract/control-messages'
 import { buildHostChallengePlaintext, buildHostProofMacInput, buildHostProofTranscript } from '@orca-cloud/relay-contract/host-proof-transcript'
 import { CONTROL_CONTINUITY_LIMITS } from '@orca-cloud/relay-contract/control-continuity'
 import { DeviceCredentialInstallSchema, DeviceCredentialInstallStatusSchema, DeviceResumeConfirmSchema } from '@orca-cloud/relay-contract/credential-messages'
@@ -123,6 +123,14 @@ type PendingConnection = {
   phonePath: 'db' | 'memory'
   capacityReservation?: PendingHostDataReservation
   timing: ClientAcceptTiming
+  earlyE2eeRequested?: boolean
+  consumeLeadingClientFrame?: () => ((data: RawData, binary: boolean) => boolean) | undefined
+}
+
+function timingSafeEqualUtf8(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB)
 }
 
 // Carries the phone-side accept clock across to the desktop's data leg, which
@@ -796,7 +804,11 @@ export class HostSessionRegistry {
     socket: WebSocket,
     hostId: string,
     credential: string,
-    capacityReservation?: PendingHostDataReservation
+    capacityReservation?: PendingHostDataReservation,
+    early?: {
+      e2eeHello?: string
+      consumeLeadingClientFrame?: () => ((data: RawData, binary: boolean) => boolean) | undefined
+    }
   ): Promise<void> {
     const release = this.beginIdleWork(hostId)
     if (!release) {
@@ -805,7 +817,7 @@ export class HostSessionRegistry {
       return
     }
     try {
-      await this.acceptClientUnfenced(socket, hostId, credential, capacityReservation)
+      await this.acceptClientUnfenced(socket, hostId, credential, capacityReservation, early)
     } finally {
       release()
     }
@@ -815,7 +827,11 @@ export class HostSessionRegistry {
     socket: WebSocket,
     hostId: string,
     credential: string,
-    capacityReservation?: PendingHostDataReservation
+    capacityReservation?: PendingHostDataReservation,
+    early?: {
+      e2eeHello?: string
+      consumeLeadingClientFrame?: () => ((data: RawData, binary: boolean) => boolean) | undefined
+    }
   ): Promise<void> {
     // Paced drains tell hosts minutes apart; reject phones only after their host is told or the entire window becomes an outage.
     if (this.drainSentHosts.has(hostId)) {
@@ -984,6 +1000,11 @@ export class HostSessionRegistry {
         RELAY_PHONE_CLOSE_REASON.HOST_ATTACH_TIMEOUT
       )
     }, RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs)
+    const e2eeHelloSent =
+      typeof early?.e2eeHello === 'string' &&
+      early.e2eeHello.length > 0 &&
+      early.e2eeHello.length <= MAX_EARLY_E2EE_HEADER_BYTES &&
+      this.hostCapabilities.get(session.socket)?.has(RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO) === true
     const pending: PendingConnection = {
       connId,
       connTicket,
@@ -995,7 +1016,11 @@ export class HostSessionRegistry {
       capacityReservation,
       // Attach starts where the activity stage ended, so the conn-open send is
       // charged to it and no wall-clock gap goes unattributed.
-      timing: { startedAt: acceptStartedAt, connOpenAt: stageCursor, stageMs }
+      timing: { startedAt: acceptStartedAt, connOpenAt: stageCursor, stageMs },
+      ...(e2eeHelloSent ? { earlyE2eeRequested: true } : {}),
+      ...(early?.consumeLeadingClientFrame
+        ? { consumeLeadingClientFrame: early.consumeLeadingClientFrame }
+        : {})
     }
     capacityReservation?.bind(connId)
     session.pendingConns.set(connId, pending)
@@ -1005,7 +1030,8 @@ export class HostSessionRegistry {
       connTicket,
       kind: reservation.credentialKind,
       relayDeviceId: reservation.relayDeviceId,
-      attachDeadlineMs: RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs
+      attachDeadlineMs: RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs,
+      ...(e2eeHelloSent ? { e2eeHello: early!.e2eeHello } : {})
     })
     socket.once('close', () => {
       const current = session.pendingConns.get(connId)
@@ -1098,11 +1124,34 @@ export class HostSessionRegistry {
     this.forgetPendingConnOwner(session, connId)
   }
 
+  canAttachHostDataEarly(
+    connId: string,
+    connTicket: string,
+    generation: number,
+    earlyE2eeReady: string | null
+  ): { ok: boolean; forwardE2eeReady: boolean } {
+    const owner = this.pendingConnOwners.get(connId)
+    const pending = owner?.pendingConns.get(connId)
+    if (
+      !owner ||
+      !pending ||
+      !timingSafeEqualUtf8(pending.connTicket, connTicket) ||
+      owner.generation !== generation ||
+      (owner.state !== 'active' && owner.state !== 'drain-only') ||
+      pending.client.readyState !== pending.client.OPEN
+    ) {
+      return { ok: false, forwardE2eeReady: false }
+    }
+    return { ok: true, forwardE2eeReady: Boolean(earlyE2eeReady && pending.earlyE2eeRequested) }
+  }
+
   async acceptHostData(
     socket: WebSocket,
     connId: string,
     connTicket: string,
-    generation: number
+    generation: number,
+    earlyE2eeReady?: string | null,
+    attachedByUpgrade = false
   ): Promise<boolean> {
     const owner = this.pendingConnOwners.get(connId)
     const release = owner ? this.beginIdleWork(owner.relayHostId) : () => {}
@@ -1111,7 +1160,15 @@ export class HostSessionRegistry {
       return false
     }
     try {
-      return await this.acceptHostDataUnfenced(socket, connId, connTicket, generation, owner)
+      return await this.acceptHostDataUnfenced(
+        socket,
+        connId,
+        connTicket,
+        generation,
+        owner,
+        earlyE2eeReady,
+        attachedByUpgrade
+      )
     } finally {
       release()
     }
@@ -1122,13 +1179,15 @@ export class HostSessionRegistry {
     connId: string,
     connTicket: string,
     generation: number,
-    session: HostSession | undefined
+    session: HostSession | undefined,
+    earlyE2eeReady?: string | null,
+    attachedByUpgrade = false
   ): Promise<boolean> {
     const pending = session?.pendingConns.get(connId)
     if (
       !session ||
       !pending ||
-      pending.connTicket !== connTicket ||
+      !timingSafeEqualUtf8(pending.connTicket, connTicket) ||
       session.generation !== generation ||
       (session.state !== 'active' && session.state !== 'drain-only')
     ) {
@@ -1201,10 +1260,17 @@ export class HostSessionRegistry {
       socket.close(RELAY_CLOSE_CODE.DRAINING, 'host retired during attachment')
       return false
     }
+    const dropLeadingClientFrame = pending.consumeLeadingClientFrame?.()
+    const dropLeadingHostFrame = attachedByUpgrade
+      ? (data: RawData, binary: boolean) =>
+          !binary && data.toString().startsWith('{"type":"host-data-auth"')
+      : undefined
     const close = wireSplice({
       client: pending.client,
       host: socket,
       budget: this.queuedByteBudget,
+      ...(dropLeadingClientFrame ? { dropLeadingClientFrame } : {}),
+      ...(dropLeadingHostFrame ? { dropLeadingHostFrame } : {}),
       onClose: () => {
         session.activeConnIds.delete(connId)
         session.activeSplices.delete(connId)
@@ -1238,6 +1304,7 @@ export class HostSessionRegistry {
       return false
     }
     const helloAt = this.now()
+    const forwardE2eeReady = Boolean(earlyE2eeReady && pending.earlyE2eeRequested)
     send(pending.client, 'relay-hello', {
       ok: true,
       credentialKind: pending.reservation.credentialKind,
@@ -1251,8 +1318,12 @@ export class HostSessionRegistry {
               ? {}
               : { graceExpiresAt: pending.reservation.graceExpiresAt })
           }
-        : {})
+        : {}),
+      ...(forwardE2eeReady ? { e2eeHelloForwarded: true } : {})
     })
+    if (forwardE2eeReady && pending.client.readyState === pending.client.OPEN) {
+      pending.client.send(earlyE2eeReady!)
+    }
     this.recordClientAcceptCompleted(session, pending, attachedAt, helloAt)
     return true
   }

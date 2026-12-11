@@ -2105,18 +2105,81 @@ def is_enter_key(raw):
     return key_name(raw) in {"Return", "KP_Enter"}
 
 
+LINUX_MODIFIER_ALIASES = {
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "cmdorctrl": "ctrl",
+    "commandorcontrol": "ctrl",
+    "alt": "alt",
+    "option": "alt",
+    "shift": "shift",
+    "cmd": "super",
+    "command": "super",
+    "super": "super",
+    "win": "super",
+    "meta": "meta",
+}
+
+
+ASCII_WHITESPACE = " \t\r\n"
+
+
 def key_name(raw):
+    trimmed = str(raw).strip(ASCII_WHITESPACE)
     aliases = {
         "return": "Return", "enter": "Return", "tab": "Tab", "escape": "Escape", "esc": "Escape",
         "backspace": "BackSpace", "delete": "Delete", "space": "space", "left": "Left", "right": "Right",
         "up": "Up", "down": "Down", "home": "Home", "end": "End", "insert": "Insert",
         "pageup": "Page_Up", "page_up": "Page_Up", "pagedown": "Page_Down", "page_down": "Page_Down",
     }
-    return aliases.get(str(raw).lower(), str(raw))
+    return aliases.get(trimmed.lower(), trimmed)
+
+
+def split_key_spec(raw):
+    trimmed = str(raw).strip(ASCII_WHITESPACE)
+    if not trimmed:
+        raise RuntimeError(f"unsupported key '{raw}'")
+    if trimmed == "+":
+        return ["+"]
+    raw_parts = [part.strip(ASCII_WHITESPACE) for part in trimmed.split("+")]
+    if len(raw_parts) >= 3 and raw_parts[-1] == "" and raw_parts[-2] == "":
+        parts = raw_parts[:-2] + ["+"]
+    else:
+        parts = raw_parts
+    if any(not part for part in parts):
+        raise RuntimeError(f"unsupported key '{raw}'")
+    return parts
+
+
+def parse_hotkey_spec(raw):
+    parts = split_key_spec(raw)
+    modifiers = []
+    key_part = None
+    for part in parts:
+        modifier = LINUX_MODIFIER_ALIASES.get(part.lower())
+        if modifier is not None:
+            if modifier not in modifiers:
+                modifiers.append(modifier)
+        else:
+            if key_part is not None:
+                raise RuntimeError(f"unsupported key '{raw}'")
+            key_part = part
+    if key_part is None:
+        raise RuntimeError(f"unsupported key '{raw}'")
+    if key_part == "+":
+        formatted_key = "plus"
+    elif len(key_part) == 1 and modifiers:
+        # xdotool treats an upper-case letter as its shifted keysym, so ctrl+A would press ctrl+shift+a.
+        formatted_key = key_part.lower()
+    else:
+        formatted_key = key_name(key_part)
+    return "+".join([*modifiers, formatted_key]), bool(modifiers), key_part
 
 
 def press_key(raw, window=None):
     name = key_name(raw)
+    if not name:
+        raise RuntimeError(f"unsupported key '{raw}'")
     if len(name) == 1:
         type_text(name, window)
         return
@@ -2127,18 +2190,15 @@ def press_key(raw, window=None):
 
 
 def hotkey(raw, window=None):
-    key_spec = re.sub(r"(?i)commandorcontrol|cmdorctrl", "ctrl", str(raw))
-    if "+" in key_spec:
-        # xdotool treats an upper-case letter as its shifted keysym, so ctrl+A would press ctrl+shift+a.
-        key_spec = "+".join(part.lower() if len(part) == 1 else part for part in key_spec.split("+"))
+    key_spec, has_modifiers, key_part = parse_hotkey_spec(raw)
     xdotool = shutil.which("xdotool")
     if xdotool:
         require_idle_keyboard()
         subprocess.run([xdotool, "key", key_spec], check=True)
         return
-    if "+" in key_spec:
+    if has_modifiers:
         raise RuntimeError("hotkey combinations require xdotool")
-    press_key(key_spec, window)
+    press_key(key_part, window)
 
 
 @contextmanager

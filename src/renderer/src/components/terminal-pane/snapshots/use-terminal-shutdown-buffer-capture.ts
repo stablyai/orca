@@ -7,6 +7,7 @@ import {
 import { captureTerminalShutdownLayout } from './terminal-shutdown-layout-capture'
 import { resolveLeafScrollbackBuffers } from './leaf-scrollback-resolution'
 import { shouldPreserveTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+import { TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
 
 export function useTerminalShutdownBufferCapture({
@@ -54,7 +55,10 @@ export function useTerminalShutdownBufferCapture({
           localOnly: state.localOnlyScrollbackByTabId[tabId]
         }),
         captureBuffers: shouldCaptureScrollbackBuffers,
-        clearedScrollbackLeafIds: clearedScrollbackLeafIdsRef.current
+        clearedScrollbackLeafIds: clearedScrollbackLeafIdsRef.current,
+        // Orca Cloud: a shared (quit) capture is the saved copy a remote/cloud pane reopens with,
+        // so it keeps the saved-pane limit; frequent local-only cold parks keep upstream's cap.
+        ...(options?.localOnly ? {} : { maxBufferBytes: TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT })
       })
       if (options?.localOnly && layout.buffersByLeafId) {
         // Cold parks are frequent: keep layout structure shared but buffer bytes in the local-only field excluded from remote export.

@@ -69,7 +69,9 @@ export function createCloudWorkspacesClient(options: CloudWorkspacesClientOption
     schema: z.ZodType<T>,
     body?: unknown,
     timeoutMs = CONTROL_TIMEOUT_MS,
-    maxBytes = MAX_RESPONSE_BYTES
+    maxBytes = MAX_RESPONSE_BYTES,
+    /** A bot-class workspace's `x-orca-bot-access` assertion (DESIGN 4.4.5). */
+    extraHeaders: Record<string, string> = {}
   ): Promise<T> {
     const signal = AbortSignal.timeout(timeoutMs)
     let token: string
@@ -84,6 +86,7 @@ export function createCloudWorkspacesClient(options: CloudWorkspacesClientOption
       response = await doFetch(new URL(path, base), {
         method,
         headers: {
+          ...extraHeaders,
           authorization: `Bearer ${token}`,
           accept: 'application/json',
           ...(body === undefined ? {} : { 'content-type': 'application/json' })
@@ -151,25 +154,49 @@ export function createCloudWorkspacesClient(options: CloudWorkspacesClientOption
     async patch(id: string, patch: CloudWorkspacePatch) {
       return call('PATCH', ws(id), CloudWorkspaceResponseSchema.passthrough(), patch)
     },
-    async wake(id: string) {
+    async wake(id: string, headers?: Record<string, string>) {
       return (
-        await call('POST', `${ws(id)}/wake`, CloudWorkspaceResponseSchema, {}, GRANT_TIMEOUT_MS)
+        await call(
+          'POST',
+          `${ws(id)}/wake`,
+          CloudWorkspaceResponseSchema,
+          {},
+          GRANT_TIMEOUT_MS,
+          MAX_RESPONSE_BYTES,
+          headers
+        )
       ).workspace
     },
-    async renewLease(id: string, extendMs: number) {
-      return (await call('POST', `${ws(id)}/lease`, CloudWorkspaceResponseSchema, { extendMs }))
-        .workspace
+    async renewLease(id: string, extendMs: number, headers?: Record<string, string>) {
+      return (
+        await call(
+          'POST',
+          `${ws(id)}/lease`,
+          CloudWorkspaceResponseSchema,
+          { extendMs },
+          CONTROL_TIMEOUT_MS,
+          MAX_RESPONSE_BYTES,
+          headers
+        )
+      ).workspace
     },
     async issueGrant(
       id: string,
-      body: { recipientPublicKeyB64: string; deviceLabel: string; deviceKind: 'desktop' | 'mobile' }
+      body: {
+        recipientPublicKeyB64: string
+        deviceLabel: string
+        deviceKind: 'desktop' | 'mobile'
+      },
+      headers?: Record<string, string>
     ) {
       return call(
         'POST',
         `${ws(id)}/grants`,
         CloudWorkspaceGrantIssuedSchema,
         body,
-        GRANT_TIMEOUT_MS
+        GRANT_TIMEOUT_MS,
+        MAX_RESPONSE_BYTES,
+        headers
       )
     },
     /** Owner or team admin: put the sandbox to sleep (counts as a person choosing to sleep it). */

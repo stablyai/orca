@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { Editor } from '@tiptap/core'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
+import { referenceLinearIssue } from '@/components/sidebar/workspace-card/review/workspace-reference-fixtures.test-support'
+import { LinearIssueTextEditor } from './LinearIssueTextEditor'
+
+vi.mock('@/runtime/linear/runtime-linear-issue-client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  linearUpdateIssue: vi.fn(async () => ({ ok: true }))
+}))
+
+beforeEach(() =>
+  vi.stubGlobal('api', {
+    ui: { setMarkdownEditorFocused: vi.fn(), onRichMarkdownContextCommand: () => vi.fn() }
+  })
+)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.mocked(linearUpdateIssue).mockClear()
+})
+
+const view = (description: string, id = 'id') => (
+  <TooltipProvider>
+    <LinearIssueTextEditor issue={referenceLinearIssue({ id, description })} fields="description" />
+  </TooltipProvider>
+)
+const descriptionBox = () =>
+  screen.getByLabelText<HTMLElement & { editor: Editor }>('Issue description')
+const clickInAndOut = () =>
+  act(async () => {
+    fireEvent.focus(descriptionBox())
+    fireEvent.blur(descriptionBox())
+  })
+
+it('follows Linear and saves nothing when the description was not edited', async () => {
+  const { rerender } = render(view('* one'))
+  await clickInAndOut()
+  rerender(view('* one\n* two from a teammate'))
+  await clickInAndOut()
+
+  expect(descriptionBox().textContent).toBe('onetwo from a teammate')
+  expect(linearUpdateIssue).not.toHaveBeenCalled()
+})
+
+it('saves the original text when a saved edit is undone', async () => {
+  const { rerender } = render(view('* one'))
+  act(() => {
+    descriptionBox().editor.commands.insertContentAt(3, 'typed ')
+  })
+  await clickInAndOut()
+  rerender(view('- typed one'))
+  act(() => {
+    descriptionBox().editor.commands.undo()
+  })
+  await clickInAndOut()
+
+  expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, , updates]) => updates)).toEqual([
+    { description: '- typed one' },
+    { description: '* one' }
+  ])
+})
+
+it("saves typed text on a new issue even when it matches the previous issue's text", async () => {
+  const { rerender } = render(view('* one', 'issue-a'))
+  act(() => {
+    descriptionBox().editor.commands.clearContent(true)
+  })
+  rerender(view('', 'issue-b'))
+  act(() => {
+    descriptionBox().editor.commands.setContent('- one', { contentType: 'markdown' })
+  })
+  await clickInAndOut()
+
+  expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, id, updates]) => [id, updates])).toEqual([
+    ['issue-b', { description: '- one' }]
+  ])
+})

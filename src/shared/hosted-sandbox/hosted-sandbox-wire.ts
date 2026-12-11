@@ -139,6 +139,31 @@ export const HostedSandboxCreateRequestSchema = z
       .optional(),
     /** Default true: boot from the active build of the org environment that lists the repo. */
     useEnvironment: z.boolean().optional(),
+    /** Boot from this Cloud project (its repos, variables and build); the repo must be one of its repos. */
+    cloudProjectId: z
+      .string()
+      .regex(/^env_[0-9a-f]{8,40}$/)
+      .optional(),
+    /**
+     * A multi-repo Cloud project's repositories, each cloned into its own folder under the project folder
+     * (needs `cloudProjectId` and a control plane that lists 'multi-repo'; the first is the workspace's repo).
+     */
+    repos: z
+      .array(
+        z
+          .object({
+            url: z.url({ protocol: /^https$/ }).max(2048),
+            ref: z
+              .string()
+              .regex(/^[A-Za-z0-9._/+@-]{1,255}$/)
+              .optional(),
+            dir: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/)
+          })
+          .strict()
+      )
+      .min(2)
+      .max(10)
+      .optional(),
     /** The workspace's name, so lists show it instead of an untitled sandbox. */
     title: z.string().trim().min(1).max(120).optional()
   })

@@ -144,3 +144,22 @@ describe('DeepLinkState', () => {
     expect(state.consumeAccessRequest()).toBeNull()
   })
 })
+
+describe('DeepLinkState cloud bot run links', () => {
+  const TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
+
+  it('holds a Slack run link until the renderer pulls it once', () => {
+    const state = new DeepLinkState()
+    const publish = vi.fn()
+    expect(state.capture([`orca://cloud-bots/link?t=${TOKEN}`], publish)).toBe(true)
+    expect(publish).toHaveBeenCalledWith({ kind: 'cloud-bot-link', token: TOKEN })
+    expect(state.consumeCloudBotLink()).toBe(TOKEN)
+    expect(state.consumeCloudBotLink()).toBeNull()
+  })
+
+  it('ignores a malformed token', () => {
+    const state = new DeepLinkState()
+    expect(state.accepts('orca://cloud-bots/link?t=short')).toBe(false)
+    expect(state.accepts(`orca://cloud-bots/link?t=${TOKEN}../x`)).toBe(false)
+  })
+})
