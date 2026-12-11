@@ -117,9 +117,9 @@ export function VoiceSpeechModelRow({
     action = button(t('components.settings.voice.models.use', 'Use'), () => onUse(manifest.id))
   } else if (isCloud) {
     action = button(
-      manifest.provider === 'openai'
-        ? t('auto.components.settings.OpenAiTranscriptionSettingsRow.85c589cd61', 'Add API key')
-        : t('components.settings.voice.models.setUpCloud', 'Set up'),
+      manifest.provider === 'openai-compatible'
+        ? t('components.settings.voice.models.setUpCloud', 'Set up')
+        : t('auto.components.settings.OpenAiTranscriptionSettingsRow.85c589cd61', 'Add API key'),
       () => onSetUpCloud(manifest.id)
     )
   } else if (recommended) {

@@ -11,7 +11,11 @@ import {
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
+import { elevenLabsSpeechKey } from './elevenlabs-api-key-store'
+import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 
+export const ELEVENLABS_SCRIBE_MODEL = 'scribe_v3'
+export const ELEVENLABS_TRANSCRIPTION_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
 
 const OPENAI_TRANSCRIPTION_MODEL_BY_ID: Record<string, string> = {
@@ -19,6 +23,7 @@ const OPENAI_TRANSCRIPTION_MODEL_BY_ID: Record<string, string> = {
 }
 
 export type CloudTranscriptionTarget = {
+  format: 'openai' | 'elevenlabs'
   url: string
   model: string
   /** Empty when the server takes no key. */
@@ -28,6 +33,9 @@ export type CloudTranscriptionTarget = {
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
+  if (provider === 'elevenlabs') {
+    return elevenLabsSpeechKey.has()
+  }
   return provider === 'openai-compatible'
     ? await hasOpenAiCompatibleSpeechProvider()
     : await hasOpenAiSpeechApiKey()
@@ -37,6 +45,12 @@ export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): 
 export async function canReadCloudSpeechCredentials(
   provider: SpeechModelProvider
 ): Promise<boolean> {
+  if (provider === 'elevenlabs') {
+    return (
+      (await elevenLabsSpeechKey.has()) &&
+      !(await savedCredentialUnreadable(elevenLabsSpeechKey.envelopeFile()))
+    )
+  }
   return provider === 'openai-compatible'
     ? await canReadOpenAiCompatibleSpeechProvider()
     : await canReadOpenAiSpeechApiKey()
@@ -46,13 +60,33 @@ export async function canReadCloudSpeechCredentials(
 export async function resolveCloudTranscriptionTarget(
   modelId: string
 ): Promise<CloudTranscriptionTarget> {
-  if (getCatalogModel(modelId)?.provider === 'openai-compatible') {
+  const modelProvider = getCatalogModel(modelId)?.provider
+  if (modelProvider === 'elevenlabs') {
+    const apiKey = await elevenLabsSpeechKey.read()
+    if (!apiKey) {
+      throw new Error('ElevenLabs API key is not configured')
+    }
+    return {
+      format: 'elevenlabs',
+      url: ELEVENLABS_TRANSCRIPTION_URL,
+      model: ELEVENLABS_SCRIBE_MODEL,
+      apiKey,
+      label: 'ElevenLabs'
+    }
+  }
+  if (modelProvider === 'openai-compatible') {
     const provider = await readOpenAiCompatibleSpeechProvider()
     if (!provider) {
       throw new Error('The OpenAI-compatible speech provider is not set up')
     }
     const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
-    return { url, model: provider.model, apiKey: provider.apiKey, label: new URL(url).host }
+    return {
+      format: 'openai',
+      url,
+      model: provider.model,
+      apiKey: provider.apiKey,
+      label: new URL(url).host
+    }
   }
   // Settings load already moves retired ids; this catches a caller still holding one.
   const model = OPENAI_TRANSCRIPTION_MODEL_BY_ID[replaceRetiredSpeechModelId(modelId)]
@@ -60,6 +94,7 @@ export async function resolveCloudTranscriptionTarget(
     throw new Error(`Unknown OpenAI transcription model: ${modelId}`)
   }
   return {
+    format: 'openai',
     url: OPENAI_TRANSCRIPTION_URL,
     model,
     apiKey: await readOpenAiSpeechApiKey(),

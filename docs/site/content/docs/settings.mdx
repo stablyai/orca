@@ -159,6 +159,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
   - **SenseVoice** — ZH / EN / JA / KO / Cantonese with auto language detection.
   - **Whisper Tiny** — 90+ languages, lower accuracy.
   - **GPT Transcribe** — cloud; needs an OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
+  - **ElevenLabs Scribe v3** — select this cloud model and enter an ElevenLabs API key with Speech to Text access. When you stop dictating, Orca sends the recording to ElevenLabs for transcription using your account.
 - You can also configure an OpenAI-compatible transcription service, choose whether to use the GPU for on-device models, add personal or repository vocabulary, and remove filler words.
 - With voice enabled, Orca loads the on-device speech model ahead of your first dictation. Use **Unload Speech Model** to choose when to free that memory.
 - **AI cleanup** is optional and off by default. It can fix punctuation and spoken corrections before insertion, and asks before sending dictated text, vocabulary, and instructions to your selected agent. If cleanup fails or times out, Orca inserts the original words.

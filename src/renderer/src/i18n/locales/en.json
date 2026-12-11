@@ -25265,7 +25265,8 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
-          }
+          },
+          "sendsToElevenLabs": "Sends your audio to ElevenLabs."
         },
         "vocabulary": {
           "title": "Vocabulary",
@@ -25377,7 +25378,19 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own."
+        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.",
+        "elevenLabs": {
+          "title": "ElevenLabs transcription",
+          "description": "With Scribe v3 selected, Orca sends your recordings to ElevenLabs for transcription.",
+          "keyMissing": "Add an ElevenLabs API key to use Scribe v3.",
+          "disconnect": "Disconnect ElevenLabs API key",
+          "keyName": "Your ElevenLabs transcription key",
+          "saved": "ElevenLabs API key saved",
+          "saveFailed": "Failed to save ElevenLabs API key",
+          "cleared": "ElevenLabs API key cleared",
+          "clearFailed": "Failed to clear ElevenLabs API key",
+          "search": "Set up an ElevenLabs API key for Scribe v3 on the Cloud tab."
+        }
       },
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."

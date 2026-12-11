@@ -2,7 +2,7 @@ import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../shared/speech/models/spee
 import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
-import { OpenAiTranscriptionSession } from './openai-transcription-client'
+import { CloudTranscriptionSession } from './cloud-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import type { SttEventSink } from './stt-service'
 import {
@@ -92,7 +92,7 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
+      session.cloud = new CloudTranscriptionSession(
         () => resolveCloudTranscriptionTarget(modelId),
         engineDictationLanguage(manifest, language)
       )

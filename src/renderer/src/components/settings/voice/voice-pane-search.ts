@@ -266,6 +266,21 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
   },
   getOpenaiTranscriptionSearchEntry(),
   {
+    targetSectionId: VOICE_SETTING_ANCHORS.speechModel,
+    title: translate('components.settings.voice.elevenLabs.title', 'ElevenLabs transcription'),
+    description: translate(
+      'components.settings.voice.elevenLabs.search',
+      'Set up an ElevenLabs API key for Scribe v3 on the Cloud tab.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.voice.pane.search.089d31a45b',
+        'dictation'
+      ),
+      ...translateSearchKeyword('auto.components.settings.voice.pane.search.2d206de105', 'api key')
+    ]
+  },
+  {
     title: translate('auto.components.settings.voice.pane.search.7f5a2416a6', 'Speech model'),
     description: translate(
       'auto.components.settings.voice.pane.search.56defcd6c3',

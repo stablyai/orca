@@ -9,14 +9,15 @@ import {
 
 const MAX_CLOUD_AUDIO_SAMPLES = MAX_CLOUD_TRANSCRIPTION_SECONDS * CLOUD_TRANSCRIPTION_SAMPLE_RATE
 
-export type OpenAiTranscriptionResponse = {
+export type CloudTranscriptionResponse = {
   text?: unknown
+  detail?: { message?: unknown }
   error?: {
     message?: unknown
   }
 }
 
-export function sanitizeOpenAiTranscriptionErrorMessage(message: string, apiKey = ''): string {
+export function sanitizeTranscriptionErrorMessage(message: string, apiKey = ''): string {
   if (/incorrect api key provided:/i.test(message)) {
     return 'Incorrect OpenAI API key provided.'
   }
@@ -67,29 +68,38 @@ function encodePcm16Wav(chunks: Float32Array[], sampleRate: number): Buffer<Arra
 }
 
 /** The one request both transcription and the key check send; the main HTTP client follows the app's proxy. */
-export function postOpenAiTranscription(
-  url: string,
-  apiKey: string,
+export function postCloudTranscription(
+  target: Pick<CloudTranscriptionTarget, 'format' | 'url' | 'apiKey'>,
   form: FormData,
   signal: AbortSignal
 ): Promise<Response> {
-  return getMainHttpClient().fetch(url, {
+  const headers: Record<string, string> = {}
+  if (target.apiKey) {
+    if (target.format === 'elevenlabs') {
+      headers['xi-api-key'] = target.apiKey
+    } else {
+      headers.Authorization = `Bearer ${target.apiKey}`
+    }
+  }
+  return getMainHttpClient().fetch(target.url, {
     method: 'POST',
-    // Bearer auth only: keep the provider's cookies out of the shared desktop session.
+    // Keep the provider's cookies out of the shared desktop session.
     credentials: 'omit',
     signal,
-    // Local servers that take no key get no Authorization header.
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+    // Fetch can forward custom authentication headers when it follows a redirect.
+    ...(target.format === 'elevenlabs' && { redirect: 'error' }),
+    headers,
     body: form
   })
 }
 
-export function readOpenAiErrorMessage(
-  data: OpenAiTranscriptionResponse,
+export function readTranscriptionErrorMessage(
+  data: CloudTranscriptionResponse | null,
   apiKey = ''
 ): string | undefined {
-  return typeof data.error?.message === 'string'
-    ? sanitizeOpenAiTranscriptionErrorMessage(data.error.message, apiKey)
+  const message = data?.error?.message ?? data?.detail?.message
+  return typeof message === 'string'
+    ? sanitizeTranscriptionErrorMessage(message, apiKey)
     : undefined
 }
 
@@ -98,7 +108,7 @@ function languageField(model: string): string {
   return /^gpt-(live-)?transcribe/.test(model) ? 'languages[]' : 'language'
 }
 
-export class OpenAiTranscriptionSession {
+export class CloudTranscriptionSession {
   private chunks: Float32Array[] = []
   private audioSamples = 0
   private readonly abortController = new AbortController()
@@ -138,9 +148,18 @@ export class OpenAiTranscriptionSession {
     const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
     // No response_format: JSON is the default everywhere, and not every provider accepts the field.
     const form = new FormData()
-    form.append('model', target.model)
-    if (this.language) {
-      form.append(languageField(target.model), this.language)
+    if (target.format === 'elevenlabs') {
+      form.append('model_id', target.model)
+      form.append('tag_audio_events', 'false')
+      form.append('timestamps_granularity', 'none')
+      if (this.language) {
+        form.append('language_code', this.language)
+      }
+    } else {
+      form.append('model', target.model)
+      if (this.language) {
+        form.append(languageField(target.model), this.language)
+      }
     }
     // A named WAV blob satisfies multipart uploads without temporary files.
     form.append('file', new Blob([wav], { type: 'audio/wav' }), 'dictation.wav')
@@ -164,13 +183,13 @@ async function upload(
   form: FormData,
   signal: AbortSignal
 ): Promise<string> {
-  const response = await postOpenAiTranscription(target.url, target.apiKey, form, signal)
-  const data = (await response.json().catch(() => ({}))) as OpenAiTranscriptionResponse
-  const error = readOpenAiErrorMessage(data, target.apiKey)
+  const response = await postCloudTranscription(target, form, signal)
+  const data: CloudTranscriptionResponse | null = await response.json().catch(() => null)
+  const error = readTranscriptionErrorMessage(data, target.apiKey)
   if (!response.ok) {
     throw new Error(`${target.label} transcription failed: ${error ?? response.statusText}`)
   }
-  if (typeof data.text === 'string') {
+  if (typeof data?.text === 'string') {
     return data.text.trim()
   }
   throw new Error(error ?? `${target.label} transcription response did not include text`)

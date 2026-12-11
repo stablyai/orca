@@ -1,13 +1,15 @@
+import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
+import { elevenLabsSpeechKey } from './elevenlabs-api-key-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  OpenAiTranscriptionSession,
-  sanitizeOpenAiTranscriptionErrorMessage
-} from './openai-transcription-client'
+  CloudTranscriptionSession,
+  sanitizeTranscriptionErrorMessage
+} from './cloud-transcription-client'
 
-describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
+describe('sanitizeTranscriptionErrorMessage', () => {
   it('does not expose the invalid OpenAI API key echoed by the provider', () => {
     expect(
-      sanitizeOpenAiTranscriptionErrorMessage(
+      sanitizeTranscriptionErrorMessage(
         'Incorrect API key provided: fsdfdsfsdf. You can find your API key at https://platform.openai.com/account/api-keys.'
       )
     ).toBe('Incorrect OpenAI API key provided.')
@@ -15,15 +17,18 @@ describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
 
   it('redacts API keys and bearer tokens from other provider errors', () => {
     expect(
-      sanitizeOpenAiTranscriptionErrorMessage(
+      sanitizeTranscriptionErrorMessage(
         'Request failed for sk-testSecret123 with Authorization: Bearer token-value_123'
       )
     ).toBe('Request failed for [redacted] with Authorization: Bearer [redacted]')
   })
 })
 
-describe('OpenAiTranscriptionSession', () => {
-  afterEach(() => vi.unstubAllGlobals())
+describe('CloudTranscriptionSession', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('preserves multipart WAV bytes across owned, resampled and empty audio chunks', async () => {
     const uploads: Buffer[] = []
@@ -47,8 +52,9 @@ describe('OpenAiTranscriptionSession', () => {
       uploads.push(Buffer.from(await file.arrayBuffer()))
       return new Response(JSON.stringify({ text: ' complete dictation ' }))
     })
-    const session = new OpenAiTranscriptionSession(
+    const session = new CloudTranscriptionSession(
       () => ({
+        format: 'openai',
         url: 'https://api.openai.com/v1/audio/transcriptions',
         model: 'gpt-transcribe',
         apiKey: 'test-key',
@@ -85,14 +91,62 @@ describe('OpenAiTranscriptionSession', () => {
     ])
   })
 
+  it('uses Scribe multipart fields and sends its key only to the fixed ElevenLabs host', async () => {
+    vi.spyOn(elevenLabsSpeechKey, 'read').mockResolvedValue('test-only-scribe-key')
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://api.elevenlabs.io/v1/speech-to-text')
+      expect(init.headers).toEqual({ 'xi-api-key': 'test-only-scribe-key' })
+      expect(init.redirect).toBe('error')
+      const form = init.body
+      if (!(form instanceof FormData)) {
+        throw new Error('Expected multipart body')
+      }
+      expect(form.get('file')).toBeInstanceOf(File)
+      expect(form.get('model_id')).toBe('scribe_v3')
+      expect(form.get('language_code')).toBe('pt')
+      expect(form.get('tag_audio_events')).toBe('false')
+      expect(form.has('model')).toBe(false)
+      expect(form.has('language')).toBe(false)
+      return Response.json({ text: '  Olá!  ' })
+    })
+    const session = new CloudTranscriptionSession(
+      () => resolveCloudTranscriptionTarget('elevenlabs-scribe-v3'),
+      'pt'
+    )
+    session.feedAudio(new Float32Array(160), 16000)
+    expect(await session.finish()).toBe('Olá!')
+  })
+
+  it('redacts a Scribe key from a provider error and omits automatic language hints', async () => {
+    vi.spyOn(elevenLabsSpeechKey, 'read').mockResolvedValue('test-only-scribe-key')
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (!(init.body instanceof FormData)) {
+        throw new Error('Expected multipart body')
+      }
+      expect(init.body.has('language_code')).toBe(false)
+      return Response.json(
+        { detail: { message: 'Invalid key: test-only-scribe-key' } },
+        { status: 401 }
+      )
+    })
+    const session = new CloudTranscriptionSession(() =>
+      resolveCloudTranscriptionTarget('elevenlabs-scribe-v3')
+    )
+    session.feedAudio(new Float32Array(160), 16000)
+    await expect(session.finish()).rejects.toThrow(
+      'ElevenLabs transcription failed: Invalid key: [redacted]'
+    )
+  })
+
   it('sends a keyless server the singular language field and no Authorization header', async () => {
     let sent: RequestInit | undefined
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       sent = init
       return new Response(JSON.stringify({ text: 'hola' }))
     })
-    const session = new OpenAiTranscriptionSession(
+    const session = new CloudTranscriptionSession(
       () => ({
+        format: 'openai',
         url: 'http://127.0.0.1:8000/v1/audio/transcriptions',
         model: 'whisper-large-v3-turbo',
         apiKey: '',

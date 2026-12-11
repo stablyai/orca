@@ -7,6 +7,12 @@ const DICTATION_LANGUAGE_CODES =
   'af ar az be bg bs ca cs cy da de el en es et fa fi fr gl he hi hr hu hy id is it ja kk kn ko lt lv mi mk mr ms ne nl no pl pt ro ru sk sl sr sv sw ta th tl tr uk ur vi zh'
 export const DICTATION_LANGUAGES: readonly string[] = DICTATION_LANGUAGE_CODES.split(' ')
 
+// Scribe's published language codes, using ISO-639-1 where available.
+export const SCRIBE_LANGUAGES: readonly string[] =
+  'af am ar as ast az be bg bn bs ca ceb cs cy da de el en es et fa ff fi fil fr ga gl gu ha he hi hr hu hy id ig is it ja jv ka kea kk km kn ko ku ky lb lg ln lo lt luo lv mi mk ml mn mr ms mt my ne nl no nso ny oc or pa pl ps pt ro ru sd si sk sl sn so sr sv sw ta te tg th tr uk umb ur uz vi wo xh yue zh zu'.split(
+    ' '
+  )
+
 // SenseVoice refuses to load with any other code.
 export const SENSE_VOICE_DICTATION_LANGUAGES: readonly string[] = ['en', 'ja', 'ko', 'yue', 'zh']
 
