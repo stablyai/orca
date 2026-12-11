@@ -4,6 +4,9 @@ import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { toast } from 'sonner'
+import { joinPath } from '@/lib/path'
 import {
   buildAddProjectFromFolderModalData,
   canShowAddAsProjectAction
@@ -17,6 +20,7 @@ import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { translate } from '@/i18n/i18n'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -159,10 +163,33 @@ export function useFileExplorerNodeCommands({
       if (!activeRepo || !canShowAddAsProjectAction(node, activeRepo)) {
         return
       }
-      openModal(
-        'confirm-add-project-from-folder',
-        buildAddProjectFromFolderModalData(node, activeRepo)
-      )
+      const open = (): void =>
+        openModal(
+          'confirm-add-project-from-folder',
+          buildAddProjectFromFolderModalData(node, activeRepo)
+        )
+      if (!isGitRepoKind(activeRepo)) {
+        open()
+        return
+      }
+      // Why: registering a plain subfolder of a git project resolves to the enclosing repo.
+      void window.api.fs
+        .pathExists({ filePath: joinPath(node.path, '.git') })
+        .then((isRepo) => {
+          if (isRepo) {
+            open()
+            return
+          }
+          toast.error(
+            translate(
+              'auto.components.right.sidebar.file.explorer.mutations.use.file.explorer.node.commands.16605f3e10',
+              'Only a nested Git repository can be added as a project from here.'
+            )
+          )
+        })
+        .catch((error: unknown) => {
+          toast.error(error instanceof Error ? error.message : String(error))
+        })
     },
     [activeRepo, openModal]
   )

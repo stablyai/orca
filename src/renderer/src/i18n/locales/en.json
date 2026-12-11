@@ -18157,6 +18157,23 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "file": {
+            "explorer": {
+              "mutations": {
+                "use": {
+                  "file": {
+                    "explorer": {
+                      "node": {
+                        "commands": {
+                          "16605f3e10": "Only a nested Git repository can be added as a project from here."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },

@@ -1,4 +1,4 @@
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { isFolderRepo, isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -13,10 +13,15 @@ export type AddProjectFromFolderModalData = {
 
 // Only paired servers can add projects on SSH hosts; direct ssh: folders cannot.
 export function canShowAddAsProjectAction(node: TreeNode, activeRepo: Repo | null): boolean {
-  if (!node.isDirectory || !activeRepo || !isFolderRepo(activeRepo)) {
+  if (!node.isDirectory || !activeRepo) {
     return false
   }
-  return parseExecutionHostId(getRepoExecutionHostId(activeRepo))?.kind !== 'ssh'
+  const hostKind = parseExecutionHostId(getRepoExecutionHostId(activeRepo))?.kind
+  if (isFolderRepo(activeRepo)) {
+    return hostKind !== 'ssh'
+  }
+  // Meta-repos hold nested repos; the handler checks for a .git marker, which is a local stat.
+  return isGitRepoKind(activeRepo) && hostKind === 'local'
 }
 
 export function buildAddProjectFromFolderModalData(
