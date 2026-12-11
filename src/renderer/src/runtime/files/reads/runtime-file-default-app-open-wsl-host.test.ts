@@ -1,5 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
+import type * as RangeClient from './runtime-file-range-client'
+
+const { statRemoteRuntimeFile, downloadRemoteRuntimeFile } = vi.hoisted(() => ({
+  statRemoteRuntimeFile: vi.fn(),
+  downloadRemoteRuntimeFile: vi.fn()
+}))
+
+vi.mock('./runtime-file-range-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof RangeClient>()),
+  statRemoteRuntimeFile
+}))
+vi.mock('./runtime-remote-file-download', () => ({
+  downloadRemoteRuntimeFile,
+  downloadGrantedRuntimeFile: vi.fn()
+}))
+
 import { openRuntimeFileWithDefaultApp } from './runtime-file-default-app-open'
 import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 
@@ -27,6 +43,10 @@ function hostFile(environmentId: string) {
 beforeEach(() => {
   openFilePath.mockClear()
   downloadFile.mockReset()
+  statRemoteRuntimeFile.mockReset()
+  statRemoteRuntimeFile.mockResolvedValue({ size: 1, isDirectory: false, mtime: 1 })
+  downloadRemoteRuntimeFile.mockReset()
+  downloadRemoteRuntimeFile.mockResolvedValue({ canceled: true })
   vi.stubGlobal('window', { api: { shell: { openFilePath }, fs: { downloadFile } } })
   vi.stubGlobal('navigator', { userAgent: WINDOWS_AGENT })
   registerWindowsPathAccessEnvironments(() => [WSL_HOST, SERVER])
@@ -52,6 +72,20 @@ describe('default-app open of a WSL host file (#63251)', () => {
     )
     expect(opened).toBe(true)
     expect(openFilePath).toHaveBeenCalledWith('/tmp/report.pdf', 'runtime:wsl-ubuntu')
+  })
+
+  it('asks the host first and refuses, untouched, when a stopped host cannot answer (E9)', async () => {
+    statRemoteRuntimeFile.mockRejectedValue(new Error('Runtime environment is not connected'))
+    await expect(openRuntimeFileWithDefaultApp(hostFile('wsl-ubuntu'))).rejects.toThrow(
+      "Orca couldn't check whether Ubuntu is running"
+    )
+    expect(openFilePath).not.toHaveBeenCalled()
+  })
+
+  it('downloads a nested SSH target’s file instead of opening the distro’s same-named path', async () => {
+    await openRuntimeFileWithDefaultApp({ ...hostFile('wsl-ubuntu'), connectionId: 'ssh-box' })
+    expect(openFilePath).not.toHaveBeenCalledWith(expect.anything(), 'runtime:wsl-ubuntu')
+    expect(downloadRemoteRuntimeFile).toHaveBeenCalled()
   })
 
   it('never hands another server’s path to this computer’s shell', async () => {

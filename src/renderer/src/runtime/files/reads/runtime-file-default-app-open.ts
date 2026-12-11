@@ -1,9 +1,5 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { openWslHostFileInPlace, wslHostDefaultAppOwner } from './runtime-file-wsl-host-open'
 import { basename } from '@/lib/path'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult, RuntimeFileReadArgs } from '../runtime-file-client-types'
@@ -28,21 +24,6 @@ export function isClientLocalRuntimeFile(
   source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
 ): boolean {
   return source.target.kind === 'local' && !source.connectionId
-}
-
-/**
- * The WSL host that owns the file when this Windows desktop runs its distro, so Windows opens the
- * file in place through `\\wsl.localhost` (D5); null for every other owner. A paired client or a
- * web window has no record of the distro, so a host on another machine keeps the download.
- */
-export function wslHostDefaultAppOwner(
-  source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
-): ExecutionHostId | null {
-  if (source.target.kind !== 'environment' || source.connectionId) {
-    return null
-  }
-  const owner = toRuntimeExecutionHostId(source.target.environmentId)
-  return getWindowsPathAccess(owner) ? owner : null
 }
 
 /** True when this client's default app opens the file without downloading a copy first. */
@@ -74,10 +55,9 @@ export async function openRuntimeFileWithDefaultApp(
   source: RuntimeFileReadArgs,
   { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
-  const wslHostOwner = wslHostDefaultAppOwner(source)
-  if (wslHostOwner) {
-    // Main maps the host's Linux path to the distro's share and re-checks that it runs the distro.
-    return window.api.shell.openFilePath(source.filePath, wslHostOwner)
+  const openedInPlace = await openWslHostFileInPlace(source)
+  if (openedInPlace !== null) {
+    return openedInPlace
   }
   const download = await downloadRuntimeFileToClient(source)
   if (!isCurrent()) {

@@ -124,8 +124,7 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  // Why the owned resolution: a WSL host's file opens in place through `\\wsl.localhost` (D5);
-  // its stat on a click may start a stopped distro, which a user act may do (E9).
+  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share (D5).
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
   if (!target.ok) {
     return 'failed'

@@ -5,9 +5,9 @@ import { basename } from '@/lib/path'
 import {
   downloadRuntimeFileToClient,
   isClientLocalRuntimeFile,
-  openRuntimeFileWithDefaultApp,
-  wslHostDefaultAppOwner
+  openRuntimeFileWithDefaultApp
 } from '@/runtime/files/reads/runtime-file-default-app-open'
+import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { hostStreamsGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
