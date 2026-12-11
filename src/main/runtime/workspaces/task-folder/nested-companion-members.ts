@@ -11,7 +11,8 @@ async function isIgnoredByAnchor(
   relativePath: string
 ): Promise<boolean> {
   try {
-    await runTaskFolderGit(anchorCheckoutPath, ['check-ignore', '-q', '--', relativePath])
+    // Why: the member dir doesn't exist in the new checkout yet, so directory-only rules need the trailing slash.
+    await runTaskFolderGit(anchorCheckoutPath, ['check-ignore', '-q', '--', `${relativePath}/`])
     return true
   } catch {
     return false

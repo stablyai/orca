@@ -198,6 +198,22 @@ describe('nested companion members (meta repo layout)', () => {
     })
   })
 
+  it.each(['repos/api/\n', 'repos/*/\n'])(
+    'nests a member when the anchor rule only matches directories (%j)',
+    async (ignoreRules) => {
+      const ctx = await setup(ignoreRules)
+      const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+      await initRepo(apiPath, {})
+
+      const result = await materialize(ctx, [member('api', apiPath)])
+
+      expect(result.members.find((entry) => entry.memberId === 'api')).toMatchObject({
+        checkoutPath: path.join(ctx.anchorCheckout, 'repos', 'api'),
+        relativePath: 'meta/repos/api'
+      })
+    }
+  )
+
   it('does not copy anchor include files into a nested member path', async () => {
     const ctx = await setup('repos/\n')
     const apiPath = path.join(ctx.metaPath, 'repos', 'api')
