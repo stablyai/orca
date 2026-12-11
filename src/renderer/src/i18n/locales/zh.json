@@ -23072,12 +23072,14 @@
           "columnSize": "大小",
           "about": {
             "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
-            "parakeetV2": "速度快，仅支持英语，英语识别最准确",
+            "parakeetV2": "速度快，仅支持英语",
             "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
             "whisperTiny": "下载最小，适合试用听写",
             "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢",
             "senseVoice": "速度快，适用于中文、日语和韩语",
-            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语"
+            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语",
+            "cohereTranscribe2": "{{languages}} 种语言，法语和葡萄牙语实测准确率最高",
+            "cohereTranscribe2Nano": "速度快，支持 {{languages}} 种语言，包括阿拉伯语和越南语"
           }
         },
         "vocabulary": {

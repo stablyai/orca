@@ -22997,12 +22997,14 @@
           "columnSize": "サイズ",
           "about": {
             "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
-            "parakeetV2": "高速。英語専用で、英語では最も正確です。",
+            "parakeetV2": "高速。英語専用。",
             "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
             "whisperTurbo": "最多の約 100 言語。GPU がないと低速です。",
             "senseVoice": "高速。中国語、日本語、韓国語向け。",
-            "nemotron": "アラビア語、ヒンディー語、日本語を含む {{languages}} 言語。"
+            "nemotron": "アラビア語、ヒンディー語、日本語を含む {{languages}} 言語。",
+            "cohereTranscribe2": "{{languages}} 言語。フランス語とポルトガル語で測定精度が最も高い。",
+            "cohereTranscribe2Nano": "高速。アラビア語、ベトナム語を含む {{languages}} 言語。"
           }
         },
         "vocabulary": {

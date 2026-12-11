@@ -23517,12 +23517,14 @@
           "columnSize": "Tamaño",
           "about": {
             "parakeetV3": "Rápido. {{languages}} idiomas europeos.",
-            "parakeetV2": "Rápido. Solo inglés, y el más preciso en él.",
+            "parakeetV2": "Rápido. Solo inglés.",
             "parakeetUnifiedEn": "Solo inglés. Las palabras aparecen mientras hablas.",
             "whisperTiny": "La descarga más pequeña. Bueno para probar el dictado.",
             "whisperTurbo": "La mayoría de idiomas, unos 100. Lento sin GPU.",
             "senseVoice": "Rápido. Para chino, japonés y coreano.",
-            "nemotron": "{{languages}} idiomas, entre ellos árabe, hindi y japonés."
+            "nemotron": "{{languages}} idiomas, entre ellos árabe, hindi y japonés.",
+            "cohereTranscribe2": "{{languages}} idiomas. La mayor precisión medida en francés y portugués.",
+            "cohereTranscribe2Nano": "Rápido. {{languages}} idiomas, entre ellos árabe y vietnamita."
           }
         },
         "vocabulary": {

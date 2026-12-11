@@ -25249,12 +25249,14 @@
           "columnSize": "Size",
           "about": {
             "parakeetV3": "Fast. {{languages}} European languages.",
-            "parakeetV2": "Fast. English only, and the most accurate at it.",
+            "parakeetV2": "Fast. English only.",
             "parakeetUnifiedEn": "English only. Words appear as you speak.",
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
-            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
+            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
+            "cohereTranscribe2": "{{languages}} languages. Best measured accuracy for French and Portuguese.",
+            "cohereTranscribe2Nano": "Fast. {{languages}} languages, including Arabic and Vietnamese."
           }
         },
         "vocabulary": {
