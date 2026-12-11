@@ -20,11 +20,11 @@ export type ClosedBotGroupThreadsReadResult =
       readonly record: ClosedBotGroupThreadsRecord
       readonly refresh?: boolean
       readonly hasStoredRow?: boolean
+      readonly savedAt?: number | null
     }
   | { readonly ok: false }
 
 export type ClosedBotGroupThreadsWriteOptions = { readonly deletingGroup?: boolean }
-
 export type ClosedBotGroupThreadsBackend = {
   read: (key: string) => Promise<ClosedBotGroupThreadsReadResult>
   write: (
@@ -34,7 +34,6 @@ export type ClosedBotGroupThreadsBackend = {
     options?: ClosedBotGroupThreadsWriteOptions
   ) => Promise<boolean>
 }
-
 export type ClosedBotGroupThreadsLegacyStorage = {
   getItem: (key: string) => Promise<string | null>
   writeAndReadBack: (key: string, value: string | null) => Promise<string | null>
@@ -42,7 +41,7 @@ export type ClosedBotGroupThreadsLegacyStorage = {
 
 // Refresh active device-store rows weekly so they stay ahead of shipped shells' 30-day draft TTL.
 export const CLOSED_BOT_GROUP_THREADS_REFRESH_MS = 7 * 24 * 60 * 60 * 1000
-
+const CLOSED_THREADS_PREFIX = 'orca:closedBotGroupThreads:'
 const DEFAULT_LEGACY: ClosedBotGroupThreadsLegacyStorage = {
   getItem: (key) => AsyncStorage.getItem(key),
   writeAndReadBack: persistMirroredReadBack
@@ -50,6 +49,15 @@ const DEFAULT_LEGACY: ClosedBotGroupThreadsLegacyStorage = {
 
 export const closedBotGroupThreadsDeviceKey = (storageKey: string): string =>
   durableDraftRowKey('bot-group-closed-threads', '', storageKey)
+
+const readErrorCode = (e: unknown): string | null =>
+  typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : null
+
+function legacyProbeKey(key: string): string | null {
+  const start = CLOSED_THREADS_PREFIX.length
+  const sep = key.startsWith(CLOSED_THREADS_PREFIX) ? key.indexOf(':', start) : -1
+  return sep > start ? `orca:nativeChatTabs:${key.slice(start, sep)}:_` : null
+}
 
 export function createDefaultClosedBotGroupThreadsBackend(
   options: {
@@ -63,15 +71,70 @@ export function createDefaultClosedBotGroupThreadsBackend(
   const now = options.now ?? Date.now
   const writeRow = (store: PageDeviceStore, key: string, value: string | null) =>
     store.write('draft', [{ key, value }])
+  let legacyKeyDenied = false
 
-  async function clearObservedLegacy(key: string): Promise<'cleared' | 'absent' | 'refused'> {
-    if ((await legacy.getItem(key).catch(() => null)) === null) {
+  async function readLegacy(
+    key: string
+  ): Promise<{ status: 'ok'; raw: string | null } | { status: 'denied' | 'failed' }> {
+    if (legacyKeyDenied) {
+      return { status: 'denied' }
+    }
+    try {
+      return { status: 'ok', raw: await legacy.getItem(key) }
+    } catch (error) {
+      const code = readErrorCode(error)
+      if (code === 'native_verb_ungranted' || code === 'native_verb_unknown') {
+        legacyKeyDenied = true
+        return { status: 'denied' }
+      }
+      // Shipped 0.0.68..0.0.73 host-area shells wrap key denials as native_verb_failed; probe an older workspace key to distinguish denial from an AsyncStorage fault.
+      const probe = code === 'native_verb_failed' ? legacyProbeKey(key) : null
+      if (
+        probe === null ||
+        !(await legacy.getItem(probe).then(
+          () => true,
+          () => false
+        ))
+      ) {
+        return { status: 'failed' }
+      }
+      try {
+        return { status: 'ok', raw: await legacy.getItem(key) }
+      } catch (retryError) {
+        if (readErrorCode(retryError) === 'native_verb_failed') {
+          legacyKeyDenied = true
+          return { status: 'denied' }
+        }
+        return { status: 'failed' }
+      }
+    }
+  }
+
+  async function readLegacyFallback(key: string): Promise<ClosedBotGroupThreadsReadResult> {
+    const res = await readLegacy(key)
+    if (res.status === 'failed') {
+      return { ok: false }
+    }
+    const record = res.status === 'ok' ? parseClosedBotGroupThreads(res.raw) : {}
+    return Object.keys(record).length > 0
+      ? { ok: true, record, refresh: true, hasStoredRow: true }
+      : { ok: true, record: {}, hasStoredRow: false }
+  }
+
+  async function clearObservedLegacy(
+    key: string
+  ): Promise<'cleared' | 'absent' | 'denied' | 'refused' | 'failed'> {
+    const res = await readLegacy(key)
+    if (res.status !== 'ok') {
+      return res.status
+    }
+    if (res.raw === null) {
       return 'absent'
     }
-    const cleared = await legacy
-      .writeAndReadBack(key, null)
-      .then((s) => s === null)
-      .catch(() => false)
+    const cleared = await legacy.writeAndReadBack(key, null).then(
+      (s) => s === null,
+      () => false
+    )
     return cleared ? 'cleared' : 'refused'
   }
 
@@ -79,30 +142,24 @@ export function createDefaultClosedBotGroupThreadsBackend(
     async read(key) {
       const deviceStore = getDeviceStore()
       if (deviceStore === null) {
-        return legacy
-          .getItem(key)
-          .then((raw) => ({
+        return legacy.getItem(key).then(
+          (raw) => ({
             ok: true as const,
             record: parseClosedBotGroupThreads(raw),
             hasStoredRow: raw !== null
-          }))
-          .catch((): ClosedBotGroupThreadsReadResult => ({ ok: false }))
+          }),
+          (): ClosedBotGroupThreadsReadResult => ({ ok: false })
+        )
       }
-      if (!deviceStore.available()) {
-        return { ok: false }
-      }
-      const deviceKey = closedBotGroupThreadsDeviceKey(key)
-      const result = await deviceStore.read('draft', [deviceKey])
-      if (result.status !== 'ok') {
+      const result = deviceStore.available()
+        ? await deviceStore.read('draft', [closedBotGroupThreadsDeviceKey(key)])
+        : null
+      if (result?.status !== 'ok') {
         return { ok: false }
       }
       const raw = result.values[0] ?? null
       if (raw === null) {
-        // Older 0.0.68..0.0.73 host-area shells reject native.storage.read for this key; treat that as no legacy copy.
-        const legacyRecord = parseClosedBotGroupThreads(await legacy.getItem(key).catch(() => null))
-        return Object.keys(legacyRecord).length > 0
-          ? { ok: true, record: legacyRecord, refresh: true, hasStoredRow: true }
-          : { ok: true, record: {}, hasStoredRow: false }
+        return readLegacyFallback(key)
       }
       const decoded = decodeDeviceStoreValue(raw)
       const parsed =
@@ -112,9 +169,10 @@ export function createDefaultClosedBotGroupThreadsBackend(
       if (parsed.kind === 'unsupported-version') {
         return { ok: false }
       }
+      const deviceKey = closedBotGroupThreadsDeviceKey(key)
       if (parsed.kind === 'corrupt') {
         await writeRow(deviceStore, deviceKey, null).catch(() => undefined)
-        return { ok: true, record: {}, hasStoredRow: false }
+        return readLegacyFallback(key)
       }
       const stale =
         parsed.savedAt === null || now() - parsed.savedAt >= CLOSED_BOT_GROUP_THREADS_REFRESH_MS
@@ -124,15 +182,19 @@ export function createDefaultClosedBotGroupThreadsBackend(
           await writeRow(deviceStore, deviceKey, null).catch(() => undefined)
           return { ok: true, record: {}, hasStoredRow: false }
         }
-        const refresh = outcome === 'refused' && stale
-        return { ok: true, record: {}, hasStoredRow: true, ...(refresh ? { refresh } : {}) }
+        return {
+          ok: true,
+          record: {},
+          hasStoredRow: true,
+          ...(outcome !== 'denied' && stale ? { refresh: true } : {})
+        }
       }
-      const refresh = Object.keys(parsed.record).length > 0 && stale
       return {
         ok: true,
         record: parsed.record,
         hasStoredRow: true,
-        ...(refresh ? { refresh } : {})
+        savedAt: parsed.savedAt,
+        ...(Object.keys(parsed.record).length > 0 && stale ? { refresh: true } : {})
       }
     },
 
@@ -140,10 +202,10 @@ export function createDefaultClosedBotGroupThreadsBackend(
       const deviceStore = getDeviceStore()
       if (deviceStore === null) {
         const serialized = serializeClosedBotGroupThreads(record, activeScope)
-        return legacy
-          .writeAndReadBack(key, serialized)
-          .then((stored) => stored === serialized)
-          .catch(() => false)
+        return legacy.writeAndReadBack(key, serialized).then(
+          (stored) => stored === serialized,
+          () => false
+        )
       }
       if (!deviceStore.available()) {
         return false
@@ -152,7 +214,7 @@ export function createDefaultClosedBotGroupThreadsBackend(
       if (Object.keys(record).length === 0) {
         const outcome = await clearObservedLegacy(key)
         const value =
-          outcome === 'cleared' || writeOptions?.deletingGroup
+          outcome === 'cleared' || outcome === 'denied' || writeOptions?.deletingGroup
             ? null
             : encodeClosedBotGroupThreadsDeviceValue({}, activeScope, now(), {
                 legacyClearPending: true
@@ -164,9 +226,10 @@ export function createDefaultClosedBotGroupThreadsBackend(
         return false
       }
       // Mirror to permanent AsyncStorage so 0.0.74+ shells retain closes past the 30-day draft TTL.
-      await legacy
-        .writeAndReadBack(key, serializeClosedBotGroupThreads(record, activeScope))
-        .catch(() => null)
+      if (!legacyKeyDenied) {
+        const serialized = serializeClosedBotGroupThreads(record, activeScope)
+        await legacy.writeAndReadBack(key, serialized).catch(() => null)
+      }
       return true
     }
   }

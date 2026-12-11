@@ -81,12 +81,8 @@ export function parseClosedBotGroupThreadsDeviceValue(
     return { kind: 'corrupt' }
   }
   if (!('v' in value)) {
-    return {
-      kind: 'ok',
-      record: normalizeClosedBotGroupThreadsRecord(value),
-      savedAt: null,
-      legacyClearPending: false
-    }
+    const record = normalizeClosedBotGroupThreadsRecord(value)
+    return { kind: 'ok', record, savedAt: null, legacyClearPending: false }
   }
   if (value.v !== 1) {
     return typeof value.v === 'number' ? { kind: 'unsupported-version' } : { kind: 'corrupt' }
@@ -94,11 +90,12 @@ export function parseClosedBotGroupThreadsDeviceValue(
   if (!isPlainObject(value.record)) {
     return { kind: 'corrupt' }
   }
+  const savedAt =
+    typeof value.savedAt === 'number' && Number.isFinite(value.savedAt) ? value.savedAt : null
   return {
     kind: 'ok',
     record: normalizeClosedBotGroupThreadsRecord(value.record),
-    savedAt:
-      typeof value.savedAt === 'number' && Number.isFinite(value.savedAt) ? value.savedAt : null,
+    savedAt,
     legacyClearPending: value.legacyClearPending === true
   }
 }
@@ -118,20 +115,17 @@ function trimClosedBotGroupThreads(
   const scopes = [...Object.keys(next).filter((scope) => scope !== activeScope), activeScope]
   for (const scope of scopes) {
     const ids = next[scope]
-    if (!ids || ids.length === 0) {
+    if (!ids?.length) {
       continue
     }
     const withoutScope = removeClosedThreadScope(next, scope)
-    const fallback =
-      Object.keys(withoutScope).length > 0 ? encodeRecord(withoutScope) : emptyEncoded()
+    const fallback = Object.keys(withoutScope).length ? encodeRecord(withoutScope) : emptyEncoded()
     if (fallback !== null && fallback.length > maxChars) {
       delete next[scope]
       encoded = fallback
       continue
     }
-    let low = 1
-    let high = ids.length
-    let best = fallback
+    let [low, high, best] = [1, ids.length, fallback]
     while (low < high) {
       const drop = Math.floor((low + high) / 2)
       const candidate = encodeRecord({ ...next, [scope]: ids.slice(drop) })
@@ -141,6 +135,11 @@ function trimClosedBotGroupThreads(
       } else {
         low = drop + 1
       }
+    }
+    // Binary search is exact for JSON and approximate for gzip; check the newest closure explicitly so it survives if it fits.
+    if (best === fallback && ids.length > 1) {
+      const newest = encodeRecord({ ...next, [scope]: ids.slice(-1) })
+      best = newest.length <= maxChars ? newest : best
     }
     return best
   }
@@ -159,13 +158,9 @@ export function encodeClosedBotGroupThreadsDeviceValue(
 ): string | null {
   const maxChars = options.maxEncodedChars ?? DEVICE_STORE_MAX_VALUE_LENGTH
   const encode = options.encode ?? encodeDeviceStoreValue
+  const extra = options.legacyClearPending ? { legacyClearPending: true } : {}
   const encodeRecord = (candidate: ClosedBotGroupThreadsRecord): string =>
-    encode({
-      v: 1,
-      savedAt,
-      record: candidate,
-      ...(options.legacyClearPending ? { legacyClearPending: true } : {})
-    })
+    encode({ v: 1, savedAt, record: candidate, ...extra })
   const next = normalizeClosedBotGroupThreadsRecord(record)
   const emptyEncoded = () => (options.legacyClearPending ? encodeRecord({}) : null)
   if (Object.keys(next).length === 0) {

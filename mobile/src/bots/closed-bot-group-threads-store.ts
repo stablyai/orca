@@ -4,9 +4,9 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
 import {
+  CLOSED_BOT_GROUP_THREADS_REFRESH_MS,
   createDefaultClosedBotGroupThreadsBackend,
   type ClosedBotGroupThreadsBackend,
-  type ClosedBotGroupThreadsReadResult,
   type ClosedBotGroupThreadsWriteOptions
 } from './closed-bot-group-threads-backend'
 import {
@@ -46,6 +46,7 @@ type ClosedThreadsKeyEntry = {
   pendingWriteScope: string
   unpersisted: boolean
   hasStoredRow: boolean
+  refreshedAt: number
   listeners: Set<() => void>
 }
 
@@ -64,8 +65,7 @@ export function createClosedBotGroupThreadsStore(
 ) {
   const now = options.now ?? Date.now
   const entries = new Map<string, ClosedThreadsKeyEntry>()
-  const readSafe = (key: string): Promise<ClosedBotGroupThreadsReadResult> =>
-    backend.read(key).catch(() => ({ ok: false }))
+  const readSafe = (key: string) => backend.read(key).catch(() => ({ ok: false as const }))
   const hasClosed = (record: ClosedBotGroupThreadsRecord): boolean => Object.keys(record).length > 0
 
   function getOrCreateEntry(key: string): ClosedThreadsKeyEntry {
@@ -84,6 +84,7 @@ export function createClosedBotGroupThreadsStore(
         pendingWriteScope: LOCAL_EXECUTION_HOST_ID,
         unpersisted: false,
         hasStoredRow: false,
+        refreshedAt: 0,
         listeners: new Set()
       }
       entries.set(key, entry)
@@ -134,15 +135,14 @@ export function createClosedBotGroupThreadsStore(
     entry: ClosedThreadsKeyEntry,
     record: ClosedBotGroupThreadsRecord,
     scope: string,
-    writeOptions?: ClosedBotGroupThreadsWriteOptions,
+    opts?: ClosedBotGroupThreadsWriteOptions,
     retainOnFailure = true
   ): Promise<boolean> {
-    if (await backend.write(entry.key, record, scope, writeOptions).catch(() => false)) {
+    if (await backend.write(entry.key, record, scope, opts).catch(() => false)) {
       entry.retryWriteAt = 0
-      entry.hasStoredRow = !(writeOptions?.deletingGroup === true && !hasClosed(record))
-      if (entry.snapshot.record === record) {
-        entry.unpersisted = false
-      }
+      entry.refreshedAt = now()
+      entry.hasStoredRow = !(opts?.deletingGroup === true && !hasClosed(record))
+      entry.unpersisted = entry.snapshot.record === record ? false : entry.unpersisted
       return true
     }
     if (retainOnFailure) {
@@ -167,17 +167,16 @@ export function createClosedBotGroupThreadsStore(
   }
 
   function ensureLoaded(entry: ClosedThreadsKeyEntry, force = false): Promise<void> {
-    if (
-      entry.loadPromise ||
-      (entry.snapshot.loaded && !entry.snapshot.memoryOnly) ||
-      (entry.snapshot.memoryOnly && !force && now() < entry.retryReadAt)
-    ) {
+    const s = entry.snapshot
+    const skip =
+      (s.loaded && !s.memoryOnly) || (s.memoryOnly && !force && now() < entry.retryReadAt)
+    if (entry.loadPromise || skip) {
       return entry.loadPromise ?? Promise.resolve()
     }
     entry.loadPromise = runQueued(entry, async () => {
       try {
-        const result = await readSafe(entry.key)
-        if (!result.ok) {
+        const res = await readSafe(entry.key)
+        if (!res.ok) {
           // Retain pending changes without writing so a later recovery can reconcile onto real stored state.
           entry.retryReadAt = now() + CLOSED_BOT_GROUP_THREADS_RETRY_COOLDOWN_MS
           if (!entry.snapshot.loaded || !entry.snapshot.memoryOnly) {
@@ -188,19 +187,19 @@ export function createClosedBotGroupThreadsStore(
           return
         }
         entry.retryReadAt = 0
-        entry.hasStoredRow = result.hasStoredRow === true || hasClosed(result.record)
+        entry.refreshedAt = res.savedAt ?? now()
+        entry.hasStoredRow = res.hasStoredRow === true || hasClosed(res.record)
         const pending = entry.pending
         entry.pending = []
-        const merged = applyPendingClosedThreadChanges(result.record, pending)
-        const needsWrite = merged !== result.record || result.refresh === true
+        const merged = applyPendingClosedThreadChanges(res.record, pending)
+        const needsWrite = merged !== res.record || res.refresh === true
         entry.snapshot = { loaded: true, memoryOnly: false, record: merged }
         entry.unpersisted = needsWrite
         notify(entry)
         if (needsWrite) {
-          entry.pendingWriteScope =
-            pending.length > 0
-              ? pendingActiveScope(pending)
-              : (Object.keys(merged)[0] ?? LOCAL_EXECUTION_HOST_ID)
+          entry.pendingWriteScope = pending.length
+            ? pendingActiveScope(pending)
+            : (Object.keys(merged)[0] ?? LOCAL_EXECUTION_HOST_ID)
           await persistSnapshot(entry, merged, entry.pendingWriteScope)
         }
       } finally {
@@ -214,16 +213,27 @@ export function createClosedBotGroupThreadsStore(
     return entries.get(key)?.snapshot ?? INITIAL_SNAPSHOT
   }
 
-  const canRetryWrite = (e: ClosedThreadsKeyEntry): boolean =>
-    !e.loadPromise && e.snapshot.loaded && !e.snapshot.memoryOnly && e.unpersisted && !e.writeQueued
+  function retryOrKeepAlive(e: ClosedThreadsKeyEntry, cooldown: boolean): void {
+    const s = e.snapshot
+    const ready = !e.loadPromise && s.loaded && !s.memoryOnly && !e.writeQueued
+    if (!ready || (cooldown && now() < e.retryWriteAt)) {
+      return
+    }
+    const stale =
+      hasClosed(s.record) && now() - e.refreshedAt >= CLOSED_BOT_GROUP_THREADS_REFRESH_MS
+    if (e.unpersisted || stale) {
+      const scope = e.unpersisted
+        ? e.pendingWriteScope
+        : (Object.keys(s.record)[0] ?? LOCAL_EXECUTION_HOST_ID)
+      scheduleWrite(e, scope)
+    }
+  }
 
   function subscribe(key: string, listener: () => void): () => void {
     const entry = getOrCreateEntry(key)
     entry.listeners.add(listener)
     void ensureLoaded(entry)
-    if (canRetryWrite(entry) && now() >= entry.retryWriteAt) {
-      scheduleWrite(entry, entry.pendingWriteScope)
-    }
+    retryOrKeepAlive(entry, true)
     return () => {
       entry.listeners.delete(listener)
       maybeEvict(entry)
@@ -237,7 +247,7 @@ export function createClosedBotGroupThreadsStore(
     if (!prev.loaded || prev.memoryOnly) {
       // Always queue even a no-op reopen before load completes so it still applies to stored closes once read.
       entry.pending = [
-        ...entry.pending.filter((change) => change.scope !== scope || change.id !== id),
+        ...entry.pending.filter((c) => c.scope !== scope || c.id !== id),
         { scope, id, closed }
       ]
       if (nextRecord !== prev.record) {
@@ -247,25 +257,22 @@ export function createClosedBotGroupThreadsStore(
       void ensureLoaded(entry)
       return
     }
-    if (nextRecord === prev.record) {
-      return
+    if (nextRecord !== prev.record) {
+      entry.snapshot = { ...prev, record: nextRecord }
+      entry.unpersisted = true
+      notify(entry)
+      scheduleWrite(entry, scope)
     }
-    entry.snapshot = { ...prev, record: nextRecord }
-    entry.unpersisted = true
-    notify(entry)
-    scheduleWrite(entry, scope)
   }
 
-  function clearScope(key: string, scope: string): Promise<void> {
-    const entry = getOrCreateEntry(key)
-    return runQueued(entry, async () => {
+  const clearScope = (key: string, scope: string): Promise<void> =>
+    runQueued(getOrCreateEntry(key), async () => {
+      const entry = getOrCreateEntry(key)
       entry.pending = entry.pending.filter((change) => change.scope !== scope)
       const hadScope = scope in entry.snapshot.record
       if (hadScope) {
-        entry.snapshot = {
-          ...entry.snapshot,
-          record: removeClosedThreadScope(entry.snapshot.record, scope)
-        }
+        const record = removeClosedThreadScope(entry.snapshot.record, scope)
+        entry.snapshot = { ...entry.snapshot, record }
         notify(entry)
       }
       if (entry.snapshot.loaded && !entry.snapshot.memoryOnly) {
@@ -276,25 +283,20 @@ export function createClosedBotGroupThreadsStore(
         }
         return
       }
-      const result = await readSafe(key)
-      const emptyTombstone = result.ok && result.hasStoredRow === true && !hasClosed(result.record)
-      if (!result.ok || (!(scope in result.record) && !emptyTombstone)) {
-        return
+      const res = await readSafe(key)
+      const hasRow = res.ok && (scope in res.record || (res.hasStoredRow && !hasClosed(res.record)))
+      if (hasRow) {
+        const next = removeClosedThreadScope(res.record, scope)
+        await persistSnapshot(entry, next, scope, { deletingGroup: !hasClosed(next) }, false)
       }
-      const next = removeClosedThreadScope(result.record, scope)
-      await persistSnapshot(entry, next, scope, { deletingGroup: !hasClosed(next) }, false)
     })
-  }
 
-  const flushUnpersisted = (): void => {
-    entries.forEach((entry) => {
-      if (canRetryWrite(entry)) {
-        scheduleWrite(entry, entry.pendingWriteScope)
-      } else if (entry.snapshot.memoryOnly && entry.pending.length > 0 && !entry.loadPromise) {
-        void ensureLoaded(entry, true)
-      }
-    })
-  }
+  const flushUnpersisted = (): void =>
+    entries.forEach((entry) =>
+      entry.snapshot.memoryOnly && entry.pending.length > 0 && !entry.loadPromise
+        ? void ensureLoaded(entry, true)
+        : retryOrKeepAlive(entry, false)
+    )
 
   function whenIdle(key: string): Promise<void> {
     return entries.get(key)?.writeChain ?? Promise.resolve()

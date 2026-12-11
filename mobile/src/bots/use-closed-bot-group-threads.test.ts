@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { encodeDeviceStoreValue } from '../device-store/device-store-value-codec'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
 import type { PageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
 import {
-  CLOSED_BOT_GROUP_THREADS_REFRESH_MS,
   closedBotGroupThreadsDeviceKey,
   createDefaultClosedBotGroupThreadsBackend,
   type ClosedBotGroupThreadsLegacyStorage,
@@ -29,15 +31,12 @@ function fakeDeviceStore(initial: Record<string, string> = {}) {
   const state = { failReads: false, writeCalls: 0 }
   const store: PageDeviceStore = {
     available: () => true,
-    read: async (t, keys) =>
-      state.failReads || t !== 'draft'
+    read: async (_t, keys) =>
+      state.failReads
         ? { status: 'unavailable' }
         : { status: 'ok', values: keys.map((k) => rows.get(k) ?? null) },
-    write: async (t, ops) => {
+    write: async (_t, ops) => {
       state.writeCalls += 1
-      if (t !== 'draft') {
-        return { written: false, refusal: 'unavailable' }
-      }
       ops.forEach(({ key, value }) => (value === null ? rows.delete(key) : rows.set(key, value)))
       return { written: true }
     }
@@ -45,14 +44,17 @@ function fakeDeviceStore(initial: Record<string, string> = {}) {
   return { store, rows, state }
 }
 
-function fakeLegacy(initial: Record<string, string> = {}, dropWrites = false, rejectReads = false) {
-  const data = new Map(Object.entries(initial))
-  const state = { dropWrites, rejectReads }
+function fakeLegacy(
+  initial: Record<string, string> = {},
+  dropWrites = false,
+  readError: ((key: string) => Error | null) | null = null
+) {
+  const [data, state] = [new Map(Object.entries(initial)), { dropWrites, readError }]
   const storage: ClosedBotGroupThreadsLegacyStorage = {
-    getItem: (k) =>
-      state.rejectReads
-        ? Promise.reject(new Error('denied'))
-        : Promise.resolve(data.get(k) ?? null),
+    getItem: (k) => {
+      const err = state.readError?.(k)
+      return err ? Promise.reject(err) : Promise.resolve(data.get(k) ?? null)
+    },
     writeAndReadBack: (k, v) => {
       if (!state.dropWrites) {
         void (v === null ? data.delete(k) : data.set(k, v))
@@ -73,11 +75,7 @@ const openStore = (
     { now }
   )
 
-async function mount(
-  s: ReturnType<typeof createClosedBotGroupThreadsStore>,
-  k: string,
-  run: () => Promise<void> | void
-) {
+async function mount(s: ReturnType<typeof openStore>, k: string, run: () => Promise<void> | void) {
   const unsub = s.subscribe(k, () => {})
   await s.whenIdle(k)
   await run()
@@ -169,59 +167,82 @@ describe('closed bot group threads codec', () => {
 
 describe('closed bot group threads persistence', () => {
   it('survives cold relaunch via deviceStore when pageStorage rejects/drops writes, refreshes past 7d, and survives 30d TTL via AsyncStorage mirror', async () => {
-    const t0 = 1_700_000_000_000
-    const [k1, k2] = [keyOf('g1'), keyOf('g2')]
+    const [DAY, t0, k1, k2] = [86_400_000, 1_700_000_000_000, keyOf('g1'), keyOf('g2')]
+    const [dev1, dev2] = [closedBotGroupThreadsDeviceKey(k1), closedBotGroupThreadsDeviceKey(k2)]
     const device = fakeDeviceStore()
-    const legacy = fakeLegacy({}, true, true)
+    const failed = () => Object.assign(new Error('failed'), { code: 'native_verb_failed' })
+    const legacy = fakeLegacy({}, true, (k) =>
+      k.includes('closedBotGroupThreads:') ? failed() : null
+    )
     const ids = Array.from({ length: 59 }, (_, i) => `t-${String(i + 1)}`)
-    const s1 = openStore(device.store, legacy.storage, () => t0)
-    await mount(s1, k1, () => ids.forEach((id) => s1.setClosed(k1, 'local', id, true)))
+    let clk = t0
+    const s1 = openStore(device.store, legacy.storage, () => clk)
+    await mount(s1, k1, async () => {
+      ids.forEach((id) => s1.setClosed(k1, 'local', id, true))
+      await s1.whenIdle(k1)
+      clk = t0 + 8 * DAY
+      s1.flushUnpersisted()
+    })
     const w0 = device.state.writeCalls
-    for (const [dt, exp] of [
-      [86_400_000, w0],
-      [CLOSED_BOT_GROUP_THREADS_REFRESH_MS + 1_000, w0 + 1],
-      [CLOSED_BOT_GROUP_THREADS_REFRESH_MS + 61_000, w0 + 1]
+    for (const [dt, w, savedAt] of [
+      [9 * DAY, w0, t0 + 8 * DAY],
+      [16 * DAY, w0 + 1, t0 + 16 * DAY],
+      [16 * DAY + 60_000, w0 + 1, t0 + 16 * DAY]
     ] as const) {
       const s = openStore(device.store, legacy.storage, () => t0 + dt)
       await mount(s, k1, () => expect(s.getSnapshot(k1).record).toEqual({ local: ids }))
-      expect(device.state.writeCalls).toBe(exp)
+      expect([
+        device.state.writeCalls,
+        parseClosedBotGroupThreadsDeviceValue(decodeDeviceStoreValue(device.rows.get(dev1)!))
+      ]).toEqual([w, { kind: 'ok', savedAt, legacyClearPending: false, record: { local: ids } }])
     }
 
-    const devKey = closedBotGroupThreadsDeviceKey(k2)
-    const leg2 = fakeLegacy({ [k2]: JSON.stringify({ local: ['t-old'] }) })
+    const leg2 = fakeLegacy({ [k2]: JSON.stringify({ local: ['t-old'] }) }, false, failed)
+    const transient = openStore(device.store, leg2.storage, () => t0)
+    await mount(transient, k2, () => {
+      expect(transient.getSnapshot(k2).memoryOnly).toBe(true)
+      transient.setClosed(k2, 'local', 't-new', true)
+    })
+    expect([device.rows.has(dev2), parseClosedBotGroupThreads(leg2.data.get(k2) ?? null)]).toEqual([
+      false,
+      { local: ['t-old'] }
+    ])
+
+    leg2.state.readError = null
+    device.rows.set(dev2, 'corrupt-row')
     const m1 = openStore(device.store, leg2.storage, () => t0)
     await mount(m1, k2, () => m1.setClosed(k2, 'local', 't-2', true))
     expect(parseClosedBotGroupThreads(leg2.data.get(k2) ?? null)).toEqual({
       local: ['t-old', 't-2']
     })
-    device.rows.delete(devKey)
-    const m2 = openStore(device.store, leg2.storage, () => t0 + 31 * 86_400_000)
-    await mount(m2, k2, () =>
-      expect(m2.getSnapshot(k2).record).toEqual({ local: ['t-old', 't-2'] })
-    )
-    expect(device.rows.has(devKey)).toBe(true)
-    leg2.state.dropWrites = true
+    device.rows.delete(dev2)
+    const m2 = openStore(device.store, leg2.storage, () => t0 + 31 * DAY)
     await mount(m2, k2, () => {
-      m2.setClosed(k2, 'local', 't-old', false)
-      m2.setClosed(k2, 'local', 't-2', false)
+      expect(m2.getSnapshot(k2).record).toEqual({ local: ['t-old', 't-2'] })
+      expect(device.rows.has(dev2)).toBe(true)
+      leg2.state.dropWrites = true
+      ;['t-old', 't-2'].forEach((id) => m2.setClosed(k2, 'local', id, false))
     })
     for (const [drop, day] of [
       [true, 32],
       [false, 33]
     ] as const) {
       leg2.state.dropWrites = drop
-      const m = openStore(device.store, leg2.storage, () => t0 + day * 86_400_000)
+      const m = openStore(device.store, leg2.storage, () => t0 + day * DAY)
       await mount(m, k2, () => expect(m.getSnapshot(k2).record).toEqual({}))
     }
-    expect(leg2.data.has(k2)).toBe(false)
-    expect(device.rows.has(devKey)).toBe(false)
+    expect([leg2.data.has(k2), device.rows.has(dev2)]).toEqual([false, false])
   })
 
   it('retains unpersisted closes/reopens on write failure, flushes on backgrounding, reconciles after read recovery, and preserves v2 rows', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const legacy = fakeLegacy({}, true)
-      const [key, kRec, kFut] = [keyOf('g-drop'), keyOf('g-rec'), keyOf('g-future')]
+      const [legacy, key, kRec, kFut] = [
+        fakeLegacy({}, true),
+        keyOf('g-drop'),
+        keyOf('g-rec'),
+        keyOf('g-future')
+      ]
       const store = openStore(null, legacy.storage, () => 1_700_000_000_000)
       await mount(store, key, () => store.setClosed(key, 'local', 't-1', true))
       expect(legacy.data.size).toBe(0)
@@ -234,25 +255,23 @@ describe('closed bot group threads persistence', () => {
           local: ['t-1', 't-2']
         })
         legacy.state.dropWrites = true
-        store.setClosed(key, 'local', 't-1', false)
-        store.setClosed(key, 'local', 't-2', false)
+        ;['t-1', 't-2'].forEach((id) => store.setClosed(key, 'local', id, false))
       })
       await mount(store, key, async () => {
         expect(store.getSnapshot(key).record).toEqual({})
         legacy.state.dropWrites = false
         store.flushUnpersisted()
-        await store.whenIdle(key)
-        expect(legacy.data.has(key)).toBe(false)
       })
-      expect(store.getSnapshot(key).loaded).toBe(false)
+      expect([legacy.data.has(key), store.getSnapshot(key).loaded]).toEqual([false, false])
 
       const futureRow = encodeDeviceStoreValue({ v: 2, record: { local: ['t-future'] } })
+      const rowRec = encodeDeviceStoreValue({
+        v: 1,
+        savedAt: 1_700_000_000_000,
+        record: { local: ['t-existing'] }
+      })
       const device = fakeDeviceStore({
-        [closedBotGroupThreadsDeviceKey(kRec)]: encodeDeviceStoreValue({
-          v: 1,
-          savedAt: 1_700_000_000_000,
-          record: { local: ['t-existing'] }
-        }),
+        [closedBotGroupThreadsDeviceKey(kRec)]: rowRec,
         [closedBotGroupThreadsDeviceKey(kFut)]: futureRow
       })
       device.state.failReads = true
@@ -281,9 +300,7 @@ describe('closed bot group threads persistence', () => {
     const data = new Map<string, Record<string, string[]>>()
     const reads: ((r: ClosedBotGroupThreadsReadResult) => void)[] = []
     const writes: (() => void)[] = []
-    let deferReads = true
-    let deferWrites = false
-    let writeCalls = 0
+    let [deferReads, deferWrites, writeCalls, notices] = [true, false, 0, 0]
     const store = createClosedBotGroupThreadsStore({
       read: (k) =>
         deferReads
@@ -298,7 +315,6 @@ describe('closed bot group threads persistence', () => {
       }
     })
     const [k1, k2, k3] = [keyOf('g1'), keyOf('g2'), keyOf('g3')]
-    let notices = 0
     const u1 = store.subscribe(k1, () => void (notices += 1))
     await Promise.resolve()
     store.setClosed(k1, 'local', 't-1', true)
@@ -306,26 +322,26 @@ describe('closed bot group threads persistence', () => {
     const before = notices
     reads.shift()!({ ok: true, record: { local: ['t-0'] } })
     await store.whenIdle(k1)
-    expect(notices).toBe(before)
-    expect(data.get(k1)).toEqual({ local: ['t-0', 't-1'] })
+    expect([notices, data.get(k1)]).toEqual([before, { local: ['t-0', 't-1'] }])
 
     const u2 = store.subscribe(k2, () => {})
     await Promise.resolve()
-    store.setClosed(k2, 'local', 't-1', false)
-    store.setClosed(k2, 'local', 't-1', true)
-    store.setClosed(k2, 'local', 't-2', false)
+    ;(
+      [
+        ['t-1', false],
+        ['t-1', true],
+        ['t-2', false]
+      ] as const
+    ).forEach(([id, c]) => store.setClosed(k2, 'local', id, c))
     reads.shift()!({ ok: true, record: { local: ['t-1', 't-2'] } })
     await store.whenIdle(k2)
     expect(store.getSnapshot(k2).record).toEqual({ local: ['t-1'] })
     u2()
 
-    deferReads = false
-    writeCalls = 0
+    ;[deferReads, writeCalls] = [false, 0]
     await mount(store, k3, async () => {
       deferWrites = true
-      for (let i = 1; i <= 20; i += 1) {
-        store.setClosed(k3, 'local', `t-${String(i)}`, true)
-      }
+      Array.from({ length: 20 }, (_, i) => store.setClosed(k3, 'local', `t-${String(i + 1)}`, true))
       await Promise.resolve()
       while (writes.length > 0) {
         writes.shift()!()
@@ -333,7 +349,6 @@ describe('closed bot group threads persistence', () => {
         await Promise.resolve()
       }
     })
-    expect(writeCalls).toBeLessThanOrEqual(2)
-    expect(data.get(k3)?.local).toHaveLength(20)
+    expect([writeCalls <= 2, data.get(k3)?.local.length]).toEqual([true, 20])
   })
 })
