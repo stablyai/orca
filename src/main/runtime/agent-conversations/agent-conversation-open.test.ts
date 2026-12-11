@@ -15,14 +15,34 @@ import {
 import { availableRevealWorkspace } from '../session-tabs/chat/structured-workspace-authority.test-fixture'
 import type { RpcResponse } from '../rpc/core'
 import { RpcDispatcher } from '../rpc/dispatcher'
+import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
+import {
+  CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+} from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+} from '../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `orca_session_id:${CHAT}`
 const TERMINAL_AGENT = testOrcaSessionId('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
 const UNKNOWN = testOrcaSessionId('1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e')
 const h = createOrchestrationRpcHarness()
+/** `orca agent open --environment <host>`: the paired CLI, which reads chats and moves only its own view. */
+const PAIRED_CLI: RpcDispatchStreamingOptions = {
+  caller: { kind: 'paired-device', deviceId: 'device-1', agent: true },
+  clientKind: 'runtime',
+  clientCapabilities: [
+    STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+    CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+    STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+    PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
+  ]
+}
 let rig: QueuedMessageTestRig | undefined
 let directory: string | undefined
 
@@ -75,14 +95,47 @@ async function start(
     methods: AGENT_CONVERSATION_METHODS
   })
   let rpc = 0
-  const open = (id: string, focus?: true): Promise<RpcResponse> =>
-    dispatcher.dispatch({
-      id: `rpc-${++rpc}`,
-      authToken: 'test-token',
-      method: 'agent.open',
-      params: { id, ...(focus ? { focus: true } : {}) }
-    })
+  const open = (
+    id: string,
+    focus?: true,
+    transport?: RpcDispatchStreamingOptions
+  ): Promise<RpcResponse> =>
+    dispatcher.dispatch(
+      {
+        id: `rpc-${++rpc}`,
+        authToken: 'test-token',
+        method: 'agent.open',
+        params: { id, ...(focus ? { focus: true } : {}) }
+      },
+      transport
+    )
   return { ...state, rig: current, open, focused }
+}
+
+function errorOf(response: RpcResponse): { code: string; message: string; data?: unknown } {
+  if (response.ok) {
+    throw new Error('expected a refusal')
+  }
+  return response.error
+}
+
+/** The chat's row in this host's own session-tab snapshot, once one exists. */
+function chatRow(runtime: {
+  mobileSessionTabsByWorktree: Map<
+    string,
+    {
+      snapshotVersion: number
+      activeTabId: string | null
+      tabs: { sessionId?: string; isActive?: boolean }[]
+    }
+  >
+}) {
+  for (const snapshot of runtime.mobileSessionTabsByWorktree.values()) {
+    if (snapshot.tabs.some((tab) => tab.sessionId === CHAT)) {
+      return snapshot
+    }
+  }
+  throw new Error('the chat has no tab row')
 }
 
 function resultOf<T>(response: RpcResponse): T {
@@ -115,6 +168,52 @@ it('focuses the reopened tab only when asked', async () => {
   expect(resultOf<AgentOpenResult>(await open(ADDRESS, true)).focused).toBe(true)
 
   expect(focused).toEqual([{ worktreeId: expect.any(String), sessionId: CHAT }])
+})
+
+it('a paired caller focuses its own view and never this host window', async () => {
+  const { open, focused } = await start()
+
+  const result = resultOf<AgentOpenResult>(await open(ADDRESS, true, PAIRED_CLI))
+
+  expect(result.focused).toBe(true)
+  expect(focused).toEqual([])
+})
+
+it('an open without --focus republishes a row main already holds, without selecting it', async () => {
+  const { open, runtime } = await start()
+  resultOf<AgentOpenResult>(await open(ADDRESS))
+  const before = { ...chatRow(runtime) }
+
+  resultOf<AgentOpenResult>(await open(ADDRESS))
+
+  const after = chatRow(runtime)
+  // A client that still hid the row is told again; nothing about the selection moves.
+  expect(after.snapshotVersion).toBeGreaterThan(before.snapshotVersion)
+  expect(after.activeTabId).toBe(before.activeTabId)
+})
+
+it('keeps an unknown outcome when publication committed before it failed', async () => {
+  const { open, runtime } = await start()
+  vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
+    input.workspaceAuthority?.committed()
+    throw new Error('the host was torn down mid-publication')
+  })
+
+  const error = errorOf(await open(ADDRESS))
+
+  expect(error.code).toBe('operation_unknown')
+  expect(error.data).toBeUndefined()
+  expect(error.message).not.toContain('Nothing was opened')
+})
+
+it('says a refused terminal agent needs a connected PTY to switch back', async () => {
+  const { open } = await start()
+  vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(true)
+
+  const error = errorOf(await open(`orca_session_id:${TERMINAL_AGENT}`))
+
+  expect(error.code).toBe('agent_terminal_unsupported')
+  expect(error.message).toContain('terminal_exited')
 })
 
 it('refuses a terminal handle and a terminal agent before publishing anything', async () => {
