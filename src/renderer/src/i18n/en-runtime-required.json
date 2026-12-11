@@ -3674,6 +3674,11 @@
       "suspendExitedWithoutCode": "Suspend exited with code unknown."
     }
   },
+  "featureTips": {
+    "automaticAccountSwitching": {
+      "changeInSettings": "Change it anytime in <settings>Settings › Accounts</settings>."
+    }
+  },
   "fileExplorer": {
     "combinedSearch": {
       "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, collapsed",

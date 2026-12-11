@@ -127,89 +127,94 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
 
   if (stage === 'done') {
     return (
-      <Card
-        size="notice"
-        role="status"
-        aria-live="polite"
-        aria-labelledby="automatic-account-switching-done-heading"
-        className={`relative ${exiting ? animationClass : ''}`}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) {
-            setFocused(false)
-          }
-        }}
-      >
-        <NoticeCloseButton label={dismissLabel} onClick={leave} />
-        <div className="flex flex-col gap-2.5 p-3.5">
-          <div className="flex items-center gap-2">
-            <span className="flex size-4.5 items-center justify-center rounded-full bg-status-success-background text-status-success">
-              <Check className="size-3" aria-hidden="true" />
-            </span>
-            <h3 id="automatic-account-switching-done-heading" className="text-sm font-semibold">
-              {t('featureTips.automaticAccountSwitching.doneTitle', 'Automatic switching is on')}
-            </h3>
+      <div className={exiting ? animationClass : undefined}>
+        <Card
+          size="notice"
+          role="status"
+          aria-live="polite"
+          aria-labelledby="automatic-account-switching-done-heading"
+          className="relative"
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setFocused(false)
+            }
+          }}
+        >
+          <NoticeCloseButton label={dismissLabel} onClick={leave} />
+          <div className="flex flex-col gap-2.5 p-3.5">
+            <div className="flex items-center gap-2">
+              <span className="flex size-4.5 items-center justify-center rounded-full bg-status-success-background text-status-success">
+                <Check className="size-3" aria-hidden="true" />
+              </span>
+              <h3 id="automatic-account-switching-done-heading" className="text-sm font-semibold">
+                {t('featureTips.automaticAccountSwitching.doneTitle', 'Automatic switching is on')}
+              </h3>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              <Trans
+                i18n={i18n}
+                i18nKey="featureTips.automaticAccountSwitching.changeInSettings"
+                defaults="Change it anytime in <settings>Settings › Accounts</settings>."
+                components={{
+                  settings: (
+                    <button
+                      type="button"
+                      onClick={handleOpenSettings}
+                      className="inline appearance-none border-0 bg-transparent p-0 font-medium text-foreground underline decoration-foreground/30 underline-offset-2 transition-colors hover:decoration-foreground focus-visible:outline-none focus-visible:decoration-foreground"
+                    />
+                  )
+                }}
+              />
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            <Trans
-              i18n={i18n}
-              i18nKey="featureTips.automaticAccountSwitching.changeInSettings"
-              defaults="Change it anytime in <settings>Settings › Accounts</settings>."
-              components={{
-                settings: (
-                  <button
-                    type="button"
-                    onClick={handleOpenSettings}
-                    className="inline appearance-none border-0 bg-transparent p-0 font-medium text-foreground underline decoration-foreground/30 underline-offset-2 transition-colors hover:decoration-foreground focus-visible:outline-none focus-visible:decoration-foreground"
-                  />
-                )
-              }}
-            />
-          </p>
-        </div>
-      </Card>
+        </Card>
+      </div>
     )
   }
 
   const saving = stage === 'saving'
+  // The wrapper owns the motion; Card keeps its own.
   return (
-    <Card
-      size="notice"
-      role="complementary"
-      aria-labelledby="automatic-account-switching-heading"
-      className={`relative ${animationClass}`}
-    >
-      <NoticeCloseButton label={dismissLabel} disabled={saving || exiting} onClick={dismiss} />
-      <div className="flex flex-col gap-2.5 p-3.5">
-        <div className="flex items-center gap-2">
-          <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
-          <h3 id="automatic-account-switching-heading" className="text-sm font-semibold">
-            {t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
-          </h3>
+    <div className={animationClass}>
+      <Card
+        size="notice"
+        role="complementary"
+        aria-labelledby="automatic-account-switching-heading"
+        className="relative"
+      >
+        <NoticeCloseButton label={dismissLabel} disabled={saving || exiting} onClick={dismiss} />
+        <div className="flex flex-col gap-2.5 p-3.5">
+          <div className="flex items-center gap-2">
+            <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
+            <h3 id="automatic-account-switching-heading" className="text-sm font-semibold">
+              {t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
+            </h3>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'accounts.automaticSwitch.description',
+              "When an agent's account runs out of usage, Orca will switch to your next saved account."
+            )}
+          </p>
+          <Button
+            className="mt-0.5 w-full"
+            disabled={saving || exiting}
+            onClick={() => void handleEnable()}
+          >
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                {t('auto.components.feature.tips.FeatureTipActions.turningOn', 'Turning on...')}
+              </>
+            ) : (
+              t('featureTips.automaticAccountSwitching.enable', 'Enable')
+            )}
+          </Button>
         </div>
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'accounts.automaticSwitch.description',
-            "When an agent's account runs out of usage, Orca will switch to your next saved account."
-          )}
-        </p>
-        <Button
-          className="mt-0.5 w-full"
-          disabled={saving || exiting}
-          onClick={() => void handleEnable()}
-        >
-          {saving ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              {t('auto.components.feature.tips.FeatureTipActions.turningOn', 'Turning on...')}
-            </>
-          ) : (
-            t('featureTips.automaticAccountSwitching.enable', 'Enable')
-          )}
-        </Button>
-      </div>
-    </Card>
+      </Card>
+    </div>
   )
 }
