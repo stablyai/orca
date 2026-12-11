@@ -4444,7 +4444,6 @@
   },
   "worktree": {
     "delete": {
-      "detachFailed": "Could not detach all child workspaces. The parent was not deleted. {{error}}",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",

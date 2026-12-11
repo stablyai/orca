@@ -3460,7 +3460,12 @@
         "sshPlatformWithheld": "SSH cihazı işletim sistemini henüz bildirmedi. Cihaza bağlanıp yeniden deneyin.",
         "runtimePlatformWithheld": "Orca sunucusu işletim sistemini henüz bildirmedi. Yeniden bağlanıp tekrar deneyin.",
         "runtimePlatformUpdate": "Bu Orca sunucusu işletim sistemini bildirmiyor. Sunucuda ajan başlatmak için Orca’yı güncelleyin.",
-        "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi cihazda olduğunu henüz belirleyemedi."
+        "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi cihazda olduğunu henüz belirleyemedi.",
+        "relayedWslHostMachine": "WSL ana makinesinin çalıştığı bilgisayar",
+        "relayedWslHostMachineOffline": "Orca’ya bağlantı yok ({{machine}}). Belirtilen bilgisayardaki Orca’ya yeniden bağlanıp tekrar deneyin.",
+        "relayedWslHostNeedsUpdate": "Buradan bu WSL ana makinesinde ajan başlatabilmek için ana makinenin içindeki Orca’yı güncelleyin ({{machine}}).",
+        "relayedWslHostStopped": "Bu WSL ana makinesi durdurulmuş. Çalıştığı bilgisayardaki Orca’dan ({{machine}}) başlatıp tekrar deneyin.",
+        "relayedWslHostUnreachable": "Bu WSL ana makinesine çalıştığı bilgisayardan ({{machine}}) şu anda erişilemiyor. Durdurulmuşsa bu bilgisayardaki Orca’dan ({{machine}}) başlatıp tekrar deneyin."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Bu dosyanın hangi sunucuya ait olduğu doğrulanamadı. Dosyayı yeniden açıp tekrar deneyin."
@@ -13629,6 +13634,7 @@
           "updaterNotStartedHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca güncelleyicisini başlatmadı. Orca'yı orada yeniden başlatıp tekrar kontrol edin ya da sunucuda güncelleyin.",
           "headlessServeHelp": "Uzaktan güncellemeler kapalı: Bu sunucu orca serve komutunu bir güncelleme denetleyicisi olmadan çalıştırıyor, bu yüzden kendini yeni bir sürümle yeniden başlatamıyor. Orca'yı sunucuda güncelleyin, ardından hizmetini yeniden başlatın.",
           "systemPackageHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca, onu güncellemesi gereken bir sistem paketi veya başka bir yükleyiciyle kuruldu. Kurulduğu şekilde güncelleyin, örneğin .deb veya .rpm için apt ya da dnf ile.",
+          "disabledByHostPolicyHelp": "Uzaktan güncellemeler kapalı. Bu sunucunun yöneticisi Orca güncellemelerini kapattı.",
           "devBuildHelp": "Uzaktan güncellemeler kapalı: Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
           "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Orca'yı güncelleyin."
         },
@@ -21108,7 +21114,8 @@
         "requestedVersionUnavailable": "Sunucu güncelleyicisi istenen Orca sürümünü sunmadı.",
         "updateUnavailable": "Sunucu kullanılabilir bir güncelleme bildirmedi.",
         "downloadIncomplete": "Sunucu güncellemesinin indirilmesi tamamlanmadı.",
-        "reconnectTimeout": "Sunucu, güncellenmiş sürümde yeniden bağlanmadı."
+        "reconnectTimeout": "Sunucu, güncellenmiş sürümde yeniden bağlanmadı.",
+        "serverPolicyBlocked": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Çalışma alanı uzak bir Orca sunucusuna bağlı değil.",
@@ -26276,9 +26283,7 @@
       "workspacesToReview": "İncelenecek çalışma alanları",
       "detachingChildren": "Alt öğelerin bağlantısı kesiliyor…",
       "nestedChildrenCannotBeKept": "Alt çalışma alanlarını korumak için önce klasörlerini bu çalışma alanının dışına taşımalısınız.",
-      "childrenChanged": "Alt çalışma alanları değişti. Çalışma alanı listesini inceleyip yeniden deneyin.",
       "childrenChangedClearPreserve": "Alt çalışma alanları değişti. Silinecekleri gözden geçirmek için bu seçeneğin işaretini kaldırın.",
-      "detachFailed": "Alt çalışma alanlarının tümü ayrılamadı. Üst çalışma alanı silinmedi. {{error}}",
       "showDetails": "Ayrıntıları göster",
       "workspaceCount_one": "{{count}} çalışma alanı",
       "workspaceCount_other": "{{count}} çalışma alanı",
@@ -27447,6 +27452,24 @@
       "skipOne": "{{name}} projesini atla",
       "skipMany": "{{n}} projeyi atla"
     },
+    "repair": {
+      "action": "Onar",
+      "running": "Onarılıyor…",
+      "startFirst": "WSL ana makinesini başlatın, ardından yeniden “Onar”ı seçin.",
+      "confirm": "Onarım, taşıma öncesinde bu worktree'lerin bağlantılarını Linux yollarına yönlendirir. Proje {{distro}} ana makinesine taşınana kadar Git for Windows ve bu bilgisayardaki Orca bu worktree'leri kullanamaz. Git for Windows daha sonra bunların kayıtlarını temizleyebilir. Şu anda hiçbir şey silinmez.",
+      "confirmAction": "Taşıma için onar",
+      "gitTooOld": "{{distro}} içindeki Git’i 2.31 veya daha yeni bir sürüme güncelleyin (yüklü sürüm: {{version}}), ardından yeniden “Onar”ı seçin.",
+      "windowsGitTooOld": "Git for Windows’i 2.31 veya daha yeni bir sürüme güncelleyin (yüklü sürüm: {{version}}), ardından yeniden “Onar”ı seçin.",
+      "blockedTitle": "Onarım hiçbir şeyi değiştirmedi",
+      "blockedMissing": "{{path}} (klasörü artık yok)",
+      "blockedUnreadable": "{{path}} (Orca klasörüne erişemiyor)",
+      "blockedOutOfReach": "{{path}} (bu Git kurulumu bu yola erişemiyor)",
+      "blockedOtherRepo": "{{path}} (klasöründe artık başka bir deponun worktree'si var)",
+      "blockedWindowsGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için proje dizininde Git for Windows ile git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
+      "blockedWslGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için WSL içinden proje dizininde git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
+      "done": "Worktree bağlantıları onarıldı.",
+      "failed": "Orca bu worktree'leri onaramadı. Hiçbir şey silinmedi. Bunları git worktree list ile kontrol edip tekrar deneyin."
+    },
     "title": "Projeleri {{distro}} ana makinesine taşı",
     "loading": "{{distro}} içindeki projeler kontrol ediliyor…",
     "runningTitle": "{{distro}} ana makinesine taşınıyor",
@@ -27625,7 +27648,7 @@
       "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
       "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
       "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
-      "waits": "Devam eden işi olan projeler, iş bitene kadar taşınamaz. Orca bunu sizin yerinize durdurmaz.",
+      "waits": "Bir projede devam eden bir iş varsa, o iş bitene kadar projeyi taşıyamazsınız. Orca bu işi sizin yerinize durdurmaz.",
       "move": "Taşı…",
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
@@ -27656,9 +27679,6 @@
       "move": "{{distro}} ana bilgisayarına taşı…",
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca klasörüne erişemiyor)"
     }
   },
   "automations": {
@@ -28362,9 +28382,9 @@
       "unreviewed-work": {
         "name": "İncelenmemiş ajan çalışmaları",
         "line": "Ajanların tamamladığı ve henüz kimsenin incelemediği işlerin günlük listesi.",
-        "firstChat": "Ajanın çalışmasını tamamladığı, ancak değişiklikleri henüz incelemediğiniz veya pull request'e dönüştürmediğiniz çalışma alanlarını listeler. Orca, bir ajan sizi beklediğinde zaten haber verir; burada tamamlanan işleri görürsünüz.",
+        "firstChat": "Ajanın çalışmasını tamamladığı, ancak değişiklikleri henüz ne incelediğiniz ne de pull request'e dönüştürdüğünüz çalışma alanlarını listeler. Orca, bir ajan sizi beklediğinde zaten haber verir; burada tamamlanan işleri görürsünüz.",
         "watches": "Orca çalışma alanlarınız",
-        "does": "Ajanın değişiklikleri tamamladığı ancak henüz kimsenin incelemediği veya pull request açmadığı çalışma alanlarını listeler.",
+        "does": "Ajanın işini bitirdiği ancak değişikliklerin henüz ne incelendiği ne de pull request olarak açıldığı çalışma alanlarını listeler.",
         "reports": "Hafta içi saat 09.00'da, burada",
         "example1": "mobile-pairing dün tamamlandı. 340 satırlık bir diff var; pull request açılmadı.",
         "example2": "Bu hafta iki çalışma daha tamamlandı.",
@@ -30590,7 +30610,7 @@
     },
     "tools": {
       "pasteInvalid": "Yapıştırılan içerik geçersiz.",
-      "checkUnfinished": "Yerel denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
+      "checkUnfinished": "Denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
       "signIn": {
         "notThisSignIn": "Bu adres bu oturum açma işlemine ait değil. Yönlendirildiğiniz sayfanın adresini yapıştırın."
       },
@@ -31452,19 +31472,19 @@
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
-      "prReviewChecklist": "pr-review-checklist",
-      "bugReproduction": "bug-reproduction",
-      "ciFailureTriage": "ci-failure-triage",
-      "releaseReadiness": "release-readiness",
-      "releaseNotesStyle": "release-notes-style",
-      "dependencyUpgrade": "dependency-upgrade",
-      "securityChecklist": "security-checklist",
-      "issueTriage": "issue-triage",
-      "feedbackThemes": "feedback-themes",
-      "statusBrief": "status-brief",
-      "specFormat": "spec-format",
-      "incidentTimeline": "incident-timeline",
-      "workspaceHygiene": "workspace-hygiene",
+      "prReviewChecklist": "Pull request inceleme kontrol listesi",
+      "bugReproduction": "Hatayı yeniden üretme",
+      "ciFailureTriage": "CI hatalarını sınıflandırma",
+      "releaseReadiness": "Sürüm hazırlığı",
+      "releaseNotesStyle": "Sürüm notları biçimi",
+      "dependencyUpgrade": "Bağımlılık yükseltme",
+      "securityChecklist": "Güvenlik kontrol listesi",
+      "issueTriage": "Sorunları sınıflandırma",
+      "feedbackThemes": "Geri bildirim konuları",
+      "statusBrief": "Kısa durum özeti",
+      "specFormat": "Teknik tanım biçimi",
+      "incidentTimeline": "Olay zaman çizelgesi",
+      "workspaceHygiene": "Çalışma alanı bakımı",
       "lines": {
         "pr-review-checklist": "Davranış değişikliklerini, eksik testleri ve riskli düzenlemeleri bulmak için diff'i inceleyin; her bulgunun kaynağını belirtin.",
         "bug-reproduction": "Nedenini araştırmadan önce hatayı ortaya çıkaran adımları eksiksiz yazın.",

@@ -2691,6 +2691,7 @@
       "failedGeneric": "업데이트가 완료되기 전에 중단되었습니다.",
       "failedManual": "이 컴퓨터는 직접 업데이트해야 합니다.",
       "failedPolicy": "업데이트 정책에서 이 업데이트를 허용하지 않습니다.",
+      "failedServerPolicy": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다.",
       "failedVersionMismatch": "다운로드한 업데이트가 설치 전에 변경되었습니다. 재시도하기 전에 다시 확인하세요.",
       "failedGone": "컴퓨터에서 더 이상 이 업데이트를 제공하지 않습니다.",
       "failedDownload": "다운로드가 중단되었습니다.",
@@ -5701,6 +5702,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "내 컴퓨터",
+      "distroHost": "WSL 배포판 {{distro}}",
+      "stopped": "배포판이 중지되어 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 배포판을 시작하세요.",
+      "updateNeeded": "Orca 서버를 업데이트해야 하므로 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 서버를 업데이트하세요.",
+      "notConnected": "{{computer}}에서 호스트에 연결되어 있지 않아 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 연결하세요."
+    },
     "agentRowDisplay": {
       "blocked": "차단됨",
       "days_one": "{{count}}일",

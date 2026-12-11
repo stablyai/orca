@@ -4,6 +4,7 @@ import type {
 } from '../../../../../src/shared/terminal/predictive-echo/contracts'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell } from '../document-terminal-shape'
+import { unzoomedBoxPx } from '../terminal-text-unzoom'
 import { getCellHeight, getCellWidth } from '../viewport/cell-metrics'
 
 export type DocumentPredictiveEchoOverlay = {
@@ -91,7 +92,7 @@ function paintBox(
   extraCss = ''
 ): void {
   el.textContent = text
-  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${rect[2] + 0.75}px;height:${rect[3]}px;transform:translate3d(${rect[0]}px,${rect[1]}px,0);background:${bg};box-shadow:-0.75px 0 0 0 ${bg};color:${color};text-decoration:none${extraCss}`
+  el.style.cssText = `position:absolute;top:0;left:0;white-space:pre;overflow:hidden;box-sizing:border-box;display:block;width:${unzoomedBoxPx(rect[2] + 0.75)};height:${unzoomedBoxPx(rect[3])};transform:translate3d(${unzoomedBoxPx(rect[0])},${unzoomedBoxPx(rect[1])},0);background:${bg};box-shadow:${unzoomedBoxPx(-0.75)} 0 0 0 ${bg};color:${color};text-decoration:none${extraCss}`
 }
 
 /** Lazy cell overlay mounted inside `.xterm-screen` so mobile pan/pinch transforms apply natively. */

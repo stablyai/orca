@@ -3461,7 +3461,8 @@
         "requestedVersionUnavailable": "O atualizador do servidor não ofereceu a versão solicitada do Orca.",
         "updateUnavailable": "O servidor não relatou uma atualização disponível.",
         "downloadIncomplete": "O download da atualização do servidor não foi concluído.",
-        "reconnectTimeout": "O servidor não se reconectou na versão atualizada."
+        "reconnectTimeout": "O servidor não se reconectou na versão atualizada.",
+        "serverPolicyBlocked": "A política do administrador deste servidor não permite esta atualização."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "O espaço de trabalho não está conectado a um host Orca remoto.",
@@ -4633,7 +4634,12 @@
         "sshPlatformWithheld": "O host SSH ainda não informou seu sistema operacional. Conecte-se a ele e tente novamente.",
         "runtimePlatformWithheld": "O servidor Orca ainda não informou seu sistema operacional. Reconecte-se e tente novamente.",
         "runtimePlatformUpdate": "Este servidor Orca não informa seu sistema operacional. Atualize o servidor para iniciar agentes nele.",
-        "hostUnresolvedWithheld": "O Orca ainda não consegue identificar o host deste espaço de trabalho."
+        "hostUnresolvedWithheld": "O Orca ainda não consegue identificar o host deste espaço de trabalho.",
+        "relayedWslHostMachine": "computador onde o host WSL é executado",
+        "relayedWslHostMachineOffline": "O Orca está desconectado ({{machine}}). Reconecte-se ao Orca nesse computador e tente novamente.",
+        "relayedWslHostNeedsUpdate": "Atualize o Orca neste host WSL ({{machine}}) para poder iniciar agentes nele a partir daqui.",
+        "relayedWslHostStopped": "Este host WSL está parado. Inicie-o no Orca do computador que o executa ({{machine}}) e tente novamente.",
+        "relayedWslHostUnreachable": "Não é possível acessar este host WSL pelo computador que o executa ({{machine}}) no momento. Se o host estiver parado, inicie-o no Orca desse computador ({{machine}}) e tente novamente."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Não foi possível verificar qual host é dono deste arquivo. Reabra o arquivo e tente novamente."
@@ -9610,6 +9616,7 @@
           "updaterNotStartedHelp": "As atualizações remotas estão desativadas: o Orca neste servidor não iniciou o atualizador. Reinicie o Orca no servidor e verifique novamente, ou atualize-o lá.",
           "headlessServeHelp": "As atualizações remotas estão desativadas: este servidor executa orca serve sem um supervisor de atualização, então não consegue reiniciar em uma nova versão. Atualize o Orca no servidor e reinicie o serviço.",
           "systemPackageHelp": "As atualizações remotas estão desativadas: o Orca neste servidor foi instalado por um pacote do sistema ou outro instalador que precisa atualizá-lo. Atualize-o da mesma forma que foi instalado, por exemplo com apt ou dnf para um .deb ou .rpm.",
+          "disabledByHostPolicyHelp": "As atualizações remotas estão desativadas. O administrador deste servidor desativou as atualizações do Orca.",
           "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
           "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas."
         },
@@ -26711,9 +26718,7 @@
       "changesIncomplete": "Não foi possível verificar completamente algumas alterações.",
       "detachingChildren": "Desvinculando os filhos...",
       "nestedChildrenCannotBeKept": "As pastas de espaços de trabalho filhos dentro deste espaço de trabalho precisam ser movidas para fora dele antes de poderem ser mantidas.",
-      "childrenChanged": "Os espaços de trabalho filhos mudaram. Revise a lista de espaços de trabalho e tente novamente.",
       "childrenChangedClearPreserve": "Os espaços de trabalho filhos mudaram. Desmarque esta opção para revisar a exclusão.",
-      "detachFailed": "Não foi possível desvincular todos os espaços de trabalho filhos. O pai não foi excluído. {{error}}",
       "workspacesToReview": "Espaços de trabalho para revisar",
       "showDetails": "Mostrar detalhes",
       "workspaceCount_one": "{{count}} espaço de trabalho",
@@ -27946,6 +27951,24 @@
       "skipOne": "Pular {{name}}",
       "skipMany": "Pular {{n}} projetos"
     },
+    "repair": {
+      "action": "Reparar",
+      "running": "Reparando…",
+      "startFirst": "Inicie o host WSL e selecione “Reparar” novamente.",
+      "confirm": "O reparo faz os links destas worktrees apontarem para caminhos Linux antes da movimentação. Até o projeto ser movido para o host {{distro}}, o Git para Windows e o Orca neste computador não poderão usá-las. Mais tarde, o Git para Windows poderá limpar os registros delas. Nada é excluído agora.",
+      "confirmAction": "Reparar para mover",
+      "gitTooOld": "Atualize o Git em {{distro}} para a versão 2.31 ou mais recente (versão instalada: {{version}}) e selecione “Reparar” novamente.",
+      "windowsGitTooOld": "Atualize o Git para Windows para a versão 2.31 ou mais recente (versão instalada: {{version}}) e selecione “Reparar” novamente.",
+      "blockedTitle": "O reparo não alterou nada",
+      "blockedMissing": "{{path}} (a pasta não existe mais)",
+      "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)",
+      "blockedOutOfReach": "{{path}} (esta instalação do Git não consegue acessar o caminho)",
+      "blockedOtherRepo": "{{path}} (a pasta agora contém uma worktree de outro repositório)",
+      "blockedWindowsGit": "Todas as worktrees precisam poder ser reparadas. Estas não podem: {{list}}. Se a pasta de uma delas não existir mais, execute git worktree remove --force seguido do caminho dela no projeto, usando o Git para Windows. Para as demais, confira ali a saída de git worktree list. Depois, selecione “Reparar” novamente.",
+      "blockedWslGit": "Todas as worktrees precisam poder ser reparadas. Estas não podem: {{list}}. Se a pasta de uma delas não existir mais, execute git worktree remove --force seguido do caminho dela no projeto, a partir do WSL. Para as demais, confira ali a saída de git worktree list. Depois, selecione “Reparar” novamente.",
+      "done": "Links das worktrees reparados.",
+      "failed": "O Orca não conseguiu reparar estas worktrees. Nada foi excluído. Confira-as com git worktree list e tente novamente."
+    },
     "title": "Mover projetos para o host {{distro}}",
     "loading": "Verificando os projetos em {{distro}}…",
     "runningTitle": "Movendo para o host {{distro}}",
@@ -28124,7 +28147,7 @@
       "titleOne": "Mover 1 projeto para o host {{distro}}",
       "titleMany": "Mover {{n}} projetos para o host {{distro}}",
       "why": "O Git e os terminais ficam mais rápidos e confiáveis.",
-      "waits": "Projetos com trabalho em andamento não podem ser movidos até que ele termine. O Orca não o interromperá por você.",
+      "waits": "Não é possível mover um projeto enquanto houver trabalho em andamento. O Orca não interrompe esse trabalho por você.",
       "move": "Mover…",
       "notNow": "Agora não",
       "dontAskAgain": "Não perguntar novamente",
@@ -28155,9 +28178,6 @@
       "move": "Mover para o host {{distro}}…",
       "remove": "Remover do Orca…",
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)"
     }
   },
   "automations": {
@@ -29152,7 +29172,7 @@
           }
         },
         "example1": "#4130 typecheck: uma exportação renomeada, dois pontos de chamada não atualizados. A correção é um commit.",
-        "example2": "O mais instável da semana: teste de redimensionamento do terminal, 4 de 30 execuções.",
+        "example2": "O mais instável da semana: teste terminal-resize, 4 de 30 execuções.",
         "firstChat": "Lê as execuções de checks das últimas duas semanas e lista os instáveis, depois explica cada check com falha nos seus pull requests abertos. Só inicia uma correção depois que você concordar.",
         "line": "Explica checks com falha e mantém uma lista dos instáveis.",
         "name": "Falhas de CI",
@@ -29308,7 +29328,7 @@
           }
         },
         "example1": "Sync do mobile às 11h: ORC-902 precisa de uma decisão; #4130 está esperando por você.",
-        "example2": "Doc: “Push permission copy”.",
+        "example2": "Doc: “Texto da permissão de push”.",
         "firstChat": "Olha a agenda de hoje e escreve uma breve nota de preparação para cada reunião.",
         "line": "Antes de cada reunião, as issues, os pull requests e os documentos relacionados a ela.",
         "name": "Preparação para reunião",
@@ -29398,7 +29418,7 @@
       },
       "spec-drafts": {
         "does": "Rascunha uma especificação de uma página: problema, decisão, escopo e perguntas em aberto.",
-        "example1": "Rascunho: “Bot sharing v2”. 3 decisões, 2 perguntas em aberto.",
+        "example1": "Rascunho: “Compartilhamento de bots v2”. 3 decisões, 2 perguntas em aberto.",
         "example2": "Salvo no seu Drive como um documento.",
         "firstChat": "Dê a ele uma thread do Slack ou um documento. Ele rascunha uma especificação de uma página e pergunta sobre o que ficou em aberto.",
         "line": "Transforma uma discussão em uma especificação curta que você pode compartilhar.",
@@ -29425,7 +29445,7 @@
       "support": {
         "does": "Lista perguntas sem resposta com links e indica quais já têm uma issue no Linear.",
         "example1": "3 novas perguntas no #help desde 11h. Mais antiga: SSH remoto continua desconectando, 2 horas.",
-        "example2": "\"Posso exportar um bot?\" já tem SUP-212.",
+        "example2": "“Posso exportar um bot?” já tem SUP-212.",
         "firstChat": "Lista perguntas sem resposta nos canais do Slack que você escolher, com links, e indica quais já têm uma issue.",
         "line": "Mantém uma lista de perguntas que ninguém respondeu.",
         "name": "Triagem de suporte",
@@ -31688,7 +31708,7 @@
     },
     "tools": {
       "pasteInvalid": "O conteúdo colado é inválido.",
-      "checkUnfinished": "A verificação nativa não terminou. Verifique de novo para tentar outra vez.",
+      "checkUnfinished": "A verificação não terminou. Verifique de novo para tentar outra vez.",
       "signIn": {
         "notThisSignIn": "Esse endereço não corresponde a este login. Cole o endereço da página em que você chegou."
       },
@@ -32078,12 +32098,12 @@
       "for": "para {{name}}"
     },
     "templateSkills": {
-      "bugReproduction": "bug-reproduction",
-      "ciFailureTriage": "ci-failure-triage",
-      "dependencyUpgrade": "dependency-upgrade",
-      "feedbackThemes": "feedback-themes",
-      "incidentTimeline": "incident-timeline",
-      "issueTriage": "issue-triage",
+      "bugReproduction": "Reprodução de bugs",
+      "ciFailureTriage": "Triagem de falhas de CI",
+      "dependencyUpgrade": "Atualização de dependências",
+      "feedbackThemes": "Temas de feedback",
+      "incidentTimeline": "Linha do tempo do incidente",
+      "issueTriage": "Triagem de issues",
       "lines": {
         "bug-reproduction": "Anote os passos exatos que mostram o bug antes de procurar sua causa.",
         "ci-failure-triage": "Distinga um check instável de uma falha real ou de infraestrutura quebrada, e encontre o commit que causou o problema.",
@@ -32100,13 +32120,13 @@
         "workspace-hygiene": "Quando um espaço de trabalho está concluído ou abandonado, e o que verificar antes de removê-lo."
       },
       "nameWithFolder": "{{name}} ({{folder}})",
-      "prReviewChecklist": "pr-review-checklist",
-      "releaseNotesStyle": "release-notes-style",
-      "releaseReadiness": "release-readiness",
-      "securityChecklist": "security-checklist",
-      "specFormat": "spec-format",
-      "statusBrief": "status-brief",
-      "workspaceHygiene": "workspace-hygiene"
+      "prReviewChecklist": "Checklist de revisão de pull request",
+      "releaseNotesStyle": "Estilo das notas de versão",
+      "releaseReadiness": "Prontidão para a versão",
+      "securityChecklist": "Checklist de segurança",
+      "specFormat": "Formato de especificação",
+      "statusBrief": "Resumo de status",
+      "workspaceHygiene": "Manutenção de espaços de trabalho"
     },
     "teamShare": {
       "shareWithTeammates": "Compartilhar com colegas…"

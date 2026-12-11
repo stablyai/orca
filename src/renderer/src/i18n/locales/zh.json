@@ -2795,7 +2795,12 @@
         "sshPlatformWithheld": "SSH 主机尚未报告其操作系统，请连接后重试",
         "runtimePlatformWithheld": "Orca 服务器尚未报告其操作系统，请重新连接后重试",
         "runtimePlatformUpdate": "此 Orca 服务器不报告其操作系统，请更新服务器以在其上启动智能体",
-        "hostUnresolvedWithheld": "Orca 暂时无法判断此工作区属于哪个主机"
+        "hostUnresolvedWithheld": "Orca 暂时无法判断此工作区属于哪个主机",
+        "relayedWslHostMachine": "此 WSL 主机所在的电脑",
+        "relayedWslHostMachineOffline": "未连接到 {{machine}} 上的 Orca。请重新连接该电脑上的 Orca 后重试。",
+        "relayedWslHostNeedsUpdate": "要从这里在此 WSL 主机上启动智能体，请更新 {{machine}} 上此 WSL 主机内的 Orca。",
+        "relayedWslHostStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Orca 中启动此主机后重试。",
+        "relayedWslHostUnreachable": "目前无法从 {{machine}} 连接到此 WSL 主机。如果主机已停止，请在 {{machine}} 上的 Orca 中启动此主机后重试。"
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "无法确认此文件所属的主机，请重新打开文件后重试"
@@ -12811,6 +12816,7 @@
           "updaterNotStartedHelp": "远程更新已关闭：此服务器上的 Orca 尚未启动更新程序。请在服务器上重启 Orca 后再检查一次，或直接在服务器上更新。",
           "headlessServeHelp": "远程更新已关闭：此服务器运行 orca serve 时没有更新监督程序，因此无法自行以新版本重启。请在服务器上更新 Orca，然后重启其服务。",
           "systemPackageHelp": "远程更新已关闭：此服务器上的 Orca 是通过系统软件包或其他安装程序安装的，必须由它来更新。请按安装时的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
+          "disabledByHostPolicyHelp": "远程更新已关闭。此服务器的管理员关闭了 Orca 更新。",
           "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
           "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca"
         },
@@ -20220,7 +20226,8 @@
         "requestedVersionUnavailable": "服务器更新器未提供所请求的 Orca 版本",
         "updateUnavailable": "服务器未报告有可用更新",
         "downloadIncomplete": "服务器更新未完成下载",
-        "reconnectTimeout": "服务器未以更新后的版本重新连接"
+        "reconnectTimeout": "服务器未以更新后的版本重新连接",
+        "serverPolicyBlocked": "此服务器的管理员策略不允许此次更新。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作区未连接到远程 Orca 主机",
@@ -25991,9 +25998,7 @@
     "delete": {
       "detachingChildren": "正在分离子工作区…",
       "nestedChildrenCannotBeKept": "此工作区内的子工作区文件夹需先移到此工作区之外，才能保留",
-      "childrenChanged": "子工作区已更改，请检查工作区列表后重试",
       "childrenChangedClearPreserve": "子工作区已更改，请取消勾选此选项以重新查看删除内容",
-      "detachFailed": "无法分离所有子工作区，父工作区未被删除。{{error}}",
       "loss": {
         "changes_one": "{{count}} 项未提交的更改",
         "changes_other": "{{count}} 项未提交的更改",
@@ -27224,6 +27229,24 @@
       "skipOne": "跳过 {{name}}",
       "skipMany": "跳过 {{n}} 个项目"
     },
+    "repair": {
+      "action": "修复",
+      "running": "正在修复…",
+      "startFirst": "请先启动 WSL 主机，再选择“修复”。",
+      "confirm": "修复会在移动前将这些工作树的链接改为指向 Linux 路径。在此项目移到 {{distro}} 主机前，Git for Windows 和此电脑上的 Orca 都无法使用这些工作树。Git for Windows 之后可能会清理其记录。此次修复不会删除任何内容。",
+      "confirmAction": "为移动修复",
+      "gitTooOld": "请将 {{distro}} 内的 Git 更新到 2.31 或更高版本（当前版本为 {{version}}），再选择“修复”。",
+      "windowsGitTooOld": "请将 Git for Windows 更新到 2.31 或更高版本（当前版本为 {{version}}），再选择“修复”。",
+      "blockedTitle": "修复未做任何更改",
+      "blockedMissing": "{{path}}（文件夹已不存在）",
+      "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）",
+      "blockedOutOfReach": "{{path}}（此 Git 无法访问该路径）",
+      "blockedOtherRepo": "{{path}}（文件夹中现在是另一仓库的工作树）",
+      "blockedWindowsGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在项目目录中用 Git for Windows 执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
+      "blockedWslGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在 WSL 的项目目录中执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
+      "done": "工作树链接已修复。",
+      "failed": "Orca 无法修复这些工作树。未删除任何内容。请用 git worktree list 检查后重试。"
+    },
     "title": "将项目移到 {{distro}} 主机",
     "loading": "正在检查 {{distro}} 中的项目…",
     "runningTitle": "正在移到 {{distro}} 主机",
@@ -27402,7 +27425,7 @@
       "titleOne": "将 1 个项目移至 {{distro}} 主机",
       "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
       "why": "Git 和终端会更快、更可靠。",
-      "waits": "有工作正在运行的项目在结束前无法移动。Orca 不会替你停止。",
+      "waits": "项目中仍有工作在运行时，无法移动该项目。Orca 不会替你停止正在运行的工作。",
       "move": "移动…",
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
@@ -27433,9 +27456,6 @@
       "move": "移到 {{distro}} 主机…",
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。"
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）"
     }
   },
   "automations": {
@@ -28243,9 +28263,9 @@
       "unreviewed-work": {
         "name": "未评审的智能体工作",
         "line": "每天列出还没人看过的已完成智能体工作",
-        "firstChat": "列出智能体已完成、但其更改你尚未评审或尚未变成 PR 的工作区。智能体等待你时 Orca 已经会通知你；这里关注的是已完成的工作",
+        "firstChat": "列出智能体已完成、但其更改你既没有评审、也没有变成 PR 的工作区。智能体等待你时 Orca 已经会通知你；这里关注的是已完成的工作",
         "watches": "你的 Orca 工作区",
-        "does": "列出智能体已完成、但其更改无人评审或尚未开 PR 的工作区",
+        "does": "列出智能体已完成、但其更改既无人评审、也无人开 PR 的工作区",
         "reports": "在这里，工作日上午 9 点",
         "example1": "mobile-pairing 昨天完成，差异有 340 行，还没有 PR",
         "example2": "本周另有 2 个已完成",
@@ -29432,7 +29452,7 @@
         "security-checklist": "在更改中要检查的密钥、注入、鉴权检查和不安全的默认值",
         "issue-triage": "添加标签、查找重复项，并在一条评论中索取缺失的复现细节",
         "feedback-themes": "将反馈按主题归类，附上数量和简短引述；关联已有议题",
-        "status-brief": "变化、受阻、待决策：十行以内的简报",
+        "status-brief": "变化、受阻、待决策：不到十行的简报",
         "spec-format": "一页规格说明：问题、决策、范围、待定问题",
         "incident-timeline": "维护带时间戳的时间线，然后起草不追责的事后报告",
         "workspace-hygiene": "工作区何时算已完成或已废弃，以及移除前要检查什么"
@@ -31320,7 +31340,7 @@
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signIn": {
         "notThisSignIn": "该地址不是来自此次登录。请粘贴你最终到达的页面地址"
       },
