@@ -175,8 +175,7 @@ export function useBotGroupTurnRows({
       return
     }
     writeExpanded(fetched?.operationId === operationId ? fetched.items : NO_ITEMS)
-    startFetch()
-  }, [expanded, fetched, operationId, startFetch, writeExpanded])
+  }, [expanded, fetched, operationId, writeExpanded])
 
   const loadedItems = fetched?.operationId === operationId ? fetched.items : NO_ITEMS
   return {

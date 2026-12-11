@@ -1,6 +1,5 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import { useNativeChatViewMemory } from '../native-chat/pane/ownership/native-chat-view-memory'
 import {
   geometryOf,
   isNearBottom,
@@ -118,49 +117,13 @@ export function useBotTranscriptFollow({
     scrollTo,
     enabled: !disableReaderAnchor
   })
-  const readingPositionMemory = useNativeChatViewMemory<{ atEnd: boolean; scrollTop: number }>(
-    'bot-group-reading-position'
-  )
-  const readingPositionRef = useRef<{ atEnd: boolean; scrollTop: number }>({
-    atEnd: true,
-    scrollTop: 0
-  })
-  const restoredReadingPositionRef = useRef(false)
-  const readerAtEnd = scroll.readerAtEnd
-  const readerLeavesEnd = scroll.readerLeavesEnd
-  useLayoutEffect(() => {
-    if (!restoredReadingPositionRef.current && input.isVisible && input.itemCount > 0) {
-      restoredReadingPositionRef.current = true
-      const saved = readingPositionMemory.saved
-      if (saved && !saved.atEnd && saved.scrollTop > 0) {
-        readingPositionRef.current = saved
-        readerLeavesEnd()
-        scrollTo(saved.scrollTop)
-      }
-    }
-  }, [input.isVisible, input.itemCount, readerLeavesEnd, readingPositionMemory.saved, scrollTo])
-  useLayoutEffect(
-    () => () => {
-      // Write to tab view memory only on unmount so scrolling never notifies view-state subscribers.
-      const element = scrollRef.current
-      if (element) {
-        readingPositionRef.current = { atEnd: readerAtEnd(), scrollTop: element.scrollTop }
-      }
-      readingPositionMemory.write(readingPositionRef.current)
-    },
-    [readerAtEnd, readingPositionMemory]
-  )
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
       followScroll(event)
       recordAnchor()
-      readingPositionRef.current = {
-        atEnd: readerAtEnd(),
-        scrollTop: event.currentTarget.scrollTop
-      }
     },
-    [followScroll, readerAtEnd, recordAnchor]
+    [followScroll, recordAnchor]
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll: noop,
@@ -183,6 +146,7 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
