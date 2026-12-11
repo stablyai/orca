@@ -4,6 +4,7 @@ import type { ConnectorAccessRequest } from '../../../shared/connector-bot-acces
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import { BOT_ACCESS_COPY } from '../../../shared/bots/bot-access-copy'
 import { botPersonName } from '@/components/bots/bot-person-suffixes'
+import type { BotAccessDecideHost } from '@/components/bots/use-bot-access-place'
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
 
@@ -17,12 +18,12 @@ export const BOT_ACCESS_DECIDE_ERRORS = {
 
 /**
  * The toast for a failed answer, or null for an expired request, which is closed anyway.
- * `named` is the paired host's name where the bot runs; null for this computer or an unknown name.
+ * `host` tells this computer apart from a remote host whose name may or may not be known.
  */
 export function accessDecideFailureMessage(
   request: ConnectorAccessRequest,
   error: string,
-  named: string | null,
+  host: BotAccessDecideHost,
   t: Translate
 ): string | null {
   switch (error) {
@@ -40,11 +41,14 @@ export function accessDecideFailureMessage(
       })
     // Nothing was saved: the bot's computer isn't signed in to Orca Cloud.
     case BOT_ACCESS_DECIDE_ERRORS.signedOut:
-      return named
+      if (host.kind === 'this-computer') {
+        return t('bots.accessRequest.signInToAnswerHere', BOT_ACCESS_COPY.signInToAnswerHere)
+      }
+      return host.name
         ? t('bots.accessRequest.signInToAnswer', BOT_ACCESS_COPY.signInToAnswer, {
-            computer: named
+            computer: host.name
           })
-        : t('bots.accessRequest.signInToAnswerHere', BOT_ACCESS_COPY.signInToAnswerHere)
+        : t('bots.accessRequest.signInToAnswerUnnamed', BOT_ACCESS_COPY.signInToAnswerUnnamed)
     default:
       return t('bots.accessRequest.decideFailed', BOT_ACCESS_COPY.decideFailed)
   }

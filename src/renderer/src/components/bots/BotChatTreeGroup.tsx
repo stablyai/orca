@@ -19,6 +19,8 @@ import {
   isConnectorChatOrigin,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
+import { HOME_CHAT_TITLE } from '../../../../shared/bots/bot-chat-tree-homes'
+import { BOT_HOME_NAME } from '../../../../shared/bots/bot-home-of'
 import {
   CHATS_TAB_FIRST_WORKERS,
   botChatPlace,
@@ -224,9 +226,10 @@ export function BotChatTreeGroup({
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)
   const source = isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
-  // Home Chat's stored title is English data; a side chat has no title until its first turn.
+  // Home Chat's stored default title is English data; preserve custom/person-qualified titles.
   const title =
-    chat.origin === 'home'
+    chat.origin === 'home' &&
+    (!chat.title || chat.title === HOME_CHAT_TITLE || chat.title === BOT_HOME_NAME)
       ? t('bots.chats.home', 'Home Chat')
       : chat.title || t('bots.chats.untitled', 'New chat')
   const chatName = [source, title].filter(Boolean).join(' · ')

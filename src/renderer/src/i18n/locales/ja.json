@@ -33286,6 +33286,7 @@
       "decideFailed": "回答を保存できませんでした。もう一度お試しください。",
       "grantedNotAdded": "アクセスを許可しましたが、{{person}} は「質問できる人」に追加されませんでした。",
       "signInToAnswerHere": "リクエストに回答するには、このコンピュータで Orca Cloud にサインインしてください。",
+      "signInToAnswerUnnamed": "リクエストに回答するには、ボットのコンピュータで Orca Cloud にサインインしてください。",
       "signInToAnswer": "リクエストに回答するには、コンピュータ「{{computer}}」で Orca Cloud にサインインしてください。"
     },
     "connect": {

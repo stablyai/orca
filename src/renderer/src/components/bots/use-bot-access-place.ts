@@ -45,16 +45,23 @@ export function placeFor(
   return { ...place, local: here, named: here ? null : name?.trim() || null }
 }
 
+export type BotAccessDecideHost =
+  | { kind: 'this-computer' }
+  | { kind: 'remote'; name: string | null }
+
 /**
- * `placeFor`'s `named`, read once from the store when a message needs it (a failed answer), instead of
- * subscribing every list to host updates: the paired host's verified name, or null for this computer
- * or a name not known yet.
+ * Whether `hostId` is this computer or a remote host (with its verified name when known), read once
+ * from the store when a message needs it (a failed answer), instead of subscribing every list to
+ * host updates.
  */
-export function readBotAccessNamedHost(hostId: ExecutionHostId): string | null {
+export function readBotAccessHost(hostId: ExecutionHostId): BotAccessDecideHost {
   if (hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()) {
-    return null
+    return { kind: 'this-computer' }
   }
-  return serverName(useAppStore.getState(), readRuntimeStatuses(), hostId)?.trim() || null
+  return {
+    kind: 'remote',
+    name: serverName(useAppStore.getState(), readRuntimeStatuses(), hostId)?.trim() || null
+  }
 }
 
 export function useBotAccessPlace(hostId: ExecutionHostId): BotAccessPlaceWords {

@@ -2,13 +2,18 @@
 // label fused in ("Kelvin (guest)"), and, from a newer cloud, their plain name and standing apart.
 // Each platform supplies the translated suffixes; this only picks which to show.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type PersonStanding = 'guest' | 'external'
 
 /** Absent, or unknown to this build, reads as no standing; a bad value never voids its record. */
-export const PersonStandingSchema = z.enum(['guest', 'external']).optional().catch(undefined)
+export const PersonStandingSchema = lazyZodSchema(() =>
+  z.enum(['guest', 'external']).optional().catch(undefined)
+)
 /** The name without its label; bounded like the other connector names, else dropped. */
-export const PersonPlainNameSchema = z.string().min(1).max(200).optional().catch(undefined)
+export const PersonPlainNameSchema = lazyZodSchema(() =>
+  z.string().min(1).max(200).optional().catch(undefined)
+)
 
 /** A guest or external person, from a cloud that sends it, and their name without the label; `name`
  *  keeps the labelled English for older readers. Spread into a person's schema. */
