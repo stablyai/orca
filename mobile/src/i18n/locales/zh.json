@@ -7699,7 +7699,7 @@
       "hide": "隐藏",
       "nameTaken": "名为 {{name}} 的工具已存在。请换一个名称",
       "useName": "使用 {{name}}",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signedInTo": "已登录 {{app}}",
       "back": "返回工具",
       "problem": "问题",

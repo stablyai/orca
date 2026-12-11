@@ -31151,7 +31151,7 @@
     },
     "tools": {
       "pasteInvalid": "Le contenu collé n’est pas valide.",
-      "checkUnfinished": "La vérification native ne s’est pas terminée. Vérifiez à nouveau pour réessayer.",
+      "checkUnfinished": "La vérification ne s’est pas terminée. Vérifiez à nouveau pour réessayer.",
       "signIn": {
         "notThisSignIn": "Cette adresse ne correspond pas à cette connexion. Collez l’adresse sur laquelle vous avez abouti."
       },

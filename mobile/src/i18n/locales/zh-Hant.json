@@ -7325,7 +7325,7 @@
       "hide": "隱藏",
       "nameTaken": "名為 {{name}} 的工具已存在。請換一個名稱。",
       "useName": "使用 {{name}}",
-      "checkUnfinished": "原生檢查沒有完成。請重新檢查。",
+      "checkUnfinished": "檢查沒有完成。請重新檢查。",
       "signedInTo": "已登入 {{app}}",
       "back": "返回工具",
       "problem": "問題",

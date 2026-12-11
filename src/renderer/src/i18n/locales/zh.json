@@ -31315,7 +31315,7 @@
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signIn": {
         "notThisSignIn": "该地址不是来自此次登录。请粘贴你最终到达的页面地址"
       },
