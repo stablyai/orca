@@ -153,14 +153,6 @@ export type ExtractedUsageReadingWindow = {
 export function extractUsageReadingWindows(
   limits: ProviderRateLimits
 ): ExtractedUsageReadingWindow[] {
-  const bucketIdsByName = new Map<string, string>()
-  if (limits.buckets) {
-    for (const bucket of limits.buckets) {
-      if (bucket.id && !bucketIdsByName.has(bucket.name)) {
-        bucketIdsByName.set(bucket.name, bucket.id)
-      }
-    }
-  }
   const result: ExtractedUsageReadingWindow[] = []
   const seen = new Set<string>()
   for (const section of getUsageWindowSections(limits)) {
@@ -171,8 +163,7 @@ export function extractUsageReadingWindows(
     if (!Number.isFinite(usedPercent) || !Number.isFinite(windowMinutes) || windowMinutes <= 0) {
       continue
     }
-    const windowKey =
-      section.kind === 'bucket' ? (bucketIdsByName.get(section.name) ?? section.name) : section.kind
+    const windowKey = section.kind === 'bucket' ? (section.window.id ?? section.name) : section.kind
     if (!windowKey || seen.has(windowKey)) {
       continue
     }
