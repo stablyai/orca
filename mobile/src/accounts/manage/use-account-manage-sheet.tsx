@@ -30,8 +30,6 @@ type ManagedAccount = { id: string; email: string; displayName?: string | null }
 export type AccountManageTarget = {
   provider: OrderedAccountProvider
   account: ManagedAccount
-  /** The provider's roster as the screen orders it, so Move up/down saves the whole order. */
-  orderedIds: readonly string[]
 }
 
 export function useAccountManageSheet(input: {
@@ -42,6 +40,8 @@ export function useAccountManageSheet(input: {
   /** The computer can sign an account in again from here. */
   canSignIn: boolean
   orderWritable: boolean
+  /** The provider's roster as the screen orders it now, so Move up/down saves the whole current order. */
+  orderedIds: (provider: OrderedAccountProvider) => readonly string[]
   onSignIn: (provider: OrderedAccountProvider, accountId: string) => void
   onBusyAccountId: (id: string | null) => void
   onChanged: () => Promise<void>
@@ -92,11 +92,8 @@ export function useAccountManageSheet(input: {
   }
 
   const move = (current: AccountManageTarget, step: -1 | 1) => {
-    const ids = movedAccountIds(
-      current.orderedIds,
-      current.orderedIds.indexOf(current.account.id),
-      step
-    )
+    const orderedIds = input.orderedIds(current.provider)
+    const ids = movedAccountIds(orderedIds, orderedIds.indexOf(current.account.id), step)
     if (!ids) {
       return
     }
@@ -108,7 +105,8 @@ export function useAccountManageSheet(input: {
   }
 
   const actionsFor = (current: AccountManageTarget): ActionSheetAction[] => {
-    const index = current.orderedIds.indexOf(current.account.id)
+    const orderedIds = input.orderedIds(current.provider)
+    const index = orderedIds.indexOf(current.account.id)
     const actions: ActionSheetAction[] = [
       {
         id: 'rename',
@@ -127,7 +125,7 @@ export function useAccountManageSheet(input: {
         onPress: () => input.onSignIn(current.provider, current.account.id)
       })
     }
-    if (input.orderWritable && current.orderedIds.length > 1) {
+    if (input.orderWritable && orderedIds.length > 1) {
       actions.push(
         {
           id: 'move-up',
@@ -142,7 +140,7 @@ export function useAccountManageSheet(input: {
           label: t('accounts.manage.moveDown', 'Move down'),
           icon: ArrowDown,
           group: 'order',
-          disabled: index === -1 || index >= current.orderedIds.length - 1,
+          disabled: index === -1 || index >= orderedIds.length - 1,
           onPress: () => move(current, 1)
         }
       )

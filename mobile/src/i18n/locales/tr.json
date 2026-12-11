@@ -85,7 +85,7 @@
       "off": "Kapalı",
       "paused": "Duraklatıldı",
       "actions": "Hesap işlemleri",
-      "longPressHint": "Yeniden adlandırmak, sıralamak veya kaldırmak için bir hesaba basılı tutun."
+      "longPressHint": "Diğer işlemler için bir hesaba basılı tutun."
     }
   },
   "agentHistory": {

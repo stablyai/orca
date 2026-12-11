@@ -85,7 +85,7 @@
       "off": "關閉",
       "paused": "已暫停",
       "actions": "帳號動作",
-      "longPressHint": "長按帳號即可重新命名、調整順序或移除。"
+      "longPressHint": "長按帳號即可查看更多操作。"
     }
   },
   "agentHistory": {

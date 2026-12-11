@@ -126,9 +126,11 @@ function signedOutRowProps(
     signedOut,
     offerSignIn,
     note: signedOut ? t('accounts.screen.signedOut', 'Signed out') : null,
-    /** A screen reader hears the action, not only the account, when the row signs it in. */
-    label: (account: string) =>
-      offerSignIn ? `${account}, ${t('accounts.screen.signIn', 'Sign in')}` : account,
+    /** A screen reader hears the row's status and action, not only the account. */
+    label: (account: string, status?: string | null) =>
+      [account, status, offerSignIn ? t('accounts.screen.signIn', 'Sign in') : null]
+        .filter(Boolean)
+        .join(', '),
     props: {
       accessibilityRole: offerSignIn ? ('button' as const) : undefined,
       subtitleColor: signedOut ? colors.statusRed : undefined,

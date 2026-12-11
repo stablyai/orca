@@ -85,7 +85,7 @@
       "off": "Aus",
       "paused": "Pausiert",
       "actions": "Kontoaktionen",
-      "longPressHint": "Halte ein Konto gedrückt, um es umzubenennen, zu verschieben oder zu entfernen."
+      "longPressHint": "Halte ein Konto gedrückt, um weitere Aktionen zu sehen."
     }
   },
   "agentHistory": {

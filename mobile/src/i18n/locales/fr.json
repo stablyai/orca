@@ -85,7 +85,7 @@
       "off": "Désactivé",
       "paused": "En pause",
       "actions": "Actions du compte",
-      "longPressHint": "Maintenez un compte appuyé pour le renommer, le déplacer ou le supprimer."
+      "longPressHint": "Maintenez un compte appuyé pour afficher d’autres actions."
     }
   },
   "agentHistory": {

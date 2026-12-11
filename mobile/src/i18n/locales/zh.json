@@ -85,7 +85,7 @@
       "off": "关闭",
       "paused": "已暂停",
       "actions": "账号操作",
-      "longPressHint": "长按账号可重命名、调整顺序或移除。"
+      "longPressHint": "长按账号可查看更多操作。"
     }
   },
   "agentHistory": {

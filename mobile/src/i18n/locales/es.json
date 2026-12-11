@@ -85,7 +85,7 @@
       "off": "Desactivado",
       "paused": "En pausa",
       "actions": "Acciones de la cuenta",
-      "longPressHint": "Mantén pulsada una cuenta para renombrarla, reordenarla o quitarla."
+      "longPressHint": "Mantén pulsada una cuenta para ver más acciones."
     }
   },
   "agentHistory": {

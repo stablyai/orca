@@ -85,7 +85,7 @@
       "off": "꺼짐",
       "paused": "일시 중지됨",
       "actions": "계정 작업",
-      "longPressHint": "계정을 길게 눌러 이름을 바꾸거나 순서를 바꾸거나 제거하세요."
+      "longPressHint": "계정을 길게 눌러 더 많은 작업을 확인하세요."
     }
   },
   "agentHistory": {

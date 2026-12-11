@@ -568,7 +568,7 @@
       "off": "Off",
       "paused": "Paused",
       "actions": "Account actions",
-      "longPressHint": "Touch and hold an account to rename, reorder or remove it."
+      "longPressHint": "Touch and hold an account for more actions."
     }
   },
   "agentHistory": {
