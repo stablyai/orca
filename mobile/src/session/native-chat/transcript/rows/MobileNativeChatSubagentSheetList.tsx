@@ -15,6 +15,7 @@ import type { MobileNativeChatRowProps } from '../projection/use-mobile-native-c
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { MobileNativeChatOpenSubagentContext } from '../messages/mobile-native-chat-open-subagent'
 import { MobileNativeChatScrollMotion } from '../viewport/mobile-native-chat-scroll-motion'
+import { MobileNativeChatSubagentSheetPrompt } from './MobileNativeChatSubagentSheetPrompt'
 import {
   pickSubagentSheetAnchor,
   subagentSheetAnchorShift,
@@ -222,12 +223,15 @@ function useNativeViewportHold(
 
 export function MobileNativeChatSubagentSheetList({
   rows,
+  prompt,
   fontScale,
   available,
   onOpen,
   history
 }: {
   rows: readonly MobileNativeChatRowProps[]
+  /** The task the main agent gave this child, drawn above its oldest row. */
+  prompt?: string | null
   fontScale: number
   available: ReadonlySet<string>
   onOpen: (agentId: string | null) => void
@@ -292,6 +296,17 @@ export function MobileNativeChatSubagentSheetList({
       <Text style={styles.emptyText}>{t('chat.subagentGroup.noSteps', 'No steps yet')}</Text>
     </View>
   )
+  // The footer is the list's oldest end: the history control, then the task, above the oldest row.
+  const olderHeader = paused ? null : (history?.header ?? null)
+  const footer =
+    olderHeader || prompt ? (
+      <>
+        {olderHeader}
+        {prompt ? (
+          <MobileNativeChatSubagentSheetPrompt prompt={prompt} fontScale={fontScale} />
+        ) : null}
+      </>
+    ) : undefined
   return (
     <MobileNativeChatOpenSubagentContext.Provider value={openSubagent}>
       <FlatList
@@ -308,7 +323,7 @@ export function MobileNativeChatSubagentSheetList({
         windowSize={7}
         style={IS_WEB ? WEB_SCROLLER : undefined}
         maintainVisibleContentPosition={IS_WEB ? undefined : KEEP_TAIL_WHEN_NEAR}
-        ListFooterComponent={paused ? undefined : (history?.header ?? undefined)}
+        ListFooterComponent={footer}
         ListEmptyComponent={history?.header && !paused ? undefined : empty}
         onEndReached={onLoadEarlier && !paused ? () => requestPage(onLoadEarlier) : undefined}
         onEndReachedThreshold={1}

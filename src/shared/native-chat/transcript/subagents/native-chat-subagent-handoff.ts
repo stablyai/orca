@@ -1,15 +1,10 @@
 // What the main agent asked a subagent to do and, for Claude, the reply its spawn call returned.
 
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
-import {
-  isSubagentBlock,
-  isToolCallBlock,
-  type NativeChatMessage
-} from '../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import { pairNativeChatToolResults } from '../../../../../shared/native-chat/tools/native-chat-tool-pairing'
-import { subagentHandBackReport } from '../../../../../shared/native-chat/transcript/subagents/subagent-hand-back-report'
+import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { codexCollabRowAgentIds } from '../../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { isSubagentBlock, isToolCallBlock, type NativeChatMessage } from '../../native-chat-types'
+import type { NativeChatSubagentRow } from '../native-chat-transcript-projection'
+import { pairNativeChatToolResults } from '../../tools/native-chat-tool-pairing'
 
 export type NativeChatSubagentHandoff = {
   prompt: string | null
@@ -41,14 +36,27 @@ function spawnRunOf(
   return undefined
 }
 
-function promptOf(input: unknown): string | null {
+/** Claude frames the report it hands back: a column-zero `[Subagent hand-back]` line, then every report line indented two spaces. */
+function handBackReport(output: string): string {
+  const lines = output.split('\n')
+  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
+  return frame === -1
+    ? output.trim()
+    : lines
+        .slice(frame + 1)
+        .map((line) => line.replace(/^ {2}/, ''))
+        .join('\n')
+        .trim()
+}
+
+export function promptOf(input: unknown): string | null {
   const prompt =
     typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
   return typeof prompt === 'string' && prompt.trim() ? prompt : null
 }
 
 /** A pre-2.1.77 Claude `Agent({ resume, prompt })` carries the follow-up, not the assignment. */
-function assignmentOf(input: unknown): string | null {
+export function assignmentOf(input: unknown): string | null {
   return typeof input === 'object' && input !== null && 'resume' in input ? null : promptOf(input)
 }
 
