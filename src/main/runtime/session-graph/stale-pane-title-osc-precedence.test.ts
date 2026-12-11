@@ -222,6 +222,12 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
       runtime.onPtyData(ptyId, '\x1b]0;⠙ Claude Code\x07', now + 50)
       await syncGraph('Terminal 1', 4, 1)
       expect(await runtime.getAgentStatusForHandle(handle)).toBe('working')
+      const mobileAfterNewerOsc = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+      const projectedAfterNewerOsc = mobileAfterNewerOsc.tabs.find((entry) => entry.id === rowId)
+      expect(projectedAfterNewerOsc?.type).toBe('terminal')
+      if (projectedAfterNewerOsc?.type === 'terminal') {
+        expect(projectedAfterNewerOsc.agentStatus?.state).toBe('working')
+      }
 
       // A second renderer-owned clear back to the same neutral title string bumps revision and wins again.
       await syncGraph('Terminal 1', 5, 2)
