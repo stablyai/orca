@@ -473,6 +473,19 @@ it.each([
   ],
   ['a stray trailing curly double quote', 'Manual step. Writer, please verify artifacts.”'],
   ['a stray trailing curly single quote', 'Writer, please verify artifacts.’'],
+  [
+    'a word-final curly single quote before a period',
+    'Build passed. Documentation excerpt:\nWriter, please verify artifacts’.'
+  ],
+  [
+    'a word-final ASCII single quote before a period',
+    "Build passed. Documentation excerpt:\nWriter, please verify artifacts'."
+  ],
+  ['a word-final curly single quote at EOF', 'Writer, please verify artifacts’'],
+  ['a word-final ASCII single quote at EOF', "Writer, please verify artifacts'"],
+  ['a word-final curly single quote at EOL', 'Writer, please verify artifacts’ \t\nBuild passed.'],
+  ['a word-final curly single quote before a comma', 'Writer, please verify artifacts’, if ready.'],
+  ['a word-final curly single quote after a non-s word', 'Writer, please verify the report’ now.'],
   ['a stray trailing corner quote', 'Writer, please verify artifacts.」'],
   ['nested double quotes', 'Build passed. "Note "Manual step."\nWriter, please verify artifacts."'],
   ['nested single quotes', "Build passed. 'Note 'Manual step.'\nWriter, please verify artifacts.'"],
@@ -501,6 +514,7 @@ it.each([
   ['It’s ready. Writer, please verify artifacts.', 'Writer'],
   ["Reviewers' checks passed. Writer, please verify artifacts.", 'Writer'],
   ['Reviewers’ checks passed. Writer, please verify artifacts.', 'Writer'],
+  ['Reviewers’ \t checks passed. Writer, please verify artifacts.', 'Writer'],
   ["Note says 'manual step'. Writer, please verify artifacts.", 'Writer'],
   ['Note says "manual step". Writer, please verify artifacts.', 'Writer'],
   ['Note says 「manual step」. Writer, please verify artifacts.', 'Writer'],

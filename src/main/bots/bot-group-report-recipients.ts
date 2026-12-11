@@ -33,14 +33,34 @@ const QUOTE_CLOSERS = new Map([
 const QUOTE_ENDS = new Set(QUOTE_CLOSERS.values())
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u
 
+function isApostrophe(characters: readonly string[], index: number): boolean {
+  const previous = characters[index - 1] ?? ''
+  const next = characters[index + 1] ?? ''
+  if (!WORD_CHARACTER.test(previous)) {
+    return false
+  }
+  if (WORD_CHARACTER.test(next)) {
+    return true
+  }
+  if (!/[sS]/.test(previous) || !/[ \t]/.test(next)) {
+    return false
+  }
+  let nextWord = index + 2
+  while (/[ \t]/.test(characters[nextWord] ?? '')) {
+    nextWord++
+  }
+  return WORD_CHARACTER.test(characters[nextWord] ?? '')
+}
+
 function blankReportQuotes(text: string): string {
   const characters = [...text]
   for (let start = 0; start < characters.length; start++) {
     const opener = characters[start]
-    if ((opener === "'" || opener === '’') && WORD_CHARACTER.test(characters[start - 1] ?? '')) {
+    if ((opener === "'" || opener === '’') && isApostrophe(characters, start)) {
       continue
     }
-    const closer = QUOTE_CLOSERS.get(opener)
+    const trailingSingleQuote = opener === "'" && WORD_CHARACTER.test(characters[start - 1] ?? '')
+    const closer = trailingSingleQuote ? undefined : QUOTE_CLOSERS.get(opener)
     if (!closer) {
       // Without an opening delimiter the excerpt could include earlier text.
       if (QUOTE_ENDS.has(opener)) {
