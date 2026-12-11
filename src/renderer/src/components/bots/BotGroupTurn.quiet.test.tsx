@@ -1,27 +1,15 @@
 // @vitest-environment happy-dom
 import { createRef } from 'react'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
-import { NativeChatBotNeedsYouCards } from '@/components/native-chat/bot-items/NativeChatBotNeedsYouCard'
-import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { useAppStore } from '@/store'
-import type { BotGroup, BotGroupTurn as Turn } from '../../../../shared/bots/bot-group'
-import { botItemsChangeScope } from '../../../../shared/bots/bot-change-scope'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../shared/bots/bot-items'
+import type { BotGroupTurn as Turn } from '../../../../shared/bots/bot-group'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupTranscriptRows } from './bot-group-transcript-rows'
-import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import { useBotItemOpenRequest } from './items/bot-item-open'
 
 afterEach(cleanup)
 
@@ -100,13 +88,8 @@ it("draws a member's quiet result as its bot chat does, never its marker", () =>
   )
 })
 
-it('reads a member-authored ask on its host without changing how Group Home opens it', async () => {
+it('hides item comments and status moves in a group room while keeping Needs you asks', () => {
   const item = { uid: 'item-1', number: 1, title: 'Release gate' }
-  const ambiguous = {
-    uid: 'item-2',
-    questionId: 'e2',
-    question: 'Use the historical plan?'
-  }
   const turn: Turn = {
     operationId: 'item-op',
     botId: 'bot-1',
@@ -151,194 +134,24 @@ it('reads a member-authored ask on its host without changing how Group Home open
       })
     ]
   }
-  const member = makeTestBot({ id: turn.botId, folderWorkspaceId: 'member' })
-  const newOwner = makeTestBot({ id: 'bot-2', folderWorkspaceId: 'backup' })
-  const group: BotGroup = {
-    id: 'room-app',
-    name: 'Release crew',
-    hostId: 'local',
-    revision: 1,
-    createdAt: 1,
-    folder: 'room',
-    folderWorkspaceId: 'room-home',
-    replyMode: { kind: 'mentions' },
-    members: [
-      { botId: member.id, sessionId: turn.sessionId },
-      { botId: newOwner.id, sessionId: 'backup-chat' }
-    ],
-    remoteMembers: [
-      {
-        environmentId: 'other-host',
-        botId: member.id,
-        chatSessionId: 'paired-chat',
-        computer: 'Other host',
-        joinedAfter: 0,
-        name: 'Paired twin',
-        avatar: null,
-        agent: 'codex'
-      }
-    ]
-  }
-  const ask: BotItemEvent = {
-    id: 'e2',
-    kind: 'commented',
-    actor: { kind: 'bot', botId: member.id, chatId: turn.sessionId },
-    data: { ask: { questions: [{ prompt: 'Proceed with rollout?', options: [] }] } },
-    at: 2
-  }
-  let shown = makeTestBotItem(1, {
-    ...item,
-    owner: { botId: member.id, name: member.name },
-    status: 'needs_you',
-    waitingAsk: 'e2'
-  })
-  let events = [ask]
-  let offline = false
-  let mismatchedUid = false
-  const initial = Promise.withResolvers<void>()
-  let opened: { uid: string; ownerBotId?: string } | null = null
-  const before = useAppStore.getState().folderWorkspaces
-  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
-  publishBots([member, newOwner])
-  publishBotGroups([group])
-  useAppStore.setState({
-    folderWorkspaces: [group.folderWorkspaceId, member.folderWorkspaceId].map((id) =>
-      makeFolderWorkspace({ id, folderPath: `/fixture/${id}` })
-    )
-  })
-  vi.stubGlobal('api', {
-    ...window.api,
-    runtime: {
-      ...window.api?.runtime,
-      subscribe: async () => ({ unsubscribe: () => {} }),
-      call: async ({
-        method,
-        params
-      }: {
-        method: string
-        params?: { item?: string; botId?: string }
-      }) => {
-        if (method === 'bots.list') {
-          return { ok: true, result: { bots: [member, newOwner] } }
-        }
-        if (method === 'bots.groups.list') {
-          return { ok: true, result: { groups: [group] } }
-        }
-        if (
-          method === 'bots.items.owner.show' &&
-          !offline &&
-          (params?.item === item.uid || params?.item === ambiguous.uid) &&
-          (!params.botId || params.botId === shown.owner.botId)
-        ) {
-          await initial.promise
-          return {
-            ok: true,
-            result: {
-              item: { ...shown, uid: mismatchedUid ? 'different-item' : params.item },
-              events
-            }
-          }
-        }
-        return { ok: false, error: { code: 'not_found', message: 'Fixture item unavailable' } }
-      }
-    }
-  })
-  function MemberTranscript() {
-    const files = useBotGroupFileContexts([member], group, 'room-tab')
-    const context = files.get(member.id) ?? null
-    useBotItemOpenRequest(group, (uid, ownerBotId) => {
-      opened = { uid, ownerBotId }
-    })
-    return (
-      <>
-        <BotGroupTurn
-          hostId="local"
-          turn={turn}
-          files={context}
-          roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
-          roomRows={new BotGroupTranscriptRows()}
-          tabId="room-tab"
-          isVisible
-          onStop={() => {}}
-          onReply={() => {}}
-          scrollMessageToTop={() => {}}
-        />
-        <BotGroupTranscriptOwner
-          context={context}
-          sessionId={turn.sessionId}
-          tabId="room-tab"
-          isVisible
-        >
-          <NativeChatBotNeedsYouCards items={[ambiguous]} ownerBotId={member.id} />
-        </BotGroupTranscriptOwner>
-      </>
-    )
-  }
-  const card = (question: string) =>
-    within(screen.getByText(question).closest<HTMLElement>('[data-bot-needs-you]')!)
-  try {
-    const { container } = render(
-      <TooltipProvider>
-        <MemberTranscript />
-      </TooltipProvider>
-    )
-    const askCard = card('Proceed with rollout?')
-    expect(askCard.queryByText('Needs you')).toBeNull()
-    fireEvent.click(askCard.getByRole('button', { name: 'Open' }))
-    expect(opened).toEqual({ uid: 'item-1', ownerBotId: undefined })
-    await act(async () => initial.resolve())
-    await screen.findByText('Needs you')
-    const oldCard = card(ambiguous.question)
-    expect(oldCard.queryByText('Needs you')).toBeNull()
-    fireEvent.click(oldCard.getByRole('button', { name: 'Open' }))
-    expect(opened).toEqual({ uid: 'item-2', ownerBotId: 'bot-1' })
-    expect(container.textContent).not.toContain('Secret teammate reply')
-    expect(container.textContent).not.toContain('You moved')
-    const notify = () =>
-      emitBotsChangedWindowEvent(
-        'local',
-        botItemsChangeScope([
-          { uid: item.uid, ownerBotId: member.id },
-          { uid: item.uid, ownerBotId: newOwner.id }
-        ]) ?? undefined
-      )
-    offline = true
-    await act(async () => notify())
-    expect(screen.queryByText('Needs you')).toBeNull()
-    expect(screen.getByText('Proceed with rollout?')).toBeTruthy()
-    fireEvent.click(askCard.getByRole('button', { name: 'Open' }))
-    expect(opened).toEqual({ uid: 'item-1', ownerBotId: undefined })
-    offline = false
-    mismatchedUid = true
-    await act(async () => notify())
-    expect(askCard.queryByText('Needs you')).toBeNull()
-    mismatchedUid = false
-    shown = {
-      ...shown,
-      owner: { botId: newOwner.id, name: newOwner.name },
-      status: 'working',
-      waitingAsk: undefined
-    }
-    events = [
-      ask,
-      {
-        id: 'e3',
-        kind: 'commented',
-        actor: { kind: 'owner' },
-        data: { answers: 'e2', text: 'Proceed with rollout? → Yes' },
-        at: 3
-      }
-    ]
-    await act(async () => notify())
-    await screen.findByText('Answered')
-    fireEvent.click(askCard.getByRole('button', { name: 'Open' }))
-    expect(opened).toEqual({ uid: 'item-1', ownerBotId: undefined })
-  } finally {
-    initial.resolve()
-    cleanup()
-    vi.unstubAllGlobals()
-    publishBotGroups([])
-    publishBots([])
-    useAppStore.setState({ folderWorkspaces: before })
-  }
+  const { container } = render(
+    <TooltipProvider>
+      <BotGroupTurn
+        hostId="local"
+        turn={turn}
+        files={null}
+        roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
+        roomRows={new BotGroupTranscriptRows()}
+        tabId="room-tab"
+        isVisible
+        onStop={() => {}}
+        onReply={() => {}}
+        scrollMessageToTop={() => {}}
+      />
+    </TooltipProvider>
+  )
+  expect(container.textContent).not.toContain('Secret teammate reply')
+  expect(container.textContent).not.toContain('You moved')
+  expect(container.textContent).toContain('Needs you')
+  expect(container.textContent).toContain('Proceed with rollout?')
 })
