@@ -1,8 +1,7 @@
-// `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
-// they press Create bot. Creating a bot is the owner's, in Orca.
+// Local requests need a desktop confirmation. Chat offers keep their approval card.
 import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
+import { BOT_AGENTS, isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
@@ -26,7 +25,8 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { callBots } from './bot'
+import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { callBots, formatBot } from './bot'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
 
@@ -195,15 +195,36 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   printResult(result, json, (value) => value.message)
 }
 
-export const BOT_CREATE_HANDLERS: Record<string, CommandHandler> = {
-  'bot create': async (context) => {
-    // Only the owner creates a bot, in Orca; from the CLI a bot can only propose one.
-    if (!context.flags.has('offer')) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        'A bot can’t create a bot. Propose one with --offer; your owner creates it from the card.'
-      )
-    }
-    await offer(context)
+async function requestLocalBot({
+  client,
+  flags,
+  json
+}: Parameters<CommandHandler>[0]): Promise<void> {
+  if (client.isRemote) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Bot creation requires the local Orca desktop. Use --offer from a bot chat for a remote server.'
+    )
   }
+  for (const flag of flags.keys()) {
+    if (flag !== 'name' && flag !== 'agent' && !CLI_GLOBAL_FLAGS.includes(flag)) {
+      throw new RuntimeClientError('invalid_argument', `--${flag} requires --offer`)
+    }
+  }
+  const name = getRequiredStringFlag(flags, 'name')
+  const agent = agentFlag(getRequiredStringFlag(flags, 'agent'))
+  if (!json) {
+    console.error('Confirm bot creation in the local Orca window.')
+  }
+  const result = await client.call<{ bot: Bot }>(
+    'bots.create',
+    { name, agent },
+    { timeoutMs: 120_000 }
+  )
+  printResult(result, json, ({ bot }) => formatBot(bot))
+}
+
+export const BOT_CREATE_HANDLERS: Record<string, CommandHandler> = {
+  'bot create': (context) =>
+    context.flags.has('offer') ? offer(context) : requestLocalBot(context)
 }

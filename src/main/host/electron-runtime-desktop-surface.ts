@@ -1,4 +1,5 @@
 import { BrowserWindow, Notification, powerMonitor, webContents } from 'electron'
+import { confirmPluginAction } from '../plugins/consent/plugin-action-confirmation'
 import { isResourceWindowVisible } from '../window/visibility/resource-view-admission'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import { showDesktopNotification } from '../notifications/desktop-notification'
@@ -36,6 +37,22 @@ function openOnClick(notification: Notification, route: NotificationClickRoute):
 
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
+  async confirmBotCreation(windowId, name, agent, signal) {
+    const { answer } = await confirmPluginAction(
+      BrowserWindow.fromId(windowId),
+      {
+        message: translateMain('bots.cliCreate.message', 'Create a bot on this computer?'),
+        detail: translateMain(
+          'bots.cliCreate.detail',
+          'A local command wants to create “{{name}}” using {{agent}} and start its first chat.',
+          { name, agent }
+        ),
+        confirmLabel: translateMain('bots.cliCreate.confirm', 'Create bot')
+      },
+      signal
+    )
+    return answer === 'allowed'
+  },
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
   showNotification: ({ title, body, sound, worktreeId, paneKey }) => {
     if (!Notification.isSupported()) {

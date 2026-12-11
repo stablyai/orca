@@ -29808,6 +29808,11 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "cliCreate": {
+      "message": "在此电脑上创建机器人？",
+      "detail": "本地命令请求使用 {{agent}} 创建机器人“{{name}}”并开始首次对话。",
+      "confirm": "创建机器人"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",

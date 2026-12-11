@@ -11,6 +11,7 @@ import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
+  'bots.create',
   'browser.eval',
   'linear.commentEdit',
   'linear.commentDelete'

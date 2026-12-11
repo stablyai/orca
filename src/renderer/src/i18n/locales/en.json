@@ -30216,6 +30216,11 @@
     }
   },
   "bots": {
+    "cliCreate": {
+      "message": "Create a bot on this computer?",
+      "detail": "A local command wants to create “{{name}}” using {{agent}} and start its first chat.",
+      "confirm": "Create bot"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared."
