@@ -43,6 +43,7 @@ import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cw
 import { trackGitWorktreeMutation } from './git-worktree-mutation-state'
 import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 async function gitExecFileAsyncUnlocked(
@@ -143,6 +144,7 @@ async function gitExecFileAsyncUnlocked(
       const capture = (
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
+        throwIfWslStopTripped()
         options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
         let reportTerminated: () => void = () => {}
         terminationState.current = new Promise<void>((resolve) => {

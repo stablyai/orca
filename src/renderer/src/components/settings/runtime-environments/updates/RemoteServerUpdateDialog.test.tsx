@@ -13,7 +13,8 @@ import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-ru
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
-import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
+import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
+import { RemoteServerUpdateDialog, openRemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 
 afterEach(() => {
   cleanup()
@@ -180,4 +181,30 @@ it('refreshes once when a refresh settles without a check', async () => {
   )
   await act(() => vi.advanceTimersByTimeAsync(50))
   expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+// A modifier-click Check picks a release track; every check that opening runs must keep it.
+it('checks on the release track its opening was started with', async () => {
+  const calls: (UpdateCheckOptions | undefined)[] = []
+  const pending: ((check: RemoteServerUpdateCheck) => void)[] = []
+  useAppStore.setState({
+    remoteServerUpdates: new Map([[server.environmentId, server]]),
+    remoteServerUpdatesCheckRevision: 0,
+    refreshRemoteServerUpdates: (options) => {
+      calls.push(options)
+      return new Promise<RemoteServerUpdateCheck | undefined>((resolve) => pending.push(resolve))
+    }
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  act(() => openRemoteServerUpdateDialog(() => null, { includePrerelease: true }))
+  expect(calls).toEqual([{ includePrerelease: true }])
+
+  // Another check moved the revision on, so the dialog checks again, on the same track.
+  await act(async () => pending[0]({ revision: 0 }))
+  act(() => useAppStore.setState({ remoteServerUpdatesCheckRevision: 1 }))
+  expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
 })

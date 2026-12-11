@@ -1,4 +1,5 @@
 import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
+import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
@@ -167,15 +168,13 @@ export function resolveAgentLaunchCommand(args: {
     args.agent === 'aider'
       ? insertBeforeTerminator(args.agent, initialTokens, suppressionArgs)
       : initialTokens
-  // Restart retains explicit policy and surviving raw pins. agy --conversation also needs the
-  // launch's --model or custom models fail with "model is empty" (#43154); --effort stays out
-  // because combining it with --model makes agy run a different model (#39556).
-  const resumeOptionArgs =
-    args.agent === 'antigravity'
-      ? [...sessionModelArgs(resolvedOptions.args), ...(resolvedOptions.permissionArgs ?? [])]
-      : (resolvedOptions.permissionArgs ?? [])
+  // Claude resumes keep the launch model; agy also needs it, but must not replay --effort (#39556).
+  const resumeOptionArgs = [
+    ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+    ...(resolvedOptions.permissionArgs ?? [])
+  ]
   const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
-  // Kept apart from the resume recipe, which leaves the chosen model out: only a pane restart puts it back.
+  // Kept apart from the resume recipe, which leaves most agents' model out: only a pane restart puts it back.
   const launchModelArgs =
     args.agent === 'antigravity' ? '' : render(sessionModelArgs(resolvedOptions.args, true))
   return {

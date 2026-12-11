@@ -340,13 +340,32 @@ it.skipIf(process.platform === 'win32')(
       })
       expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
 
-      // Pooled workloads and unstamped pre-upgrade exit-observed records stay unknown.
-      const pooledEvicted = releaseAgentSessionOwnerAfterSurfaceClose({
+      // Pooled workloads settle when their shared server PID is proven dead (except under delete's
+      // requireTreeCloseProof), stay unknown while their shared server PID is live, and unstamped
+      // pre-upgrade exit-observed non-pooled records stay unknown.
+      const pooledDeadServer = releaseAgentSessionOwnerAfterSurfaceClose({
         record: await liveRelayedRecord(daemonInfo, { workload: 'lease-1' }),
         expectedFence: 3,
         now: 3
       })
-      expect(await relays.providerRelayRunLiveness(pooledEvicted, { fresh: true })).toBe('unknown')
+      expect(await relays.providerRelayRunLiveness(pooledDeadServer, { fresh: true })).toBe('gone')
+      expect(
+        await relays.providerRelayRunLiveness(pooledDeadServer, {
+          fresh: true,
+          requireTreeCloseProof: true
+        })
+      ).toBe('unknown')
+      const pooledLiveServer = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: await liveRelayedRecord(daemonInfo, {
+          agentPid: liveDaemonPid,
+          workload: 'lease-live'
+        }),
+        expectedFence: 3,
+        now: 3
+      })
+      expect(await relays.providerRelayRunLiveness(pooledLiveServer, { fresh: true })).toBe(
+        'unknown'
+      )
       const unstampedLegacy = {
         ...evicted,
         lastRunPlacement: { ...evicted.lastRunPlacement!, rootExited: undefined }
