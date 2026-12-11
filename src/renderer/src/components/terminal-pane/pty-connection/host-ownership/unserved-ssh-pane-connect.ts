@@ -10,6 +10,7 @@ import {
   legacyRelayBridgePtyIdForPane,
   releaseLegacyRelayBridgePaneClaim
 } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+import { translate } from '@/i18n/i18n'
 
 /** Inert: the reconnect overlay and the host's conversion own this pane, so input never remounts it. */
 function createUnservedSshPaneTransport(): PtyTransport {
@@ -102,7 +103,13 @@ export function connectUnservedSshPaneTarget(
         return
       }
       console.warn(`[pty-connection] SSH connect failed for ${targetId}:`, err)
-      session.reportError(`SSH connection failed: ${message}`)
+      session.reportError(
+        translate(
+          'auto.components.terminal.pane.sshConnectFailedDetail',
+          'SSH connection failed: {{message}}',
+          { message }
+        )
+      )
     }
   })()
 }

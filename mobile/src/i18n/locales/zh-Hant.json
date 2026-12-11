@@ -2134,7 +2134,36 @@
       "slackMirror": {
         "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
-        "delete": "從 Slack 刪除"
+        "delete": "從 Slack 刪除",
+        "channel": "同時張貼到 {{channel}} 討論串",
+        "detailChannel": "你的訊息與 {{bot}} 的回覆。{{channel}} 中的所有人都看得到。工具呼叫與工作者會留在 Orca 中。",
+        "detailExternal": "你的訊息與 {{bot}} 的回覆。{{channel}} 中的所有人都看得到，包括你工作區以外的人。工具呼叫與工作者會留在 Orca 中。",
+        "detailFallback": "以 {{bot}} 的身分並附上你的名字張貼。請在 Slack 中更新，才能以你的名字張貼。",
+        "detailOwnDm": "你的訊息與 {{bot}} 的回覆。只有你看得到此私訊。工具呼叫與工作者會留在 Orca 中。",
+        "detailRemoved": "{{bot}} 已從頻道中移除。",
+        "detailRemovedFrom": "{{bot}} 已從 {{channel}} 中移除。",
+        "detailSomeonesDm": "你的訊息與 {{bot}} 的回覆。此私訊中的對方會看到。工具呼叫與工作者會留在 Orca 中。",
+        "detailTheirDm": "你的訊息與 {{bot}} 的回覆。{{name}} 會在自己的私訊中看到。工具呼叫與工作者會留在 Orca 中。",
+        "detailThread": "你的訊息與 {{bot}} 的回覆。頻道中的所有人都看得到。工具呼叫與工作者會留在 Orca 中。",
+        "detailUnavailable": "此 Slack 討論串已被刪除，或其頻道已封存。",
+        "failed": "未張貼到 Slack",
+        "failedEmpty": "未張貼到 Slack · 沒有可張貼的內容",
+        "failedFile": "未張貼到 Slack · 檔案過大",
+        "failedTooLong": "未張貼到 Slack · 訊息過長",
+        "headingChannel": "{{channel}} 中的 Slack 討論串",
+        "headingDm": "Slack 私訊",
+        "headingThread": "Slack 討論串",
+        "off": "僅限 Orca",
+        "offNotInChannel": "僅限 Orca · 不在頻道中",
+        "offUnavailable": "僅限 Orca · 討論串無法使用",
+        "ownDm": "同時張貼到你與 {{bot}} 的私訊",
+        "posting": "正在張貼到 Slack…",
+        "shortChannel": "{{channel}} 討論串",
+        "shortDm": "Slack 私訊",
+        "shortThread": "Slack 討論串",
+        "someonesDm": "同時張貼到與 {{bot}} 的私訊",
+        "theirDm": "同時張貼到 {{name}} 與 {{bot}} 的私訊",
+        "thread": "同時張貼到 Slack 討論串"
       },
       "dismissDeliveryNotice": "關閉",
       "slashCommandDescriptions": {
@@ -2149,6 +2178,28 @@
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
         "unread": "引導 · 等待讀取"
+      },
+      "memoryUpdated": {
+        "title": "記憶已更新",
+        "summaryChanges_one": "{{count}} 項變更",
+        "summaryChanges_other": "{{count}} 項變更",
+        "summaryAdded_one": "已新增 {{count}} 項",
+        "summaryAdded_other": "已新增 {{count}} 項",
+        "summaryRemoved_one": "已移除 {{count}} 項",
+        "summaryRemoved_other": "已移除 {{count}} 項",
+        "summaryNotesChanged_one": "{{count}} 則筆記已變更",
+        "summaryNotesChanged_other": "{{count}} 則筆記已變更",
+        "summarySeparator": "、"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "一般用途"
+        }
+      },
+      "duration": {
+        "seconds": "{{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
       }
     },
     "hostOfflineBanner": {
@@ -9342,6 +9393,17 @@
       "openInBrowser": "在瀏覽器中開啟",
       "copied": "已複製網址",
       "copyUrl": "複製圖片網址"
+    }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最強，適合最艱難、耗時最長的任務",
+      "claudeOpus": "最適合日常複雜任務",
+      "claudeSonnet": "適合日常例行任務，效率高",
+      "claudeHaiku": "速度最快，適合快速解答",
+      "grok47": "xAI 最新的前沿模型",
+      "grok46": "xAI 上一代前沿模型",
+      "grok45": "較早期的 xAI 前沿模型"
     }
   }
 }

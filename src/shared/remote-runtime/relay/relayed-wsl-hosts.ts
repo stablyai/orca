@@ -45,6 +45,20 @@ export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslH
   return host?.kind === 'runtime' ? (views.get(host.environmentId) ?? null) : null
 }
 
+type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
+
+export const RELAYED_WSL_HOST_DETAIL = 'WSL host'
+
+export function formatRelayedWslHostLabel(distro: string, machine: string, t?: Translate): string {
+  return t
+    ? t('hosts.relayedWsl.label', '{{distro}} on {{machine}}', { distro, machine })
+    : `${distro} on ${machine}`
+}
+
+export function formatRelayedWslHostDetail(t?: Translate): string {
+  return t ? t('executionHost.detail.wslHost', 'WSL host') : RELAYED_WSL_HOST_DETAIL
+}
+
 /** Names each relayed WSL host after its distro and the machine it runs on, which also decides its
  *  health: it is reachable only while that machine is, and only that machine ever starts it. */
 export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>) {
@@ -57,8 +71,8 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
     const pairedName = paired?.label ?? view.pairedName
     hosts.set(hostId, {
       ...host,
-      label: `${view.distro} on ${pairedName}`,
-      detail: 'WSL host',
+      label: formatRelayedWslHostLabel(view.distro, pairedName),
+      detail: RELAYED_WSL_HOST_DETAIL,
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
         : {

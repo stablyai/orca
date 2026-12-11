@@ -3,7 +3,7 @@ import {
   isMcpConfigInspectionNameWithinLimit,
   MCP_CONFIG_INSPECTION_MAX_ENV_FIELDS
 } from './mcp-config-inspection-limits'
-import type { McpServerSummary, McpServerTransport } from './mcp-config'
+import type { McpServerIssueCode, McpServerSummary, McpServerTransport } from './mcp-config'
 
 const SENSITIVE_ENV_KEY_PATTERN =
   /(api[_-]?key|auth|bearer|cookie|credential|password|private[_-]?key|secret|session|token)/i
@@ -15,7 +15,7 @@ type BoundedEnv = { value?: Record<string, string>; oversized: boolean }
 
 export function summarizeMcpServer(name: string, entry: unknown): McpServerSummary {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-    return invalidServer(name, 'Server entry must be an object.')
+    return invalidServer(name, 'Server entry must be an object.', 'entry-not-object')
   }
 
   const raw = entry as Record<string, unknown>
@@ -23,25 +23,33 @@ export function summarizeMcpServer(name: string, entry: unknown): McpServerSumma
   const url = readUrl(raw)
   const env = inspectMcpEnv(raw.env)
   if (command.oversized) {
-    return invalidServer(name, 'Command exceeds the MCP inspection field limit.')
+    return invalidServer(
+      name,
+      'Command exceeds the MCP inspection field limit.',
+      'command-too-long'
+    )
   }
   if (url.oversized) {
-    return invalidServer(name, 'URL exceeds the MCP inspection field limit.')
+    return invalidServer(name, 'URL exceeds the MCP inspection field limit.', 'url-too-long')
   }
   if (env.oversized) {
-    return invalidServer(name, 'Environment exceeds the MCP inspection field limits.')
+    return invalidServer(
+      name,
+      'Environment exceeds the MCP inspection field limits.',
+      'env-too-large'
+    )
   }
 
   const transport = resolveTransport(raw, command.value, url.value)
   const enabled = raw.enabled !== false && raw.disabled !== true
   if (transport === 'unknown') {
-    return invalidServer(name, 'Missing command or URL.', env.value)
+    return invalidServer(name, 'Missing command or URL.', 'missing-command-or-url', env.value)
   }
   if (transport === 'http' && !url.value) {
-    return invalidServer(name, 'Missing URL.', env.value, transport)
+    return invalidServer(name, 'Missing URL.', 'missing-url', env.value, transport)
   }
   if (transport === 'stdio' && !command.value) {
-    return invalidServer(name, 'Missing command.', env.value, transport)
+    return invalidServer(name, 'Missing command.', 'missing-command', env.value, transport)
   }
 
   return {
@@ -52,6 +60,40 @@ export function summarizeMcpServer(name: string, entry: unknown): McpServerSumma
     url: transport === 'http' ? url.value : undefined,
     env: env.value
   }
+}
+
+type Translate = (key: string, fallback: string) => string
+
+export function formatMcpServerIssue(
+  server: Pick<McpServerSummary, 'issue' | 'issueCode'>,
+  t: Translate
+): string | undefined {
+  switch (server.issueCode) {
+    case 'entry-not-object':
+      return t('settings.mcp.errors.entryNotObject', 'Server entry must be an object.')
+    case 'command-too-long':
+      return t(
+        'settings.mcp.errors.commandTooLong',
+        'Command exceeds the MCP inspection field limit.'
+      )
+    case 'url-too-long':
+      return t('settings.mcp.errors.urlTooLong', 'URL exceeds the MCP inspection field limit.')
+    case 'env-too-large':
+      return t(
+        'settings.mcp.errors.envTooLarge',
+        'Environment exceeds the MCP inspection field limits.'
+      )
+    case 'missing-command-or-url':
+      return t('settings.mcp.errors.missingCommandOrUrl', 'Missing command or URL.')
+    case 'missing-url':
+      return t('settings.mcp.errors.missingUrl', 'Missing URL.')
+    case 'missing-command':
+      return t('settings.mcp.errors.missingCommand', 'Missing command.')
+    case undefined:
+      break
+  }
+  // No code, or one from a newer host: keep the English.
+  return server.issue
 }
 
 export function maskMcpEnv(env: unknown): Record<string, string> | undefined {
@@ -119,10 +161,11 @@ function boundedString(value: string | undefined): BoundedString {
 function invalidServer(
   name: string,
   issue: string,
+  issueCode: McpServerIssueCode,
   env?: Record<string, string>,
   transport: McpServerTransport = 'unknown'
 ): McpServerSummary {
-  return { name, transport, status: 'invalid', env, issue }
+  return { name, transport, status: 'invalid', env, issue, issueCode }
 }
 
 function resolveTransport(

@@ -1,4 +1,4 @@
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
   workerDockKindLabel,
@@ -58,8 +58,8 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
   }
 }
 
-function workerDockAgentLabel(agent: AgentType | null | undefined): string {
-  return formatAgentTypeLabel(agent)
+function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate): string {
+  return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
 function Age({ at, visible }: { at: number | null; visible: boolean }) {
@@ -129,7 +129,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
-    row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '',
+    row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     state,
     progress,
     remote

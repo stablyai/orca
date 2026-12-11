@@ -12,11 +12,35 @@ import type {
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 
 // Bound cached details for instant reopen; refresh stale entries on open. See docs/gh-work-item-drawer-cache.md.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
 export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
+
+export function getUnableToIdentifyGitHubItemMessage(t: Translate = translate): string {
+  return t(
+    'auto.components.GitHubItemDialog.unableToIdentifyItem',
+    'Unable to identify this GitHub item. Open it again from Tasks.'
+  )
+}
+
+export function localizeWorkItemDetailsError(
+  error: string | undefined,
+  t: Translate = translate
+): string | null {
+  if (!error) {
+    return null
+  }
+  return error === WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE
+    ? t(
+        'auto.components.GitHubItemDialog.unableToLoadDetails',
+        'Unable to load details for this GitHub item.'
+      )
+    : error
+}
 export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
   fetchedAt: number

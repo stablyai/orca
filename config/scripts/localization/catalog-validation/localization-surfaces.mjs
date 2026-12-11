@@ -18,6 +18,38 @@ const REPORTED_SKILL_COPY = path.join(
   'native-chat-reported-skill.ts'
 )
 
+// Shared formatters that take the caller's translator; both surfaces draw them.
+const SHARED_TRANSLATED_FORMATTERS = [
+  path.join('src', 'shared', 'connectors', 'slack-mirror-state.ts'),
+  path.join('src', 'shared', 'connectors', 'slack-mirror-post-line.ts'),
+  path.join('src', 'shared', 'bots', 'bot-memory-updated-note.ts'),
+  path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
+  path.join(
+    'src',
+    'shared',
+    'native-chat',
+    'transcript',
+    'subagents',
+    'native-chat-subagent-entry-detail.ts'
+  ),
+  path.join(
+    'src',
+    'shared',
+    'agent-session',
+    'options',
+    'catalog-providers',
+    'agent-session-option-catalog-claude-codex.ts'
+  ),
+  path.join(
+    'src',
+    'shared',
+    'agent-session',
+    'options',
+    'catalog-providers',
+    'agent-session-option-catalog-grok.ts'
+  )
+]
+
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
   desktop: {
@@ -54,7 +86,14 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      path.join('src', 'shared', 'mcp', 'configuration', 'mcp-config.ts'),
+      path.join('src', 'shared', 'mcp', 'configuration', 'mcp-server-inspection.ts'),
+      path.join('src', 'shared', 'orca-profiles', 'orca-managed-policy-error-copy.ts'),
+      path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
+      path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
+      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
+      ...SHARED_TRANSLATED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
@@ -102,7 +141,8 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      ...SHARED_TRANSLATED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English, which

@@ -32,6 +32,8 @@ import { isWorktreePaletteQueryTooLarge } from '../../../../../../shared/palette
 import { buildWorktreePaletteTaskUrlResult } from './worktree-palette-task-url-result'
 import type { PaletteSearchResult } from './worktree-palette-search'
 import { getPaletteWorktreeExecutionHostId } from '../palette-repo-resolution'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 
 export type CmdJTaskSourceUrl =
   | { provider: 'github'; link: GitHubIssueOrPRLink }
@@ -85,10 +87,7 @@ function githubLinksEqual(left: GitHubIssueOrPRLink, right: GitHubIssueOrPRLink)
 
 function parseOwnerRepoDisplayName(value: string | null | undefined): RepoSlug | null {
   const match = /^([^/]+)\/([^/]+)$/.exec(value?.trim() ?? '')
-  if (!match) {
-    return null
-  }
-  return { owner: match[1], repo: match[2] }
+  return match ? { owner: match[1], repo: match[2] } : null
 }
 
 /** Host + `owner/repo` tail, matching how `GitRemoteIdentity.canonicalKey` is built. */
@@ -106,11 +105,8 @@ function remoteIdentityMatchesGitHubSlug(repo: Repo, slug: RepoSlug): boolean | 
     return 'unknown'
   }
   const verdict = matchGitRemoteKeyParts(identityParts, githubRemoteKeyParts(slug))
-  if (verdict !== false) {
-    return verdict
-  }
   // Single-remote identity can hide a fork’s origin behind upstream; remain permissive for fork URLs. GitLab makes the opposite trade (STA-4450); alignment needs a separate change.
-  return identity?.remoteName === 'upstream' ? 'unknown' : false
+  return verdict !== false ? verdict : identity?.remoteName === 'upstream' ? 'unknown' : false
 }
 
 /** Tri-state: `'unknown'` stays permissive for forks and host aliases. */
@@ -135,32 +131,25 @@ export function parseCmdJTaskSourceUrl(query: string): CmdJTaskSourceUrl | null 
   if (!trimmed || isWorktreePaletteQueryTooLarge(trimmed)) {
     return null
   }
-
   const linear = parseLinearIssueUrlIntent(trimmed)
   if (linear) {
     return { provider: 'linear', intent: linear }
   }
-
   const github = parseGitHubIssueOrPRLink(trimmed)
   if (github) {
     return { provider: 'github', link: github }
   }
-
   const gitlab = parseGitLabIssueOrMRLink(trimmed)
   if (gitlab) {
     return { provider: 'gitlab', link: gitlab }
   }
-
   const jira = parseJiraIssueUrl(trimmed)
-  if (jira) {
-    return { provider: 'jira', parsed: jira }
-  }
-
-  return null
+  return jira ? { provider: 'jira', parsed: jira } : null
 }
 
 export function getCmdJTaskUrlCreatePreview(
-  intent: CmdJTaskSourceUrl
+  intent: CmdJTaskSourceUrl,
+  t: Translate = translate
 ): CmdJTaskUrlCreatePreview | null {
   if (intent.provider === 'linear') {
     return null
@@ -168,34 +157,52 @@ export function getCmdJTaskUrlCreatePreview(
   if (intent.provider === 'github') {
     const { slug, number, type } = intent.link
     const repo = `${slug.owner}/${slug.repo}`
-    const kindLabel = type === 'pr' ? 'GitHub pull request' : 'GitHub issue'
+    const kindLabel =
+      type === 'pr'
+        ? t('worktreeJumpPalette.taskUrl.githubPr', 'GitHub pull request')
+        : t('workspace.links.kind.github_issue', 'GitHub issue')
     return {
       provider: 'github',
       identifier: `#${number}`,
       subtitle: repo,
       kindLabel,
-      createLabel: `Create worktree from ${kindLabel} ${repo}#${number}`
+      createLabel: t(
+        'worktreeJumpPalette.taskUrl.createGithub',
+        'Create worktree from {{kindLabel}} {{repo}}#{{number}}',
+        { kindLabel, repo, number }
+      )
     }
   }
   if (intent.provider === 'gitlab') {
     const { slug, number, type } = intent.link
     const project = `${slug.host}/${slug.path}`
-    const kindLabel = type === 'mr' ? 'GitLab merge request' : 'GitLab issue'
+    const kindLabel =
+      type === 'mr'
+        ? t('worktreeJumpPalette.taskUrl.gitlabMr', 'GitLab merge request')
+        : t('workspace.links.kind.gitlab_issue', 'GitLab issue')
     const identifier = type === 'mr' ? `!${number}` : `#${number}`
     return {
       provider: 'gitlab',
       identifier,
       subtitle: project,
       kindLabel,
-      createLabel: `Create worktree from ${kindLabel} ${project}${identifier}`
+      createLabel: t(
+        'worktreeJumpPalette.taskUrl.createGitlab',
+        'Create worktree from {{kindLabel}} {{project}}{{identifier}}',
+        { kindLabel, project, identifier }
+      )
     }
   }
   return {
     provider: 'jira',
     identifier: intent.parsed.issueKey,
     subtitle: intent.parsed.origin.replace(/^https?:\/\//, ''),
-    kindLabel: 'Jira issue',
-    createLabel: `Create worktree from Jira issue ${intent.parsed.issueKey}`
+    kindLabel: t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.jiraIssue', 'Jira issue'),
+    createLabel: t(
+      'worktreeJumpPalette.taskUrl.createJira',
+      'Create worktree from Jira issue {{issueKey}}',
+      { issueKey: intent.parsed.issueKey }
+    )
   }
 }
 
@@ -275,46 +282,35 @@ export function matchWorktreePaletteTaskUrl(args: {
 }): PaletteSearchResult | null {
   const { worktree, intent, repo, review } = args
   const worktreeHostId = getPaletteWorktreeExecutionHostId(worktree)
-  if (intent.provider === 'github') {
-    if (!worktreeMatchesGitHubUrl(worktree, intent.link, repo, review)) {
-      return null
-    }
-    return buildWorktreePaletteTaskUrlResult({
+  const buildResult = (labelKind: 'pr' | 'mr' | 'issue', text: string): PaletteSearchResult =>
+    buildWorktreePaletteTaskUrlResult({
       worktreeId: worktree.id,
       ...(worktreeHostId ? { worktreeHostId } : {}),
-      labelKind: intent.link.type === 'pr' ? 'pr' : 'issue',
-      text: `${intent.link.type === 'pr' ? 'PR' : 'Issue'} #${intent.link.number}`
+      labelKind,
+      text
     })
+  if (intent.provider === 'github') {
+    return worktreeMatchesGitHubUrl(worktree, intent.link, repo, review)
+      ? buildResult(
+          intent.link.type === 'pr' ? 'pr' : 'issue',
+          `${intent.link.type === 'pr' ? 'PR' : 'Issue'} #${intent.link.number}`
+        )
+      : null
   }
   if (intent.provider === 'linear') {
-    if (!worktreeMatchesLinearUrl(worktree, intent.intent)) {
-      return null
-    }
-    return buildWorktreePaletteTaskUrlResult({
-      worktreeId: worktree.id,
-      ...(worktreeHostId ? { worktreeHostId } : {}),
-      labelKind: 'issue',
-      text: intent.intent.identifier
-    })
+    return worktreeMatchesLinearUrl(worktree, intent.intent)
+      ? buildResult('issue', intent.intent.identifier)
+      : null
   }
   if (intent.provider === 'gitlab') {
-    if (!worktreeMatchesGitLabUrl(worktree, intent.link, repo, review)) {
-      return null
-    }
-    return buildWorktreePaletteTaskUrlResult({
-      worktreeId: worktree.id,
-      ...(worktreeHostId ? { worktreeHostId } : {}),
-      labelKind: intent.link.type === 'mr' ? 'mr' : 'issue',
-      text: `${intent.link.type === 'mr' ? 'MR' : 'Issue'} #${intent.link.number}`
-    })
+    return worktreeMatchesGitLabUrl(worktree, intent.link, repo, review)
+      ? buildResult(
+          intent.link.type === 'mr' ? 'mr' : 'issue',
+          `${intent.link.type === 'mr' ? 'MR' : 'Issue'} #${intent.link.number}`
+        )
+      : null
   }
-  if (!worktreeMatchesJiraUrl(worktree, intent.parsed)) {
-    return null
-  }
-  return buildWorktreePaletteTaskUrlResult({
-    worktreeId: worktree.id,
-    ...(worktreeHostId ? { worktreeHostId } : {}),
-    labelKind: 'issue',
-    text: intent.parsed.issueKey
-  })
+  return worktreeMatchesJiraUrl(worktree, intent.parsed)
+    ? buildResult('issue', intent.parsed.issueKey)
+    : null
 }

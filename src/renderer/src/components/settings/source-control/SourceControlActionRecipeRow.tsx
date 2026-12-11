@@ -16,11 +16,11 @@ import { SourceControlActionAgentPicker } from './SourceControlActionAgentPicker
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { isCustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import {
-  SOURCE_CONTROL_ACTION_LABELS,
-  type SourceControlActionRecipe,
-  type AiActionId,
-  type SourceControlActionLaunchPreferences
+import type {
+  SourceControlActionId,
+  SourceControlActionRecipe,
+  AiActionId,
+  SourceControlActionLaunchPreferences
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Button } from '../../ui/button'
@@ -84,10 +84,38 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   onSave: (actionId: ActionId) => void
 }
 
+export function getSourceControlActionLabel(
+  actionId: SourceControlActionId,
+  t: Translate = translate
+): string {
+  switch (actionId) {
+    case 'commitMessage':
+      return t('settings.sourceControl.actionLabel.commitMessage', 'Commit message')
+    case 'pullRequest':
+      return t('settings.sourceControl.actionLabel.pullRequest', 'Pull request details')
+    case 'branchName':
+      return t('settings.sourceControl.actionLabel.branchName', 'Branch name')
+    case 'fixCommitFailure':
+      return t('settings.sourceControl.actionLabel.fixCommitFailure', 'Commit failure fixes')
+    case 'fixPushFailure':
+      return t('settings.sourceControl.actionLabel.fixPushFailure', 'Push failure fixes')
+    case 'fixChecks':
+      return t('settings.sourceControl.actionLabel.fixChecks', 'Broken checks fixes')
+    case 'resolveConflicts':
+      return t('settings.sourceControl.actionLabel.resolveConflicts', 'Conflict resolution')
+    case 'resolveComments':
+      return t('settings.sourceControl.actionLabel.resolveComments', 'Review comment resolution')
+  }
+}
+
 function getActionLabel(actionId: AiActionId, t: Translate = translate): string {
-  return actionId === 'conversationName'
-    ? t('settings.chat.names.recipe', 'Chat name')
-    : SOURCE_CONTROL_ACTION_LABELS[actionId]
+  if (actionId === 'conversationName') {
+    return t('settings.chat.names.recipe', 'Chat name')
+  }
+  if (actionId === 'dictationCleanup') {
+    return ''
+  }
+  return getSourceControlActionLabel(actionId, t)
 }
 
 export function SourceControlActionRecipeRow<ActionId extends AiActionId>({

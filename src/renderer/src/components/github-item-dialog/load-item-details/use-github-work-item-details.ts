@@ -27,8 +27,11 @@ import {
   workItemDetailsCache,
   optimisticWorkItemComments,
   settleWorkItemComment,
-  EMPTY_VIEWED_PATHS
+  EMPTY_VIEWED_PATHS,
+  getUnableToIdentifyGitHubItemMessage,
+  localizeWorkItemDetailsError
 } from './work-item-details-cache'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   loadOrdinaryWorkItemDetails,
   ensureWorkItemDetailsFetch,
@@ -46,6 +49,7 @@ export function useGitHubWorkItemDetails({
   onReviewRequestsChange,
   onRefreshAccepted
 }: GitHubWorkItemDetailsArgs) {
+  const t = useTranslate()
   const [tab, setTab] = useState<ItemDialogTab>(() => normalizeItemDialogTab(workItem, initialTab))
 
   const {
@@ -90,14 +94,16 @@ export function useGitHubWorkItemDetails({
   )
 
   // Depend on stable cache-entry identity rather than a freshly built optimistic array.
-  const rawDetails = useMemo<GitHubWorkItemDetails | null>(() => {
-    return getAcceptedWorkItemDetails({
-      cachedEntry,
-      resource,
-      workItem,
-      opt: detailsCacheKey ? (optimisticWorkItemComments.get(detailsCacheKey) ?? []) : []
-    })
-  }, [cachedEntry, workItem, detailsCacheKey, resource])
+  const rawDetails = useMemo<GitHubWorkItemDetails | null>(
+    () =>
+      getAcceptedWorkItemDetails({
+        cachedEntry,
+        resource,
+        workItem,
+        opt: detailsCacheKey ? (optimisticWorkItemComments.get(detailsCacheKey) ?? []) : []
+      }),
+    [cachedEntry, workItem, detailsCacheKey, resource]
+  )
 
   const cache = useAppStore((s) => s.githubTaskCache)
   // The opened row and the loaded item both show the current record's facts; main's item lacks the row's repo.
@@ -134,11 +140,10 @@ export function useGitHubWorkItemDetails({
     invalidOpenedItem || rejectedCache
       ? resource
         ? new GitHubWorkItemTargetError(resource).message
-        : 'Unable to identify this GitHub item. Open it again from Tasks.'
-      : cachedEntry?.error && !details
-        ? cachedEntry.error
-        : null
-  const detailsLoaded = Boolean(details)
+        : getUnableToIdentifyGitHubItemMessage(t)
+      : details
+        ? null
+        : localizeWorkItemDetailsError(cachedEntry?.error, t)
   // Why: an uncached item's first commit precedes the effect below that marks its read pending.
   // Count a read that effect will start as pending, so empty copy never paints before a read confirms it.
   const detailsReadOwed =
@@ -164,10 +169,13 @@ export function useGitHubWorkItemDetails({
   }, [workItem, detailsCacheKey, cachedEntry])
 
   useEffect(() => {
-    if (!workItem || !effectiveRepoId || !detailsCacheKey || !canUseDetailsRepoContext) {
-      return
-    }
-    if (invalidOpenedItem) {
+    if (
+      !workItem ||
+      !effectiveRepoId ||
+      !detailsCacheKey ||
+      !canUseDetailsRepoContext ||
+      invalidOpenedItem
+    ) {
       return
     }
     ensureWorkItemDetailsFetch(
@@ -209,20 +217,21 @@ export function useGitHubWorkItemDetails({
     () => (projectedWorkItem ? addressedGitHubIssueItem(projectedWorkItem, details?.item) : null),
     [projectedWorkItem, details?.item]
   )
-  const displayWorkItem = useMemo<GitHubWorkItem | null>(() => {
-    if (!workItem || !details?.item) {
-      return projectedWorkItem
-    }
-    return projectPRCheckOwner(details.item, {
-      ...projectedWorkItem,
-      ...details.item,
-      repoId: workItem.repoId,
-      type: workItem.type,
-      number: workItem.number,
-      url: workItem.url,
-      ...(resource?.type === 'pr' ? { prRepo: resource.repository } : {})
-    })
-  }, [details?.item, workItem, projectedWorkItem, resource])
+  const displayWorkItem = useMemo<GitHubWorkItem | null>(
+    () =>
+      !workItem || !details?.item
+        ? projectedWorkItem
+        : projectPRCheckOwner(details.item, {
+            ...projectedWorkItem,
+            ...details.item,
+            repoId: workItem.repoId,
+            type: workItem.type,
+            number: workItem.number,
+            url: workItem.url,
+            ...(resource?.type === 'pr' ? { prRepo: resource.repository } : {})
+          }),
+    [details?.item, workItem, projectedWorkItem, resource]
+  )
 
   useEffect(() => {
     if (!workItem || details?.item.reviewRequests === undefined) {
@@ -258,22 +267,16 @@ export function useGitHubWorkItemDetails({
         type: workItem.type,
         number: workItem.number
       })
-      return
-    }
-    if (detailsCacheKey) {
+    } else if (detailsCacheKey) {
       invalidateWorkItemDetailsCacheForKey(detailsCacheKey)
     }
   }, [detailsCacheKey, effectiveRepoId, repoPath, workItem])
 
-  const targetContext = useGitHubItemTargetContext({
-    resource,
-    effectiveRepoId,
-    sourceContext
-  })
+  const targetContext = useGitHubItemTargetContext({ resource, effectiveRepoId, sourceContext })
 
   const handlePRFileViewedChange = useCallback(
-    async (path: string, viewed: boolean): Promise<boolean> => {
-      return syncPRFileViewedState({
+    (path: string, viewed: boolean): Promise<boolean> =>
+      syncPRFileViewedState({
         canUseDetailsRepoContext,
         pullRequestId: details?.pullRequestId,
         workItem: displayWorkItem,
@@ -286,8 +289,7 @@ export function useGitHubWorkItemDetails({
         target: operationTarget,
         path,
         viewed
-      })
-    },
+      }),
     [
       canUseDetailsRepoContext,
       details?.pullRequestId,
@@ -302,8 +304,6 @@ export function useGitHubWorkItemDetails({
     ]
   )
 
-  const isIssuePage = workItem?.type === 'issue'
-
   return {
     targetContext,
     ...refresh,
@@ -314,7 +314,7 @@ export function useGitHubWorkItemDetails({
     details,
     loading,
     error,
-    detailsLoaded,
+    detailsLoaded: Boolean(details),
     detailsPending,
     displayWorkItem,
     addressedWorkItem,
@@ -322,6 +322,6 @@ export function useGitHubWorkItemDetails({
     invalidateCurrentDetailsCache,
     handlePRFileViewedChange,
     pendingViewedPaths,
-    isIssuePage
+    isIssuePage: workItem?.type === 'issue'
   }
 }

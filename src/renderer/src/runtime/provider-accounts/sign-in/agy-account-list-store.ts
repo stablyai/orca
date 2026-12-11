@@ -6,6 +6,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { translate } from '@/i18n/i18n'
 
 export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
 export type AgyAccountIdFallback = {
@@ -83,14 +84,13 @@ function reconcileRenames(
   startedAt: number | undefined,
   committedRenames: Map<string, CommittedRename>
 ): AntigravityAccountState {
-  if (committedRenames.size === 0 || startedAt === undefined) {
-    return state
-  }
-  return [...committedRenames].reduce(
-    (acc, [id, rename]) =>
-      startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
-    state
-  )
+  return committedRenames.size === 0 || startedAt === undefined
+    ? state
+    : [...committedRenames].reduce(
+        (acc, [id, rename]) =>
+          startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
+        state
+      )
 }
 
 function commit(entry: Entry, next: AgyAccountListSnapshot): void {
@@ -146,9 +146,16 @@ export function refreshAgyAccountList(
       },
       (cause: unknown) => {
         if (!quiet && entry.writeSequence === sequence) {
-          const message =
-            cause instanceof Error ? cause.message : 'Antigravity accounts could not be loaded.'
-          commit(entry, { state: entry.snapshot.state, error: message })
+          commit(entry, {
+            state: entry.snapshot.state,
+            error:
+              cause instanceof Error
+                ? cause.message
+                : translate(
+                    'accounts.antigravity.errors.accountsLoadFailed',
+                    'Antigravity accounts could not be loaded.'
+                  )
+          })
         }
         return null
       }
@@ -157,11 +164,9 @@ export function refreshAgyAccountList(
       if (entry.inFlight !== request) {
         return
       }
-      entry.inFlight = null
       const rerun = entry.rereadQueued && entry.listeners.size > 0
       const nextQuiet = entry.rereadQuiet
-      entry.rereadQueued = false
-      entry.rereadQuiet = true
+      Object.assign(entry, { inFlight: null, rereadQueued: false, rereadQuiet: true })
       if (rerun) {
         void refreshAgyAccountList(owner, target, { quiet: nextQuiet })
       } else {
@@ -185,10 +190,12 @@ export function applyAgyAccountList(
     entry.rereadQueued ||
     (startedAt !== undefined && startedAt.write !== entry.writeSequence)
   const reconciled = reconcileRenames(state, startedAt?.rename, entry.committedRenames)
-  entry.writeSequence += 1
-  entry.inFlight = null
-  entry.rereadQueued = false
-  entry.rereadQuiet = true
+  Object.assign(entry, {
+    writeSequence: entry.writeSequence + 1,
+    inFlight: null,
+    rereadQueued: false,
+    rereadQuiet: true
+  })
   commit(entry, { state: reconciled, error: null })
   if (overlapped && entry.listeners.size > 0) {
     void refreshAgyAccountList(owner, target, { quiet: true })
@@ -291,6 +298,7 @@ export function useAgyAccountList(
     () => captureAgyAccountListSequence(stableOwner, stableTarget),
     [stableOwner, stableTarget]
   )
+  const resolved = resolveAccountIds(snapshot.state, fallback)
   useEffect(() => {
     if (follow) {
       void refresh({ fresh: true, quiet })
@@ -304,12 +312,5 @@ export function useAgyAccountList(
     onLoginChange ?? noop,
     follow
   )
-  return {
-    ...snapshot,
-    ...resolveAccountIds(snapshot.state, fallback),
-    shown,
-    refresh,
-    apply,
-    captureSequence
-  }
+  return { ...snapshot, ...resolved, shown, refresh, apply, captureSequence }
 }

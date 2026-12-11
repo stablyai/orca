@@ -198,7 +198,11 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       confirmedSetup.setupDecision,
       undefined,
       'terminal_context_menu',
-      `Fork of ${sourceWorktree.displayName || forkName}`,
+      translate(
+        'auto.components.terminal.pane.terminal.agent.session.fork.displayName',
+        'Fork of {{name}}',
+        { name: sourceWorktree.displayName || forkName }
+      ),
       undefined,
       undefined,
       undefined,

@@ -29,10 +29,31 @@ export type OrcaManagedPolicy = {
   source: OrcaManagedPolicySource
 }
 
+export type OrcaManagedPolicyErrorCode =
+  | 'not-object'
+  | 'invalid-require-sign-in'
+  | 'invalid-allowed-org-ids'
+  | 'invalid-sso-domain-hint'
+  | 'invalid-offline-grace-hours'
+  | 'invalid-disable-telemetry'
+  | 'allowed-org-ids-without-sign-in'
+  | 'invalid-disable-updates'
+  | 'invalid-update-channel'
+  | 'invalid-minimum-version'
+  | 'invalid-update-delay-days'
+
+export type OrcaManagedPolicyErrorParams = { max?: number }
+
 export type OrcaManagedPolicyLoadState =
   | { status: 'none' }
   | { status: 'active'; policy: OrcaManagedPolicy }
-  | { status: 'invalid'; source: OrcaManagedPolicySource; error: string }
+  | {
+      status: 'invalid'
+      source: OrcaManagedPolicySource
+      error: string
+      errorCode?: OrcaManagedPolicyErrorCode
+      errorParams?: OrcaManagedPolicyErrorParams
+    }
 
 export type OrcaManagedAuthGateReason =
   | 'sign-in-required'
@@ -51,23 +72,22 @@ export type OrcaManagedAuthGateState = {
   offlineGraceHours: number
   source: OrcaManagedPolicySource
   error?: string
+  errorCode?: OrcaManagedPolicyErrorCode
+  errorParams?: OrcaManagedPolicyErrorParams
 }
 
 const ORG_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const SSO_DOMAIN_HINT_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
 
-function readCaseInsensitiveKey(
-  entries: readonly [string, unknown][],
-  target: string
-): { found: boolean; value: unknown } {
+function readCaseInsensitiveValue(entries: readonly [string, unknown][], target: string): unknown {
   const lower = target.toLowerCase()
-  for (const [key, value] of entries) {
-    if (key.toLowerCase() === lower) {
-      return { found: true, value }
-    }
-  }
-  return { found: false, value: undefined }
+  return entries.find(([key]) => key.toLowerCase() === lower)?.[1]
+}
+
+function readPresentValue(entries: readonly [string, unknown][], target: string): unknown {
+  const value = readCaseInsensitiveValue(entries, target)
+  return value === null ? undefined : value
 }
 
 function parseBooleanValue(value: unknown): boolean | null {
@@ -77,22 +97,19 @@ function parseBooleanValue(value: unknown): boolean | null {
   if (value === 1 || value === '1' || value === 'true' || value === 'TRUE') {
     return true
   }
-  if (value === 0 || value === '0' || value === 'false' || value === 'FALSE') {
-    return false
-  }
-  return null
+  return value === 0 || value === '0' || value === 'false' || value === 'FALSE' ? false : null
 }
 
 function parseOrgIdsValue(value: unknown): string[] | null {
-  let candidates: unknown[]
-  if (Array.isArray(value)) {
-    candidates = value
-  } else if (typeof value === 'string') {
-    candidates = value
-      .split(/[\s,;]+/)
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0)
-  } else {
+  const candidates = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value
+          .split(/[\s,;]+/)
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+      : null
+  if (!candidates) {
     return null
   }
   const parsed: string[] = []
@@ -125,48 +142,53 @@ function parseManagedUpdatePolicy(
   entries: readonly [string, unknown][],
   source: OrcaManagedPolicySource
 ): { ok: true; updates?: ManagedUpdatePolicy } | { ok: false; state: OrcaManagedPolicyLoadState } {
-  const fail = (error: string): { ok: false; state: OrcaManagedPolicyLoadState } => ({
+  const fail = (
+    error: string,
+    errorCode: OrcaManagedPolicyErrorCode,
+    errorParams?: OrcaManagedPolicyErrorParams
+  ): { ok: false; state: OrcaManagedPolicyLoadState } => ({
     ok: false,
-    state: { status: 'invalid', source, error }
+    state: { status: 'invalid', source, error, errorCode, ...(errorParams ? { errorParams } : {}) }
   })
   const updates: ManagedUpdatePolicy = {}
 
-  const disableEntry = readCaseInsensitiveKey(entries, 'disableUpdates')
-  if (disableEntry.found && disableEntry.value !== undefined) {
-    const parsed = parseBooleanValue(disableEntry.value)
+  const disableValue = readCaseInsensitiveValue(entries, 'disableUpdates')
+  if (disableValue !== undefined) {
+    const parsed = parseBooleanValue(disableValue)
     if (parsed === null) {
-      return fail('Invalid disableUpdates value in managed policy.')
+      return fail('Invalid disableUpdates value in managed policy.', 'invalid-disable-updates')
     }
     if (parsed) {
       updates.disableUpdates = true
     }
   }
 
-  const channelEntry = readCaseInsensitiveKey(entries, 'updateChannel')
-  if (channelEntry.found && channelEntry.value !== undefined) {
-    const trimmed =
-      typeof channelEntry.value === 'string' ? channelEntry.value.trim().toLowerCase() : ''
+  const channelValue = readCaseInsensitiveValue(entries, 'updateChannel')
+  if (channelValue !== undefined) {
+    const trimmed = typeof channelValue === 'string' ? channelValue.trim().toLowerCase() : ''
     if (trimmed !== 'stable' && trimmed !== 'rc') {
-      return fail('updateChannel must be "stable" or "rc".')
+      return fail('updateChannel must be "stable" or "rc".', 'invalid-update-channel')
     }
     updates.updateChannel = trimmed
   }
 
-  const minVersionEntry = readCaseInsensitiveKey(entries, 'minimumVersion')
-  if (minVersionEntry.found && minVersionEntry.value !== undefined) {
-    const trimmed = typeof minVersionEntry.value === 'string' ? minVersionEntry.value.trim() : ''
+  const minVersionValue = readCaseInsensitiveValue(entries, 'minimumVersion')
+  if (minVersionValue !== undefined) {
+    const trimmed = typeof minVersionValue === 'string' ? minVersionValue.trim() : ''
     if (trimmed.length === 0 || trimmed.length > 64 || !isValidAppVersion(trimmed)) {
-      return fail('Invalid minimumVersion value in managed policy.')
+      return fail('Invalid minimumVersion value in managed policy.', 'invalid-minimum-version')
     }
     updates.minimumVersion = trimmed.replace(/^v/i, '')
   }
 
-  const delayEntry = readCaseInsensitiveKey(entries, 'updateDelayDays')
-  if (delayEntry.found && delayEntry.value !== undefined) {
-    const parsed = parseIntegerInRange(delayEntry.value, 0, MAX_MANAGED_UPDATE_DELAY_DAYS)
+  const delayValue = readCaseInsensitiveValue(entries, 'updateDelayDays')
+  if (delayValue !== undefined) {
+    const parsed = parseIntegerInRange(delayValue, 0, MAX_MANAGED_UPDATE_DELAY_DAYS)
     if (parsed === null) {
       return fail(
-        `updateDelayDays must be an integer between 0 and ${MAX_MANAGED_UPDATE_DELAY_DAYS}.`
+        `updateDelayDays must be an integer between 0 and ${MAX_MANAGED_UPDATE_DELAY_DAYS}.`,
+        'invalid-update-delay-days',
+        { max: MAX_MANAGED_UPDATE_DELAY_DAYS }
       )
     }
     updates.updateDelayDays = parsed
@@ -179,89 +201,67 @@ export function parseRawManagedPolicy(
   raw: unknown,
   source: OrcaManagedPolicySource
 ): OrcaManagedPolicyLoadState {
+  const fail = (
+    error: string,
+    errorCode: OrcaManagedPolicyErrorCode,
+    errorParams?: OrcaManagedPolicyErrorParams
+  ): OrcaManagedPolicyLoadState => ({
+    status: 'invalid',
+    source,
+    error,
+    errorCode,
+    ...(errorParams ? { errorParams } : {})
+  })
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return {
-      status: 'invalid',
-      source,
-      error: 'Managed policy must be a JSON object or dictionary.'
-    }
+    return fail('Managed policy must be a JSON object or dictionary.', 'not-object')
   }
   const entries = Object.entries(raw)
 
-  const requireEntry = readCaseInsensitiveKey(entries, 'requireSignIn')
-  let requireSignIn: boolean | undefined
-  if (requireEntry.found && requireEntry.value !== undefined && requireEntry.value !== null) {
-    const parsed = parseBooleanValue(requireEntry.value)
-    if (parsed === null) {
-      return { status: 'invalid', source, error: 'Invalid requireSignIn value in managed policy.' }
-    }
-    requireSignIn = parsed
+  const rawRequire = readPresentValue(entries, 'requireSignIn')
+  const requireSignIn = rawRequire !== undefined ? parseBooleanValue(rawRequire) : undefined
+  if (requireSignIn === null) {
+    return fail('Invalid requireSignIn value in managed policy.', 'invalid-require-sign-in')
   }
 
-  const orgsEntry = readCaseInsensitiveKey(entries, 'allowedOrgIds')
-  let allowedOrgIds: string[] | undefined
-  if (orgsEntry.found && orgsEntry.value !== undefined && orgsEntry.value !== null) {
-    const parsed = parseOrgIdsValue(orgsEntry.value)
-    if (parsed === null) {
-      return { status: 'invalid', source, error: 'Invalid allowedOrgIds value in managed policy.' }
-    }
-    if (parsed.length > 0) {
-      allowedOrgIds = parsed
-    }
+  const rawOrgs = readPresentValue(entries, 'allowedOrgIds')
+  const parsedOrgs = rawOrgs !== undefined ? parseOrgIdsValue(rawOrgs) : undefined
+  if (parsedOrgs === null) {
+    return fail('Invalid allowedOrgIds value in managed policy.', 'invalid-allowed-org-ids')
   }
+  const allowedOrgIds = parsedOrgs?.length ? parsedOrgs : undefined
 
-  const domainEntry = readCaseInsensitiveKey(entries, 'ssoDomainHint')
+  const rawDomain = readPresentValue(entries, 'ssoDomainHint')
   let ssoDomainHint: string | undefined
-  if (domainEntry.found && domainEntry.value !== undefined && domainEntry.value !== null) {
-    if (typeof domainEntry.value !== 'string') {
-      return {
-        status: 'invalid',
-        source,
-        error: 'Invalid ssoDomainHint value in managed policy.'
-      }
+  if (rawDomain !== undefined) {
+    const trimmed = typeof rawDomain === 'string' ? rawDomain.trim().toLowerCase() : null
+    if (
+      trimmed === null ||
+      (trimmed.length > 0 && (trimmed.length > 253 || !SSO_DOMAIN_HINT_PATTERN.test(trimmed)))
+    ) {
+      return fail('Invalid ssoDomainHint value in managed policy.', 'invalid-sso-domain-hint')
     }
-    const trimmed = domainEntry.value.trim().toLowerCase()
-    if (trimmed.length > 0) {
-      if (trimmed.length > 253 || !SSO_DOMAIN_HINT_PATTERN.test(trimmed)) {
-        return {
-          status: 'invalid',
-          source,
-          error: 'Invalid ssoDomainHint value in managed policy.'
-        }
-      }
-      ssoDomainHint = trimmed
-    }
+    ssoDomainHint = trimmed || undefined
   }
 
-  const graceEntry = readCaseInsensitiveKey(entries, 'offlineGraceHours')
-  let offlineGraceHours = DEFAULT_MANAGED_OFFLINE_GRACE_HOURS
-  if (graceEntry.found && graceEntry.value !== undefined && graceEntry.value !== null) {
-    const parsed = parseIntegerInRange(graceEntry.value, 1, MAX_MANAGED_OFFLINE_GRACE_HOURS)
-    if (parsed === null) {
-      return {
-        status: 'invalid',
-        source,
-        error: `offlineGraceHours must be an integer between 1 and ${MAX_MANAGED_OFFLINE_GRACE_HOURS}.`
-      }
-    }
-    offlineGraceHours = parsed
+  const rawGrace = readPresentValue(entries, 'offlineGraceHours')
+  const parsedGrace =
+    rawGrace !== undefined
+      ? parseIntegerInRange(rawGrace, 1, MAX_MANAGED_OFFLINE_GRACE_HOURS)
+      : DEFAULT_MANAGED_OFFLINE_GRACE_HOURS
+  if (parsedGrace === null) {
+    return fail(
+      `offlineGraceHours must be an integer between 1 and ${MAX_MANAGED_OFFLINE_GRACE_HOURS}.`,
+      'invalid-offline-grace-hours',
+      { max: MAX_MANAGED_OFFLINE_GRACE_HOURS }
+    )
   }
 
-  const telemetryEntry = readCaseInsensitiveKey(entries, 'disableTelemetry')
-  let disableTelemetry: boolean | undefined
-  if (telemetryEntry.found && telemetryEntry.value !== undefined && telemetryEntry.value !== null) {
-    const parsed = parseBooleanValue(telemetryEntry.value)
-    if (parsed === null) {
-      return {
-        status: 'invalid',
-        source,
-        error: 'Invalid disableTelemetry value in managed policy.'
-      }
-    }
-    if (parsed) {
-      disableTelemetry = true
-    }
+  const rawTelemetry = readPresentValue(entries, 'disableTelemetry')
+  const parsedTelemetry = rawTelemetry !== undefined ? parseBooleanValue(rawTelemetry) : undefined
+  if (parsedTelemetry === null) {
+    return fail('Invalid disableTelemetry value in managed policy.', 'invalid-disable-telemetry')
   }
+  const disableTelemetry = parsedTelemetry === true ? true : undefined
 
   const parsedUpdates = parseManagedUpdatePolicy(entries, source)
   if (!parsedUpdates.ok) {
@@ -270,11 +270,10 @@ export function parseRawManagedPolicy(
 
   const effectiveRequireSignIn = requireSignIn ?? Boolean(allowedOrgIds?.length)
   if (!effectiveRequireSignIn && allowedOrgIds?.length) {
-    return {
-      status: 'invalid',
-      source,
-      error: 'allowedOrgIds cannot be set when requireSignIn is false.'
-    }
+    return fail(
+      'allowedOrgIds cannot be set when requireSignIn is false.',
+      'allowed-org-ids-without-sign-in'
+    )
   }
   if (!effectiveRequireSignIn && !disableTelemetry && !parsedUpdates.updates) {
     return { status: 'none' }
@@ -286,7 +285,7 @@ export function parseRawManagedPolicy(
       requireSignIn: effectiveRequireSignIn,
       ...(allowedOrgIds ? { allowedOrgIds } : {}),
       ...(ssoDomainHint ? { ssoDomainHint } : {}),
-      offlineGraceHours,
+      offlineGraceHours: parsedGrace,
       ...(disableTelemetry ? { disableTelemetry: true } : {}),
       ...(parsedUpdates.updates ? { updates: parsedUpdates.updates } : {}),
       source

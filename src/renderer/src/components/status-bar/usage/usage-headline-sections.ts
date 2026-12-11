@@ -1,9 +1,13 @@
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import {
   formatRateLimitWindowChipLabel,
   formatWindowLabel
 } from './rate-limit-window-localized-label'
-import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import {
+  CURSOR_MODELS_BUCKET_NAME,
+  formatCursorUsageBucketLabel
+} from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import type {
@@ -97,7 +101,7 @@ export function shortUsageLabel(
       ? poolContext.bucketNames.has(section.label)
       : p.buckets?.some((b) => b.name === section.label)
   ) {
-    return section.label
+    return formatCursorUsageBucketLabel(section.label, t ?? translate)
   }
   // Distinguish Fable from the other weekly window instead of rendering two wk labels.
   if (section.window === p.fableWeekly) {

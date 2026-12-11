@@ -254,3 +254,27 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   // New models may support max/ultra; unsupported efforts fall back to the model default instead of failing.
   unknownModelOptions: [codexEffort('ultra'), CODEX_SERVICE_TIER]
 }
+
+type Translate = (key: string, fallback: string) => string
+
+export function translateClaudeBuiltinModelDescription(
+  description: string | undefined,
+  t: Translate
+): string | undefined {
+  switch (description) {
+    case 'Most capable for the hardest, longest-running tasks':
+      return t(
+        'agentOptions.modelDescription.claudeFable',
+        'Most capable for the hardest, longest-running tasks'
+      )
+    case 'Best for everyday, complex tasks':
+      return t('agentOptions.modelDescription.claudeOpus', 'Best for everyday, complex tasks')
+    case 'Efficient for routine tasks':
+      return t('agentOptions.modelDescription.claudeSonnet', 'Efficient for routine tasks')
+    case 'Fastest for quick answers':
+      return t('agentOptions.modelDescription.claudeHaiku', 'Fastest for quick answers')
+    case undefined:
+    default:
+      return description
+  }
+}

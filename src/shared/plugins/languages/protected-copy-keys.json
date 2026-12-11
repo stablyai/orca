@@ -950,6 +950,7 @@
     "bots.google.row.notAllowed",
     "bots.google.row.signedOut",
     "bots.google.service.contacts",
+    "bots.google.service.drive",
     "bots.google.share.failed",
     "bots.google.share.saved",
     "bots.google.signInRun.alreadyRunning",

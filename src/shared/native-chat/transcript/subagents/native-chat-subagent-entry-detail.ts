@@ -82,10 +82,20 @@ export function subagentModelLabel(model: string): string {
   return claudeListedModelLabel(model.trim()).replace(/^GPT (\d)/, 'GPT-$1')
 }
 
+type Translate = (key: string, fallback: string) => string
+
 /** `general-purpose` reads as `General purpose`; Codex's bare `default` role says nothing. */
-export function subagentRoleLabel(agentType: string | undefined): string | null {
+export function subagentRoleLabel(agentType: string | undefined, t?: Translate): string | null {
   const words = agentType?.replace(/[-_]+/g, ' ').trim()
-  return words && words !== 'default' ? words.charAt(0).toUpperCase() + words.slice(1) : null
+  if (!words || words === 'default') {
+    return null
+  }
+  if (words.toLowerCase() === 'general purpose') {
+    return t
+      ? t('components.native-chat.subagents.role.generalPurpose', 'General purpose')
+      : 'General purpose'
+  }
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** `Opus 5.5 · High`, from whichever the provider reported. */
