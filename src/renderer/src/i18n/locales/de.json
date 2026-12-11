@@ -33911,9 +33911,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Deine gespeicherten Chats belegen {{size}}. Lösche Chats aus gelöschten Arbeitsbereichen, um Speicherplatz freizugeben.",
-      "review": "Einstellung ansehen",
-      "title": "Mit alten Chats belegten Speicherplatz freigeben"
+      "review": "Einstellung ansehen"
     },
     "hiddenTabs": {
       "title": "Arbeitsspeicher von inaktiven Tabs sparen",

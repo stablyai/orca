@@ -33893,9 +33893,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "저장된 채팅이 {{size}}를 사용하고 있습니다. 공간을 확보하려면 삭제된 워크스페이스의 채팅을 삭제하세요.",
-      "review": "설정 확인",
-      "title": "오래된 채팅을 정리해 공간 확보"
+      "review": "설정 확인"
     },
     "hiddenTabs": {
       "title": "비활성 탭의 메모리 절약",

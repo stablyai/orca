@@ -34343,9 +34343,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "已儲存的聊天佔用 {{size}}。刪除已刪除工作區中的聊天即可釋出空間。",
-      "review": "查看設定",
-      "title": "清理舊聊天以釋出空間"
+      "review": "查看設定"
     },
     "hiddenTabs": {
       "title": "釋放閒置分頁佔用的記憶體",

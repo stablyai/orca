@@ -34367,9 +34367,29 @@
     },
     "dontShowAgain": "Don't show again",
     "orcaChatHistory": {
-      "title": "Free up space from old chats",
-      "description": "Your saved chats use {{size}}. Delete chats from deleted workspaces to free space.",
-      "review": "Review setting"
+      "review": "Review setting",
+      "deleting": "Deleting old chats…",
+      "changeSetting": "Change setting",
+      "deleteFailed": "Couldn't delete old chats",
+      "replyUnknown": "Couldn't confirm whether old chats were deleted",
+      "settingUnknown": "Nothing was deleted.",
+      "nothingChanged": "Nothing was deleted and the setting wasn't changed.",
+      "automatic": "Chats from deleted workspaces will now be cleaned up automatically.",
+      "stillDeleting": "Still deleting old chats",
+      "takingLonger": "This is taking longer than expected and continues in the background.",
+      "noneDeleted": "No old chats were deleted",
+      "notChecked": "Some of your workspace folders couldn't be checked right now, so nothing was deleted yet.",
+      "left_one": "{{count, number}} chat wasn't deleted this time.",
+      "left_other": "{{count, number}} chats weren't deleted this time.",
+      "reclaimed": "About {{size}} will be freed in the background.",
+      "deleted_one": "Deleted {{count, number}} old chat",
+      "deleted_other": "Deleted {{count, number}} old chats",
+      "confirmTitle": "Free up {{size}}?",
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "freeUpSpace": "Free up space",
+      "deletedWorkspacesTitle": "You have about {{size}} of chats from deleted workspaces",
+      "deletedWorkspacesDescription": "Free up space by removing them."
     }
   },
   "ui": {

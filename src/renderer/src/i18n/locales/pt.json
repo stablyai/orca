@@ -34464,9 +34464,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Seus chats salvos ocupam {{size}}. Exclua os chats dos espaços de trabalho excluídos para liberar espaço.",
-      "review": "Revisar configuração",
-      "title": "Libere o espaço ocupado por chats antigos"
+      "review": "Revisar configuração"
     },
     "hiddenTabs": {
       "title": "Economize memória das abas inativas",
