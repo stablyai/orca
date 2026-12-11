@@ -76,6 +76,7 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
   const holders = new Map<string, string>()
   const written: { ptyId: string; text: string }[] = []
   const aborts: string[] = []
+  const abortsByWindow: { windowKey: string; transferId: string }[] = []
   const pendingReleases: PendingRelease[] = []
   /** 'auto' answers at once with no held input; 'manual' parks the request for the test to answer. */
   let releaseMode: 'auto' | 'manual' = 'auto'
@@ -100,7 +101,10 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
           : new Promise((resolve) => {
               pendingReleases.push({ windowKey, request, answer: resolve })
             }),
-      notifyReleaseAborted: (_windowKey, transferId) => void aborts.push(transferId),
+      notifyReleaseAborted: (windowKey, transferId) => {
+        aborts.push(transferId)
+        abortsByWindow.push({ windowKey, transferId })
+      },
       broadcastChanged: () => {},
       sendMoved: () => {},
       sendMoveFailed: () => {},
@@ -195,6 +199,7 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
     holders,
     written,
     aborts,
+    abortsByWindow,
     pendingReleases,
     opened,
     violations,
@@ -614,5 +619,41 @@ describe('REVIEW-55993: a quiesced source whose change did not commit is told to
     await expect(claim).rejects.toThrow('catalog exploded')
     expect(h.written).toEqual([{ ptyId: 'pty-1', text: 'survive-throw' }])
     expect(h.aborts).toEqual([h.pendingReleases[0].request.transferId])
+  })
+
+  it('H1g. multi-source quiesce allocates distinct transferIds per source window and aborts each with its own id', async () => {
+    const h = harness([row(WS_1), row(WS_2)])
+    const pop1 = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    const pop2 = await h.service.claim(wsClaim(WS_2), 'new-window', { cause: 'user' })
+    const win1 = pop1.ok ? pop1.windowKey : ''
+    const win2 = pop2.ok ? pop2.windowKey : ''
+    h.service.bindPty('pty-1', ID_1)
+    h.service.bindPty('pty-2', ID_2)
+    h.manualRelease()
+
+    const move = h.service.claimBatch([wsClaim(WS_1), wsClaim(WS_2)], 'new-window', {
+      cause: 'user'
+    })
+    await tick()
+
+    expect(h.pendingReleases).toHaveLength(2)
+    const rel1 = h.pendingReleases.find((r) => r.windowKey === win1)!
+    const rel2 = h.pendingReleases.find((r) => r.windowKey === win2)!
+    expect(rel1).toBeDefined()
+    expect(rel2).toBeDefined()
+    expect(rel1.request.transferId).not.toBe(rel2.request.transferId)
+
+    const targetKey = h.opened.at(-1)!
+    h.live.delete(targetKey)
+    answer(rel1, { 'pty-1': 'from-1' })
+    answer(rel2, { 'pty-2': 'from-2' })
+    expect(await move).toEqual({ ok: false, code: 'target_failed' })
+    expect(h.abortsByWindow).toEqual(
+      expect.arrayContaining([
+        { windowKey: win1, transferId: rel1.request.transferId },
+        { windowKey: win2, transferId: rel2.request.transferId }
+      ])
+    )
+    expect(h.abortsByWindow).toHaveLength(2)
   })
 })

@@ -15,6 +15,7 @@ export class PerServerJsonFile<Entry> {
   private loadPromise: Promise<void> = Promise.resolve()
   private loadGeneration = 0
   private dirty = false
+  private inFlightWrites = 0
 
   constructor(
     private readonly fileName: string,
@@ -27,12 +28,18 @@ export class PerServerJsonFile<Entry> {
     profileDirectory: string,
     onLoaded?: (environmentIds: readonly string[]) => void
   ): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer)
+      this.saveTimer = null
+    }
+    this.writer?.close()
     const filePath = join(profileDirectory, this.fileName)
     this.writer = new AtomicSnapshotWriter(() => filePath, { skipUnchanged: true })
     this.loadGeneration += 1
     this.entries.clear()
     this.mutatedEnvs.clear()
     this.dirty = false
+    this.inFlightWrites = 0
     this.loadPromise = this.loadFromDisk(filePath, this.loadGeneration, onLoaded)
   }
 
@@ -58,16 +65,20 @@ export class PerServerJsonFile<Entry> {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
     }
-    if (!this.dirty || !this.writer) {
+    if ((!this.dirty && this.inFlightWrites === 0) || !this.writer) {
       return
     }
-    this.dirty = false
     this.writer.writeSync(() => this.serialize())
+    this.dirty = false
   }
 
   dispose(): void {
     this.loadGeneration += 1
-    this.flushSync()
+    try {
+      this.flushSync()
+    } finally {
+      this.writer?.close()
+    }
   }
 
   scheduleSave(): void {
@@ -80,8 +91,22 @@ export class PerServerJsonFile<Entry> {
       if (!this.dirty || !this.writer) {
         return
       }
+      const writer = this.writer
+      const generation = this.loadGeneration
       this.dirty = false
-      void this.writer.write(() => this.serialize()).catch(() => {})
+      this.inFlightWrites += 1
+      void writer
+        .write(() => this.serialize())
+        .catch(() => {
+          if (this.writer === writer && this.loadGeneration === generation) {
+            this.scheduleSave()
+          }
+        })
+        .finally(() => {
+          if (this.writer === writer) {
+            this.inFlightWrites = Math.max(0, this.inFlightWrites - 1)
+          }
+        })
     }, this.debounceMs)
     this.saveTimer.unref?.()
   }

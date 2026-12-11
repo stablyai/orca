@@ -106,9 +106,6 @@ export class ClientViewReports {
     }
     const reported = [...bucket.workspaces.keys()]
     byView.delete(viewId)
-    if (byView.size === 0) {
-      this.byConnection.delete(connectionId)
-    }
     return reported
   }
 

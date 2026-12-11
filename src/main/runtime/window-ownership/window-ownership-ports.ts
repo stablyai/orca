@@ -132,6 +132,8 @@ export type WindowOwnershipCatalogPort = {
     readonly isFolder?: boolean
     readonly isFloating?: boolean
   }
+  /** Optional per-pass row lookup builder so batch validation builds the catalog once. */
+  createWorkspaceRowLookup?(): WindowOwnershipCatalogPort['findWorkspaceRow']
   getMainActiveWorkspace(): WindowWorkspaceRef | null
   getMainActiveRepoId(): string | null
   describeClaimTitle?(

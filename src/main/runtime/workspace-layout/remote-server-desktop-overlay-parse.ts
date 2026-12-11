@@ -1,8 +1,12 @@
 // Parsing and structural equality helpers for RemoteServerDesktopOverlayStore.
 
+import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { PureClientDesktopBrowserTabMeta } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedBrowserPage,
+  PersistedOpenFile
+} from '../../../shared/workspace-session/workspace-session-state-types'
 
 export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'
@@ -134,8 +138,8 @@ export function sameOverlayMeta(
 }
 
 export function sameOverlayPages(
-  a: readonly BrowserPage[] | undefined,
-  b: readonly BrowserPage[]
+  a: readonly PersistedBrowserPage[] | undefined,
+  b: readonly PersistedBrowserPage[]
 ): boolean {
   if (!a || a.length !== b.length) {
     return false
@@ -146,6 +150,7 @@ export function sameOverlayPages(
       left.url === b[i]!.url &&
       left.title === b[i]!.title &&
       left.worktreeId === b[i]!.worktreeId &&
-      left.browserRuntimeEnvironmentId === b[i]!.browserRuntimeEnvironmentId
+      left.browserRuntimeEnvironmentId === b[i]!.browserRuntimeEnvironmentId &&
+      structuralValuesEqual(left.annotations, b[i]!.annotations)
   )
 }

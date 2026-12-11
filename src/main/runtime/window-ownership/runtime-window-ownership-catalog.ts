@@ -1,30 +1,21 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
-  normalizeExecutionHostId,
-  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { folderWorkspaceToWorktree } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   projectIdentityOf,
   workspaceIdentityOf,
   type ProjectIdentity,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId,
-  parseWorkspaceKey,
   workspaceKeyOfRow
 } from '../../../shared/workspace/identity/workspace-scope'
-import {
-  OWN_LINEAGE_STORE_KEY,
-  buildCrossStoreLineageViewOfRows
-} from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { buildCrossStoreLineageViewOfRows } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
@@ -34,7 +25,6 @@ import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/wor
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
-import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 import type { RemoteServerCatalogLookup } from '../workspace-layout/remote-server-layout-types'
 import {
   collectLocalBotGroupHomes,
@@ -42,6 +32,12 @@ import {
   createCatalogBotLookup,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
+import {
+  collectUnfilteredCatalogRows,
+  indexCatalogRowsByIdentity,
+  lookupCatalogWorkspaceRow,
+  rowHostOf
+} from './runtime-window-ownership-catalog-rows'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
@@ -57,102 +53,21 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
 }
 
-const rowHostOf = (hostId?: string | null): ExecutionHostId =>
-  normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-
 export function createRuntimeWindowOwnershipCatalog(
   deps: RuntimeWindowOwnershipCatalogDeps
 ): WindowOwnershipCatalogPort {
-  const collectUnfilteredRows = () => {
-    const store = deps.getStore()
-    const rows: Worktree[] = []
-    const seen = new Set<WorkspaceIdentity>()
-    const pushUnique = (identity: WorkspaceIdentity, row: Worktree): boolean => {
-      if (seen.has(identity)) {
-        return false
-      }
-      seen.add(identity)
-      rows.push(row)
-      return true
-    }
-
-    const localWorktrees =
-      deps.getWorkspaceRows()?.resolvedWorktrees() ?? deps.getCachedResolvedWorktrees() ?? []
-    const pendingCreated = deps.getPendingCreatedWorktrees?.()
-    for (const wt of localWorktrees) {
-      const hostId = rowHostOf(wt.hostId)
-      const identity = workspaceIdentityOf(hostId, wt.id)
-      const pending = pendingCreated?.get(identity)
-      // Scan rows stay authoritative once they carry the fresh instanceId; only supersede when a stale scan predates a re-create (Decision 5).
-      const row =
-        pending && pending.instanceId !== undefined && wt.instanceId !== pending.instanceId
-          ? pending
-          : wt.hostId === hostId
-            ? wt
-            : { ...wt, hostId }
-      pushUnique(identity, row)
-    }
-
-    for (const [identity, wt] of pendingCreated ?? []) {
-      pushUnique(identity, wt)
-    }
-
-    for (const folder of store?.getFolderWorkspaces?.() ?? []) {
-      const hostId = rowHostOf(folder.executionHostId)
-      pushUnique(
-        workspaceIdentityOf(hostId, folderWorkspaceKey(folder.id)),
-        folderWorkspaceToWorktree(folder)
-      )
-    }
-
-    const pairedSnapshot = deps.getPairedServerRows()?.peekSnapshot()
-    const installationIdByStoreKey = new Map<string, string | undefined>([
-      [OWN_LINEAGE_STORE_KEY, deps.getOwnInstallationId()]
-    ])
-    const pairedMetaByIdentity = new Map<
-      WorkspaceIdentity,
-      { workspaceLineage?: WorkspaceLineageEdge | null; crossStoreParent?: unknown }
-    >()
-
-    for (const server of pairedSnapshot?.servers ?? []) {
-      const hostId = normalizeExecutionHostId(server.hostId)
-      if (!hostId) {
-        continue
-      }
-      const parsedHost = parseExecutionHostId(hostId)
-      if (parsedHost?.kind === 'runtime') {
-        installationIdByStoreKey.set(
-          parsedHost.environmentId,
-          server.host?.installationId ?? undefined
-        )
-      }
-      for (const row of server.rows) {
-        const identity = workspaceIdentityOf(hostId, row.worktreeId)
-        if (!pushUnique(identity, worktreeFromPairedOwnershipRow(hostId, row))) {
-          continue
-        }
-        pairedMetaByIdentity.set(identity, {
-          workspaceLineage: row.workspaceLineage,
-          crossStoreParent: row.crossStoreParent
-        })
-      }
-    }
-
-    return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
-  }
-
   const titleContext = () => ({
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
     pairedBotRosters: deps.getPairedBotRosters?.(),
     getLocalBotGroups: deps.areBotsEnabled?.() === false ? undefined : deps.getLocalBotGroups,
-    collectRows: () => collectUnfilteredRows().rows
+    collectRows: () => collectUnfilteredCatalogRows(deps).rows
   })
 
   return {
     getMembershipInput() {
       const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
-        collectUnfilteredRows()
+        collectUnfilteredCatalogRows(deps)
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
@@ -221,7 +136,7 @@ export function createRuntimeWindowOwnershipCatalog(
         }
       }
 
-      const { rows } = collectUnfilteredRows()
+      const { rows } = collectUnfilteredCatalogRows(deps)
       for (const row of rows) {
         const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
         if (row.instanceId) {
@@ -258,36 +173,20 @@ export function createRuntimeWindowOwnershipCatalog(
 
     ...createCatalogBotLookup(deps),
 
-    findWorkspaceRow(hostId, workspaceKey) {
-      if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
-        return { exists: hostId === LOCAL_EXECUTION_HOST_ID, isArchived: false, isFloating: true }
-      }
-      const store = deps.getStore()
-      const parsedScope = parseWorkspaceKey(workspaceKey)
-      if (parsedScope?.type === 'folder') {
-        const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
-        if (folder && rowHostOf(folder.executionHostId) === hostId) {
-          return { exists: true, isArchived: folder.isArchived === true, isFolder: true }
-        }
-      }
-      for (const row of collectUnfilteredRows().rows) {
-        if (rowHostOf(row.hostId) === hostId && row.id === workspaceKey) {
-          return { exists: true, isArchived: row.isArchived === true, instanceId: row.instanceId }
-        }
-      }
-      const meta = store?.getWorktreeMetaForHost?.(workspaceKey, hostId)
-      if (meta) {
-        return { exists: true, isArchived: meta.isArchived === true, instanceId: meta.instanceId }
-      }
-      return deps
-        .getRemoteServerLayouts?.()
-        ?.hasWorkspace(workspaceIdentityOf(hostId, workspaceKey))
-        ? {
-            exists: true,
-            isArchived: false,
-            ...(parsedScope?.type === 'folder' ? { isFolder: true } : {})
-          }
-        : { exists: false, isArchived: false }
+    findWorkspaceRow: (hostId, workspaceKey) =>
+      lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, () =>
+        collectUnfilteredCatalogRows(deps).rows.find(
+          (row) => rowHostOf(row.hostId) === hostId && row.id === workspaceKey
+        )
+      ),
+
+    createWorkspaceRowLookup() {
+      let rowsByIdentity: ReadonlyMap<WorkspaceIdentity, Worktree> | null = null
+      return (hostId, workspaceKey) =>
+        lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, (identity) => {
+          rowsByIdentity ??= indexCatalogRowsByIdentity(collectUnfilteredCatalogRows(deps).rows)
+          return rowsByIdentity.get(identity)
+        })
     },
 
     getMainActiveWorkspace() {

@@ -1,21 +1,17 @@
-import { randomUUID } from 'node:crypto'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   deliverHeldInputToCurrentOwners,
   type CommitOwnershipTransferResult
 } from './window-ownership-commit'
-import { quiesceAffectedSources } from './window-ownership-quiesce-sources'
+import {
+  quiesceAffectedSources,
+  type QuiescedTransferRecord
+} from './window-ownership-quiesce-sources'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 const MAX_REQUIESCE_ROUNDS = 2
-
-type QuiescedTransferRecord = {
-  readonly sourceKey: string
-  readonly transferId: string
-  readonly workspaces: readonly WorkspaceIdentity[]
-}
 
 function mergeHeldInputMaps(
   target: Map<string, string>,
@@ -97,26 +93,24 @@ export async function quiesceAndCommitLoop(params: {
   try {
     for (let round = 0; round <= MAX_REQUIESCE_ROUNDS; round += 1) {
       if (changesToQuiesce.length > 0) {
-        const transferId = randomUUID()
         const roundResult = await quiesceAffectedSources({
           state,
           ports,
           diff: { changes: changesToQuiesce, batches: [] },
-          transferId,
           quiesceTimeoutMs,
           skipWindows: skipQuiesceForWindows
         })
         mergeHeldInputMaps(heldInputByPty, roundResult.heldInputByPty)
-        for (const [sourceKey, workspaces] of roundResult.quiescedWorkspacesBySource) {
-          let set = quiescedWorkspacesBySource.get(sourceKey)
+        for (const transfer of roundResult.quiescedTransfers) {
+          let set = quiescedWorkspacesBySource.get(transfer.sourceKey)
           if (!set) {
             set = new Set()
-            quiescedWorkspacesBySource.set(sourceKey, set)
+            quiescedWorkspacesBySource.set(transfer.sourceKey, set)
           }
-          for (const ws of workspaces) {
+          for (const ws of transfer.workspaces) {
             set.add(ws)
           }
-          quiescedTransfers.push({ sourceKey, transferId, workspaces })
+          quiescedTransfers.push(transfer)
         }
       }
       const attempt = commit({
