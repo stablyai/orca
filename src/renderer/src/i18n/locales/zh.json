@@ -16421,6 +16421,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "打开主机设置将关闭此表单，并放弃你未保存的更改。",
+            "discardForProjectsDescription": "打开项目设置将关闭此表单，并放弃你未保存的更改。",
+            "discardTitle": "放弃未保存的更改？"
           }
         }
       },
@@ -17279,7 +17284,9 @@
           "593f2193f6": "此草稿已超过安全显示限制，但仍可保存"
         },
         "DiffSectionHeader": {
-          "8915726e93": "复制路径"
+          "8915726e93": "复制路径",
+          "collapseSection": "折叠 {{name}}",
+          "expandSection": "展开 {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "(在源模式下编辑)",
@@ -20828,7 +20835,8 @@
         "runLiveIntegration_other": "正在使用 {{count}} 个集成",
         "runLiveAgent_other": "正在运行 {{count}} 个智能体",
         "runLivePlan_other": "正在进行 {{count}} 次计划更新",
-        "runLiveTool_other": "正在使用 {{count}} 个工具"
+        "runLiveTool_other": "正在使用 {{count}} 个工具",
+        "openCurrentFile": "{{action}}（当前版本）"
       },
       "status": {
         "responding": "代理正在回复",
@@ -21023,7 +21031,9 @@
         "changedFiles_other": "{{count}} 个已更改的文件",
         "hide": "隐藏",
         "hidden": "Orca 将不再显示每轮更改",
-        "showMoreFiles": "再显示 {{count}} 个文件"
+        "showMoreFiles": "再显示 {{count}} 个文件",
+        "deleted": "已删除",
+        "showDiff": "显示差异：{{path}}"
       },
       "receipt": {
         "unavailable": "所选答案不可用",
@@ -21269,7 +21279,8 @@
         "notFound": "未找到文件：{{value0}}",
         "unverifiable": "无法检查 {{value0}}：{{value1}}",
         "unresolved": "无法在此工作区中解析 {{value0}}",
-        "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}"
+        "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}",
+        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -22368,6 +22379,9 @@
         "copyNotes": "复制备注",
         "notesCopied": "备注已复制。丢弃会关闭且不将其添加到消息。",
         "notesCopyFailed": "无法复制备注。"
+      },
+      "attachment": {
+        "preview": "预览附件"
       }
     },
     "tab": {
@@ -31837,6 +31851,12 @@
     "removal": {
       "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "在侧边用 Orca 浏览器打开",
+      "openMarkdownPreviewToSide": "在侧边打开 Markdown 预览"
     }
   }
 }

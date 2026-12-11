@@ -17269,6 +17269,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "Ana bilgisayar ayarlarını açmak bu formu kapatır ve kaydedilmemiş değişikliklerinizi atar.",
+            "discardForProjectsDescription": "Proje ayarlarını açmak bu formu kapatır ve kaydedilmemiş değişikliklerinizi atar.",
+            "discardTitle": "Kaydedilmemiş değişiklikler atılsın mı?"
           }
         }
       },
@@ -18132,7 +18137,9 @@
           "593f2193f6": "Bu taslak güvenli görüntüleme sınırını aştı, ancak yine de kaydedilebilir."
         },
         "DiffSectionHeader": {
-          "8915726e93": "Yolu kopyala"
+          "8915726e93": "Yolu kopyala",
+          "collapseSection": "{{name}} öğesini daralt",
+          "expandSection": "{{name}} öğesini genişlet"
         },
         "EditorContent": {
           "56dba34e1a": "(kaynak modunda düzenle)",
@@ -21639,7 +21646,9 @@
         "changedFiles_one": "Değiştirilen {{count}} dosya",
         "hide": "Gizle",
         "hidden": "Orca artık tur farklarını göstermeyecek",
-        "showMoreFiles": "{{count}} tane daha göster"
+        "showMoreFiles": "{{count}} tane daha göster",
+        "deleted": "Silindi",
+        "showDiff": "Diff'i göster: {{path}}"
       },
       "receipt": {
         "unavailable": "Seçilen yanıt kullanılamıyor",
@@ -21955,7 +21964,8 @@
         "runLivePlan_other": "Plan {{count}} kez güncelleniyor",
         "runLivePlan_one": "Plan {{count}} kez güncelleniyor",
         "runLiveTool_other": "{{count}} araç kullanılıyor",
-        "runLiveTool_one": "{{count}} araç kullanılıyor"
+        "runLiveTool_one": "{{count}} araç kullanılıyor",
+        "openCurrentFile": "{{action}} (geçerli sürüm)"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} bayt",
@@ -22345,7 +22355,8 @@
         "notFound": "Dosya bulunamadı: {{value0}}",
         "unverifiable": "{{value0}} kontrol edilemedi: {{value1}}",
         "unresolved": "{{value0}} bu çalışma alanında çözümlenemedi",
-        "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor"
+        "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor",
+        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı"
       },
       "contextUsage": {
         "label": "Bağlam: {{used}} / {{window}} token kullanıldı (%{{percent}})",
@@ -23460,6 +23471,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}"
+      },
+      "attachment": {
+        "preview": "Eki önizle"
       }
     },
     "tab": {
@@ -32127,6 +32141,12 @@
     "removal": {
       "gitUnconfirmed": "Git ile doğrulama yapılamadığı için temizleme tamamlanamadı",
       "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Orca Tarayıcısında Yanda Aç",
+      "openMarkdownPreviewToSide": "Markdown Önizlemesini Yanda Aç"
     }
   }
 }

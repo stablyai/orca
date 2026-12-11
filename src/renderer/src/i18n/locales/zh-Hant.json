@@ -17098,6 +17098,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "開啟主機設定將關閉此表單，並放棄你未儲存的變更。",
+            "discardForProjectsDescription": "開啟專案設定將關閉此表單，並放棄你未儲存的變更。",
+            "discardTitle": "放棄未儲存的變更？"
           }
         }
       },
@@ -17956,7 +17961,9 @@
           "593f2193f6": "此草稿已超過安全顯示限制，但仍可儲存。"
         },
         "DiffSectionHeader": {
-          "8915726e93": "複製路徑"
+          "8915726e93": "複製路徑",
+          "collapseSection": "收合 {{name}}",
+          "expandSection": "展開 {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "（在原始碼模式下編輯）",
@@ -21405,7 +21412,9 @@
         "changedFiles_other": "{{count}} 個已變更的檔案",
         "showMoreFiles": "再顯示 {{count}} 個",
         "hide": "隱藏",
-        "hidden": "Orca 將不再顯示各回合的差異"
+        "hidden": "Orca 將不再顯示各回合的差異",
+        "deleted": "已刪除",
+        "showDiff": "顯示差異：{{path}}"
       },
       "receipt": {
         "unavailable": "無法使用選取的答案",
@@ -21699,7 +21708,8 @@
         "runLiveIntegration_other": "正在使用 {{count}} 個整合服務",
         "runLiveAgent_other": "正在執行 {{count}} 個代理程式",
         "runLivePlan_other": "正在進行 {{count}} 次計畫更新",
-        "runLiveTool_other": "正在使用 {{count}} 個工具"
+        "runLiveTool_other": "正在使用 {{count}} 個工具",
+        "openCurrentFile": "{{action}}（目前版本）"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 位元組"
@@ -22069,7 +22079,8 @@
         "notFound": "未找到檔案：{{value0}}",
         "unverifiable": "無法檢查 {{value0}}：{{value1}}",
         "unresolved": "無法在此工作區中解析 {{value0}}",
-        "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}"
+        "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
+        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -23167,6 +23178,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "下一則訊息將使用 {{agent}}"
+      },
+      "attachment": {
+        "preview": "預覽附件"
       }
     },
     "tab": {
@@ -31756,6 +31770,12 @@
   "statusBar": {
     "plugins": {
       "unavailableOnPage": "在此頁面無法使用"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "在側邊以 Orca 瀏覽器開啟",
+      "openMarkdownPreviewToSide": "在側邊開啟 Markdown 預覽"
     }
   }
 }

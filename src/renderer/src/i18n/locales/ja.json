@@ -16328,6 +16328,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "ホスト設定を開くと、このフォームが閉じ、保存されていない変更は破棄されます。",
+            "discardForProjectsDescription": "プロジェクト設定を開くと、このフォームが閉じ、保存されていない変更は破棄されます。",
+            "discardTitle": "保存されていない変更を破棄しますか？"
           }
         }
       },
@@ -17186,7 +17191,9 @@
           "593f2193f6": "この下書きは安全に表示できる上限を超えましたが、保存はできます。"
         },
         "DiffSectionHeader": {
-          "8915726e93": "パスをコピーする"
+          "8915726e93": "パスをコピーする",
+          "collapseSection": "{{name}} を折りたたむ",
+          "expandSection": "{{name}} を展開"
         },
         "EditorContent": {
           "56dba34e1a": "(ソースモードで編集)",
@@ -20855,7 +20862,8 @@
         "runLiveIntegration_other": "{{count}} 個の連携を使用中",
         "runLiveAgent_other": "{{count}} 個の Agent を実行中",
         "runLivePlan_other": "計画を {{count}} 回更新中",
-        "runLiveTool_other": "{{count}} 個のツールを使用中"
+        "runLiveTool_other": "{{count}} 個のツールを使用中",
+        "openCurrentFile": "{{action}} (現在のバージョン)"
       },
       "status": {
         "responding": "Agent が応答中です",
@@ -21036,7 +21044,9 @@
         "changedFiles_other": "変更されたファイル {{count}} 個",
         "showMoreFiles": "さらに {{count}} 個を表示",
         "hide": "非表示",
-        "hidden": "Orca は今後ターンの差分を表示しません"
+        "hidden": "Orca は今後ターンの差分を表示しません",
+        "deleted": "削除済み",
+        "showDiff": "差分を表示: {{path}}"
       },
       "receipt": {
         "unavailable": "選択した回答は利用できません",
@@ -21288,7 +21298,8 @@
         "notFound": "ファイルが見つかりません: {{value0}}",
         "unverifiable": "{{value0}} を確認できませんでした: {{value1}}",
         "unresolved": "このワークスペースで {{value0}} を解決できませんでした",
-        "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません"
+        "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません",
+        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした"
       },
       "contextUsage": {
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
@@ -22398,6 +22409,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります"
+      },
+      "attachment": {
+        "preview": "添付ファイルをプレビュー"
       }
     },
     "tab": {
@@ -31695,6 +31709,12 @@
     "removal": {
       "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
       "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Orca ブラウザで横に開く",
+      "openMarkdownPreviewToSide": "Markdown プレビューを横に開く"
     }
   }
 }

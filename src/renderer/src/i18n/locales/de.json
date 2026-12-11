@@ -17260,6 +17260,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "Wenn du die Host-Einstellungen öffnest, wird dieses Formular geschlossen und deine ungespeicherten Änderungen werden verworfen.",
+            "discardForProjectsDescription": "Wenn du die Projekteinstellungen öffnest, wird dieses Formular geschlossen und deine ungespeicherten Änderungen werden verworfen.",
+            "discardTitle": "Ungespeicherte Änderungen verwerfen?"
           }
         }
       },
@@ -18123,7 +18128,9 @@
           "593f2193f6": "Dieser Entwurf überschreitet die sichere Anzeigegrenze, kann aber weiterhin gespeichert werden."
         },
         "DiffSectionHeader": {
-          "8915726e93": "Pfad kopieren"
+          "8915726e93": "Pfad kopieren",
+          "collapseSection": "{{name}} einklappen",
+          "expandSection": "{{name}} ausklappen"
         },
         "EditorContent": {
           "56dba34e1a": "(im Quelltextmodus bearbeiten)",
@@ -21629,7 +21636,9 @@
         "changedFiles_other": "{{count}} geänderte Dateien",
         "showMoreFiles": "{{count}} weitere anzeigen",
         "hide": "Ausblenden",
-        "hidden": "Orca zeigt keine Durchgangsänderungen mehr an"
+        "hidden": "Orca zeigt keine Durchgangsänderungen mehr an",
+        "deleted": "Gelöscht",
+        "showDiff": "Diff anzeigen: {{path}}"
       },
       "receipt": {
         "unavailable": "Ausgewählte Antwort nicht verfügbar",
@@ -21945,7 +21954,8 @@
         "runLivePlan_other": "Plan wird {{count}}-mal aktualisiert",
         "runLivePlan_one": "Plan wird {{count}}-mal aktualisiert",
         "runLiveTool_one": "{{count}} Werkzeug wird verwendet",
-        "runLiveTool_other": "{{count}} Werkzeuge werden verwendet"
+        "runLiveTool_other": "{{count}} Werkzeuge werden verwendet",
+        "openCurrentFile": "{{action}} (aktuelle Version)"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} Byte",
@@ -22338,7 +22348,8 @@
         "notFound": "Datei nicht gefunden: {{value0}}",
         "unverifiable": "{{value0}} konnte nicht geprüft werden: {{value1}}",
         "unresolved": "{{value0}} konnte in diesem Arbeitsbereich nicht aufgelöst werden",
-        "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen"
+        "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen",
+        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden"
       },
       "contextUsage": {
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
@@ -23450,6 +23461,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Wechsel zu {{agent}} für deine nächste Nachricht"
+      },
+      "attachment": {
+        "preview": "Vorschau des Anhangs anzeigen"
       }
     },
     "tab": {
@@ -32116,6 +32130,12 @@
     "removal": {
       "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden",
       "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Im Orca-Browser seitlich öffnen",
+      "openMarkdownPreviewToSide": "Markdown-Vorschau seitlich öffnen"
     }
   }
 }

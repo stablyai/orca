@@ -16733,6 +16733,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "Al abrir la configuración de hosts, se cerrará este formulario y se descartarán tus cambios no guardados.",
+            "discardForProjectsDescription": "Al abrir la configuración de proyectos, se cerrará este formulario y se descartarán tus cambios no guardados.",
+            "discardTitle": "¿Descartar los cambios no guardados?"
           }
         }
       },
@@ -17603,7 +17608,9 @@
           "593f2193f6": "Este borrador superó el límite seguro de visualización, pero aún se puede guardar."
         },
         "DiffSectionHeader": {
-          "8915726e93": "Copiar ruta"
+          "8915726e93": "Copiar ruta",
+          "collapseSection": "Contraer {{name}}",
+          "expandSection": "Expandir {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "(editar en modo fuente)",
@@ -21317,7 +21324,8 @@
         "runLivePlan_one": "Actualizando el plan {{count}} veces",
         "runLiveTool_one": "Usando {{count}} herramienta",
         "runLiveTool_other": "Usando {{count}} herramientas",
-        "runLiveTool_many": "Usando {{count}} herramientas"
+        "runLiveTool_many": "Usando {{count}} herramientas",
+        "openCurrentFile": "{{action}} (versión actual)"
       },
       "status": {
         "responding": "El agente está respondiendo",
@@ -21480,7 +21488,8 @@
         "notFound": "No se encontró el archivo: {{value0}}",
         "unverifiable": "No se pudo comprobar {{value0}}: {{value1}}",
         "unresolved": "No se pudo resolver {{value0}} en este espacio de trabajo",
-        "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}"
+        "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}",
+        "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca"
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
@@ -21720,7 +21729,9 @@
         "changedFiles_many": "{{count}} archivos modificados",
         "showMoreFiles": "Mostrar {{count}} más",
         "hide": "Ocultar",
-        "hidden": "Orca ya no mostrará las diferencias de los turnos"
+        "hidden": "Orca ya no mostrará las diferencias de los turnos",
+        "deleted": "Eliminado",
+        "showDiff": "Mostrar diff: {{path}}"
       },
       "notices": {
         "contextCleared": "Contexto borrado",
@@ -22928,6 +22939,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Se cambiará a {{agent}} para tu próximo mensaje"
+      },
+      "attachment": {
+        "preview": "Previsualizar archivo adjunto"
       }
     },
     "tab": {
@@ -32635,6 +32649,12 @@
     "removal": {
       "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar",
       "replacementCheckoutKept": "Se conservó esta carpeta porque ahora la usa un nuevo checkout"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Abrir en el navegador de Orca al lado",
+      "openMarkdownPreviewToSide": "Abrir vista previa de Markdown al lado"
     }
   }
 }
