@@ -281,12 +281,7 @@ describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
       ompText('All tasks marked done.', 'm2')
     ])
     expect(boundaryItems(toolContinuation)).toHaveLength(1)
-    const boundaryIdx = toolContinuation.findIndex(
-      (event) =>
-        event.type === 'item.update' &&
-        event.body.kind === 'status' &&
-        isAgentSessionReplyBoundaryFrame(event.body.providerFrame)
-    )
+    const boundaryIdx = toolContinuation.indexOf(boundaryItems(toolContinuation)[0])
     const toolIdx = toolContinuation.findIndex(
       (event) => event.type === 'item.open' && event.body.kind === 'tool-call'
     )
