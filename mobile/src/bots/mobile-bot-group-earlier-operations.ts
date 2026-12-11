@@ -2,11 +2,37 @@ import type { EarlierOperationsResult } from '../../../src/shared/rpc-contract/s
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroupJournalLookup } from '../../../src/shared/bots/bot-group'
+import { hasRuntimeRpcErrorCode } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { OlderPagePhase } from '../session/native-chat/transcript/ingestion/use-mobile-older-page-loader'
 
 // Keep the client read budget local rather than importing host-only schema initializers.
 const EARLIER_OPERATIONS_BATCH_SIZE = 128
+const PAGING_RETRIES = 3
+const LEGACY_PAGE_READS = 3
 
-export function mobileBotGroupPagingRequest(
+export function createMobileBotGroupPagingRetry(): {
+  client: RpcClient | null
+  key: string
+  beforeSequence: number | undefined
+  lookupFailures: number
+  historyFailures: number
+  legacyReads: number
+  legacy: boolean
+  readStarted: boolean
+} {
+  return {
+    client: null,
+    key: '',
+    beforeSequence: undefined,
+    lookupFailures: 0,
+    historyFailures: 0,
+    legacyReads: 0,
+    legacy: false,
+    readStarted: false
+  }
+}
+
+export function botGroupPagingRequest(
   operationIds: readonly string[],
   journal: BotGroupJournalLookup & ((id: string) => readonly unknown[]),
   holdsQueuedMessage: (id: string) => boolean
@@ -20,7 +46,8 @@ export function mobileBotGroupPagingRequest(
     const { submission } = journal.readOperation(id)
     if (submission?.dispatchState === 'accepted') {
       admitted = true
-    } else if (submission === undefined) {
+    }
+    if (submission === undefined || submission.dispatchState === 'accepted') {
       missing.push(id)
     }
   }
@@ -35,34 +62,102 @@ export function loadEarlierMobileBotGroupOperation(args: {
   beforeSequence: number | undefined
   epoch: string | null
   enabled: boolean
+  sourceIdentity?: string
+  phase: OlderPagePhase | undefined
+  retry: ReturnType<typeof createMobileBotGroupPagingRetry>
   loadEarlier: () => void
 }): (() => void) | undefined {
+  const retry = args.retry
   if (!args.enabled) {
+    retry.key = ''
     return
   }
-  if (args.admitted) {
-    args.loadEarlier()
+  const key = JSON.stringify([args.sourceIdentity, args.sessionId, args.epoch, args.missingKey])
+  if (retry.client !== args.client || retry.key !== key) {
+    Object.assign(retry, createMobileBotGroupPagingRetry(), { client: args.client, key })
+  }
+  if (retry.beforeSequence !== args.beforeSequence) {
+    retry.beforeSequence = args.beforeSequence
+    retry.lookupFailures = 0
+    retry.historyFailures = 0
+    retry.readStarted = false
+  }
+  if (args.phase === 'loading' || args.phase === 'unavailable') {
     return
   }
-  if (args.beforeSequence === undefined || !args.missingKey) {
+  if (!args.admitted && (args.beforeSequence === undefined || !args.missingKey)) {
     return
   }
   let current = true
-  void hasEarlierMobileBotGroupOperation({
-    ...args,
-    beforeSequence: args.beforeSequence,
-    operationIds: args.missingKey.split('\n'),
-    isCurrent: () => current
-  })
-    .then((found) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const schedule = (attempt: number, run: () => void): void => {
+    timer = setTimeout(
+      () => {
+        timer = undefined
+        if (current) {
+          run()
+        }
+      },
+      500 * 2 ** (attempt - 1)
+    )
+  }
+  const read = (): void => {
+    if (current) {
+      retry.readStarted = true
+      args.loadEarlier()
+    }
+  }
+  const readLegacy = (): void => {
+    if (retry.legacyReads < LEGACY_PAGE_READS) {
+      retry.legacyReads += 1
+      read()
+    }
+  }
+  const lookup = async (beforeSequence: number): Promise<void> => {
+    try {
+      const found = await hasEarlierMobileBotGroupOperation({
+        ...args,
+        beforeSequence,
+        operationIds: args.missingKey.split('\n'),
+        isCurrent: () => current
+      })
       if (current && found) {
-        args.loadEarlier()
+        retry.lookupFailures = 0
+        read()
       }
-    })
-    // Unsupported hosts and failed lookups cannot establish that older rows exist.
-    .catch(() => {})
+    } catch (error) {
+      if (!current) {
+        return
+      }
+      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        retry.legacy = true
+        readLegacy()
+      } else if (retry.lookupFailures < PAGING_RETRIES) {
+        retry.lookupFailures += 1
+        schedule(retry.lookupFailures, () => void lookup(beforeSequence))
+      }
+    }
+  }
+  const run = (): void => {
+    if (args.admitted) {
+      read()
+    } else if (retry.legacy) {
+      readLegacy()
+    } else if (args.beforeSequence !== undefined) {
+      void lookup(args.beforeSequence)
+    }
+  }
+  if (args.phase === 'failed') {
+    if (retry.historyFailures < PAGING_RETRIES) {
+      retry.historyFailures += 1
+      schedule(retry.historyFailures, run)
+    }
+  } else if (!retry.readStarted) {
+    run()
+  }
   return () => {
     current = false
+    clearTimeout(timer)
   }
 }
 
