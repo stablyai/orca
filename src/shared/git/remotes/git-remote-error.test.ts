@@ -171,6 +171,20 @@ describe('normalizeGitErrorMessage', () => {
     expect(normalizeGitErrorMessage(error, operation)).toBe(stderr[0])
   })
 
+  it('keeps the configured ref when the upstream branch is gone from the remote', () => {
+    const error = new Error(
+      [
+        'Command failed: git pull',
+        "Your configuration specifies to merge with the ref 'refs/heads/feature'",
+        'from the remote, but no such ref was fetched.'
+      ].join('\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'pull')).toBe(
+      "Your configuration specifies to merge with the ref 'refs/heads/feature' from the remote, but no such ref was fetched."
+    )
+  })
+
   it("skips Git Credential Manager's missing-store line in favour of Git's error", () => {
     const error = new Error(
       [
