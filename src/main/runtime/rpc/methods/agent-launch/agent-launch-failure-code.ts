@@ -77,7 +77,7 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof AgentLaunchSurfaceUnavailableError) {
     return agentLaunchFailureCode(error)
   }
-  if (error instanceof WorktreeCreateSetupChoiceRefusedError && targetKind === 'create-worktree') {
+  if (targetKind === 'create-worktree' && error instanceof WorktreeCreateSetupChoiceRefusedError) {
     return agentLaunchFailureCode(error)
   }
   // The unique producer refuses retained cwd lineage before any workspace or agent effects.

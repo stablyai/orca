@@ -96,6 +96,7 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  fastMode?: 'true' | 'false'
 }
 
 export type AgentPromptDelivery = 'auto-submit' | 'draft'
