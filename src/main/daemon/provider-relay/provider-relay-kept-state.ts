@@ -5,6 +5,12 @@ import type {
   ProviderRelayRecord
 } from '../protocol/daemon-provider-relay-protocol'
 import { readProviderRelayKeepSpec } from './provider-relay-keep-spec'
+import {
+  commonPrefix,
+  decodeStoredKeptRecord,
+  encodeStoredKeptRecord,
+  type StoredKeptRecord
+} from './provider-relay-kept-compression'
 
 /** Kept lines share the record's memory budget with held requests; past these one is dropped. */
 const MAX_KEPT_LINE_CHARS = 1024 * 1024
@@ -28,16 +34,6 @@ type AwaitedRequest = ProviderRelayOutstandingRequest & {
 }
 type AnsweredRequest = ProviderRelayOutstandingRequest & { seq: number; since: number }
 
-function commonPrefix(values: readonly string[]): string {
-  let prefix = values[0] ?? ''
-  for (const value of values) {
-    while (!value.startsWith(prefix)) {
-      prefix = prefix.slice(0, -1)
-    }
-  }
-  return prefix
-}
-
 /**
  * Session state a relay keeps for the next attach, as `relaySpawn` named it: the latest answer to
  * each named client request, the latest agent line matching each marker, and the named requests
@@ -52,8 +48,8 @@ export class ProviderRelayKeptState {
   private readonly awaited = new Map<string, AwaitedRequest>()
   /** Per outstanding-tracked method, the latest one answered and the seq of its answer. */
   private readonly answered = new Map<string, AnsweredRequest>()
-  /** `a:<method>` or `l:<marker>` → the latest line for it. */
-  private readonly kept = new Map<string, ProviderRelayRecord>()
+  /** `a:<method>` or `l:<marker>` → the latest line for it (LZ4-compressed when >= 4 KB). */
+  private readonly kept = new Map<string, StoredKeptRecord>()
   private readonly sessionKeys = new Map<string, Set<string>>()
   chars = 0
   private lastAgentSeq = 0
@@ -83,7 +79,9 @@ export class ProviderRelayKeptState {
 
   /** Kept lines in seq order, sent on attach before held requests. */
   records(): ProviderRelayRecord[] {
-    return this.sendOnAttach ? [...this.kept.values()].sort((a, b) => a.seq - b.seq) : []
+    return this.sendOnAttach
+      ? [...this.kept.values()].sort((a, b) => a.seq - b.seq).map(decodeStoredKeptRecord)
+      : []
   }
 
   /** The kept lines an attach sends and their names, taken together: a line kept while the attach
@@ -146,14 +144,15 @@ export class ProviderRelayKeptState {
     const head = line.length > MARKER_SCAN_CHARS ? line.slice(0, MARKER_SCAN_CHARS) : line
     const { lines } = this.spec
     const prefix = this.markerPrefix
-    if (!prefix) {
-      lines.filter((marker) => head.includes(marker)).forEach((marker) => this.keep(marker, record))
+    const at = prefix ? head.indexOf(prefix) : 0
+    if (at === -1) {
       return
     }
-    // Only the first: the update's own kind precedes its payload, which may quote another's.
-    const at = head.indexOf(prefix)
-    if (at !== -1) {
-      lines.filter((marker) => head.startsWith(marker, at)).forEach((m) => this.keep(m, record))
+    for (let i = 0; i < lines.length; i += 1) {
+      const marker = lines[i]
+      if (prefix ? head.startsWith(marker, at) : head.includes(marker)) {
+        this.keep(marker, record)
+      }
     }
   }
 
@@ -268,7 +267,7 @@ export class ProviderRelayKeptState {
       const prev = this.kept.get(name)
       if (prev) {
         this.kept.delete(name)
-        this.chars -= prev.line.length
+        this.chars -= prev.chars
       }
     }
     this.sessionKeys.delete(sid)
@@ -304,10 +303,11 @@ export class ProviderRelayKeptState {
         continue
       }
       this.kept.delete(keptName)
-      this.chars -= keptRecord.line.length
-      for (const [sessionId, keys] of this.sessionKeys) {
-        if (keys.delete(keptName) && keys.size === 0) {
-          this.sessionKeys.delete(sessionId)
+      this.chars -= keptRecord.chars
+      if (keptRecord.sid) {
+        const keys = this.sessionKeys.get(keptRecord.sid)
+        if (keys?.delete(keptName) && keys.size === 0) {
+          this.sessionKeys.delete(keptRecord.sid)
         }
       }
     }
@@ -317,28 +317,29 @@ export class ProviderRelayKeptState {
     const previous = this.kept.get(name)
     if (previous) {
       this.kept.delete(name)
-      this.chars -= previous.line.length
+      this.chars -= previous.chars
       if (sid) {
         this.sessionKeys.get(sid)?.delete(name)
       }
     }
+    const lineChars = record.line.length
     const budget = this.maxKeptChars(sid)
     if (
-      record.line.length <= MAX_KEPT_LINE_CHARS &&
-      this.chars + record.line.length > budget &&
+      lineChars <= MAX_KEPT_LINE_CHARS &&
+      this.chars + lineChars > budget &&
       !name.startsWith('l:')
     ) {
-      this.evictReplaceableLinesFor(record.line.length, budget)
+      this.evictReplaceableLinesFor(lineChars, budget)
     }
     // A line too large to keep drops the stale one: an older state is worse than none.
-    if (record.line.length > MAX_KEPT_LINE_CHARS || this.chars + record.line.length > budget) {
+    if (lineChars > MAX_KEPT_LINE_CHARS || this.chars + lineChars > budget) {
       if (sid && this.sessionKeys.get(sid)?.size === 0) {
         this.sessionKeys.delete(sid)
       }
       return
     }
-    this.kept.set(name, record)
-    this.chars += record.line.length
+    this.kept.set(name, encodeStoredKeptRecord(record, sid))
+    this.chars += lineChars
     if (sid) {
       const set = this.sessionKeys.get(sid) ?? new Set<string>()
       set.add(name)

@@ -129,7 +129,7 @@ export class HostTerminalLedger {
       return
     }
     this.refreshTimer = setInterval(() => {
-      if (this.published !== null) {
+      if (this.published !== null && this.published.terminals > 0) {
         this.write(this.published)
       }
     }, REFRESH_INTERVAL_MS)
