@@ -3,7 +3,7 @@ import { useMobileNativeChatSendSurface } from './use-mobile-native-chat-send-su
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import { useMobileNativeChatDisclosures } from './transcript/viewport/mobile-native-chat-disclosure-store'
@@ -29,6 +29,7 @@ import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-m
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
+import { useMobileNativeChatDrawerPrompt } from './use-mobile-native-chat-drawer-prompt'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import { useMobileWorkerApprovalReceiptPlacement } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
 import { useMobileNativeChatSubagentOpenValue } from './transcript/rows/use-mobile-native-chat-subagent-sheet'
@@ -279,21 +280,20 @@ export function MobileNativeChatView({
   const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
 
   // The open subagent's own prompt is answered in its drawer, so the chat must not draw it too.
-  const shownPrompt = ask ? null : (permission ?? question)
-  const drawerPromptCard =
-    subagents?.openId != null &&
-    subagents.rows.has(subagents.openId) &&
-    !collapsed &&
-    shownPrompt?.subagentId === subagents.openId
-  // The card returning from the drawer must not raise the keyboard over the chat.
-  const drawnKeyRef = useRef<string | null>(null)
-  useEffect(() => {
-    drawnKeyRef.current = drawerPromptCard ? (promptKey ?? '') : null
-  }, [drawerPromptCard, promptKey])
+  const drawer = useMobileNativeChatDrawerPrompt({
+    subagents,
+    ask,
+    askKey,
+    promptKey,
+    permission,
+    question,
+    surfaceId: sendSurfaceId,
+    collapsed: Boolean(collapsed)
+  })
   const promptCard = (
     <MobileNativeChatPromptCard
       key={promptKey ?? undefined}
-      answering={!drawerPromptCard && promptOwnsInput && keyboardInset > 0}
+      answering={!drawer.inDrawer && promptOwnsInput && keyboardInset > 0}
       {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
       {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
       requiresTerminal={askRequiresTerminal}
@@ -301,7 +301,7 @@ export function MobileNativeChatView({
       questionAttachTo={questionAttachTo}
       {...{ onAnswerInTerminal, notice }}
       collapsedPrompt={collapsed}
-      autoFocus={drawnKeyRef.current !== (promptKey ?? '')}
+      autoFocus={drawer.autoFocus}
     />
   )
 
@@ -320,7 +320,7 @@ export function MobileNativeChatView({
         <MobileNativeChatOfflineQueue queue={offlineQueue} />
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
-      {drawerPromptCard ? null : promptCard}
+      {drawer.inDrawer ? null : promptCard}
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
@@ -363,7 +363,7 @@ export function MobileNativeChatView({
           prompts={{
             receipts,
             actionablePromptIds,
-            promptCard: drawerPromptCard ? promptCard : null
+            promptCard: drawer.inDrawer ? promptCard : null
           }}
           history={{ header, onLoadEarlier: loadEarlierNearTop }}
         />
