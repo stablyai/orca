@@ -1,6 +1,5 @@
 import { ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { systemBrowserUrlForForward } from '../../ports/forwarded-url-system-browser'
 import {
   isForwardedUrlOpenRequest,
   type ForwardedUrlOpenResult
@@ -13,6 +12,8 @@ export function registerForwardedUrlOpenHandler(ipc: IpcHandleRegistrar = ipcMai
       if (!isForwardedUrlOpenRequest(request)) {
         return { opened: false }
       }
+      const { systemBrowserUrlForForward } =
+        await import('../../ports/forwarded-url-system-browser')
       const target = await systemBrowserUrlForForward(request)
       if (!target) {
         return { opened: false }

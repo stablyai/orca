@@ -88,33 +88,35 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//
+      /\/src\/(?:main|shared)\/(?:(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|ipc\/(?:dashboard\/|accounts\/codex-))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
-    pattern: /\/src\/(?:main|shared)\/(?:bots|automations|orchestration|runtime\/orchestration)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:(?:bots|automations|orchestration|runtime\/orchestration)\/|ipc\/(?:bots|shared-bot-hosts)(?:\/|\.ts$))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
+      /\/src\/(?:main|shared)\/(?:(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\/|ipc\/(?:github|gitlab|bitbucket|linear|jira|google|connectors|mcp-servers|source-control)(?:\/|\.ts$))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
-    pattern: /\/src\/(?:main|shared)\/(?:browser|computer)\//
+    pattern: /\/src\/(?:main|shared)\/(?:(?:browser|computer)\/|ipc\/browser(?:\/|\.ts$))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
-    pattern: /\/src\/(?:main|shared)\/(?:plugins|skills)\//
+    pattern: /\/src\/(?:main|shared)\/(?:(?:plugins|skills)\/|ipc\/plugins(?:\/|\.ts$))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
-    pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\/|ipc\/(?:ai-vault|usage|speech|rate-limits)(?:\/|\.ts$))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}remote`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve)\//
+      /\/src\/(?:main|shared)\/(?:(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve|ephemeral-vm)\/|ipc\/(?:ssh|wsl|ephemeral-vm|remote|mobile|serve|runtime-environments|ports)(?:\/|\.ts$))/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,

@@ -16,11 +16,7 @@ import {
   findWindowsUninstaller,
   resolveOrcaInstallIdentity
 } from '../uninstall/orca-install-identity'
-import {
-  buildOrcaUninstallPlan,
-  runOrcaUninstallStep,
-  type OrcaUninstallHost
-} from '../uninstall/orca-uninstall-cleanup'
+import type { OrcaUninstallHost } from '../uninstall/orca-uninstall-cleanup'
 import {
   listOrcaUninstallSshHosts,
   removeOrcaUninstallSshHostHooks
@@ -82,6 +78,7 @@ export function registerOrcaUninstallHandlers(
   let current: OrcaUninstallPlan | null = null
 
   ipc.handle('orcaUninstall:getPlan', async (): Promise<OrcaUninstallPlan> => {
+    const { buildOrcaUninstallPlan } = await import('../uninstall/orca-uninstall-cleanup')
     current = await buildOrcaUninstallPlan(await createHost(store))
     return current
   })
@@ -95,7 +92,10 @@ export function registerOrcaUninstallHandlers(
       const only = Array.isArray(args.only)
         ? args.only.filter((id): id is string => typeof id === 'string')
         : undefined
-      const host = await createHost(store)
+      const [{ buildOrcaUninstallPlan, runOrcaUninstallStep }, host] = await Promise.all([
+        import('../uninstall/orca-uninstall-cleanup'),
+        createHost(store)
+      ])
       current = await runOrcaUninstallStep(
         current ?? (await buildOrcaUninstallPlan(host)),
         args.step,
