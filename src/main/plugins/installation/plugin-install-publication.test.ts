@@ -11,7 +11,7 @@ import type * as PluginInstallProvenance from './plugin-install-provenance'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { installStagedPluginTree } from './plugin-install-staging'
 
-const afterProvenanceWrite = vi.hoisted(() => ({ run: null as (() => void) | null }))
+const afterProvenanceWrite = vi.hoisted((): { run: (() => void) | null } => ({ run: null }))
 vi.mock('./plugin-install-provenance', async (importOriginal) => {
   const original = await importOriginal<typeof PluginInstallProvenance>()
   return {
