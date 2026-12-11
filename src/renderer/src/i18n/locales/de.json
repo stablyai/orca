@@ -14042,7 +14042,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Stündlich",
           "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS und Windows"
+          "devChannelPlatforms": "macOS, Windows und Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Systemstandard",
@@ -26757,7 +26757,7 @@
       "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
       "daemonProtocolDowngrade": "Diese Version verwendet möglicherweise einen älteren Terminaldienst als diese Orca-Installation. Wird sie hier installiert, können offene Terminals und Chats getrennt werden. Um sie trotzdem zu verwenden, Terminals und Chats schließen, Orca beenden und die Version manuell von ihrer Release-Seite installieren.",
       "profileStateRollbackRequired": "Diese Version ist älter als die SQLite-Profilspeicherung. Orca beenden und mit der aktuellen CLI für jedes Profil „{{command}}“ ausführen, bevor die Version manuell installiert wird.",
-      "channelUnsupportedPlatform": "Versionen aus dem Kanal „{{channel}}“ sind nur für macOS und Windows verfügbar.",
+      "channelUnsupportedPlatform": "Versionen aus dem Kanal „{{channel}}“ sind nur für macOS, Windows und Linux verfügbar.",
       "unsignedDevChannel": "Versionen aus dem Kanal „{{channel}}“ sind nicht signiert. Die aktuelle signierte Version installiert nur Updates mit der Signatur des Orca-Herausgebers. Lade das Installationsprogramm von der Release-Seite herunter und führe es einmal aus. Danach funktionieren Updates wie gewohnt, auch beim Wechsel zurück zum stabilen Kanal.",
       "linuxPackageMissing": "Das heruntergeladene Paket ist nicht mehr im Update-Cache vorhanden. Das Update erneut herunterladen oder von der offiziellen Release-Seite beziehen.",
       "linuxPackageNotRegular": "Das heruntergeladene Paket ist im Update-Cache keine gültige Datei mehr. Das Update erneut herunterladen oder von der offiziellen Release-Seite beziehen.",

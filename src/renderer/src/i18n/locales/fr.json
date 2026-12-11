@@ -13913,7 +13913,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Horaire",
           "adhocLabel": "Ponctuel",
-          "devChannelPlatforms": "macOS et Windows"
+          "devChannelPlatforms": "macOS, Windows et Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Valeur par défaut du système",
@@ -27383,7 +27383,7 @@
       "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
       "daemonProtocolDowngrade": "Cette version peut utiliser un service de terminal plus ancien que cette copie d'Orca : l'installer ici risque d'interrompre vos terminaux et chats ouverts. Pour l'utiliser quand même, fermez vos terminaux et chats, quittez Orca, puis installez-la manuellement depuis la page des versions.",
       "profileStateRollbackRequired": "Cette version est antérieure au stockage des profils dans SQLite. Quittez Orca et exécutez « {{command}} » avec la CLI actuelle pour chaque profil avant de l'installer manuellement.",
-      "channelUnsupportedPlatform": "Les versions du canal « {{channel}} » sont uniquement disponibles pour macOS et Windows.",
+      "channelUnsupportedPlatform": "Les versions du canal « {{channel}} » sont uniquement disponibles pour macOS, Windows et Linux.",
       "unsignedDevChannel": "Les versions du canal « {{channel}} » ne sont pas signées. La version signée actuelle installe uniquement les mises à jour signées par l’éditeur d’Orca. Téléchargez le programme d’installation depuis la page des versions et exécutez-le une fois. Les mises à jour fonctionneront ensuite normalement, y compris pour revenir au canal stable.",
       "linuxPackageMissing": "Le package téléchargé n'est plus dans le cache des mises à jour. Téléchargez à nouveau la mise à jour ou récupérez-la sur la page officielle des versions.",
       "linuxPackageNotRegular": "Le package téléchargé n'est plus un fichier valide dans le cache des mises à jour. Téléchargez à nouveau la mise à jour ou récupérez-la sur la page officielle des versions.",

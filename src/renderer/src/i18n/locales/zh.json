@@ -13259,7 +13259,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "每小时版",
           "adhocLabel": "分支版",
-          "devChannelPlatforms": "macOS 和 Windows"
+          "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "TerminalTccAttributionNotice": {
           "body": "终端守护进程由已卸载的 Orca 启动，macOS 无法正确归因权限，重启守护进程可修复(运行中会话会关闭)",
@@ -26588,7 +26588,7 @@
       "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
       "daemonProtocolDowngrade": "此版本使用的终端服务可能比当前 Orca 更旧，在此安装可能会中断已打开的终端和聊天。如仍要使用，请关闭终端和聊天，退出 Orca，然后从其版本发布页面手动安装",
       "profileStateRollbackRequired": "此版本早于 SQLite 配置文件存储。手动安装前，请退出 Orca，并使用当前的 CLI 为每个配置文件运行“{{command}}”",
-      "channelUnsupportedPlatform": "“{{channel}}”渠道仅适用于 macOS 和 Windows",
+      "channelUnsupportedPlatform": "“{{channel}}”渠道仅适用于 macOS、Windows 和 Linux",
       "unsignedDevChannel": "“{{channel}}”渠道的版本未签名。当前版本已签名，只能安装 Orca 发布者签名的更新。请从版本发布页面下载安装程序并运行一次，此后即可正常更新，包括切回稳定版",
       "linuxPackageMissing": "下载的安装包已不在更新缓存中。请重新下载更新，或从官方版本发布页面获取",
       "linuxPackageNotRegular": "更新缓存中下载的安装包已不再是有效文件。请重新下载更新，或从官方版本发布页面获取",

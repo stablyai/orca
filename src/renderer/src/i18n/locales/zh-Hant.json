@@ -13920,7 +13920,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "每小時版",
           "adhocLabel": "分支版",
-          "devChannelPlatforms": "macOS 和 Windows"
+          "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "系統預設",
@@ -26419,7 +26419,7 @@
       "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
       "daemonProtocolDowngrade": "此版本使用的終端機服務可能比目前的 Orca 更舊，在此安裝可能會中斷已開啟的終端機和聊天。若仍要使用，請關閉終端機和聊天，結束 Orca，然後從其版本發行頁面手動安裝。",
       "profileStateRollbackRequired": "此版本早於 SQLite 設定檔儲存。手動安裝前，請結束 Orca，並使用目前的 CLI 為每個設定檔執行「{{command}}」。",
-      "channelUnsupportedPlatform": "「{{channel}}」管道僅適用於 macOS 和 Windows。",
+      "channelUnsupportedPlatform": "「{{channel}}」管道僅適用於 macOS、Windows 和 Linux。",
       "unsignedDevChannel": "「{{channel}}」管道的版本未簽署。目前版本已簽署，只能安裝由 Orca 發行者簽署的更新。請從版本發行頁面下載並執行一次安裝程式，之後即可正常更新，包括切回穩定版。",
       "linuxPackageMissing": "下載的套件已不在更新快取中。請重新下載更新，或從官方發行版本頁面取得。",
       "linuxPackageNotRegular": "更新快取中下載的套件已不再是有效檔案。請重新下載更新，或從官方發行版本頁面取得。",

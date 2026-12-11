@@ -9230,7 +9230,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Por hora",
           "adhocLabel": "Pontual",
-          "devChannelPlatforms": "macOS e Windows"
+          "devChannelPlatforms": "macOS, Windows e Linux"
         },
         "ManageSessionsSection": {
           "33c2a1e1b4": "Encerrar sessão {{value0}}",
@@ -27216,7 +27216,7 @@
       "updateServerUnreachable": "Não foi possível acessar o servidor de atualização. Tente novamente em alguns minutos.",
       "daemonProtocolDowngrade": "Esta versão pode usar um serviço de terminal mais antigo que esta cópia do Orca, então instalá-la aqui pode interromper seus terminais e chats abertos. Para usá-la mesmo assim, feche seus terminais e chats, encerre o Orca e instale-a manualmente pela página da versão.",
       "profileStateRollbackRequired": "Esta versão é anterior ao armazenamento de perfis em SQLite. Encerre o Orca e execute “{{command}}” com a CLI atual para cada perfil antes de instalá-la manualmente.",
-      "channelUnsupportedPlatform": "As versões do canal “{{channel}}” estão disponíveis apenas para macOS e Windows.",
+      "channelUnsupportedPlatform": "As versões do canal “{{channel}}” estão disponíveis apenas para macOS, Windows e Linux.",
       "unsignedDevChannel": "As versões do canal “{{channel}}” não são assinadas. A versão assinada atual só instala atualizações assinadas pelo editor do Orca. Baixe o instalador na página de versões e execute-o uma vez. Depois, as atualizações voltam a funcionar normalmente, inclusive para voltar ao canal estável.",
       "linuxPackageMissing": "O pacote baixado não está mais no cache de atualizações. Baixe a atualização novamente ou obtenha-a na página oficial de releases.",
       "linuxPackageNotRegular": "O pacote baixado não é mais um arquivo válido no cache de atualizações. Baixe a atualização novamente ou obtenha-a na página oficial de releases.",

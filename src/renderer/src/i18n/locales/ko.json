@@ -13361,7 +13361,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "매시간",
           "adhocLabel": "브랜치 버전",
-          "devChannelPlatforms": "macOS 및 Windows"
+          "devChannelPlatforms": "macOS, Windows 및 Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "시스템 기본값",
@@ -26810,7 +26810,7 @@
       "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
       "daemonProtocolDowngrade": "이 버전은 현재 Orca보다 오래된 터미널 서비스를 사용할 수 있어, 여기에 설치하면 열려 있는 터미널과 채팅이 끊어질 수 있습니다. 그래도 사용하려면 터미널과 채팅을 닫고 Orca를 종료한 다음 릴리스 페이지에서 수동으로 설치하세요.",
       "profileStateRollbackRequired": "이 버전은 SQLite 프로필 저장소가 도입되기 전의 버전입니다. 수동으로 설치하기 전에 Orca를 종료하고 현재 CLI에서 각 프로필에 대해 “{{command}}” 명령을 실행하세요.",
-      "channelUnsupportedPlatform": "‘{{channel}}’ 채널의 버전은 macOS 및 Windows용으로만 제공됩니다.",
+      "channelUnsupportedPlatform": "‘{{channel}}’ 채널의 버전은 macOS, Windows 및 Linux용으로만 제공됩니다.",
       "unsignedDevChannel": "‘{{channel}}’ 채널의 버전은 서명되지 않았습니다. 현재 서명된 버전은 Orca 게시자가 서명한 업데이트만 설치할 수 있습니다. 릴리스 페이지에서 설치 프로그램을 다운로드해 한 번 실행하세요. 이후에는 안정판 채널로 돌아가는 경우를 포함해 정상적으로 업데이트할 수 있습니다.",
       "linuxPackageMissing": "다운로드한 패키지가 업데이트 캐시에 더 이상 없습니다. 업데이트를 다시 다운로드하거나 공식 릴리스 페이지에서 받으세요.",
       "linuxPackageNotRegular": "다운로드한 패키지가 업데이트 캐시에서 더 이상 유효한 파일이 아닙니다. 업데이트를 다시 다운로드하거나 공식 릴리스 페이지에서 받으세요.",
