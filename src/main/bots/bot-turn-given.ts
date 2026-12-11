@@ -11,6 +11,7 @@ import {
 import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
+import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
   type BotLaunchedRules,
@@ -79,6 +80,25 @@ export function launchedBotTurnGiven(launch: {
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
+  }
+}
+
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. The
+ *  rewound context may predate SOUL.md and MEMORY.md as its cut turns carried them, so the agent's
+ *  copy turns unknown and the next turn sends both; the row still names only a file that changed
+ *  since the chat last had it. */
+export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
+  if (held !== null || entry.orcaRules.recorded === null) {
+    return {}
+  }
+  return {
+    soul: null,
+    memory: null,
+    memoryText: null,
+    lastHad: {
+      soul: entry.soul ?? entry.lastHad.soul,
+      memory: entry.memory ?? entry.lastHad.memory
+    }
   }
 }
 

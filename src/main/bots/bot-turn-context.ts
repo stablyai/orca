@@ -24,7 +24,8 @@ import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-up
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
-  launchedBotTurnGiven
+  launchedBotTurnGiven,
+  rewoundBotTurnFiles
 } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import {
@@ -136,6 +137,7 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
+      update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -167,6 +169,7 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
+      update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
