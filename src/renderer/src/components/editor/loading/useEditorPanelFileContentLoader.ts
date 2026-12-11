@@ -233,7 +233,7 @@ export function useEditorPanelFileContentLoader({
         if (!requestCurrent()) {
           return
         }
-        assertRawTextFits(result, !restoredOpenFile || restoredOpenFile.readOnly)
+        assertRawTextFits(result, restoredOpenFile?.readOnly)
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
           throw new Error(
             translate(
