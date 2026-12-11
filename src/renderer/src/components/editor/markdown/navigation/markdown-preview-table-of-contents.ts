@@ -1,4 +1,5 @@
-import type { Nodes } from 'hast'
+import type { Element, Nodes } from 'hast'
+import type { Nodes as MarkdownNodes } from 'mdast'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { MARKDOWN_REMARK_PLUGINS } from '../../markdown-preview/render-tree/markdown-preview-plugins'
@@ -9,14 +10,49 @@ import {
 import {
   appendTocItem,
   isMarkdownTocLevel,
-  markdownOutlineHeadingTitles,
+  normalizeMarkdownTocTitle,
   type MarkdownTocItem
 } from './markdown-table-of-contents'
 
+function markdownHeadingOffsets(node: MarkdownNodes, offsets: Set<number>): Set<number> {
+  if (node.type === 'heading' && node.position?.start.offset !== undefined) {
+    offsets.add(node.position.start.offset)
+  }
+  if ('children' in node) {
+    for (const child of node.children) {
+      markdownHeadingOffsets(child, offsets)
+    }
+  }
+  return offsets
+}
+
+function isInlineMath(node: Element): boolean {
+  const className = node.properties.className
+  return node.tagName === 'code' && Array.isArray(className) && className.includes('language-math')
+}
+
+// Why: footnote numbers are rendered-only markers; the title reads as the author wrote it.
+function headingTitleText(node: Nodes): string {
+  if (node.type === 'text') {
+    return node.value
+  }
+  if (node.type !== 'element') {
+    return 'children' in node ? node.children.map(headingTitleText).join('') : ''
+  }
+  if (node.properties.dataFootnoteRef !== undefined) {
+    return ''
+  }
+  if (node.tagName === 'img') {
+    return String(node.properties.alt ?? '')
+  }
+  const text = node.children.map(headingTitleText).join('')
+  return isInlineMath(node) ? `$${text}$` : text
+}
+
 /**
- * The preview's outline. Ids are the ones rehype-slug gave the rendered headings, so footnote
- * numbers, raw HTML and math count exactly as the preview renders them; titles stay as the rich
- * outline's. Raw HTML headings and the footnote label keep their slugs but get no entry.
+ * The preview's outline, from one pass of the preview's own pipeline: ids are the ones rehype-slug
+ * gives the rendered headings. Raw HTML headings and the footnote label keep their slugs but get
+ * no entry, as they have no Markdown heading.
  */
 export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownTocItem[] {
   const processor = unified().use(remarkParse).use(MARKDOWN_REMARK_PLUGINS)
@@ -24,8 +60,7 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
   if (!isMarkdownRoot(transformed)) {
     return []
   }
-  // Why: titles come from the rich outline's own parse, so they stay exactly as main shows them.
-  const titles = markdownOutlineHeadingTitles(markdown)
+  const headingOffsets = markdownHeadingOffsets(transformed, new Set())
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
 
@@ -33,10 +68,20 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
     if (node.type === 'element') {
       const level = Number(/^h(\d)$/.exec(node.tagName)?.[1])
       const id = node.properties.id
-      const title = titles.get(node.position?.start.offset ?? -1)
+      const offset = node.position?.start.offset
       // Why: an image-only heading renders id="", which no click can scroll to.
-      if (isMarkdownTocLevel(level) && typeof id === 'string' && id && title) {
-        appendTocItem(stack, { children: [], id, level, title })
+      if (
+        isMarkdownTocLevel(level) &&
+        typeof id === 'string' &&
+        id &&
+        offset !== undefined &&
+        headingOffsets.has(offset)
+      ) {
+        const title = normalizeMarkdownTocTitle(headingTitleText(node))
+        if (title) {
+          appendTocItem(stack, { children: [], id, level, title })
+        }
+        return
       }
     }
     if ('children' in node) {

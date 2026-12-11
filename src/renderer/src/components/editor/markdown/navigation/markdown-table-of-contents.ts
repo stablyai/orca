@@ -42,7 +42,6 @@ type MarkdownAstNode = {
   alt?: string | null
   children?: MarkdownAstNode[]
   depth?: number
-  position?: { start: { offset?: number } }
   type?: string
   value?: string
 }
@@ -59,41 +58,18 @@ function markdownAstNodeToText(node: MarkdownAstNode): string {
   return (node.children ?? []).map(markdownAstNodeToText).join('')
 }
 
-// Use the parser so TOC headings match rendered setext/GFM/entity behavior.
-function parseMarkdownOutlineTree(markdown: string): MarkdownAstNode {
-  return unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkCjkFriendly)
-    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
-    .parse(markdown)
-}
-
-/**
- * The rich outline's heading titles, keyed by each heading's source offset. The preview outline
- * uses them so its visible titles are exactly what the rich outline shows.
- */
-export function markdownOutlineHeadingTitles(markdown: string): Map<number, string> {
-  const titles = new Map<number, string>()
-  const visit = (node: MarkdownAstNode): void => {
-    const offset = node.position?.start.offset
-    if (node.type === 'heading' && offset !== undefined) {
-      titles.set(offset, normalizeMarkdownTocTitle(markdownAstNodeToText(node)))
-    }
-    for (const child of node.children ?? []) {
-      visit(child)
-    }
-  }
-  visit(parseMarkdownOutlineTree(markdown))
-  return titles
-}
-
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
   const slugger = new MarkdownHeadingSlugger()
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
 
-  const tree = parseMarkdownOutlineTree(markdown)
+  // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
+  const tree = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkCjkFriendly)
+    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+    .parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
     if (node.type === 'heading' && typeof node.depth === 'number') {
