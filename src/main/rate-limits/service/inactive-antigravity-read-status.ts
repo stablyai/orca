@@ -30,6 +30,7 @@ export function neverReadAntigravityAccounts(
 /** One pass's edits to the per-account read outcomes; publishes only real changes. */
 export function createReadStatusPass(readStatus: Map<string, Status>, publish: () => void) {
   const beforePass = new Map<string, Status>()
+  const handedOff = new Set<string>()
   let changed = false
   const put = (id: string, status: Status | null): void => {
     if (readStatus.get(id) === (status ?? undefined)) {
@@ -79,10 +80,14 @@ export function createReadStatusPass(readStatus: Map<string, Status>, publish: (
       }
       this.set(ids, 'reading')
     },
+    /** Another read owns this account's ok result; that read clears "reading" once it saves it. */
+    handOff(id: string): void {
+      handedOff.add(id)
+    },
     /** A pass that ends early leaves its unread accounts as they were before it, not stuck reading. */
     finish(): void {
       for (const [id, status] of readStatus) {
-        if (status === 'reading') {
+        if (status === 'reading' && !handedOff.has(id)) {
           put(id, beforePass.get(id) ?? null)
         }
       }

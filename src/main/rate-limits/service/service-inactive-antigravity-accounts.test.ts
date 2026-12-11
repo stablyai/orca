@@ -444,6 +444,46 @@ describe.skipIf(process.platform === 'win32')(
       await Promise.all([active1, active2, inactive2])
       expect(events).toEqual(['active:1', 'active:2', 'inactive:bob', 'inactive:carol'])
     })
+
+    it('keeps a row reading while a switch check owns its read, until that read is saved', async () => {
+      const active = makeAccount('active')
+      const harness = createHarness([active, makeAccount('bob')], active.credentials)
+      let releaseRunner!: () => void
+      vi.mocked(prepareHostAntigravityRunner).mockImplementationOnce(
+        () => new Promise((resolve) => (releaseRunner = () => resolve(dummyRunner)))
+      )
+      let releaseBob!: () => void
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => (releaseBob = resolve))
+        return okRead(30)
+      })
+      const published: { bob: string | undefined; hasReading: boolean }[] = []
+      harness.rateLimits.onStateChange(({ rateLimits }) =>
+        published.push({
+          bob: rateLimits.inactiveAntigravityReads?.find((r) => r.accountId === 'bob')?.status,
+          hasReading: Boolean(
+            rateLimits.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits
+          )
+        })
+      )
+
+      const pass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      await vi.waitFor(() => expect(releaseRunner).toBeTypeOf('function'))
+      const check = harness.rateLimits.verifyAccountForSwitch('antigravity', 'bob')
+      await vi.waitFor(() => expect(releaseBob).toBeTypeOf('function'))
+      releaseRunner()
+      await vi.advanceTimersByTimeAsync(0)
+      releaseBob()
+      await Promise.all([pass, check])
+      await vi.advanceTimersByTimeAsync(0)
+
+      const fromReading = published.slice(published.findIndex((p) => p.bob === 'reading'))
+      expect(fromReading[0]?.bob).toBe('reading')
+      // Once reading, the row never shows unavailable before its reading lands.
+      expect(fromReading.filter((p) => !p.hasReading && p.bob !== 'reading')).toEqual([])
+      expect(await readStatuses(harness.rateLimits)).toEqual([])
+      expect(published.at(-1)?.hasReading).toBe(true)
+    })
   }
 )
 

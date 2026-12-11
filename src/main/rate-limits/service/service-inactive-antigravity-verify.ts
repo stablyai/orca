@@ -130,6 +130,15 @@ export async function verifySingleInactiveAntigravityAccount(
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }
+    // A background pass that reached this account mid-read left it "reading" for this save to settle.
+    if (probe.outcome?.kind === 'ok' && host.state.readStatus.get(account.id) === 'reading') {
+      if (updated) {
+        host.state.readStatus.delete(account.id)
+      } else {
+        host.state.readStatus.set(account.id, 'failed')
+      }
+      host.publishReadStatus()
+    }
   }
   return classifyProbeOutcome(probe, isCancelled)
 }

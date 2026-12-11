@@ -261,15 +261,17 @@ async function runInactiveAntigravityPass(
         reads.set([account.id], null)
         continue
       }
+      const shared = host.state.inFlightProbes.get(account.id)
       if (
-        host.state.inFlightProbes.has(account.id) ||
-        (!force && host.state.signInHolds.get(account.id) === account.credentials) ||
-        isWithinReadFloor(null, host.state.lastReadAt.get(account.id), force, Date.now())
+        !shared &&
+        ((!force && host.state.signInHolds.get(account.id) === account.credentials) ||
+          isWithinReadFloor(null, host.state.lastReadAt.get(account.id), force, Date.now()))
       ) {
         continue
       }
       staggerNext = true
-      const { outcome } = await probeInactiveAccount(host, account, runner, signal)
+      // Why: a switch check already reading this account owns that read and saves its result.
+      const { outcome } = await (shared ?? probeInactiveAccount(host, account, runner, signal))
       if (outcome?.kind === 'unsupported-runtime') {
         reads.set(
           eligibleIds.filter((id) => reads.get(id) === 'reading'),
@@ -284,6 +286,10 @@ async function runInactiveAntigravityPass(
         reads.set([account.id], outcome?.kind === 'sign-in-hold' ? 'sign-in-hold' : 'failed')
       }
       if (!outcome || outcome.kind === 'skipped') {
+        continue
+      }
+      if (shared) {
+        reads.handOff(account.id)
         continue
       }
       const recordInput = toInactiveAntigravityRecordInput(account, outcome)
