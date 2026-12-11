@@ -11,7 +11,6 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { Reply, Square } from 'lucide-react-native'
 import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
-  botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupMessage,
@@ -54,6 +53,10 @@ import {
   useMobileBotGroupTurnRows
 } from './use-mobile-bot-group-turn-rows'
 import { useThemedStyles } from '../theme/themed-styles'
+import {
+  loadEarlierMobileBotGroupOperation,
+  mobileBotGroupPagingRequest
+} from './mobile-bot-group-earlier-operations'
 
 const NO_ITEMS: AgentJournalRenderItem[] = []
 
@@ -101,11 +104,12 @@ export const MobileBotGroupReader = memo(function Reader({
   report: (id: string, session: MobileBotGroupSession | null) => void
   onError: (message: string) => void
 }) {
+  const { sessionId } = turn
   const session = useMobileStructuredAgentSession({
     client,
     pairedHostClient,
     sourceIdentity,
-    sessionId: turn.sessionId,
+    sessionId,
     agent: turn.agent,
     enabled: visible,
     connected,
@@ -117,32 +121,30 @@ export const MobileBotGroupReader = memo(function Reader({
     () => indexJournal(session.journal, turn.operationIds),
     [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds]
   )
-  const { hasMore, loadingEarlier, loadEarlier, status } = session.session
-  useEffect(() => {
-    if (
-      visible &&
-      connected &&
-      status === 'ready' &&
-      hasMore &&
-      !loadingEarlier &&
-      // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
-      turn.operationIds.some(
-        (id) => groupTurnItems(id).length === 0 && botGroupOperationAdmitted(session.journal, id)
-      )
-    ) {
-      void loadEarlier()
-    }
-  }, [
-    visible,
-    connected,
-    status,
-    hasMore,
-    loadingEarlier,
-    loadEarlier,
+  const { hasMore, olderPages, loadEarlier, status, savedAt } = session.session
+  const oldest = session.journal.items[0]?.sequence
+  const epoch = session.journal.epoch
+  const { admitted, missingKey } = mobileBotGroupPagingRequest(
     turn.operationIds,
     groupTurnItems,
-    session.journal
-  ])
+    session.queued.holds
+  )
+  const ready = status === 'ready' && savedAt === null && olderPages === 'idle'
+  const canPage = visible && connected && ready && hasMore
+  useEffect(
+    () =>
+      loadEarlierMobileBotGroupOperation({
+        client,
+        sessionId,
+        admitted,
+        missingKey,
+        beforeSequence: oldest,
+        epoch,
+        enabled: canPage,
+        loadEarlier
+      }),
+    [client, sourceIdentity, sessionId, oldest, epoch, canPage, loadEarlier, admitted, missingKey]
+  )
   const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
   useEffect(() => {
     report(turn.sessionId, view)

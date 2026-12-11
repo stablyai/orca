@@ -257,7 +257,7 @@ export function useMobileStructuredAgentSession(
 
   return {
     ...optionFields,
-    journal: { items: state.items, submissions: state.submissions },
+    journal: { items: state.items, submissions: state.submissions, epoch: state.epoch },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
     ...useMobileStructuredAsyncQuestions(args, state.epoch),
