@@ -9702,7 +9702,7 @@
           "hostKeepsWorkspaces_other": "Удаляет {{host}} и его учётные данные с этого компьютера. В Orca остаётся {{count}} его рабочего пространства — удалённые файлы не затрагиваются.",
           "hostKeepsWorkspaces_few": "Удаляет {{host}} и его учётные данные с этого компьютера. В Orca остаётся {{count}} его рабочего пространства — удалённые файлы не затрагиваются.",
           "hostKeepsWorkspaces_many": "Удаляет {{host}} и его учётные данные с этого компьютера. В Orca остаётся {{count}} его рабочего пространства — удалённые файлы не затрагиваются.",
-          "alsoRemoveWorkspaces_one": "Также удалить это рабочее пространство из Orca",
+          "alsoRemoveWorkspaces_one": "Также удалить из Orca {{count}} рабочее пространство",
           "alsoRemoveWorkspaces_other": "Также удалить из Orca эти рабочие пространства ({{count}})",
           "alsoRemoveWorkspaces_few": "Также удалить из Orca эти рабочие пространства ({{count}})",
           "alsoRemoveWorkspaces_many": "Также удалить из Orca эти рабочие пространства ({{count}})"
@@ -28023,7 +28023,7 @@
       "resumableBody": "Откройте его заново здесь, чтобы продолжить работу. Сессия агента возобновится.",
       "reopening": "Повторное открытие…",
       "tryAgain": "Повторить попытку",
-      "reopenTerminal_one": "Открыть терминал заново",
+      "reopenTerminal_one": "Открыть терминал заново: {{count}}",
       "reopenTerminal_other": "Открыть терминалы заново: {{count}}",
       "reopenTerminal_few": "Открыть терминалы заново: {{count}}",
       "reopenTerminal_many": "Открыть терминалы заново: {{count}}",
