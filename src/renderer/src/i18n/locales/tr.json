@@ -32112,15 +32112,21 @@
     "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
     "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "WSL ana makineleri",
+      "wslUpdatesDeferred_one": "{{count}} güncelleme ertelendi",
+      "wslUpdatesDeferred_other": "{{count}} güncelleme ertelendi",
+      "wslUpdatesDeferredTooltip": "Nedenini öğrenmek ve güncellemek için “WSL ana makineleri”ni açın."
+    },
+    "plugins": {
+      "unavailableOnPage": "Bu sayfada kullanılamaz"
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Git ile doğrulama yapılamadığı için temizleme tamamlanamadı",
       "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
-    }
-  },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "Bu sayfada kullanılamaz"
     }
   }
 }
