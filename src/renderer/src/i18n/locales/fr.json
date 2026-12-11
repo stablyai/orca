@@ -865,6 +865,7 @@
         "enabledToggleLabel": "Activer ou désactiver les extensions du navigateur"
       },
       "passwords": {
+        "importFromBrowser": "Depuis un autre navigateur…",
         "searchKeywords": {
           "passwords": "mots de passe",
           "autofill": "remplissage automatique",
@@ -1378,6 +1379,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Suggère de supprimer les chats Orca avec leur espace de travail lorsque l’historique des chats prend beaucoup de place.",
+          "label": "Historique de chat volumineux"
+        },
         "disk": {
           "label": "Disque presque plein",
           "description": "Suggérer de nettoyer les espaces de travail lorsque votre disque est presque plein."
@@ -1387,6 +1392,8 @@
           "description": "Suggérer l'Économiseur de mémoire lorsque de nombreux onglets de navigateur masqués restent chargés."
         },
         "search": {
+          "chat": "discussion",
+          "history": "historique",
           "disk": "disque",
           "warning": "avertissement",
           "tabs": "onglets",
@@ -5681,6 +5688,7 @@
             "8e9d603a09": "Détacher l'onglet"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Vérification de cet hôte…",
             "348a04c1ad": "Paramètres de l'agent…",
             "ec2adf093e": "Lancer {{value0}} dans un nouveau terminal",
             "e518f544b1": "Aucun agent détecté",
@@ -24332,6 +24340,18 @@
         "availableEnvVars": "Variables d'environnement disponibles"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Approuver",
+        "approveOrcaYamlAria": "Approuver les scripts de orca.yaml",
+        "keywordApproval": "approbation",
+        "keywordApprove": "approuver",
+        "keywordRevoke": "révoquer",
+        "keywordTrust": "confiance",
+        "orcaYamlApprovalDescription": "Approuvez les scripts partagés du dépôt pour qu’ils puissent s’exécuter sans demander de confirmation.",
+        "orcaYamlApprovalTitle": "Scripts de orca.yaml",
+        "orcaYamlApproved": "Approuvé",
+        "orcaYamlNeedsApproval": "Approbation requise",
+        "revokeOrcaYamlApproval": "Révoquer",
+        "revokeOrcaYamlApprovalAria": "Révoquer l’approbation des scripts de orca.yaml",
         "folderRunPolicyDescription": "Comportement par défaut à la création d'un espace de travail.",
         "folderTitle": "Hooks des espaces de travail",
         "folderDescription": "Scripts exécutés dans ce dossier à la création ou à la suppression d'un espace de travail. Tous les espaces de travail partagent le dossier. Les scripts locaux sont stockés sur cette machine ; les scripts `orca.yaml` sont partagés avec votre équipe.",
@@ -24618,6 +24638,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Historique des chats : {{size}}",
+          "orcaChatHistoryTooltip": "Espace utilisé par Orca sur {{host}} pour son historique des chats, y compris ceux des espaces de travail que vous avez encore.",
           "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
           "recommended": "Recommandé",
           "unsupported": "Mettez à jour Orca sur {{host}} pour y utiliser ce paramètre.",
@@ -25711,6 +25733,11 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "Impossible de lire les autres dépôts de ce dossier de tâches : {{reason}}",
+      "statusReadFailed": "Impossible de lire les dépôts de ce dossier de tâches. Les actions Commit et Push restent indisponibles jusqu’à ce que l’actualisation réussisse.",
+      "updateHost": "Mettez Orca à jour sur {{host}} et sur l’ordinateur par lequel vous accédez à cet hôte pour voir ici tous les dépôts de ce dossier de tâches."
+    },
     "sectionAgentStarted": "Démarré dans {{value0}}",
     "actionSaveFailed": "Impossible d’enregistrer cette action. Réessayez dans les paramètres.",
     "unlinkedPr": {
@@ -26576,6 +26603,9 @@
     "failed": "Échec de l'ouverture du fichier."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité sous Windows lorsque l’historique est partagé. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex avec le compte sélectionné."
+    },
     "recentImages": {
       "pasted": "Image collée",
       "open": "Ouvrir l'aperçu",
@@ -32674,6 +32704,11 @@
     "retry": "Réessayer"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Vos chats enregistrés occupent {{size}}. Supprimez ceux des espaces de travail supprimés pour libérer de l’espace.",
+      "review": "Voir le réglage",
+      "title": "Libérer l’espace occupé par d’anciens chats"
+    },
     "hiddenTabs": {
       "title": "Économisez la mémoire des onglets inactifs",
       "description_one": "Vous avez {{count}} onglet que vous n'avez pas consulté depuis plus de {{hours}} heures. Activez l'Économiseur de mémoire pour libérer sa mémoire.",

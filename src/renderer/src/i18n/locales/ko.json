@@ -403,6 +403,7 @@
         "enabledToggleLabel": "브라우저 확장 프로그램 켜기/끄기"
       },
       "passwords": {
+        "importFromBrowser": "다른 브라우저에서…",
         "searchKeywords": {
           "passwords": "비밀번호",
           "autofill": "자동 완성",
@@ -876,6 +877,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "채팅 기록이 많은 공간을 차지할 때 Orca 채팅을 워크스페이스와 함께 삭제하도록 제안합니다.",
+          "label": "대용량 채팅 기록"
+        },
         "disk": {
           "label": "디스크 공간 부족",
           "description": "디스크가 거의 찼을 때 워크스페이스 정리를 제안합니다."
@@ -885,6 +890,8 @@
           "description": "숨겨진 브라우저 탭이 많이 로드된 채로 남아 있으면 메모리 절약을 제안합니다."
         },
         "search": {
+          "chat": "채팅",
+          "history": "기록",
           "disk": "디스크",
           "warning": "경고",
           "tabs": "탭",
@@ -5140,6 +5147,7 @@
             "8e9d603a09": "탭 고정 해제"
           },
           "QuickLaunchButton": {
+            "hostChecking": "이 호스트를 확인하는 중…",
             "348a04c1ad": "에이전트 설정…",
             "ec2adf093e": "새 터미널에서 {{value0}} 실행",
             "e518f544b1": "감지된 에이전트가 없습니다.",
@@ -23478,6 +23486,18 @@
         "availableEnvVars": "사용 가능한 환경 변수"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "승인",
+        "approveOrcaYamlAria": "orca.yaml 스크립트 승인",
+        "keywordApproval": "승인",
+        "keywordApprove": "허용",
+        "keywordRevoke": "철회",
+        "keywordTrust": "신뢰",
+        "orcaYamlApprovalDescription": "저장소의 공유 스크립트가 확인 메시지 없이 실행될 수 있도록 승인합니다.",
+        "orcaYamlApprovalTitle": "orca.yaml 스크립트",
+        "orcaYamlApproved": "승인됨",
+        "orcaYamlNeedsApproval": "승인 필요",
+        "revokeOrcaYamlApproval": "승인 철회",
+        "revokeOrcaYamlApprovalAria": "orca.yaml 스크립트 승인 철회",
         "folderRunPolicyDescription": "새 워크스페이스를 만들 때의 기본 동작입니다.",
         "folderTitle": "워크스페이스 훅",
         "folderDescription": "워크스페이스를 만들거나 제거할 때 이 폴더에서 실행되는 스크립트입니다. 모든 워크스페이스가 폴더를 공유합니다. 로컬 스크립트는 이 컴퓨터에 저장되고, `orca.yaml` 스크립트는 팀과 공유됩니다.",
@@ -23745,6 +23765,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "채팅 기록: {{size}}",
+          "orcaChatHistoryTooltip": "Orca가 {{host}}에서 채팅 기록을 저장하는 데 쓰는 공간입니다. 아직 있는 워크스페이스의 채팅도 포함됩니다.",
           "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
           "recommended": "권장",
           "unsupported": "{{host}}에서 이 설정을 사용하려면 해당 호스트의 Orca를 업데이트하세요.",
@@ -25265,6 +25287,11 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "이 작업 폴더의 다른 저장소를 읽지 못했습니다: {{reason}}",
+      "statusReadFailed": "이 작업 폴더의 저장소를 읽지 못했습니다. 새로 고침에 성공할 때까지 커밋과 푸시를 할 수 없습니다.",
+      "updateHost": "이 작업 폴더의 모든 저장소를 여기에서 보려면 {{host}}와 이 호스트에 연결할 때 거치는 컴퓨터에서 Orca를 업데이트하세요."
+    },
     "sectionAgentStarted": "{{value0}}에서 시작했습니다",
     "actionSaveFailed": "이 작업을 저장하지 못했습니다. 설정에서 다시 저장해 보세요.",
     "unlinkedPr": {
@@ -26096,6 +26123,9 @@
     "failed": "파일을 열지 못했습니다."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Windows에서 기록을 공유하는 경우 Orca가 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 선택한 계정으로 새 Codex 패널을 여세요."
+    },
     "recentImages": {
       "pasted": "붙여넣은 이미지",
       "open": "미리보기 열기",
@@ -32082,6 +32112,11 @@
     "retry": "다시 시도"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "저장된 채팅이 {{size}}를 사용하고 있습니다. 공간을 확보하려면 삭제된 워크스페이스의 채팅을 삭제하세요.",
+      "review": "설정 확인",
+      "title": "오래된 채팅을 정리해 공간 확보"
+    },
     "hiddenTabs": {
       "title": "비활성 탭의 메모리 절약",
       "description_one": "{{hours}}시간이 넘도록 보지 않은 탭이 {{count}}개 있습니다. 메모리 절약을 켜서 메모리를 확보하세요.",

@@ -403,6 +403,7 @@
         "enabledToggleLabel": "Activar o desactivar las extensiones del navegador"
       },
       "passwords": {
+        "importFromBrowser": "Desde otro navegador…",
         "searchKeywords": {
           "passwords": "contraseñas",
           "autofill": "autocompletar",
@@ -916,6 +917,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Sugiere eliminar los chats de Orca junto con su espacio de trabajo cuando el historial de chats ocupa mucho espacio.",
+          "label": "Historial de chats voluminoso"
+        },
         "disk": {
           "label": "Disco casi lleno",
           "description": "Sugerir limpiar espacios de trabajo cuando el disco esté casi lleno."
@@ -925,6 +930,8 @@
           "description": "Sugerir el Ahorro de memoria cuando muchas pestañas ocultas del navegador sigan cargadas."
         },
         "search": {
+          "chat": "conversación",
+          "history": "historial",
           "disk": "disco",
           "warning": "advertencia",
           "tabs": "pestañas",
@@ -5216,6 +5223,7 @@
             "8e9d603a09": "Desanclar pestaña"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Comprobando este host…",
             "348a04c1ad": "Ajustes de Agents…",
             "ec2adf093e": "Iniciar {{value0}} en un nuevo terminal",
             "e518f544b1": "No se detectaron agentes",
@@ -23736,6 +23744,18 @@
         "availableEnvVars": "Variables de entorno disponibles"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Aprobar",
+        "approveOrcaYamlAria": "Aprobar los scripts de orca.yaml",
+        "keywordApproval": "aprobación",
+        "keywordApprove": "aprobar",
+        "keywordRevoke": "revocar",
+        "keywordTrust": "confianza",
+        "orcaYamlApprovalDescription": "Aprueba los scripts compartidos del repositorio para que se puedan ejecutar sin pedir confirmación.",
+        "orcaYamlApprovalTitle": "Scripts de orca.yaml",
+        "orcaYamlApproved": "Aprobado",
+        "orcaYamlNeedsApproval": "Requiere aprobación",
+        "revokeOrcaYamlApproval": "Revocar",
+        "revokeOrcaYamlApprovalAria": "Revocar la aprobación de los scripts de orca.yaml",
         "folderRunPolicyDescription": "Comportamiento predeterminado al crear un espacio de trabajo nuevo.",
         "folderTitle": "Hooks del espacio de trabajo",
         "folderDescription": "Scripts que se ejecutan en esta carpeta cuando se crea o elimina un espacio de trabajo. Todos los espacios de trabajo comparten la carpeta. Los scripts locales se guardan en este equipo; los scripts de `orca.yaml` se comparten con tu equipo.",
@@ -24022,6 +24042,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Historial de chats: {{size}}",
+          "orcaChatHistoryTooltip": "Espacio que Orca usa en {{host}} para su historial de chats, incluidos los de los espacios de trabajo que aún tienes.",
           "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
           "recommended": "Recomendado",
           "unsupported": "Actualiza Orca en {{host}} para usar este ajuste allí.",
@@ -26220,6 +26242,9 @@
     "delete": "Borrar"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con el historial compartido en Windows. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex con la cuenta seleccionada."
+    },
     "codexTerminalServerIsolationNotice": {
       "openSettings": "Abrir ajustes",
       "title": "Orca ahora ejecuta Codex sin su servidor compartido",
@@ -26371,6 +26396,11 @@
     "loadingReviewDetails": "Cargando detalles de la revisión…"
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "No se pudieron leer los demás repositorios de esta carpeta de tareas: {{reason}}",
+      "statusReadFailed": "No se pudieron leer los repositorios de esta carpeta de tareas. El commit y el push quedan deshabilitados hasta que se puedan actualizar los datos.",
+      "updateHost": "Actualiza Orca en {{host}} y en el equipo a través del que te conectas al host para ver aquí todos los repositorios de esta carpeta de tareas."
+    },
     "sectionAgentStarted": "Iniciado en {{value0}}",
     "actionSaveFailed": "No se pudo guardar esta acción. Intenta guardarla de nuevo en Ajustes.",
     "discard": {
@@ -32682,6 +32712,11 @@
     "retry": "Reintentar"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Tus chats guardados ocupan {{size}}. Elimina los chats de los espacios de trabajo eliminados para liberar espacio.",
+      "review": "Revisar el ajuste",
+      "title": "Libera el espacio que ocupan los chats antiguos"
+    },
     "hiddenTabs": {
       "title": "Ahorra memoria de las pestañas inactivas",
       "description_one": "Tienes {{count}} pestaña que no has visto en más de {{hours}} horas. Activa el Ahorro de memoria para liberar su memoria.",

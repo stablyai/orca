@@ -31,6 +31,11 @@
     "scanTooLarge": "A varredura da Abertura rápida é grande demais ({{reason}})."
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "Não foi possível ler os outros repositórios desta pasta de tarefas: {{reason}}",
+      "statusReadFailed": "Não foi possível ler os repositórios desta pasta de tarefas. As ações Commit e Push ficam desativadas até que a atualização seja concluída com sucesso.",
+      "updateHost": "Atualize o Orca em {{host}} e no computador usado para acessar esse host para ver aqui todos os repositórios desta pasta de tarefas."
+    },
     "sectionAgentStarted": "Iniciado em {{value0}}",
     "unlinkedPr": {
       "status": "PR #{{number}} desvinculado"
@@ -1985,6 +1990,7 @@
         "enabledToggleLabel": "Ativar ou desativar extensões do navegador"
       },
       "passwords": {
+        "importFromBrowser": "De outro navegador…",
         "searchKeywords": {
           "passwords": "senhas",
           "autofill": "preenchimento automático",
@@ -2779,6 +2785,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Sugere excluir os chats do Orca junto com o espaço de trabalho quando o histórico de chats ocupa muito espaço.",
+          "label": "Histórico de chats volumoso"
+        },
         "disk": {
           "label": "Disco quase cheio",
           "description": "Sugerir a limpeza de espaços de trabalho quando o disco estiver quase cheio."
@@ -2788,6 +2798,8 @@
           "description": "Sugerir a Economia de Memória quando muitas abas ocultas do navegador continuarem carregadas."
         },
         "search": {
+          "chat": "conversa",
+          "history": "histórico",
           "disk": "disco",
           "warning": "aviso",
           "tabs": "abas",
@@ -19443,6 +19455,7 @@
             "c5aaee8c39": "Desafixar Aba"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Verificando este host…",
             "348a04c1ad": "Configurações do agente…",
             "ec2adf093e": "Iniciar {{value0}} em um novo terminal",
             "e518f544b1": "Nenhum agente detectado",
@@ -25459,6 +25472,18 @@
         "availableEnvVars": "Variáveis de ambiente disponíveis"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Aprovar",
+        "approveOrcaYamlAria": "Aprovar scripts do orca.yaml",
+        "keywordApproval": "aprovação",
+        "keywordApprove": "aprovar",
+        "keywordRevoke": "revogar",
+        "keywordTrust": "confiança",
+        "orcaYamlApprovalDescription": "Aprove os scripts compartilhados do repositório para que possam ser executados sem pedir confirmação.",
+        "orcaYamlApprovalTitle": "Scripts do orca.yaml",
+        "orcaYamlApproved": "Aprovado",
+        "orcaYamlNeedsApproval": "Requer aprovação",
+        "revokeOrcaYamlApproval": "Revogar",
+        "revokeOrcaYamlApprovalAria": "Revogar a aprovação dos scripts do orca.yaml",
         "folderRunPolicyDescription": "Comportamento padrão quando um novo espaço de trabalho é criado.",
         "folderTitle": "Hooks do espaço de trabalho",
         "folderDescription": "Scripts executados nesta pasta quando um espaço de trabalho é criado ou removido. Todos os espaços de trabalho compartilham a pasta. Os scripts locais ficam armazenados nesta máquina; os scripts do `orca.yaml` são compartilhados com sua equipe.",
@@ -25745,6 +25770,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Histórico de chats: {{size}}",
+          "orcaChatHistoryTooltip": "Espaço que o Orca usa em {{host}} para o histórico de chats, incluindo os chats dos espaços de trabalho que você ainda tem.",
           "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
           "recommended": "Recomendado",
           "unsupported": "Atualize o Orca em {{host}} para usar esta configuração lá.",
@@ -26260,6 +26287,9 @@
     "failed": "Não foi possível abrir o arquivo."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança no Windows quando o histórico é compartilhado. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex com a conta selecionada."
+    },
     "recentImages": {
       "pasted": "Imagem colada",
       "open": "Abrir prévia",
@@ -32683,6 +32713,11 @@
     "retry": "Tentar novamente"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Seus chats salvos ocupam {{size}}. Exclua os chats dos espaços de trabalho excluídos para liberar espaço.",
+      "review": "Revisar configuração",
+      "title": "Libere o espaço ocupado por chats antigos"
+    },
     "hiddenTabs": {
       "title": "Economize memória das abas inativas",
       "description_one": "Você tem {{count}} aba que não vê há mais de {{hours}} horas. Ative a Economia de Memória para liberar a memória dela.",

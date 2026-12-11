@@ -408,6 +408,7 @@
         "enabledToggleLabel": "启用或停用浏览器扩展程序"
       },
       "passwords": {
+        "importFromBrowser": "从其他浏览器导入…",
         "searchKeywords": {
           "passwords": "密码",
           "autofill": "自动填充",
@@ -899,6 +900,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "聊天记录占用较多空间时，建议随工作区一并删除 Orca 聊天。",
+          "label": "聊天记录占用较多空间"
+        },
         "disk": {
           "label": "磁盘空间即将用尽",
           "description": "磁盘空间即将用尽时，提示你清理工作区"
@@ -908,6 +913,8 @@
           "description": "大量隐藏的浏览器标签页仍保持加载时，提示你开启内存节省"
         },
         "search": {
+          "chat": "聊天",
+          "history": "记录",
           "disk": "磁盘",
           "warning": "警告",
           "tabs": "标签页",
@@ -5155,6 +5162,7 @@
             "8e9d603a09": "取消固定标签"
           },
           "QuickLaunchButton": {
+            "hostChecking": "正在检查此主机…",
             "348a04c1ad": "代理设置...",
             "ec2adf093e": "在新终端中启动 {{value0}}",
             "e518f544b1": "未检测到代理",
@@ -23275,6 +23283,18 @@
         "availableEnvVars": "可用的环境变量"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "批准",
+        "approveOrcaYamlAria": "批准 orca.yaml 脚本",
+        "keywordApproval": "批准",
+        "keywordApprove": "授权",
+        "keywordRevoke": "撤销",
+        "keywordTrust": "信任",
+        "orcaYamlApprovalDescription": "批准共享的仓库脚本，使其无需再次确认即可运行。",
+        "orcaYamlApprovalTitle": "orca.yaml 脚本",
+        "orcaYamlApproved": "已批准",
+        "orcaYamlNeedsApproval": "需要批准",
+        "revokeOrcaYamlApproval": "撤销批准",
+        "revokeOrcaYamlApprovalAria": "撤销批准：orca.yaml 脚本",
         "folderRunPolicyDescription": "创建新工作区时的默认行为",
         "folderTitle": "工作区钩子",
         "folderDescription": "创建或移除工作区时在此文件夹中运行的脚本，所有工作区共用此文件夹；本地脚本保存在本机上，`orca.yaml` 脚本与你的团队共享",
@@ -23531,6 +23551,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "聊天记录：{{size}}",
+          "orcaChatHistoryTooltip": "Orca 的聊天记录在 {{host}} 上占用的空间，包括仍存在的工作区中的聊天。",
           "updateFailed": "无法更新 {{host}} 上的设置",
           "recommended": "推荐",
           "unsupported": "请更新 {{host}} 上的 Orca 以在那里使用此设置",
@@ -25056,6 +25078,11 @@
     "loadingReviewDetails": "正在加载评审详情…"
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "无法读取此任务文件夹中的其他仓库：{{reason}}",
+      "statusReadFailed": "无法读取此任务文件夹中的仓库。刷新成功后才能提交和推送。",
+      "updateHost": "请在 {{host}} 和用于访问该主机的中转电脑上更新 Orca，以在此处查看此任务文件夹中的所有仓库。"
+    },
     "sectionAgentStarted": "已在 {{value0}} 中启动",
     "actionSaveFailed": "无法保存此操作。请在设置中重试保存",
     "unlinkedPr": {
@@ -25881,6 +25908,9 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试「重启」，或使用所选账号打开新的 Codex 面板。"
+    },
     "recentImages": {
       "pasted": "粘贴的图片",
       "open": "打开预览",
@@ -31879,6 +31909,11 @@
     "retry": "重试"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "已保存的聊天占用 {{size}}。删除已删除工作区中的聊天可释放空间。",
+      "review": "查看设置",
+      "title": "清理旧聊天以释放空间"
+    },
     "hiddenTabs": {
       "title": "节省非活动标签页占用的内存",
       "description_other": "你有 {{count}} 个标签页已超过 {{hours}} 小时未查看。开启“内存节省”即可释放它们占用的内存",

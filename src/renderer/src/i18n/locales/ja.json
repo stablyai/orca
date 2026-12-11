@@ -403,6 +403,7 @@
         "enabledToggleLabel": "ブラウザ拡張機能のオン/オフを切り替え"
       },
       "passwords": {
+        "importFromBrowser": "別のブラウザーから…",
         "searchKeywords": {
           "passwords": "パスワード",
           "autofill": "自動入力",
@@ -1057,6 +1058,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "チャット履歴の容量が大きくなると、ワークスペースとともに Orca のチャットを削除する設定を提案します。",
+          "label": "容量の大きいチャット履歴"
+        },
         "disk": {
           "label": "ディスクの空き容量不足",
           "description": "ディスクの空き容量がほとんどないときに、ワークスペースのクリーンアップを提案します。"
@@ -1066,6 +1071,8 @@
           "description": "非表示のブラウザタブが多数読み込まれたままのときに、メモリセーバーを提案します。"
         },
         "search": {
+          "chat": "チャット",
+          "history": "履歴",
           "disk": "ディスク",
           "warning": "警告",
           "tabs": "タブ",
@@ -5109,6 +5116,7 @@
             "8e9d603a09": "タブの固定を解除する"
           },
           "QuickLaunchButton": {
+            "hostChecking": "このホストを確認中…",
             "348a04c1ad": "Agent 設定…",
             "ec2adf093e": "新規ターミナルで {{value0}} を起動",
             "e518f544b1": "Agent が検出されませんでした",
@@ -23194,6 +23202,18 @@
         "availableEnvVars": "利用可能な環境変数"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "承認",
+        "approveOrcaYamlAria": "orca.yaml のスクリプトを承認",
+        "keywordApproval": "承認",
+        "keywordApprove": "承認する",
+        "keywordRevoke": "取り消し",
+        "keywordTrust": "信頼",
+        "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
+        "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
+        "orcaYamlApproved": "承認済み",
+        "orcaYamlNeedsApproval": "承認が必要",
+        "revokeOrcaYamlApproval": "承認を取り消す",
+        "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す",
         "folderRunPolicyDescription": "新しいワークスペースが作成されたときのデフォルトの動作です。",
         "folderTitle": "ワークスペースフック",
         "folderDescription": "ワークスペースの作成時または削除時にこのフォルダーで実行されるスクリプトです。すべてのワークスペースがこのフォルダーを共有します。ローカルスクリプトはこのマシンに保存され、`orca.yaml` のスクリプトはチームと共有されます。",
@@ -23227,6 +23247,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "チャット履歴: {{size}}",
+          "orcaChatHistoryTooltip": "{{host}} で Orca のチャット履歴が使用している容量です。現在もあるワークスペースのチャットも含まれます。",
           "updateFailed": "{{host}} の設定を更新できませんでした。",
           "recommended": "推奨",
           "unsupported": "この設定を使用するには、{{host}} の Orca を更新してください。",
@@ -24944,6 +24966,11 @@
     "loadingReviewDetails": "レビューの詳細を読み込み中…"
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "このタスクフォルダー内の他のリポジトリを読み込めませんでした: {{reason}}",
+      "statusReadFailed": "このタスクフォルダー内のリポジトリを読み込めませんでした。再読み込みに成功するまで、コミットとプッシュは無効です。",
+      "updateHost": "ここにこのタスクフォルダーの全リポジトリを表示するには、{{host}} と、そのホストへの接続に使うコンピューターの両方で Orca を更新してください。"
+    },
     "sectionAgentStarted": "{{value0}} で開始しました",
     "actionSaveFailed": "このアクションを保存できませんでした。設定でもう一度保存してください。",
     "unlinkedPr": {
@@ -25761,6 +25788,9 @@
     "failed": "ファイルを開けませんでした。"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。"
+    },
     "sessionSaveFailure": {
       "title": "ターミナルセッションを保存できませんでした",
       "capacity": "このターミナルを保存しているデバイスから、ストレージがいっぱいであるか、ストレージクォータを超えていることが報告されました。そのデバイス上のスペースを解放してから、再試行してください。",
@@ -31732,6 +31762,11 @@
     "retry": "再試行"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "保存したチャットは {{size}} の容量を使用しています。削除済みのワークスペースのチャットを削除すると、空き容量を増やせます。",
+      "review": "設定を確認",
+      "title": "古いチャットを整理して空き容量を増やす"
+    },
     "hiddenTabs": {
       "title": "非アクティブなタブのメモリを節約",
       "description_other": "{{hours}} 時間以上表示していないタブが {{count}} 個あります。メモリセーバーをオンにすると、それらのメモリを解放できます。",

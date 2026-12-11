@@ -1195,6 +1195,7 @@
         "enabledToggleLabel": "Tarayıcı uzantılarını aç veya kapat"
       },
       "passwords": {
+        "importFromBrowser": "Başka bir tarayıcıdan…",
         "searchKeywords": {
           "passwords": "parolalar",
           "autofill": "otomatik doldurma",
@@ -1664,6 +1665,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Sohbet geçmişi çok yer kapladığında Orca sohbetlerini çalışma alanlarıyla birlikte silmeyi önerir.",
+          "label": "Çok yer kaplayan sohbet geçmişi"
+        },
         "disk": {
           "label": "Disk dolmak üzere",
           "description": "Disk dolmak üzereyken çalışma alanlarını temizlemeyi önerir."
@@ -1673,6 +1678,8 @@
           "description": "Çok sayıda gizli tarayıcı sekmesi bellekte kaldığında Bellek tasarrufunu önerir."
         },
         "search": {
+          "chat": "sohbet",
+          "history": "geçmiş",
           "disk": "disk",
           "warning": "uyarı",
           "tabs": "sekmeler",
@@ -5967,6 +5974,7 @@
             "8e9d603a09": "Sekme Sabitlemesini Kaldır"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Bu sunucu kontrol ediliyor…",
             "348a04c1ad": "Ajan ayarları…",
             "ec2adf093e": "{{value0}} öğesini yeni bir terminalde başlat",
             "e518f544b1": "Ajan bulunamadı",
@@ -24332,6 +24340,18 @@
         "clearing": "Kaldırılıyor…"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Onayla",
+        "approveOrcaYamlAria": "orca.yaml betiklerini onayla",
+        "keywordApproval": "onay",
+        "keywordApprove": "onayla",
+        "keywordRevoke": "geri al",
+        "keywordTrust": "güven",
+        "orcaYamlApprovalDescription": "Paylaşılan depo betiklerini tekrar onay istenmeden çalışabilmeleri için onaylayın.",
+        "orcaYamlApprovalTitle": "orca.yaml betikleri",
+        "orcaYamlApproved": "Onaylandı",
+        "orcaYamlNeedsApproval": "Onay gerekli",
+        "revokeOrcaYamlApproval": "Onayı geri al",
+        "revokeOrcaYamlApprovalAria": "orca.yaml betikleri için onayı geri al",
         "folderRunPolicyDescription": "Yeni bir çalışma alanı oluşturulduğunda uygulanacak varsayılan davranış.",
         "folderTitle": "Çalışma alanı kancaları",
         "folderDescription": "Çalışma alanı oluşturulurken veya kaldırılırken bu klasörde çalışan betikler. Tüm çalışma alanları aynı klasörü kullanır. Yerel betikler bu bilgisayarda saklanır; `orca.yaml` içindeki betikler ekibinizle paylaşılır.",
@@ -24580,6 +24600,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Sohbet geçmişi: {{size}}",
+          "orcaChatHistoryTooltip": "Orca'nın {{host}} üzerinde sohbet geçmişi için kullandığı alan. Hâlâ var olan çalışma alanlarının sohbetleri de buna dâhil.",
           "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
           "recommended": "Önerilen",
           "unsupported": "Bu ayarı {{host}} üzerinde kullanmak için o bilgisayarda Orca’yı güncelleyin.",
@@ -25331,6 +25353,11 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "Bu Görev Klasöründeki diğer depolar okunamadı: {{reason}}",
+      "statusReadFailed": "Bu Görev Klasöründeki depolar okunamadı. Yenileme başarılı olana kadar Commit ve Push işlemleri devre dışı.",
+      "updateHost": "Bu Görev Klasöründeki tüm depoları burada görmek için Orca'yı {{host}} üzerinde ve bu sunucuya erişmek için kullanılan bilgisayarda güncelleyin."
+    },
     "sectionAgentStarted": "{{value0}} içinde başlatıldı",
     "actionSaveFailed": "Bu eylem kaydedilemedi. Ayarlar bölümünden yeniden kaydetmeyi deneyin.",
     "discard": {
@@ -25837,6 +25864,9 @@
     "copy": "Kopyala"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın."
+    },
     "sessionSaveFailure": {
       "title": "Terminal oturumu kaydedilemedi",
       "capacity": "Bu terminali kaydeden cihaz, depolama alanının dolduğunu veya depolama kotasının aşıldığını bildirdi. O cihazda alan boşaltıp tekrar deneyin.",
@@ -32011,6 +32041,11 @@
     "retry": "Yeniden dene"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Kayıtlı sohbetleriniz {{size}} yer kaplıyor. Yer açmak için silinmiş çalışma alanlarının sohbetlerini silin.",
+      "review": "Ayarı incele",
+      "title": "Eski sohbetlerin kapladığı alanı boşaltın"
+    },
     "hiddenTabs": {
       "title": "Etkin olmayan sekmelerin kullandığı belleği boşalt",
       "description_one": "{{hours}} saati aşkın süredir görüntülemediğiniz {{count}} sekme var. Kullandığı belleği boşaltmak için Bellek Tasarrufu'nu açın.",

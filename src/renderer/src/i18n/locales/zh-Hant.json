@@ -1165,6 +1165,7 @@
         "enabledToggleLabel": "啟用或停用瀏覽器擴充功能"
       },
       "passwords": {
+        "importFromBrowser": "從其他瀏覽器…",
         "searchKeywords": {
           "passwords": "密碼",
           "autofill": "自動填入",
@@ -1977,6 +1978,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "聊天記錄佔用較多空間時，建議隨工作區一併刪除 Orca 聊天。",
+          "label": "聊天記錄佔用較多空間"
+        },
         "disk": {
           "label": "磁碟空間即將用盡",
           "description": "磁碟空間即將用盡時，建議清理工作區。"
@@ -1986,6 +1991,8 @@
           "description": "有許多隱藏的瀏覽器分頁仍保持載入時，建議開啟「記憶體節省模式」。"
         },
         "search": {
+          "chat": "聊天",
+          "history": "記錄",
           "disk": "磁碟",
           "warning": "警告",
           "tabs": "分頁",
@@ -5946,6 +5953,7 @@
             "8e9d603a09": "取消固定分頁"
           },
           "QuickLaunchButton": {
+            "hostChecking": "正在檢查此主機…",
             "348a04c1ad": "代理程式設定…",
             "ec2adf093e": "在新終端機中啟動 {{value0}}",
             "e518f544b1": "未偵測到代理程式",
@@ -24214,6 +24222,18 @@
         }
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "核准",
+        "approveOrcaYamlAria": "核准 orca.yaml 指令碼",
+        "keywordApproval": "核准",
+        "keywordApprove": "允許",
+        "keywordRevoke": "撤銷",
+        "keywordTrust": "信任",
+        "orcaYamlApprovalDescription": "核准共用的儲存庫指令碼，讓它們無需再次確認即可執行。",
+        "orcaYamlApprovalTitle": "orca.yaml 指令碼",
+        "orcaYamlApproved": "已核准",
+        "orcaYamlNeedsApproval": "需要核准",
+        "revokeOrcaYamlApproval": "撤銷核准",
+        "revokeOrcaYamlApprovalAria": "撤銷核准：orca.yaml 指令碼",
         "folderRunPolicyDescription": "建立新工作區時的預設行為。",
         "folderTitle": "工作區掛鉤",
         "folderDescription": "建立或移除工作區時在此資料夾中執行的指令碼。所有工作區共用此資料夾。本機指令碼儲存在這台電腦上；`orca.yaml` 指令碼會與你的團隊共用。",
@@ -24247,6 +24267,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "聊天記錄：{{size}}",
+          "orcaChatHistoryTooltip": "Orca 的聊天記錄在 {{host}} 上佔用的空間，包括仍保有的工作區中的聊天。",
           "updateFailed": "無法更新 {{host}} 上的設定。",
           "recommended": "推薦",
           "unsupported": "請更新 {{host}} 上的 Orca，才能在該主機使用此設定。",
@@ -24993,6 +25015,11 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "無法讀取此任務資料夾中的其他儲存庫：{{reason}}",
+      "statusReadFailed": "無法讀取此任務資料夾中的儲存庫。重新整理成功後才能提交和推送。",
+      "updateHost": "請在 {{host}} 和用來連線至該主機的中繼電腦上更新 Orca，才能在此看到此任務資料夾中的所有儲存庫。"
+    },
     "sectionAgentStarted": "已在 {{value0}} 中啟動",
     "actionSaveFailed": "無法儲存此動作。請在「設定」中再試著儲存。",
     "discard": {
@@ -25491,6 +25518,9 @@
     "delete": "刪除"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "在 Windows 上共用歷史記錄時，Orca 無法安全地重新啟動 Codex。請再試一次「重新啟動」，或用選取的帳號開啟新的 Codex 窗格。"
+    },
     "recentImages": {
       "pasted": "貼上的圖片",
       "open": "開啟預覽",
@@ -31816,6 +31846,11 @@
     }
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "已儲存的聊天佔用 {{size}}。刪除已刪除工作區中的聊天即可釋出空間。",
+      "review": "查看設定",
+      "title": "清理舊聊天以釋出空間"
+    },
     "hiddenTabs": {
       "title": "釋放閒置分頁佔用的記憶體",
       "description_other": "你有 {{count}} 個分頁超過 {{hours}} 小時沒有檢視。開啟「記憶體節省模式」即可釋放它們佔用的記憶體。",
