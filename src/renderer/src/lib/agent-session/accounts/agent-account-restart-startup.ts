@@ -106,7 +106,7 @@ export function resolveAgentAccountRestartResumeStartup(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
-    prompt: continueBusySessionPrompt(agent, entry, state.settings),
+    prompt: continueCutOffReplyPrompt(agent, entry, state.settings),
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
       state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd ??
@@ -129,7 +129,7 @@ export function resolveAgentAccountRestartResumeStartup(
   }
 }
 
-function continueBusySessionPrompt(
+function continueCutOffReplyPrompt(
   agent: AccountRestartAgent,
   entry: AgentStatusEntry | undefined,
   settings: AppState['settings']
