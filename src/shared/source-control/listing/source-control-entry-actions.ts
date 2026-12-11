@@ -4,6 +4,8 @@ import {
   isWorktreeUndiscardableGitlink
 } from './source-control-discard-all-sequence'
 
+const EMPTY_UNSTAGED_DELETED_PATHS: ReadonlySet<string> = new Set()
+
 /** Share row/bulk eligibility; submodule-internal rows are read-only because parent Git cannot mutate their working tree. */
 
 export function canStageStatusEntry(entry: GitStatusEntry): boolean {
@@ -39,4 +41,31 @@ export function getConflictResolutions(entry: GitStatusEntry): ConflictResolutio
     return ['keep_file', 'keep_deletion']
   }
   return ['mark_resolved']
+}
+
+// Why: staged rows can have an unstaged deletion for the same path.
+export function getUnstagedDeletedPaths(
+  statusEntries: readonly GitStatusEntry[]
+): ReadonlySet<string> {
+  const paths = new Set<string>()
+  for (const entry of statusEntries) {
+    if (entry.area === 'unstaged' && entry.status === 'deleted') {
+      paths.add(entry.path)
+    }
+  }
+  return paths
+}
+
+export function hasWorkingTreeFileStatusEntry(
+  entry: GitStatusEntry,
+  unstagedDeletedPaths: ReadonlySet<string> = EMPTY_UNSTAGED_DELETED_PATHS
+): boolean {
+  return entry.status !== 'deleted' && !unstagedDeletedPaths.has(entry.path)
+}
+
+export function canOpenWorkingTreeStatusEntry(
+  entry: GitStatusEntry,
+  unstagedDeletedPaths: ReadonlySet<string> = EMPTY_UNSTAGED_DELETED_PATHS
+): boolean {
+  return hasWorkingTreeFileStatusEntry(entry, unstagedDeletedPaths) && entry.submodule == null
 }

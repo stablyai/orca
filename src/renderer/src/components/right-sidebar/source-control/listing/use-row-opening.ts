@@ -5,6 +5,7 @@ import {
 } from '../panel/worktree-scope'
 import { useCallback, useMemo } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { joinGitFilePath } from '@/lib/path'
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -14,6 +15,10 @@ import type {
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { buildActiveOpenFileSignature, buildActiveOpenRowKeys } from './active-open-file-keys'
+import {
+  canOpenWorkingTreeStatusEntry,
+  getUnstagedDeletedPaths
+} from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import type { FlatEntry } from './use-selection'
 import {
   isSourceControlSplitOpenModifier,
@@ -25,6 +30,7 @@ export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
   worktreePath,
+  statusEntries,
   visibleSelectionEntries,
   visibleBranchRowKeys,
   branchSummary
@@ -32,11 +38,17 @@ export function useSourceControlRowOpening({
   isMac: boolean
   activeWorktreeId: string | null
   worktreePath: string | null
+  statusEntries: readonly GitStatusEntry[]
   visibleSelectionEntries: FlatEntry[]
   visibleBranchRowKeys: readonly string[]
   branchSummary: GitBranchCompareSummary | null
 }) {
   const scope = useSourceControlScope()
+  const openFile = useAppStore((s) => s.openFile)
+  const unstagedDeletedPaths = useMemo(
+    () => getUnstagedDeletedPaths(statusEntries),
+    [statusEntries]
+  )
   const executionHostId = scope?.executionHostId
   const placementWorkspaceId = scope?.placementWorkspaceId
   const placementId = placementWorkspaceId ?? activeWorktreeId
@@ -122,6 +134,26 @@ export function useSourceControlRowOpening({
     ]
   )
 
+  const handleOpenWorkingTreeFile = useCallback(
+    (entry: GitStatusEntry) => {
+      if (
+        !activeWorktreeId ||
+        !worktreePath ||
+        !canOpenWorkingTreeStatusEntry(entry, unstagedDeletedPaths)
+      ) {
+        return
+      }
+      openFile({
+        filePath: joinGitFilePath(worktreePath, entry.path),
+        relativePath: entry.path,
+        worktreeId: activeWorktreeId,
+        language: detectLanguage(entry.path),
+        mode: 'edit'
+      })
+    },
+    [activeWorktreeId, openFile, unstagedDeletedPaths, worktreePath]
+  )
+
   const openCommittedDiff = useCallback(
     (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => {
       if (
@@ -161,5 +193,11 @@ export function useSourceControlRowOpening({
     ]
   )
 
-  return { resolveSplitTargetGroupId, activeOpenRowKeys, handleOpenDiff, openCommittedDiff }
+  return {
+    resolveSplitTargetGroupId,
+    activeOpenRowKeys,
+    handleOpenDiff,
+    handleOpenWorkingTreeFile,
+    openCommittedDiff
+  }
 }

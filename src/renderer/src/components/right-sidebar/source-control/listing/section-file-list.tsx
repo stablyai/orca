@@ -32,6 +32,7 @@ export function SourceControlSectionFileList({
   toggleSubmodule,
   currentWorktreeId,
   worktreePath,
+  unstagedDeletedPaths,
   selectedKeySet,
   activeOpenRowKeys,
   handleSelect,
@@ -39,6 +40,7 @@ export function SourceControlSectionFileList({
   revealInExplorer,
   activeConnectionId,
   handleOpenDiff,
+  handleOpenWorkingTreeFile,
   handleStage,
   handleResolveConflict,
   handleUnstage,
@@ -60,6 +62,7 @@ export function SourceControlSectionFileList({
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void
   currentWorktreeId: string
   worktreePath: string
+  unstagedDeletedPaths: ReadonlySet<string>
   selectedKeySet: ReadonlySet<string>
   activeOpenRowKeys: ReadonlySet<string>
   handleSelect: (event: React.MouseEvent, key: string, entry: GitStatusEntry) => void
@@ -67,6 +70,7 @@ export function SourceControlSectionFileList({
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
+  handleOpenWorkingTreeFile: (entry: GitStatusEntry) => void
   handleStage: (path: string) => Promise<void>
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
@@ -118,6 +122,7 @@ export function SourceControlSectionFileList({
             entry={node.entry}
             currentWorktreeId={currentWorktreeId}
             worktreePath={worktreePath}
+            unstagedDeletedPaths={unstagedDeletedPaths}
             depth={node.depth}
             selected={selectedKeySet.has(node.key)}
             isOpenFile={activeOpenRowKeys.has(node.key)}
@@ -126,6 +131,7 @@ export function SourceControlSectionFileList({
             onRevealInExplorer={revealInExplorer}
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
+            onOpenFile={handleOpenWorkingTreeFile}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}
@@ -170,6 +176,7 @@ export function SourceControlSectionFileList({
             entry={entry}
             currentWorktreeId={currentWorktreeId}
             worktreePath={worktreePath}
+            unstagedDeletedPaths={unstagedDeletedPaths}
             depth={entry.submoduleRoot ? 1 : 0}
             selected={selectedKeySet.has(key)}
             isOpenFile={activeOpenRowKeys.has(key)}
@@ -178,6 +185,7 @@ export function SourceControlSectionFileList({
             onRevealInExplorer={revealInExplorer}
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
+            onOpenFile={handleOpenWorkingTreeFile}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}

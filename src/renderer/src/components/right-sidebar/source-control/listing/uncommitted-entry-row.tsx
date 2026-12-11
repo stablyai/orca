@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
+import { ChevronDown, FileText, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
@@ -20,9 +20,12 @@ import { reviewNoteCountTitle } from './review-note-count-title'
 import { SourceControlEntryContextMenu } from './entry-context-menu'
 import {
   canDiscardStatusEntry,
+  canOpenWorkingTreeStatusEntry,
   canStageStatusEntry,
   canUnstageStatusEntry,
   getConflictResolutions,
+  getUnstagedDeletedPaths,
+  hasWorkingTreeFileStatusEntry,
   type ConflictResolution
 } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { isSubmoduleWorktreeOnlyChange } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -50,7 +53,9 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onContextMenu,
   onRevealInExplorer,
   connectionId,
+  unstagedDeletedPaths,
   onOpen,
+  onOpenFile,
   onStage,
   onResolveConflict,
   onUnstage,
@@ -70,7 +75,9 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onContextMenu?: (key: string) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   connectionId?: string | null
+  unstagedDeletedPaths?: ReadonlySet<string>
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
+  onOpenFile: (entry: GitStatusEntry) => void
   onStage: (filePath: string) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   onUnstage: (filePath: string, oldPath?: string) => Promise<void>
@@ -96,15 +103,19 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   // Parent Git cannot unstage submodule-internal files; match bulk gating.
   const canUnstage = canUnstageStatusEntry(entry)
   const conflictResolutions = getConflictResolutions(entry)
+  const currentUnstagedDeletedPaths = unstagedDeletedPaths ?? getUnstagedDeletedPaths([entry])
+  const hasWorkingTreeFile = hasWorkingTreeFileStatusEntry(entry, currentUnstagedDeletedPaths)
+  const canOpenFile = canOpenWorkingTreeStatusEntry(entry, currentUnstagedDeletedPaths)
 
   return (
     <SourceControlEntryContextMenu
       currentWorktreeId={currentWorktreeId}
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
+      hasWorkingTreeFile={hasWorkingTreeFile}
       connectionId={connectionId}
       onView={() => onOpen(entry)}
+      onOpenFile={canOpenFile ? () => onOpenFile(entry) : undefined}
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
       onRevealInExplorer={onRevealInExplorer}
@@ -217,6 +228,16 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           </>
         )}
         <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
+          {canOpenFile && (
+            <ActionButton
+              icon={FileText}
+              title={t('auto.components.right.sidebar.SourceControl.openFile', 'Open file')}
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpenFile(entry)
+              }}
+            />
+          )}
           {conflictResolutions.map((resolution) => (
             <ActionButton
               key={resolution}
