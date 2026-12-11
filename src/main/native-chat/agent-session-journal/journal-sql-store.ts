@@ -30,6 +30,7 @@ import type {
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import { SqlJournalQueuedMessages, type JournalSqlQueueWrite } from './journal-sql-queued-messages'
 import { SqlJournalReopenMarks } from './journal-sql-reopen-marks'
+import type { JournalQueueReopenCause } from './queued-messages/queued-message-pause-marks'
 import { SqlJournalStopMarks } from './journal-sql-stop-marks'
 import { SqlJournalAppends } from './journal-sql-appends'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
@@ -136,7 +137,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   /** The immutable physical position this handle opened at; never the reopen floor. */
   openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
-  reopenFloor = (): AgentJournalCursor | null => this.reopenMarks.floor()
+  reopenFloor = (): ReturnType<SqlJournalReopenMarks['floor']> => this.reopenMarks.floor()
   cursor = (): AgentJournalCursor => ({ ...this.acknowledged })
   physicalCursor = (): AgentJournalCursor => ({
     epoch: this.target.epoch,
@@ -215,6 +216,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           }
           this.database.rememberSessionEpoch(this.identity.sessionId, epoch)
           this.target = { ...this.target, epoch }
+          this.reopenMarks.keepEpoch(epoch)
         }
       } catch (error) {
         if (!commit) {
@@ -262,7 +264,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   }
 
   /** Mark preexisting cards; failed writes retain a conservative reopenFloor and throw. */
-  markQueueReopen(fence: number, since?: number): Promise<void> {
+  markQueueReopen(fence: number, cause: JournalQueueReopenCause, since?: number): Promise<void> {
     return this.reopenMarks.mark(
       async () => {
         const answer = await this.readInOrder((reads) =>
@@ -275,13 +277,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       },
       () =>
         this.answerOf<number | null>(
-          this.write({
-            kind: 'queue-reopen-mark',
-            fence,
-            ...(since !== undefined ? { since } : {})
-          })
+          this.write({ kind: 'queue-reopen-mark', fence, cause, since })
         ),
-      since
+      since,
+      cause
     )
   }
 

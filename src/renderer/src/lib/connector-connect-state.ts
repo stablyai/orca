@@ -181,7 +181,7 @@ export async function startConnectorConnect(
       bot,
       started.value.authorizeUrl,
       controller.signal,
-      { keepView: source === 'linear' }
+      { keepView: source === 'linear' || source === 'discord' }
     )
     const didOpen = await waitForPromiseWithSignal(opening, controller.signal)
       .catch(() => false)

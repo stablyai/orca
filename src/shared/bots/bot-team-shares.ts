@@ -2,6 +2,7 @@
 // publishes it in its hello; Orca Cloud mirrors it, resolves invites and relays teammates' accepts.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BOT_AGENTS } from './bot-agents'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -36,8 +37,13 @@ export const BotShareSchema = lazyZodSchema(() =>
       acceptedAt: z.number().optional(),
       /** When the teammate declined it: it stays listed for the owner, as declined, never offered again. */
       declinedAt: z.number().optional(),
-      /** The teammate's Home Chat with the agent; absent until they first open it. Older hosts drop it. */
-      homeSessionId: z.string().min(1).optional()
+      /** The teammate's Home Chat with the agent; absent until they first open it. */
+      homeSessionId: z.string().min(1).optional(),
+      /** As Bot.chatAgent; counts only while sessionId is homeSessionId, which older hosts move alone. */
+      homeAgent: z
+        .object({ sessionId: z.string().min(1), agent: z.enum(BOT_AGENTS) })
+        .optional()
+        .catch(undefined)
     }),
     z.object({
       kind: z.literal('invite'),
@@ -69,6 +75,10 @@ export function botItemActivityMarksSchema() {
 export const BotSharePeopleFields = {
   /** Each teammate's own `itemsSeen`, by Orca account. */
   itemsSeenBy: lazyZodSchema(() =>
+    z.record(z.string(), z.number().int().nonnegative()).optional().catch(undefined)
+  ),
+  /** Each teammate's own `itemsCleared`, by Orca account. */
+  itemsClearedBy: lazyZodSchema(() =>
     z.record(z.string(), z.number().int().nonnegative()).optional().catch(undefined)
   ),
   /** Each teammate's own `itemActivityMarks`, by Orca account. */

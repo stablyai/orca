@@ -188,16 +188,9 @@ export async function turnOpenerOf(
   sessionId: string,
   turnId: string
 ): Promise<AgentJournalRenderItem | null | undefined> {
-  const reads = await chat.journalReads(sessionId).catch(() => null)
-  const window = await reads
-    ?.operationWindow({
-      turnIds: [turnId],
-      itemIds: [turnId],
-      anchorsOnly: true,
-      withoutToolOutput: true
-    })
+  const read = await chat
+    .journalReads(sessionId)
+    .then((reads) => reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER))
     .catch(() => null)
-  return reads && window
-    ? readEndedChatTurnOpener(async () => reads, window.snapshot.items, turnId)
-    : undefined
+  return read ? read.opener : undefined
 }
