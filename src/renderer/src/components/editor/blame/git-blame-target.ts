@@ -64,12 +64,12 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     const repoRelativePath = file.filePath.slice(repo.path.length + 1)
     // The child repo's status is keyed by its own worktree id and repo-relative paths.
     const renamedFrom =
-      (worktreeId && stagedRenameOldPath(state, worktreeId, repoRelativePath, file.filePath)) ||
       (stagedDiffOldPath &&
         (
           file.filePath.slice(0, file.filePath.length - file.relativePath.length) +
           stagedDiffOldPath
-        ).slice(repo.path.length + 1))
+        ).slice(repo.path.length + 1)) ||
+      (worktreeId && stagedRenameOldPath(state, worktreeId, repoRelativePath, file.filePath))
     return {
       git: { target, worktreeId, worktreePath: repo.path, connectionId },
       relativePath: renamedFrom || repoRelativePath
