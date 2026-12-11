@@ -11,7 +11,7 @@ import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launc
 import { workspaceRecordGone } from '../../../workspaces/catalog/workspace-record-gone'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
-import { canResumeEvictedIdleChat } from './restored-mail-admission'
+import { canResumeEvictedIdleChat, mailMayStartChat } from './restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a21')
@@ -186,4 +186,10 @@ it('restart resumes an idle-evicted chat only while its workspace exists', () =>
   expect(canResumeEvictedIdleChat(chat(store([{ id: 'repo-1' }], {})), SESSION, `run:r`)).toBe(
     false
   )
+  // Ordinary delivery (a restart's repoint of undelivered mail) must not start a removed workspace's chat.
+  expect(mailMayStartChat(chat(live), SESSION, 'structworker_w')).toBe(true)
+  expect(mailMayStartChat(chat(store([{ id: 'repo-1' }], {})), SESSION, 'structworker_w')).toBe(
+    false
+  )
+  expect(mailMayStartChat(chat(store([], {})), SESSION, undefined)).toBe(false)
 })
