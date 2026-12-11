@@ -11,8 +11,17 @@ import {
   symlinkSync,
   unlinkSync
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import {
+  CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
+  CODEX_SKILLS_ENTRY,
+  CODEX_SYSTEM_SKILLS_DIR,
+  CODEX_SYSTEM_RESOURCE_ENTRIES,
+  getOrcaUserDataPath,
+  getSystemCodexHomePath,
+  linkTargetsMatch,
+  resolveOrcaManagedCodexHomePath
+} from './codex-home-path-resolution'
 import {
   clearCopiedResourceMarker,
   markCopiedResource,
@@ -24,35 +33,14 @@ import { matchesManagedCodexHomePath } from './codex-managed-home-path-matcher'
 import { observe, observeResolvedPathEntry } from '../codex-path-observation'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 
-const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
-
-// The Codex app installs these under ~/.codex; Codex rejects them from any other home.
-export const CODEX_BUNDLED_MARKETPLACES_ENTRY = join('.tmp', 'bundled-marketplaces')
-export const CODEX_BUNDLED_MARKETPLACE_NAMES = ['openai-bundled', 'openai-bundled-alpha'] as const
-
-const CODEX_SKILLS_ENTRY = 'skills'
-const CODEX_SYSTEM_SKILLS_DIR = '.system'
-
-const CODEX_SYSTEM_RESOURCE_ENTRIES = [
-  CODEX_SKILLS_ENTRY,
-  'hooks',
-  'plugins',
-  'plugin-state',
-  'profile-v2',
-  'themes',
-  'prompts',
+export {
   CODEX_BUNDLED_MARKETPLACES_ENTRY,
-  CODEX_GLOBAL_INSTRUCTIONS_ENTRY
-] as const
-
-export function getSystemCodexHomePath(): string {
-  return join(homedir(), '.codex')
-}
-
-/** Path only; use when a read-only caller must not materialize the mirror. */
-export function resolveOrcaManagedCodexHomePath(): string {
-  return join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
-}
+  CODEX_BUNDLED_MARKETPLACE_NAMES,
+  getCodexSessionBackfillStateDirPath,
+  getOrcaUserDataPath,
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from './codex-home-path-resolution'
 
 export function getOrcaManagedCodexHomePath(): string {
   const managedHomePath = resolveOrcaManagedCodexHomePath()
@@ -72,24 +60,6 @@ export function getLocalCodexTrustConfigFiles(
     join(agentHome, '.codex', 'config.toml')
   ]
   return [...new Set(files)]
-}
-
-export function getCodexSessionBackfillStateDirPath(): string {
-  return join(getOrcaUserDataPath(), 'codex-session-backfill')
-}
-
-export function getOrcaUserDataPath(): string {
-  if (process.env.ORCA_USER_DATA_PATH) {
-    return process.env.ORCA_USER_DATA_PATH
-  }
-  // Offline CLI hooks run outside Electron and must resolve the same userData path.
-  if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'orca')
-  }
-  if (process.platform === 'win32') {
-    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'orca')
-  }
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca')
 }
 
 /** Keep other resources on the system home while global instructions follow the user's override. */
@@ -310,17 +280,6 @@ function copiedFileContentsMatch(
 function targetLinkPointsToSource(targetPath: string, sourcePath: string): boolean {
   const targetLink = observe(() => readlinkSync(targetPath))
   return targetLink.kind === 'present' && linkTargetsMatch(targetLink.value, sourcePath)
-}
-
-function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
-  if (process.platform !== 'win32') {
-    return actualTarget === expectedTarget
-  }
-  return normalizeWindowsLinkTarget(actualTarget) === normalizeWindowsLinkTarget(expectedTarget)
-}
-
-function normalizeWindowsLinkTarget(linkTarget: string): string {
-  return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
 }
 
 function removeCopiedResourceIfOwned(
