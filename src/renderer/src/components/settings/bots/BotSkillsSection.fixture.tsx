@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   BotOwnSkillsView,
@@ -144,6 +145,7 @@ function stubRuntime(hostMcpServers?: boolean): void {
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
       const answer = answers[method]
       return answer

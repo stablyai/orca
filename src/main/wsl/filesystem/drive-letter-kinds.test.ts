@@ -3,7 +3,11 @@ import {
   wslDriveRuntimeAskDriveLetters,
   wslDriveRuntimeAskProjects
 } from '../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { classifyDriveLetters, clearDriveLetterKindsForTest } from './drive-letter-kinds'
+import {
+  classifyDriveLetters,
+  clearDriveLetterKindsForTest,
+  driveKindsScript
+} from './drive-letter-kinds'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
@@ -39,6 +43,14 @@ describe('classifyDriveLetters', () => {
     expect(script).toContain("@('D','E','F','G')")
     expect(script).toContain('HKCU:\\Network')
     expect(script).not.toMatch(/Get-ChildItem|Test-Path|Resolve-Path|git/i)
+  })
+
+  it('writes UTF-8, so a share named outside the console code page is read intact', () => {
+    expect(
+      driveKindsScript(['L']).startsWith(
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;'
+      )
+    ).toBe(true)
   })
 
   it('gives a D: project with no mapping the ask, and one mapped into WSL none', async () => {

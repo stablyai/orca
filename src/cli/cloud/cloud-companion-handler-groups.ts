@@ -15,7 +15,7 @@ export const CLOUD_COMPANION_HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'secret',
-    keys: ['secret request'],
+    keys: ['secret list', 'secret request'],
     load: async () => (await import('../handlers/secret.js')).SECRET_HANDLERS
   },
   {

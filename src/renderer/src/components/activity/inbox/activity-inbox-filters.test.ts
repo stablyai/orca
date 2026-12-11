@@ -253,7 +253,7 @@ describe('filterActivityInboxEntries', () => {
     expect(unreadsOnly([blocked, outcome])).toEqual(['agent:blocked', 'agent:outcome'])
   })
 
-  it('drops a gone row under Unreads unless it was read there this visit', () => {
+  it('drops a gone row under Unreads unless it was opened there this visit', () => {
     const goneItem = makeItemEntry('item:gone', { read: true, gone: true })
     const goneUnread = makeItemEntry('item:gone-unread', { gone: true })
     const goneAccess = makeAccessEntry({ gone: true })

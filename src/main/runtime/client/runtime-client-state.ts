@@ -26,7 +26,12 @@ import type {
   AgentListVerdictUpdate,
   AgentPaneActivityChange
 } from '../../../shared/agent-status/presentation/agent-list-status'
-import { AgentListVerdictMirror, type AgentListChangeListener } from './agent-list-verdict-mirror'
+import {
+  AgentListVerdictMirror,
+  type AgentListChangeListener,
+  type AgentListFallbackMarks
+} from './agent-list-verdict-mirror'
+import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
@@ -36,6 +41,7 @@ import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/na
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { RemoveManagedWorktreeOptions } from '../workspaces/catalog/runtime-worktree-selection'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
@@ -173,16 +179,37 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return this.getLocalProviderFn ? this.getLocalProviderFn() : null
   }
 
+  /** One removal's PTY stop; `beforePtyStop` runs last before the teardown. */
+  protected removalPtyStop(
+    targetId: string,
+    {
+      allowUnverifiedPtyStop = false,
+      beforePtyStop
+    }: Pick<RemoveManagedWorktreeOptions, 'allowUnverifiedPtyStop' | 'beforePtyStop'>
+  ) {
+    return (worktreeId = targetId, allow = allowUnverifiedPtyStop): Promise<void> =>
+      this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
+        allowUnverifiedStop: allow,
+        beforePtyStop
+      })
+  }
+
   protected async stopPtysForDestructiveWorktreeRemoval(
     worktreeId: string,
-    options: { connectionId?: string; allowUnverifiedStop?: boolean } = {}
+    options: {
+      connectionId?: string
+      allowUnverifiedStop?: boolean
+      beforePtyStop?: () => Promise<void>
+    } = {}
   ): Promise<void> {
-    const { connectionId, allowUnverifiedStop } = options
+    const { connectionId, allowUnverifiedStop, beforePtyStop } = options
     // This process has no SSH PTY provider and cannot stop that host's terminals.
     const provider = connectionId ? null : this.getLocalProvider()
     if (!provider) {
       throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
     }
+    // Last before the teardown, so the veto reads what the teardown would stop.
+    await beforePtyStop?.()
     const teardownResult = await killAllProcessesForWorktree(worktreeId, {
       runtime: this,
       // Host-fence path-derived ids so same-id workspaces on other connections survive.
@@ -244,6 +271,15 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   readAgentListPublication(): AgentListPublication | null {
     return this.agentList.read()
+  }
+
+  /** Reads and clears the owner's marks took without the window, by pane, until it publishes those panes. */
+  readAgentListFallbacks(): ReadonlyMap<string, AgentListFallbackMarks> {
+    return this.agentList.readFallbacks()
+  }
+
+  noteAgentListFallback(patch: ActivityMarkPatch): void {
+    this.agentList.noteFallback(patch)
   }
 
   setAgentListPublication(next: AgentListPublication | null): void {

@@ -4,6 +4,7 @@ import type {
   CrashReportDetailValue
 } from './crash-reporting'
 import { redactRegisteredSecretValues } from '../redacted-secret-values'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
@@ -90,7 +91,9 @@ export function sanitizeCrashReportString(
   for (const pattern of SECRET_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
-  return sanitized.length > maxLength ? `${sanitized.slice(0, maxLength)}...` : sanitized
+  return sanitized.length > maxLength
+    ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
+    : sanitized
 }
 
 export function sanitizeCrashReportDetails(
@@ -135,11 +138,14 @@ export function sanitizeCrashReportBreadcrumbs(
       }
       const data = breadcrumb.data ? sanitizeCrashReportDetails(breadcrumb.data) : {}
       const origin = breadcrumb.origin
-        ? sanitizeCrashReportString(breadcrumb.origin).slice(0, 80)
+        ? sliceAtCodeUnitLimit(sanitizeCrashReportString(breadcrumb.origin), 80)
         : ''
       return {
         createdAt: sanitizeCrashReportString(breadcrumb.createdAt),
-        name: sanitizeCrashReportString(breadcrumb.name).slice(0, MAX_BREADCRUMB_NAME_LENGTH),
+        name: sliceAtCodeUnitLimit(
+          sanitizeCrashReportString(breadcrumb.name),
+          MAX_BREADCRUMB_NAME_LENGTH
+        ),
         ...(Object.keys(data).length > 0 ? { data } : {}),
         ...(origin ? { origin } : {})
       }

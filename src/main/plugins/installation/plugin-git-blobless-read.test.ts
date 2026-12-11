@@ -37,12 +37,13 @@ const BLOBLESS_INPUT = {
   blobless: true
 }
 
-function readSmallBlob(reads: boolean[]) {
+function readSmallBlob(reads: boolean[], locals: number[] = []) {
   return readPluginGitCommit(
     { ...BLOBLESS_INPUT, workingDirectory: root },
     async (repository, _commit, blobFetcher) => {
       reads.push(blobFetcher !== undefined)
-      await blobFetcher?.fetchObjects([objects.small])
+      // Why recorded: none of a blobless clone's blobs are local before a fetch.
+      locals.push((await blobFetcher?.fetchObjects([objects.small])) ?? -1)
       // Why offline: a read of a blob the clone lacks must fail, not lazily fetch it.
       const options = { cwd: repository, env: offlineGitEnv() }
       const largeIsLocal = await gitExecFileAsyncBuffer(['cat-file', '-e', objects.large], options)
@@ -99,11 +100,28 @@ describe('blobless plugin Git reads', () => {
   it('downloads only the blobs the read fetches', async () => {
     serveOverSsh('ssh')
     const reads: boolean[] = []
+    const locals: number[] = []
 
-    const { value } = await readSmallBlob(reads)
+    const { value } = await readSmallBlob(reads, locals)
 
     expect(reads).toEqual([true])
+    expect(locals).toEqual([0])
     expect(value).toEqual({ small: 'small', largeIsLocal: false })
+  })
+
+  it('reports blobs a server ignoring the filter already sent', async () => {
+    serveOverSsh('ssh')
+    execFileSync('git', ['-C', join(root, 'server'), 'config', 'uploadpack.allowFilter', 'false'])
+    const local: number[] = []
+
+    await readPluginGitCommit(
+      { ...BLOBLESS_INPUT, workingDirectory: root },
+      async (_repository, _commit, blobFetcher) => {
+        local.push((await blobFetcher?.fetchObjects([objects.small, objects.small])) ?? -1)
+      }
+    )
+
+    expect(local).toEqual([1])
   })
 
   it('redoes the read from a full download when the server refuses blob fetches', async () => {

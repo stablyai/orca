@@ -165,7 +165,7 @@ export function renderFolderWorkspaceOption(args: {
           statusPrDisplay={folderPrDisplay}
           hostContextLabel={row.hostContextLabel}
           lineageChildCount={row.lineageChildCount}
-          lineageChildWorktreeIds={row.lineageChildWorktreeIds}
+          lineageChildRefs={row.lineageChildRefs}
           lineageDescendantIdentities={row.lineageDescendantIdentities}
           lineageCollapsed={row.lineageCollapsed}
           lineageChildren={lineage?.children}

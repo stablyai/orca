@@ -1,3 +1,4 @@
+import { sharedControlConnections } from './connections/runtime-environment-connection-caches'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 
 type ReconnectableSharedControl = {
@@ -18,4 +19,9 @@ export function reconnectSharedControlIfIdle(
     return
   }
   connection?.reconnectNow()
+}
+
+/** reconnectSharedControlIfIdle for an environment's cached control socket, if it has one. */
+export function reconnectEnvironmentSharedControlIfIdle(environmentId: string): void {
+  reconnectSharedControlIfIdle(sharedControlConnections.get(environmentId)?.connection)
 }

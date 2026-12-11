@@ -169,7 +169,7 @@ export class ExternalConversationSeam {
       chatTurnDelivery: (sessionId, turnAt) => this.chatDeliveries.started(sessionId, turnAt),
       chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
-      workerActivities: (links) => conversationWorkerActivities(host, links),
+      workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
       promptsAudience: () => this.deps.promptsAudience?.() === true,
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,

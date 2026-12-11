@@ -18,6 +18,7 @@ import {
   type SessionTeardownContext
 } from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
+import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
 import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
@@ -50,6 +51,7 @@ export class Session extends SessionProcessInspection {
   readonly startupIngress: PtyStartupIngress
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
   private readonly focusReport = new SessionFocusReport()
+  private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
     super(opts.subprocess)
@@ -59,6 +61,7 @@ export class Session extends SessionProcessInspection {
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
     this.wslDistro = opts.wslDistro ?? null
+    this.wslShellExit = this.wslDistro ? new WslShellExitMarkerScanner() : null
     this.ownerBackend = opts.ownerBackend
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
@@ -83,6 +86,7 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
         }
@@ -258,6 +262,7 @@ export class Session extends SessionProcessInspection {
       setExitCause: (cause) => (this.exitCause = cause),
       isDisposed: () => this._disposed,
       drainStartupOutput: () => this.drainStartupOutput(),
+      wslShellReportedStatus: () => this.wslShellExit?.reportedStatus,
       teardownSubprocess: () => this.#teardownSubprocess(),
       onSessionExit: this.onSessionExit,
       initialOutput: this.initialOutput,

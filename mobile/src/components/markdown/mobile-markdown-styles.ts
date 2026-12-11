@@ -197,11 +197,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   table: {
     flexGrow: 1,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden',
     backgroundColor: colors.chatPanel
   },
   tableRow: {
@@ -220,6 +215,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 1,
     flexShrink: 0
   },
+  tableCellLastColumn: { borderRightWidth: 0 },
+  tableCellLastRow: { borderBottomWidth: 0 },
   tableHeader: {
     fontWeight: '700',
     backgroundColor: colors.bgRaised

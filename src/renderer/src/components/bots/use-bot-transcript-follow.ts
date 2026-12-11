@@ -52,7 +52,7 @@ export function useBotTranscriptFollow({
     ...input,
     showsTailRow: false,
     alignToViewportTop: useCallback(
-      (row: HTMLElement, _edge?: unknown, inset = 0) => {
+      (row: HTMLElement, edge?: 'start' | 'end', inset = 0) => {
         const scroller = scrollRef.current
         if (!scroller) {
           return
@@ -62,8 +62,14 @@ export function useBotTranscriptFollow({
         const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
         const visualDelta = row.getBoundingClientRect().top - scrollerRect.top
         const layoutDelta = scale > 0 ? visualDelta / scale : visualDelta
+        const rowTop = layoutDelta + scroller.scrollTop
+        if (edge === 'end') {
+          // The row's end at the viewport's bottom, for a row taller than the room below the header.
+          scrollTo(Math.max(0, rowTop + row.offsetHeight - scroller.clientHeight))
+          return
+        }
         const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
-        scrollTo(Math.max(0, layoutDelta + scroller.scrollTop - stickyTop - inset))
+        scrollTo(Math.max(0, rowTop - stickyTop - inset))
       },
       [scrollTo]
     ),

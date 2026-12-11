@@ -55,7 +55,7 @@ function listItems(flags: HandlerContext['flags']): string[] {
   return items
 }
 
-const AHEAD = /^\+(\d{1,4})([mhd])$/
+const AHEAD = /^\+(\d+)([mhd])$/
 const UNIT_SECONDS = { m: 60, h: 3_600, d: 86_400 } as const
 // A time with its zone, so it means one moment wherever the machine is.
 const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/

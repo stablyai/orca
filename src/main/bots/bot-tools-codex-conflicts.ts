@@ -3,11 +3,9 @@
 // ("url is not supported for stdio in `mcp_servers.<name>`"). These keep such a server out.
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isCodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
-import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
 
 type CodexServerKind = 'command' | 'url'
 
-const CONFIG_READ_TIMEOUT_MS = 10_000
 /** The key that says how a thread's server runs: a command (stdio) or a URL. */
 const SERVER_KIND_KEY = /^mcp_servers\.([^.]+)\.(command|url)$/
 /** Codex's refusal of a merged server; Codex 0.171 names stdio for both directions. */
@@ -36,64 +34,17 @@ function loadedKind(server: unknown): CodexServerKind | null {
   return typeof server.url === 'string' ? 'url' : null
 }
 
-/** Each server Codex's loaded config has, by name, with how it runs (null: neither). */
-type CodexLoadedServers = ReadonlyMap<string, CodexServerKind | null>
-
-/**
- * The servers Codex's loaded config at `cwd` has. It reads every layer Codex loads there (any
- * config.toml form, a project's .codex/config.toml, managed config, launch flags), which a read of
- * the account config.toml can't see. Null when the config can't be read.
- */
-async function codexLoadedServers(
-  rpc: Pick<CodexAppServerRpc, 'request'>,
-  cwd: string
-): Promise<CodexLoadedServers | null> {
-  let answer: unknown
-  try {
-    answer = await rpc.request('config/read', { cwd }, { timeoutMs: CONFIG_READ_TIMEOUT_MS })
-  } catch {
-    return null
-  }
-  const config = isPlainObject(answer) ? answer.config : undefined
-  if (!isPlainObject(config)) {
-    return null
-  }
-  const loaded = config.mcp_servers ?? {}
+/** Each server in a `config/read` answer, by name, with how it runs (null: neither). Null when the
+ *  answer has no readable servers. */
+function codexLoadedServers(configRead: unknown): Map<string, CodexServerKind | null> | null {
+  const config = isPlainObject(configRead) ? configRead.config : undefined
+  const loaded = isPlainObject(config) ? (config.mcp_servers ?? {}) : undefined
   if (!isPlainObject(loaded)) {
     return null
   }
   return new Map(
     Object.entries(loaded).map(([name, server]) => [name, loadedKind(server)] as const)
   )
-}
-
-/** Of `added`, the servers `loaded` has under the same name as the other kind. */
-function codexRefusedOf(
-  loaded: CodexLoadedServers,
-  added: ReadonlyMap<string, CodexServerKind>
-): string[] {
-  return [...added]
-    .filter(([name, kind]) => {
-      const own = loaded.get(name)
-      return own !== undefined && own !== null && own !== kind
-    })
-    .map(([name]) => name)
-}
-
-/**
- * Of `added`, the servers Codex's loaded config at `cwd` has under the same name as the other kind.
- * None when the config can't be read: the open below still catches a refusal.
- */
-async function codexRefusedServerNames(
-  rpc: Pick<CodexAppServerRpc, 'request'>,
-  cwd: string,
-  added: ReadonlyMap<string, CodexServerKind>
-): Promise<string[]> {
-  if (added.size === 0) {
-    return []
-  }
-  const loaded = await codexLoadedServers(rpc, cwd)
-  return loaded ? codexRefusedOf(loaded, added) : []
 }
 
 /**
@@ -117,15 +68,24 @@ function withoutCodexServers(
 }
 
 /**
- * `threadConfig` without the servers Codex would refuse. Such a server is left out and the loaded
- * one keeps the name; one of the same kind merges as before.
+ * `threadConfig` without the servers a `config/read` answer for the thread's folder shows Codex
+ * would refuse: its own server under the same name as the other kind. Such a server is left out and
+ * the loaded one keeps the name; one of the same kind merges as before. Nothing is left out when the
+ * answer can't be read: the open still catches a refusal (`openWithoutRefusedCodexServers`).
  */
-export async function withoutCodexMcpConflicts(
-  rpc: Pick<CodexAppServerRpc, 'request'>,
-  cwd: string,
+export function withoutCodexMcpConflicts(
+  configRead: unknown,
   threadConfig: Record<string, unknown>
-): Promise<{ threadConfig: Record<string, unknown>; leftOut: string[] }> {
-  const leftOut = await codexRefusedServerNames(rpc, cwd, codexServerKinds(threadConfig))
+): { threadConfig: Record<string, unknown>; leftOut: string[] } {
+  const loaded = codexLoadedServers(configRead)
+  const leftOut = loaded
+    ? [...codexServerKinds(threadConfig)]
+        .filter(([name, kind]) => {
+          const own = loaded.get(name)
+          return own !== undefined && own !== null && own !== kind
+        })
+        .map(([name]) => name)
+    : []
   return { threadConfig: withoutCodexServers(threadConfig, leftOut), leftOut }
 }
 
@@ -148,9 +108,9 @@ export function codexRefusedThreadServer(
 
 /**
  * Opens with `threadConfig`, and again without a server each time Codex refuses one this config
- * adds. A config Codex loads only at open (a project trusted as the thread starts) slips past the
- * read before it. Bounded by the servers the config adds: each retry removes one, so N added
- * servers make at most N + 1 opens. Only Codex's definitive refusal of the config retries; a
+ * adds: a clash no earlier `config/read` showed (none made, or a config Codex loads only at open,
+ * such as a project trusted as the thread starts). Bounded by the servers the config adds: each
+ * retry removes one, so N added servers make at most N + 1 opens. Only Codex's definitive refusal of the config retries; a
  * timeout or any other failure ends it.
  */
 export async function openWithoutRefusedCodexServers<T>(

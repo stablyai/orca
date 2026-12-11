@@ -2,16 +2,60 @@ import type Database from '../../../sqlite/sync-database'
 import {
   JOURNAL_CONNECTOR_REPLY_OUTCOMES,
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
+  type JournalConnectorAcknowledgement,
+  type JournalConnectorReplyKey,
+  type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
 // The reply outbox's reads (design item 125 §3), on the journal's reader workers.
 
-/** Rows not yet accepted: unfilled, or filled and unsent; one session's, or every one. */
+/** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
 export function readJournalConnectorReplies(
   db: Database.Database,
-  sessionId?: string
+  sessionId?: string,
+  options?: JournalConnectorReplyReadOptions
 ): JournalConnectorReplyRow[] {
+  const keys = options?.keys
+  if (keys !== undefined) {
+    if (keys.length === 0) {
+      return []
+    }
+    const read =
+      sessionId === undefined
+        ? db.prepare(
+            'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND sent_at IS NULL'
+          )
+        : db.prepare(
+            'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL'
+          )
+    const rows: Record<string, unknown>[] = []
+    for (const { account, deliveryId } of keys) {
+      const row =
+        sessionId === undefined
+          ? read.get(account, deliveryId)
+          : read.get(account, deliveryId, sessionId)
+      if (row) {
+        rows.push(row)
+      }
+    }
+    return rows.map(replyRowOf)
+  }
+  if (options?.unfilledOnly) {
+    const rows =
+      sessionId === undefined
+        ? db
+            .prepare(
+              'SELECT * FROM journal_connector_replies WHERE outcome IS NULL AND sent_at IS NULL'
+            )
+            .all()
+        : db
+            .prepare(
+              'SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL'
+            )
+            .all(sessionId)
+    return rows.map(replyRowOf)
+  }
   const rows =
     sessionId === undefined
       ? db.prepare('SELECT * FROM journal_connector_replies WHERE sent_at IS NULL').all()
@@ -94,6 +138,11 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
       : { claimMessageId: String(row.claim_message_id) }),
     ...(row.quiet_rule === 'trailing' ? { quietRule: 'trailing' as const } : {}),
     ...(Number(row.empty_retried) === 1 ? { emptyRetried: true as const } : {}),
+    ...(typeof row.directed_slack_ref === 'string' ? { directedSlack: true as const } : {}),
+    ...(Number(row.acknowledgements) > 0 ? { acknowledged: true as const } : {}),
+    ...(outcome === undefined && Number(row.tools_ran) === 1
+      ? { retryToolsRan: true as const }
+      : {}),
     // An unfilled row's failure is its usage-limit cut's, kept for that cut's close.
     ...(outcome === undefined && row.failure_json !== null && row.failure_json !== undefined
       ? { cutFailure: JSON.parse(String(row.failure_json)) }
@@ -121,4 +170,61 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
           }
         })
   }
+}
+
+export function updateJournalConnectorAcknowledgement(
+  db: Database.Database,
+  evidence: JournalConnectorAcknowledgement
+): JournalConnectorReplyKey[] {
+  const { sessionId, epoch } = evidence
+  if ('refused' in evidence) {
+    const release = db.prepare(`UPDATE journal_connector_replies
+      SET acknowledgements=MAX(0,acknowledgements-1),
+        outcome=CASE WHEN outcome='quiet' AND MAX(0,acknowledgements-1)=0 THEN 'no_answer' ELSE outcome END
+      WHERE account=? AND delivery_id=? AND session_id=? AND epoch=?
+        AND sent_at IS NULL AND acknowledgements>0
+        AND (outcome IS NULL OR outcome='quiet')`)
+    for (const { account, deliveryId } of evidence.refused) {
+      release.run(account, deliveryId, sessionId, epoch)
+    }
+    return []
+  }
+  const { externalId, turnItemId, openerKeys, messageRef } = evidence
+  // Probe only directed, unsettled deliveries in this thread. An indexed dispatch receipt proves
+  // a steer, so repeated actions never load the turn's transcript or its sends.
+  return db
+    .prepare(`UPDATE journal_connector_replies AS reply INDEXED BY journal_connector_replies_ack
+      SET acknowledgements=COALESCE(acknowledgements,0)+1
+      WHERE reply.session_id=? AND reply.epoch=? AND reply.external_id=? AND reply.source='slack'
+        AND reply.outcome IS NULL AND reply.directed_slack_ref IS NOT NULL
+        AND (? IS NULL OR reply.directed_slack_ref=?)
+        AND ((reply.account,reply.delivery_id) IN (
+          SELECT json_extract(value,'$.account'),json_extract(value,'$.deliveryId') FROM json_each(?)
+        ) OR (reply.cut_turn_id IS NULL AND EXISTS (
+          SELECT 1 FROM journal_submission_attempts AS send INDEXED BY journal_submission_head
+          JOIN journal_items AS message
+            ON message.session_id=send.session_id AND message.epoch=send.epoch AND message.item_id=send.item_id
+          WHERE send.session_id=reply.session_id AND send.epoch=reply.epoch
+            AND send.message_id=COALESCE(reply.ack_message_id,reply.message_id) AND send.current=1 AND send.steer_turn_item_id=?
+            AND message.hidden=0 AND message.root=1
+        )) OR (reply.cut_turn_id IS NULL AND reply.ack_message_id IS NULL AND EXISTS (
+          -- A row saved before ack_message_id: its card's handed-over send, by admission family.
+          SELECT 1 FROM journal_submission_attempts AS send INDEXED BY journal_submission_family
+          JOIN journal_items AS message
+            ON message.session_id=send.session_id AND message.epoch=send.epoch AND message.item_id=send.item_id
+          WHERE send.session_id=reply.session_id AND send.epoch=reply.epoch
+            AND send.admission_family_id=reply.message_id AND send.current=1 AND send.steer_turn_item_id=?
+            AND message.hidden=0 AND message.root=1
+        ))) RETURNING account,delivery_id`)
+    .all(
+      sessionId,
+      epoch,
+      externalId,
+      messageRef ?? null,
+      messageRef ?? null,
+      JSON.stringify(openerKeys),
+      turnItemId,
+      turnItemId
+    )
+    .map((row) => ({ account: String(row.account), deliveryId: String(row.delivery_id) }))
 }

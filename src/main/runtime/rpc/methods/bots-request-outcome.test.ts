@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '../core'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { BOT_REQUEST_OUTCOME_METHOD } from './bots-request-outcome'
 
 // A handoff the receiving bot has answered, as the host's orchestration record holds it.
@@ -19,19 +20,25 @@ const dbFor = (fromBotId: string | null) => ({
   getBotRequestOutcome: () => 'answered'
 })
 
+function contextFor(db: object, caller: RpcCallerIdentity, callerScope?: RpcCallerScope) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+  return {
+    runtime: { getOrchestrationDb: () => db },
+    caller,
+    callerScope,
+    pairedDeviceId: caller.kind === 'paired-device' ? caller.deviceId : undefined
+  } as unknown as RpcContext
+}
+
 function readAs(
   caller: RpcCallerIdentity,
   callerScope?: RpcCallerScope,
   fromBotId: string | null = 'bot-asks'
 ) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
-  const context = {
-    runtime: { getOrchestrationDb: () => dbFor(fromBotId) },
-    caller,
-    callerScope,
-    pairedDeviceId: caller.kind === 'paired-device' ? caller.deviceId : undefined
-  } as unknown as RpcContext
-  return BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_1' }, context)
+  return BOT_REQUEST_OUTCOME_METHOD.handler(
+    { messageId: 'msg_1' },
+    contextFor(dbFor(fromBotId), caller, callerScope)
+  )
 }
 
 describe('bots.request.outcome', () => {
@@ -60,5 +67,35 @@ describe('bots.request.outcome', () => {
 
   it('refuses an agent over a paired device', () => {
     expect(() => readAs({ kind: 'paired-device', deviceId: 'desktop_b', agent: true })).toThrow()
+  })
+
+  it('reads a recorded outcome after the request mail is gone', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      db.admitBotRequest({
+        rootKey: 'msg_1',
+        fromBotId: 'bot-asks',
+        toBotId: 'bot-answers',
+        purpose: 'handoff',
+        depth: 1,
+        record: '{}',
+        message: { id: 'msg_1', from: 'orca://session/sender', to: 'bot', subject: 's', body: 'b' }
+      })
+      db.recordBotRequestOutcome('msg_1', 'answered')
+      db.resetMessages()
+      expect(
+        BOT_REQUEST_OUTCOME_METHOD.handler(
+          { messageId: 'msg_1' },
+          contextFor(db, { kind: 'desktop' })
+        )
+      ).toEqual({
+        outcome: 'answered',
+        answer: null,
+        mailIds: [],
+        chatId: null
+      })
+    } finally {
+      db.close()
+    }
   })
 })

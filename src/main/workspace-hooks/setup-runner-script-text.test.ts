@@ -3,8 +3,15 @@ import { buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
   '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
+  'if not defined ORCA_MSYS_RESTORE goto :orca_msys_restored\r\n' +
+  'set "MSYS_NO_PATHCONV=%ORCA_ORIG_MSYS_NO_PATHCONV%"\r\n' +
+  'set "MSYS2_ARG_CONV_EXCL=%ORCA_ORIG_MSYS2_ARG_CONV_EXCL%"\r\n' +
+  'set "ORCA_MSYS_RESTORE="\r\n' +
+  'set "ORCA_ORIG_MSYS_NO_PATHCONV="\r\n' +
+  'set "ORCA_ORIG_MSYS2_ARG_CONV_EXCL="\r\n' +
+  ':orca_msys_restored\r\n' +
   'call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n'
-const CHECK = 'if errorlevel 1 exit /b'
+const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
   const runner = buildWindowsRunnerScript(script)
@@ -350,6 +357,33 @@ describe('buildWindowsRunnerScript', () => {
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
+  })
+
+  it('stops on a negative exit code such as an NTSTATUS crash', () => {
+    expect(runnerBody('node crash.js\necho after')).toEqual([
+      'call node crash.js',
+      'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b',
+      'call echo after',
+      'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
+    ])
+  })
+
+  it('reads a non-ASCII script as UTF-8 and restores the caller code page', () => {
+    expect(buildWindowsRunnerScript('cd "C:\\Users\\J\u00f6rg"')).toBe(
+      '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
+        'if not defined ORCA_MSYS_RESTORE goto :orca_msys_restored\r\n' +
+        'set "MSYS_NO_PATHCONV=%ORCA_ORIG_MSYS_NO_PATHCONV%"\r\n' +
+        'set "MSYS2_ARG_CONV_EXCL=%ORCA_ORIG_MSYS2_ARG_CONV_EXCL%"\r\n' +
+        'set "ORCA_MSYS_RESTORE="\r\n' +
+        'set "ORCA_ORIG_MSYS_NO_PATHCONV="\r\n' +
+        'set "ORCA_ORIG_MSYS2_ARG_CONV_EXCL="\r\n' +
+        ':orca_msys_restored\r\n' +
+        'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
+        'if defined orca_code_page chcp 65001 >nul\r\n' +
+        'call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n' +
+        ':orca_setup_script\r\ncall cd "C:\\Users\\J\u00f6rg"\r\n' +
+        'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b\r\n'
+    )
   })
 
   it('refuses a POSIX script before running any line', () => {

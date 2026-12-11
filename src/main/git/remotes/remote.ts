@@ -22,7 +22,7 @@ import {
   statusReadLeaseOwner
 } from '../source-control/git-read-cache-invalidation'
 import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
-import { clearEffectiveUpstreamStatusCaches } from '../source-control/upstream/effective-upstream-status-cache'
+import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
 import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
@@ -113,8 +113,8 @@ async function gitPullWithArgs(
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
-    // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers.
-    clearEffectiveUpstreamStatusCaches()
+    // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }
 }
 
@@ -204,8 +204,8 @@ export async function gitFetch(
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
-    // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers.
-    clearEffectiveUpstreamStatusCaches()
+    // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
     // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
     statusReadLeaseOwner.invalidate()
   }

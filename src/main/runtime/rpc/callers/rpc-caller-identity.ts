@@ -12,6 +12,12 @@ export type RpcCallerIdentity =
    *  `agent`: the orca CLI calling with that device's pairing (`--environment`), not the person using it. */
   | { kind: 'paired-device'; deviceId: string; agent?: true }
 
+/** RpcContext's pairing provenance (Orca Cloud local-command grants key on it). */
+export type PairedOriginContext = {
+  // The pairing offer this device came from (a device-key fork keeps its offer's id).
+  pairedDeviceOriginId?: string
+}
+
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
 /** Stamped by the owner-token runtime socket, which only the local `orca` CLI holds. */
 export const LOCAL_CLI_RPC_CALLER: RpcCallerIdentity = { kind: 'local-cli' }

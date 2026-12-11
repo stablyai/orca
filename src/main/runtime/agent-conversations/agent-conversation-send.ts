@@ -10,6 +10,8 @@ import {
 } from '../../../shared/agent-conversations/agent-send-receipt-schema'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isBareStructuredAgentSessionCompactCommand } from '../../../shared/agent-session/view/structured-agent-session-composer'
+import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { RpcContext } from '../rpc/core'
 import {
   requireInstalledStructuredHost,
@@ -40,25 +42,21 @@ export async function sendToAgentConversation(
       'This client sent `agent send` without a request ID, so Orca did not send it. Use the Orca CLI. Nothing was sent.'
     )
   }
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: request.text }]
-  }
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
   if (ctx.pendingMutationCheckpoint !== undefined && !resumed) {
     // A checkpoint this host can't read may name an admitted operation; minting anew could send twice.
     throw unknownOutcome(mutation.requestId)
   }
-  const target = resumed ?? (await admitTarget(ctx, request.id, body))
+  const { target, body } = resumed
+    ? { target: resumed, body: resumedBody(resumed.chat, request.text) }
+    : await admitTarget(ctx, request)
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
-  if (resumed) {
-    if (agentSessionSendBodyFingerprint(sessionId, body) !== resumed.chat.fingerprint) {
-      throw unknownOutcome(mutation.requestId)
-    }
-  } else {
+  if (!body) {
+    throw unknownOutcome(mutation.requestId)
+  }
+  if (!resumed) {
     checkpoint(target)
   }
   ctx.markMutationEffectPossible?.()
@@ -119,12 +117,35 @@ function unknownOutcome(requestId: string): OrchestrationError {
   )
 }
 
+function textBody(text: string): AgentJournalMessageItem {
+  return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+}
+
+/** A lone `/compact` runs the chat's compaction, as the composer's does; `--now` still steers it in as text. */
+function agentSendBody(canCompact: boolean, request: SendRequest): AgentJournalMessageItem {
+  return canCompact && !request.now && isBareStructuredAgentSessionCompactCommand(request.text)
+    ? structuredAgentSessionCompactBody()
+    : textBody(request.text)
+}
+
+/** The body the checkpoint's fingerprint names, so a `/compact` admitted as text replays as text. */
+function resumedBody(
+  chat: AgentSendCheckpoint['chat'],
+  text: string
+): AgentJournalMessageItem | undefined {
+  const bodies = isBareStructuredAgentSessionCompactCommand(text)
+    ? [textBody(text), structuredAgentSessionCompactBody()]
+    : [textBody(text)]
+  return bodies.find(
+    (body) => agentSessionSendBodyFingerprint(chat.sessionId, body) === chat.fingerprint
+  )
+}
+
 async function admitTarget(
   ctx: RpcContext,
-  id: string,
-  body: AgentJournalMessageItem
-): Promise<AgentSendCheckpoint> {
-  const resolved = await resolveAgentConversation(ctx.runtime, id)
+  request: SendRequest
+): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
+  const resolved = await resolveAgentConversation(ctx.runtime, request.id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
@@ -159,17 +180,25 @@ async function admitTarget(
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
   const cursor = await (await host.journalReads(sessionId)).cursor()
+  const writable = host.deps.store.requireWritableRecord(sessionId)
+  const body = agentSendBody(
+    host.deps.agents.capabilities(writable.provider)?.compact === true,
+    request
+  )
   return {
-    v: 1,
-    kind: 'chat',
-    orcaSessionId,
-    chat: {
-      sessionId,
-      operationId,
-      fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
-      epoch: cursor.epoch,
-      fence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
-    }
+    target: {
+      v: 1,
+      kind: 'chat',
+      orcaSessionId,
+      chat: {
+        sessionId,
+        operationId,
+        fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
+        epoch: cursor.epoch,
+        fence: writable.lease.runtimeFence
+      }
+    },
+    body
   }
 }
 

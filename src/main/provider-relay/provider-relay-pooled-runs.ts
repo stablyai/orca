@@ -58,7 +58,10 @@ export async function pooledRelayRunGate(
   }
   const kept = verdict === 'kept' ? keptProviderRelay(sessionId) : undefined
   if (!kept) {
-    throw new KeptProviderRelayUnreachableError(sessionId)
+    throw new KeptProviderRelayUnreachableError(
+      sessionId,
+      verdict === 'kept' ? 'held-by-other' : 'unreachable'
+    )
   }
   if (
     kept.info.exit !== null &&

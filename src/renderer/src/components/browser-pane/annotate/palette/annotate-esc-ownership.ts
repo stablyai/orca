@@ -2,13 +2,16 @@
  * Which page an annotate key belongs to. Every page in annotate mode registers here; each of its key owners (picker,
  * Draw, pending Draw, tool letters) acts only for keys that resolve to its own page, so exactly one page answers.
  *
- * - A key from inside a page (its pane, its viewport surface with Draw/card/notes, its palette) belongs to that page.
+ * - A key from inside a page (its pane, its viewport surface with Draw/card/notes, its palette, and the menus and
+ *   popovers Draw portals to the body, which carry the page's marker) belongs to that page.
  * - A key with no element behind it (focus on the body, e.g. after a Draw stroke) belongs to the eligible page the
  *   user interacted with last: entering the mode, a pointer press or focus inside it.
  * - Hidden pages (background tabs, inert panes) are never eligible, even with their palette still mounted.
- * - Letters have a positive scope: unrelated controls (sidebar, tab strip) and menus, popovers, selects and dialogs
- *   never own one, so typing there never copies, captures or switches tools. Esc from an unrelated control still
- *   reaches the last-used page, so Esc is never ignored while the mode is on.
+ * - Edit keys (Draw's Undo/Redo) have a positive scope: unrelated controls (sidebar, tab strip) never own one, so
+ *   Cmd/Ctrl+Z there keeps that control's own undo.
+ * - Letters have the same positive scope, and menus, popovers, selects and dialogs never own one either (even the
+ *   page's own, since they need their typeahead), so typing there never copies, captures or switches tools.
+ * - Esc from an unrelated control still reaches the last-used page, so Esc is never ignored while the mode is on.
  */
 
 /** Marks a page's viewport surface (where Draw, the comment card and notes render) with its page id. */
@@ -107,16 +110,24 @@ export function annotateEscOwner(target: EventTarget | null): string | null {
   return pages.has(pageId) && isEligible(pageId) ? pageId : null
 }
 
-/** The page a bare tool letter (A/G/D/C/S) belongs to; null for unrelated controls, menus and dialogs. */
-export function annotateLetterOwner(target: EventTarget | null): string | null {
+/**
+ * The page an edit key (Draw's Undo/Redo) belongs to: the page whose marker (pane, surface, palette, or a portaled
+ * menu or popover marked with its page) holds the target; null for unmarked controls, which keep their own undo.
+ */
+export function annotateEditOwner(target: EventTarget | null): string | null {
   if (isUnmarkedTarget(target) || !(target instanceof Element)) {
     return resolvedAnnotatePage()
   }
-  if (target.closest(MENU_LIKE)) {
-    return null
-  }
   const pageId = pageOfMarkedTarget(target)
   return pageId !== null && pages.has(pageId) && isEligible(pageId) ? pageId : null
+}
+
+/** The page a bare tool letter (A/G/D/C/S) belongs to; like edit keys, but menus and dialogs keep their typeahead. */
+export function annotateLetterOwner(target: EventTarget | null): string | null {
+  if (target instanceof Element && target.closest(MENU_LIKE)) {
+    return null
+  }
+  return annotateEditOwner(target)
 }
 
 /** True when an Esc should be left to another page (or to nobody) rather than handled for this page. */

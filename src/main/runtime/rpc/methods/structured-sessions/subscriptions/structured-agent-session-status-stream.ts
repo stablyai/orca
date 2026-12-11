@@ -9,6 +9,7 @@ import { defineStreamingMethod, type RpcContext } from '../../../core'
 import { requireStructuredHost as requireHost } from '../creation/structured-agent-session-gate'
 import { structuredAgentSessionStatusSubscriptionId } from './structured-agent-session-subscription-id'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
+import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 
@@ -46,6 +47,17 @@ export function bindStructuredAgentSessionStream(
   return { isClosed: () => closed, close: () => releaseTransportSubscription() }
 }
 
+/** Mobile status feed consumers read neither prompt text nor assistant message previews. */
+export function projectMobileStatusSummary(
+  session: AgentSessionStatusSummary
+): AgentSessionStatusSummary {
+  if (session.latestPrompt === '' && session.lastAssistantMessage === undefined) {
+    return session
+  }
+  const { lastAssistantMessage: _lastAssistantMessage, ...rest } = session
+  return { ...rest, latestPrompt: '' }
+}
+
 export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
   defineStreamingMethod({
     name: 'agentSession.subscribeStatus',
@@ -71,11 +83,16 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
         teammate?.listed ??
         botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
         (() => true)
+      const mobile = ctx.clientKind === 'mobile'
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         emit: (event) => {
           if (event.type === 'snapshot') {
+            const visible = event.sessions.filter(
+              (session) =>
+                clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
+            )
             emit({
               ...event,
               ...(event.conversationNames
@@ -102,17 +119,18 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                     })
                   }
                 : {}),
-              sessions: event.sessions.filter(
-                (session) =>
-                  clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
-              )
+              sessions: mobile ? visible.map(projectMobileStatusSummary) : visible
             })
           } else if (
             event.type !== 'status' ||
             (clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
               listed(event.session.sessionId))
           ) {
-            emit(event)
+            emit(
+              mobile && event.type === 'status'
+                ? { ...event, session: projectMobileStatusSummary(event.session) }
+                : event
+            )
           }
         }
       })

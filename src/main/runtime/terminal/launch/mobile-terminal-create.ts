@@ -11,6 +11,7 @@ import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../share
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import {
   type RuntimeNavigationTarget,
   navigationTargetsHost
@@ -59,7 +60,12 @@ export type OwnedMobileTerminalCreateOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  startupFollowup?: { agent: TuiAgent; prompt: string; onFailed?: () => void }
+  startupFollowup?: {
+    agent: TuiAgent
+    prompt: string
+    beforePaste?: (ptyId: string) => Promise<string | undefined>
+    onSettled?: (accepted: boolean) => void
+  }
   identity?: { tabId: string; leafId: string; sessionId?: string }
   createMutation?: { clientIdentity: string; id: string }
   launchAgent?: TuiAgent
@@ -81,8 +87,7 @@ export type OwnedMobileTerminalCreateOptions = {
   refuseSleptWorktree?: boolean
   resumesSleepingRecord?: true
   reopensPane?: true
-  /** Seed the new terminal's scrollback from this stopped session's kept history, then discard it. */
-  historySeedFromSessionId?: string
+  historySeed?: PtyHistorySeed
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void
   /** The PTY this create produced, reported before publication can fail. */

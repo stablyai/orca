@@ -134,6 +134,9 @@ export type TerminalWebViewHandle = {
   resetZoom: () => void
   cancelSelect: () => void
   doSelectAll: () => void
+  notifyPredictiveInput?: (data: string, seq?: number) => void
+  notifyPredictiveAck?: (seq: number) => void
+  resetPredictiveEcho?: () => void
   // Await the latest init’s ready notification so follow-up fitting uses its post-layout cell box.
   awaitReady: () => Promise<void>
 }

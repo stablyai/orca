@@ -11,7 +11,7 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionAtRestCommands } from '../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
-import { piStartExitError } from './rpc-exit-classification'
+import { closePiRpcSession, piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
@@ -235,33 +235,19 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     const s = this.sessions.get(id)
     return s?.generation === generation && !s.endedBeforeAcquire && !s.connection.closed
   }
-  closeSession = (id: string): Promise<boolean> => {
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, observeClose) => {
     this.endings.retire(id)
-    return this.close(id, true)
-  }
-  private async close(id: string, requested: boolean): Promise<boolean> {
-    const session = this.sessions.get(id)
-    if (!session) {
-      return true
-    }
-    const result = await session.close(requested)
-    if (result.root !== 'exited' && !result.killDelivered) {
-      return false
-    }
-    if (result.root !== 'exited' || result.tree !== 'exited') {
-      throw new acquisition.AgentSessionAcquisitionRootExitObservedError(
-        new Error('Pi writer stopped without descendant exit proof'),
-        result.root === 'exited' ? 'exit-observed' : 'kill-delivered'
-      )
-    }
-    return true
+    return closePiRpcSession(this.sessions.get(id), true, observeClose)
   }
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
     this.closeSession(input.sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean => this.sessions.has(sessionId)
-  forceCloseSession = (id: string): Promise<boolean> => {
+  forceCloseSession: NonNullable<StructuredAgentSessionAdapter['forceCloseSession']> = (
+    id,
+    observeClose
+  ) => {
     this.sessions.get(id)?.fail(new Error('Pi event sink failed'))
-    return this.close(id, false)
+    return closePiRpcSession(this.sessions.get(id), false, observeClose)
   }
   disposeSession: NonNullable<StructuredAgentSessionAdapter['disposeSession']> = this.closeSession
   acknowledgeSessionRelease(id: string): void {

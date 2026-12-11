@@ -1,3 +1,4 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import {
   AuthenticationLinearError,
   LinearError,
@@ -106,7 +107,7 @@ export class LinearGraphQLClient {
     }
     let response: Response
     try {
-      response = await fetch(this.apiUrl, {
+      response = await mainSessionFetch(this.apiUrl, {
         ...this.requestInit,
         method: this.requestInit.method ?? 'POST',
         headers: mergedHeaders,

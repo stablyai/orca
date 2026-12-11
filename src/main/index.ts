@@ -1,6 +1,6 @@
-import { app, clipboard, dialog, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
-import { forwardOrcaCloudReturnLinks } from './startup/open-routing/orca-cloud-return-links'
+import { orcaCloudLinks } from './startup/open-routing/orca-cloud-activation-links'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
   isBackgroundLaunch,
@@ -62,8 +62,12 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
-import { setBackgroundWindowOpener } from './window/activation/background-window-open'
-import { captureCloudShareDeepLinks } from './hosted-sandbox/cloud-share-deep-link'
+import {
+  consumePendingOpenMobilePairing,
+  dispatchMobilePairingUiOpen,
+  setBackgroundWindowOpener,
+  setMobilePairingUiOpener
+} from './window/activation/background-window-open'
 import { installCloudAccountReadState } from './cloud-workspaces/install-cloud-account-read-state'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
@@ -87,6 +91,12 @@ async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<Brow
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
+ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
+  consumePendingOpenMobilePairing(e.sender.id)
+)
+setMobilePairingUiOpener((envId) =>
+  dispatchMobilePairingUiOpen(state.mainWindow, envId, focusExistingWindow)
+)
 
 function focusExistingWindow(request: DesktopActivationRequest = {}): void {
   focusExistingWindowAction(request)
@@ -110,19 +120,14 @@ function publishDeepLink(link: DeepLink): void {
 }
 
 function requestDesktopActivation(argv: readonly string[] = []): void {
-  // A team share link opens in the browser; bouncing through the Orca window first is noise.
-  if (captureCloudShareDeepLinks(argv)) {
+  if (orcaCloudLinks.captureActivation(argv)) {
     return
   }
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
   })
-  state.cloudWorkspaceLinks.capture(argv, (link) => {
-    state.mainWindow?.webContents.send('ui:openCloudWorkspaceLink', link)
-  })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
-  forwardOrcaCloudReturnLinks(argv, state.mainWindow)
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
@@ -190,6 +195,8 @@ if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
+  // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
+  void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
@@ -226,9 +233,8 @@ if (preflightReady) {
     desktopLaunch: !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
   })
   state.deepLinks.capture(process.argv)
-  captureCloudShareDeepLinks(process.argv)
+  orcaCloudLinks.captureLaunch(process.argv)
   state.pluginInstallLinks.capture(process.argv)
-  state.cloudWorkspaceLinks.capture(process.argv)
   // The first renderer pulls on mount; nothing listens this early.
   state.osOpenedDocuments.capture(process.argv)
   registerMainProcessIpcHandlers()

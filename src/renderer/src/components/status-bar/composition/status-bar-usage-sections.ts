@@ -11,6 +11,9 @@ import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
 import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
 
 export type StatusBarUsageSection = {
   key: string
@@ -44,17 +47,63 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
   ]
 }
 
-function formatSectionWindowLabel(window: RateLimitWindow, t: Translate): string {
+function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: number): string {
   const resetsAt = validResetAt(window.resetsAt)
   return resetsAt == null
     ? formatWindowLabel(window.windowMinutes)
-    : formatCompactResetDuration(resetsAt - Date.now(), t)
+    : formatCompactResetDuration(resetsAt - now, t)
+}
+
+function getRenderedStatusBarBuckets(
+  p: ProviderRateLimits
+): NonNullable<ProviderRateLimits['buckets']> {
+  if (!p.buckets?.length) {
+    return []
+  }
+  // Antigravity pool names vary by account tier; Gemini's experimental pools stay hidden.
+  return p.buckets.filter(
+    (bucket) =>
+      p.provider === 'antigravity' ||
+      STATUS_BAR_BUCKET_NAMES.has(bucket.name) ||
+      isCursorUsageBucket(bucket.name) ||
+      (p.provider === 'copilot' && bucket.name === COPILOT_AIC_BUCKET_NAME)
+  )
+}
+
+/** Reset timestamps whose countdown text is actually rendered inline by this chip in verbose mode. */
+export function getStatusBarCountdownResetTimestamps(
+  p: ProviderRateLimits | null,
+  mode: StatusBarUsageMode
+): (number | null | undefined)[] {
+  if (!p || mode !== 'verbose' || p.status === 'idle' || p.status === 'unavailable') {
+    return []
+  }
+  if (p.buckets?.length) {
+    const buckets = getRenderedStatusBarBuckets(p)
+    if (buckets.length > 0) {
+      return buckets
+        .filter(
+          (bucket) =>
+            isGroupedUsagePool(bucket) &&
+            clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT
+        )
+        .map((bucket) => bucket.resetsAt)
+    }
+    const fallback = p.session ?? p.monthly ?? p.weekly
+    return fallback ? [fallback.resetsAt] : []
+  }
+  return [
+    p.session?.resetsAt,
+    p.weekly?.resetsAt,
+    !p.session && !p.weekly ? p.monthly?.resetsAt : null
+  ]
 }
 
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t: Translate = translate
+  t: Translate = translate,
+  now: number = Date.now()
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
@@ -63,14 +112,7 @@ export function getStatusBarUsageSections(
     return getHeadlineSections(p, t)
   }
   if (p.buckets?.length) {
-    // Antigravity pool names vary by account tier; Gemini's experimental pools stay hidden.
-    const buckets = p.buckets.filter(
-      (bucket) =>
-        p.provider === 'antigravity' ||
-        STATUS_BAR_BUCKET_NAMES.has(bucket.name) ||
-        isCursorUsageBucket(bucket.name) ||
-        (p.provider === 'copilot' && bucket.name === COPILOT_AIC_BUCKET_NAME)
-    )
+    const buckets = getRenderedStatusBarBuckets(p)
     if (buckets.length > 0) {
       return buckets.map((bucket) => ({
         key: bucket.name,
@@ -82,15 +124,15 @@ export function getStatusBarUsageSections(
     const fallback = p.session ?? p.monthly ?? p.weekly
     // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
-      ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t) }]
+      ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t, now) }]
       : getHeadlineSections(p, t)
   }
   return [
     p.session
-      ? { key: 'session', window: p.session, label: formatSectionWindowLabel(p.session, t) }
+      ? { key: 'session', window: p.session, label: formatSectionWindowLabel(p.session, t, now) }
       : null,
     p.weekly
-      ? { key: 'weekly', window: p.weekly, label: formatSectionWindowLabel(p.weekly, t) }
+      ? { key: 'weekly', window: p.weekly, label: formatSectionWindowLabel(p.weekly, t, now) }
       : null,
     p.fableWeekly
       ? {
@@ -101,7 +143,7 @@ export function getStatusBarUsageSections(
       : null,
     // Monthly-only providers keep their limit inline; other plans show it in the details.
     p.monthly && !p.session && !p.weekly
-      ? { key: 'monthly', window: p.monthly, label: formatSectionWindowLabel(p.monthly, t) }
+      ? { key: 'monthly', window: p.monthly, label: formatSectionWindowLabel(p.monthly, t, now) }
       : null
   ].filter((section) => section !== null)
 }

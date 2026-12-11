@@ -10,6 +10,7 @@ import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-
 import { legacyCopyAsideNames } from './codex-rollout-legacy-copy-names'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
 import {
+  checkCodexWriterLockStatus,
   createCodexWriterLockSession,
   extractCodexLockIds,
   type CodexWriterLockSession
@@ -92,8 +93,9 @@ async function deleteRollout(
       ctx.result.failed += 1
       return 'done'
     }
-    if (await ctx.writerLocks.isOpen(homes, stem, ctx.signal)) {
-      ctx.kept.openInCodex += 1
+    const lockStatus = await checkCodexWriterLockStatus(ctx.writerLocks, homes, stem, ctx.signal)
+    if (lockStatus !== 'free') {
+      ctx.kept[lockStatus] += 1
       return 'done'
     }
     const names = [

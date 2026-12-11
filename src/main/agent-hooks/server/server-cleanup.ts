@@ -150,9 +150,9 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
             ? endedPresenceOf(previous)
             : { agent: identityOf()?.status.agentType ?? 'unknown', ended: true }
           : undefined)
-      if (endedPresence) {
-        this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
-      }
+      const recorded = endedPresence
+        ? this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
+        : undefined
       if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
         untouched.push(resolvedPaneKey)
         continue
@@ -160,8 +160,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       const resumeRow = options?.preserveResumeIdentity
         ? this.toRetainedProviderSessionRow(previous)
         : null
-      const retained =
-        resumeRow && endedPresence ? { ...resumeRow, agentPresence: endedPresence } : resumeRow
+      const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
       clearPane(resolvedPaneKey)
       if (retained) {
         admitLegacyAgentStatus(

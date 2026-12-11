@@ -78,7 +78,7 @@ export function NewBotDialog({
   onCreated,
   initialName,
   initialPurpose,
-  initialAgent,
+  initialSetup,
   initialProjectId,
   agentAskedBy,
   takingOver,
@@ -111,7 +111,7 @@ export function NewBotDialog({
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
-  const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask', runnable)
+  const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -246,6 +246,7 @@ export function NewBotDialog({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
+            launch: agentSetup.setup.launch,
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
@@ -375,8 +376,8 @@ export function NewBotDialog({
               cloud={cloud}
               showSubmitFeedback={submitted}
               agentAsked={
-                agentAskedBy && initialAgent && agentSetup.initial
-                  ? { by: agentAskedBy, agent: initialAgent, on: agentSetup.initial }
+                agentAskedBy && initialSetup && agentSetup.initial
+                  ? { by: agentAskedBy, agent: initialSetup.agent, on: agentSetup.initial }
                   : undefined
               }
             />

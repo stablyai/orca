@@ -7,6 +7,8 @@ export const ORCAD_BUILD_TARGET_FILENAME = '.build-target'
 export const ORCAD_WINDOWS_PROCESS_TREE_FILENAME = 'windows-process-tree.node'
 /** native/windows-security: secure-file ACLs without spawning icacls. */
 export const ORCAD_WINDOWS_SECURITY_FILENAME = 'windows-security.node'
+/** native/windows-registry: the raw binding, since a slot ships no node_modules/@orca package. */
+export const ORCAD_WINDOWS_REGISTRY_FILENAME = 'windows-registry.node'
 /** native/windows-cli-launcher: cmd.exe and .ps1 shims cannot carry every argv intact. */
 export const ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/orca.exe'
 /** native/provider-exec: POSIX provider CLIs launch through it; there is no fallback launcher. */
@@ -362,6 +364,7 @@ export function orcadArtifactFilenames(
     filenames.push(
       ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
       ORCAD_WINDOWS_SECURITY_FILENAME,
+      ORCAD_WINDOWS_REGISTRY_FILENAME,
       ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
     )
   } else {

@@ -139,6 +139,7 @@ export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as co
 // Host takes `agent` on bots.createOffer and puts it on the card; an older host drops it, and the card
 // would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
 export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
+export const BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY = 'bots.create-offer-launch.v1' as const
 
 // Older proposers drop `on` and would show a local offer.
 export const BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY =
@@ -151,6 +152,10 @@ export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 // Host takes `prune` on Activity's item marks (bots.items.owner.mark) and drops only what its own items say no
 // longer decides anything. An older host ignores the field, so a client sends it only where advertised.
 export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
+
+// Host takes `clearedThrough` on Activity's item marks (bots.items.owner.mark): one clear of every item through an
+// event, kept per person as `itemsCleared`. An older host drops the field, so a client sends it only where advertised.
+export const BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY = 'bots.item-clear-cursor.v1' as const
 
 // Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
 export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
@@ -192,8 +197,10 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
+  BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
 ] as const

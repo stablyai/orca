@@ -235,7 +235,8 @@ export class AcpSessionRuntime {
   async setModel(
     modelId: string,
     meta?: Meta,
-    timeoutMs: number | null = null
+    timeoutMs: number | null = null,
+    received?: (response: SetSessionModelResponse) => void
   ): Promise<SetSessionModelResponse> {
     const params: SetSessionModelRequest = {
       sessionId: this.sessionId(),
@@ -246,7 +247,7 @@ export class AcpSessionRuntime {
       'session/set_model',
       params,
       SetSessionModelResponseSchema,
-      undefined,
+      received,
       timeoutMs
     )
   }

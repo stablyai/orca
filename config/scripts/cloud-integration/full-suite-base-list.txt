@@ -56,3 +56,6 @@ src/main/daemon/shell-readiness/testing/shell-ready-bash-wrapper.test.ts
 src/main/native-chat/agent-session-journal/journal-domain-lifecycle.test.ts
 src/main/providers/local-pty/local-pty-shell-ready-wrapper-generation.test.ts
 src/main/ssh/legacy-relay/endpoints/ssh-relay-endpoint-incumbent-shell.integration.test.ts
+# sync-1210: fails identically on upstream cb626cc5e6e7 (same test and code) on omarchy, whose global git config sets
+# diff.mnemonicPrefix=true, so headers read c/ i/ instead of a/ b/.
+src/main/runtime/workspaces/task-folder/project-worktree-companion-actions.test.ts

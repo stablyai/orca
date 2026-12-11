@@ -31,7 +31,10 @@ export {
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
-  providerRelayRunUnknown
+  providerRelayRunAskProvenGone,
+  providerRelayRunUnknown,
+  type ProviderRelayRunGoneProof,
+  type ProviderRelayRunUnknownRequirement
 } from './provider-relay-run-verdicts'
 
 import { providerRelayAgentShared } from './provider-relay-shared-agents'

@@ -16,6 +16,7 @@ import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from './discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from './slack/slack-setup-request'
+import { openTelegramSetup } from './telegram/TelegramSetupMount'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
@@ -94,6 +95,10 @@ export function useConnectorSetup(bot: Bot): {
     }
     if (connector === 'discord') {
       openDiscordSetup()
+      return
+    }
+    if (connector === 'telegram') {
+      openTelegramSetup(bot)
       return
     }
     setSetupOpen(connector)

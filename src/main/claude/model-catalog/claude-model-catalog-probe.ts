@@ -55,8 +55,11 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
   }
 
 // Keep the saved list instead: a listing renewing the login can exit before saving it.
-async function skipWhileLoginRenewalDue(env: NodeJS.ProcessEnv): Promise<void> {
-  if (await claudeLoginRenewalDue(env)) {
+async function skipWhileLoginRenewalDue(
+  env: NodeJS.ProcessEnv,
+  signal?: AbortSignal
+): Promise<void> {
+  if (await claudeLoginRenewalDue(env, undefined, signal)) {
     throw new AgentModelCatalogListingStoppedError('Claude login renewal is due')
   }
 }
@@ -89,7 +92,7 @@ export async function runClaudeListing(
         request.signal
       )
     : []
-  await skipWhileLoginRenewalDue(env)
+  await skipWhileLoginRenewalDue(env, request.signal)
   const run = (args: readonly string[]) => {
     request.signal?.throwIfAborted()
     if (request.isCurrent && !request.isCurrent()) {
@@ -210,7 +213,7 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
-        await skipWhileLoginRenewalDue(env)
+        await skipWhileLoginRenewalDue(env, signal)
         const outcome = await runClaudeBackgroundAttempts({
           agentId: 'claude',
           run: (strictMcp) => {

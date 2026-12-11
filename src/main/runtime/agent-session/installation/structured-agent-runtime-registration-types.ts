@@ -1,6 +1,7 @@
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { AgentCliMinimumVersionPolicy } from '../../../agent-launch/preflight/agent-cli-minimum-version'
 import type { StructuredAgentCliConversations } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type {
   StructuredAgentSessionAdapter,
@@ -109,8 +110,8 @@ export type StructuredAgentLaunchCheck = {
   ) =>
     | Promise<{ command: string; prefixArgs: string[]; env: Record<string, string> }>
     | { command: string; prefixArgs: string[]; env: Record<string, string> }
-  /** The ascending releases that binary's `--version` must reach; see `agentCliMinimumVersion`. */
-  minimumVersions: readonly string[]
+  /** The release floors or family selector for this binary; see `agentCliMinimumVersion`. */
+  minimumVersions: AgentCliMinimumVersionPolicy
   /** Arguments before `--version`. */
   versionArgs?: readonly string[]
 }
@@ -141,6 +142,12 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   launchCheck?: StructuredAgentLaunchCheck
   /** How the host health snapshot finds this agent's chat program; absent answers unknown. */
   chatProgram?: StructuredAgentChatProgram
+  /** What keeps a new chat on `accountHome` from running Orca commands as itself, as a reason, or
+   *  null; absent when every chat's tools carry the chat's own identity. */
+  chatToolIdentityGap?: (
+    accountHome: AgentSessionAccountHome,
+    agentVersion: string | undefined
+  ) => Promise<string | null>
   /** The account a chat of this agent pins; see `StructuredAgentAccountHomeRequest`. */
   resolveAccountHome: (
     request: StructuredAgentAccountHomeRequest,

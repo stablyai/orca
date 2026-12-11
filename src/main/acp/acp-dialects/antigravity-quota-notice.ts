@@ -4,10 +4,11 @@ import type { AcpTurnEnding } from './acp-dialect'
 import { providerResetWaitMs } from './provider-reset-wait'
 
 // agy's notice lines, e.g. "<warning sign> Individual quota reached. Please upgrade your
-// subscription to increase your limits. Resets in 2h30m0s." The bundle must stay ASCII, so the
-// sign is escaped. Only these leads are agy's: other warning prose naming quota is the model's.
+// subscription to increase your limits. Resets in 2h30m0s." or "<warning sign> 5-hour third-party
+// usage limit reached. ..." The bundle must stay ASCII, so the sign is escaped. Only these leads
+// are agy's: other warning prose naming quota is the model's.
 const QUOTA_NOTICE_LEAD =
-  /^\u26a0 (?:Individual quota reached|You have exhausted your (?:quota|capacity) on this model)\b/
+  /^\u26a0 (?:(?:Individual|Third-party|Weekly) quota reached|(?:5-hour|Weekly) (?:third-party )?(?:(?:usage|quota) )?limit reached|(?:Third-party (?:usage|quota)|Usage|Quota) limit reached|You have exhausted your (?:quota|capacity) on this model|Your organization's prepaid balance is insufficient)\b/
 // agy's lines are far shorter; a longer chunk is the model's reply.
 const MAX_NOTICE_LENGTH = 2_048
 

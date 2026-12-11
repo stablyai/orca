@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -72,7 +73,9 @@ describe('OpenCode reactive wakeups', () => {
         return new FakeAcpChild(input, options, current)
       },
       onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
-      onEvent: (event) => host?.handleAdapterEvent(event)
+      onEvent: (event) => host?.handleAdapterEvent(event),
+      onChildWorkEvidence: (sessionId, evidence, producer) =>
+        host?.publishChildWorkEvidence(sessionId, evidence, producer)
     })
     const registry = new StructuredAgentRegistry([
       { definition: acpStructuredAgentDefinition(spec), adapter }
@@ -146,12 +149,30 @@ describe('OpenCode reactive wakeups', () => {
       return res.ok ? res.page.items : []
     }
     const turns = async () => (await items()).flatMap((i) => readAgentJournalTurn(i.body) ?? [])
+    const backgroundTasks = async () =>
+      (await items()).flatMap((i) =>
+        i.body.kind === 'message' ? i.body.blocks.filter(isBackgroundTaskBlock) : []
+      )
 
     const prompt1 = await sendPrompt('Watch the CI run in the background.', 0)
     emitBgShell('in_progress')
     chunk('agent', 'msg_initial', 'Watching CI in the background.')
     agent().reply(prompt1, { stopReason: 'end_turn' })
     await eventually(() => expect(completions).toEqual(['success']))
+    await eventually(async () =>
+      expect(await backgroundTasks()).toEqual([
+        expect.objectContaining({
+          taskId: 'sh_1',
+          state: 'working',
+          kind: 'command',
+          label: 'gh run watch'
+        })
+      ])
+    )
+    // A running background shell keeps the live child open across an idle release attempt.
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(agents).toHaveLength(1)
+    expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
 
     for (const body of [
       { sessionUpdate: 'session_info_update' },
@@ -180,6 +201,16 @@ describe('OpenCode reactive wakeups', () => {
     )
     wakeup('msg_shell_wakeup', ' All checks green.', 20_000)
     await eventually(() => expect(completions).toEqual(['success', 'success']))
+    await eventually(async () =>
+      expect(await backgroundTasks()).toEqual([
+        expect.objectContaining({
+          taskId: 'sh_1',
+          state: 'unverifiable',
+          kind: 'command',
+          label: 'gh run watch'
+        })
+      ])
+    )
 
     wakeup('msg_auto_reply', 'scheduled-turn-test', 20_000)
     await eventually(() => expect(completions).toEqual(['success', 'success', 'success']))
@@ -271,5 +302,42 @@ describe('OpenCode reactive wakeups', () => {
       }
     })
     expect(warnings).toEqual([])
+    // Reopen history catch-up must keep sh_1 settled rather than duplicating or relighting it.
+    expect(await backgroundTasks()).toEqual([
+      expect.objectContaining({
+        taskId: 'sh_1',
+        state: 'unverifiable',
+        label: 'gh run watch'
+      })
+    ])
+
+    // Spontaneous process exit settles any in-flight background shell durably in the journal.
+    const prompt4 = await sendPrompt('Start another background watch.', 2)
+    send({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_bg_exit',
+      title: 'shell',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'sleep 120', background: true }
+    })
+    send({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_bg_exit',
+      status: 'completed',
+      rawOutput: { metadata: { status: 'running', shellID: 'sh_exit' } }
+    })
+    agent().reply(prompt4, { stopReason: 'end_turn' })
+    await eventually(async () =>
+      expect(await backgroundTasks()).toContainEqual(
+        expect.objectContaining({ taskId: 'sh_exit', state: 'working', label: 'sleep 120' })
+      )
+    )
+    agent().close()
+    await eventually(async () =>
+      expect(await backgroundTasks()).toContainEqual(
+        expect.objectContaining({ taskId: 'sh_exit', state: 'unverifiable', label: 'sleep 120' })
+      )
+    )
   })
 })

@@ -7,6 +7,7 @@ import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { agyLoginLink } from './antigravity-sign-in-url'
 
 export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign-in again.'
 
@@ -24,6 +25,11 @@ const EMAIL_PATTERN =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
 const STACK_FRAME_PATTERN = /^(?:at\s|File\s"|Traceback\b)/i
+// agy 1.5.x ends a failed login with `Error: couldn't log in: <cause>`.
+const AGY_ERROR_LINE_PATTERN = /^Error:(?:\s*couldn't log in:)?\s*(.*)$/i
+// Go's url.Error prefix, e.g. `Post "https://oauth2.googleapis.com/token": `. The redactor reads
+// `token": dial` as a credential assignment and garbles the reason, and the URL adds nothing.
+const GO_POST_URL_ERROR_PREFIX = /\bPost "(?:[^"\\\r\n]|\\.)*":\s*/g
 
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
 function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
@@ -48,21 +54,16 @@ export function agyLoginLogSummary(output: string, options?: { truncated?: boole
   return `…${collapsed.slice(-(MAX_LOG_SUMMARY_CHARS - 1)).trimStart()}`
 }
 
-/** Short, user-readable reason from pre-link agy output when safe to show, else null. */
-function agyPreLinkFailureDetail(output: string, truncated = false): string | null {
-  const lines = sanitizeAgyLoginOutput(output, truncated)
+function sanitizedLines(output: string, truncated: boolean): string[] {
+  return sanitizeAgyLoginOutput(output, truncated)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-  const firstIndex = lines.findIndex((line) => !STACK_FRAME_PATTERN.test(line))
-  if (firstIndex === -1) {
-    return null
-  }
-  const first = lines[firstIndex]!
-  const next = lines[firstIndex + 1]
-  const combined =
-    first.endsWith(',') && next && !STACK_FRAME_PATTERN.test(next) ? `${first} ${next}` : first
-  const candidate = combined.replace(/\s+/g, ' ').trim()
+}
+
+/** `raw` as one bounded, user-readable line when safe to show, else null. */
+function safeFailureDetail(raw: string): string | null {
+  const candidate = raw.replace(/\s+/g, ' ').trim()
   if (/^[{[]/.test(candidate)) {
     return null
   }
@@ -81,6 +82,42 @@ function agyPreLinkFailureDetail(output: string, truncated = false): string | nu
   return candidate.length > MAX_USER_DETAIL_CHARS
     ? `${candidate.slice(0, MAX_USER_DETAIL_CHARS - 1).trimEnd()}…`
     : candidate
+}
+
+/** Short, user-readable reason from pre-link agy output when safe to show, else null. */
+function agyPreLinkFailureDetail(output: string, truncated = false): string | null {
+  const lines = sanitizedLines(output, truncated)
+  const firstIndex = lines.findIndex((line) => !STACK_FRAME_PATTERN.test(line))
+  if (firstIndex === -1) {
+    return null
+  }
+  const first = lines[firstIndex]!
+  const next = lines[firstIndex + 1]
+  return safeFailureDetail(
+    first.endsWith(',') && next && !STACK_FRAME_PATTERN.test(next) ? `${first} ${next}` : first
+  )
+}
+
+/** The reason agy's last `Error:` line after the link gives, when safe to show, else null. */
+function agyPostLinkFailureDetail(output: string, truncated = false): string | null {
+  // Why: an `Error:` line printed before the link (e.g. a browser-open warning) is not why the
+  // code exchange failed, so only output after the link may name the cause.
+  const lines = output.split(/\r?\n/)
+  const linkIndex = lines.findLastIndex((line) => agyLoginLink(line) !== null)
+  if (linkIndex === -1) {
+    return null
+  }
+  const afterLink = lines
+    .slice(linkIndex + 1)
+    .join('\n')
+    .replace(GO_POST_URL_ERROR_PREFIX, '')
+  for (const line of sanitizedLines(afterLink, truncated).toReversed()) {
+    const cause = AGY_ERROR_LINE_PATTERN.exec(line)?.[1]
+    if (cause) {
+      return safeFailureDetail(cause)
+    }
+  }
+  return null
 }
 
 /** What a failed `agy acp --login` says, from its output. */
@@ -105,6 +142,11 @@ export function agyLoginFailure(
     const detail = agyPreLinkFailureDetail(output, options.truncated)
     if (detail) {
       return `Could not start Antigravity sign-in: ${detail}`
+    }
+  } else {
+    const detail = agyPostLinkFailureDetail(output, options?.truncated)
+    if (detail) {
+      return `Google sign-in for Antigravity failed: ${detail}. Start sign-in again.`
     }
   }
   return SIGN_IN_FAILED

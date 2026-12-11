@@ -113,7 +113,10 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
                   <SidebarPageDragContext.Provider value={sidebar.pageDrag}>
                     {/* Split pane headings read their agent marks from the bar's summaries. */}
                     <MobileSessionTabSummariesContext.Provider value={summaries}>
-                      <MobileSessionContentRow controller={controller} />
+                      <MobileSessionContentRow
+                        controller={controller}
+                        connectionIssue={connectionIssue}
+                      />
                     </MobileSessionTabSummariesContext.Provider>
                   </SidebarPageDragContext.Provider>
                 </BotPanelOpenContext.Provider>
