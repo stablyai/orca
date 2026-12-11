@@ -423,7 +423,9 @@
       "sendSteer": "Направить",
       "sendSteerQueued": "Направить следующее",
       "sendQueueHint": "Выполнится после текущего хода",
-      "sendSteerHint": "Попадёт в то, что агент делает сейчас"
+      "sendSteerHint": "Попадёт в то, что агент делает сейчас",
+      "promptSuggestionHint": "Смахните вправо, чтобы принять предложение",
+      "acceptPromptSuggestion": "Принять предложение"
     },
     "contextUsage": {
       "title": "Контекст",

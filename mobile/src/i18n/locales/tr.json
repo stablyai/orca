@@ -407,7 +407,9 @@
       "sendSteer": "Yönlendir",
       "sendSteerQueued": "Sıradakini yönlendir",
       "sendQueueHint": "Geçerli tur bittikten sonra çalışır",
-      "sendSteerHint": "Ajanın şu anda yaptığı işe katılır"
+      "sendSteerHint": "Ajanın şu anda yaptığı işe katılır",
+      "promptSuggestionHint": "Öneriyi kullanmak için sağa kaydırın",
+      "acceptPromptSuggestion": "Öneriyi kullan"
     },
     "contextUsage": {
       "title": "Bağlam",

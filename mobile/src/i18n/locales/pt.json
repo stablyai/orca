@@ -415,7 +415,9 @@
       "sendSteer": "Orientar",
       "sendSteerQueued": "Orientar o próximo",
       "sendQueueHint": "Executa depois do turno atual",
-      "sendSteerHint": "Entra no que o agente está fazendo agora"
+      "sendSteerHint": "Entra no que o agente está fazendo agora",
+      "promptSuggestionHint": "Deslize para a direita para aceitar a sugestão",
+      "acceptPromptSuggestion": "Aceitar sugestão"
     },
     "contextUsage": {
       "title": "Contexto",

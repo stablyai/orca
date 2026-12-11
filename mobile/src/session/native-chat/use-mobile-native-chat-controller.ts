@@ -23,6 +23,7 @@ type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] 
   client: RpcClient | null
   /** The route's paired host; differs from `client` only when a server executes the workspace. */
   pairedHostClient: RpcClient | null
+  activeHandle?: string | null
   deviceTokenRef: MutableRefObject<string | null>
   nativeChatInputLeaseReady: boolean
   /** Live socket state; the lease collapses on disconnect but one render later. */

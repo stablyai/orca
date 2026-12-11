@@ -407,7 +407,9 @@
       "sendSteer": "Steuern",
       "sendSteerQueued": "Wartende steuern",
       "sendQueueHint": "Läuft nach dem aktuellen Durchgang",
-      "sendSteerHint": "Fließt in das ein, was der Agent gerade tut"
+      "sendSteerHint": "Fließt in das ein, was der Agent gerade tut",
+      "promptSuggestionHint": "Nach rechts wischen, um den Vorschlag zu übernehmen",
+      "acceptPromptSuggestion": "Vorschlag übernehmen"
     },
     "contextUsage": {
       "title": "Kontext",

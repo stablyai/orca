@@ -407,7 +407,9 @@
       "sendSteer": "今すぐ送信",
       "sendSteerQueued": "次を今すぐ送信",
       "sendQueueHint": "現在のターンの後に実行します",
-      "sendSteerHint": "Agent が今行っている作業に加えます"
+      "sendSteerHint": "Agent が今行っている作業に加えます",
+      "promptSuggestionHint": "右にスワイプして候補を使用します",
+      "acceptPromptSuggestion": "候補を使用"
     },
     "contextUsage": {
       "title": "コンテキスト",

@@ -161,6 +161,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
             if (!landed) {
               // The provider gave nothing, so trust the live model.
               this.providerSnapshotPreferredPtys.delete(ptyId)
+              this.notifyScreenSeeded(ptyId)
             } else {
               // Live bytes moved this model on, so the late image is stale; capture once more.
               this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, false)
@@ -203,6 +204,9 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
           (seeded || (retryLateSeed && !seedTimedOut))
         ) {
           this.providerSnapshotPreferredPtys.delete(ptyId)
+        }
+        if (this.headlessTerminals.get(ptyId) === state) {
+          this.notifyScreenSeeded(ptyId)
         }
       })
   }

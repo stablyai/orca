@@ -402,7 +402,9 @@
       "sendSteer": "引導",
       "sendSteerQueued": "引導下一則",
       "sendQueueHint": "在目前回合結束後執行",
-      "sendSteerHint": "加入代理程式目前正在進行的工作"
+      "sendSteerHint": "加入代理程式目前正在進行的工作",
+      "promptSuggestionHint": "向右滑動即可採用建議",
+      "acceptPromptSuggestion": "採用建議"
     },
     "contextUsage": {
       "title": "上下文",
