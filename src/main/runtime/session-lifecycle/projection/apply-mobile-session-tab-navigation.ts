@@ -129,7 +129,10 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   async selectCreatedMobileSessionTabForClient(
     worktreeId: string,
     surface: { tabId: string; leafId: string } | { sessionId: string },
-    clientNavigationId: string
+    clientNavigationId: string,
+    /** `follow`: the caller asked for this focus itself, so its frame carries a follow intent and its
+     *  renderer moves to the tab. Absent, only the stored selection changes, as a host action on its behalf. */
+    options: { follow?: boolean } = {}
   ): Promise<boolean> {
     const resolvedWorktreeId =
       'sessionId' in surface
@@ -150,7 +153,13 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     if (!tab) {
       return false
     }
-    this.applyMobileSessionTabNavigation(snapshot, tab.id, 'caller', clientNavigationId)
+    this.applyMobileSessionTabNavigation(
+      snapshot,
+      tab.id,
+      'caller',
+      clientNavigationId,
+      options.follow === true
+    )
     return true
   }
 

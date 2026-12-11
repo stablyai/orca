@@ -91,7 +91,9 @@ export async function openAgentConversation(
 }
 
 /** The calling paired device's own view: reopen the row it may still hide, then select it there.
- *  Bookkeeping, never a gate: the chat is open either way, so a view that cannot take it says so. */
+ *  `--focus` is the caller's own request, so its frame carries a follow intent and its renderer
+ *  moves; a host window is never asked to move. Bookkeeping, never a gate: the chat is open either
+ *  way, so a view that cannot take it says so. */
 async function selectTabForCaller(
   ctx: RpcContext,
   workspaceId: string,
@@ -106,7 +108,8 @@ async function selectTabForCaller(
     return await ctx.runtime.selectCreatedMobileSessionTabForClient(
       workspaceId,
       { sessionId },
-      clientNavigationId
+      clientNavigationId,
+      { follow: true }
     )
   } catch {
     return false

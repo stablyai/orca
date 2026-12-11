@@ -12,6 +12,8 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { availableRevealWorkspace } from '../session-tabs/chat/structured-workspace-authority.test-fixture'
 import type { RpcResponse } from '../rpc/core'
 import { RpcDispatcher } from '../rpc/dispatcher'
@@ -45,8 +47,10 @@ const PAIRED_CLI: RpcDispatchStreamingOptions = {
 }
 let rig: QueuedMessageTestRig | undefined
 let directory: string | undefined
+const unsubscribers: (() => void)[] = []
 
 afterEach(async () => {
+  unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe())
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
@@ -109,7 +113,29 @@ async function start(
       },
       transport
     )
-  return { ...state, rig: current, open, focused }
+  const frames = framesFor(state.runtime)
+  return { ...state, rig: current, open, focused, frames }
+}
+
+/** Every session-tabs frame this host sends one paired client. */
+function framesFor(runtime: {
+  onMobileSessionTabsChanged: (
+    listener: (frame: RuntimeMobileSessionTabsResult) => void,
+    clientNavigationId?: string,
+    clientKind?: 'mobile' | 'runtime'
+  ) => () => void
+}): (clientNavigationId: string) => RuntimeMobileSessionTabsResult[] {
+  return (clientNavigationId) => {
+    const received: RuntimeMobileSessionTabsResult[] = []
+    unsubscribers.push(
+      runtime.onMobileSessionTabsChanged(
+        (frame) => received.push(frame),
+        clientNavigationId,
+        'runtime'
+      )
+    )
+    return received
+  }
 }
 
 function errorOf(response: RpcResponse): { code: string; message: string; data?: unknown } {
@@ -126,7 +152,7 @@ function chatRow(runtime: {
     {
       snapshotVersion: number
       activeTabId: string | null
-      tabs: { sessionId?: string; isActive?: boolean }[]
+      tabs: { id: string; sessionId?: string; isActive?: boolean }[]
     }
   >
 }) {
@@ -171,12 +197,32 @@ it('focuses the reopened tab only when asked', async () => {
 })
 
 it('a paired caller focuses its own view and never this host window', async () => {
-  const { open, focused } = await start()
+  const { open, focused, runtime, frames } = await start()
+  const received = frames('device-1')
 
   const result = resultOf<AgentOpenResult>(await open(ADDRESS, true, PAIRED_CLI))
 
   expect(result.focused).toBe(true)
   expect(focused).toEqual([])
+  // The caller's own frame carries the follow intent, so its renderer moves to the reopened chat.
+  await eventually(() => {
+    const follow = received.find((frame) => frame.navigationIntent === 'follow')
+    expect(follow?.activeTabId).toBe(
+      chatRow(runtime).tabs.find((tab) => tab.sessionId === CHAT)?.id
+    )
+  })
+})
+
+it('a paired open without --focus never asks the caller to follow', async () => {
+  const { open, runtime, frames } = await start()
+  const received = frames('device-1')
+
+  const result = resultOf<AgentOpenResult>(await open(ADDRESS, undefined, PAIRED_CLI))
+
+  expect(result.focused).toBe(false)
+  await eventually(() => expect(received.length).toBeGreaterThan(0))
+  expect(received.some((frame) => frame.navigationIntent === 'follow')).toBe(false)
+  expect(chatRow(runtime).tabs.some((tab) => tab.sessionId === CHAT)).toBe(true)
 })
 
 it('an open without --focus republishes a row main already holds, without selecting it', async () => {
