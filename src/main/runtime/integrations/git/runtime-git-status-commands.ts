@@ -22,6 +22,7 @@ import type {
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
   localGitOptionsForTarget,
+  normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
@@ -87,7 +88,12 @@ export class RuntimeGitStatusCommands {
     options: GitHistoryOptions = {}
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistory(target.worktree.path, options)
+    return requireRuntimeGitProvider(target).getHistory(
+      target.worktree.path,
+      options.filePath
+        ? { ...options, filePath: normalizeRuntimeGitRelativePath(options.filePath) }
+        : options
+    )
   }
 
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {

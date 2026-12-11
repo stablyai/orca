@@ -59,7 +59,8 @@ export const GIT_METHODS = [
         branchListOnly: params.branchListOnly,
         refs: params.refs,
         historyToken: params.historyToken,
-        skip: params.skip
+        skip: params.skip,
+        filePath: params.filePath
       })
   }),
   defineMethod({

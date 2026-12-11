@@ -12,6 +12,11 @@ import type {
 import type { WorktreeAtRiskLocalFiles } from '../../../../../shared/worktree/removal/at-risk-local-files'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import {
+  FILE_HISTORY_UPDATE_REQUIRED_MESSAGE,
+  GIT_FILE_HISTORY_CAPABILITY
+} from '../../../../../shared/source-control/runtime/git-graph-capabilities'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 export async function getRuntimeGitStatus(
@@ -251,6 +256,13 @@ export async function getRuntimeGitHistory(
       ...options,
       ...(wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
+  }
+  if (
+    options.filePath &&
+    !(await runtimeEnvironmentSupportsCapability(target.environmentId, GIT_FILE_HISTORY_CAPABILITY))
+  ) {
+    // Older hosts drop the unknown filter and would answer with the whole repo history.
+    throw new Error(FILE_HISTORY_UPDATE_REQUIRED_MESSAGE)
   }
   return callRuntimeRpc<GitHistoryResult>(
     target,

@@ -252,7 +252,8 @@ export async function loadGitHistoryFromExecutor(
         ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
         ...(skip > 0 ? [`--skip=${skip}`] : []),
         `-n${limit + 1}`,
-        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
+        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin']),
+        ...(options.filePath ? ['--follow', '--', options.filePath] : [])
       ],
       cwd,
       refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`

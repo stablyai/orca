@@ -42,6 +42,7 @@ export type UISliceContextual = {
     | 'preserved-branch-review'
     | 'forget-ssh-workspace'
     | 'confirm-add-project-from-folder'
+    | 'file-git-history'
     | 'confirm-non-git-folder'
     | 'confirm-remove-folder'
     | 'confirm-sleep-twin'

@@ -69,6 +69,8 @@ export type GitHistoryOptions = {
   /** With branchOnly: list the commits only; `branch` names the base without range counts. */
   branchListOnly?: boolean
   skip?: number
+  /** Worktree-relative file: list only commits that touched it, following renames. */
+  filePath?: string
 }
 
 export type GitHistoryBranchRange = {

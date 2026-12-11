@@ -11,6 +11,7 @@ import {
   Files,
   FolderPlus,
   Globe,
+  History,
   ListCollapse,
   Pencil,
   Search,
@@ -49,6 +50,9 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -103,6 +107,13 @@ export function FileExplorerRowContextMenu({
   const t = useTranslate()
   const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeRepo = useRepoById(useActiveWorktree()?.repoId ?? null)
+  // Non-git folder projects have no history; folder workspaces resolve the file's child repo.
+  const showFileHistory =
+    !node.isDirectory &&
+    !node.outsideProject &&
+    activeWorktreeId !== null &&
+    (!activeRepo || !isFolderRepo(activeRepo))
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -231,6 +242,20 @@ export function FileExplorerRowContextMenu({
         >
           <Eye />
           {t('auto.components.right.sidebar.FileExplorerRow.d87a4c42e1', 'Open Markdown Preview')}
+        </ContextMenuItem>
+      )}
+      {showFileHistory && (
+        <ContextMenuItem
+          onSelect={() =>
+            useAppStore.getState().openModal('file-git-history', {
+              worktreeId: activeWorktreeId,
+              filePath: node.path,
+              relativePath: fileExplorerNodeTabRelativePath(node)
+            })
+          }
+        >
+          <History />
+          {t('auto.components.right.sidebar.FileExplorerRow.showFileHistory', 'Show File History')}
         </ContextMenuItem>
       )}
       {showRemoteDownloadAction && (
