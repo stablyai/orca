@@ -44,6 +44,14 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
       android: { elevation: 8 }
     })
   },
+  // A chat drawn in a drawer keeps the chat's own canvas and edge-to-edge rows, as desktop's sheet does.
+  drawerChat: {
+    backgroundColor: colors.chatCanvas,
+    paddingHorizontal: 0
+  },
+  bottomExtensionChat: {
+    backgroundColor: colors.chatCanvas
+  },
   drawerFill: {
     // Give flex results/dock a height budget; fill height alone leaves staticContent content-sized.
     overflow: 'hidden',

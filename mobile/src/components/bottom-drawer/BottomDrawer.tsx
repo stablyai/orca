@@ -36,6 +36,8 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
+  fillRatio?: number
+  surface?: 'sheet' | 'chat'
 }
 
 const SHOWN = 'shown'

@@ -58,6 +58,10 @@ export type MountedBottomDrawerProps = {
   scrollResetKey?: string | null
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** With fillAvailable, the share of the screen's height the sheet takes; unset fills to the status bar. */
+  fillRatio?: number
+  /** 'chat' paints the chat canvas edge to edge, for a sheet that shows a transcript. */
+  surface?: 'sheet' | 'chat'
 }
 
 export function MountedBottomDrawer({
@@ -72,7 +76,9 @@ export function MountedBottomDrawer({
   dismissible = true,
   zIndex = 1000,
   scrollResetKey = null,
-  dimsBackground = true
+  dimsBackground = true,
+  fillRatio,
+  surface = 'sheet'
 }: MountedBottomDrawerProps) {
   const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
@@ -102,7 +108,10 @@ export function MountedBottomDrawer({
         screenHeight,
         topInset: insets.top,
         keyboardInset,
-        topGap: spacing.lg
+        topGap:
+          fillRatio === undefined
+            ? spacing.lg
+            : Math.max(spacing.lg, screenHeight * (1 - fillRatio) - insets.top)
       })
     : undefined
 
@@ -326,6 +335,7 @@ export function MountedBottomDrawer({
             testID="bottom-drawer-sheet"
             style={[
               styles.drawer,
+              surface === 'chat' ? styles.drawerChat : null,
               fillAvailable ? styles.drawerFill : null,
               {
                 width: '100%',
@@ -344,7 +354,9 @@ export function MountedBottomDrawer({
             }}
           >
             {body}
-            <View style={styles.bottomExtension} />
+            <View
+              style={[styles.bottomExtension, surface === 'chat' && styles.bottomExtensionChat]}
+            />
           </Animated.View>
         </View>
       </GestureHandlerRootView>

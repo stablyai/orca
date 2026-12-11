@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   NativeChatMessage,
@@ -60,8 +61,14 @@ export function MobileNativeChatSubagentSheetHost({
   history?: MobileNativeChatSubagentSheetHistory
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
+  const openId = subagents?.openId ?? null
+  // The drawer slides away still showing the child it closed on; a new open swaps it at once.
+  const [shownId, setShownId] = useState(openId)
+  if (openId !== null && openId !== shownId) {
+    setShownId(openId)
+  }
   const sheet = useMobileNativeChatSubagentSheet({
-    openId: subagents?.openId ?? null,
+    openId: shownId,
     rows: subagents?.rows ?? EMPTY_ROWS,
     entries: subagents?.entries ?? EMPTY_ENTRIES,
     onOpen: subagents?.onOpen,
@@ -88,7 +95,9 @@ export function MobileNativeChatSubagentSheetHost({
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
       waitingPrompt={mobileNativeChatSubagentWaitingPrompt(sheet.agentId, prompts)}
+      visible={openId !== null}
       onClose={subagents.onClose}
+      onAfterClose={() => setShownId(null)}
       onOpen={sheet.onOpenSheetAgent}
       history={history}
     />
