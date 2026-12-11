@@ -24,7 +24,11 @@ const REASON_MESSAGES: Record<string, string> = {
   value_too_large: 'Values can be up to 8 KB.',
   subscription_token_refused:
     'This is a Claude or ChatGPT subscription token, so it can’t be saved as a secret.',
-  cloud_projects_unavailable: 'Orca Cloud projects aren’t available yet.'
+  cloud_projects_unavailable: 'Orca Cloud projects aren’t available yet.',
+  invalid_scope: 'Pick where to save the value: the project, just you, or this workspace.',
+  sandbox_id: 'This workspace isn’t an Orca Cloud workspace of this project.',
+  workspace_not_found:
+    'This workspace isn’t yours, or it isn’t an Orca Cloud workspace of this project.'
 }
 
 export function cloudProjectErrorMessage(code: string, reason?: string | null): string {

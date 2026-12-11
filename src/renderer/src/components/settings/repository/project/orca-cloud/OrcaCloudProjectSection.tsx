@@ -10,7 +10,6 @@ import { SettingsGroup } from '../../../section-layout/SettingsGroup'
 import type { OrcaCloudProjectStatus } from '../../../../../../../shared/hosted-sandbox/cloud-project-api'
 import type { OrcaCloudProjectRefusal } from '../../../../../../../shared/project/cloud/project-cloud-link'
 import type { Project } from '../../../../../../../shared/project/project-types'
-import { OrcaCloudProjectVariables } from './OrcaCloudProjectVariables'
 import { useOrcaCloudProjectHost, type OrcaCloudProjectHost } from './use-orca-cloud-project'
 
 function refusalCopy(refusal: OrcaCloudProjectRefusal, t: Translate): string {
@@ -211,7 +210,15 @@ export function OrcaCloudProjectSection({ project }: { project: Project }): Reac
         )}
         {host.error ? <InlineError title={host.error.message} layout="line" /> : null}
       </SettingsGroup>
-      {host.variables ? <OrcaCloudProjectVariables variables={host.variables} host={host} /> : null}
+      {host.status?.state === 'linked' ? (
+        // Values moved to the Secrets section, where Orca Cloud is one of the hosts.
+        <div className="text-sm text-muted-foreground">
+          {t(
+            'settings.project.orcaCloud.secretsMoved',
+            'Set secret values in Secrets & environment: pick Orca Cloud as the host.'
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }

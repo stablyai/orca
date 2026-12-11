@@ -41,18 +41,20 @@ function RepoPicker({
   return (
     <div className="flex items-center gap-2">
       <Label htmlFor={id} variant="settings" className="shrink-0">
-        {t('cloudSecrets.repo.label', 'Repository')}
+        {t('cloudSecrets.repo.projectLabel', 'Project')}
       </Label>
       <Select
         value={value ?? NO_REPO}
         onValueChange={(next) => onChange(next === NO_REPO ? null : next)}
       >
         <SelectTrigger id={id} size="sm" className="w-64">
-          <SelectValue placeholder={t('cloudSecrets.repo.choose', 'Choose a repository')} />
+          <SelectValue placeholder={t('cloudSecrets.repo.chooseProject', 'Choose a project')} />
         </SelectTrigger>
         <SelectContent>
           {allowNone ? (
-            <SelectItem value={NO_REPO}>{t('cloudSecrets.repo.none', 'No repository')}</SelectItem>
+            <SelectItem value={NO_REPO}>
+              {t('cloudSecrets.repo.noProject', 'No project')}
+            </SelectItem>
           ) : null}
           {repos.map((repo) => (
             <SelectItem key={repo.key} value={repo.key}>
@@ -184,8 +186,8 @@ function EffectiveTab({
         )
       : inTeam && personalInPlay
         ? t(
-            'cloudSecrets.effective.privateNote',
-            'Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only shared and repository values.'
+            'cloudSecrets.effective.privateNoteTeam',
+            'Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only team and project values.'
           )
         : null
   return (
@@ -231,8 +233,8 @@ export function CloudSecretsPane({
   const teamCaller = caller !== null && caller.orgId !== null
   const withViewer: CloudSecretPeople = { ...people, viewerUserId: caller?.userId ?? null }
   const adminNotice = t(
-    'cloudSecrets.readOnly.shared',
-    'Ask an owner or admin to change shared secrets.'
+    'cloudSecrets.readOnly.team',
+    'Ask an owner or admin to change team secrets.'
   )
 
   return (
@@ -330,10 +332,10 @@ export function CloudSecretsPane({
               <div className="rounded-md border border-border/60">
                 <CloudEmptyState
                   icon={FolderPlus}
-                  title={t('cloudSecrets.repo.noReposTitle', 'No GitHub repositories yet')}
+                  title={t('cloudSecrets.repo.noProjectsTitle', 'No projects on GitHub yet')}
                   description={t(
-                    'cloudSecrets.repo.noReposDetail',
-                    'Repository secrets follow a GitHub repository. Add a project with a GitHub remote to set them.'
+                    'cloudSecrets.repo.noProjectsDetail',
+                    'Project secrets follow the project’s GitHub repository. Add a project with a GitHub remote to set them.'
                   )}
                   action={
                     onAddProject ? (
@@ -361,14 +363,17 @@ export function CloudSecretsPane({
                     onSetUpAgent={onSetUpAgent}
                     people={withViewer}
                     readOnlyNotice={t(
-                      'cloudSecrets.readOnly.repo',
-                      'Ask an owner or admin to change this repository’s secrets.'
+                      'cloudSecrets.readOnly.project',
+                      'Ask an owner or admin to change this project’s secrets.'
                     )}
                     description={t(
-                      'cloudSecrets.repo.description',
-                      'Cloud workspaces of this repository get these, for whoever starts them.'
+                      'cloudSecrets.repo.projectDescription',
+                      'Cloud workspaces of this project get these, for whoever starts them. A project on Orca Cloud also sets them in Project Settings → Secrets & environment.'
                     )}
-                    emptyTitle={t('cloudSecrets.repo.emptyTitle', 'No secrets for this repository')}
+                    emptyTitle={t(
+                      'cloudSecrets.repo.projectEmptyTitle',
+                      'No secrets for this project'
+                    )}
                     emptyDetail={t(
                       'cloudSecrets.repo.emptyDetail',
                       'Add the variables this project needs to run, such as DATABASE_URL, or paste its .env file.'

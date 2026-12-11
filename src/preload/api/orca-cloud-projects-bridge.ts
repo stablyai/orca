@@ -8,8 +8,8 @@ export const orcaCloudProjectsApi = {
   unlink: (projectId) => ipcRenderer.invoke('orcaCloudProjects:unlink', projectId),
   sync: (projectId) => ipcRenderer.invoke('orcaCloudProjects:sync', projectId),
   variables: (projectId) => ipcRenderer.invoke('orcaCloudProjects:variables', projectId),
-  setVariable: (projectId, name, value) =>
-    ipcRenderer.invoke('orcaCloudProjects:setVariable', projectId, name, value),
-  removeVariable: (projectId, name) =>
-    ipcRenderer.invoke('orcaCloudProjects:removeVariable', projectId, name)
+  setVariable: (projectId, name, value, target) =>
+    ipcRenderer.invoke('orcaCloudProjects:setVariable', projectId, name, value, target),
+  removeVariable: (projectId, name, target) =>
+    ipcRenderer.invoke('orcaCloudProjects:removeVariable', projectId, name, target)
 } satisfies PreloadApi['orcaCloudProjects']
