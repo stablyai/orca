@@ -6,6 +6,7 @@ import * as SheetPrimitive from 'radix-ui/dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { usePortalContainer } from './portal-container-context'
+import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
@@ -31,11 +32,13 @@ function SheetOverlay({
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
+  const insidePopover = useInsidePopover()
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
         'fixed inset-0 z-50 bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        insidePopover && 'z-[65]',
         className
       )}
       // Disable native dragging: the titlebar hit-test ignores z-index and would drag the window instead of activating sheet controls.
@@ -47,16 +50,16 @@ function SheetOverlay({
 
 const sheetContentVariants = cva(
   // Match dropdown/dialog surface/border/shadow tokens for a visible edge in either theme.
-  'fixed z-50 flex flex-col gap-0 bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none transition ease-in-out dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300',
+  'fixed z-50 flex flex-col gap-0 border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none transition ease-in-out dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300',
   {
     variants: {
       side: {
         right:
-          'inset-y-0 right-0 h-full w-3/4 border-l border-black/14 dark:border-white/14 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-[560px]',
-        left: 'inset-y-0 left-0 h-full w-3/4 border-r border-black/14 dark:border-white/14 data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-[560px]',
-        top: 'inset-x-0 top-0 h-auto border-b border-black/14 dark:border-white/14 data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
+          'inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-[560px]',
+        left: 'inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-[560px]',
+        top: 'inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
         bottom:
-          'inset-x-0 bottom-0 h-auto border-t border-black/14 dark:border-white/14 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom'
+          'inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom'
       }
     },
     defaultVariants: {
@@ -81,6 +84,7 @@ function SheetContent({
     overlayStyle?: React.CSSProperties
   }) {
   const t = useTranslate()
+  const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
   return (
     <SheetPortal>
@@ -88,7 +92,7 @@ function SheetContent({
       <OverlayFocusScope value={scope}>
         <SheetPrimitive.Content
           data-slot="sheet-content"
-          className={cn(sheetContentVariants({ side }), className)}
+          className={cn(sheetContentVariants({ side }), insidePopover && 'z-[65]', className)}
           // Disable native dragging where portaled sheet headers overlap the titlebar.
           style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           {...props}

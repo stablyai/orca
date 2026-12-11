@@ -24,7 +24,7 @@ const BASE: SecretRequestCardModel = {
   agent: 'Claude',
   name: 'NPM_TOKEN',
   reason: 'Needed to install @acme packages from npm.acme.dev.',
-  suggestedRepo: false,
+  suggestedScope: null,
   scopes: ['personal', 'repo'],
   scope: 'personal',
   value: '',
@@ -57,7 +57,7 @@ const frame = (model: Partial<SecretRequestCardModel>) =>
 
 export const open = frame({ value: 'npm_9f2cA81bX7' })
 export const openWithMore = frame({ more: 2 })
-export const repoHint = frame({ suggestedRepo: true })
+export const repoHint = frame({ suggestedScope: 'repo' })
 export const personalOnly = frame({ scopes: ['personal'] })
 /** A shared workspace, and the person can write the repository: Repository only. */
 export const sharedRepoOnly = frame({ sharedWorkspace: true, scopes: ['repo'], scope: 'repo' })

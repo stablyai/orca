@@ -11,7 +11,7 @@ import {
 
 describe('pickOrcaCloudAgent', () => {
   it('keeps a default the image ships', () => {
-    expect(pickOrcaCloudAgent('gemini')).toBe('gemini')
+    expect(pickOrcaCloudAgent('cursor')).toBe('cursor')
     expect(pickOrcaCloudAgent('copilot')).toBe('copilot')
   })
 
@@ -27,7 +27,7 @@ describe('pickOrcaCloudAgent', () => {
   })
 
   it('skips disabled agents, staying inside the image', () => {
-    expect(pickOrcaCloudAgent('gemini', ['gemini'])).toBe('claude')
+    expect(pickOrcaCloudAgent('cursor', ['cursor'])).toBe('claude')
     expect(pickOrcaCloudAgent('aider', ['claude'])).toBe('codex')
     expect(pickOrcaCloudAgent('aider', [...ORCA_CLOUD_IMAGE_AGENTS])).toBeNull()
   })
@@ -49,16 +49,15 @@ describe('orcaCloudAgentMenuModel', () => {
       agent: 'claude',
       chat: true
     })
-    expect(model.rows.find((row) => row.agent === 'gemini')).toEqual({
+    expect(model.rows.find((row) => row.agent === 'cursor')).toEqual({
       kind: 'cli',
-      agent: 'gemini'
+      agent: 'cursor'
     })
     expect(model.rows.map((row) => row.agent)).toEqual([
       'opencode',
       'claude',
       'codex',
       'copilot',
-      'gemini',
       'cursor'
     ])
     expect(new Set(model.rows.map((row) => row.agent))).toEqual(new Set(ORCA_CLOUD_IMAGE_AGENTS))
@@ -92,7 +91,7 @@ describe('orcaCloudAgentSelection', () => {
   })
 
   it('keeps an agent with no chat a plain terminal', () => {
-    expect(orcaCloudAgentSelection('gemini', 'chat', {})).toMatchObject({
+    expect(orcaCloudAgentSelection('cursor', 'chat', {})).toMatchObject({
       cli: false,
       choice: { route: 'terminal-tui' }
     })

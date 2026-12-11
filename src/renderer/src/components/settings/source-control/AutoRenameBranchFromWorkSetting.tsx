@@ -15,7 +15,8 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
+import { Collapse } from '../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { Label } from '../../ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { Switch } from '../../ui/switch'
@@ -199,7 +200,7 @@ export function AutoRenameBranchFromWorkSetting({
           </Button>
         </CollapsibleTrigger>
         {/* Mounted while closed so a settings jump can find and reveal the template. */}
-        <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+        <Collapse open={advancedOpen} keepMounted>
           <div className="mt-2 space-y-3 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div id={AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID} className="space-y-2">
               <div className="space-y-0.5">
@@ -295,7 +296,7 @@ export function AutoRenameBranchFromWorkSetting({
               </div>
             </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

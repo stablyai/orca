@@ -13,6 +13,8 @@ import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-co
 import {
   claudeAuthDiagnostic,
   claudeInitializationAuthError,
+  claudeNoLoginStartFailure,
+  claudeSendsCustomAuthHeader,
   readClaudeCapabilities,
   readClaudeReportedPermissionMode,
   readClaudeModels,
@@ -22,7 +24,8 @@ import {
 } from './claude-structured-init-proof'
 import {
   claudeStructuredSessionPublicationOptions,
-  prepareClaudeStructuredSessionAcquisitionOptions
+  prepareClaudeStructuredSessionAcquisitionOptions,
+  readClaudeStructuredSessionSettings
 } from '../launch/claude-structured-session-acquisition-options'
 import {
   claudeStructuredSessionOptionsFrom,
@@ -72,13 +75,20 @@ export async function readClaudeStartupFacts(input: {
   providerSessionId: string
   resumesTranscript: boolean
   account?: AgentSessionAccountKind
+  launchSendsCustomAuthHeader: boolean
   requestTimeoutMs: number | undefined
   emit: (event: ClaudeStructuredSessionEvent) => void
 }): Promise<ClaudeInitializeFacts> {
-  const control = input.connection.initializationResult().then((result) => {
+  const control = input.connection.initializationResult().then(async (result) => {
     const authError = claudeInitializationAuthError(result, input.account)
-    if (authError) {
-      throw authError
+    if (
+      authError &&
+      !claudeSendsCustomAuthHeader(
+        await readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs),
+        input.launchSendsCustomAuthHeader
+      )
+    ) {
+      throw claudeNoLoginStartFailure(authError)
     }
     return result
   })
@@ -228,6 +238,12 @@ export async function openClaudeSession(input: {
       session.connection.startupFailure?.() ??
       new Error('claude session closed before startup completed')
     )
+  }
+  // Facts can settle long before the host opens; a refusal in that gap had no listener yet.
+  const refused = initialized.initProof.refusal()
+  if (refused) {
+    input.onLateRefusal(refused)
+    throw refused
   }
   initialized.initProof.onRefusal = (error) => {
     if (input.isCurrent()) {

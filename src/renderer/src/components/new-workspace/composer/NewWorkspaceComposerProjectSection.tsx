@@ -8,6 +8,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
 import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
+import {
+  openManageHostsSettings,
+  openManageProjectsSettings
+} from '../type-ahead/manage-settings-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -18,6 +22,7 @@ import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-car
 import { EMPTY_PROJECT_OPTIONS } from './new-workspace-composer-card-props'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
 import { projectSectionCloud } from './project-section-cloud'
+import { useOrcaCloudProjectUnavailableReason } from '@/lib/orca-cloud/orca-cloud-project-support'
 
 type NewWorkspaceComposerProjectSectionProps = Pick<
   NewWorkspaceComposerCardProps,
@@ -41,6 +46,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'orcaCloudAvailability'
   | 'orcaCloudDropped'
   | 'cloudStart'
+  | 'onManageProjects'
+  | 'onManageHosts'
 > & {
   disabled?: boolean
   projectDescriptionId: string
@@ -54,6 +61,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   handleProjectHostSetupChange: (setupId: string) => void
   handleAddSshHost: () => void
   handleAddRemoteServer: () => void
+  /** A distro picked under Add host › WSL distro; the Add WSL distro dialog sets it up. */
+  handleAddWslDistro?: (distro: string) => void
   handleConnectRunTargetHost: (option: NeedsSetupProjectHostOption) => Promise<void>
   handleSetLocation: (option: NeedsSetupProjectHostOption) => void
   sshStatusLabel: string
@@ -88,6 +97,7 @@ export function NewWorkspaceComposerProjectSection({
   onEphemeralVmRecipeChange,
   handleAddSshHost,
   handleAddRemoteServer,
+  handleAddWslDistro,
   handleConnectRunTargetHost,
   handleSetLocation,
   ephemeralVmRecipeError,
@@ -101,10 +111,14 @@ export function NewWorkspaceComposerProjectSection({
   connectButtonLabel,
   selectedProjectName,
   orcaCloudAccess,
-  cloudStart = null
+  cloudStart = null,
+  onManageProjects = openManageProjectsSettings,
+  onManageHosts = openManageHostsSettings
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const orcaCloudUnavailableReason = useOrcaCloudProjectUnavailableReason(selectedProjectId)
   const cloud = projectSectionCloud({
+    orcaCloudUnavailableReason,
     selectedEphemeralVmRecipeId,
     cloudStart,
     projectError,
@@ -209,6 +223,21 @@ export function NewWorkspaceComposerProjectSection({
               onValueChange={onProjectChange}
               onValueSelected={focusNameInput}
               onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
+              onManageProjects={() => {
+                const selectedOption = projectOptions.find(
+                  (option) =>
+                    option.id ===
+                    getSelectedNewWorkspaceProjectOptionId(
+                      projectOptions,
+                      selectedProjectId,
+                      selectedProjectHostSetupId,
+                      selectedRepoExecutionHostId
+                    )
+                )
+                onManageProjects(
+                  selectedOption?.kind === 'project' ? (selectedOption.repo?.id ?? null) : null
+                )
+              }}
               addProjectMenu={comboboxAddProjectMenu}
               placeholder={
                 projectPlaceholder ??
@@ -251,6 +280,10 @@ export function NewWorkspaceComposerProjectSection({
               onRecipeChange={onEphemeralVmRecipeChange}
               onAddSshHost={handleAddSshHost}
               onAddRemoteServer={handleAddRemoteServer}
+              onAddWslDistro={
+                handleAddWslDistro ? (distro) => handleAddWslDistro(distro.name) : undefined
+              }
+              onManageHosts={onManageHosts}
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
               {...cloud.runTargetProps}

@@ -1,6 +1,19 @@
-import type { CoordinatorStatus, CoordinatorRun } from '../orchestration-records'
+import type { CoordinatorStatus } from '../orchestration-records'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
+
+export type CoordinatorRun = {
+  id: string
+  spec: string
+  status: CoordinatorStatus
+  coordinator_handle: string
+  poll_interval_ms: number
+  created_at: string
+  completed_at: string | null
+  scheduler_lost_at: string | null
+  /** Whose Run it is (`DispatchStarter`), stamped when it was made; null from before. */
+  starter_person: string | null
+}
 
 export function createCoordinatorRun(
   this: OrchestrationDb,
@@ -8,14 +21,16 @@ export function createCoordinatorRun(
     spec: string
     coordinatorHandle: string
     pollIntervalMs?: number
+    /** Whose Run it is (`startingDispatchCreator`), stamped once; its Dispatches carry it. */
+    starter?: string
   }
 ): CoordinatorRun {
   const id = generateId('run')
   this.db
     .prepare(
-      "INSERT INTO coordinator_runs (id, spec, status, coordinator_handle, poll_interval_ms) VALUES (?, ?, 'running', ?, ?)"
+      "INSERT INTO coordinator_runs (id, spec, status, coordinator_handle, poll_interval_ms, starter_person) VALUES (?, ?, 'running', ?, ?, ?)"
     )
-    .run(id, run.spec, run.coordinatorHandle, run.pollIntervalMs ?? 2000)
+    .run(id, run.spec, run.coordinatorHandle, run.pollIntervalMs ?? 2000, run.starter ?? null)
   return this.db.prepare('SELECT * FROM coordinator_runs WHERE id = ?').get(id) as CoordinatorRun
 }
 

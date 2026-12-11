@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreateProjectionModel as WorkspaceSourceEffectsModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useCallback, useEffect } from 'react'
@@ -103,6 +104,7 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
       }
       setWorkspaceSparseDraft(null)
     } catch (err) {
+      triggerError()
       setWorkspaceSparsePresetsError(
         err instanceof Error ? err.message : 'Failed to save sparse preset.'
       )
@@ -159,11 +161,12 @@ export function useMobileTasksWorkspaceSparseActions(model: WorkspaceSourceEffec
       stale = true
     }
   }, [client, tasksSupported, workspaceCreateDraft, workspaceCreateTargetConnectionId])
-  return Object.assign(model, {
+  return {
+    ...model,
     startNewWorkspaceSparsePreset,
     startEditWorkspaceSparsePreset,
     saveWorkspaceSparsePreset
-  })
+  }
 }
 
 export type WorkspaceSparseActionsModel = ReturnType<typeof useMobileTasksWorkspaceSparseActions>

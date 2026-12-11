@@ -3,6 +3,7 @@
 // its page, where Settings shows what's missing.
 import type { CloudBotsFailure } from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
 import { cloudBotsCall, mutation } from './cloud-bots-call'
+import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 import { cloudBotPolicyInput, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
 
 export type CloudBotCreated = { botId: string; name: string; checkId?: string }
@@ -28,7 +29,11 @@ export async function createCloudBot({
   // Consent is the holder's own act: this PUT, made by the creator (DESIGN 6.5.1).
   const consent = await cloudBotsCall('putAgentLogin', {
     botId,
-    body: { ...mutation(), agent: 'claude' }
+    // The login the policy names, so the two never disagree.
+    body: {
+      ...mutation(),
+      agent: policy.payer.kind === 'agent_login' ? policy.payer.agent : NEW_CLOUD_BOT_AGENT
+    }
   })
   const checks = consent.ok
     ? await cloudBotsCall('startSetupChecks', { botId, body: mutation() })

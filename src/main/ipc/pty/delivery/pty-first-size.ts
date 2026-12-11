@@ -6,6 +6,24 @@ export type PtyGridSize = { cols: number; rows: number }
 // Use the historical default for headless terminals no window has measured (#1707).
 export const UNMEASURED_PTY_SIZE: PtyGridSize = { cols: 120, rows: 40 }
 
+/** The grids windows last measured for each tab group, and for a workspace shown as one group. */
+export type WorkspaceViewGrids = {
+  byGroupId?: Record<string, PtyGridSize>
+  singleGroup?: PtyGridSize
+}
+
+/** `startGridUnmeasured`: nothing measured this pane, so its start must not become its saved grid. */
+export type FirstSize = PtyGridSize & { startGridUnmeasured?: true }
+
+export type FirstSizePane = {
+  workspaceId: string
+  tabId?: string
+  leafId?: string
+  /** The group a new tab joins; an existing tab's own group wins in the layout-owner build. */
+  groupId?: string
+  initialSize?: PtyGridSize
+}
+
 function isMeasured(size: PtyGridSize | undefined): size is PtyGridSize {
   return (
     size !== undefined &&
@@ -16,27 +34,28 @@ function isMeasured(size: PtyGridSize | undefined): size is PtyGridSize {
   )
 }
 
-/** Prefer measured pane, target group, then lone-group geometry so initial output uses the closest known grid. */
-export function resolvePtyFirstSize(measured: {
-  pane?: PtyGridSize
-  group?: PtyGridSize
-  singleGroup?: PtyGridSize
-}): PtyGridSize {
-  for (const size of [measured.pane, measured.group, measured.singleGroup]) {
-    if (isMeasured(size)) {
-      return size
-    }
-  }
-  return UNMEASURED_PTY_SIZE
-}
-
-/** Use the caller measurement or the main-owned pane's previous grid. */
-export function paneSize(
+/** Every start path's first grid: the caller's size, else the pane's last grid, else its workspace view's, else the default. */
+export function firstSizeFor(
   session: WorkspaceSessionState | null | undefined,
-  pane: { tabId?: string; leafId?: string; initialSize?: PtyGridSize }
-): PtyGridSize | undefined {
-  if (pane.initialSize || !ORCA_LAYOUT_OWNER_IS_MAIN || !pane.tabId || !pane.leafId) {
-    return pane.initialSize
-  }
-  return session?.terminalLayoutsByTabId?.[pane.tabId]?.lastGridsByLeafId?.[pane.leafId]
+  pane: FirstSizePane,
+  views: WorkspaceViewGrids
+): FirstSize {
+  const groups = session?.tabGroups?.[pane.workspaceId] ?? []
+  const { tabId, leafId } = pane
+  const ownGroupId =
+    ORCA_LAYOUT_OWNER_IS_MAIN && tabId
+      ? groups.find((group) => group.tabOrder.includes(tabId))?.id
+      : undefined
+  const groupId = ownGroupId ?? pane.groupId
+  const lastGrid =
+    ORCA_LAYOUT_OWNER_IS_MAIN && tabId && leafId
+      ? session?.terminalLayoutsByTabId?.[tabId]?.lastGridsByLeafId?.[leafId]
+      : undefined
+  const candidates = [
+    pane.initialSize,
+    lastGrid,
+    groupId ? views.byGroupId?.[groupId] : undefined,
+    groups.length <= 1 ? views.singleGroup : undefined
+  ]
+  return candidates.find(isMeasured) ?? { ...UNMEASURED_PTY_SIZE, startGridUnmeasured: true }
 }

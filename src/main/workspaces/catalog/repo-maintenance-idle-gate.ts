@@ -17,14 +17,16 @@ export type RepoMaintenanceIdleInputs = {
 export function installRepoMaintenanceIdleGate(
   inputs: RepoMaintenanceIdleInputs
 ): () => Promise<void> {
+  // Allow multi-pack-index writes while agents work (still gated on quit, battery, and worktree mutations) so continuous sessions do not starve MIDX.
+  const isPackIndexBusy = (): boolean =>
+    inputs.isQuitting() ||
+    hasPendingWorktreeCreatePreparations() ||
+    hasWorktreeRemovalsInFlight() ||
+    hasPendingWorktreeRemovals() ||
+    isOnBatteryPower()
   setRepoMaintenanceActivityProbe(
-    () =>
-      inputs.isQuitting() ||
-      inputs.getWorkingAgentCount() > 0 ||
-      hasPendingWorktreeCreatePreparations() ||
-      hasWorktreeRemovalsInFlight() ||
-      hasPendingWorktreeRemovals() ||
-      isOnBatteryPower()
+    () => isPackIndexBusy() || inputs.getWorkingAgentCount() > 0,
+    isPackIndexBusy
   )
   // Postpone future packs; killing one in flight can strand a ref lock.
   const onBattery = (): void => {

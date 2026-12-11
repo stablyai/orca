@@ -9,8 +9,10 @@ import * as memory from './cloud-bots-memory-wire'
 import * as exportWire from './cloud-bots-export-wire'
 import * as artifactWire from './cloud-bots-artifact-wire'
 import * as handback from './cloud-bots-handback-wire'
+import * as slack from './cloud-bots-slack-wire'
 import * as errors from './cloud-bots-errors'
 import * as runWire from './cloud-bots-run-wire'
+import * as schedule from './cloud-bots-schedule-wire'
 import * as conversation from './cloud-bots-conversation-wire'
 import * as policy from './cloud-bots-policy-wire'
 import * as wire from './cloud-bots-wire'
@@ -27,8 +29,10 @@ const modules = {
   exportWire,
   artifactWire,
   handback,
+  slack,
   conversation,
   runWire,
+  schedule,
   errors,
   delegation
 }
@@ -95,6 +99,23 @@ describe('cloud bots wire versioning rules', () => {
     expect(parsed.waitReason).toBe('unknown')
     expect(Object.entries(parsed)).toContainEqual(['futureField', { x: 1 }])
     expect(parsed.me.capabilities).toEqual(['inspect', 'unknown'])
+  })
+
+  it('wait reasons: every named reason, task lists and every publish_<code> parse as themselves', () => {
+    const parse = (waitReason: string) => runWire.WaitReason.parse(waitReason)
+    for (const reason of runWire.WAIT_REASONS) {
+      expect(parse(reason)).toBe(reason)
+    }
+    for (const code of runWire.PUBLISH_WAIT_CODES) {
+      expect(parse(`publish_${code}`)).toBe(`publish_${code}`)
+    }
+    // A closed set: the connector writes any other Sandbox Control code as publish_refused.
+    expect(parse('publish_ref_unreachable')).toBe('unknown')
+    expect(parse('task:api')).toBe('task:api')
+    expect(parse('task:api,ui-2')).toBe('task:api,ui-2')
+    for (const bad of ['publish_', 'publish_Bad', 'task:', 'task:API', 'checks ', 'merge_maybe']) {
+      expect(parse(bad)).toBe('unknown')
+    }
   })
 
   it('policy budgets default and cap from the shared constants', () => {

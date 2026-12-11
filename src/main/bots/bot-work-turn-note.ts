@@ -3,8 +3,10 @@ import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorkerState
 } from '../../shared/orchestration-session-workers'
+import { quoteArgument } from '../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import type { BotWorkCheck } from './bot-work-types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 const STATE_WORDS: Record<OrchestrationSessionWorkerState, string> = {
   working: 'still working',
@@ -16,10 +18,7 @@ const STATE_WORDS: Record<OrchestrationSessionWorkerState, string> = {
 
 /** One line, at most 120 characters; nothing in it reads as Orca's own brackets, quotes or code. */
 export function cleanBotWorkText(text: string): string {
-  return text
-    .replace(/[[\]`"\s]+/g, ' ')
-    .trim()
-    .slice(0, 120)
+  return sliceAtCodeUnitLimit(text.replace(/[[\]`"\s]+/g, ' ').trim(), 120)
 }
 
 export function botWorkTurnNote({ row, worker, workspace }: BotWorkCheck): string {
@@ -34,7 +33,7 @@ export function botWorkTurnNote({ row, worker, workspace }: BotWorkCheck): strin
   if (worker.host !== 'local' && !sessionWorkerIsRunning(worker)) {
     // A paired server refuses `send` to a finished worker.
     const worktree = worker.worktreeId ? ` --worktree id:${worker.worktreeId}` : ''
-    return `[Orca: this conversation's code work belongs to ${who}. Its server takes no follow-ups for it, so start a new worker in its workspace: \`${BOT_ORCA_CLI} orchestration worker-start --on "${cleanBotWorkText(worker.hostName ?? worker.host)}"${worktree} --spec "..."\`.]`
+    return `[Orca: this conversation's code work belongs to ${who}. Its server takes no follow-ups for it, so start a new worker in its workspace: \`${BOT_ORCA_CLI} orchestration worker-start --on ${quoteArgument(cleanBotWorkText(worker.hostName ?? worker.host))}${worktree} --spec '...'\`.]`
   }
   return `[Orca: this conversation's code work belongs to ${who}. Send follow-ups on this work to it with ${send(worker.dispatchId)}; a new, unrelated request may start a new worker.]`
 }

@@ -12,6 +12,55 @@ type CanvasRelease = {
 }
 
 const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasRelease>()
+const ONE_PIXEL_RGBA = new Uint8Array([0, 0, 0, 0])
+
+type AtlasTextureEntry = { texture?: WebGLTexture | null; version?: number }
+type AtlasGlyphRenderer = { _atlasTextures?: AtlasTextureEntry[] }
+type XtermWebglRendererForAtlasShrink = {
+  _gl?: WebGL2RenderingContext
+  _glyphRenderer?: AtlasGlyphRenderer & { value?: AtlasGlyphRenderer }
+}
+
+function getWebglRendererForAtlasShrink(
+  webglAddon: unknown
+): XtermWebglRendererForAtlasShrink | undefined {
+  if (typeof webglAddon !== 'object' || webglAddon === null || !('_renderer' in webglAddon)) {
+    return undefined
+  }
+  const renderer = webglAddon._renderer
+  return typeof renderer === 'object' && renderer !== null
+    ? (renderer satisfies XtermWebglRendererForAtlasShrink)
+    : undefined
+}
+
+/** Shrink a hidden context's uploaded glyph atlas textures to 1x1 so xterm re-uploads from the shared CPU atlas on reveal. */
+export function shrinkHiddenWebglAtlasTextures(webglAddon: unknown): void {
+  const renderer = getWebglRendererForAtlasShrink(webglAddon)
+  const gl = renderer?._gl
+  if (!gl || gl.isContextLost?.()) {
+    return
+  }
+  const glyphRenderer = renderer._glyphRenderer?.value ?? renderer._glyphRenderer
+  const textures = glyphRenderer?._atlasTextures
+  if (!Array.isArray(textures) || textures.length === 0) {
+    return
+  }
+  let shrunk = false
+  for (let i = 0; i < textures.length; i++) {
+    const entry = textures[i]
+    if (!entry?.texture || entry.version === -1) {
+      continue
+    }
+    gl.activeTexture(gl.TEXTURE0 + i)
+    gl.bindTexture(gl.TEXTURE_2D, entry.texture)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, ONE_PIXEL_RGBA)
+    entry.version = -1
+    shrunk = true
+  }
+  if (shrunk) {
+    gl.flush()
+  }
+}
 
 /**
  * Chromium keeps a display:none WebGL canvas's drawing buffers (on macOS a back buffer plus up to
@@ -24,7 +73,8 @@ const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasRelease>()
 export function releaseWebglCanvasBackingWhileHidden(
   canvas: HTMLCanvasElement,
   canRelease: () => boolean,
-  restore: (devicePixelSize: { width: number; height: number } | null) => void
+  restore: (devicePixelSize: { width: number; height: number } | null) => void,
+  onRelease?: () => void
 ): void {
   const view = canvas.ownerDocument.defaultView
   if (!view?.ResizeObserver || !view.MutationObserver || releasesByCanvas.has(canvas)) {
@@ -52,6 +102,11 @@ export function releaseWebglCanvasBackingWhileHidden(
       release.released = true
       canvas.width = 0
       canvas.height = 0
+      try {
+        onRelease?.()
+      } catch {
+        // Best-effort GPU texture release; xterm restores on reveal regardless.
+      }
     }, HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS)
   }
   const release: CanvasRelease = {

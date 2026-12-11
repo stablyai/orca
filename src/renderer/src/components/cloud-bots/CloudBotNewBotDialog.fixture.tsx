@@ -35,3 +35,20 @@ export const orcaCloud = defineFixture({
   ),
   interact: pickOrcaCloud
 })
+
+/** A team member: Orca Cloud is offered, with who can create one in place of the fields. */
+export const orcaCloudMember = defineFixture({
+  width: 720,
+  setup: () => {
+    stubBots([])
+    setCloudBotsAccessForFixtures('create', { admin: false })
+    installCloudBotsFixtureApi({})
+    installCloudAgentLoginFixture('active')
+  },
+  render: () => (
+    <div className="h-[760px] bg-background">
+      <NewBotDialog open onOpenChange={() => {}} />
+    </div>
+  ),
+  interact: pickOrcaCloud
+})

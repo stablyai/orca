@@ -19,7 +19,7 @@ import {
 } from '../../../local-commands/local-command-broker'
 import { isCloudWorkspaceOrcad } from '../../../secrets/session-env-names'
 import { isGrantedDevice } from '../../../local-commands/grant-device-ledger'
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { resolveSecretRequestCaller } from '../secrets/secret-requests'
 import { verifiedCallerTerminalHandle } from '../orchestration/turn-sender'
@@ -71,7 +71,7 @@ export function createLocalCommandMethods(deps: LocalCommandMethodDeps = default
   return [
     defineMethod({
       name: LOCAL_COMMANDS_REQUEST_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: LocalCommandRequestParamsSchema,
       handler: async (params, ctx): Promise<LocalCommandRequestResult> => {
         // Agents ask through the CLI on this VM; a person's device has its own computer to use.
@@ -95,7 +95,7 @@ export function createLocalCommandMethods(deps: LocalCommandMethodDeps = default
     }),
     defineMethod({
       name: LOCAL_COMMANDS_STATUS_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: LocalCommandIdParamsSchema,
       handler: async (params, ctx): Promise<LocalCommandStatusResult> => {
         if (!isAgentRpcCaller(ctx.caller)) {
@@ -106,7 +106,7 @@ export function createLocalCommandMethods(deps: LocalCommandMethodDeps = default
     }),
     defineMethod({
       name: LOCAL_COMMANDS_SETTLE_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: LocalCommandSettleParamsSchema,
       handler: async (params, ctx): Promise<LocalCommandSettleResult> => {
         const { deviceId } = await requireOwnerDesktop(ctx, deps)
@@ -115,7 +115,7 @@ export function createLocalCommandMethods(deps: LocalCommandMethodDeps = default
     }),
     defineStreamingMethod({
       name: LOCAL_COMMANDS_ATTACH_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: LocalCommandAttachParamsSchema,
       handler: async (_params, ctx, emit) => {
         const { deviceId, connectionId } = await requireOwnerDesktop(ctx, deps)

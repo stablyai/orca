@@ -62,14 +62,16 @@ export function useRepositoryIssueCommand({
         contentUnknownRef.current = false
         setIssueCommandReadOnly(false)
         setIssueCommandStoppedDistro(null)
-        updateIssueCommandDraft(localContent)
+        // Text typed while the read was pending is the user's; the read fills only an empty box.
+        if (!issueCommandDraftRef.current.trim()) {
+          updateIssueCommandDraft(localContent)
+        }
         setHasSharedIssueCommand(Boolean(result.sharedContent))
         lastCommittedIssueCommandRef.current = localContent
       },
       onError: () => {
         // A failed read stays editable, as before; only a refused one is known to hide content.
         contentUnknownRef.current = false
-        updateIssueCommandDraft('')
         setHasSharedIssueCommand(false)
         lastCommittedIssueCommandRef.current = ''
       }

@@ -1,0 +1,42 @@
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { PROVIDER_RELAY_SPAWN_UNPROVEN } from '../protocol/daemon-errors'
+import type { ProviderRelaySpawnResult } from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderRelay } from './provider-relay'
+import { closeRelayForRemoval } from './provider-relay-close-state'
+
+export function observeProviderRelaySpawn({ child }: ManagedProviderProcess) {
+  const failure: { error?: Error & { code?: unknown } } = {}
+  const onError = (error: Error & { code?: unknown }): void => void (failure.error ??= error)
+  child.on('error', onError)
+
+  return async (
+    relay: ProviderRelay,
+    fenced: boolean,
+    acceptsWork: () => boolean,
+    publish: (result: ProviderRelaySpawnResult) => ProviderRelaySpawnResult
+  ): Promise<ProviderRelaySpawnResult> => {
+    const ready = child.ready?.then(
+      () => true,
+      () => false
+    )
+    const started = await (ready && fenced ? withTimeout(ready, 15_000, false) : ready)
+    child.off('error', onError)
+    if (!acceptsWork() || (fenced && (started === false || child.pid === undefined))) {
+      if (fenced && !(await closeRelayForRemoval(relay, undefined, false))) {
+        throw new Error(PROVIDER_RELAY_SPAWN_UNPROVEN)
+      }
+      return publish({ refused: 'unavailable' })
+    }
+    if (child.pid !== undefined) {
+      return publish({ relayId: relay.relayId, pid: child.pid })
+    }
+    const { error } = failure
+    return publish({
+      spawnError: {
+        code: typeof error?.code === 'string' ? error.code : 'UNKNOWN',
+        message: error?.message ?? 'Provider launch failed'
+      }
+    })
+  }
+}

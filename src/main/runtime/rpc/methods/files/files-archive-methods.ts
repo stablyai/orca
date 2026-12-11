@@ -1,4 +1,4 @@
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, type RpcContext, notShared } from '../../core'
 import {
   FileArchiveCancel,
   FileArchiveRead,
@@ -17,7 +17,7 @@ function archiveOwnerKey(
 export const FILE_ARCHIVE_METHODS = [
   defineMethod({
     name: 'files.archiveStart',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileArchiveStart,
     handler: async (params, context) => {
       // Same containment as every files.* read: workspace-relative, then authorized-root checked.
@@ -35,7 +35,7 @@ export const FILE_ARCHIVE_METHODS = [
   }),
   defineMethod({
     name: 'files.archiveRead',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileArchiveRead,
     handler: async (params, context) =>
       getFolderArchiveSessions(context.runtime).read({
@@ -46,7 +46,7 @@ export const FILE_ARCHIVE_METHODS = [
   }),
   defineMethod({
     name: 'files.archiveCancel',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: FileArchiveCancel,
     handler: async (params, context) => ({
       released: getFolderArchiveSessions(context.runtime).cancel({

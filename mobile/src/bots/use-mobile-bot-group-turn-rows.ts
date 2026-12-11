@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalTurnItem
+} from '../../../src/shared/agent-session/journal/agent-session-journal-types'
+import {
+  botGroupSavedTurnNoReplyKind,
+  botGroupSavedTurnStatus,
+  botGroupTurnHasSavedEnd,
+  type BotGroupTurn
+} from '../../../src/shared/bots/bot-group'
+import type { Translate } from '../i18n/mobile-i18n'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { groupTurnRows } from './bot-group-operations'
+
+const NO_ITEMS: AgentJournalRenderItem[] = []
+
+function hasSettledTurnLifecycle(items: readonly AgentJournalRenderItem[]): boolean {
+  return items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+}
+
+/** Fetches an aged-out group turn's journal rows once on expand, aborting on collapse, hide or unmount. */
+export function useMobileBotGroupTurnRows({
+  client,
+  groupId,
+  threadId,
+  operationId,
+  hasFrozenItems,
+  journalItems,
+  visible
+}: {
+  client: RpcClient
+  groupId?: string
+  threadId?: string
+  operationId: string
+  hasFrozenItems: boolean
+  journalItems: AgentJournalRenderItem[]
+  visible: boolean
+}): {
+  items: AgentJournalRenderItem[]
+  expanded: boolean
+  toggleExpanded: () => void
+} {
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [fetched, setFetched] = useState<{
+    key: string
+    items: AgentJournalRenderItem[]
+  } | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const inFlightRef = useRef<string | null>(null)
+  const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
+  const expanded = expandedKey === fetchKey
+  const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
+
+  useEffect(() => {
+    if (!visible && abortRef.current) {
+      abortRef.current.abort()
+      abortRef.current = null
+      inFlightRef.current = null
+    }
+  }, [visible])
+
+  useEffect(
+    () => () => {
+      if (abortRef.current) {
+        abortRef.current.abort()
+        abortRef.current = null
+        inFlightRef.current = null
+      }
+    },
+    [client, fetchKey]
+  )
+
+  const toggleExpanded = useCallback(() => {
+    const nextExpanded = !expanded
+    if (!nextExpanded) {
+      setExpandedKey(null)
+      abortRef.current?.abort()
+      abortRef.current = null
+      inFlightRef.current = null
+      return
+    }
+    const needsFetch =
+      Boolean(groupId) && !hasFrozenItems && !hasSettledJournal && fetched?.key !== fetchKey
+    if (needsFetch && !visible) {
+      return
+    }
+    setExpandedKey(fetchKey)
+    if (!needsFetch || !groupId || inFlightRef.current === fetchKey) {
+      return
+    }
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    controller.signal.addEventListener(
+      'abort',
+      () => setExpandedKey((current) => (current === fetchKey ? null : current)),
+      { once: true }
+    )
+    abortRef.current = controller
+    inFlightRef.current = fetchKey
+    void groupTurnRows
+      .request(
+        client,
+        { groupId, ...(threadId ? { threadId } : {}), operationId },
+        { signal: controller.signal, failWhenDisconnected: true }
+      )
+      .then((response) => {
+        if (!controller.signal.aborted) {
+          const { items } = groupTurnRows.interpret(response)
+          setFetched({ key: fetchKey, items })
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          inFlightRef.current = null
+        }
+      })
+  }, [
+    client,
+    expanded,
+    fetchKey,
+    fetched?.key,
+    groupId,
+    hasFrozenItems,
+    hasSettledJournal,
+    operationId,
+    threadId,
+    visible
+  ])
+
+  const loadedItems = fetched?.key === fetchKey ? fetched.items : NO_ITEMS
+  return {
+    items:
+      hasFrozenItems || hasSettledJournal
+        ? journalItems
+        : loadedItems.length > 0
+          ? loadedItems
+          : journalItems,
+    expanded,
+    toggleExpanded
+  }
+}
+
+export function deriveMobileBotGroupTurnHeader({
+  turn,
+  clock,
+  queued,
+  t
+}: {
+  turn: BotGroupTurn
+  clock: AgentJournalTurnItem | null
+  queued: boolean | undefined
+  t: Translate
+}) {
+  const settledClock = clock && clock.state !== 'running' ? clock : null
+  const finished = botGroupTurnHasSavedEnd(turn)
+  const working = !finished && clock?.state === 'running' && !turn.revoked
+  const savedStatus = !settledClock && !turn.error ? botGroupSavedTurnStatus(turn) : null
+  const savedEnded = savedStatus !== null && 'ended' in savedStatus
+  const waiting = !finished && !clock && !turn.error
+  const membershipEnded = turn.revoked && !finished && clock?.state !== 'completed'
+  const pendingLabel = membershipEnded
+    ? t('bots.groups.memberRemoved', 'Member removed')
+    : waiting
+      ? queued
+        ? t('chat.queuedMessages.queuedState', 'Queued')
+        : t('bots.groups.starting', 'Starting…')
+      : turn.error
+        ? t('bots.groups.notStarted', 'Not started')
+        : savedEnded
+          ? t('session.agentChildRow.ended', 'Ended')
+          : undefined
+  const workedSeconds = settledClock
+    ? (settledClock.durationMs ??
+        (settledClock.completedAt !== undefined && settledClock.startedAt !== undefined
+          ? settledClock.completedAt - settledClock.startedAt
+          : 0)) / 1000
+    : savedStatus && 'workedSeconds' in savedStatus
+      ? savedStatus.workedSeconds
+      : working
+        ? null
+        : 0
+  const verdict = settledClock
+    ? settledClock.outcome
+    : savedStatus && 'workedSeconds' in savedStatus
+      ? savedStatus.verdict
+      : clock?.outcome
+  return {
+    finished,
+    working,
+    settled: finished || (clock !== null && !working),
+    hasSavedStatus: savedStatus !== null,
+    pendingLabel,
+    workedSeconds,
+    verdict
+  }
+}
+
+export function deriveMobileBotGroupTurnNoReply({
+  turn,
+  clock,
+  shownCount,
+  t
+}: {
+  turn: BotGroupTurn
+  clock: AgentJournalTurnItem | null
+  shownCount: number
+  t: Translate
+}): string | null {
+  const settledClock = clock && clock.state !== 'running' ? clock : null
+  const noReplyKind =
+    !settledClock && !turn.error && shownCount === 0 ? botGroupSavedTurnNoReplyKind(turn) : null
+  return noReplyKind === 'stopped'
+    ? t('bots.groups.stoppedBeforeReply', 'Stopped before replying')
+    : noReplyKind === 'no-reply'
+      ? t('bots.groups.noReply', 'Ended without a reply')
+      : null
+}

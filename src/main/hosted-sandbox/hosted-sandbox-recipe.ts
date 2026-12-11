@@ -2,7 +2,10 @@
 // in-process through the HostedSandboxDriver, and answering like a recipe process would.
 import { z } from 'zod'
 import { EphemeralVmRecipeResultSchema } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import { ephemeralVmFailure, type EphemeralVmFailure } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import {
+  ephemeralVmFailure,
+  type EphemeralVmFailure
+} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { normalizeGitRemoteUrl } from '../../shared/git/remotes/git-remote-identity'
 import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import {
@@ -28,6 +31,12 @@ import {
 import type { HostedSandboxConfig } from './hosted-sandbox-config'
 
 import { ORCA_CLOUD_RECIPE_ID } from '../../shared/hosted-sandbox/orca-cloud-recipe-id'
+import { linkedCloudProjectId } from './cloud-projects/cloud-project-create-link'
+import {
+  isOrcaCloudMultiRepoStart,
+  orcaCloudCreateCheckouts,
+  prepareOrcaCloudMultiRepoStart
+} from './cloud-projects/cloud-project-multi-repo-start'
 
 export { ORCA_CLOUD_RECIPE_ID }
 
@@ -75,9 +84,17 @@ async function hostedSandboxRepoUrl(repoPath: string): Promise<string | null> {
  */
 export async function refuseOrcaCloudWithoutGithub(
   recipe: Pick<OrcaVmRecipe, 'provider'>,
-  repoPath: string
+  repoPath: string,
+  projectId?: string
 ): Promise<EphemeralVmFailure | null> {
-  if (recipe.provider !== 'orca-cloud' || (await hostedSandboxRepoUrl(repoPath))) {
+  if (recipe.provider !== 'orca-cloud') {
+    return null
+  }
+  // A multi-repo project's folder has no remote of its own: its repositories are the project's members.
+  if (isOrcaCloudMultiRepoStart(projectId)) {
+    return prepareOrcaCloudMultiRepoStart(projectId)
+  }
+  if (await hostedSandboxRepoUrl(repoPath)) {
     return null
   }
   return ephemeralVmFailure('cloudNoGithubRemote')
@@ -179,7 +196,10 @@ export function createHostedSandboxStepProvider(
     }
     try {
       if (mode === 'create') {
-        const repoUrl = await hostedSandboxRepoUrl(repoPath)
+        const cloudProjectId = linkedCloudProjectId({ ...context, repoPath })
+        // Multi-repo: every repository in its own folder, the first being the workspace's repo.
+        const checkouts = cloudProjectId ? orcaCloudCreateCheckouts(context.projectId) : null
+        const repoUrl = checkouts ? null : await hostedSandboxRepoUrl(repoPath)
         const ready = await driver.create(
           {
             // One create attempt = one sandbox: a retried attempt reuses the instance id.
@@ -187,9 +207,18 @@ export function createHostedSandboxStepProvider(
             ...(context.workspaceName ? { workspaceName: context.workspaceName } : {}),
             ...(context.idempotencyKey ? { idempotencyKey: context.idempotencyKey } : {}),
             machineSize: 'standard',
-            ...(repoUrl
-              ? { repo: { url: repoUrl, ...(context.branch ? { ref: context.branch } : {}) } }
-              : {})
+            ...(cloudProjectId ? { cloudProjectId } : {}),
+            ...(checkouts
+              ? {
+                  repos: checkouts.map(({ url, ref, dir }) => ({
+                    url,
+                    dir,
+                    ...(ref ? { ref } : {})
+                  }))
+                }
+              : repoUrl
+                ? { repo: { url: repoUrl, ...(context.branch ? { ref: context.branch } : {}) } }
+                : {})
           },
           ctx
         )

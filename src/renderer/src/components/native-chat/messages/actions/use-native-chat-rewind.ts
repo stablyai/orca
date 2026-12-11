@@ -2,16 +2,28 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from 'sonner'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import type { AgentSessionRewindResult } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type {
+  AgentSessionRewindCheckpointAvailability,
+  AgentSessionRewindResult
+} from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   createAgentSessionRewindHook,
   type AgentSessionRewindInput
 } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { sayNativeChatRewind } from './native-chat-rewind-copy'
+import {
+  createNativeChatRewindDialogController,
+  type NativeChatRewindDialogController
+} from './NativeChatRewindDialog'
+import {
+  useNativeChatViewGuard,
+  useNativeChatViewGuardRef
+} from '../../pane/ownership/native-chat-view-memory'
 import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionWriteOutcome
 } from '../../session/structured/writes/use-structured-agent-session-mutate'
+import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { returnMessageToComposer } from '../../session/structured/delivery/structured-agent-session-message-hand-back'
 import type { NativeChatRewindSurface } from './use-native-chat-rewind-host'
 import {
@@ -34,12 +46,23 @@ export type RewindInput = Omit<
   send: (fields: {
     itemId: string
     expectedEpoch: string
+    restoreFiles?: boolean
   }) => Promise<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>
+  checkCheckpoint?: (itemId: string) => Promise<AgentSessionRewindCheckpointAvailability>
 }
 
+// Kept with the chat tab and its conversation: a view released mid-rewind returns still refusing sends, and a
+// late reply for a replaced conversation never blocks the new one.
 const useAgentSessionRewind = createAgentSessionRewindHook(
   { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState },
-  sayNativeChatRewind
+  sayNativeChatRewind,
+  {
+    useGuardRef: (name, initial) => useNativeChatViewGuardRef(`rewind-${name}`, initial),
+    useGuardState: (name, initial) => {
+      const [value, set] = useNativeChatViewGuard(`rewind-${name}`, initial)
+      return [value, set]
+    }
+  }
 )
 const notify = { error: toast.error, message: toast.message }
 
@@ -66,22 +89,38 @@ export function useNativeChatRewind(input: RewindInput) {
         notify,
         ...(scope
           ? {
-              returnToComposer: (
-                itemId: string,
-                blocks: Parameters<typeof returnMessageToComposer>[2]
-              ) => {
-                returnMessageToComposer(scope, `rewound-${itemId}`, blocks)
+              returnToComposer: (itemId: string, message: AgentJournalMessageItem) => {
+                returnMessageToComposer(
+                  scope,
+                  `rewound-${itemId}`,
+                  message.blocks,
+                  undefined,
+                  undefined,
+                  message.skills
+                )
               }
             }
           : {})
       }
     }, [input])
   )
+  const [dialogController] = useState<NativeChatRewindDialogController>(
+    createNativeChatRewindDialogController
+  )
+  const checkCheckpointRef = useRef(input.checkCheckpoint)
+  useLayoutEffect(() => {
+    checkCheckpointRef.current = input.checkCheckpoint
+  }, [input.checkCheckpoint])
   const sharedRequest = rewind.request
   const checkpoints = input.checkpoints
   const request = useCallback(
     (itemId: string, confirm: ConfirmationDialogContextValue) =>
       sharedRequest(itemId, async () => {
+        // A host with git checkpoints (upstream's rewindCheckpoint) asks in the rewind dialog.
+        const checkCheckpoint = checkCheckpointRef.current
+        if (checkCheckpoint && dialogController.hasHost()) {
+          return dialogController.open(itemId, checkCheckpoint)
+        }
         restoreFilesFor.current = null
         const preview = await previewNativeChatRewindFiles(checkpoints, itemId)
         return confirm({
@@ -96,7 +135,7 @@ export function useNativeChatRewind(input: RewindInput) {
           initialFocus: 'cancel'
         })
       }),
-    [checkpoints, sharedRequest]
+    [checkpoints, dialogController, sharedRequest]
   )
   const shared = rewind.surface
   const restoreFiles = useMemo(
@@ -111,5 +150,5 @@ export function useNativeChatRewind(input: RewindInput) {
     () => shared && { ...shared, request, ...(restoreFiles ? { restoreFiles } : {}) },
     [shared, request, restoreFiles]
   )
-  return { ...rewind, request, surface }
+  return { ...rewind, request, surface, dialogController }
 }

@@ -28,6 +28,7 @@ export function useWorkspaceServer(args: {
     state: ConnectionState
     name: string | null
     desktopReach: ServerHostDesktopReach | undefined
+    managedOverSsh: boolean
     gates: HostStatusGates
     desktopCapabilities: readonly string[]
     desktopGates: HostStatusGates | null
@@ -37,7 +38,8 @@ export function useWorkspaceServer(args: {
   const routeHost = workspaceRouteExecutionHost(client, desktopCapabilities, executionHost)
   const serverClient = client && routeHost ? scopeRpcClientToExecutionHost(client, routeHost) : null
   // The same feed the host list reads, so the desktop is not polled twice.
-  const hosts = useRelayHosts(routeHost ? client : null, desktopCapabilities)
+  // A workspace opened through the desktop keeps its route even once its server pairs directly.
+  const hosts = useRelayHosts(routeHost ? client : null, desktopCapabilities, 'all')
   const selectedHost = hosts?.find((entry) => entry.hostId === routeHost)
   const state =
     connState === 'connected' && routeHost && hosts ? serverConnState(selectedHost) : connState
@@ -53,6 +55,7 @@ export function useWorkspaceServer(args: {
             state,
             name: selectedHost?.label ?? null,
             desktopReach: selectedHost ? serverHostDesktopReach(selectedHost) : undefined,
+            managedOverSsh: selectedHost?.managedOverSsh === true,
             gates,
             desktopCapabilities,
             desktopGates

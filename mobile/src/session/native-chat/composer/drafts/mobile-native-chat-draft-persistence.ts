@@ -170,8 +170,14 @@ function snapshot(workspace: Workspace): unknown {
 }
 
 /** Restores a workspace's saved chat drafts once per page; later calls wait for that load. */
-export function loadMobileNativeChatDrafts(hostId: string, worktreeId: string): Promise<void> {
-  return workspaceFor(hostId, worktreeId).row.load()
+/** True once the saved drafts are in; a refused read leaves them for a later retry. */
+export async function loadMobileNativeChatDrafts(
+  hostId: string,
+  worktreeId: string
+): Promise<boolean> {
+  const { row } = workspaceFor(hostId, worktreeId)
+  await row.load()
+  return row.state() === 'loaded'
 }
 
 /** Typing coalesces; clears save at once so a sent draft cannot come back. */
@@ -179,6 +185,16 @@ export function saveMobileNativeChatDraft(scope: string, timing: 'immediate' | '
   if (source) {
     tabOf(scope)?.workspace.row.save(timing)
   }
+}
+
+/** Flushes a seeded draft to durable storage before navigating to a separate session document. */
+export async function flushMobileNativeChatDraftSave(scope: string): Promise<void> {
+  const tab = source ? tabOf(scope) : null
+  if (!tab) {
+    return
+  }
+  tab.workspace.row.save('immediate')
+  await tab.workspace.row.load()
 }
 
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.

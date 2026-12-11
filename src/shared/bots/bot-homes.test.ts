@@ -1,0 +1,376 @@
+import { describe, expect, it } from 'vitest'
+import {
+  getBotListedWorktreeIdentities,
+  getBotWorkerWorktrees,
+  type BotOwnerMatchTarget
+} from './bot-homes'
+import { buildBotSidebarTree } from './bot-sidebar-tree'
+import type { BotChatTreeChat } from './bot-chat-tree'
+import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
+import {
+  getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktree
+} from '../folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
+import type { Worktree, WorkspaceBotOwner } from '../worktree/types'
+import {
+  withoutBotListedFolderWorkspaces,
+  withoutBotListedWorktrees
+} from '../sidebar-list/selection/visible-worktrees'
+import {
+  buildBotWorkerOwners,
+  resolveSidebarRevealTarget,
+  type SidebarRevealOwner
+} from '../sidebar-list/sidebar-reveal-target'
+
+const INST = 'inst-alpha'
+const NOVA_ID = 'agent-nova'
+const ORION_ID = 'agent-orion'
+
+function makeFolder(id: string, botOwner?: WorkspaceBotOwner): FolderWorkspace {
+  return {
+    id,
+    projectGroupId: 'pg-1',
+    name: id,
+    folderPath: `/folders/${id}`,
+    connectionId: null,
+    executionHostId: 'local',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 100,
+    createdAt: 100,
+    updatedAt: 100,
+    ...(botOwner ? { botOwner } : {})
+  }
+}
+
+function makeWorktree(id: string, extra: Partial<Worktree> = {}): Worktree {
+  return {
+    id,
+    repoId: 'repo-1',
+    hostId: 'local',
+    path: id.split('::')[1] ?? `/work/${id}`,
+    head: 'abc',
+    branch: 'refs/heads/feat',
+    isBare: false,
+    isMainWorktree: false,
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 100,
+    ...extra
+  }
+}
+
+function collectListedIdentities(tree: ReturnType<typeof getBotWorkerWorktrees>): string[] {
+  const seen: string[] = []
+  const onPath = new Set<string>()
+  const visit = (row: Worktree): void => {
+    const identity = getWorktreeHostIdentity(row)
+    if (onPath.has(identity)) {
+      return
+    }
+    seen.push(identity)
+    onPath.add(identity)
+    for (const child of tree.lineageChildrenByParentIdentity.get(identity) ?? []) {
+      visit(child)
+    }
+    onPath.delete(identity)
+  }
+  for (const root of tree.childWorktrees) {
+    visit(root)
+  }
+  return seen
+}
+
+describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
+  it('lists every stamped case once in Bots, hides it from Projects, and resolves Reveal with exact ancestors', () => {
+    const homeNova = makeFolder('fw-nova-home')
+    const novaCreated: WorkspaceBotOwner = {
+      installationId: INST,
+      botId: NOVA_ID,
+      how: 'created'
+    }
+    const novaHanded: WorkspaceBotOwner = {
+      installationId: INST,
+      botId: NOVA_ID,
+      how: 'handed-over'
+    }
+    const novaOwner: BotOwnerMatchTarget = {
+      botId: NOVA_ID,
+      hostId: 'local',
+      installationId: INST
+    }
+
+    const homeChild = makeWorktree('repo-1::/work/home-child', { botOwner: novaCreated })
+    const homeGrandchild = makeWorktree('repo-1::/work/home-grandchild', { botOwner: novaCreated })
+    const localTop = makeWorktree('repo-1::/work/local-new-top-level', { botOwner: novaCreated })
+    const localTopChild = makeWorktree('repo-1::/work/local-top-child', { botOwner: novaCreated })
+    const localTopUnstampedChild = makeWorktree('repo-1::/work/local-top-unstamped-child')
+    const pairedTop = makeWorktree('repo-srv::/srv/paired-new-top-level', {
+      repoId: 'repo-srv',
+      hostId: 'runtime:env-srv',
+      botOwner: novaCreated
+    })
+    const folderRepoCreate = makeWorktree('folder-repo::/work/folder-repo-create', {
+      repoId: 'folder-repo',
+      botOwner: novaCreated
+    })
+    const archivedMid = makeWorktree('repo-1::/work/archived-mid', {
+      botOwner: novaCreated,
+      isArchived: true
+    })
+    const archivedDescendant = makeWorktree('repo-1::/work/archived-descendant', {
+      botOwner: novaCreated
+    })
+    const detachedHandedWorktree = makeWorktree('repo-1::/work/detached-handed', {
+      botOwner: novaHanded
+    })
+    const detachedHandedFolder = makeFolder('fw-detached-handed', novaHanded)
+    const detachedHandedFolderRow = getFolderWorkspaceWorktree(detachedHandedFolder)
+    const humanWorktree = makeWorktree('repo-1::/work/human-own')
+    const humanFolder = makeFolder('fw-human-own')
+
+    const childrenByParent = new Map<string, readonly Worktree[]>([
+      [getFolderWorkspaceHostIdentity(homeNova), [homeChild, archivedMid]],
+      [getWorktreeHostIdentity(homeChild), [homeGrandchild]],
+      [getWorktreeHostIdentity(localTop), [localTopChild, localTopUnstampedChild]],
+      [getWorktreeHostIdentity(archivedMid), [archivedDescendant]]
+    ])
+    const allWorktrees = [
+      homeChild,
+      homeGrandchild,
+      localTop,
+      localTopChild,
+      localTopUnstampedChild,
+      pairedTop,
+      folderRepoCreate,
+      archivedMid,
+      archivedDescendant,
+      detachedHandedWorktree,
+      humanWorktree
+    ]
+    const allRows = [...allWorktrees, detachedHandedFolderRow]
+
+    const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+      rows: allRows,
+      owners: [novaOwner]
+    })
+    expect(withoutBotListedWorktrees(allWorktrees, hidden).map((w) => w.id)).toEqual([
+      archivedMid.id,
+      humanWorktree.id
+    ])
+    expect(
+      withoutBotListedFolderWorkspaces([detachedHandedFolder, humanFolder], hidden).map((f) => f.id)
+    ).toEqual([humanFolder.id])
+
+    const tree = getBotWorkerWorktrees(homeNova, childrenByParent, {
+      rows: allRows,
+      owner: novaOwner
+    })
+
+    // Root lines: homeChild + every top-level/detached/lifted stamped root, with no duplicates.
+    expect(new Set(tree.childWorktrees.map((w) => w.id))).toEqual(
+      new Set([
+        homeChild.id,
+        localTop.id,
+        pairedTop.id,
+        folderRepoCreate.id,
+        archivedDescendant.id,
+        detachedHandedWorktree.id,
+        detachedHandedFolderRow.id
+      ])
+    )
+    expect(tree.childWorktrees).toHaveLength(7)
+
+    // Nested children stay under their parent (never duplicated as roots).
+    expect(
+      tree.lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(homeChild))?.map((w) => w.id)
+    ).toEqual([homeGrandchild.id])
+    expect(
+      new Set(
+        tree.lineageChildrenByParentIdentity
+          .get(getWorktreeHostIdentity(localTop))
+          ?.map((w) => w.id)
+      )
+    ).toEqual(new Set([localTopChild.id, localTopUnstampedChild.id]))
+
+    // Every hidden non-archived row appears in Bots exactly once.
+    const listedIdentities = collectListedIdentities(tree)
+    expect(listedIdentities).toHaveLength(10)
+    expect(new Set(listedIdentities)).toEqual(hidden)
+
+    // BotSidebarTree renders every root under its dispatched chat or Home Chat.
+    const homeChat: BotChatTreeChat = {
+      chatId: 'chat-home',
+      origin: 'home',
+      title: 'Home Chat',
+      live: 'idle',
+      lastActiveAt: 100,
+      unread: false,
+      closed: false,
+      running: [],
+      runningTotal: 0,
+      finished: [],
+      finishedTotal: 0,
+      failedTotal: 0
+    }
+    const sidebarTree = buildBotSidebarTree({
+      chats: [homeChat],
+      workspaces: tree.childWorktrees,
+      workspaceChats: {},
+      foldOf: () => 'open',
+      stepsOf: () => 2,
+      activeLineId: null
+    })
+    expect(sidebarTree.chats[0]?.lines.map((w) => w.id)).toEqual(
+      tree.childWorktrees.map((w) => w.id)
+    )
+
+    // Reveal targets an existing rendered row and preserves exact ancestor chains.
+    const revealOwner: SidebarRevealOwner = {
+      kind: 'bot',
+      entryKey: `local/${NOVA_ID}`,
+      home: homeNova,
+      botId: NOVA_ID,
+      hostId: 'local',
+      installationId: INST,
+      hidden: false,
+      hostDown: false
+    }
+    const workerOwners = buildBotWorkerOwners([revealOwner], childrenByParent, allRows)
+    const renderedSet = new Set(listedIdentities)
+    for (const row of [
+      homeChild,
+      homeGrandchild,
+      localTop,
+      localTopChild,
+      localTopUnstampedChild,
+      pairedTop,
+      folderRepoCreate,
+      archivedDescendant,
+      detachedHandedWorktree,
+      detachedHandedFolderRow
+    ]) {
+      const target = resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: row.id,
+        activeHostId: row.hostId ?? 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+      expect(target.section).toBe('bots')
+      if (target.section === 'bots') {
+        expect(renderedSet.has(target.worker!.identity)).toBe(true)
+      }
+    }
+    expect(workerOwners.get(getWorktreeHostIdentity(localTopChild))).toEqual({
+      entryKey: `local/${NOVA_ID}`,
+      ancestors: [{ id: localTop.id, hostId: 'local' }]
+    })
+    expect(workerOwners.get(getWorktreeHostIdentity(localTopUnstampedChild))).toEqual({
+      entryKey: `local/${NOVA_ID}`,
+      ancestors: [{ id: localTop.id, hostId: 'local' }]
+    })
+    expect(workerOwners.get(getWorktreeHostIdentity(homeGrandchild))).toEqual({
+      entryKey: `local/${NOVA_ID}`,
+      ancestors: [{ id: homeChild.id, hostId: 'local' }]
+    })
+    expect(workerOwners.has(getWorktreeHostIdentity(humanWorktree))).toBe(false)
+  })
+
+  it('keeps unstamped legacy lineage, cross-agent boundaries, and stamped cycles well-formed', () => {
+    const homeNova = makeFolder('fw-nova-home')
+    const homeOrion = makeFolder('fw-orion-home')
+    const novaOwner: BotOwnerMatchTarget = {
+      botId: NOVA_ID,
+      hostId: 'local',
+      installationId: INST
+    }
+    const orionOwner: BotOwnerMatchTarget = {
+      botId: ORION_ID,
+      hostId: 'local',
+      installationId: INST
+    }
+
+    const legacyChild = makeWorktree('repo-1::/work/legacy-child')
+    const legacyGrand = makeWorktree('repo-1::/work/legacy-grand')
+    const handedToOrion = makeWorktree('repo-1::/work/handed-to-orion', {
+      botOwner: { installationId: INST, botId: ORION_ID, how: 'handed-over' }
+    })
+    const deletedAgentRow = makeWorktree('repo-1::/work/deleted-agent', {
+      botOwner: { installationId: INST, botId: 'agent-deleted', how: 'created' }
+    })
+    const deletedAgentChild = makeWorktree('repo-1::/work/deleted-agent-child')
+    const cycleA = makeWorktree('repo-1::/work/cycle-a', {
+      botOwner: { installationId: INST, botId: NOVA_ID, how: 'created' }
+    })
+    const cycleB = makeWorktree('repo-1::/work/cycle-b', {
+      botOwner: { installationId: INST, botId: NOVA_ID, how: 'created' }
+    })
+
+    const childrenByParent = new Map<string, readonly Worktree[]>([
+      [getFolderWorkspaceHostIdentity(homeNova), [legacyChild, handedToOrion, deletedAgentRow]],
+      [getWorktreeHostIdentity(legacyChild), [legacyGrand]],
+      [getWorktreeHostIdentity(deletedAgentRow), [deletedAgentChild]],
+      [getWorktreeHostIdentity(cycleA), [cycleB]],
+      [getWorktreeHostIdentity(cycleB), [cycleA]]
+    ])
+    const rows = [
+      legacyChild,
+      legacyGrand,
+      handedToOrion,
+      deletedAgentRow,
+      deletedAgentChild,
+      cycleA,
+      cycleB
+    ]
+
+    const novaTree = getBotWorkerWorktrees(homeNova, childrenByParent, {
+      rows,
+      owner: novaOwner
+    })
+    // Legacy unstamped lineage stays intact; another/deleted agent's stamp stops Nova's walk; cycle lists both once.
+    expect(new Set(novaTree.childWorktrees.map((w) => w.id))).toEqual(
+      new Set([legacyChild.id, cycleA.id])
+    )
+    expect(collectListedIdentities(novaTree)).toHaveLength(4)
+    expect(new Set(collectListedIdentities(novaTree))).toEqual(
+      new Set([
+        getWorktreeHostIdentity(legacyChild),
+        getWorktreeHostIdentity(legacyGrand),
+        getWorktreeHostIdentity(cycleA),
+        getWorktreeHostIdentity(cycleB)
+      ])
+    )
+
+    // Orion claims handedToOrion once, even though its legacy lineage edge still points to homeNova.
+    const orionTree = getBotWorkerWorktrees(homeOrion, childrenByParent, {
+      rows,
+      owner: orionOwner
+    })
+    expect(orionTree.childWorktrees.map((w) => w.id)).toEqual([handedToOrion.id])
+
+    // Without stamped input, legacy lineage-only fallback still lists direct home children.
+    const fallbackTree = getBotWorkerWorktrees(homeNova, childrenByParent)
+    expect(fallbackTree.childWorktrees.map((w) => w.id)).toEqual([
+      deletedAgentRow.id,
+      handedToOrion.id,
+      legacyChild.id
+    ])
+  })
+})

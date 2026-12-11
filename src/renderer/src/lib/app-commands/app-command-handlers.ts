@@ -1,5 +1,5 @@
-import { runOrRestartPrimaryRunAction } from '@/lib/run-actions/run-action-events'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { createWorkspaceRunShortcutHandler } from './workspace-run-shortcut-handler'
+import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import { workspaceRenameUnsupportedReason } from './workspace-rename-target'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
+import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '../../components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
@@ -17,10 +18,12 @@ import {
 } from '../../components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
 import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
+import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
-import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
 import type {
@@ -57,7 +60,8 @@ export type AppShortcutState = {
   activeWorktreeId: AppStoreState['activeWorktreeId']
   actions: AppShortcutActions
   creationLayoutActive: boolean
-  floatingTerminalEnabled: boolean
+  /** From the keybinding snapshot: false keeps floating chords and maximize inert. */
+  floatingWorkspaceShortcutsActive: boolean
   floatingTerminalOpen: boolean
   floatingVisibleTabCount: number
   keybindings: AppStoreState['keybindings']
@@ -86,7 +90,7 @@ export function createAppCommandHandlers(
     activeWorktreeId,
     actions,
     creationLayoutActive,
-    floatingTerminalEnabled,
+    floatingWorkspaceShortcutsActive,
     floatingTerminalOpen,
     keybindings,
     openFloatingWorkspaceMaximized,
@@ -94,7 +98,7 @@ export function createAppCommandHandlers(
     workspaceChromeActive
   } = state
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
-  const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+  const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar(state)
   const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
     input?.preventDefault()
     if (
@@ -109,18 +113,15 @@ export function createAppCommandHandlers(
       })
     }
     // A plugin command may replace the action; it falls back to `run`.
-    if (builtInOnly) {
-      run()
-    } else {
-      runBuiltInOrReplacement(actionId, run)
-    }
+    const runAction = builtInOnly ? run : () => runBuiltInOrReplacement(actionId, run)
+    runAction()
     return true
   }
   const revealRightSidebarTab = (
     actionId: KeybindingActionId,
     tab: Parameters<AppShortcutActions['setRightSidebarTab']>[0]
   ): boolean =>
-    canRevealRightSidebar
+    rightSidebarRevealable
       ? claim(actionId, () => {
           actions.setRightSidebarTab(tab)
           actions.setRightSidebarOpen(true)
@@ -148,14 +149,22 @@ export function createAppCommandHandlers(
         return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
       }
     ],
-    ['sidebar.left.toggle', () => claim('sidebar.left.toggle', () => actions.toggleSidebar())],
+    [
+      'sidebar.left.toggle',
+      () =>
+        claim('sidebar.left.toggle', () => {
+          if (!showWorkspaceListThen(useAppStore)) {
+            actions.toggleSidebar()
+          }
+        })
+    ],
     [
       'sidebar.sleepingWorkspaces.toggle',
       () =>
         claim('sidebar.sleepingWorkspaces.toggle', () => {
           const store = useAppStore.getState()
           const nextShowSleeping = !store.showSleepingWorkspaces
-          store.setShowSleepingWorkspaces(nextShowSleeping)
+          setShowSleepingWorkspacesKeepingActiveRow(nextShowSleeping)
           if (nextShowSleeping) {
             store.setSidebarOpen(true)
           }
@@ -194,7 +203,7 @@ export function createAppCommandHandlers(
     [
       'floatingWorkspace.maximize',
       () => {
-        if (floatingTerminalOpen || !floatingTerminalEnabled) {
+        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
           return false
         }
         return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
@@ -233,26 +242,26 @@ export function createAppCommandHandlers(
         })
       }
     ],
-    [
-      'workspace.run',
-      () => {
-        if (!workspaceChromeActive || floatingWorkspaceFocused || !activeWorktreeId) {
-          return false
-        }
-        return claim('workspace.run', () => {
-          void runOrRestartPrimaryRunAction(activeWorktreeId)
-        })
-      }
-    ],
+    ['workspace.run', createWorkspaceRunShortcutHandler(state, floatingWorkspaceFocused, claim)],
     [
       'workspace.openBoard',
       () => {
-        if (activeView === 'settings') {
+        // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
+        if (
+          activeView === 'settings' ||
+          !isWorkspaceBoardAvailable(useAppStore.getState().settings)
+        ) {
           return false
         }
         return claim('workspace.openBoard', () => {
+          const toggleBoard = (): void => {
+            window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
+          }
+          if (showWorkspaceListThen(useAppStore, toggleBoard)) {
+            return
+          }
           useAppStore.getState().setSidebarOpen(true)
-          window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
+          toggleBoard()
         })
       }
     ],
@@ -269,27 +278,27 @@ export function createAppCommandHandlers(
     [
       'view.plugins',
       createPluginsSettingsShortcutHandler(input?.target, () =>
-        claim('view.plugins', openPluginsSettings)
+        claim('view.plugins', openPluginsFromShortcut)
       )
     ],
     [
       'sidebar.right.toggle',
       () =>
-        canShowRightSidebarForView(activeView)
+        rightSidebarVisibility.canShowRightSidebarForView(activeView)
           ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
           : false
     ],
     [
       'sidebar.explorer.toggle',
       () =>
-        canRevealRightSidebar
+        rightSidebarRevealable
           ? claim('sidebar.explorer.toggle', () => actions.showRightSidebarFiles())
           : false
     ],
     [
       'sidebar.search.toggle',
       () =>
-        canRevealRightSidebar
+        rightSidebarRevealable
           ? claim('sidebar.search.toggle', () => actions.showRightSidebarSearch())
           : false
     ],

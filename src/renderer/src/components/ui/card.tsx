@@ -12,7 +12,9 @@ const cardVariants = cva(
         sm: 'gap-3 py-2.5 shadow-xs',
         list: 'gap-6 py-1',
         // Progress cards in the notification stack (app update, cloud move): content owns its padding.
-        flush: 'gap-0 py-0'
+        flush: 'gap-0 py-0',
+        // A bottom-right notification card: content owns its padding; notice surface, edge and shadow.
+        notice: 'gap-0 border-(--notice-border) bg-(--notice-surface) py-0 shadow-notice'
       }
     },
     defaultVariants: { size: 'default' }

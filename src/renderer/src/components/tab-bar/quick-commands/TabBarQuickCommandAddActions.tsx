@@ -21,10 +21,10 @@ export function TabBarQuickCommandAddActions({
         >
           <Plus className="size-3.5" />
           {hosts.length === 1
-            ? t('auto.components.tab.bar.TabBarQuickCommandAddActions.45a2f36d51', 'Command')
+            ? t('auto.components.tab.group.TabGroupPanel.addCommand', 'Add command…')
             : t(
-                'auto.components.tab.bar.TabBarQuickCommandAddActions.b856c833ae',
-                'Command on {{value0}}',
+                'auto.components.tab.group.TabGroupPanel.addCommandOnHost',
+                'Add command on {{value0}}…',
                 { value0: host.label }
               )}
         </button>

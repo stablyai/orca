@@ -98,7 +98,7 @@ type LocalAgentKeyFound = {
 
 /** A subscription sign-in found on this computer. Its tokens are never read. */
 export type LocalAgentSignInFound = {
-  agent: 'opencode' | 'gemini'
+  agent: 'opencode'
   provider: string
 }
 

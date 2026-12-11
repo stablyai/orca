@@ -1,6 +1,8 @@
 import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecycle/agent-transitions'
+import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import { normalizeTerminalTitle } from '../../../shared/agent-status/title/agent-title-status'
 import {
   getSyntheticAgentTitleProfile,
@@ -16,6 +18,7 @@ import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synt
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
 import { mainProcessState as state } from '../main-process-state'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
+import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
 // Agent redraws can overwrite one-shot OSC titles; reassert at Pi's 80ms cadence.
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
@@ -58,7 +61,7 @@ function sendSyntheticTitle(
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
   state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
   const window = state.mainWindow
-  if (!deliverToWindow || !window || window.isDestroyed()) {
+  if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).
@@ -138,7 +141,7 @@ export function driveSyntheticTitleFromHook(
   agentState: AgentStatusState,
   profile: SyntheticAgentTitleProfile,
   /** Identifies what the agent is waiting on; a new prompt in the same wait rings again. */
-  needsInput: { promptKey: string; asyncQuestion: boolean } = {
+  needsInput: { promptKey: string; asyncQuestion: boolean; suppressBell?: boolean } = {
     promptKey: '',
     asyncQuestion: false
   }
@@ -172,7 +175,7 @@ export function driveSyntheticTitleFromHook(
   stopSyntheticTitleSpinner(paneKey)
   const label = needsUserInput ? profile.permissionLabel : profile.idleLabel
   let ringsBell = false
-  if (needsUserInput) {
+  if (needsUserInput && !needsInput.suppressBell) {
     const next = bell ?? { lastPromptKey: '', rungAsyncQuestionKeys: new Set<string>() }
     // Approvals carry no request id (Codex PermissionRequest), so a repeat after another prompt is new.
     ringsBell = bell === undefined || next.lastPromptKey !== needsInput.promptKey
@@ -231,6 +234,7 @@ export function driveSyntheticTitleFromHookStatus(event: {
     toolInput?: string
     interactivePrompt?: string
   }
+  programStatus?: ProgramStatusFacet | null
   providerSessionOnly?: boolean
   structuredHost?: unknown
 }): void {
@@ -251,7 +255,11 @@ export function driveSyntheticTitleFromHookStatus(event: {
     const { toolName, toolInput, interactivePrompt } = event.payload
     driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
       promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
-      asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL
+      asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
+      suppressBell: isTransientAuthBlockStatus({
+        state: event.payload.state,
+        programStatus: event.programStatus
+      })
     })
   } else if (event.payload.state === 'working' && profile.synthesizeTerminalTitle !== false) {
     retractSyntheticRestTitle(event.paneKey, profile)

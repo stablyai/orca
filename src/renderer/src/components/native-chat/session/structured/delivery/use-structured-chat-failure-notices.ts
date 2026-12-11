@@ -4,7 +4,7 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 
-/** Start-failure facts (read only when a returned or rejected send, or Claude, needs them) and the delivery notices built on them. */
+/** Start-failure facts (read only when a returned or rejected send, or Claude/Antigravity, needs them) and the delivery notices built on them. */
 export function useStructuredChatFailureNotices(
   agent: string,
   agentLabel: string,
@@ -18,12 +18,11 @@ export function useStructuredChatFailureNotices(
     )
   const startFailures = useStructuredAgentSessionStartFailureFacts(
     controller.journalItems,
-    needsFailureFacts || agent === 'claude'
+    needsFailureFacts || agent === 'claude' || agent === 'antigravity',
+    controller.submissions
   )
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
-    pending: controller.pending,
-    submissions: controller.submissions,
-    journalItems: controller.journalItems,
+    ...controller,
     startFailures,
     agentName: agentLabel
   })

@@ -75,7 +75,9 @@ export class DurablePushStore {
           'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
           [host, kind, now - PUSH_LIMITS.eventQuotaWindowMs]
         )
-        if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) return 'rate_limited'
+        if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
+          return 'rate_limited'
+        }
         await tx.query(
           'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
           [eventId, host, kind, fingerprint, now, expiresAt]

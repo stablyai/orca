@@ -1,29 +1,39 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
+import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
+import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
 // Only timed foreground completion implies exit zero; service/background launches prove no exit.
-const textBlockSchema = z.looseObject({ type: z.literal('text'), text: z.string() })
-const promptErrorDataSchema = z.looseObject({ details: z.string() })
+const textBlockSchema = lazyZodSchema(() =>
+  z.looseObject({ type: z.literal('text'), text: z.string() })
+)
+const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ details: z.string() }))
+const busyDataSchema = lazyZodSchema(() => z.looseObject({ reason: z.literal('session_busy') }))
 // "No model selected" is not one: a launch selector OMP never resolved says it too (modelNotSelected).
 const SIGNED_OUT_DETAIL_PREFIXES = ['No API key found for ']
 const CANCEL_CLEANUP_TIMED_OUT = 'ACP cancel cleanup timed out'
-const toolResultSchema = z.looseObject({
-  content: z.array(z.unknown()),
-  details: z
-    .looseObject({
-      exitCode: z.number().int().safe().optional(),
-      wallTimeMs: z.number().nonnegative().optional(),
-      timedOut: z.unknown().optional(),
-      signal: z.unknown().optional(),
-      async: z.unknown().optional(),
-      service: z.unknown().optional()
-    })
-    .optional()
-})
-const asyncInputSchema = z.looseObject({ async: z.literal(true) })
+const toolResultSchema = lazyZodSchema(() =>
+  z.looseObject({
+    content: z.array(z.unknown()),
+    details: z
+      .looseObject({
+        exitCode: z.number().int().safe().optional(),
+        wallTimeMs: z.number().nonnegative().optional(),
+        timedOut: z.unknown().optional(),
+        signal: z.unknown().optional(),
+        async: z.unknown().optional(),
+        service: z.unknown().optional()
+      })
+      .optional()
+  })
+)
+const steeringSupportSchema = lazyZodSchema(() =>
+  z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
+)
 
 function contentText(block: ToolCallContent | undefined): string | undefined {
   return block?.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
@@ -83,7 +93,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     (details?.signal === undefined || details.signal === null) &&
     details?.async === undefined &&
     details?.service === undefined &&
-    !asyncInputSchema.safeParse(update.rawInput).success
+    !ompAsyncInputSchema.safeParse(update.rawInput).success
       ? 0
       : undefined)
   return {
@@ -105,6 +115,14 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
   return COMPACTION_NOOP.test(reply)
     ? { outcome: 'skipped', detail: reply.replace(/^compaction failed:\s*/i, '') }
     : { outcome: 'failed', detail: reply }
+}
+
+// `/compact` (builtin-lifecycle.ts) replies "Compaction complete. Tokens: <before> -> <after> (saved <n>)."
+const COMPACTED_TOKENS = /^Compaction complete\. Tokens: (\d+) -> (\d+) /
+
+function compactionReplyTokens(reply: string): AgentSessionCompactionTokens | undefined {
+  const tokens = COMPACTED_TOKENS.exec(reply.trim())
+  return tokens ? { tokensBefore: Number(tokens[1]), tokensAfter: Number(tokens[2]) } : undefined
 }
 
 // `/model` (builtin-modes.ts) says "Model set to p/id." only after the model and any :level apply.
@@ -138,12 +156,20 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
+  sessionSteering: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
+  toolIdleWork: ompToolIdleWork,
+  toolBackgroundState: ompToolBackgroundState,
+  promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
+  compactionReplyTokens,
+  // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
+  skillDescription: ({ name, description }) =>
+    name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
   modelCommand: {
     // #setModelById (acp-agent.ts) takes listed provider/id values only.
     refusedByOption: (error) => errorDetails(error)?.startsWith('Unknown ACP model: ') === true,

@@ -1,7 +1,13 @@
+import { RailPageScroll } from '@/components/rail-page/RailPage'
 import React, { useEffect, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import {
+  LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS,
+  LIST_TABLE_SPAN_TRACKS_CLASS
+} from '@/lib/list-interaction/list-table-layout'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
@@ -40,6 +46,7 @@ export function AutomationRunsTable({
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
   const loadMoreRequestedRef = useRef(false)
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   useEffect(() => {
     if (!loading) {
       loadMoreRequestedRef.current = false
@@ -65,8 +72,8 @@ export function AutomationRunsTable({
   )
 
   return (
-    <div className="flex min-h-[15rem] flex-1 flex-col overflow-hidden rounded-lg border border-border/60 bg-card">
-      <div
+    <div className="flex min-h-[15rem] flex-1 flex-col overflow-hidden">
+      <RailPageScroll
         ref={scrollRef}
         className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-auto"
         onScroll={(event) => {
@@ -78,10 +85,12 @@ export function AutomationRunsTable({
           }
         }}
       >
+        <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
         <div
+          data-scrolled-under={scrolledUnder ? '' : undefined}
           className={cn(
             AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-            'sticky top-0 z-10 shrink-0 border-b border-border/60 bg-card px-4 py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
+            'sticky top-0 z-10 shrink-0 border-b border-transparent bg-background data-[scrolled-under]:border-border/60 rail-page-row-gutter py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
           )}
         >
           <AutomationRunTableHeaderCells withAutomation />
@@ -115,7 +124,10 @@ export function AutomationRunsTable({
                   key={virtualRow.key}
                   data-index={virtualRow.index}
                   ref={virtualizer.measureElement}
-                  className="absolute left-0 top-0 w-full border-b border-border/50"
+                  className={cn(
+                    'absolute left-0 top-0 border-b border-border/50',
+                    LIST_TABLE_SPAN_TRACKS_CLASS
+                  )}
                   style={{ transform: `translateY(${virtualRow.start}px)` }}
                 >
                   <button
@@ -125,7 +137,7 @@ export function AutomationRunsTable({
                     data-automation-run-key={automationRunFocusKey(entry.row.key, entry.run.id)}
                     className={cn(
                       AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-                      'items-center px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
                     )}
                     onClick={() => onOpenRun(entry)}
                   >
@@ -153,7 +165,7 @@ export function AutomationRunsTable({
             })}
           </div>
         )}
-      </div>
+      </RailPageScroll>
     </div>
   )
 }

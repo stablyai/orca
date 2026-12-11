@@ -3,10 +3,11 @@ import {
   readBrowserGuestDiscardAdmission
 } from '../../browser/guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { getBrowserPageIdleDiscard } from '../../browser/guest-lifecycle/browser-page-idle-discard'
-import type {
-  BrowserGuestIdleDiscardToken,
-  BrowserGuestVisibilityReport,
-  BrowserGuestIdleDiscardRequest
+import {
+  BROWSER_GUEST_UNLOAD_TIMEOUT_MS,
+  type BrowserGuestIdleDiscardToken,
+  type BrowserGuestVisibilityReport,
+  type BrowserGuestIdleDiscardRequest
 } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ipcMain, webContents } from 'electron'
 import { normalizeBrowserGuestSrc } from '../../../shared/browser/extensions/browser-extension-url'
@@ -18,6 +19,12 @@ import {
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
+import {
+  freeBrowserClientPageGuest,
+  wakeBrowserClientPage
+} from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+
+const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
 export function registerBrowserGuestDiscardHandlers(): void {
   const scheduler = getBrowserPageIdleDiscard()
@@ -57,7 +64,15 @@ export function registerBrowserGuestDiscardHandlers(): void {
   ipcMain.removeHandler('browser:preparePageAttach')
   ipcMain.handle(
     'browser:preparePageAttach',
-    (event, args: { browserPageId?: unknown; partition?: unknown; url?: unknown }) => {
+    async (
+      event,
+      args: {
+        browserPageId?: unknown
+        partition?: unknown
+        url?: unknown
+        waited?: unknown
+      }
+    ) => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof args?.browserPageId !== 'string' ||
@@ -70,13 +85,26 @@ export function registerBrowserGuestDiscardHandlers(): void {
       if (!url) {
         throw new Error('Invalid browser page URL')
       }
-      return prepareBrowserPageAttach(args.browserPageId, event.sender.id, args.partition, url)
+      const marker = prepareBrowserPageAttach(
+        args.browserPageId,
+        event.sender.id,
+        args.partition,
+        url
+      )
+      // The guest is created only once the profile's extensions have started (see the readiness).
+      if (args.waited !== true) {
+        const { whenBrowserPartitionReadyForPage } =
+          await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
+        await whenBrowserPartitionReadyForPage(args.partition)
+      }
+      return marker
     }
   )
   ipcMain.removeAllListeners('browser:reserveGuestDiscard')
-  ipcMain.on(
+  ipcMain.removeHandler('browser:reserveGuestDiscard')
+  ipcMain.handle(
     'browser:reserveGuestDiscard',
-    (
+    async (
       event,
       args: {
         browserPageId?: unknown
@@ -91,30 +119,40 @@ export function registerBrowserGuestDiscardHandlers(): void {
           typeof args?.browserPageId !== 'string' ||
           typeof args.webContentsId !== 'number'
         ) {
-          return
+          return false
         }
         const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
         if (!guest || guest.id !== args.webContentsId) {
-          return
+          return false
+        }
+        const { browserPageId, policyToken, webContentsId } = args
+        const admitted = (): boolean =>
+          !event.sender.isDestroyed() &&
+          browserManager.getAuthorizedGuest(browserPageId, event.sender.id) === guest &&
+          (!policyToken ||
+            (policyToken.rendererId === event.sender.id &&
+              scheduler.admit(browserPageId, guest.id, policyToken) &&
+              readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable')) &&
+          !browserManager.isGuestMemoryProtected(browserPageId)
+        committed =
+          admitted() &&
+          ((await reserveBrowserPageDiscard(browserPageId, guest, admitted)) ||
+            (!guest.isDestroyed() &&
+              (await freeBrowserClientPageGuest(browserPageId, guest, admitted))))
+        if (committed && !event.sender.isDestroyed()) {
+          const confirmed = completedDiscards.get(event.sender) ?? new Map<number, string>()
+          completedDiscards.set(event.sender, confirmed)
+          confirmed.set(webContentsId, browserPageId)
+          setTimeout(
+            () => confirmed.delete(webContentsId),
+            BROWSER_GUEST_UNLOAD_TIMEOUT_MS + 2_000
+          ).unref()
         }
         if (
-          args.policyToken &&
-          (args.policyToken.rendererId !== event.sender.id ||
-            !scheduler.admit(args.browserPageId, guest.id, args.policyToken))
-        ) {
-          return
-        }
-        if (
-          (!args.policyToken ||
-            readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable') &&
-          !browserManager.isGuestMemoryProtected(args.browserPageId) &&
-          reserveBrowserPageDiscard(args.browserPageId, guest)
-        ) {
-          committed = true
-          browserManager.unregisterGuest(args.browserPageId, 'guest-destroyed')
-        } else if (
-          browserManager.readGuestDiscardProtection(args.browserPageId, guest).protection !==
-          'discardable'
+          !committed &&
+          !guest.isDestroyed() &&
+          browserManager.readGuestDiscardProtection(browserPageId, guest).protection !==
+            'discardable'
         ) {
           browserManager.invalidateGuestMemoryProtection(guest)
         }
@@ -129,8 +167,8 @@ export function registerBrowserGuestDiscardHandlers(): void {
         ) {
           scheduler.refuse(args.browserPageId, args.webContentsId, args.policyToken)
         }
-        event.returnValue = committed
       }
+      return committed
     }
   )
   ipcMain.removeAllListeners('browser:acknowledgeGuestRemoval')
@@ -143,13 +181,24 @@ export function registerBrowserGuestDiscardHandlers(): void {
         typeof args?.browserPageId !== 'string' ||
         typeof args.webContentsId !== 'number'
       ) {
-        return
+        return false
+      }
+      const confirmed = completedDiscards.get(event.sender)
+      if (confirmed?.get(args.webContentsId) === args.browserPageId) {
+        confirmed.delete(args.webContentsId)
+        return true
       }
       const guest = webContents.fromId(args.webContentsId)
       return guest
         ? acknowledgeBrowserPageRemoval(args.browserPageId, guest, event.sender.id)
-        : true
+        : false
     }
+  )
+  ipcMain.removeHandler('browser:wakeClientPage')
+  ipcMain.handle('browser:wakeClientPage', (event, args: { browserPageId?: unknown }) =>
+    isTrustedBrowserRenderer(event.sender) && typeof args?.browserPageId === 'string'
+      ? wakeBrowserClientPage(args.browserPageId)
+      : false
   )
   ipcMain.removeHandler('browser:getGuestDiscardProtection')
   ipcMain.handle(

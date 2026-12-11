@@ -90,10 +90,12 @@ export function useJiraIssueWorkspaceData({
         const edited = new Set(editedFieldsRef.current)
         setFullIssue((current) => mergeJiraIssueHydration(result, current, edited))
         if (!edited.has('title')) {
-          setTitleDraft(result.title)
+          setTitleDraft((draft) => (draft === issue.title ? result.title : draft))
         }
         if (!edited.has('labels')) {
-          setLabelsDraft(result.labels.join(', '))
+          setLabelsDraft((draft) =>
+            draft === issue.labels.join(', ') ? result.labels.join(', ') : draft
+          )
         }
       })
       .catch(() => {})

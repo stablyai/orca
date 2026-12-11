@@ -1,12 +1,10 @@
 import { Cloud } from 'lucide-react-native'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import type { CloudWorkspaceStatus } from '../cloud/cloud-control-plane-client'
 import { CloudStatusDot } from '../cloud/CloudStatusDot'
 import { cloudStatusLabel } from '../cloud/cloud-workspace-display'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { HostKindIcon } from './icons/HostKindIcon'
 
 // Rows ask whether they're cloud from here, next to the glyph that draws the answer.
@@ -15,7 +13,7 @@ export { cloudWorktreeRowStatus } from '../cloud/cloud-worktree-row'
 /** A paired desktop's Orca Cloud workspace in a list row: the Cloud glyph, never swapped by state,
  *  with the state on a corner dot (the cloud-icon rule; the home Cloud rows draw the same pair). */
 export function WorktreeCloudGlyph({ status }: { status: CloudWorkspaceStatus | null }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const label = status
     ? t('components.worktreeListRow.cloudWorkspaceState', 'Cloud workspace, {{state}}', {
@@ -59,9 +57,9 @@ export function WorktreeRowHostGlyph({
   ) : null
 }
 
-const styles = themedStyleSheet(() => ({
+const styles = StyleSheet.create({
   // The dot sits mostly outside the glyph's bottom-right so it never reads as part of the strokes;
   // the margin keeps it clear of the title.
   glyph: { width: 12, height: 12, marginRight: 3 },
   dot: { position: 'absolute', right: -6, bottom: -4 }
-}))
+})

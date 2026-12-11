@@ -3,11 +3,8 @@ import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/term
 import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
-import {
-  sleepWorkspaces,
-  type WorkspaceSleepDeps,
-  type WorkspaceSleepQueue
-} from './workspace-sleep-execution'
+import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
+import { sleepWorkspaces } from './workspace-sleep-batch'
 
 const SELF = { kind: 'self' } as const
 const local = (worktreeId: string): WorkspaceSleepTarget => ({

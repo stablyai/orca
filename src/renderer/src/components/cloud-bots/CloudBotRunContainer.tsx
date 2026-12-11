@@ -1,12 +1,17 @@
-// A run, live: re-read every few seconds until it settles, with its Needs-you items, read-only
-// files and changes, and takeover.
+// A run, live: re-read every few seconds until it settles (every 30 s while it waits on a person,
+// never while hidden), with its Needs-you items, read-only files and changes, and takeover.
+import { splitRunBlockers } from './cloud-bot-run-copy'
 import React, { useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { TaskView, WorkspaceView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
+import type {
+  RunDetail,
+  TaskView,
+  WorkspaceView
+} from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { cloudBotsCall, cloudBotsFailureCopy, newCloudBotsRequestId } from './cloud-bots-call'
 import { CloudBotRunView } from './CloudBotRunView'
@@ -21,8 +26,19 @@ import { openCloudBotWorkspace } from './cloud-bot-workspace-open'
 import { useCloudBotRunActions } from './use-cloud-bot-run-actions'
 import { useCloudBotNeedsYou } from './use-cloud-bot-needs-you'
 import { useCloudBotsQuery } from './use-cloud-bots-query'
+import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
 const LIVE_POLL_MS = 3_000
+/** A run waiting on a person can wait for days; acting on it from here reloads at once. */
+const HUMAN_WAIT_POLL_MS = 30_000
+const HUMAN_WAIT_PHASES = new Set<string>(['needs_you', 'waiting_review'])
+
+function runPollMs(phase: RunDetail['phase']): number | undefined {
+  if (isTerminalPhase(phase)) {
+    return undefined
+  }
+  return HUMAN_WAIT_PHASES.has(phase) ? HUMAN_WAIT_POLL_MS : LIVE_POLL_MS
+}
 
 type Inspecting = { task: TaskView; sha: string; path: string; kind: 'tree' | 'blob' }
 
@@ -40,9 +56,9 @@ export function CloudBotRunContainer({
   onNeedsYouChanged: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const run = useCloudBotsQuery('getRun', { runId }, (value) =>
-    isTerminalPhase(value.phase) ? undefined : LIVE_POLL_MS
-  )
+  const run = useCloudBotsQuery('getRun', { runId }, (value) => runPollMs(value.phase), {
+    pauseWhileHidden: true
+  })
   const [inspecting, setInspecting] = useState<Inspecting | null>(null)
   const [diffTask, setDiffTask] = useState<TaskView | null>(null)
   const [takingOver, setTakingOver] = useState<TaskView | null>(null)
@@ -121,7 +137,8 @@ export function CloudBotRunContainer({
       />
     )
   }
-  const mine = needsYou.filter((item) => item.runId === runId)
+  // A blocked run's blockers show under "Blocked"; the rest stay in the list below.
+  const { blockers, rest: mine } = splitRunBlockers(run.value, needsYou)
   const holder =
     run.value.payer?.kind === 'agent_login' && run.value.payer.holderUserId !== meUserId
       ? run.value.payer.holderName
@@ -134,7 +151,13 @@ export function CloudBotRunContainer({
   }
   return (
     <>
-      <CloudBotRunView run={run.value} meUserId={meUserId} actions={viewActions} onBack={onBack}>
+      <CloudBotRunView
+        run={run.value}
+        meUserId={meUserId}
+        actions={viewActions}
+        onBack={onBack}
+        blockers={blockers}
+      >
         {mine.length ? (
           <section className="rounded-lg border border-border px-3 py-1">
             <CloudBotNeedsYouList
@@ -163,6 +186,7 @@ export function CloudBotRunContainer({
           onOpenChange={(open) => (open ? undefined : setTakingOver(null))}
           taskTitle={takingOver.title}
           holderName={holder}
+          provider={cloudBotLoginProvider(run.value.payer?.agent)}
           onConfirm={() => {
             void cloudBotsCall('takeover', {
               runId,
