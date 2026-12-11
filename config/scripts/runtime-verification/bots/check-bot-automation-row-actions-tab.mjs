@@ -13,7 +13,10 @@ const out = path.resolve(
 )
 const { url } = await ensureFixtureServer()
 await mkdir(out, { recursive: true })
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.ORCA_FIXTURES_BROWSER
+})
 const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
 page.setDefaultTimeout(120_000)
 page.on('pageerror', (error) => console.error(error.message))

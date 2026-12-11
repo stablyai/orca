@@ -243,8 +243,8 @@ export function BotPanelRow({
         <span
           className={cn(
             BOT_ITEM_ROW_HOVER_ACTIONS,
-            'gap-0.5 has-[[data-state=open]]:opacity-100',
-            actionsShown && 'opacity-100'
+            'gap-0.5 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
+            actionsShown && 'pointer-events-auto opacity-100'
           )}
         >
           <BotRowTitle.Provider value={title}>{actions}</BotRowTitle.Provider>
