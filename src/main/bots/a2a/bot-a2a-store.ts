@@ -276,9 +276,11 @@ export class BotA2aStore {
     key: string,
     result: { reply: string; input?: string } | { error: string },
     failedFreshContext?: string,
-    committedContext?: A2aContext
+    committedContext?: A2aContext,
+    wanted?: () => boolean
   ): Promise<void> {
     return this.update(async () => {
+      const previous = this.state
       await this.save({
         ...this.state,
         contexts: failedFreshContext
@@ -292,6 +294,10 @@ export class BotA2aStore {
           )
         )
       })
+      if (wanted && !wanted()) {
+        await this.save(previous)
+        throw new Error('Access was revoked during settlement')
+      }
     })
   }
 }

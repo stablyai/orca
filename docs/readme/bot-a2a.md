@@ -82,12 +82,16 @@ the outcome may be unknown, so use a new ID only when a new execution is intende
 Receipt fingerprints are durable before execution; raw request input is saved
 only with a successful reply. Inputs outside the most recent 96,000-character
 portable window are removed, while reply receipts remain for idempotency.
+If authorization changes during final persistence, the serialized settlement
+restores the prior context and inputs before recording the failed request.
 Retention is bounded per key to 25 contexts
 and 100 requests; replace the client key to reset its retained A2A history. At most
 two requests per key run concurrently, with one active request per context.
 
 Claude managed policy is checked in a fresh SDK worker with the selected account's
-environment before each launch. Any configured managed tier, policy helper,
+environment before each launch. The worker is a declared desktop and orcad
+build entry; standalone builds bundle its SDK and verify it from an isolated
+directory with no SDK package available. Any configured managed tier, policy helper,
 unreadable policy or account remote-policy cache refuses execution. This is
 deliberately conservative: CLI-level `disableAllHooks` cannot disable organization
 hooks ([Claude documentation](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)).

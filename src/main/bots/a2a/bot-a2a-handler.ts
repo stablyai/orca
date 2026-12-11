@@ -260,10 +260,13 @@ export class BotA2aHandler {
         if (text.length > 64_000) {
           throw new Error('Reply exceeds the supported size')
         }
-        await this.store.settle(key, { reply: text, input: receiptInput }, undefined, context)
-        if (!wanted()) {
-          throw new Error('Access was revoked')
-        }
+        await this.store.settle(
+          key,
+          { reply: text, input: receiptInput },
+          undefined,
+          context,
+          wanted
+        )
         return reply(context.id, receipt.replyId, text)
       })
       .catch(async (error: unknown) => {
@@ -277,7 +280,9 @@ export class BotA2aHandler {
               error: 'Execution did not return an isolated reply; it will not be repeated'
             },
             !message.contextId ? context.id : undefined,
-            message.contextId && !fresh ? { ...previous, sessionInterrupted: true } : undefined
+            message.contextId
+              ? { ...previous, ...(!fresh ? { sessionInterrupted: true } : {}) }
+              : undefined
           )
         } catch {
           /* The admitted receipt remains non-replayable. */

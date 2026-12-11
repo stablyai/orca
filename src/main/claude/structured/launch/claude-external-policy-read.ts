@@ -1,28 +1,24 @@
-import { pathToFileURL } from 'node:url'
 import type { ResolvedSettings } from '@anthropic-ai/claude-agent-sdk'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 
-// A fresh isolate reads this account's policy without SDK caches or mutating the app environment.
-const source = `
-const { parentPort, workerData } = require('node:worker_threads');
-import(workerData.sdk).then(async ({ resolveSettings }) => {
-  parentPort.postMessage(await resolveSettings({ cwd: workerData.cwd, settingSources: [] }));
-}).catch(() => { throw new Error('Claude managed policy could not be verified'); });
-`
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../../../worker-threads/worker-thread-entry-path'
 
 export async function readExternalClaudePolicy(
   cwd: string,
   configDir: string,
   env: Record<string, string>
 ): Promise<ResolvedSettings> {
-  const worker = spawnWorkerThread(source, {
+  const entry = resolveWorkerThreadEntryPath(
+    currentWorkerEntryLayout(__dirname),
+    'claude-external-policy-worker-entry.js'
+  )
+  const worker = spawnWorkerThread(entry, {
     name: 'orca-claude-external-policy',
-    eval: true,
     env: { ...env, CLAUDE_CONFIG_DIR: configDir },
-    workerData: {
-      cwd,
-      sdk: pathToFileURL(require.resolve('@anthropic-ai/claude-agent-sdk')).href
-    }
+    workerData: { cwd }
   })
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
