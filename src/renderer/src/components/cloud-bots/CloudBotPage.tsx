@@ -34,6 +34,7 @@ import { useCloudBotsQuery } from './use-cloud-bots-query'
 import { cloudBotLoginProvider, cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 
 const LIST_POLL_MS = 15_000
+const HIDDEN_PAUSE = { pauseWhileHidden: true }
 
 function useMeUserId(): string | null {
   return useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId ?? null)
@@ -46,9 +47,14 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
   const meUserId = useMeUserId()
   const botId = request.botId
   const bot = useCloudBotsQuery('getBot', botId ? { botId } : null)
-  const bots = useCloudBotsQuery('listBots', botId ? null : {}, LIST_POLL_MS)
-  const runs = useCloudBotsQuery('listRuns', botId ? { botId, limit: 50 } : null, LIST_POLL_MS)
-  const needsYou = useCloudBotsQuery('needsYou', {}, LIST_POLL_MS)
+  const bots = useCloudBotsQuery('listBots', botId ? null : {}, LIST_POLL_MS, HIDDEN_PAUSE)
+  const runs = useCloudBotsQuery(
+    'listRuns',
+    botId ? { botId, limit: 50 } : null,
+    LIST_POLL_MS,
+    HIDDEN_PAUSE
+  )
+  const needsYou = useCloudBotsQuery('needsYou', {}, LIST_POLL_MS, HIDDEN_PAUSE)
   const needs = useCloudBotNeedsYou(() => {
     needsYou.reload()
     runs.reload()
