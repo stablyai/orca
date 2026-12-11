@@ -242,6 +242,12 @@ export function useGlobalKeybindings(args: {
       ) {
         return
       }
+      // Why: floating-terminal input yields here, like every app shortcut. Main still sends ui:togglePage.
+      for (const actionId of ['view.automations', 'view.activity'] as const) {
+        if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
+          return
+        }
+      }
       for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
         if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
           return

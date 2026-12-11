@@ -79,6 +79,7 @@ import type {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 export type CloseActiveTabPayload = { sourceId: string }
+type BrowserPageScrollEvent = { browserPageId: string; deltaX: number; deltaY: number }
 
 export type UiCommandEventApi = {
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
@@ -129,6 +130,7 @@ export type UiCommandEventApi = {
   onOpenNewWorkspace: (callback: () => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void
   onOpenTasks: (callback: () => void) => () => void
+  onTogglePage: (callback: (page: 'automations' | 'activity') => void) => () => void
   onToggleAgentDashboard: (callback: () => void) => () => void
   onJumpToWorktreeIndex: (callback: (index: number) => void) => () => void
   onJumpToTabIndex: (callback: (index: number) => void) => () => void
@@ -175,9 +177,7 @@ export type UiCommandEventApi = {
   ) => () => void
   onBrowserPagePointerDown: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onZoomBrowserPage: (callback: (command: BrowserPageZoomCommand) => void) => () => void
-  onScrollBrowserPage?: (
-    callback: (event: { browserPageId: string; deltaX: number; deltaY: number }) => void
-  ) => () => void
+  onScrollBrowserPage?: (callback: (event: BrowserPageScrollEvent) => void) => () => void
   onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void) => () => void

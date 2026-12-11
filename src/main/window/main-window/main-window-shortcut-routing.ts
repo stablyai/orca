@@ -103,7 +103,11 @@ export function installMainWindowShortcutRouting(args: {
       return true
     }
 
-    if (action.type === 'toggleQuickCommandsMenu' && isAutoRepeat) {
+    // Why: the renderer ignores key repeats, but this IPC path would toggle the page on every repeat.
+    if (
+      (action.type === 'toggleQuickCommandsMenu' || action.type === 'togglePage') &&
+      isAutoRepeat
+    ) {
       event.preventDefault()
       return true
     }

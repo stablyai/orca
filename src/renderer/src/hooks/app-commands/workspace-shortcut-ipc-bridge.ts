@@ -8,6 +8,7 @@ import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { createPageToggleHandlers } from '../../lib/app-commands/page-toggle-handlers'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
@@ -77,6 +78,21 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
         return
       }
       runBuiltInOrReplacement('view.tasks', () => store.openTaskPage())
+    })
+  )
+
+  unsubs.push(
+    window.api.ui.onTogglePage((page) => {
+      const store = useAppStore.getState()
+      if (store.activeView === 'settings') {
+        return
+      }
+      const actionId = page === 'automations' ? 'view.automations' : 'view.activity'
+      const toggle = createPageToggleHandlers(store.activeView, useAppStore.getState, (id, run) => {
+        runBuiltInOrReplacement(id, run)
+        return true
+      }).find(([id]) => id === actionId)
+      toggle?.[1]()
     })
   )
 
