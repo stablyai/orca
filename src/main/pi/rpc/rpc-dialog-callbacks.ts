@@ -80,14 +80,14 @@ export class PiRpcDialogCallbacks {
     ) {
       return
     }
+    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
     if (frame.method === 'notify') {
-      this.showNotice(frame)
+      this.showNotice(frame, id)
       return
     }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
-    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
     if (id !== null && this.pending.has(String(id))) {
       throw new Error('Pi dialog identity or capacity violation')
     }
@@ -132,9 +132,8 @@ export class PiRpcDialogCallbacks {
   }
 
   /** Slash commands such as `/mcp` report only through notify in RPC mode; Pi expects no reply. */
-  private showNotice(frame: JsonlRpcRecord): void {
+  private showNotice(frame: JsonlRpcRecord, id: string | number | null): void {
     // Keyed by Pi's per-notify id so a replayed frame resolves to its existing row, never a new one.
-    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
     const text = typeof frame.message === 'string' ? frame.message.trimEnd() : ''
     if (id === null || !text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
       return
