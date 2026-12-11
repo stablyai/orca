@@ -25,15 +25,21 @@ export function BotLarkQrFrame({
   value: string
   label: string
 }): React.JSX.Element {
-  const [matrix, setMatrix] = useState<QrMatrix | null>(null)
+  const [generated, setGenerated] = useState<{ value: string; matrix: QrMatrix | null } | null>(
+    null
+  )
+  const matrix = generated?.value === value ? generated.matrix : null
 
   useEffect(() => {
     let active = true
-    void createQrMatrix(value).then((next) => {
-      if (active) {
-        setMatrix(next)
-      }
-    })
+    createQrMatrix(value)
+      .then((next) => ({ value, matrix: next }))
+      .catch(() => ({ value, matrix: null }))
+      .then((next) => {
+        if (active) {
+          setGenerated(next)
+        }
+      })
     return () => {
       active = false
     }

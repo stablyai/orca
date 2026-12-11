@@ -2,7 +2,7 @@
 import { BOT_LARK_OFF, type ConnectorLarkState } from '../../../shared/connector-bot-lark-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { botLarkCalls } from './bot-connector-host-calls'
+import { botLarkCalls } from './bot-lark-calls'
 import { createConnectorHostState } from './connector-host-state'
 
 export type BotLarkView =
