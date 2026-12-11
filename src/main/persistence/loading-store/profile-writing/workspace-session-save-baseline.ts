@@ -68,7 +68,9 @@ export class WorkspaceSessionSaveBaseline {
       throw new Error(`Content-compared save domain must split one level deep: ${domain}`)
     }
     const previous = this.acknowledged.get(domain)
-    const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN
+    // A whole save snapshots fresh, so an earlier in-place edit can never stay pinned in the baseline.
+    const reused = mode === 'whole' ? undefined : previous
+    const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN && reused !== undefined
     const node = !isPlainContainer(value)
       ? undefined
       : content
@@ -76,9 +78,9 @@ export class WorkspaceSessionSaveBaseline {
         : snapshotSavedNode(
             value,
             depth,
-            previous,
+            reused,
             reuseUnchanged,
-            reuseUnchanged && this.verifyReused && Boolean(previous?.keys)
+            reuseUnchanged && this.verifyReused && Boolean(reused?.keys)
           )
     if (
       this.verifyReused &&

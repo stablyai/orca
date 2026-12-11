@@ -11,8 +11,8 @@ import { RendererStatusReplica, type RendererStatusMember } from './renderer-sta
 
 export class WindowStatusReplicaPool {
   private readonly byWindow = new Map<number, RendererStatusReplica>()
-  /** Pane key → the window that last reported an active status row for it; it wins a merged read. */
-  private readonly lastActiveWindowByPane = new Map<string, number>()
+  /** Pane key → windows holding an active status row for it, oldest report first; the newest wins a merged read. */
+  private readonly activeWindowsByPane = new Map<string, number[]>()
 
   ensureReplica(windowId: number): RendererStatusReplica {
     let replica = this.byWindow.get(windowId)
@@ -36,7 +36,7 @@ export class WindowStatusReplicaPool {
 
   clear(): void {
     this.byWindow.clear()
-    this.lastActiveWindowByPane.clear()
+    this.activeWindowsByPane.clear()
   }
 
   apply(
@@ -141,19 +141,11 @@ export class WindowStatusReplicaPool {
 
   /** Merged lookup across the open windows: an active status row wins, else any window tracking the pane. */
   get(paneKey: string): { row: AgentStatusEntry | undefined } | undefined {
-    const lastActive = this.byWindow.get(this.lastActiveWindowByPane.get(paneKey) ?? -1)
-    if (lastActive?.hasActiveRow(paneKey)) {
-      const value = lastActive.get(paneKey)
+    const activeWindows = this.activeWindowsByPane.get(paneKey) ?? []
+    for (let i = activeWindows.length - 1; i >= 0; i--) {
+      const value = this.byWindow.get(activeWindows[i]!)?.get(paneKey)
       if (value) {
         return value
-      }
-    }
-    for (const replica of this.byWindow.values()) {
-      if (replica.hasActiveRow(paneKey)) {
-        const value = replica.get(paneKey)
-        if (value) {
-          return value
-        }
       }
     }
     for (const replica of this.byWindow.values()) {
@@ -166,18 +158,32 @@ export class WindowStatusReplicaPool {
   }
 
   private forgetWindow(windowId: number): void {
-    for (const [paneKey, owner] of this.lastActiveWindowByPane) {
-      if (owner === windowId) {
-        this.lastActiveWindowByPane.delete(paneKey)
-      }
+    for (const paneKey of this.activeWindowsByPane.keys()) {
+      this.removeActiveWindow(paneKey, windowId)
+    }
+  }
+
+  private removeActiveWindow(paneKey: string, windowId: number): void {
+    const windows = this.activeWindowsByPane.get(paneKey)
+    const index = windows?.indexOf(windowId) ?? -1
+    if (index < 0) {
+      return
+    }
+    windows!.splice(index, 1)
+    if (windows!.length === 0) {
+      this.activeWindowsByPane.delete(paneKey)
     }
   }
 
   private noteActive(windowId: number, replica: RendererStatusReplica, paneKey: string): void {
+    this.removeActiveWindow(paneKey, windowId)
     if (replica.hasActiveRow(paneKey)) {
-      this.lastActiveWindowByPane.set(paneKey, windowId)
-    } else if (this.lastActiveWindowByPane.get(paneKey) === windowId) {
-      this.lastActiveWindowByPane.delete(paneKey)
+      const windows = this.activeWindowsByPane.get(paneKey)
+      if (windows) {
+        windows.push(windowId)
+      } else {
+        this.activeWindowsByPane.set(paneKey, [windowId])
+      }
     }
   }
 }
