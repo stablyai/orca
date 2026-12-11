@@ -5,7 +5,6 @@ import {
   paneTerminalFact,
   type RuntimePtyRegistryView
 } from '../records/runtime-leaf-record-projection'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces, type SurfacesOwner } from './main-terminal-surfaces'
 
 /** A pane main owns: its bound terminal, and whether a status says that binding is not live. */
@@ -63,12 +62,7 @@ export function mainBindsUnendedTerminal(
   recorded: { verdict: { status: string } } | undefined
 ): boolean {
   const status = recorded?.verdict.status
-  return (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    status !== 'exited' &&
-    status !== 'unverifiable' &&
-    mainHoldsTerminal(runtime, ptyId)
-  )
+  return status !== 'exited' && status !== 'unverifiable' && mainHoldsTerminal(runtime, ptyId)
 }
 
 /** Whether a pane main owns holds the terminal now: its workspace and stamped incarnation match. */

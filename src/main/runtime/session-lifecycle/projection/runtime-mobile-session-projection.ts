@@ -28,7 +28,6 @@ import {
   getPtyDisplayRecord,
   terminalTitleBlocksExplicitAgentStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { projectRuntimeMobileSessionTitle } from './runtime-mobile-session-title-projection'
 import { createRuntimeMobileTerminalSurfaceTitles } from './runtime-mobile-terminal-surface-title'
 
@@ -260,7 +259,7 @@ export function projectRuntimeMobileSessionTabs(
       resolvedHostProjection ??
       host.buildPtyStatus(
         // Main layout supplies the live pane leaf whose terminal owns status.
-        ORCA_LAYOUT_OWNER_IS_MAIN ? (liveLeafPty ?? mobileStatusPty) : mobileStatusPty,
+        liveLeafPty ?? mobileStatusPty,
         tab,
         terminalHandle,
         retainedAgentStatus,

@@ -6,7 +6,6 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { markPaneSleeping, type PaneStartStatuses } from '../surface/pane-start-statuses'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -17,7 +16,7 @@ export function sleepLayoutCommandRun(
   command: WindowLayoutCommand,
   paneStartStatuses: PaneStartStatuses | null
 ): LayoutCommandRunOptions | undefined {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || command.type !== 'sleep' || command.recordOnly) {
+  if (command.type !== 'sleep' || command.recordOnly) {
     return undefined
   }
   const sleptPaneKeys = command.paneKeys ?? command.records.map((record) => record.paneKey)
@@ -75,11 +74,7 @@ export function withClosedTabPtyCleanup(
 ):
   | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
   | undefined {
-  if (
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    command.type !== 'closeTabs' ||
-    command.recordClose !== 'user'
-  ) {
+  if (command.type !== 'closeTabs' || command.recordClose !== 'user') {
     return run
   }
   const previous = run?.onEffects

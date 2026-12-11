@@ -1,6 +1,5 @@
 // Cached projection of legacy spilled local terminal tabs inside runtime:* partitions.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -65,9 +64,6 @@ export function projectWorkspaceSurfaces(
   workspace: WorkspaceLayout,
   generatedTitlesEnabled: boolean
 ): WorkspaceSurfaces {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { worktreeId: workspace.worktreeId, tabs: [], leaves: [], paneFacts: [] }
-  }
   const paneFacts = collectWorkspacePaneFacts(workspace)
   const projected = projectRuntimeSurfaces(
     [{ ...partition, layout: { ...partition.layout, workspaces: { [key]: workspace } } }],

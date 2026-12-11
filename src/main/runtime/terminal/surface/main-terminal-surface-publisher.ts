@@ -21,7 +21,6 @@ import { IncrementalMainSurfaceComposer } from './incremental-main-surface-compo
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { mergeDeferredSurfaceRefresh } from './deferred-surface-refresh'
 import { createMainTerminalSurfaceIndex } from './main-terminal-surface-index-factory'
@@ -309,7 +308,7 @@ export class MainSurfacePublisher {
   }
 
   private isSuppressedForQuit(): boolean {
-    return ORCA_LAYOUT_OWNER_IS_MAIN && this.host.isQuitting?.() === true
+    return this.host.isQuitting?.() === true
   }
 
   private drainPendingRowRefreshes() {

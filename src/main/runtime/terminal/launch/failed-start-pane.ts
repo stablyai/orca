@@ -1,7 +1,6 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -67,19 +66,19 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
   /** Switch point: main's starts into panes it already holds, published until each binds. */
-  protected readonly paneStartStatuses = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new PaneStartStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
-    : null
+  protected readonly paneStartStatuses = new PaneStartStatuses((paneKey) =>
+    this.markPaneLiveTitlesDirty(paneKey)
+  )
 
   /** Switch point: the working status a window tab's launch starts with, while its terminal stays bound. */
-  protected readonly paneLaunchStatuses = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new PaneLaunchStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
-    : null
+  protected readonly paneLaunchStatuses = new PaneLaunchStatuses((paneKey) =>
+    this.markPaneLiveTitlesDirty(paneKey)
+  )
 
   /** Switch point: whether main's start of a pane resumed its agent, published while it stays bound. */
-  protected readonly paneResumeOutcomes = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new PaneResumeOutcomes((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
-    : null
+  protected readonly paneResumeOutcomes = new PaneResumeOutcomes((paneKey) =>
+    this.markPaneLiveTitlesDirty(paneKey)
+  )
 
   /**
    * Layout-owner build: main's side of a client's startPane, wake or restartPane, its live start
@@ -90,7 +89,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     if (sleepRun) {
       return sleepRun
     }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || command.type === 'renameTabs' || !startsPanes(command)) {
+    if (command.type === 'renameTabs' || !startsPanes(command)) {
       return undefined
     }
     const { workspace } = command
@@ -146,9 +145,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   protected override notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {
     super.notePtyEndedOnItsOwn(pty)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
-    }
+
+    this.paneStarter().noteEndedOnItsOwn(pty.ptyId)
   }
 
   /** The live start facts main lays over each published pane. */
@@ -205,11 +203,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     ...evidence: TerminalWorkspaceCreationEvidence
   ): Promise<RuntimeTerminalCreate> {
     // Keep main-owned failed panes visible regardless of which start step failed.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      opts.keepPaneOnStartFailure &&
-      worktreeSelector !== undefined
-    ) {
+    if (opts.keepPaneOnStartFailure && worktreeSelector !== undefined) {
       return startKeepingFailedPane(
         opts,
         (pane) =>
@@ -230,10 +224,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     pane: { tabId: string; leafId: string },
     opts: WindowTabCreateOptions & WindowTabStartInputs
   ): Promise<RuntimeTerminalCreate> {
-    if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
-      !mainOwnsTabLayout(this.getWorkspaceSessionHostIdsForTab(worktreeId, pane.tabId))
-    ) {
+    if (!mainOwnsTabLayout(this.getWorkspaceSessionHostIdsForTab(worktreeId, pane.tabId))) {
       return Promise.reject(new Error('host_not_owned'))
     }
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>

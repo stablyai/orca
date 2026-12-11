@@ -10,7 +10,6 @@ import {
 import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
 // Read pane copies only in the window-owned branch; main-owned builds use layout alone. Delete these copies with the legacy branch (L80).
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   isTerminalLeafId,
   makePaneKey,
@@ -49,25 +48,19 @@ export function paneOfPty(
   if (!pty) {
     return NO_PANE
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const pane = mainPaneOf(pty.ptyId)
-    if (!pane) {
-      return NO_PANE
-    }
-    // Main's binding is current by definition, so no graph statement outranks it.
-    return {
-      tabId: pane.tabId,
-      paneKey:
-        isValidTerminalTabId(pane.tabId) && isTerminalLeafId(pane.leafId)
-          ? makePaneKey(pane.tabId, pane.leafId)
-          : null,
-      recordedAtGraphSequence: Number.POSITIVE_INFINITY
-    }
+
+  const pane = mainPaneOf(pty.ptyId)
+  if (!pane) {
+    return NO_PANE
   }
+  // Main's binding is current by definition, so no graph statement outranks it.
   return {
-    tabId: pty.tabId ?? null,
-    paneKey: pty.paneKey ?? null,
-    recordedAtGraphSequence: pty.surfaceRecordedAtGraphSequence ?? 0
+    tabId: pane.tabId,
+    paneKey:
+      isValidTerminalTabId(pane.tabId) && isTerminalLeafId(pane.leafId)
+        ? makePaneKey(pane.tabId, pane.leafId)
+        : null,
+    recordedAtGraphSequence: Number.POSITIVE_INFINITY
   }
 }
 
@@ -78,12 +71,11 @@ const boundLeavesOf = new WeakMap<MainTerminalSurfaces, MainTerminalSurfaces['le
 export function mainBoundLeaves(
   surfaces: MainTerminalSurfaces
 ): readonly MainTerminalSurfaces['leaves'][number][] {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const assembled = assembledBoundLeavesOf(surfaces)
-    if (assembled !== undefined) {
-      return assembled
-    }
+  const assembled = assembledBoundLeavesOf(surfaces)
+  if (assembled !== undefined) {
+    return assembled
   }
+
   let bound = boundLeavesOf.get(surfaces)
   if (!bound) {
     bound = surfaces.leaves.filter((leaf) => leaf.ptyId !== null)

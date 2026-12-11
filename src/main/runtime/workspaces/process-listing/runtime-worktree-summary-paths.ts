@@ -12,7 +12,6 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 type RuntimeWorktreeSummaryPathCandidate = { summary: RuntimeWorktreePsSummary; order: number }
@@ -219,17 +218,6 @@ export function markActiveWorktreePsSummaries(
   readSession: (hostId?: ExecutionHostId) => WorkspaceSessionState | undefined,
   getSummary: RuntimeWorktreePsSummaryLookup
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    for (const [hostId, session] of sessionsByHostId) {
-      if (session.activeWorktreeId) {
-        const summary = getSummary(session.activeWorktreeId, hostId)
-        if (summary) {
-          summary.isActive = true
-        }
-      }
-    }
-    return
-  }
   const localSession =
     sessionsByHostId.get(LOCAL_EXECUTION_HOST_ID) ?? readSession(LOCAL_EXECUTION_HOST_ID)
   if (!localSession?.activeWorktreeId) {

@@ -12,11 +12,7 @@ import type {
   WorkspaceLayout
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import {
-  savedWorkspaceCatalog,
-  savedWorkspaceRoutingCatalog
-} from '../../../persistence/profile-save-domains'
+import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import type { StateWriteOptions } from '../../../persistence/loading-store/profile-writing/write-scheduling'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
@@ -49,11 +45,7 @@ export function startSurfaceWatchers(
   const stopCommits = deps.reads()?.onLayoutOperationCommitted(() => deps.onChanged()) ?? null
   const stopState =
     deps.onStateWritten?.((domains, options) => {
-      if (
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? savedWorkspaceRoutingCatalog(domains, options)
-          : savedWorkspaceCatalog(domains)
-      ) {
+      if (savedWorkspaceRoutingCatalog(domains, options)) {
         onCatalogChanged()
       }
     }) ?? null

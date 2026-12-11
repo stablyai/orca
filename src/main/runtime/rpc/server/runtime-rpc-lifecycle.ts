@@ -1,7 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
@@ -289,9 +288,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
           this.runtime.noteAgentLaunchClientReady?.()
         }
         // Publish every live host terminal as a tab on attach.
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          void placeUnshownLiveTerminalsBestEffort(this.runtime)
-        }
+
+        void placeUnshownLiveTerminalsBestEffort(this.runtime)
+
         // Update capabilities once per socket; only phones send their own later update. A
         // teammate's window never changes how this host raises its own unread flags.
         if (socket.device.scope === 'runtime' && !socket.device.botShare) {

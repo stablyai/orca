@@ -16,7 +16,6 @@ import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-aut
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
   AgentLaunchTabPublished,
@@ -219,11 +218,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     syncPRAutoRefreshCadence(this.store)
     this.wireWindowOwnership(() => botGroups.listLocalBotGroupsForOwnership(this))
     this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.terminalIdentity.handleTouches.listenPty((ptyId) =>
-        this.workspaceLayoutStream.markRemoteHandlesDirty(ptyId ?? undefined)
-      )
-    }
+
+    this.terminalIdentity.handleTouches.listenPty((ptyId) =>
+      this.workspaceLayoutStream.markRemoteHandlesDirty(ptyId ?? undefined)
+    )
   }
 
   protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream
@@ -331,7 +329,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     // Order sleep/wake after previously accepted hook statuses.
     return this.answerLayoutWrite(
       () =>
-        ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
+        ['sleep', 'wake'].includes(command.type)
           ? this.inResumeRecordOrder(apply)
           : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply()),
       'workspace' in command ? this.ownerWindowKeyForWorkspaceKey(command.workspace) : undefined

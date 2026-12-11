@@ -49,7 +49,6 @@ import {
 } from '../../browser/tabs/browser-host-workspaces'
 import { readSavedBrowserPageAnnotations } from '../../browser/tabs/browser-tab-annotations'
 import type { ServeBrowserPageState } from '../../browser/headless/serve-browser-tab-layout'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
 import { createRuntimeEmulatorCommandHost } from '../../emulator/runtime-emulator-command-host'
@@ -173,17 +172,13 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     hostId: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
     save: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
     // Switch point: a layout-owner build writes served tabs through `layout.apply`.
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN
-      ? {
-          applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
-            const store = this.requireStore()
-            if (!store.applyLayoutCommand) {
-              throw new Error('layout_store_unavailable')
-            }
-            return store.applyLayoutCommand(command, [hostId])
-          }
-        }
-      : {})
+    applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
+      const store = this.requireStore()
+      if (!store.applyLayoutCommand) {
+        throw new Error('layout_store_unavailable')
+      }
+      return store.applyLayoutCommand(command, [hostId])
+    }
   })
 
   serveBrowserPageNavigated(page: ServeBrowserPageState): void {

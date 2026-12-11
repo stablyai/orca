@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TerminalIdentityReadContext } from '../../../terminal/query/terminal-identity-read-context'
 import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
 import {
@@ -46,9 +45,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     ptys: this.ptysById,
     capturePaneOf: () => this.captureTerminalPaneReader(),
     leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
-    capturePtysForPane: ORCA_LAYOUT_OWNER_IS_MAIN
-      ? () => captureMainSurfacesPtysForPane(this)
-      : () => (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
+    capturePtysForPane: () => captureMainSurfacesPtysForPane(this)
   })
 
   protected getPtyRecordForPaneKey(
@@ -63,14 +60,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
         capturePaneOf: () => this.captureTerminalPaneReader(),
         leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN
-          ? {
-              ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
-            }
-          : {
-              paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty),
-              ptysForPane: (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
-            })
+        ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
       },
       context
     )

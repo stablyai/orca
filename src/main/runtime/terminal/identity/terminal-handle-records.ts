@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type {
@@ -56,7 +55,7 @@ function preservedIssuedForPaneKey(
   previous: TerminalHandleRecord | undefined,
   leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'ptyId'>
 ): string | undefined {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !previous?.issuedForPaneKey || previous.ptyId !== leaf.ptyId) {
+  if (!previous?.issuedForPaneKey || previous.ptyId !== leaf.ptyId) {
     return undefined
   }
   const paneKey =

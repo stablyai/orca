@@ -21,7 +21,6 @@ import {
 } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { RuntimeOwnedPtyCandidateCache } from './runtime-owned-pty-candidate-cache'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-recovery-window'
@@ -174,25 +173,10 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
   private readonly runtimeOwnedPtyCandidateCache = new RuntimeOwnedPtyCandidateCache()
 
   protected workspaceSessionHasRuntimeOwnedPtyCandidate(session: WorkspaceSessionState): boolean {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return this.runtimeOwnedPtyCandidateCache.hasCandidate(
-        session,
-        (ptyId) => this.isServeOrSshOwnedPtyId(ptyId),
-        () => this.collectRecentExpiredSshLeaseTabIdsByWorktree()
-      )
-    }
-    let expiredLeaseTabIdsByWorktree:
-      | ReadonlyMap<string, ReadonlySet<string | undefined>>
-      | undefined
-    const getExpired = () =>
-      (expiredLeaseTabIdsByWorktree ??= this.collectRecentExpiredSshLeaseTabIdsByWorktree())
-    return Object.entries(session.tabsByWorktree ?? {}).some(([worktreeId, tabs]) =>
-      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
-        session,
-        worktreeId,
-        tabs,
-        getExpired
-      )
+    return this.runtimeOwnedPtyCandidateCache.hasCandidate(
+      session,
+      (ptyId) => this.isServeOrSshOwnedPtyId(ptyId),
+      () => this.collectRecentExpiredSshLeaseTabIdsByWorktree()
     )
   }
 

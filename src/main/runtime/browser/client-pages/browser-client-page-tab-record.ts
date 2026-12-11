@@ -1,7 +1,6 @@
 // Layout owner: a server writes a client-hosted page's tab before the desktop starts it; its record names that desktop.
 
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   retireRuntimeBrowserClientPage,
   type BrowserClientPageCloseHost
@@ -20,9 +19,6 @@ export function openClientPageTabFirst(
   context: Pick<BrowserClientPageContext, 'caller'> & { worktree: { id: string } | undefined },
   start: (pageId: string) => Promise<{ browserPageId: string }>
 ): Promise<{ browserPageId: string }> | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const serveTabs = host.serveBrowserTabs
   const pageId = params.page ?? randomUUID()
   const worktreeId = context.worktree?.id

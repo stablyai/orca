@@ -14,8 +14,6 @@ import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placemen
 import { ownerSurfacing } from './terminal-presentation'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { spawnInAdmittedPane, withdrawRuntimePane } from './runtime-pane-admission'
-import { UNMEASURED_PTY_SIZE } from '../../../ipc/pty/delivery/pty-first-size'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
@@ -82,9 +80,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     const paneKey = makePaneKey(parentTabId, leafId)
     const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
       // A window-owned split has no size of its own until the window lays it out.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN
-        ? this.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId })
-        : UNMEASURED_PTY_SIZE),
+      ...this.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId }),
       cwd: workspace.path,
       command: opts.command,
       commandDelivery: 'provider',

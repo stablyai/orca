@@ -6,7 +6,6 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
@@ -262,7 +261,7 @@ export function createWindowDraftSync(params: {
         if (writerOf(key) === params.windowKey) {
           continue
         }
-        if (!ORCA_LAYOUT_OWNER_IS_MAIN || !params.epoch) {
+        if (!params.epoch) {
           const full = params.getShownLayout(key)
           if (full) {
             params.onEvent({

@@ -1,7 +1,6 @@
 // Main's terminal surfaces one workspace at a time, kept while the records they come from are the same objects, so a
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -151,9 +150,6 @@ export class WorkspaceSurfaceCache {
     spillCandidatePtyIds: Set<string>
     spillHeldPtyIds: Set<string>
   } | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
     const candidateSpills = collectRuntimeSpillCandidates(hostIds, loaded, routes)
     const shares: WorkspaceSurfaces[] = []
     const shareIndexByKey = new Map<string, number>()

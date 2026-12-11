@@ -12,7 +12,6 @@ import {
   desiredOwners,
   diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { applyRestoreReserveToState } from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -69,9 +68,9 @@ async function refreshRestoreMembershipToState(
       }
     }
     state.syncHasClaims()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      ports.windows.broadcastChanged(state.claimsSnapshot())
-    }
+
+    ports.windows.broadcastChanged(state.claimsSnapshot())
+
     return
   }
 }

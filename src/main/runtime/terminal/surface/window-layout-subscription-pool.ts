@@ -1,7 +1,6 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -190,7 +189,7 @@ export class WindowLayoutSubscriptionPool {
       windowKey: options.windowKey,
       readSeq: () => localSeq,
       onOwnerChange: (entries) => {
-        if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.deps.epoch) {
+        if (!this.deps.epoch) {
           for (const { key, layout } of entries) {
             const share = shareOf(key)
             if (share.kind !== 'none') {
@@ -297,7 +296,7 @@ export class WindowLayoutSubscriptionPool {
     // Non-window subscribers (paired desktops) receive an empty frame so their global sequence stays gapless.
     const hasNonWindowListeners =
       allListeners.size > this.subscriptions.size || (extraListeners?.size ?? 0) > 0
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.epoch && hasNonWindowListeners) {
+    if (this.deps.epoch && hasNonWindowListeners) {
       const emptyFrame: WorkspaceLayoutStreamEvent = {
         type: 'records',
         epoch: this.deps.epoch,

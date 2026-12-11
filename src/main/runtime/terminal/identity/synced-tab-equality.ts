@@ -1,5 +1,4 @@
 import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
 import { verifySyncedTabReuse } from '../surface/graph-sync-cache-oracle'
 import {
@@ -60,12 +59,7 @@ function matchesTab(
   incoming: RuntimeSyncedTab,
   copiedFrom: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>> | undefined
 ): boolean {
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    copiedFrom &&
-    immutableSyncedTabs.has(incoming) &&
-    copiedFrom.get(incoming) === existing
-  ) {
+  if (copiedFrom && immutableSyncedTabs.has(incoming) && copiedFrom.get(incoming) === existing) {
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()
@@ -97,35 +91,24 @@ export function buildReplacedSyncedTabs(
       return null
     }
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const entries: [string, Readonly<RuntimeSyncedTab>][] = []
-    for (const tab of inputs) {
-      const existing = current.get(tab.tabId)
-      if (existing && matchesTab(existing, tab, copiedFrom)) {
-        entries.push([tab.tabId, existing])
-        if (copiedFrom && immutableSyncedTabs.has(tab)) {
-          copiedFrom.set(tab, existing)
-        }
-      } else {
-        const cloned = structuredClone(tab)
-        entries.push([tab.tabId, cloned])
-        if (copiedFrom && immutableSyncedTabs.has(tab)) {
-          copiedFrom.set(tab, cloned)
-        }
-      }
-    }
-    return WorkspacePartitionedMap.fromEntries(entries, (_id, tab) => tab.worktreeId)
-  }
-  const next = new Map<string, Readonly<RuntimeSyncedTab>>()
+
+  const entries: [string, Readonly<RuntimeSyncedTab>][] = []
   for (const tab of inputs) {
     const existing = current.get(tab.tabId)
     if (existing && matchesTab(existing, tab, copiedFrom)) {
-      next.set(tab.tabId, existing)
+      entries.push([tab.tabId, existing])
+      if (copiedFrom && immutableSyncedTabs.has(tab)) {
+        copiedFrom.set(tab, existing)
+      }
     } else {
-      next.set(tab.tabId, structuredClone(tab))
+      const cloned = structuredClone(tab)
+      entries.push([tab.tabId, cloned])
+      if (copiedFrom && immutableSyncedTabs.has(tab)) {
+        copiedFrom.set(tab, cloned)
+      }
     }
   }
-  return next
+  return WorkspacePartitionedMap.fromEntries(entries, (_id, tab) => tab.worktreeId)
 }
 
 /** Copy-on-write patch of synced tabs; copies only touched workspace buckets under main-owned layout. */
@@ -140,29 +123,19 @@ export function patchSyncedTabs(
   const resolveTab = (tab: RuntimeSyncedTab): Readonly<RuntimeSyncedTab> => {
     const existing = current.get(tab.tabId)
     if (existing && matchesTab(existing, tab, copiedFrom)) {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
+      if (copiedFrom && immutableSyncedTabs.has(tab)) {
         copiedFrom.set(tab, existing)
       }
       return existing
     }
     const cloned = structuredClone(tab)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && copiedFrom && immutableSyncedTabs.has(tab)) {
+    if (copiedFrom && immutableSyncedTabs.has(tab)) {
       copiedFrom.set(tab, cloned)
     }
     return cloned
   }
   const resolveCanonical = (): readonly RuntimeSyncedTab[] | undefined =>
     typeof canonicalTabs === 'function' ? canonicalTabs() : canonicalTabs
-
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return buildPlainPatchedSyncedTabs(
-      current,
-      upsertTabs,
-      removedTabIds,
-      resolveTab,
-      resolveCanonical()
-    )
-  }
 
   const hasOrderChange = canonicalTabs !== undefined
   const matches = (existing: Readonly<RuntimeSyncedTab>, incoming: RuntimeSyncedTab) =>
@@ -220,9 +193,8 @@ export function patchSyncedTabs(
 
 /** Owns synced tab records and immutable-tab identity caching for `TerminalIdentitySource`. */
 export class TerminalTabIdentity {
-  private tabRecords: ReadonlyMap<string, Readonly<RuntimeSyncedTab>> = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
-    : new Map<string, Readonly<RuntimeSyncedTab>>()
+  private tabRecords: ReadonlyMap<string, Readonly<RuntimeSyncedTab>> =
+    WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
   private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
 
   constructor(

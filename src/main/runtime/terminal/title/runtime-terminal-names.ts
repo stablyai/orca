@@ -3,15 +3,12 @@ import type {
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { RuntimeWorkspaceArchive } from '../../workspaces/archive/runtime-workspace-archive'
 
 export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
   async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
     // Switch point: a terminal main owns is renamed in main's layout, with or without a window.
-    const mainRename = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? await this.renameTerminalInMainLayout(handle, title)
-      : null
+    const mainRename = await this.renameTerminalInMainLayout(handle, title)
     if (mainRename) {
       return mainRename
     }
@@ -73,9 +70,7 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
   /** Names one pane of a split; the tab's own name is untouched. */
   async setPaneTitle(handle: string, title: string | null): Promise<RuntimeTerminalSetPaneTitle> {
     // Switch point: a pane main owns is named in main's layout, with or without a window.
-    const mainTitle = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? await this.setPaneTitleInMainLayout(handle, title)
-      : null
+    const mainTitle = await this.setPaneTitleInMainLayout(handle, title)
     if (mainTitle) {
       return mainTitle
     }

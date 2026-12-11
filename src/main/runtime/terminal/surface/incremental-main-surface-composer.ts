@@ -4,7 +4,6 @@ import type {
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
 import { surfaceLeafCount } from './terminal-surface-assembled'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
@@ -87,9 +86,6 @@ export class IncrementalMainSurfaceComposer {
     exited: (ptyId: string) => boolean,
     mountedByKey?: ReadonlyMap<string, MountedLeaf>
   ): RuntimeSyncWindowGraph {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return composeMainTerminalSurfaces(graph, main, registered, exited, mountedByKey)
-    }
     const nonMainTabs = filterNonMainTabs(graph.tabs, main.worktreeIds)
     const nonMainLeaves = filterNonMainLeaves(graph.leaves, main.worktreeIds)
     const mounted = resolveMountedLeavesMap(graph, mountedByKey)

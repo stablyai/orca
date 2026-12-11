@@ -1,5 +1,4 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
@@ -100,12 +99,7 @@ export class StructuredConversationLabelChanges {
     // either their route claim in `writtenHost` or their `unifiedTabs` in that partition.
     // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
     let scopedWorkspaceIds: Set<string> | null = null
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      writtenHost !== null &&
-      writtenWorkspaces !== undefined &&
-      allHosts.has(writtenHost)
-    ) {
+    if (writtenHost !== null && writtenWorkspaces !== undefined && allHosts.has(writtenHost)) {
       scopedWorkspaceIds = new Set<string>()
       for (const rawKey of writtenWorkspaces) {
         const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
@@ -159,11 +153,7 @@ export class StructuredConversationLabelChanges {
       }
       const ownerSession = baseline.hostId ? sessionFor(baseline.hostId) : undefined
       const nextUnifiedTabs = ownerSession?.unifiedTabs?.[workspaceId]
-      if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
-        baseline.hostId === prevHost &&
-        nextUnifiedTabs === baseline.unifiedTabsRef
-      ) {
+      if (baseline.hostId === prevHost && nextUnifiedTabs === baseline.unifiedTabsRef) {
         continue
       }
       baseline.unifiedTabsRef = nextUnifiedTabs

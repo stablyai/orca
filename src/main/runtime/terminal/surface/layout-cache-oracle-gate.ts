@@ -1,7 +1,6 @@
 // Main/orcad gate and loud failure reporting for the test-only layout cache oracle.
 
 import { appendFile } from 'node:fs/promises'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   formatOracleMismatch,
   LAYOUT_CACHE_ORACLE_ENV,
@@ -14,10 +13,7 @@ let oracleEnv: boolean | undefined
 /** Active only in e2e/test builds when explicitly enabled in the env on the main-owned path.
  *  The env is read once: hot loops ask per row, and an env read costs more than the check. */
 export function isMainLayoutCacheOracleEnabled(): boolean {
-  if (
-    !(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') ||
-    !ORCA_LAYOUT_OWNER_IS_MAIN
-  ) {
+  if (!(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')) {
     return false
   }
   oracleEnv ??= process.env[LAYOUT_CACHE_ORACLE_ENV] === '1'

@@ -24,7 +24,6 @@ import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agen
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
 import * as StartupChatTabBatch from './startup-chat-tab-batch'
 import type * as LayoutCommands from '../../terminal/layout/runtime-layout-apply'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
@@ -287,13 +286,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       currentRaw: () => this.currentLocalStructuredSessionPresentation(sessionId),
       eligible: () => this.passiveStructuredSessionTabChangeEligible({ close: sessionId })
     })
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.queueChatTabChanges(changesNow)
-    } else {
-      for (const queued of changesNow()) {
-        this.changeWindowlessChatTabs(queued.worktreeId, [queued.change], queued.eligible)
-      }
-    }
+
+    this.queueChatTabChanges(changesNow)
   }
 
   // A window saves its own layout whole, chat tabs included; only a host with none saves them here.

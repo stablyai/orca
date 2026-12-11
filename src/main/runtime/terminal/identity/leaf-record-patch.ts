@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
 import {
@@ -46,33 +45,21 @@ export function buildReplacedLeaves(
   }
   leafCandidates.clear()
   let kept = 0
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const entries: [string, Mutable<RuntimeLeafRecord>][] = []
-    for (const [key, input] of inputs) {
-      if (trackKept && existing.has(key)) {
-        kept += 1
-      }
-      const owned = ownedLeaves.get(input) ?? { ...input }
-      ownedLeaves.set(owned, owned)
-      entries.push([key, owned])
-      leafCandidates.set(key, owned.leafId)
-    }
-    return {
-      next: WorkspacePartitionedMap.fromEntries(entries, (_key, leaf) => leaf.worktreeId),
-      kept
-    }
-  }
-  const next = new Map<string, Mutable<RuntimeLeafRecord>>()
+
+  const entries: [string, Mutable<RuntimeLeafRecord>][] = []
   for (const [key, input] of inputs) {
     if (trackKept && existing.has(key)) {
       kept += 1
     }
     const owned = ownedLeaves.get(input) ?? { ...input }
     ownedLeaves.set(owned, owned)
-    next.set(key, owned)
+    entries.push([key, owned])
     leafCandidates.set(key, owned.leafId)
   }
-  return { next, kept }
+  return {
+    next: WorkspacePartitionedMap.fromEntries(entries, (_key, leaf) => leaf.worktreeId),
+    kept
+  }
 }
 
 /** Copy-on-write leaf patch: swaps map identity and copies only touched workspace buckets under main-owned layout. */
@@ -115,9 +102,6 @@ export function buildPatchedLeaves(
   const resolveCanonical = (): readonly CanonicalLeafEntry[] | undefined =>
     typeof canonicalLeaves === 'function' ? canonicalLeaves() : canonicalLeaves
 
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return buildPlainPatchedLeaves(existing, upserts, removedKeys, ownLeaf, resolveCanonical())
-  }
   if (existing instanceof WorkspacePartitionedMap) {
     if (!hasOrderChange) {
       const next = patchPartitionedUnordered(

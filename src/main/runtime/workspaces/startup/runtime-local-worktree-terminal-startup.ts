@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -113,12 +112,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   }
 
   // Main owns failed agent startup too, keeping its reason visible without a terminal service.
-  if (sequencedStartup && (ports.canSpawn || ORCA_LAYOUT_OWNER_IS_MAIN)) {
+  if (sequencedStartup) {
     try {
       const launchRuntime = args.startupLaunchRuntime
-      if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-        throw launchRuntime
-      }
       const terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
@@ -137,7 +133,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
         telemetry: sequencedStartup.telemetry,
         // Keep failed starts visible in their panes.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...ownerSurfacing(shouldActivate)
       })
       request.onStartupTerminalCreated?.(terminal)
@@ -158,8 +154,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   }
 
   // Failed agents retain their pane; do not seed an extra shell.
-  const startupPaneHeld =
-    didSpawnStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && Boolean(sequencedStartup))
+  const startupPaneHeld = didSpawnStartup || Boolean(sequencedStartup)
   if (shouldActivate) {
     // The host's activation window may be a different viewer from the caller of a plain create.
     const provisionInBackground =
@@ -168,47 +163,29 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         !setup &&
         !defaultTabs &&
         request.terminalImageViewerSupported !== undefined)
-    // Legacy failure hands provisioning to the window, which needs the agent tab first; main provisioning would consume that slot.
-    const agentStartFailed = Boolean(sequencedStartup && ports.canSpawn && !didSpawnStartup)
     // Main provisions even without an open window; no window takes over.
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN && agentStartFailed && !provisionInBackground) {
-      ports.activate(repo.id, worktree.id, startup, setup, defaultTabs)
-    } else {
-      let failedSetup: CreateWorktreeResult['setup']
-      const runtimeWillProvision =
-        ports.canSpawn &&
-        (request.awaitTerminalProvisioning === true ||
-          provisionInBackground ||
-          Boolean(setup || defaultTabs))
-      if (runtimeWillProvision) {
-        const provisioned = await ports.provision({
-          ...provisionArgs(
-            { ...args, setup },
-            startupTerminalHandle,
-            startupPaneHeld,
-            wrappedSetup
-          ),
-          ...ownerSurfacing(!provisionInBackground)
-        })
-        didSpawnSetup = provisioned.setupSpawned
-        setupTerminalHandle = provisioned.setupTerminalHandle
-        if (setup && !didSpawnSetup) {
-          failedSetup = {
-            ...setup,
-            ...(didSpawnStartup && wrappedSetup ? { command: wrappedSetup.command } : {})
-          }
-        }
-      }
-      ports.activate(
-        repo.id,
-        worktree.id,
-        // Main retains failed startup presentation, not the window.
-        ORCA_LAYOUT_OWNER_IS_MAIN ? undefined : startup && !didSpawnStartup ? startup : undefined,
-        ORCA_LAYOUT_OWNER_IS_MAIN ? undefined : failedSetup,
-        undefined,
-        ...(args.promisedAgentChat && !startup ? ([true] as const) : [])
-      )
+    const runtimeWillProvision =
+      ports.canSpawn &&
+      (request.awaitTerminalProvisioning === true ||
+        provisionInBackground ||
+        Boolean(setup || defaultTabs))
+    if (runtimeWillProvision) {
+      const provisioned = await ports.provision({
+        ...provisionArgs({ ...args, setup }, startupTerminalHandle, startupPaneHeld, wrappedSetup),
+        ...ownerSurfacing(!provisionInBackground)
+      })
+      didSpawnSetup = provisioned.setupSpawned
+      setupTerminalHandle = provisioned.setupTerminalHandle
     }
+    ports.activate(
+      repo.id,
+      worktree.id,
+      // Main retains failed startup presentation, not the window.
+      undefined,
+      undefined,
+      undefined,
+      ...(args.promisedAgentChat && !startup ? ([true] as const) : [])
+    )
   } else if (ports.canSpawn && (setup || defaultTabs || didSpawnStartup)) {
     const provisioning = ports.provision({
       ...provisionArgs({ ...args, setup }, startupTerminalHandle, startupPaneHeld, wrappedSetup),

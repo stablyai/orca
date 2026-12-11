@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { shownLayouts } from './shown-workspace-layouts'
@@ -71,7 +70,7 @@ export class WorkspaceLayoutStream {
   /** Never reset: replies can retain positions across resubscriptions. */
   private seq = 0
   /** A different epoch tells readers they missed this process's frames. */
-  private readonly epoch = ORCA_LAYOUT_OWNER_IS_MAIN ? randomUUID() : undefined
+  private readonly epoch = randomUUID()
 
   constructor(private readonly deps: WorkspaceLayoutStreamDeps) {
     this.projection = new WorkspaceLayoutProjection(deps)
@@ -90,7 +89,7 @@ export class WorkspaceLayoutStream {
 
   subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
     this.startAndFlush()
-    if (options?.remote && ORCA_LAYOUT_OWNER_IS_MAIN && this.remotePool.active) {
+    if (options?.remote && this.remotePool.active) {
       const sub = this.remotePool.subscribe(
         listener,
         () => this.seq,
@@ -201,7 +200,7 @@ export class WorkspaceLayoutStream {
     windowKey?: string
   ): Promise<T & { frameSeq: number }> {
     // Switch point: a window-owned build answers as before, without waiting on the request's writes.
-    const result = await (ORCA_LAYOUT_OWNER_IS_MAIN ? afterRequestWrites(request) : request())
+    const result = await afterRequestWrites(request)
     this.flush()
     if (this.projecting && !this.recheckAll && !this.isSuppressedForQuit()) {
       notifyLayoutStreamState(
@@ -240,7 +239,7 @@ export class WorkspaceLayoutStream {
   }
 
   private isSuppressedForQuit(): boolean {
-    return ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.isQuitting?.() === true
+    return this.deps.isQuitting?.() === true
   }
 
   private markDirty(
@@ -251,10 +250,7 @@ export class WorkspaceLayoutStream {
     this.projection.invalidate(hostId, workspaces, refs)
     if (this.projecting) {
       this.dirty = true
-      if (
-        !ORCA_LAYOUT_OWNER_IS_MAIN ||
-        this.openFilesTracker.hasChange(this.deps.store(), hostId)
-      ) {
+      if (this.openFilesTracker.hasChange(this.deps.store(), hostId)) {
         this.windowPool.noteDraftWrite(workspaces)
       }
     }

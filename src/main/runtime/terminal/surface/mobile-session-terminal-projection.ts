@@ -1,6 +1,5 @@
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   applyPlainShellDisambiguation,
@@ -21,9 +20,7 @@ function resolveFallbackActiveTabId(
   session: WorkspaceSessionState,
   localSession?: WorkspaceSessionState | null
 ): string | null {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? (localSession?.activeTabId ?? session.activeTabId)
-    : session.activeTabId
+  return localSession?.activeTabId ?? session.activeTabId
 }
 
 /** Match the window Loader: remove legacy rows wholly absorbed by tab-bar tabs and move their selection. */
