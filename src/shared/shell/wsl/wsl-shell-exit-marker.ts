@@ -27,7 +27,8 @@ export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit_return() {
     __orca_wsl_exit_status=$? __orca_wsl_exit_line=$BASH_COMMAND
     if [ "$#" -le 1 ] && [ "\${BASHPID:-}" = "$$" ] && [ -n "$(jobs -p)" ]; then
       unset -f exit 2>/dev/null
-      unalias exit 2>/dev/null
+      # Drop only our own alias: a user's later \`alias exit=...\` stays theirs.
+      case $(alias exit 2>/dev/null) in *__orca_wsl_exit*) unalias exit ;; esac
       __orca_wsl_exit_return "$__orca_wsl_exit_status"
       exit "$@"
     elif [ "$#" -gt 1 ]; then

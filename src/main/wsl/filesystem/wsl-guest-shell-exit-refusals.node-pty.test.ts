@@ -75,17 +75,25 @@ describe.each(SHELLS)('%s refusing an exit', (shell) => {
 })
 
 /**
- * After a failed command the shell, idle at its prompt, gets `signal`, which its user trap answers with `exit`.
- * A shell at its prompt may run that exit only on its next input line, so one follows.
+ * After a failed command the shell gets `signal`, which its user trap answers with `exit`. With
+ * `busy` the signal lands while a foreground command runs, so the handler runs once it finishes;
+ * otherwise the shell is idle at its prompt. A shell at its prompt may run that exit only on its
+ * next input line, so one follows.
  */
 async function signalThenLine(
   shell: string,
   wsl: boolean,
   signal: NodeJS.Signals,
-  env: Record<string, string> = {}
+  { env = {}, busy = false }: { env?: Record<string, string>; busy?: boolean } = {}
 ) {
   const pane = startShell(shell, wsl, env)
   await pane.awaitPromptAfter('false')
+  if (busy) {
+    // fish runs a handler fired at its prompt inside the prompt's command substitution, which
+    // hides it from the marker anyway; a running command keeps the handler out of it.
+    pane.write("printf 'BU%sY\\n' S; sleep 2")
+    await pane.printed('BUSY')
+  }
   pane.signal(signal)
   if (pane.isRunning()) {
     pane.write("printf 'AF%sER\\n' T")
@@ -97,30 +105,58 @@ async function signalThenLine(
   return pane.ended()
 }
 
-// A user's hangup handler that exits is a hangup, not the shell's own exit.
-const USER_HUP_EXIT: Record<string, [string, string]> = {
-  bash: ['.bash_profile', "trap 'exit 1' HUP\n"],
-  zsh: ['.zshrc', "trap 'exit 1' HUP\n"],
-  fish: [
+// A user's signal handler that exits is that signal, not the shell's own exit.
+// Each handler prints USER-TRAP, so both runs show it actually ran.
+const USER_SIGNAL_EXITS: [string, string, NodeJS.Signals, string, string][] = [
+  [
+    'bash',
+    "trap 'echo USER-TRAP; exit 1' HUP",
+    'SIGHUP',
+    '.bash_profile',
+    "trap 'echo USER-TRAP; exit 1' HUP\n"
+  ],
+  [
+    'zsh',
+    "trap 'print USER-TRAP; exit 1' HUP",
+    'SIGHUP',
+    '.zshrc',
+    "trap 'print USER-TRAP; exit 1' HUP\n"
+  ],
+  [
+    'zsh',
+    'TRAPHUP() { print USER-TRAP; exit 1 }',
+    'SIGHUP',
+    '.zshrc',
+    'TRAPHUP() { print USER-TRAP; exit 1 }\n'
+  ],
+  [
+    'zsh',
+    'TRAPUSR1() { print USER-TRAP; false; exit }',
+    'SIGUSR1',
+    '.zshrc',
+    'TRAPUSR1() { print USER-TRAP; false; exit }\n'
+  ],
+  [
+    'fish',
+    '--on-signal HUP handler: echo USER-TRAP; false; exit',
+    'SIGHUP',
     '.config/fish/config.fish',
-    'function __user_hup --on-signal HUP\n    false\n    exit\nend\n'
+    'function __user_hup --on-signal HUP\n    echo USER-TRAP\n    false\n    exit\nend\n'
   ]
-}
+]
 
-describe.each(SHELLS.filter((shell) => shell in USER_HUP_EXIT))(
-  '%s with a user HUP handler that exits',
-  (shell) => {
-    async function hangUp(wsl: boolean) {
-      return signalThenLine(shell, wsl, 'SIGHUP')
-    }
-
+describe.each(USER_SIGNAL_EXITS.filter(([shell]) => SHELLS.includes(shell)))(
+  '%s with a user signal handler that exits (%s)',
+  (shell, _label, signal, file, content) => {
     it(
       'reports nothing and exits as without the wrapper',
       async () => {
-        const removeUserFile = writeUserFile(...USER_HUP_EXIT[shell])
+        const removeUserFile = writeUserFile(file, content)
         try {
-          const withWrapper = await hangUp(true)
-          const without = await hangUp(false)
+          const withWrapper = await signalThenLine(shell, true, signal, { busy: true })
+          const without = await signalThenLine(shell, false, signal, { busy: true })
+          expect(withWrapper.output).toContain('USER-TRAP')
+          expect(without.output).toContain('USER-TRAP')
           expect(withWrapper.markers).toEqual([])
           expect([withWrapper.exitCode, withWrapper.signal]).toEqual([
             without.exitCode,
@@ -143,7 +179,7 @@ describe.skipIf(!SHELLS.includes('sh'))('bash as sh with a user INT trap that ex
       const removeUserFile = writeUserFile('user-env.sh', "trap 'exit' INT\n")
       try {
         const interrupt = (wsl: boolean) =>
-          signalThenLine('sh', wsl, 'SIGINT', { ORCA_WSL_USER_ENV: '$HOME/user-env.sh' })
+          signalThenLine('sh', wsl, 'SIGINT', { env: { ORCA_WSL_USER_ENV: '$HOME/user-env.sh' } })
         const withWrapper = await interrupt(true)
         const without = await interrupt(false)
         expect(without.exitCode).toBe(130)
