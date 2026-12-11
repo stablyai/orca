@@ -6,6 +6,7 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { MANAGED_DATA_ACCOUNT_PROVIDERS, type ManagedDataAccountProvider, type ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
+import { mistralVibeAccountEnvironment } from './mistral-vibe-key'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
 import {
   captureManagedDataAccountOriginalEnvironment,
@@ -222,8 +223,8 @@ export class ManagedDataAccountService {
     state = this.list(provider)
   ): Record<string, string> {
     const { directory } = this.requireAccount(provider, accountId, state)
-    // Vibe keeps its whole home (auth, config, sessions) under VIBE_HOME.
-    if (provider === 'mistral-vibe') { return { VIBE_HOME: join(directory, 'data') } }
+    // Vibe keeps its whole home under VIBE_HOME; the account key is pinned so an inherited one cannot win.
+    if (provider === 'mistral-vibe') { return mistralVibeAccountEnvironment(directory) }
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),

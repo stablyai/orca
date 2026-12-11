@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ManagedDataAccountService } from './service'
 import { captureDataAccountCredentials } from './credential-capture'
+import { mistralVibeAccountEnvironment } from './mistral-vibe-key'
 import {
   MANAGED_DATA_ACCOUNT_PROVIDERS,
   type ManagedDataAccountProvider
@@ -52,6 +53,28 @@ describe('mistral-vibe managed data account', () => {
     expect(readFileSync(join(destination, '.env'), 'utf8')).toContain('MISTRAL_API_KEY=test-key')
   })
 
+  it('persists an account-specific key from the environment when .env has none', async () => {
+    const home = join(root, 'keyring-only-home')
+    mkdirSync(home, { recursive: true })
+    writeFileSync(
+      join(home, 'auth_mechanism.json'),
+      JSON.stringify({ version: 1, mechanism: 'api_key', source: 'explicit' })
+    )
+    const previous = process.env.MISTRAL_API_KEY
+    process.env.MISTRAL_API_KEY = 'env-key-123'
+    try {
+      const destination = join(root, 'account', 'data')
+      await captureDataAccountCredentials('mistral-vibe', home, destination)
+      expect(readFileSync(join(destination, '.env'), 'utf8')).toContain('MISTRAL_API_KEY=env-key-123')
+    } finally {
+      if (previous === undefined) {
+        delete process.env.MISTRAL_API_KEY
+      } else {
+        process.env.MISTRAL_API_KEY = previous
+      }
+    }
+  })
+
   it('rejects a Vibe home without a valid auth marker', async () => {
     const home = join(root, 'empty-vibe-home')
     mkdirSync(home, { recursive: true })
@@ -75,6 +98,20 @@ describe('mistral-vibe managed data account', () => {
       join(storage, 'mistral-vibe', state.accounts[0].id.toLowerCase(), 'data')
     )
     expect(env.XDG_DATA_HOME).toBeUndefined()
+    // The account's key is pinned so an inherited MISTRAL_API_KEY cannot override it.
+    expect(env.MISTRAL_API_KEY).toBe('test-key')
+  })
+
+  it('pins an empty key when the account home has none, neutralizing an inherited MISTRAL_API_KEY', () => {
+    const accountDir = join(root, 'vibe-account')
+    mkdirSync(join(accountDir, 'data'), { recursive: true })
+    writeFileSync(
+      join(accountDir, 'data', 'auth_mechanism.json'),
+      JSON.stringify({ version: 1, mechanism: 'oauth', source: 'browser' })
+    )
+    const env = mistralVibeAccountEnvironment(accountDir)
+    expect(env.MISTRAL_API_KEY).toBe('')
+    expect(env.VIBE_HOME).toBe(join(accountDir, 'data'))
   })
 
   it('keeps opencode and devin behavior unchanged', async () => {

@@ -7,7 +7,9 @@ const originalEnvironment = lazyZodSchema(() =>
     XDG_STATE_HOME: z.string().nullable(),
     OPENCODE_AUTH_CONTENT: z.string().nullable(),
     OPENCODE_DB: z.string().nullable(),
-    VIBE_HOME: z.string().nullable(),
+    // Optional: baselines captured before these keys existed must still parse.
+    VIBE_HOME: z.string().nullable().optional(),
+    MISTRAL_API_KEY: z.string().nullable().optional(),
     inlineAuthReference: z.uuid().optional()
   })
 )
@@ -17,7 +19,8 @@ export const MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS = [
   'XDG_STATE_HOME',
   'OPENCODE_AUTH_CONTENT',
   'OPENCODE_DB',
-  'VIBE_HOME'
+  'VIBE_HOME',
+  'MISTRAL_API_KEY'
 ] as const
 
 export function captureManagedDataAccountOriginalEnvironment(
@@ -89,8 +92,12 @@ export function restoreManagedDataAccountEnvironment(
   }
   restore('XDG_DATA_HOME', dataHome)
   restore('XDG_STATE_HOME', environment.ORCA_DATA_ACCOUNT_STATE_HOME)
-  // Vibe accounts point VIBE_HOME at the managed home; the marker rides in ORCA_DATA_ACCOUNT_DATA_HOME.
-  restore('VIBE_HOME', provider === 'mistral-vibe' ? dataHome : undefined)
+  // Vibe accounts point VIBE_HOME at the managed home and pin the account key (empty = unset);
+  // the marker rides in ORCA_DATA_ACCOUNT_DATA_HOME.
+  if (provider === 'mistral-vibe') {
+    restore('VIBE_HOME', dataHome)
+    restore('MISTRAL_API_KEY', environment.MISTRAL_API_KEY)
+  }
   if (ownsOpenCode) {
     restore('OPENCODE_AUTH_CONTENT', '')
     restore('OPENCODE_DB', 'opencode.db')

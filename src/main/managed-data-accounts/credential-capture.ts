@@ -7,6 +7,12 @@ import SyncDatabase from '../sqlite/sync-database'
 import { tableExists } from '../opencode-usage/schema-helpers'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
+import {
+  parseEnvValue,
+  readKeyringVibeApiKey,
+  readOptionalFile,
+  upsertEnvValue
+} from './mistral-vibe-key'
 
 const credential = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
@@ -107,7 +113,7 @@ export async function captureDataAccountCredentials(
   }
 
   if (provider === 'mistral-vibe') {
-    // VIBE_HOME holds the auth marker and, when the key is file-based, its .env.
+    // VIBE_HOME holds the auth marker; the key itself may live in .env, the environment, or the OS keyring.
     const mechanismPath = join(sourceDataHome, 'auth_mechanism.json')
     requireRegularFile(mechanismPath)
     const mechanism = JSON.parse(readFileSync(mechanismPath, 'utf8'))
@@ -126,18 +132,16 @@ export async function captureDataAccountCredentials(
     if (!writeSecureFile(join(destinationDataHome, 'auth_mechanism.json'), JSON.stringify(mechanism))) {
       throw new Error('Could not restrict Mistral Vibe credential file permissions.')
     }
-    const envPath = join(sourceDataHome, '.env')
-    try {
-      requireRegularFile(envPath)
-      const envContent = readFileSync(envPath, 'utf8')
-      if (envContent.trim() && !writeSecureFile(join(destinationDataHome, '.env'), envContent)) {
-        throw new Error('Could not restrict Mistral Vibe credential file permissions.')
-      }
-    } catch (error) {
-      // A missing .env is fine: the key may live in MISTRAL_API_KEY or the OS keychain.
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        throw error
-      }
+    // Persist an account-specific key: the keyring slot is shared across VIBE_HOMEs, so without
+    // a per-account copy every managed account would end up using the same credential.
+    const sourceEnv = readOptionalFile(join(sourceDataHome, '.env')) ?? ''
+    const key =
+      parseEnvValue(sourceEnv, 'MISTRAL_API_KEY') ??
+      (process.env.MISTRAL_API_KEY?.trim() || undefined) ??
+      readKeyringVibeApiKey()
+    const mergedEnv = upsertEnvValue(sourceEnv, 'MISTRAL_API_KEY', key)
+    if (mergedEnv.trim() && !writeSecureFile(join(destinationDataHome, '.env'), mergedEnv)) {
+      throw new Error('Could not restrict Mistral Vibe credential file permissions.')
     }
     return ['mistral-vibe']
   }
