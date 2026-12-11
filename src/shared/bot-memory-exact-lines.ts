@@ -1,4 +1,5 @@
-import { botMemoryPutBack } from './bot-memory-anchors'
+import { restoreExactBotMemoryRows } from './bot-memory-exact-placement'
+import type { BotMemoryExactPlacement } from './bot-memory-change-types'
 import {
   type BotMemoryChange,
   type BotMemoryLine,
@@ -7,20 +8,42 @@ import {
 } from './bot-memory-lines'
 import type { BotMemoryHistoryRow } from './bots/bot-memory-history'
 
-type MemoryRow = BotMemoryLine & { ending: '\n' | '\r\n' | ''; fact: boolean }
+type MemoryRow = BotMemoryLine & {
+  ending: '\n' | '\r\n' | ''
+  fact: boolean
+  occurrence: number
+  following: string | null
+}
 
 function memoryRows(text: string): MemoryRow[] {
   const facts = new Set(parseBotMemoryFacts(text).map(({ line }) => line))
   const endings = text.match(/\r?\n/g) ?? []
+  const seen = new Map<string, number>()
   let previous: string | null = null
-  return text.split(/\r?\n/).map((line, index) => {
-    const ending = endings[index] === '\r\n' ? '\r\n' : endings[index] === '\n' ? '\n' : ''
-    const row: MemoryRow = { line, after: previous, ending, fact: facts.has(index) }
-    if (line.trim() !== '') {
-      previous = line
+  const rows = text
+    .split(/\r?\n/)
+    .map((line, index) => {
+      const ending = endings[index] === '\r\n' ? '\r\n' : endings[index] === '\n' ? '\n' : ''
+      const fact = facts.has(index)
+      const occurrence = seen.get(line) ?? 0
+      if (fact) {
+        seen.set(line, occurrence + 1)
+      }
+      const row: MemoryRow = { line, after: previous, ending, fact, occurrence, following: null }
+      if (line.trim() !== '') {
+        previous = line
+      }
+      return row
+    })
+    .filter(({ line, ending }) => line !== '' || ending !== '')
+  let following: string | null = null
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    rows[index].following = following
+    if (rows[index].line.trim() !== '') {
+      following = rows[index].line
     }
-    return row
-  })
+  }
+  return rows
 }
 
 function counts(lines: readonly BotMemoryLine[]): Map<string, number> {
@@ -32,20 +55,86 @@ function counts(lines: readonly BotMemoryLine[]): Map<string, number> {
 }
 
 function factLines(text: string): BotMemoryLine[] {
-  return memoryRows(text).flatMap(({ fact, ...line }) => (fact ? [line] : []))
+  return memoryRows(text).flatMap(
+    ({ fact, occurrence: _occurrence, following: _following, ...line }) => (fact ? [line] : [])
+  )
+}
+
+function surplusRows(rows: MemoryRow[], other: MemoryRow[]): Set<number> {
+  const keys: ((row: MemoryRow) => string)[] = [
+    ({ line, ending, after, following }) => JSON.stringify([line, ending, after, following]),
+    ({ line, ending }) => JSON.stringify([line, ending]),
+    ({ line }) => line
+  ]
+  const remaining = keys.map((key) => {
+    const counts = new Map<string, number>()
+    for (const row of other) {
+      if (row.fact) {
+        const value = key(row)
+        counts.set(value, (counts.get(value) ?? 0) + 1)
+      }
+    }
+    return counts
+  })
+  const matched = new Set<number>()
+  // Finish each stronger pass globally before a weaker match can consume its surviving copy.
+  keys.forEach((key, level) => {
+    rows.forEach((row, index) => {
+      if (!row.fact || matched.has(index) || (remaining[level].get(key(row)) ?? 0) <= 0) {
+        return
+      }
+      matched.add(index)
+      for (let weaker = level; weaker < keys.length; weaker += 1) {
+        const value = keys[weaker](row)
+        remaining[weaker].set(value, (remaining[weaker].get(value) ?? 0) - 1)
+      }
+    })
+  })
+  return new Set(rows.flatMap(({ fact }, index) => (fact && !matched.has(index) ? [index] : [])))
 }
 
 /** Exact history retains occurrences, including identical copies and their line endings. */
 export function exactBotMemoryChange(before: string, after: string): BotMemoryChange {
-  const only = (from: string, other: string): BotMemoryLine[] => {
-    const remaining = counts(factLines(other))
-    return factLines(from).filter(({ line }) => {
-      const seen = remaining.get(line) ?? 0
-      remaining.set(line, seen - 1)
-      return seen <= 0
+  const beforeRows = memoryRows(before),
+    afterRows = memoryRows(after)
+  const afterCounts = counts(afterRows.filter(({ fact }) => fact))
+  const exactPlacements: BotMemoryExactPlacement[] = []
+  const only = (rows: MemoryRow[], other: MemoryRow[]): BotMemoryLine[] => {
+    const selected = surplusRows(rows, other)
+    const kept = rows.filter((_row, index) => !selected.has(index))
+    const gaps = new Map<number, number>()
+    let at = 0
+    return rows.flatMap(({ line, after: previous, ending, occurrence }, row) => {
+      if (!selected.has(row)) {
+        at += 1
+        return []
+      }
+      let placement = gaps.get(at)
+      if (placement === undefined) {
+        placement = exactPlacements.length
+        const bytes = (entry: MemoryRow | undefined): string | null =>
+          entry ? entry.line + entry.ending : null
+        exactPlacements.push({ at, before: bytes(kept[at - 1]), after: bytes(kept[at]) })
+        gaps.set(at, placement)
+      }
+      return [
+        {
+          line,
+          after: previous,
+          ending,
+          exact: {
+            row,
+            occurrence,
+            remaining: afterCounts.get(line) ?? 0,
+            placement
+          }
+        }
+      ]
     })
   }
-  return { match: 'exact-line', added: only(after, before), removed: only(before, after) }
+  const added = only(afterRows, beforeRows),
+    removed = only(beforeRows, afterRows)
+  return { match: 'exact-line', added, removed, exactPlacements }
 }
 
 export function exactBotMemoryForget(
@@ -66,9 +155,20 @@ export function exactBotMemoryForget(
 }
 
 export function applyExactBotMemoryChange(text: string, change: BotMemoryChange): string {
-  const gone = counts(change.removed)
+  const gone = counts(change.removed.filter(({ exact }) => exact === undefined))
+  const selected = new Map<string, Set<number>>()
+  for (const { line, exact } of change.removed) {
+    if (exact) {
+      const occurrences = selected.get(line) ?? new Set<number>()
+      occurrences.add(exact.occurrence)
+      selected.set(line, occurrences)
+    }
+  }
   const rows = memoryRows(text)
-  const kept = rows.filter(({ line, fact }) => {
+  const kept = rows.filter(({ line, fact, occurrence }) => {
+    if (fact && selected.get(line)?.has(occurrence)) {
+      return false
+    }
     const remaining = gone.get(line) ?? 0
     if (!fact || remaining <= 0) {
       return true
@@ -80,21 +180,15 @@ export function applyExactBotMemoryChange(text: string, change: BotMemoryChange)
     return text
   }
   const eol = rows.find(({ ending }) => ending !== '')?.ending || '\n'
-  const lines = kept.map(({ line }) => line)
-  const putBack = botMemoryPutBack(lines)
-  for (const added of change.added) {
-    const at = putBack(added.line, added.after)
-    const previous = kept[at - 1]
-    if (previous && previous.ending === '') {
-      previous.ending = eol
-    }
-    const ending =
-      added.ending === '' && !kept.slice(at).some((row) => row.line !== '' || row.ending !== '')
-        ? ''
-        : added.ending || eol
-    kept.splice(at, 0, { ...added, ending, fact: true })
-  }
-  return kept.map(({ line, ending }) => line + ending).join('')
+  return restoreExactBotMemoryRows(kept, change.added, change.exactPlacements, eol)
+}
+
+/** Tagging changes no row count, so its selected rows name the same original file rows. */
+export function removeBotMemoryRows(text: string, selected: ReadonlySet<number>): string {
+  return memoryRows(text)
+    .filter(({ fact }, index) => !fact || !selected.has(index))
+    .map(({ line, ending }) => line + ending)
+    .join('')
 }
 
 /** Later broad edits protect their whole fact; later exact edits protect only their raw line. */
@@ -117,15 +211,28 @@ export function undoExactBotMemoryChange(
   }
   const untouched = (line: BotMemoryLine): boolean =>
     !exact.has(line.line) && !words.has(botMemoryLineKey(line))
-  const available = counts(factLines(file))
-  for (const [line, copies] of counts(factLines(record ?? ''))) {
+  const fromFile = counts(factLines(file))
+  const fromRecord = record === null ? null : counts(factLines(record))
+  const available = new Map(fromFile)
+  for (const [line, copies] of fromRecord ?? []) {
     available.set(line, Math.max(copies, available.get(line) ?? 0))
   }
   const present = new Set(available.keys())
+  const unchanged = (line: string, copies: number): boolean =>
+    (fromFile.get(line) ?? 0) === copies &&
+    (fromRecord === null || (fromRecord.get(line) ?? 0) === copies)
   const expected = counts(row.change.added)
+  const exactExpected = new Map(
+    row.change.added.flatMap(({ line, exact }) => (exact ? [[line, exact.remaining] as const] : []))
+  )
   // Extra identical copies cannot be attributed to this history row.
   const extra = new Set(
-    [...expected].flatMap(([line, copies]) => ((available.get(line) ?? 0) > copies ? [line] : []))
+    [...expected].flatMap(([line, copies]) => {
+      const live = available.get(line) ?? 0
+      return (exactExpected.has(line) ? !unchanged(line, exactExpected.get(line)!) : live > copies)
+        ? [line]
+        : []
+    })
   )
   const live = row.change.added.filter((line) => {
     const copies = available.get(line.line) ?? 0
@@ -138,8 +245,12 @@ export function undoExactBotMemoryChange(
   const added =
     live.length < row.change.added.length
       ? []
-      : row.change.removed.filter((line) => untouched(line) && !present.has(line.line))
+      : row.change.removed.filter(
+          (line) =>
+            untouched(line) &&
+            (line.exact ? unchanged(line.line, line.exact.remaining) : !present.has(line.line))
+        )
   return added.length === 0 && live.length === 0
     ? null
-    : { match: 'exact-line', added, removed: live }
+    : { match: 'exact-line', added, removed: live, exactPlacements: row.change.exactPlacements }
 }

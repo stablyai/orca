@@ -3,6 +3,8 @@
 
 import { botMemoryPutBack } from './bot-memory-anchors'
 import { BOT_MEMORY_FENCE, botMemoryFenceOpeners } from './bot-memory-fences'
+import type { BotMemoryChange, BotMemoryLine } from './bot-memory-change-types'
+export type { BotMemoryChange, BotMemoryLine } from './bot-memory-change-types'
 
 /** Lines of MEMORY.md a session loads at start; the rest stays on disk for the bot to read. */
 export const BOT_MEMORY_INDEX_LINE_CAP = 200
@@ -99,7 +101,12 @@ function factParts(raw: string): FactParts | null {
  * the line was rewritten, keeps its old mark or none; a new one gets `label` (null: the owner's).
  * Whatever source a changed line claims is dropped either way.
  */
-export function tagBotMemoryChanges(before: string, after: string, label: string | null): string {
+export function tagBotMemoryChanges(
+  before: string,
+  after: string,
+  label: string | null,
+  exactKeepOut?: ReadonlySet<string>
+): string {
   const earlier = new Map<string, number>()
   const known = new Map<string, string | null>()
   const was = splitLines(before).lines
@@ -114,20 +121,25 @@ export function tagBotMemoryChanges(before: string, after: string, label: string
   })
   const { lines, eol } = splitLines(after)
   const facts = lineFacts(lines)
-  return lines
-    .map((raw, index) => {
-      const seen = earlier.get(raw) ?? 0
-      earlier.set(raw, seen - 1)
-      const fact = seen > 0 ? null : facts[index]
-      // A separator lookalike left in the text would read as a source.
-      const text = fact ? singleLine(defusedSeparators(fact.text)) : ''
-      if (!fact || !text) {
-        return raw
-      }
-      const kept = known.get(factKey(fact.text))
-      return factLine(fact.prefix, fact.date, text, kept === undefined ? label : kept)
-    })
-    .join(eol)
+  const tagged = lines.map((raw, index) => {
+    const seen = earlier.get(raw) ?? 0
+    earlier.set(raw, seen - 1)
+    const fact = seen > 0 ? null : facts[index]
+    // A separator lookalike left in the text would read as a source.
+    const text = fact ? singleLine(defusedSeparators(fact.text)) : ''
+    if (!fact || !text) {
+      return raw
+    }
+    const kept = known.get(factKey(fact.text))
+    const source = kept === undefined ? label : kept
+    const marked = factLine(fact.prefix, fact.date, text, source)
+    // A permitted spelling must not become a forgotten one; claimed sources still get checked.
+    return exactKeepOut?.has(marked) && source === fact.source && text === fact.text ? raw : marked
+  })
+  const endings = exactKeepOut ? (after.match(/\r?\n/g) ?? []) : []
+  return exactKeepOut
+    ? tagged.map((line, index) => line + (endings[index] ?? '')).join('')
+    : tagged.join(eol)
 }
 
 /** `text` without the lines stating `fact`, given as its words or as a whole line. */
@@ -141,20 +153,6 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
     return key === '' || !parts || factKey(parts.text) !== key
   })
   return { text: kept.join(eol), dropped: lines.length - kept.length }
-}
-
-/** A fact line, and the non-blank line it followed (null: the top of the file). */
-export type BotMemoryLine = {
-  line: string
-  after: string | null
-  ending?: '\n' | '\r\n' | ''
-}
-
-/** What a write did to MEMORY.md's facts, by their words: dates, marks and spacing aside. */
-export type BotMemoryChange = {
-  added: BotMemoryLine[]
-  removed: BotMemoryLine[]
-  match?: 'exact-line'
 }
 
 export function isEmptyBotMemoryChange(change: BotMemoryChange): boolean {

@@ -9,7 +9,15 @@ const BotMemoryLineSchema = lazyZodSchema(() =>
   z.object({
     line: z.string(),
     after: z.string().nullable(),
-    ending: z.enum(['\n', '\r\n', '']).optional()
+    ending: z.enum(['\n', '\r\n', '']).optional(),
+    exact: z
+      .object({
+        row: z.number().int().nonnegative(),
+        occurrence: z.number().int().nonnegative(),
+        remaining: z.number().int().nonnegative(),
+        placement: z.number().int().nonnegative()
+      })
+      .optional()
   })
 )
 
@@ -40,7 +48,16 @@ export const BotMemoryHistoryRowSchema = lazyZodSchema(() =>
     change: z.object({
       added: z.array(BotMemoryLineSchema),
       removed: z.array(BotMemoryLineSchema),
-      match: z.literal('exact-line').optional()
+      match: z.literal('exact-line').optional(),
+      exactPlacements: z
+        .array(
+          z.object({
+            at: z.number().int().nonnegative(),
+            before: z.string().nullable(),
+            after: z.string().nullable()
+          })
+        )
+        .optional()
     }),
     /** False when a line held something secret-looking: the row keeps it redacted, so Undo would
      *  write the redaction. */

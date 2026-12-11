@@ -115,15 +115,25 @@ function redacted(
   by: BotMemoryAuthor,
   change: BotMemoryChange
 ): Pick<BotMemoryHistoryRow, 'by' | 'change' | 'undoable' | 'exactUndoable'> {
-  const clean = ({ line, after, ending }: BotMemoryLine): BotMemoryLine => ({
+  const clean = ({ line, after, ending, exact }: BotMemoryLine): BotMemoryLine => ({
     line: redactSecretLike(line),
     after: after === null ? null : redactSecretLike(after),
-    ...(ending === undefined ? {} : { ending })
+    ...(ending === undefined ? {} : { ending }),
+    ...(exact === undefined ? {} : { exact })
   })
   const kept = {
     ...change,
     added: change.added.map(clean),
-    removed: change.removed.map(clean)
+    removed: change.removed.map(clean),
+    ...(change.exactPlacements
+      ? {
+          exactPlacements: change.exactPlacements.map((gap) => ({
+            ...gap,
+            before: gap.before === null ? null : redactSecretLike(gap.before),
+            after: gap.after === null ? null : redactSecretLike(gap.after)
+          }))
+        }
+      : {})
   }
   const safeToUndo = JSON.stringify(kept) === JSON.stringify(change)
   return {

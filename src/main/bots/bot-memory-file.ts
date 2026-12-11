@@ -7,7 +7,8 @@ import {
 } from '../../shared/bot-memory-lines'
 import {
   applyExactBotMemoryChange,
-  exactBotMemoryChange
+  exactBotMemoryChange,
+  removeBotMemoryRows
 } from '../../shared/bot-memory-exact-lines'
 import type { BotHomeFilesystem } from './bot-home'
 
@@ -33,6 +34,7 @@ export async function tagBotMemoryFile(
   keepOut?: BotMemoryTurnKeepOut
 ): Promise<{ text: string; kept: BotMemoryChange } | null> {
   const path = join(folder, 'MEMORY.md')
+  const exactKeepOut = keepOut?.exact.size ? keepOut.exact : undefined
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
     const current = await fs.readText(path)
     if (current === null) {
@@ -50,17 +52,35 @@ export async function tagBotMemoryFile(
     const fresh = botMemoryChange(before, restored).added
     const out =
       keepOut && fresh.length > 0 ? await keepOut.words(fresh.map(({ line }) => line)) : []
-    const kept = applyBotMemoryChange(restored, {
+    let kept = applyBotMemoryChange(restored, {
       added: [],
       removed: out.map((line) => ({ line, after: null }))
     })
     const added = fresh.length > out.length
-    const tagged = tagBotMemoryChanges(before, kept, added ? await label() : null)
+    const source = added ? await label() : null
+    let tagged = tagBotMemoryChanges(before, kept, source, exactKeepOut)
+    const normalizedOut = exactKeepOut
+      ? exactBotMemoryChange(before, tagged).added.filter(({ line }) => exactKeepOut.has(line))
+      : []
+    if (normalizedOut.length > 0) {
+      // Remove the original rows, so kept history never claims unrelated source-tag edits.
+      kept = removeBotMemoryRows(
+        kept,
+        new Set(normalizedOut.flatMap(({ exact }) => (exact ? [exact.row] : [])))
+      )
+      kept = applyBotMemoryChange(kept, {
+        added: botMemoryChange(before, kept).removed,
+        removed: []
+      })
+      tagged = tagBotMemoryChanges(before, kept, source, exactKeepOut)
+    }
     if (tagged === current || (await fs.replaceText(path, current, tagged))) {
       return {
         text: tagged,
         kept:
-          exactOut.length > 0 ? exactBotMemoryChange(current, kept) : botMemoryChange(current, kept)
+          exactOut.length > 0 || normalizedOut.length > 0
+            ? exactBotMemoryChange(current, kept)
+            : botMemoryChange(current, kept)
       }
     }
   }

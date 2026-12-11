@@ -52,12 +52,13 @@ it('forgets only exact fact copies, then restores their history after restart wi
       return undefined
     })
     const [forgot] = await history.list('bot')
-    expect(forgot.change.removed).toEqual([
-      { line: TARGET, after: '# Memory', ending: '\r\n' },
+    expect(forgot.change.removed).toMatchObject([
+      { line: TARGET, after: '# Memory', ending: '\r\n', exact: { occurrence: 0, remaining: 0 } },
       {
         line: TARGET,
         after: '- 2026-12-01 deploys  at noon · from: Slack, Lee',
-        ending: '\n'
+        ending: '\n',
+        exact: { occurrence: 1, remaining: 0 }
       }
     ])
     await history.settled()
