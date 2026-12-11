@@ -6,9 +6,13 @@ import {
 } from '../session/native-chat/preferences/mobile-native-chat-host-preference'
 import { nativeChatQueueFollowUpsWrite } from '../session/native-chat/preferences/mobile-native-chat-host-preference-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 const unreported = (): boolean | null => null
 const noSubscription = (): (() => void) => () => {}
+
+/** Unconfirmed: the request may have reached the host, so its reported value decides. */
+export type HostChatQueueFollowUpsWriteResult = 'saved' | 'refused' | 'unconfirmed'
 
 /**
  * The computer's "Queue follow-ups" value, read from the same live projection the chat uses.
@@ -19,7 +23,7 @@ export function useHostChatQueueFollowUps(
   hostCapabilities: readonly string[]
 ): {
   value: boolean | null
-  write: (next: boolean) => Promise<boolean>
+  write: (next: boolean) => Promise<HostChatQueueFollowUpsWriteResult>
 } {
   const accepts = hostCapabilities.includes(HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY)
   const preference =
@@ -45,9 +49,9 @@ export function useHostChatQueueFollowUps(
   }, [preference])
 
   const write = useCallback(
-    async (next: boolean): Promise<boolean> => {
+    async (next: boolean): Promise<HostChatQueueFollowUpsWriteResult> => {
       if (!client || !preference) {
-        return false
+        return 'refused'
       }
       const id = ++latestWrite.current
       const reportsAtStart = reports.current
@@ -65,12 +69,16 @@ export function useHostChatQueueFollowUps(
             reports.current !== reportsAtStart || verdict.value === preference.getReportedSnapshot()
           setPick(hostReported ? null : verdict.value)
         }
-        return true
-      } catch {
+        return 'saved'
+      } catch (error) {
         if (id === latestWrite.current) {
           setPick(null)
         }
-        return false
+        if (isRpcDeliveryUnknown(error)) {
+          preference.refresh()
+          return 'unconfirmed'
+        }
+        return 'refused'
       }
     },
     [client, preference]

@@ -67,6 +67,7 @@ class MobileNativeChatHostPreference {
   private stopStream?: () => void
   private readVersion = 0
   private connectionVersion = 0
+  private reread?: () => void
 
   constructor(
     private readonly client: RpcClient,
@@ -75,6 +76,12 @@ class MobileNativeChatHostPreference {
 
   getSnapshot = (): boolean => this.value ?? this.kind.unreported
   getReportedSnapshot = (): boolean | null => this.value
+  /** Asks the host again, e.g. after a write whose delivery is unknown. */
+  refresh = (): void => {
+    // A cached settings reply may predate the write this refresh is checking.
+    invalidateHostSettingsCache(this.client)
+    this.reread?.()
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -89,6 +96,7 @@ class MobileNativeChatHostPreference {
         this.readVersion += 1
         this.stopStream?.()
         this.stopStream = undefined
+        this.reread = undefined
         this.stopState?.()
         this.stopState = undefined
       }
@@ -109,6 +117,7 @@ class MobileNativeChatHostPreference {
     this.readVersion += 1
     this.stopStream?.()
     this.stopStream = undefined
+    this.reread = undefined
     const generation = this.client.getGeneration?.() ?? 0
     if (this.client.getState() !== 'connected') {
       return
@@ -131,6 +140,7 @@ class MobileNativeChatHostPreference {
         })
     }
     read()
+    this.reread = read
     this.stopStream = subscribeSharedClientEvents(this.client, (event) => {
       if (!current()) {
         return

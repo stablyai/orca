@@ -194,9 +194,10 @@ export default function HostChatSettingsScreen({
           setReadAttempt((attempt) => attempt + 1)
           return
         }
-        // Revert only this key; a read may have landed since the snapshot.
+        // Revert only this key, then reread: this write may have discarded a pending read.
         showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
         setWriteNotice('failed')
+        setReadAttempt((attempt) => attempt + 1)
       }
     })
   }
@@ -311,8 +312,9 @@ export default function HostChatSettingsScreen({
                     disabled={saving}
                     onValueChange={(next) =>
                       void mutate(async () => {
-                        if (!(await queueFollowUps.write(next))) {
-                          setWriteNotice('failed')
+                        const result = await queueFollowUps.write(next)
+                        if (result !== 'saved') {
+                          setWriteNotice(result === 'refused' ? 'failed' : 'unconfirmed')
                         }
                       })
                     }
