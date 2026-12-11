@@ -10,6 +10,8 @@ import { normalizeRuntimePathForComparison } from '../../../../../../shared/file
 import { buildCombinedGitStatusSnapshot } from '../resolve-changes/combined-diff-git-status-signature'
 import {
   getCombinedDiffFileTreeSectionKey,
+  isGitStatusEntry,
+  type CombinedDiffFileTreeEntry,
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
@@ -31,7 +33,7 @@ export function useCombinedDiffSectionRevalidation({
   requestSectionReload: (index: number) => void
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
   // Use stable entry paths for status signatures so progressive content loads cannot trigger full rescans.
-  sectionEntries: readonly { path: string }[]
+  sectionEntries: readonly CombinedDiffFileTreeEntry[]
   shouldAutoReloadFromGitStatus: boolean
   treeMode: CombinedDiffFileTreeMode
 }): string {
@@ -69,6 +71,50 @@ export function useCombinedDiffSectionRevalidation({
       }
     }
   }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, statusSnapshot])
+
+  const stagedSnapshotIndexOids = React.useMemo(() => {
+    if (
+      file.uncommittedEntriesSnapshot === undefined ||
+      (treeMode !== 'all' && treeMode !== 'uncommitted')
+    ) {
+      return null
+    }
+    const oids = new Map<string, string>()
+    for (const entry of gitStatusEntries) {
+      if (entry.area === 'staged' && entry.indexOid !== undefined) {
+        oids.set(entry.path, entry.indexOid)
+      }
+    }
+    return oids
+  }, [file.uncommittedEntriesSnapshot, gitStatusEntries, treeMode])
+  const previousStagedSnapshotIndexOidsRef = useRef<ReadonlyMap<string, string> | null>(null)
+
+  useEffect(() => {
+    const previous = previousStagedSnapshotIndexOidsRef.current
+    previousStagedSnapshotIndexOidsRef.current = stagedSnapshotIndexOids
+    if (!previous || !stagedSnapshotIndexOids || previous === stagedSnapshotIndexOids) {
+      return
+    }
+    for (const index of new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])) {
+      const entry = sectionEntries[index]
+      if (!entry || !isGitStatusEntry(entry) || entry.area !== 'staged') {
+        continue
+      }
+      const previousOid = previous.get(entry.path)
+      const nextOid = stagedSnapshotIndexOids.get(entry.path)
+      // A stage can change the index without changing the section's file or status. A missing
+      // staged row, such as after a commit, must not overwrite the loaded review with an empty diff.
+      if (previousOid !== undefined && nextOid !== undefined && previousOid !== nextOid) {
+        requestSectionReload(index)
+      }
+    }
+  }, [
+    loadedIndicesRef,
+    loadingIndicesRef,
+    requestSectionReload,
+    sectionEntries,
+    stagedSnapshotIndexOids
+  ])
 
   useEffect(() => {
     if (treeMode !== 'all' && treeMode !== 'uncommitted') {
