@@ -29,7 +29,8 @@ import {
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
-import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
+import { initializeTerminalScopesAsync } from './process-scopes/terminal-scopes-runtime'
+import type { PtyProcessCeilingState } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -74,7 +75,35 @@ async function main(): Promise<void> {
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
-  const processCeiling = initializeTerminalScopes(daemonScope, log)
+  let processCeiling: PtyProcessCeilingState | undefined
+  let publishedPidPath: string | undefined
+  const publishCurrentPidFile = (targetPidPath?: string): void => {
+    const effectivePidPath = targetPidPath || pidPath
+    if (!effectivePidPath || !launchNonce) {
+      return
+    }
+    publishedPidPath = effectivePidPath
+    const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
+    publishDaemonPidFile(effectivePidPath, {
+      ...readyIdentity,
+      ...(bootId ? { bootId } : {}),
+      ...(entryPath ? { entryPath } : {}),
+      ...(appVersion ? { appVersion } : {}),
+      ...(spawnerExecPath ? { spawnerExecPath } : {}),
+      ...(rebound ? { launchSocketPath: socketPath, launchTokenPath: tokenPath } : {}),
+      // Record actual cgroup membership rather than unverified launcher intent.
+      cgroupUnit: detectOwnCgroupScopeUnit(),
+      ...(processCeiling ? { processCeiling } : {}),
+      launchNonce
+    })
+  }
+  // Probe Linux systemd terminal scopes asynchronously so busctl/systemd-run do not block socket bind or ready IPC.
+  const terminalScopesReady = initializeTerminalScopesAsync(daemonScope, log).then((ceiling) => {
+    processCeiling = ceiling
+    if (publishedPidPath) {
+      publishCurrentPidFile(publishedPidPath)
+    }
+  })
   startDaemonScopeDeathWatch({ daemonScope, log })
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
@@ -206,28 +235,14 @@ async function main(): Promise<void> {
     ...(launchNonce
       ? {
           publishEndpointOwnership: (targetPidPath?: string) => {
-            const effectivePidPath = targetPidPath || pidPath
-            if (!effectivePidPath) {
-              return
-            }
-            const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
-            publishDaemonPidFile(effectivePidPath, {
-              ...readyIdentity,
-              ...(bootId ? { bootId } : {}),
-              ...(entryPath ? { entryPath } : {}),
-              ...(appVersion ? { appVersion } : {}),
-              ...(spawnerExecPath ? { spawnerExecPath } : {}),
-              ...(rebound ? { launchSocketPath: socketPath, launchTokenPath: tokenPath } : {}),
-              // Record actual cgroup membership rather than unverified launcher intent.
-              cgroupUnit: detectOwnCgroupScopeUnit(),
-              processCeiling,
-              launchNonce
-            })
+            publishCurrentPidFile(targetPidPath)
           }
         }
       : {}),
     log: daemonLog,
-    preparePtySpawn: runMacosLoginPreflight,
+    preparePtySpawn: async () => {
+      await Promise.all([runMacosLoginPreflight(), terminalScopesReady])
+    },
     ...(deathWatch
       ? {
           onPtySessionExit: () => deathWatch.notifyPtyExit(),

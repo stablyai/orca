@@ -359,7 +359,7 @@
 6 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
-13 src/main/daemon/daemon-entry.ts
+12 src/main/daemon/daemon-entry.ts
 9 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts

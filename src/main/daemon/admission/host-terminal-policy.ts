@@ -141,6 +141,10 @@ export class HostTerminalPolicy {
     }))
   }
 
+  ready(log = this.log): Promise<void> {
+    return this.start(log)
+  }
+
   dispose(): void {
     this.disposed = true
     this.revision += 1

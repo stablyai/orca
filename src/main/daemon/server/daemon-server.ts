@@ -101,8 +101,8 @@ export class DaemonServer {
     this.attachments = streams.attachments
     this.transientFactRelay = streams.transientFactRelay
     this.streamDataBatcher = streams.streamDataBatcher
-    this.preparations = new DaemonPtySpawnPreparations(
-      options.preparePtySpawn ?? (() => Promise.resolve())
+    this.preparations = new DaemonPtySpawnPreparations(() =>
+      Promise.all([this.terminalPolicy.ready(), options.preparePtySpawn?.()]).then(() => undefined)
     )
     const protocolVersion = options.protocolVersion ?? PROTOCOL_VERSION
     const hasIdentity = protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
@@ -239,7 +239,6 @@ export class DaemonServer {
   }
 
   async start(): Promise<void> {
-    await this.terminalPolicy.start((event, details) => this.log.log(event, details))
     if (!this.lifecycle.isAcceptingWork()) {
       return
     }

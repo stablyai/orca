@@ -16,6 +16,7 @@ export function answerTerminalLimitRequest(
   }
   const deadline = Date.now() + 2_000
   const work = async (): Promise<TerminalLimitStatus> => {
+    await policy.ready()
     if (!isCurrent()) {
       throw new Error('Terminal host changed. Refresh the setting and try again.')
     }

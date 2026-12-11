@@ -19,10 +19,10 @@ export const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
 const MAX_CEILING = 0xffff_ffff
-const CGROUP_ROOT = '/sys/fs/cgroup'
+export const CGROUP_ROOT = '/sys/fs/cgroup'
 /** Search here first: a shadowing `env` on PATH (uv installs one) exits before it can exec the shell (#56972). */
 const SYSTEM_BIN_DIRS = ['/usr/bin', '/bin']
-const PROBE_SCRIPT =
+export const PROBE_SCRIPT =
   'read -r line < /proc/self/cgroup; echo "$line"; d="/sys/fs/cgroup${line#0::}"; ' +
   `for f in pids.max ${TERMINAL_MEMORY_LIMIT_FILES.join(' ')}; do ` +
   '[ -r "$d/$f" ] && printf "%s=%s\\n" "$f" "$(cat "$d/$f")"; done; :'
@@ -68,14 +68,14 @@ export function parsePtyProcessCeiling(
     : { kind: 'invalid' }
 }
 
-const sanitizeId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '_')
+export const sanitizeTerminalScopeId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '_')
 
 /** No dashes: systemd reads `a-b.slice` as a child of `a.slice`, and this one must be top-level. */
 export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
+export function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
   for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
@@ -149,7 +149,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
   }
   const run = input.run ?? defaultRunner
   const managerEnv = userManagerEnv(input.env)
-  const launchId = sanitizeId(basename(input.daemonScope, '.scope'))
+  const launchId = sanitizeTerminalScopeId(basename(input.daemonScope, '.scope'))
   const slice = terminalSliceName(launchId)
   try {
     const created = run(
