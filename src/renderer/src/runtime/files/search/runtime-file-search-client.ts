@@ -137,7 +137,7 @@ export async function listRuntimeFiles(
       if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
         return validateLegacyQuickOpenRecentCandidates({
           target,
-          worktreeSelector: toRuntimeWorktreeSelector(context.worktreeId),
+          worktreeId: context.worktreeId,
           worktreePath: context.worktreePath,
           excludePaths: args.excludePaths,
           candidatePaths: args.candidatePaths,

@@ -79,7 +79,7 @@ export type OwnerNotice = {
   id: string
   title: string
   body: string
-  /** Where a phone opens on tap. */
+  /** Where a tap on a phone or a click on the desktop banner opens. */
   worktreeId?: string
   paneKey?: string
   /** False when the phone already hears it another way, like a failed turn's own push. */
@@ -324,7 +324,7 @@ export class RuntimeMobileNotificationController {
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound })
+        getRuntimeDesktopSurface().showNotification({ title, body, sound, worktreeId, paneKey })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

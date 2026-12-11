@@ -35,7 +35,7 @@ export const orcaProfilesApi = {
       window,
       (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'relaunching'
+      (result) => result.status !== 'already-active'
     ),
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
@@ -51,7 +51,7 @@ export const orcaProfilesApi = {
       window,
       invoke,
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'transferred' && result.willRelaunch === true
+      (result) => result.status === 'transferred' && result.appExit !== undefined
     )
   },
   findProjectProfiles: (args) => ipcRenderer.invoke('orcaProfiles:findProjectProfiles', args),
@@ -61,11 +61,6 @@ export const orcaProfilesApi = {
   refreshAuth: () => ipcRenderer.invoke('orcaProfiles:refreshAuth'),
   signOutCurrent: () => ipcRenderer.invoke('orcaProfiles:signOutCurrent'),
   selectOrg: (args) => ipcRenderer.invoke('orcaProfiles:selectOrg', args),
-  orgMembersList: (args) => ipcRenderer.invoke('orcaProfiles:orgMembersList', args),
-  orgMemberInvite: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberInvite', args),
-  orgInviteRevoke: (args) => ipcRenderer.invoke('orcaProfiles:orgInviteRevoke', args),
-  orgMemberChangeRole: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberChangeRole', args),
-  orgMemberRemove: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberRemove', args),
   openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args),
   accountDeletionPreview: () => ipcRenderer.invoke('orcaProfiles:accountDeletionPreview'),
   accountDeletionStart: (args) => ipcRenderer.invoke('orcaProfiles:accountDeletionStart', args)

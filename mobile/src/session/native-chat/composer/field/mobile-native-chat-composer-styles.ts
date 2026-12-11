@@ -21,7 +21,7 @@ const PILL_FIELD_TOP = COMPOSER_PILL_GAP + (COMPOSER_CONTROL_SIZE - COMPOSER_LIN
 
 export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, scheme) => ({
   composerInset: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingTop: COMPOSER_INSET_TOP,
     paddingBottom: spacing.sm
   },
