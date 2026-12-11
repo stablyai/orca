@@ -62,6 +62,7 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
   let lastEditorGroupTabs = EMPTY_GROUP_TABS
   let editorTabs = EMPTY_GROUP_TABS
   let lastOpenFiles: TabGroupAppState['openFiles'] | undefined
+  let lastResolvedFiles: OpenFile[] = []
   let editorItems = EMPTY_EDITOR_ITEMS
 
   const selectGroupTabs = (state: Pick<TabGroupAppState, 'unifiedTabsByWorktree'>) => {
@@ -86,6 +87,7 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
       lastOpenFiles = undefined
     }
     if (editorTabs.length === 0) {
+      lastResolvedFiles = []
       editorItems = EMPTY_EDITOR_ITEMS
       return editorItems
     }
@@ -93,10 +95,33 @@ export function createTabGroupItemSelectors(worktreeId: string, groupId: string)
     if (files !== lastOpenFiles) {
       lastOpenFiles = files
       const byId = openFileIndex(files)
-      editorItems = editorTabs.flatMap((tab) => {
+      const nextFiles: OpenFile[] = []
+      const nextTabs: Tab[] = []
+      for (const tab of editorTabs) {
         const file = byId.get(tab.entityId)
-        return file ? [{ ...file, isPreview: tab.isPreview, tabId: tab.id }] : []
-      })
+        if (file) {
+          nextFiles.push(file)
+          nextTabs.push(tab)
+        }
+      }
+      // Keep the cached editorItems reference when edits only touched files outside this group.
+      const unchanged =
+        nextFiles.length === lastResolvedFiles.length &&
+        nextFiles.length === editorItems.length &&
+        nextFiles.every(
+          (file, index) =>
+            file === lastResolvedFiles[index] &&
+            editorItems[index].tabId === nextTabs[index].id &&
+            editorItems[index].isPreview === nextTabs[index].isPreview
+        )
+      if (!unchanged) {
+        lastResolvedFiles = nextFiles
+        editorItems = nextFiles.map((file, index) => ({
+          ...file,
+          isPreview: nextTabs[index].isPreview,
+          tabId: nextTabs[index].id
+        }))
+      }
     }
     return editorItems
   }
