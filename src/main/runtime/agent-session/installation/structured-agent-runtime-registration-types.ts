@@ -56,6 +56,8 @@ export type StructuredAgentAccountHomeRequest = {
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
   permissionMode?: string
+  /** The saved account of this agent the chat keeps whatever is selected (its bot's own). */
+  accountId?: string
 }
 
 /** What resolving an account may ask of the runtime around it. */

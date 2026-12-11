@@ -54,11 +54,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary: 'Set the model, reasoning effort or own Claude account an existing bot uses',
+    usage:
+      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--claude-account <id|email|label|default>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'claude-account'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Pass at least one of --model, --effort and --claude-account. A choice you leave out keeps its current value.',
+      "--claude-account gives the bot a saved Claude account of its own (see `orca account list --agent claude`): its chats, automation runs and the workers under its home start on it, whatever account this computer has selected. `default` puts the bot back on the computer's selected account. If the account is later removed, the bot uses the computer's selected account until you pick another.",
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

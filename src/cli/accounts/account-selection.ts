@@ -20,7 +20,7 @@ const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
-type AccountChoice = { id: string; names: readonly (string | null | undefined)[] }
+export type AccountChoice = { id: string; names: readonly (string | null | undefined)[] }
 
 /**
  * Every provider with saved accounts, behind one shape so select and rm resolve
@@ -196,7 +196,7 @@ function resolveAccountId(
   return resolveSavedAccountId(label, accounts, query)
 }
 
-function resolveSavedAccountId(
+export function resolveSavedAccountId(
   label: string,
   accounts: readonly AccountChoice[],
   query: string
