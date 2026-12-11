@@ -30,7 +30,8 @@ export function useActivityInboxKeyboard({
   /** Takes focus when a key clears the last row, so focus stays in Activity. */
   fallbackFocusRef: React.RefObject<HTMLElement | null>
   orderedKeys: readonly string[]
-  onToggleRead: (key: string) => void
+  /** Toggles read; returns whether the row left the list, so focus moves on. */
+  onToggleRead: (key: string) => boolean
   /** Clears the row; returns whether it left the list, so focus moves on. */
   onClear: (key: string) => boolean
   onPick: (key: string, range: boolean) => void
@@ -95,6 +96,12 @@ export function useActivityInboxKeyboard({
         if (event.shiftKey) {
           event.preventDefault()
           onMarkAllRead()
+          // Under Unreads the focused row leaves with the rest: keep focus in Activity.
+          requestAnimationFrame(() => {
+            if (document.activeElement === document.body) {
+              fallbackFocusRef.current?.focus({ preventScroll: true })
+            }
+          })
         } else if (onDropPicks()) {
           event.preventDefault()
           event.stopPropagation()
@@ -105,6 +112,14 @@ export function useActivityInboxKeyboard({
         return
       }
       const index = orderedKeys.indexOf(key)
+      const moveOn = (): void => {
+        const next = orderedKeys[index + 1] ?? orderedKeys[index - 1]
+        if (next === undefined) {
+          fallbackFocusRef.current?.focus({ preventScroll: true })
+        } else {
+          moveTo(next)
+        }
+      }
       switch (event.key.toLowerCase()) {
         case 'j':
         case 'arrowdown':
@@ -118,7 +133,9 @@ export function useActivityInboxKeyboard({
           return
         case 'u':
           event.preventDefault()
-          onToggleRead(key)
+          if (onToggleRead(key)) {
+            moveOn()
+          }
           return
         case 'x':
           event.preventDefault()
@@ -128,12 +145,7 @@ export function useActivityInboxKeyboard({
         case 'backspace':
           event.preventDefault()
           if (onClear(key)) {
-            const next = orderedKeys[index + 1] ?? orderedKeys[index - 1]
-            if (next === undefined) {
-              fallbackFocusRef.current?.focus({ preventScroll: true })
-            } else {
-              moveTo(next)
-            }
+            moveOn()
           }
       }
     },

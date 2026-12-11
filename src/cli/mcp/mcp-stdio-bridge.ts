@@ -63,5 +63,8 @@ export async function runMcpStdioBridge(argv: readonly string[], cwd: string): P
     }
     target = { command, args, env: {} }
   }
-  process.exitCode = await runMcpCommandBridge(target, cwd, { normalizeArrayItems: true })
+  process.exitCode = await runMcpCommandBridge(target, cwd, {
+    normalizeArrayItems: true,
+    preserveUserDataPath: true
+  })
 }

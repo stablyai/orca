@@ -65,6 +65,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'optionRejected',
     /** A pick to an agent with no approval modes, from a chat that asks before the agent acts. */
     'pickDropsApprovals',
+    /** A pick to an agent this host cannot run. */
+    'pickUnavailable',
     // The provider
     'providerStarting',
     'goalsUnsupported',
@@ -206,8 +208,10 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
-    /** The chat's agent a `stopFailed` Stop could not stop. */
+    /** The chat's agent a `stopFailed` Stop could not stop, or stayed on when `pickUnavailable` refused a switch. */
     agent?: TuiAgent
+    /** The picked agent `pickUnavailable` could not switch to. */
+    targetAgent?: TuiAgent
     agentInstallation?: AgentCliInstallationProblem
     /** Codex's binary problem as builds before `agentInstallation` send and read it. */
     codexInstallation?: CodexInstallationProblem
@@ -324,9 +328,14 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(code === 'agent_session_operation_invalid' &&
-    value.reason === 'stopFailed' &&
+    (value.reason === 'stopFailed' || value.reason === 'pickUnavailable') &&
     isNamedAgent(value.agent)
       ? { agent: value.agent }
+      : {}),
+    ...(code === 'agent_session_operation_invalid' &&
+    value.reason === 'pickUnavailable' &&
+    isNamedAgent(value.targetAgent)
+      ? { targetAgent: value.targetAgent }
       : {}),
     ...(agentInstallation ? { agentInstallation } : {}),
     ...(codexInstallation ? { codexInstallation } : {}),

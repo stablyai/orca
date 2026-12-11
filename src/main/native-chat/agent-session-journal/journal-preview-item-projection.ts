@@ -59,14 +59,12 @@ export function projectJournalPreviewRow(json: string, tailRevision = 0): Journa
       return { item: preview, bytes }
     }
   }
-  const skeleton = skeletonItem(item, skeletonBody(item.body))
+  const skeleton = journalPreviewSkeleton(item)
   return { item: skeleton, bytes: utf8JsonBytes(skeleton) }
 }
 
-function skeletonItem(
-  item: AgentJournalRenderItem,
-  body: AgentJournalItemBody
-): JournalPreviewItem {
+/** Any row as the `shortened: true` skeleton a too-large preview gets, whatever its size. */
+export function journalPreviewSkeleton(item: AgentJournalRenderItem): JournalPreviewItem {
   return {
     itemId: item.itemId,
     revision: item.revision,
@@ -77,7 +75,7 @@ function skeletonItem(
     ...(item.recoveredAt === undefined ? {} : { recoveredAt: item.recoveredAt }),
     ...(item.turnScope === undefined ? {} : { turnScope: item.turnScope }),
     ...agentJournalLinkageFields(item),
-    body,
+    body: skeletonBody(item.body),
     shortened: true
   }
 }

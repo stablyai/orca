@@ -239,6 +239,21 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
   },
   {
     title: translate(
+      'settings.notifications.perfNotices.orcaChatHistory.label',
+      'Large chat history'
+    ),
+    description: translate(
+      'settings.notifications.perfNotices.orcaChatHistory.description',
+      'Suggest deleting Orca chats with their workspace when chat history grows large.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.chat', 'chat'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.history', 'history'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk')
+    ]
+  },
+  {
+    title: translate(
       'auto.components.settings.notifications.search.55ecae5b7e',
       'Send test notification'
     ),

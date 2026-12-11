@@ -2,13 +2,17 @@ import React from 'react'
 import { useAppStore } from '../../../store'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useTranslate } from '@/i18n/use-translate'
+import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
+  getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
+import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { useResetCountdownClock } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -19,8 +23,9 @@ import {
 import { getUsageHealthTone } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
-import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
+import { InlineUsageBars, InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 export function useNotCheckedDescription(): string {
@@ -51,19 +56,34 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
   return usedSections(limits).length === 0 && isClaudeUsageWaitingForClaude(limits)
 }
 
-/** One mini bar and value per account, for its tightest primary window (5h or weekly). */
+/** One mini bar and value per account, or all windows in Detailed switcher rows. */
 export function AccountUsageGauge({
   limits,
-  isFetching
+  isFetching,
+  detailed = false
 }: {
   limits: ProviderRateLimits
   isFetching: boolean
+  /** Fixed-width switcher rows delegate to multi-window bars in Detailed mode; content-sized cards stay compact. */
+  detailed?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const display = normalizeUsagePercentageDisplay(
     useAppStore((state) => state.usagePercentageDisplay)
   )
-  const headline = getTightestUsageSection(limits, t)
+  const usageMode = normalizeStatusBarUsageMode(useAppStore((state) => state.statusBarUsageMode))
+  // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
+  const hasPrimaryInlineWindows = Boolean(
+    !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
+  )
+  const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
+  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
+  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const now = useResetCountdownClock([resetAt])
+  if (showInlineBars) {
+    return <InlineUsageBars limits={limits} isFetching={isFetching} />
+  }
   if (!headline) {
     if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
@@ -83,6 +103,7 @@ export function AccountUsageGauge({
   }
   const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
@@ -94,10 +115,15 @@ export function AccountUsageGauge({
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
   const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
-  const ariaLabel =
+  const ariaLabel = [
+    primaryAria,
     secondary && secondaryPoolLabel
-      ? `${primaryAria} · ${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-      : primaryAria
+      ? `${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
+      : null,
+    resetCaption
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ')
   return (
     <div
       role="img"
@@ -132,8 +158,41 @@ export function AccountUsageGauge({
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
         </span>
       ) : null}
+      {resetCaption ? (
+        <span
+          data-usage-reset-caption
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {resetCaption}
+        </span>
+      ) : null}
     </div>
   )
+}
+
+function matchesClaudeReadingAccount(
+  target: ClaudeStatusSwitchTarget,
+  limits: ProviderRateLimits
+): boolean {
+  const reading = limits.usageMetadata?.readingAccount
+  if (!reading) {
+    return true
+  }
+  if (reading.runtime !== target.runtimeTarget.runtime) {
+    return false
+  }
+  if (
+    reading.runtime === 'wsl' &&
+    target.runtimeTarget.wslDistro &&
+    claudeAccountDistroKey(reading.wslDistro) !==
+      claudeAccountDistroKey(target.runtimeTarget.wslDistro)
+  ) {
+    return false
+  }
+  if (reading.accountId === null && target.runsOnSystemDefault) {
+    return true
+  }
+  return reading.accountId === target.id || reading.accountId === target.usageAccountId
 }
 
 export function renderClaudeRowUsage(
@@ -142,11 +201,15 @@ export function renderClaudeRowUsage(
   liveActive: ProviderRateLimits | null,
   hasRemote: boolean
 ): React.ReactNode {
-  const active = target.active && !target.needsSignIn && liveActive
+  const active =
+    target.active &&
+    !target.needsSignIn &&
+    liveActive &&
+    matchesClaudeReadingAccount(target, liveActive)
   const limits = active ? liveActive : inactive?.rateLimits
   if (limits) {
     const fetching = active ? liveActive.status === 'fetching' : Boolean(inactive?.isFetching)
-    return <AccountUsageGauge limits={limits} isFetching={fetching} />
+    return <AccountUsageGauge limits={limits} isFetching={fetching} detailed />
   }
   if (inactive?.isFetching) {
     return <InlineUsageSkeleton />

@@ -57,6 +57,27 @@ export function abortQueuedStagedUpload(id: string): boolean {
   return false
 }
 
+export function abortStagedUploadRequests(
+  activeRequests: Map<string, Set<string>>,
+  paths: readonly string[]
+): void {
+  const abortIds: string[] = []
+  for (const path of paths) {
+    activeRequests.get(path)?.forEach((id) => {
+      if (!abortQueuedStagedUpload(id)) {
+        abortIds.push(id)
+      }
+    })
+    activeRequests.delete(path)
+  }
+  if (abortIds.length) {
+    void import('../attachments/uploads/native-chat-session-attachment-upload').then(
+      ({ abortNativeChatSessionAttachmentUpload }) =>
+        abortIds.forEach((id) => abortNativeChatSessionAttachmentUpload(id))
+    )
+  }
+}
+
 const pickImages = (
   images: readonly { path: string; connectionId?: string | null }[] | undefined,
   ok: (p: string) => boolean

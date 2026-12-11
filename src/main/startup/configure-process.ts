@@ -12,7 +12,7 @@ import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { isLinuxWaylandSession } from '../../shared/app-lifecycle/launch/linux-wayland-session'
+import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId,
@@ -340,11 +340,7 @@ export function enableMainProcessGpuFeatures(): void {
   // Each terminal consumes WebGL context capacity; raise the default 16 limit while keeping leaks bounded.
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
-  const waylandSession = isLinuxWaylandSession({
-    platform: process.platform,
-    env: process.env,
-    ozonePlatform: app.commandLine.getSwitchValue('ozone-platform')
-  })
+  const waylandSession = isCurrentLinuxWaylandSession()
   if (waylandSession) {
     // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
     app.commandLine.appendSwitch('disable-gpu-sandbox')

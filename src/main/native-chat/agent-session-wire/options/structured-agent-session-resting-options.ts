@@ -2,6 +2,7 @@ import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agen
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { savedEffectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import {
   independentAgentModelCatalog,
@@ -9,6 +10,7 @@ import {
 } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   structuredAgentSessionOptionModels,
   type StructuredAgentSessionRestingOptions as RestingOptions
@@ -122,8 +124,20 @@ export async function readStructuredAgentSessionOptionsAtRest(
   const model =
     saved.model ??
     (catalog.origin === 'unknown' ? undefined : models.find((entry) => entry.isDefault)?.id)
-  // Only saved effort is input; model recommendations remain catalog context.
-  const effort = saved.effort
+  // A chat that ran resumes on the model its cursor names; with no saved level, that level is shown,
+  // not sent. Only saved effort is input; model recommendations remain catalog context.
+  const recorded =
+    saved.effort === undefined
+      ? rules?.recordedModel?.(
+          agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.resumeCursor
+        )
+      : undefined
+  const ran = recorded ? rules?.listedSelection?.({ model: recorded }, listed ?? []) : null
+  const effort =
+    savedEffectiveEffort({ model, effort: saved.effort }, record.provider, {
+      inventory: catalog,
+      listedModelIds
+    }) ?? (ran && ran.model === model ? ran.effort : undefined)
   const defaulted = (['model', 'effort'] as const).filter(
     (key) => saved[key] === undefined && Boolean(key === 'model' ? model : effort)
   )

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import {
   TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES,
   columnForTerminalFileLinkTap
 } from './terminal-file-link-conformance'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import {
   extractTerminalFileLinkReadings,
   extractTerminalFileLinks,
@@ -163,6 +165,20 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line from Gradle script failure locations', () => {
+    expect(readingsAt("Build file '/home/u/app/build.gradle' line: 6", 20)).toEqual([
+      { pathText: '/home/u/app/build.gradle', line: 6, column: null }
+    ])
+    expect(readingsAt("Settings file 'C:\\src\\app\\settings.gradle' line: 2", 20)).toEqual([
+      { pathText: 'C:\\src\\app\\settings.gradle', line: 2, column: null }
+    ])
+    expect(readingsAt("Build file '/home/u/my app/build.gradle' line: 6", 20)).toContainEqual({
+      pathText: '/home/u/my app/build.gradle',
+      line: 6,
+      column: null
+    })
+  })
+
   it('reads the line from .NET stack frames and Maven compiler errors', () => {
     expect(readingsAt('   at App.Main() in C:\\src\\App\\Program.cs:line 12', 30)).toEqual([
       { pathText: 'C:\\src\\App\\Program.cs', line: 12, column: null },
@@ -178,6 +194,36 @@ describe('terminal path helpers', () => {
       { pathText: '/home/u/app/Foo.java', line: 12, column: 5 }
     ])
   })
+
+  it.each([
+    ['boom at a.pl line 3.', 9, 'a.pl', 3],
+    ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
+    ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
+    ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
+    ['see src/a.ts lines 3', 5, 'src/a.ts', null],
+    ['see src/a.ts linear 3', 5, 'src/a.ts', null],
+    ['see src/a.ts line 3x', 5, 'src/a.ts', null]
+  ])('reads the line Perl, PHP and shells print after %s', (lineText, column, pathText, line) => {
+    expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
+    ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
+    ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
+    ['C:\\My App\\src\\a.cs(5,2): warning CS0168', 4, 'C:\\My App\\src\\a.cs', 5, 2],
+    ['see notes.txt (12)', 5, 'notes.txt', null, null],
+    ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
+    ['foo.ts(12) bar', 2, 'foo.ts', null, null],
+    ['src/a.cs(12,9007199254740993): x', 3, 'src/a.cs', 12, null],
+    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null]
+  ])(
+    'reads the line and column MSVC and dotnet build print after %s',
+    (lineText, column, pathText, line, lineColumn) => {
+      const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
+      expect(readings).toEqual([{ pathText, line, column: lineColumn }])
+    }
+  )
 
   it('reads the line and column printed after a quoted path', () => {
     // Why every reading: a click keeps the first reading of a path, so none may drop the line.
@@ -242,6 +288,14 @@ describe('terminal path helpers', () => {
       expect(
         extractTerminalFileLinks('docs/café/report.pdf').map((link) => link.displayText)
       ).toEqual(['docs/café/report.pdf'])
+    })
+
+    it.each([
+      ['@scope/pkg/src/a.ts:3', { pathText: '@scope/pkg/src/a.ts', line: 3 }],
+      [' FAIL  @scope/pkg/src/a.test.ts > adds', { pathText: '@scope/pkg/src/a.test.ts' }],
+      ['(@scope/pkg/a.ts)', { pathText: '@scope/pkg/a.ts' }]
+    ] as const)('offers the scoped-package reading of %s', (line, expected) => {
+      expect(allReadings(line)).toContainEqual(expect.objectContaining(expected))
     })
 
     it('does not linkify root-only or relative trailing separator tokens', () => {
@@ -391,6 +445,35 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
+    ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+  ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname: 'Dev-Mac.local'
+      })
+    ).toEqual({ kind: 'file-url', target: { filePath, line, column: null } })
+  })
+
+  it.each([
+    ['file://other-mac.local/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://dev-mac/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local//attacker.example/share/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local/tmp/a.txt', null]
+  ])('keeps blocking OSC file URL %s with local hostname %s', (target, localHostname) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname
+      })
+    ).toBeNull()
+  })
+
+  it.each([
     '\\\\fileserver\\share\\file.ts',
     'file://fileserver/share/file.ts',
     '\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts',
@@ -476,6 +559,39 @@ describe('terminal path helpers', () => {
       ])
     }
   )
+
+  it.each([
+    ['see src/foo.ts#L10C5 ok', 'src/foo.ts', 10, 5, 'src/foo.ts#L10C5'],
+    ['see README.md#L10-L20 ok', 'README.md', 10, null, 'README.md#L10-L20'],
+    ['see docs/i18n.md#L10n-guide ok', 'docs/i18n.md', null, null, 'docs/i18n.md'],
+    ['see src/foo.ts:10#L0 ok', 'src/foo.ts', 10, null, 'src/foo.ts:10#L0']
+  ])(
+    'reads the #L fragment of plain-text path %j',
+    (lineText, pathText, line, column, displayText) => {
+      expect(extractTerminalFileLinks(lineText)).toMatchObject([
+        { pathText, line, column, displayText }
+      ])
+    }
+  )
+
+  it.each([
+    [['see src/components/Butt', 'on.tsx#L10 ok'], 10, null],
+    [['see src/components/Butt', 'on.tsx#L10C5'], 10, 5],
+    [['(src/components/Butt', 'on.tsx#L10-L20', ')'], 10, null],
+    [['(src/components/Butt', 'on.tsx#anchor', ')'], null, null],
+    [['(src/components/Butt', 'on.tsx#L10abc', ')'], null, null],
+    [['(src/components/Butt', `${' '.repeat(14)}on.tsx#L10abc)`], null, null]
+  ])('links the whole path hard-wrapped as %j', async (rows, line, column) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 2, y: 2 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column })
+    terminal.dispose()
+  })
 
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {
