@@ -1,0 +1,400 @@
+From bbdc39327796955c57aff1234e023ab091c0a3af Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 14:28:30 -0800
+Subject: [PATCH] ci(win-update-e2e): verify signing run provenance, allowlist
+ evidence uploads, and add secretless dry-run job
+
+---
+ .github/workflows/win-update-e2e-bridge.yml | 266 +++++++++++++++++++-
+ 1 file changed, 253 insertions(+), 13 deletions(-)
+
+diff --git a/.github/workflows/win-update-e2e-bridge.yml b/.github/workflows/win-update-e2e-bridge.yml
+index e5020a694a1..b3760f160a4 100644
+--- a/.github/workflows/win-update-e2e-bridge.yml
++++ b/.github/workflows/win-update-e2e-bridge.yml
+@@ -3,21 +3,23 @@ name: Windows signing bridge E2E update suite
+ # Branch-runnable E2E harness for proving the Windows signing bridge (PR #63803) on clean isolated
+ # GitHub-hosted Windows VMs (windows-2022 for x64, windows-11-arm for ARM64). Zero secrets required.
+ # Consumes signed e2etest bundles produced by the reviewed main-branch workflows
+-# (azure-signing-smoke.yml build-and-sign-e2etest and windows-signing-rehearsal.yml).
++# (azure-signing-smoke.yml build-and-sign-e2etest and windows-signing-rehearsal.yml) after verifying
++# source workflow path, branch, status, conclusion, and audit SHA provenance.
+ # Triggers via workflow_dispatch or push to tests/tools/win-update-e2e-bridge/dispatch.json.
+ on:
+   workflow_dispatch:
+     inputs:
+       action:
+-        description: Workflow phase to run (run-part-a or run-part-b)
++        description: Workflow phase to run (dry-run, run-part-a, or run-part-b)
+         required: true
+         type: choice
+         default: run-part-a
+         options:
++          - dry-run
+           - run-part-a
+           - run-part-b
+       bridge_ref:
+-        description: Full 40-char commit SHA of PR #63803 (used in Part B for exact freeze-windows-legacy-manifests.mjs)
++        description: Full 40-char commit SHA of PR #63803 (verified against signing audits and used for freeze helper)
+         required: false
+         type: string
+         default: '42bb9f59971460778e3d1dd2da29ee1393993bb5'
+@@ -91,9 +93,10 @@ jobs:
+           sparse-checkout: tests/tools/win-update-e2e-bridge/dispatch.json
+           persist-credentials: false
+ 
+-      - name: Validate and resolve run parameters
++      - name: Validate and resolve run parameters and signing run provenance
+         id: cfg
+         env:
++          GH_TOKEN: ${{ github.token }}
+           EVENT_NAME: ${{ github.event_name }}
+           IN_ACTION: ${{ inputs.action }}
+           IN_BRIDGE_REF: ${{ inputs.bridge_ref }}
+@@ -130,9 +133,9 @@ jobs:
+           fi
+ 
+           case "$ACTION" in
+-            idle|run-part-a|run-part-b) ;;
++            idle|dry-run|run-part-a|run-part-b) ;;
+             *)
+-              echo "::error::Unsupported action '$ACTION'; expected idle, run-part-a, or run-part-b."
++              echo "::error::Unsupported action '$ACTION'; expected idle, dry-run, run-part-a, or run-part-b."
+               exit 1
+               ;;
+           esac
+@@ -149,17 +152,51 @@ jobs:
+             echo "::error::bridge_ref must be a full 40-char lowercase hex SHA (got '$BRIDGE_REF')."
+             exit 1
+           fi
++
+           if [ "$ACTION" = "run-part-a" ] || [ "$ACTION" = "run-part-b" ]; then
+             if ! [[ "$AZURE_RUN_ID" =~ ^[0-9]+$ ]] || [ -z "$AZURE_ARTIFACT" ]; then
+               echo "::error::$ACTION requires numeric azure_signing_run_id and non-empty azure_signing_artifact_name."
+               exit 1
+             fi
++            # Verify the Azure signing run is a successful run of azure-signing-smoke.yml on main in stablyai/orca.
++            gh api "repos/stablyai/orca/actions/runs/${AZURE_RUN_ID}" | node -e '
++              const fs = require("node:fs");
++              const run = JSON.parse(fs.readFileSync(0, "utf8"));
++              if (
++                run.repository?.full_name !== "stablyai/orca" ||
++                run.path !== ".github/workflows/azure-signing-smoke.yml" ||
++                run.head_branch !== "main" ||
++                run.status !== "completed" ||
++                run.conclusion !== "success"
++              ) {
++                console.error(`Refusing Azure signing run ${run.id}: repo=${run.repository?.full_name}, path=${run.path}, branch=${run.head_branch}, status=${run.status}, conclusion=${run.conclusion}`);
++                process.exit(1);
++              }
++              console.log(`Verified Azure signing run ${run.id} (${run.path} on main @ ${run.head_sha}, conclusion=success)`);
++            '
+           fi
++
+           if [ "$ACTION" = "run-part-b" ]; then
+             if ! [[ "$SP_RUN_ID" =~ ^[0-9]+$ ]] || [ -z "$SP_ARTIFACT" ]; then
+               echo "::error::run-part-b requires numeric signpath_rehearsal_run_id and non-empty signpath_rehearsal_artifact_name."
+               exit 1
+             fi
++            # Verify the SignPath rehearsal run is a successful run of windows-signing-rehearsal.yml on main in stablyai/orca.
++            gh api "repos/stablyai/orca/actions/runs/${SP_RUN_ID}" | node -e '
++              const fs = require("node:fs");
++              const run = JSON.parse(fs.readFileSync(0, "utf8"));
++              if (
++                run.repository?.full_name !== "stablyai/orca" ||
++                run.path !== ".github/workflows/windows-signing-rehearsal.yml" ||
++                run.head_branch !== "main" ||
++                run.status !== "completed" ||
++                run.conclusion !== "success"
++              ) {
++                console.error(`Refusing SignPath rehearsal run ${run.id}: repo=${run.repository?.full_name}, path=${run.path}, branch=${run.head_branch}, status=${run.status}, conclusion=${run.conclusion}`);
++                process.exit(1);
++              }
++              console.log(`Verified SignPath rehearsal run ${run.id} (${run.path} on main @ ${run.head_sha}, conclusion=success)`);
++            '
+           fi
+ 
+           {
+@@ -175,6 +212,107 @@ jobs:
+           } >> "$GITHUB_OUTPUT"
+           echo "Resolved action=$ACTION arches=$ARCHES real_stable_tag=$REAL_TAG skipper_stable_tag=$SKIPPER_TAG"
+ 
++  secretless-dry-run:
++    needs: resolve-config
++    if: needs.resolve-config.outputs.action == 'dry-run'
++    runs-on: windows-2022
++    timeout-minutes: 30
++    steps:
++      - name: Checkout E2E harness branch
++        uses: actions/checkout@v6
++        with:
++          persist-credentials: false
++
++      - name: Checkout exact PR #63803 source commit
++        uses: actions/checkout@v6
++        with:
++          ref: ${{ needs.resolve-config.outputs.bridge_ref }}
++          path: pr-63803-src
++          persist-credentials: false
++
++      - name: Setup pnpm
++        uses: pnpm/setup@v2
++        with:
++          install: false
++
++      - name: Setup Node.js
++        uses: actions/setup-node@v6
++        with:
++          node-version-file: package.json
++          package-manager-cache: false
++
++      - name: Install harness dependencies
++        uses: nick-fields/retry@v4
++        with:
++          timeout_minutes: 15
++          max_attempts: 3
++          retry_wait_seconds: 30
++          command: pnpm install --frozen-lockfile --ignore-scripts
++
++      - name: Dry-run streaming PR and releases preflight, temp-dir yaml audit, prepare-artifacts, and proxy selftest
++        shell: pwsh
++        env:
++          GH_TOKEN: ${{ github.token }}
++          BRIDGE_REF: ${{ needs.resolve-config.outputs.bridge_ref }}
++          REAL_TAG: ${{ needs.resolve-config.outputs.real_stable_tag }}
++          SKIPPER_TAG: ${{ needs.resolve-config.outputs.skipper_stable_tag }}
++        run: |
++          $ErrorActionPreference = 'Stop'
++          # 1. Verify streaming PR head & releases preflight (no E2BIG).
++          gh api --paginate --slurp "repos/stablyai/orca/commits/$($env:BRIDGE_REF)/pulls" | node -e '
++            const fs = require("node:fs");
++            const sha = process.env.BRIDGE_REF;
++            const pulls = JSON.parse(fs.readFileSync(0, "utf8")).flat();
++            const m = pulls.find((p) => p && p.state === "open" && p.base?.repo?.full_name === "stablyai/orca" && p.base?.ref === "main" && p.head?.repo?.full_name === "stablyai/orca" && p.head?.sha === sha);
++            if (!m) { console.error("Open main-targeted PR head check failed"); process.exit(1); }
++            console.log(`Preflight PR dry-run OK: #${m.number} (${m.title})`);
++          '
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
++            const fs = require("node:fs");
++            const tags = JSON.parse(fs.readFileSync(0, "utf8"));
++            console.log(`Preflight releases stream dry-run OK: ${tags.length} non-draft tags (latest=${tags[0]})`);
++          '
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          # 2. Verify temp-dir createRequire(package.json)(yaml) resolution from RUNNER_TEMP outside workspace.
++          $tmpScript = Join-Path $env:RUNNER_TEMP 'dry-run-temp-yaml.cjs'
++          @'
++          const { createRequire } = require('node:module');
++          const path = require('node:path');
++          const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
++          const { parse: parseYaml } = wsRequire('yaml');
++          const doc = parseYaml("version: 1.4.902+e2etest\nvendor:\n  daemonProtocolVersion: 74\n");
++          if (doc.version !== '1.4.902+e2etest' || doc.vendor.daemonProtocolVersion !== 74) process.exit(1);
++          console.log(`Temp-dir createRequire(yaml) dry-run OK from ${__filename}`);
++          '@ | Set-Content -LiteralPath $tmpScript -Encoding utf8
++          node $tmpScript
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          # 3. Verify prepare-artifacts.mjs on real shipped v1.4.306 and v1.4.305 SignPath releases (static checks only).
++          $artRoot = Join-Path $env:RUNNER_TEMP 'dry-run-artifacts'
++          $realDir = Join-Path $artRoot 'real-stable'
++          $skipDir = Join-Path $artRoot 'skipper-stable'
++          New-Item -ItemType Directory -Force -Path $realDir, $skipDir | Out-Null
++          gh release download $env:REAL_TAG -R stablyai/orca -p orca-windows-setup.exe -p orca-windows-setup.exe.blockmap -p latest.yml -D $realDir
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++          gh release download $env:SKIPPER_TAG -R stablyai/orca -p orca-windows-setup.exe -p orca-windows-setup.exe.blockmap -p latest.yml -D $skipDir
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          node tests/tools/win-update-e2e-bridge/prepare-artifacts.mjs `
++            --arch x64 `
++            --real-stable-dir $realDir `
++            --real-stable-tag $env:REAL_TAG `
++            --skipper-stable-dir $skipDir `
++            --skipper-stable-tag $env:SKIPPER_TAG `
++            --out (Join-Path $artRoot 'catalog')
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          # 4. Run proxy selftest.
++          node tests/tools/win-update-e2e-bridge/cert-and-proxy.mjs --selftest
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
+   e2e-part-a:
+     needs: resolve-config
+     if: needs.resolve-config.outputs.action == 'run-part-a'
+@@ -218,6 +356,26 @@ jobs:
+           github-token: ${{ github.token }}
+           path: ${{ runner.temp }}/e2e-artifacts/azure-signed
+ 
++      - name: Verify Azure signing-audit.json source SHA and run ID
++        shell: pwsh
++        env:
++          BRIDGE_REF: ${{ needs.resolve-config.outputs.bridge_ref }}
++          AZURE_RUN_ID: ${{ needs.resolve-config.outputs.azure_signing_run_id }}
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $auditPath = Join-Path $env:RUNNER_TEMP 'e2e-artifacts\azure-signed\signing-audit.json'
++          if (-not (Test-Path -LiteralPath $auditPath -PathType Leaf)) {
++            throw "Missing signing-audit.json in Azure signed bundle at $auditPath"
++          }
++          $audit = Get-Content -LiteralPath $auditPath -Raw | ConvertFrom-Json
++          if ([string]$audit.signingRunId -ne $env:AZURE_RUN_ID) {
++            throw "signing-audit.json signingRunId '$($audit.signingRunId)' !== '$($env:AZURE_RUN_ID)'"
++          }
++          if ($audit.sourceSha -ne $env:BRIDGE_REF) {
++            throw "signing-audit.json sourceSha '$($audit.sourceSha)' !== expected bridge_ref '$($env:BRIDGE_REF)'"
++          }
++          Write-Host "Verified Azure signing-audit.json: run=$($audit.signingRunId) sourceSha=$($audit.sourceSha) pr=#$($audit.prNumber)"
++
+       - name: Download current real stable and skipper SignPath releases
+         shell: pwsh
+         env:
+@@ -240,7 +398,7 @@ jobs:
+           gh release download $env:SKIPPER_TAG -R stablyai/orca -p $exeName -p "$exeName.blockmap" -p $legacyManifest -D $skipperDir
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-      - name: Prepare signed test catalog and verify signatures, PE arch, and pins
++      - name: Prepare signed test catalog and verify signatures, raw manifests, PE arch, and pins
+         shell: pwsh
+         env:
+           TARGET_ARCH: ${{ matrix.arch }}
+@@ -283,12 +441,44 @@ jobs:
+             Get-Content -LiteralPath $reportPath -Raw | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+           }
+ 
+-      - name: Upload Part A E2E results, logs, and screenshots
++      - name: Stage allowlisted Part A evidence (exclude user-data profiles, auth tokens, and test binaries)
++        if: always()
++        shell: pwsh
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $srcRoot = Join-Path $env:RUNNER_TEMP 'e2e-artifacts\e2e-results'
++          $dstRoot = Join-Path $env:RUNNER_TEMP 'e2e-artifacts\upload-allowlisted'
++          if (Test-Path -LiteralPath $dstRoot) { Remove-Item -LiteralPath $dstRoot -Recurse -Force }
++          New-Item -ItemType Directory -Force -Path $dstRoot | Out-Null
++
++          if (Test-Path -LiteralPath $srcRoot) {
++            Get-ChildItem -LiteralPath $srcRoot -Recurse -File | ForEach-Object {
++              $rel = [System.IO.Path]::GetRelativePath($srcRoot, $_.FullName).Replace('\', '/')
++              if ($rel -match '(^|/)user-data(/|$)' -or $rel -match '(^|/)wrong-publisher-control(/|$)') {
++                return
++              }
++              $allowed = ($rel -eq 'report.md') -or ($rel -eq 'results.json') -or
++                ($rel -match '^[^/]+/(proxy-requests\.jsonl|updater-excerpt\.log|frozen-[^/]+\.yml|[^/]+\.png)$')
++              if ($allowed) {
++                $dest = Join-Path $dstRoot $rel
++                New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
++                Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
++              }
++            }
++          }
++          $forbidden = @(Get-ChildItem -LiteralPath $dstRoot -Recurse -File | Where-Object {
++            $_.Extension -in '.exe', '.key', '.pfx', '.crt' -or $_.Name -in 'orca-runtime.json', 'orca-data.json'
++          })
++          if ($forbidden.Count -gt 0) {
++            throw "Forbidden files leaked into allowlisted upload: $($forbidden.FullName -join ', ')"
++          }
++
++      - name: Upload allowlisted Part A E2E reports, logs, and screenshots
+         if: always()
+         uses: actions/upload-artifact@v7
+         with:
+           name: win-update-e2e-results-part-a-${{ matrix.arch }}-${{ github.run_id }}
+-          path: ${{ runner.temp }}/e2e-artifacts/e2e-results/**
++          path: ${{ runner.temp }}/e2e-artifacts/upload-allowlisted/**
+           retention-days: 14
+           if-no-files-found: error
+ 
+@@ -347,6 +537,24 @@ jobs:
+           github-token: ${{ github.token }}
+           path: ${{ runner.temp }}/e2e-artifacts/signpath-bridge
+ 
++      - name: Verify Azure and SignPath audit provenance against bridge_ref
++        shell: pwsh
++        env:
++          BRIDGE_REF: ${{ needs.resolve-config.outputs.bridge_ref }}
++          AZURE_RUN_ID: ${{ needs.resolve-config.outputs.azure_signing_run_id }}
++          SP_RUN_ID: ${{ needs.resolve-config.outputs.signpath_rehearsal_run_id }}
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $azAudit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'e2e-artifacts\azure-signed\signing-audit.json') -Raw | ConvertFrom-Json
++          if ([string]$azAudit.signingRunId -ne $env:AZURE_RUN_ID -or $azAudit.sourceSha -ne $env:BRIDGE_REF) {
++            throw "Azure signing-audit.json provenance mismatch: run=$($azAudit.signingRunId) sha=$($azAudit.sourceSha)"
++          }
++          $spAudit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'e2e-artifacts\signpath-bridge\rehearsal-audit.json') -Raw | ConvertFrom-Json
++          if ([string]$spAudit.runId -ne $env:SP_RUN_ID -or $spAudit.sourceSha -ne $env:BRIDGE_REF -or $spAudit.signingPolicy -ne 'release-signing' -or $spAudit.builtVersion -ne '1.4.902+e2etest') {
++            throw "SignPath rehearsal-audit.json provenance mismatch: $($spAudit | ConvertTo-Json -Compress)"
++          }
++          Write-Host "Verified Part B audit provenance: azureRun=$($azAudit.signingRunId) spRun=$($spAudit.runId) sourceSha=$($env:BRIDGE_REF)"
++
+       - name: Download current real stable and skipper SignPath releases
+         shell: pwsh
+         env:
+@@ -365,7 +573,7 @@ jobs:
+           gh release download $env:SKIPPER_TAG -R stablyai/orca -p orca-windows-setup.exe -p orca-windows-setup.exe.blockmap -p latest.yml -D $skipperDir
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-      - name: Prepare Part B catalog and verify signatures, PE arch, and pins
++      - name: Prepare Part B catalog and verify signatures, raw manifests, PE arch, and pins
+         shell: pwsh
+         env:
+           REAL_TAG: ${{ needs.resolve-config.outputs.real_stable_tag }}
+@@ -384,7 +592,7 @@ jobs:
+             --out (Join-Path $artRoot 'catalog')
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-      - name: Run Part B Windows signing bridge E2E suite (Tests 6b, 8, 9a, 9b)
++      - name: Run Part B Windows signing bridge E2E suite (Tests 3b-signpath, 6b, 8, 9a, 9b)
+         shell: pwsh
+         env:
+           ORCA_BACKGROUND_LAUNCH: '1'
+@@ -414,11 +622,43 @@ jobs:
+             Get-Content -LiteralPath $reportPath -Raw | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+           }
+ 
+-      - name: Upload Part B E2E results, logs, and screenshots
++      - name: Stage allowlisted Part B evidence (exclude user-data profiles, auth tokens, and test binaries)
++        if: always()
++        shell: pwsh
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $srcRoot = Join-Path $env:RUNNER_TEMP 'e2e-artifacts\e2e-results'
++          $dstRoot = Join-Path $env:RUNNER_TEMP 'e2e-artifacts\upload-allowlisted'
++          if (Test-Path -LiteralPath $dstRoot) { Remove-Item -LiteralPath $dstRoot -Recurse -Force }
++          New-Item -ItemType Directory -Force -Path $dstRoot | Out-Null
++
++          if (Test-Path -LiteralPath $srcRoot) {
++            Get-ChildItem -LiteralPath $srcRoot -Recurse -File | ForEach-Object {
++              $rel = [System.IO.Path]::GetRelativePath($srcRoot, $_.FullName).Replace('\', '/')
++              if ($rel -match '(^|/)user-data(/|$)' -or $rel -match '(^|/)wrong-publisher-control(/|$)') {
++                return
++              }
++              $allowed = ($rel -eq 'report.md') -or ($rel -eq 'results.json') -or
++                ($rel -match '^[^/]+/(proxy-requests\.jsonl|updater-excerpt\.log|frozen-[^/]+\.yml|[^/]+\.png)$')
++              if ($allowed) {
++                $dest = Join-Path $dstRoot $rel
++                New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
++                Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
++              }
++            }
++          }
++          $forbidden = @(Get-ChildItem -LiteralPath $dstRoot -Recurse -File | Where-Object {
++            $_.Extension -in '.exe', '.key', '.pfx', '.crt' -or $_.Name -in 'orca-runtime.json', 'orca-data.json'
++          })
++          if ($forbidden.Count -gt 0) {
++            throw "Forbidden files leaked into allowlisted upload: $($forbidden.FullName -join ', ')"
++          }
++
++      - name: Upload allowlisted Part B E2E reports, logs, and screenshots
+         if: always()
+         uses: actions/upload-artifact@v7
+         with:
+           name: win-update-e2e-results-part-b-x64-${{ github.run_id }}
+-          path: ${{ runner.temp }}/e2e-artifacts/e2e-results/**
++          path: ${{ runner.temp }}/e2e-artifacts/upload-allowlisted/**
+           retention-days: 14
+           if-no-files-found: error
+-- 
+2.55.0.windows.3
+

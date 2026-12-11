@@ -1,16 +1,16 @@
-From b97af45c88eada40ca706edbc1b842eb7e0a72c4 Mon Sep 17 00:00:00 2001
+From 3ce5c95fd053b6d294292c38e66e44557a502d90 Mon Sep 17 00:00:00 2001
 From: Orca Worker <orca-worker@localhost>
 Date: Fri, 11 Dec 2026 14:22:11 -0800
 Subject: [PATCH] fix(ci): resolve Round 3 Codex and CodeRabbit signing
  workflow findings
 
 ---
- .github/workflows/azure-signing-smoke.yml     | 168 +++---
+ .github/workflows/azure-signing-smoke.yml     | 173 ++++---
  .../workflows/windows-signing-rehearsal.yml   | 480 +++++++++++-------
- 2 files changed, 401 insertions(+), 247 deletions(-)
+ 2 files changed, 405 insertions(+), 248 deletions(-)
 
 diff --git a/.github/workflows/azure-signing-smoke.yml b/.github/workflows/azure-signing-smoke.yml
-index 34ac5e41228..984e91495ca 100644
+index 34ac5e41228..b019d0e903f 100644
 --- a/.github/workflows/azure-signing-smoke.yml
 +++ b/.github/workflows/azure-signing-smoke.yml
 @@ -2,8 +2,12 @@ name: Azure Artifact Signing smoke
@@ -235,7 +235,7 @@ index 34ac5e41228..984e91495ca 100644
            $wrapperConfig = Join-Path $env:RUNNER_TEMP 'e2etest-builder.config.cjs'
            @'
            const base = require(process.env.ORCA_BASE_EB_CONFIG);
-@@ -750,9 +759,11 @@ jobs:
+@@ -750,12 +759,17 @@ jobs:
            @'
            const crypto = require('node:crypto');
            const fs = require('node:fs');
@@ -247,8 +247,15 @@ index 34ac5e41228..984e91495ca 100644
 +          const { parse: parseYaml } = wsRequire('yaml');
  
            const [exePath, manifestPath, expectedArch, expectedVersion, expectedExeName] = process.argv.slice(2);
-           const sevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
-@@ -862,8 +873,8 @@ jobs:
+-          const sevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
++          const systemSevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
++          const sevenZip = fs.existsSync(systemSevenZip)
++            ? systemSevenZip
++            : execFileSync(process.execPath, [path.join(process.cwd(), 'config/scripts/archives/seven-zip/resolve-7za-path.mjs')], { encoding: 'utf8' }).trim();
+           const tmpDir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'e2e-audit-'));
+ 
+           function extractFile(innerPath) {
+@@ -862,8 +876,8 @@ jobs:
                throw new Error(`Unpacked package.json version mismatch: got '${unpackedPkg.version}', expected '${expectedVersion}'`);
              }
  
@@ -259,7 +266,7 @@ index 34ac5e41228..984e91495ca 100644
              const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
              if (appUpdate?.provider !== 'github' || appUpdate?.owner !== 'stablyai' || appUpdate?.repo !== 'orca') {
                throw new Error(`app-update.yml unexpected publish target: ${JSON.stringify(appUpdate)}`);
-@@ -872,7 +883,7 @@ jobs:
+@@ -872,7 +886,7 @@ jobs:
                throw new Error(`app-update.yml arm64 channel mismatch: got '${appUpdate?.channel}', expected 'latest-arm64'`);
              }
              if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
@@ -268,7 +275,7 @@ index 34ac5e41228..984e91495ca 100644
              }
  
              // 4. Inspect Orca.exe PE machine architecture.
-@@ -884,7 +895,7 @@ jobs:
+@@ -884,7 +898,7 @@ jobs:
              }
  
              // 5. Validate emitted updater YAML with real YAML semantics.
@@ -277,7 +284,7 @@ index 34ac5e41228..984e91495ca 100644
              if (!mf || typeof mf !== 'object') throw new Error('Manifest is not a YAML object');
              if ('packages' in mf) throw new Error('Manifest must not contain packages');
              if (mf.version !== expectedVersion) throw new Error(`Manifest version '${mf.version}' !== '${expectedVersion}'`);
-@@ -1110,7 +1121,8 @@ jobs:
+@@ -1110,7 +1124,8 @@ jobs:
            name: e2etest-unsigned-bundle-${{ github.run_id }}
            path: ${{ runner.temp }}/e2etest-bundle
            compression-level: 0
@@ -287,7 +294,7 @@ index 34ac5e41228..984e91495ca 100644
            if-no-files-found: error
            overwrite: false
  
-@@ -1120,6 +1132,7 @@ jobs:
+@@ -1120,6 +1135,7 @@ jobs:
            BUNDLE_ARTIFACT_ID: ${{ steps.upload-bundle.outputs.artifact-id }}
            DIGESTS_SHA256: ${{ steps.hash-bundle.outputs.digests_sha256 }}
            PR_URL: ${{ needs.preflight-e2etest.outputs.pr_url }}
@@ -295,7 +302,7 @@ index 34ac5e41228..984e91495ca 100644
            LATEST_SHIPPED: ${{ needs.preflight-e2etest.outputs.latest_shipped_version }}
          run: |
            node -e '
-@@ -1128,9 +1141,14 @@ jobs:
+@@ -1128,9 +1144,14 @@ jobs:
              const lines = [
                "### Azure Artifact Signing — e2etest Approval Dossier",
                "",
@@ -311,7 +318,7 @@ index 34ac5e41228..984e91495ca 100644
                `- **Run ID / Attempt**: \`${doc.runId}\` / \`${doc.runAttempt}\``,
                `- **Immutable Bundle Artifact ID**: \`${process.env.BUNDLE_ARTIFACT_ID}\``,
                `- **manifest-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
-@@ -1485,6 +1503,14 @@ jobs:
+@@ -1485,6 +1506,14 @@ jobs:
                if (machine !== expectedMachine) {
                  throw new Error(`${rel}: Orca.exe PE arch 0x${machine.toString(16)} !== 0x${expectedMachine.toString(16)}`);
                }
