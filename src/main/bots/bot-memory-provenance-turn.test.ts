@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
@@ -16,6 +16,7 @@ import { createBotTurnContext } from './bot-turn-context'
 
 const FOLDER = '/home/me/.orca/bots/scout'
 const MEMORY = join(FOLDER, 'MEMORY.md')
+const SOUL = join(FOLDER, 'SOUL.md')
 
 const said = (
   text: string,
@@ -46,11 +47,26 @@ const edits = (line: string): AgentJournalItemBody => ({
 })
 
 function bot(memory: string) {
-  const files = new Map([[MEMORY, memory]])
+  const files = new Map([
+    [MEMORY, memory],
+    [SOUL, 'Be brief.']
+  ])
   let beforeReplace = (): void => {}
   let failing = 0
+  /** A line another writer adds, and records, while the next MEMORY.md read is under way. */
+  let racing: string | null = null
   const fs = {
-    readText: async (path: string) => files.get(path) ?? null,
+    readText: async (path: string) => {
+      const text = files.get(path) ?? null
+      if (path === MEMORY && racing !== null) {
+        files.set(MEMORY, `${text ?? ''}${racing}\n`)
+        racing = null
+        await record.after('bot-1', async () => files.get(MEMORY) ?? null)
+      }
+      return text
+    },
+    listNames: async (folder: string) =>
+      [...files.keys()].filter((path) => dirname(path) === folder).map((path) => basename(path)),
     replaceText: async (path: string, expected: string, text: string) => {
       beforeReplace()
       if (failing > 0) {
@@ -94,13 +110,14 @@ function bot(memory: string) {
     record
   )
   const notes: string[] = []
-  const conversation = (sessionId: string) => {
+  /** `delivered: false`: the agent resumed, so what it holds is unknown. */
+  const conversation = (sessionId: string, delivered = true) => {
     context.launched(
       sessionId,
       'bot-1',
       FOLDER,
       { soul: 'Be brief.', memory },
-      true,
+      delivered,
       HELD_BOT_RULES
     )
     const journal: AgentJournalRenderItem[] = []
@@ -124,11 +141,16 @@ function bot(memory: string) {
         plan?.given(TAKEN)
         return plan?.text ?? null
       },
-      /** A turn start the ride-along doesn't go with, such as a message with an attachment. */
-      startedUncarried: async () => {
+      /** A turn start the ride-along doesn't go with, such as a message with an attachment or mail:
+       *  what its agent is sent, now given unless the agent never took it. */
+      startedUncarried: async (taken = true) => {
         const message = said('see attached')
         context.handedOver?.(sessionId, message)
-        ;(await context.launchUpdate?.(sessionId, message))?.given(TAKEN)
+        const plan = await context.launchUpdate?.(sessionId, message)
+        if (taken) {
+          plan?.given(TAKEN)
+        }
+        return plan?.text ?? null
       },
       /** Rows of a turn still running. */
       running: show,
@@ -150,6 +172,8 @@ function bot(memory: string) {
     notes,
     read: () => files.get(MEMORY) ?? '',
     write: (text: string) => files.set(MEMORY, text),
+    writeSoul: (text: string) => files.set(SOUL, text),
+    raceNextRead: (line: string) => (racing = line),
     remove: () => files.delete(MEMORY),
     /** Forget, as Settings runs it, or as a chat's own `orca bot memory forget` does. */
     forget: (fact: string, sessionId?: string) =>
@@ -482,7 +506,7 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
   it("not after the bot's own shell append, from its first turn on", async () => {
     const { conversation, read, write } = bot(OLD)
     const chat = conversation('s1')
-    expect(await chat.started()).not.toContain('MEMORY.md')
+    expect(await chat.started()).toBeNull()
     write(`${read()}${ADDED}\n`)
     await chat.ended(said('remember the Friday freeze'), shellAppend)
     expect(await chat.started()).toBeNull()
@@ -519,13 +543,13 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
     expect(await chat.started()).toContain(ADDED)
   })
 
-  it('after a hand edit between turns, though a turn that did not carry it ran a tool', async () => {
+  it('on a turn no person started, once, so the next turn does not send it again', async () => {
     const { conversation, read, write } = bot(OLD)
     const chat = conversation('s1')
     await chat.started()
     await chat.ended(said('hi'))
     write(`${read()}${ADDED}\n`)
-    await chat.startedUncarried()
+    expect(await chat.startedUncarried()).toContain(ADDED)
     await chat.ended(said('see attached'), {
       kind: 'tool-call',
       name: 'Read',
@@ -533,8 +557,66 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
       state: 'completed'
     })
 
+    expect(await chat.started()).toBeNull()
+  })
+
+  it('after a hand edit between turns, though a turn its agent never took wrote memory', async () => {
+    const { conversation, read, write } = bot(OLD)
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('hi'))
+    write(`${read()}${ADDED}\n`)
+    await chat.startedUncarried(false)
+    write(`${read()}- 2026-11-09 own fact\n`)
+    await chat.ended(said('see attached'), edits('- 2026-11-09 own fact'))
+
     expect(await chat.started()).toContain(ADDED)
   })
+
+  it('not after its own write on a turn no person started', async () => {
+    const { conversation, read, write } = bot(OLD)
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('hi'))
+    expect(await chat.startedUncarried()).toBeNull()
+    write(`${read()}- 2026-11-09 own fact\n`)
+    await chat.ended(said('see attached'), edits('- 2026-11-09 own fact'))
+
+    expect(await chat.startedUncarried()).toBeNull()
+    expect(await chat.started()).toBeNull()
+  })
+
+  it('not after its own write on the turn that resent its files after a resume', async () => {
+    const { conversation, read, write } = bot(OLD)
+    const chat = conversation('s1', false)
+    const resent = await chat.startedUncarried()
+    expect(resent).toContain('Be brief.')
+    expect(resent).toContain('owner fact')
+    write(`${read()}- 2026-11-09 own fact\n`)
+    await chat.ended(said('see attached'), edits('- 2026-11-09 own fact'))
+
+    expect(await chat.startedUncarried()).toBeNull()
+    expect(await chat.started()).toBeNull()
+  })
+
+  it.each(['started', 'startedUncarried'] as const)(
+    "after another chat's write recorded while the %s turn read the file",
+    async (start) => {
+      const OTHER = '- 2026-11-09 other fact'
+      const { conversation, raceNextRead, read, write, writeSoul } = bot(OLD)
+      const chat = conversation('s1')
+      await chat.started()
+      await chat.ended(said('hi'))
+      // A change of its own, so the turn has something to carry and is given.
+      writeSoul('Be brief. And kind.')
+      raceNextRead(OTHER)
+      expect(await chat[start]()).toContain('And kind.')
+      write(`${read()}- 2026-11-09 own fact\n`)
+      await chat.ended(said('remember mine'), edits('- 2026-11-09 own fact'))
+
+      expect(await chat.started()).toContain(OTHER)
+    }
+  )
 
   it("after another chat's turn that ended during its own", async () => {
     const { conversation, read, write } = bot(OLD)

@@ -287,7 +287,8 @@
       "empty": "「{{profile}}」中沒有可清除的 Google Cookie。",
       "remaining": "無法從「{{profile}}」中移除部分 Google Cookie，請再試一次。",
       "unverified": "無法檢查「{{profile}}」的 Google Cookie，請再試一次。",
-      "fe3f6e1721": "Google Cookie"
+      "fe3f6e1721": "Google Cookie",
+      "explanationUpdated": "Orca 會匯入 Google 工作階段 Cookie，並略過與裝置綁定的完整性檢查 Cookie。如果 Google 一直顯示錯誤的帳戶或反覆登出，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
     },
     "loadFailure": {
       "connectionNotSecure": "連線不安全",
@@ -446,7 +447,8 @@
       "checks": {
         "failing": "檢查未通過",
         "passing": "檢查已通過",
-        "pending": "等待檢查"
+        "pending": "等待檢查",
+        "canceled": "檢查已取消"
       },
       "runningElsewhere": "有 {{count}} 個在其他工作區執行"
     },
@@ -484,7 +486,8 @@
       "search": "搜尋歷史記錄",
       "title": "歷史記錄",
       "today": "今天",
-      "yesterday": "昨天"
+      "yesterday": "昨天",
+      "showMore": "顯示更多（剩餘 {{count}} 筆）"
     },
     "viewport": {
       "desktop": "桌上型電腦 — 1920 × 1080",
@@ -682,6 +685,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "網頁版無法匯入瀏覽器資料。",
+      "menuItem": "匯入瀏覽器資料…",
+      "fileImported": "已從檔案匯入 {{count}} 個 Cookie。",
+      "category": {
+        "passwords": "已儲存的密碼",
+        "cookies": "Cookie",
+        "history": "瀏覽記錄",
+        "extensions": "擴充功能"
+      },
+      "completeTitle": "匯入完成",
+      "retry": "再試一次",
+      "done": "完成",
+      "title": "從瀏覽器匯入",
+      "subtitle": "選擇要匯入內建瀏覽器的資料",
+      "fromLabel": "來源",
+      "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
+      "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
+      "chromiumOnly": "僅限以 Chromium 為基礎的瀏覽器",
+      "fromFile": "Cookie 檔案…",
+      "cancel": "取消",
+      "importing": "正在匯入…",
+      "submit": "匯入",
+      "result": {
+        "passwordsCount": "已新增 {{count}} 組密碼",
+        "cookiesCount": "已匯入 {{count}} 個 Cookie",
+        "historyCount": "已匯入 {{count}} 個頁面",
+        "extensionsCount": "已安裝 {{count}} 個",
+        "extensionsAlready": "先前已安裝 {{count}} 個"
+      },
+      "cookieWarning": {
+        "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
+        "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
+        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。"
+      },
+      "actionShort": "匯入",
+      "completeSubtitle": "{{browser}} 匯入摘要",
+      "completeSubtitleGeneric": "請查看下方的匯入結果",
+      "localProfilesOnly": "僅適用於本機設定檔",
+      "status": {
+        "success": "已匯入",
+        "warning": "已匯入，但有警告",
+        "error": "失敗"
+      },
       "cookiesHost": "匯入至 {{host}}"
     }
   },
@@ -3433,7 +3479,12 @@
         "sshPlatformWithheld": "SSH 主機尚未回報其作業系統。請連線到該主機後再試一次。",
         "runtimePlatformWithheld": "Orca 伺服器尚未回報其作業系統。請重新連線到該伺服器後再試一次。",
         "runtimePlatformUpdate": "此 Orca 伺服器不會回報其作業系統。請更新伺服器，才能在上面啟動代理程式。",
-        "hostUnresolvedWithheld": "Orca 目前還無法判斷此工作區屬於哪台主機。"
+        "hostUnresolvedWithheld": "Orca 目前還無法判斷此工作區屬於哪台主機。",
+        "relayedWslHostMachine": "此 WSL 主機所在的電腦",
+        "relayedWslHostMachineOffline": "尚未連線到 {{machine}} 上的 Orca。請重新連線到該電腦上的 Orca，再試一次。",
+        "relayedWslHostNeedsUpdate": "若要從這裡在此 WSL 主機上啟動代理程式，請更新 {{machine}} 上此 WSL 主機內的 Orca。",
+        "relayedWslHostStopped": "此 WSL 主機已停止。請在 {{machine}} 上的 Orca 中啟動此主機，再試一次。",
+        "relayedWslHostUnreachable": "目前無法從 {{machine}} 連線到此 WSL 主機。若主機已停止，請在 {{machine}} 上的 Orca 中啟動此主機，再試一次。"
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "無法確認此檔案屬於哪台主機。請重新開啟檔案後再試一次。"
@@ -7829,7 +7880,13 @@
           "attachWhileSending": "請等待目前回饋傳送完成，再附加更多圖片。",
           "imagesNotDelivered": "回饋已傳送，但無法確認圖片已送達。",
           "imagesRejected": "回饋已傳送。你的截圖過大，無法上傳，未包含在內。",
-          "imagesNotIncluded": "回饋已傳送。你的截圖無法上傳，未包含在內。"
+          "imagesNotIncluded": "回饋已傳送。你的截圖無法上傳，未包含在內。",
+          "updateFirstTitle": "先更新 Orca？",
+          "updateFirstDescription": "新版本 {{version}} 已推出，可能已修正此問題。",
+          "updateFirstScreenshotsLost": "重新啟動後不會保留螢幕截圖。",
+          "sendAnyway": "仍要傳送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次傳送回饋時，你輸入的內容仍會保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "新增專案",
@@ -10392,7 +10449,10 @@
           "pairedTwice": "與 {{value0}} 為同一台伺服器，已配對兩次。請移除其中一筆，才能編輯其專案。",
           "serverReplaced": "{{value0}} 不是此電腦配對的 Orca 伺服器：Orca 正以其他 SSH 使用者連線至主機，或其伺服器已重新安裝。請在此處開啟 ⋯ 選單並選擇「忘記…」，然後連線至 SSH 主機以配對目前的伺服器。",
           "6f303a89a3": "切換伺服器",
-          "4ae8a4a381": "刪除伺服器"
+          "4ae8a4a381": "刪除伺服器",
+          "removeDefaultServerRowMenuDescription": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。主機上現有的工作階段不受影響。",
+          "connectedNewProjectsRowMenuHint": "已連線至 {{value0}}。若要預設在此建立新專案，請從此伺服器的 ⋯ 選單選擇「在此開啟新專案」。",
+          "removeDefaultServerRowMenuBlocked": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。"
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "複製 {{value0}}"
@@ -13069,7 +13129,9 @@
         "providerAccountScope": {
           "remoteServer": "遠端伺服器：{{value0}}",
           "remoteServerRateLimit": "{{value0}} API 額度是從這臺遠端伺服器上的 CLI 取得。請在「設定」上方的「主機」選單中選擇其他主機，以檢視其額度。",
-          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。"
+          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。",
+          "remoteServerCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此遠端伺服器管理。若要使用其他主機，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。",
+          "localCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。"
         },
         "settingOwnership": {
           "clientDefault": "用戶端預設",
@@ -13500,8 +13562,10 @@
           "updaterNotStartedHelp": "遠端更新已關閉：此伺服器上的 Orca 尚未啟動更新程式。請在伺服器上重新啟動 Orca 後再檢查一次，或直接在伺服器上更新。",
           "headlessServeHelp": "遠端更新已關閉：此伺服器執行 orca serve 時沒有更新監督程式，因此無法自行以新版本重新啟動。請在伺服器上更新 Orca，然後重新啟動其服務。",
           "systemPackageHelp": "遠端更新已關閉：此伺服器上的 Orca 是透過系統套件或其他安裝程式安裝的，必須由它來更新。請用安裝時的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
+          "disabledByHostPolicyHelp": "遠端更新已關閉。此伺服器的管理員已關閉 Orca 更新。",
           "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
-          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。"
+          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
+          "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Orca」。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面和 {{shortcut}} 始終使用系統瀏覽器。",
@@ -13856,7 +13920,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "每小時版",
           "adhocLabel": "分支版",
-          "devChannelPlatforms": "macOS 和 Windows"
+          "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "系統預設",
@@ -14265,7 +14329,8 @@
             "snapshotSpace": "未完成：此主機沒有足夠空間存放 Orca 在更新前建立的副本。請釋放主機空間後重試。",
             "policyRefused": "未完成：Orca 不會在此主機上啟用此建置版本。請檢查主機後再次更新；如果上次執行它的是較新版本的 Orca，請先更新 Orca。",
             "hostNewer": "未完成：上次執行此主機伺服器的是較新版本的 Orca。請更新 Orca 後重試。",
-            "preflightFailed": "未完成：新的 Orca 伺服器未通過此主機上的啟動檢查，因此 Orca 沒有變更此主機。"
+            "preflightFailed": "未完成：新的 Orca 伺服器未通過此主機上的啟動檢查，因此 Orca 沒有變更此主機。",
+            "defaultServerRowMenu": "未完成：此伺服器是新專案的預設主機。停止前，請從任一伺服器的 ⋯ 選單變更預設主機。"
           },
           "reassurance": "在各臺主機上執行，並透過自己的 SSH 連線存取。程式碼與檔案會留在原處，只有 Orca 的專案、分頁與終端機清單會遷移至主機。"
         },
@@ -14602,7 +14667,15 @@
           "setUp": "設定",
           "overYourSsh": "透過 SSH 連線",
           "newerThanApp": "比此應用程式（v{{version}}）新",
-          "installViaSsh": "透過 SSH 安裝"
+          "installViaSsh": "透過 SSH 安裝",
+          "defaultHostFallback": "新專案開啟位置：{{name}}",
+          "useThisComputer": "使用此電腦",
+          "notShared": "未分享",
+          "add": "新增",
+          "noServers": "沒有伺服器",
+          "makeLocalDefault": "在此電腦上開啟新專案",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_other": "已分享 · {{count}} 個連結"
         },
         "sshBulkRemove": {
           "removedCount": "已移除 {{count}} 台",
@@ -17071,6 +17144,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "開啟主機設定將關閉此表單，並放棄你未儲存的變更。",
+            "discardForProjectsDescription": "開啟專案設定將關閉此表單，並放棄你未儲存的變更。",
+            "discardTitle": "放棄未儲存的變更？"
           }
         }
       },
@@ -17929,7 +18007,9 @@
           "593f2193f6": "此草稿已超過安全顯示限制，但仍可儲存。"
         },
         "DiffSectionHeader": {
-          "8915726e93": "複製路徑"
+          "8915726e93": "複製路徑",
+          "collapseSection": "收合 {{name}}",
+          "expandSection": "展開 {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "（在原始碼模式下編輯）",
@@ -20872,7 +20952,8 @@
         "requestedVersionUnavailable": "伺服器更新器未提供所請求的 Orca 版本。",
         "updateUnavailable": "伺服器未報告有可用更新。",
         "downloadIncomplete": "伺服器更新未完成下載。",
-        "reconnectTimeout": "伺服器未以更新後的版本重新連線。"
+        "reconnectTimeout": "伺服器未以更新後的版本重新連線。",
+        "serverPolicyBlocked": "此伺服器管理員的原則不允許這次更新。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作區未連線到遠端 Orca 主機。",
@@ -21377,7 +21458,9 @@
         "changedFiles_other": "{{count}} 個已變更的檔案",
         "showMoreFiles": "再顯示 {{count}} 個",
         "hide": "隱藏",
-        "hidden": "Orca 將不再顯示各回合的差異"
+        "hidden": "Orca 將不再顯示各回合的差異",
+        "deleted": "已刪除",
+        "showDiff": "顯示差異：{{path}}"
       },
       "receipt": {
         "unavailable": "無法使用選取的答案",
@@ -21671,7 +21754,8 @@
         "runLiveIntegration_other": "正在使用 {{count}} 個整合服務",
         "runLiveAgent_other": "正在執行 {{count}} 個代理程式",
         "runLivePlan_other": "正在進行 {{count}} 次計畫更新",
-        "runLiveTool_other": "正在使用 {{count}} 個工具"
+        "runLiveTool_other": "正在使用 {{count}} 個工具",
+        "openCurrentFile": "{{action}}（目前版本）"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 位元組"
@@ -22041,7 +22125,8 @@
         "notFound": "未找到檔案：{{value0}}",
         "unverifiable": "無法檢查 {{value0}}：{{value1}}",
         "unresolved": "無法在此工作區中解析 {{value0}}",
-        "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}"
+        "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
+        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -22547,7 +22632,8 @@
       "tidyUp": {
         "tidiedMemory": "已整理記憶",
         "changes_other": "{{count}} 項變更",
-        "reviewChanges_other": "檢視 {{count}} 項變更"
+        "reviewChanges_other": "檢視 {{count}} 項變更",
+        "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}"
       },
       "tookOver": "已接手 {{workspace}}",
       "memoryUpdated": {
@@ -22836,7 +22922,7 @@
         "unavailableState": "狀態不可用",
         "needsYou": "等待你處理",
         "worker": "工作者",
-        "agent": "代理程式",
+        "agent": "子代理程式",
         "command": "命令",
         "workflow": "工作流程",
         "monitor": "監控項目",
@@ -23139,6 +23225,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "下一則訊息將使用 {{agent}}"
+      },
+      "attachment": {
+        "preview": "預覽附件"
       }
     },
     "tab": {
@@ -23182,6 +23271,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "尚未檢查（主機離線）",
+          "sortedByOldestActivity": "活動時間由舊到新",
+          "sortedByRecentActivity": "活動時間由新到舊",
+          "sortedBy": "排序依據：{{field}}",
           "noSizes": "尚未測量工作區大小。",
           "noSizesDescription": "測量磁碟用量後會顯示大小。",
           "measureSizesTitle": "掃描工作區大小",
@@ -23412,12 +23505,21 @@
           "showMore": "再顯示 {{count}} 個"
         },
         "review": {
+          "scannedJustNow": "剛剛掃描",
+          "scannedSecondsAgo": "{{count}} 秒前掃描",
+          "scannedMinutesAgo": "{{count}} 分鐘前掃描",
+          "scannedHoursAgo": "{{count}} 小時前掃描",
+          "scannedWithSelections": "{{freshness}} · 已保留選取項目",
           "title": "檢查工作區",
           "refresh": "重新整理",
           "checking": "正在檢查變更",
           "updatesAvailable": "有更新。重新整理"
         },
         "row": {
+          "lastActiveLabel": "最近活動",
+          "activityUnknownShort": "未知",
+          "lastActiveUnknownUnreachable": "未知 · 無法連線至遠端主機 {{host}}",
+          "lastActiveUnknownGitError": "未知 · 無法取得 Git 狀態",
           "reviewLabel": "審查",
           "statusLabel": "狀態",
           "signalsLabel": "訊號",
@@ -23437,6 +23539,8 @@
           "selected": "已選 {{count}} 個"
         },
         "footer": {
+          "clearSelection": "取消選取",
+          "selectedWithSize": "已選 {{count}} 個 · {{size}}",
           "delete_other": "刪除 {{count}} 個工作區",
           "selected": "已選 {{count}} 個",
           "waitForDelete": "請等待目前的刪除完成。"
@@ -23887,12 +23991,28 @@
         "availableEnvVars": "可用的環境變數"
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "資料夾工作區",
+          "wholeFolderKept": "保留整個資料夾",
+          "deleteTogether": "資料夾內的工作區一併刪除"
+        },
         "title": "工作區清理",
         "description": "移除你已用完的工作區。移除任何內容之前，Orca 會再次檢查是否有未儲存的工作。",
         "unsupportedHost": "此主機執行的 Orca 版本不支援自動清理。請更新該主機上的 Orca 以使用這些設定。",
         "previewFailed": "無法確認此變更後哪些工作區會符合。",
         "pinFailed": "無法保留 {{name}}。",
         "rules": {
+          "previewRuleAria": "預覽「{{rule}}」規則",
+          "workspaceCountWithSize_other": "{{count}} 個工作區 · {{size}}",
+          "workspaceCount_other": "{{count}} 個工作區",
+          "matchingNowWithSize": "目前符合 {{count}} 個 · {{size}}",
+          "matchingNow": "目前符合 {{count}} 個",
+          "workspaceCountWithSizeHide_other": "{{count}} 個工作區 · {{size}} · 隱藏",
+          "workspaceCountHide_other": "{{count}} 個工作區 · 隱藏",
+          "previewMatches": "預覽符合項目",
+          "previewEmpty": "目前沒有工作區符合這項規則。",
+          "dryRunNote": "僅供預覽。這項規則只有啟用後才會刪除項目。",
+          "nextRunNote": "將在下次清理時移除。",
           "branchNote": "已合併的分支會隨工作區一併刪除，未合併的分支則會保留。",
           "recommended": "推薦",
           "inactiveDescription": "{{count}} 天沒有活動。",
@@ -24051,6 +24171,9 @@
           "turnOff": "關閉保護"
         },
         "pinAndKeep": {
+          "keptWithFolder": "隨資料夾保留",
+          "pinned": "已固定",
+          "short": "固定並保留",
           "description": "確認後會固定所選的工作區。已固定的工作區在取消固定前不會被自動清理。",
           "named": "固定並保留 {{name}}"
         },
@@ -24075,6 +24198,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "{{name}} 的清理規則",
+          "paused": "{{name}} 的自動清理已暫停。",
+          "followingGlobal": "遵循全域規則：{{rules}}。",
           "title": "工作區清理",
           "description": "僅適用於 {{name}} 的規則。「使用全域」會依循「設定 / 工作區清理」。",
           "useGlobal": "使用全域",
@@ -24150,6 +24276,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。"
       },
@@ -25890,7 +26017,25 @@
     "moreActions": "更多強制刪除選項",
     "moreBranchActions": "更多分支刪除選項",
     "alwaysForceDeleteBranches": "始終刪除保留的分支",
-    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。"
+    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "無法刪除 {{count}} 個分支",
+      "moreCount_other": "另有 {{count}} 個",
+      "notPending": "已不再等待刪除。",
+      "checkedOut": "已在另一個工作樹中簽出。",
+      "moved": "工作區刪除後已變更。",
+      "hostAmbiguous": "對應到多部主機。",
+      "projectUnavailable": "找不到專案。",
+      "runtimeUnavailable": "主機無法使用。",
+      "folderWorkspace": "資料夾工作區沒有 Git 分支。",
+      "missingCommit": "沒有已儲存的提交可供比對。",
+      "invalidName": "分支名稱無效。",
+      "singleTitle": "無法刪除「{{branch}}」",
+      "hostMultiplePending": "正在多部主機上等待刪除。",
+      "unknown": "發生未預期的錯誤。",
+      "details": "詳細資料",
+      "retry": "重試"
+    }
   },
   "worktree": {
     "setupTrust": {
@@ -25920,9 +26065,7 @@
     "delete": {
       "detachingChildren": "正在分離子工作區…",
       "nestedChildrenCannotBeKept": "此工作區內的子工作區資料夾必須先移到此工作區之外，才能保留。",
-      "childrenChanged": "子工作區已變更。請檢查工作區清單後再試一次。",
       "childrenChangedClearPreserve": "子工作區已變更。請取消勾選「分離並保留子工作區」，再檢查將刪除哪些工作區。",
-      "detachFailed": "無法分離所有子工作區。父工作區未刪除。{{error}}",
       "loss": {
         "changes_one": "{{count}} 項未提交的變更",
         "changes_other": "{{count}} 項未提交的變更",
@@ -25976,6 +26119,16 @@
       "reason": {
         "submodulesNoForce": "此工作區包含子模組。"
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
+      "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
+      "inspectionFailed": "無法載入 orca.yaml 以供核准。",
+      "inspectionFailedDescription": "請確認可連線至存放庫所在的主機，且 orca.yaml 有效，再試一次。"
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "也可以從存放庫手動執行封存指令碼。",
+      "reviewAndApprove": "檢閱並核准"
     }
   },
   "projectBoard": {
@@ -26266,7 +26419,7 @@
       "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
       "daemonProtocolDowngrade": "此版本使用的終端機服務可能比目前的 Orca 更舊，在此安裝可能會中斷已開啟的終端機和聊天。若仍要使用，請關閉終端機和聊天，結束 Orca，然後從其版本發行頁面手動安裝。",
       "profileStateRollbackRequired": "此版本早於 SQLite 設定檔儲存。手動安裝前，請結束 Orca，並使用目前的 CLI 為每個設定檔執行「{{command}}」。",
-      "channelUnsupportedPlatform": "「{{channel}}」管道僅適用於 macOS 和 Windows。",
+      "channelUnsupportedPlatform": "「{{channel}}」管道僅適用於 macOS、Windows 和 Linux。",
       "unsignedDevChannel": "「{{channel}}」管道的版本未簽署。目前版本已簽署，只能安裝由 Orca 發行者簽署的更新。請從版本發行頁面下載並執行一次安裝程式，之後即可正常更新，包括切回穩定版。",
       "linuxPackageMissing": "下載的套件已不在更新快取中。請重新下載更新，或從官方發行版本頁面取得。",
       "linuxPackageNotRegular": "更新快取中下載的套件已不再是有效檔案。請重新下載更新，或從官方發行版本頁面取得。",
@@ -26915,7 +27068,7 @@
       "repair": "請先修復此專案的 WSL 執行環境：其發行版已遺失，或無法使用 WSL。",
       "notWindowsDrive": "此專案有資料夾不在 Windows 磁碟機上。",
       "gitMissing": "尚未安裝 Git for Windows。請從 git-scm.com 安裝，然後再試一次。",
-      "wslWorktrees": "這些工作區是由 WSL Git 建立，Git for Windows 無法讀取：{{paths}}。請移除它們，或讓此專案繼續使用 WSL Git。",
+      "wslWorktrees": "這些工作區是由 WSL Git 建立，Git for Windows 無法讀取：{{paths}}。選擇「Repair」可讓這些工作區改為指向 Windows 路徑。之後，WSL 終端機中的 git 將無法使用這些工作區，就像無法使用由 Git for Windows 建立的工作區一樣。你也可以移除這些工作區，或讓此專案繼續使用 WSL Git。",
       "worktreeFolder": "此專案的新工作區設定為建立在 WSL 內。請先在此專案的設定中選擇 Windows 磁碟機上的資料夾。"
     }
   },
@@ -27194,6 +27347,24 @@
       "skipOne": "略過 {{name}}",
       "skipMany": "略過 {{n}} 個專案"
     },
+    "repair": {
+      "action": "修復",
+      "running": "修復中…",
+      "startFirst": "請先啟動 WSL 主機，再選取「修復」。",
+      "confirm": "修復會在移動前將這些工作樹的連結改為指向 Linux 路徑。此專案移至 {{distro}} 主機之前，Git for Windows 和這台電腦上的 Orca 都無法使用這些工作樹。Git for Windows 之後可能會清除其記錄。此次修復不會刪除任何內容。",
+      "confirmAction": "為移動修復",
+      "gitTooOld": "請將 {{distro}} 內的 Git 更新至 2.31 或以上版本（目前版本為 {{version}}），再選取「修復」。",
+      "windowsGitTooOld": "請將 Git for Windows 更新至 2.31 或以上版本（目前版本為 {{version}}），再選取「修復」。",
+      "blockedTitle": "修復未變更任何內容",
+      "blockedMissing": "{{path}}（資料夾已不存在）",
+      "blockedUnreadable": "{{path}}（Orca 無法存取其資料夾）",
+      "blockedOutOfReach": "{{path}}（此 Git 無法存取該路徑）",
+      "blockedOtherRepo": "{{path}}（資料夾內現在是另一個儲存庫的工作樹）",
+      "blockedWindowsGit": "所有工作樹都必須能修復。以下工作樹無法修復：{{list}}。若工作樹的資料夾已不存在，請在專案目錄中使用 Git for Windows 執行 git worktree remove --force，並在指令後加上該工作樹的路徑。其他情況請在同一目錄查看 git worktree list 的輸出。接著再次選取「修復」。",
+      "blockedWslGit": "所有工作樹都必須能修復。以下工作樹無法修復：{{list}}。若工作樹的資料夾已不存在，請在 WSL 的專案目錄中執行 git worktree remove --force，並在指令後加上該工作樹的路徑。其他情況請在同一目錄查看 git worktree list 的輸出。接著再次選取「修復」。",
+      "done": "已修復工作樹連結。",
+      "failed": "Orca 無法修復這些工作樹。未刪除任何內容。請使用 git worktree list 檢查後再試一次。"
+    },
     "title": "將專案移至 {{distro}} 主機",
     "loading": "正在檢查 {{distro}} 中的專案…",
     "runningTitle": "正在移至 {{distro}} 主機",
@@ -27320,10 +27491,10 @@
       "mixedLocations": "其部分資料夾不在此發行版中，因此會留在這台電腦上。",
       "notLocal": "它已在另一台主機上執行。",
       "other": "它無法移動。",
-      "windowsGitWorktrees": "Git for Windows 留有此專案部分工作樹的記錄，也可能包含已刪除的工作樹。WSL 主機上的 Git 無法使用這些記錄。請移除這些工作樹，或在 WSL 中執行 git worktree repair，再移動此專案。",
-      "windowsGitDir": "其 Git 資料夾是以 Windows 路徑連結（Git for Windows 設定的工作樹或獨立 Git 資料夾），WSL 主機上的 Git 無法跟隨此路徑。",
+      "windowsGitWorktrees": "Git for Windows 留有此專案部分工作樹的記錄，WSL 主機上的 Git 無法使用這些記錄。選擇「Repair」可讓工作樹改為指向 Linux 路徑。畫面會列出無法修復的工作樹名稱。",
+      "windowsGitDir": "Git 資料夾是以 Windows 路徑連結，WSL 主機上的 Git 無法沿著這個路徑找到資料夾。這是 Git for Windows 為工作樹或獨立 Git 資料夾設定的連結。如果是工作樹，請在 WSL 中從其主專案執行 git worktree repair，並將工作樹的資料夾指定為引數。如果是獨立 Git 資料夾，請將 .git 檔案內的路徑改為 Linux 路徑。接著重新檢查。",
       "gitUnreadable": "Orca 無法及時讀取其 Git 詳細資訊以進行檢查，因此它會留在這台電腦上。請稍後再檢查一次。",
-      "mappedDriveUnverifiable": "Orca 目前無法檢查其磁碟機代號指向的位置。請確認該磁碟機已連線，然後再檢查一次。"
+      "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在 File Explorer 中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。"
     },
     "reloadToast": {
       "title": "重新載入以完成移動"
@@ -27372,7 +27543,7 @@
       "titleOne": "將 1 個專案移至 {{distro}} 主機",
       "titleMany": "將 {{n}} 個專案移至 {{distro}} 主機",
       "why": "Git 和終端機會更快、更可靠。",
-      "waits": "有工作正在執行的專案在結束前無法移動。Orca 不會替你停止。",
+      "waits": "專案中有工作正在執行時，無法移動該專案。Orca 不會替你停止這些工作。",
       "move": "移動…",
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
@@ -27403,9 +27574,6 @@
       "move": "移到 {{distro}} 主機…",
       "remove": "從 Orca 中移除…",
       "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。"
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}}（Orca 無法存取其資料夾）"
     }
   },
   "automations": {
@@ -28452,7 +28620,398 @@
         "ops": "維運",
         "personal": "個人助理"
       },
-      "paletteLine": "機器人範本"
+      "paletteLine": "機器人範本",
+      "pr-review": {
+        "name": "PR 審查",
+        "line": "審查交由你審查的 PR，列出有風險的變更。",
+        "firstChat": "先問你要處理哪些存放庫，再檢查其中尚未關閉且等你審查的 PR，並在這裡列出發現的問題、對應的檔案和行號。只有經你同意，才會在 GitHub 留言。",
+        "watches": "你選的存放庫中等你審查的 PR",
+        "does": "逐一審查，列出有風險的變更和缺少的測試，附上檔案和行號。",
+        "reports": "在這裡，收到審查請求時",
+        "example1": "#4121：重試計數器一直沒有歸零，因此第二次中斷後就不會再重試。",
+        "example2": "新的逾時處理流程沒有測試涵蓋。",
+        "events": {
+          "review-requested": {
+            "trigger": "有人請你審查 PR 時",
+            "action": "完成審查並在這裡貼出結果"
+          }
+        }
+      },
+      "bug-investigation": {
+        "name": "錯誤調查",
+        "line": "重現回報的錯誤，找出問題從哪裡開始。",
+        "firstChat": "把錯誤報告或議題連結交給它。它會在新的工作區啟動代理程式，記下重現步驟，再回報原因。只有經你同意才會撰寫修正。",
+        "watches": "你交給它的錯誤報告，以及指派給你的 Linear 議題",
+        "does": "在新的工作區重現錯誤，找出問題起點並提出修正建議。",
+        "reports": "在這裡，取得重現步驟並找出原因後",
+        "example1": "已在 Windows 上重現 ORC-640：如果最後一行沒有換行字元，貼上時就會漏掉那一行。",
+        "example2": "原因：貼上結束標記比最後一段資料更早送出。要開始修正嗎？",
+        "events": {
+          "linear-assigned": {
+            "trigger": "有 Linear 議題指派給你時",
+            "action": "調查該議題"
+          }
+        }
+      },
+      "dependency-updates": {
+        "name": "相依套件更新",
+        "line": "檢查過時和有漏洞的套件，並提出升級建議。",
+        "firstChat": "列出你選的存放庫中過時和有漏洞的套件，優先顯示最急迫的項目。經你同意後，代理程式會為每組開一個 PR。",
+        "watches": "你選的存放庫中的套件",
+        "does": "列出安全通報及過時的套件，優先顯示最急迫的項目。經你同意後，每個 PR 升級一組。",
+        "reports": "在這裡，每週一上午 9 點",
+        "example1": "1 則安全通報：套件 http-client 6.19 的高嚴重性問題已在 6.21 修正。",
+        "example2": "4 項次要版本升級可以放在同一個 PR。",
+        "schedules": {
+          "weekly-check": {
+            "when": "每週一上午 9 點",
+            "what": "新的安全通報和主要版本"
+          }
+        }
+      },
+      "unreviewed-work": {
+        "name": "未審查的代理程式成果",
+        "line": "每天列出代理程式已完成、還沒有人看過的成果。",
+        "firstChat": "列出代理程式已完成工作的工作區，其中的變更你還沒審查，也還沒開成 PR。代理程式在等你時，Orca 已經會通知你。這裡整理的是已完成的成果。",
+        "watches": "你在 Orca 的工作區",
+        "does": "列出代理程式已完成工作的工作區，其中的變更沒有人審查過，也沒有人為此開過 PR。",
+        "reports": "在這裡，週一到週五上午 9 點",
+        "example1": "mobile-pairing 昨天已完成，差異有 340 行，還沒有 PR。",
+        "example2": "本週另外完成了 2 個。",
+        "schedules": {
+          "daily-list": {
+            "when": "週一到週五上午 9 點",
+            "what": "已完成、尚待審查的工作"
+          }
+        }
+      },
+      "workspace-cleanup": {
+        "name": "工作區清理",
+        "line": "找出已完成或已擱置的工作區，讓你選擇是否移除。",
+        "firstChat": "列出 PR 已合併或兩週沒有變動的工作區，並標示未提交的變更。只會移除你選的工作區。",
+        "watches": "你在 Orca 的工作區及其 PR",
+        "does": "列出已完成或已擱置的工作區，並標示未提交的變更。只會移除你選的工作區。",
+        "reports": "在這裡，每週五下午 4 點",
+        "example1": "6 個工作區已完成：相關的 PR 都在本週合併了。",
+        "example2": "2 個資料夾自 10 月 20 日起沒有變動。",
+        "schedules": {
+          "weekly-list": {
+            "when": "每週五下午 4 點",
+            "what": "可移除的工作區"
+          }
+        }
+      },
+      "security-check": {
+        "name": "安全檢查",
+        "line": "檢查已合併的變更是否含有外洩的機密資訊或有風險的程式碼。",
+        "firstChat": "審查你選的存放庫中上週合併的 PR，列出需要再確認的地方，並附上檔案和行號。",
+        "watches": "你選的存放庫中已合併的 PR",
+        "does": "檢查是否有機密資訊外洩、注入問題、缺少身分驗證或不安全的預設值。",
+        "reports": "在這裡，每週一上午 9 點及合併 PR 時",
+        "example1": "#4133 會記錄完整的請求標頭，包括驗證權杖。",
+        "example2": "本週沒有其他問題。",
+        "schedules": {
+          "weekly-review": {
+            "when": "每週一上午 9 點",
+            "what": "上週已合併的變更"
+          }
+        },
+        "events": {
+          "pr-merged": {
+            "trigger": "合併 PR 時",
+            "action": "檢查該 PR"
+          }
+        }
+      },
+      "release": {
+        "name": "發布準備",
+        "line": "追蹤阻礙下次發布的問題。",
+        "firstChat": "維護一份簡短的發布準備清單，包括失敗的檢查、待審查的 PR 和未解決的阻礙。",
+        "watches": "PR、檢查和工作區",
+        "does": "維護一份簡短的發布準備清單，包括失敗的檢查、待審查的 PR 和未解決的阻礙。",
+        "reports": "在這裡，週一到週五上午",
+        "example1": "1.5 因一項檢查失敗而無法發布：#4121 的型別檢查。",
+        "example2": "還有兩個 PR 待審查：#4108、#4130。",
+        "schedules": {
+          "readiness-list": {
+            "when": "週一到週五上午 9 點",
+            "what": "發布準備清單"
+          }
+        }
+      },
+      "release-notes": {
+        "name": "版本說明",
+        "line": "根據已合併的 PR 草擬下一版的版本說明。",
+        "firstChat": "找出上一版的標籤，分成新增、修正、變更三類草擬說明。你可以在這裡編輯。",
+        "watches": "上一版發布後合併的 PR",
+        "does": "為使用者草擬版本說明，分為新增、修正、變更三類。",
+        "reports": "在這裡，你提出要求時",
+        "example1": "1.5 版草稿：4 項新增、9 項修正、2 項變更。",
+        "example2": "最大變更：bot 可以分享技能。"
+      },
+      "ci-failures": {
+        "name": "CI 失敗",
+        "line": "說明檢查失敗的原因，並記錄不穩定的檢查。",
+        "firstChat": "查看過去兩週的檢查紀錄，列出不穩定的檢查，再說明你尚未關閉的 PR 中每項檢查失敗的原因。只有經你同意才會開始修正。",
+        "watches": "你選的存放庫中的檢查紀錄",
+        "does": "分辨不穩定的檢查和實際故障，逐一說明失敗原因，並記錄不穩定的檢查。",
+        "reports": "在這裡，每週一上午 9 點及檢查失敗時",
+        "needsSetup": "GitHub 還不能按分支篩選失敗紀錄，因此 bot 會檢視存放庫中的所有失敗並略過無關項目。每項失敗會花一個回合。",
+        "example1": "#4130 型別檢查：重新命名了匯出項目，有兩處呼叫沒有更新。一次提交即可修正。",
+        "example2": "本週最不穩定：terminal-resize 測試執行 30 次，失敗 4 次。",
+        "schedules": {
+          "flaky-list": {
+            "when": "每週一上午 9 點",
+            "what": "不穩定的檢查"
+          }
+        },
+        "events": {
+          "check-failed": {
+            "trigger": "檢查失敗時",
+            "action": "說明是結果不穩定還是實際故障"
+          }
+        }
+      },
+      "deploy-watch": {
+        "name": "部署監看",
+        "line": "貼出每次部署的變更，並標出失敗的部署。",
+        "firstChat": "提供自動化網址供部署工具呼叫，再根據每次部署納入的 PR 摘要內容。",
+        "watches": "部署工具發出的呼叫",
+        "does": "根據部署納入的 PR 摘要每次部署，並標出失敗的部署。",
+        "reports": "在這裡，每次部署後",
+        "needsSetup": "沒有適用於部署工具的連接器。請在部署工具中手動加入自動化網址。",
+        "example1": "正式環境 14:02 部署：包含 5 個 PR，其中有中繼服務重試的修正。",
+        "example2": "預備環境部署在遷移步驟失敗：欄位已存在。",
+        "events": {
+          "deploy-called": {
+            "trigger": "部署工具發出呼叫時",
+            "action": "摘要這次部署"
+          }
+        }
+      },
+      "support": {
+        "name": "支援問題分流",
+        "line": "整理一份還沒有人回答的問題清單。",
+        "firstChat": "列出你選的 Slack 頻道中未獲回覆的問題，附上連結，並標示哪些已有對應的議題。",
+        "watches": "你選的 Slack 頻道",
+        "does": "列出未獲回覆的問題並附上連結，標示哪些已有對應的 Linear 議題。",
+        "reports": "在這裡，週一到週五每 2 小時",
+        "example1": "#help 從上午 11 點起有 3 個新問題。最早一則來自 2 小時前：SSH 遠端連線一直中斷。",
+        "example2": "「可以匯出 bot 嗎？」已有對應議題 SUP-212。",
+        "schedules": {
+          "unanswered": {
+            "when": "週一到週五上午 9 點到下午 5 點，每 2 小時一次",
+            "what": "未獲回覆的問題"
+          }
+        }
+      },
+      "feedback": {
+        "name": "意見回饋摘要",
+        "line": "每週按主題整理意見回饋。",
+        "firstChat": "把過去一個月在你選的頻道收到的意見依主題整理，附上數量和引文。",
+        "watches": "Slack 的意見回饋頻道",
+        "does": "依主題整理意見，附上引文和數量，並連結到現有的 Linear 議題。",
+        "reports": "在這裡，每週一上午 9 點",
+        "example1": "最多人提到：在 Windows 終端機貼上。共有 7 人，對應 ORC-640。",
+        "example2": "本週新收到 3 人詢問能否匯出 bot。",
+        "schedules": {
+          "weekly-themes": {
+            "when": "每週一上午 9 點",
+            "what": "本週主題"
+          }
+        }
+      },
+      "bug-intake": {
+        "name": "受理錯誤回報",
+        "line": "將 Slack 中的錯誤回報整理成可追蹤的議題，附上重現步驟。",
+        "firstChat": "閱讀你選的頻道，為每則新錯誤回報擬定議題草稿。只有經你核准才會建立議題。",
+        "watches": "用來回報錯誤的 Slack 頻道",
+        "does": "為每則錯誤回報撰寫 Linear 議題草稿，附上重現步驟，經你核准後才建立議題。",
+        "reports": "在這裡，有人回報錯誤時",
+        "example1": "草稿：「macOS 27 從睡眠喚醒後，終端機沒有反應」，附上討論串中的步驟。",
+        "example2": "可能與 ORC-702 重複。",
+        "events": {
+          "bug-posted": {
+            "trigger": "有人在你的錯誤回報頻道貼文時",
+            "action": "撰寫議題草稿"
+          }
+        }
+      },
+      "issue-triage": {
+        "name": "GitHub 議題分流",
+        "line": "為新議題加上標籤、找出重複議題，並詢問缺少的細節。",
+        "firstChat": "查看你選的存放庫在過去一週新增的議題，並在這裡建議標籤及可能重複的議題。",
+        "watches": "你選的存放庫中的新議題",
+        "does": "為每個新議題建議標籤和可能重複的議題，並列出缺少的細節。",
+        "reports": "在這裡，建立議題時",
+        "example1": "#2210：bug、windows，與 #2188 重複。",
+        "example2": "#2214 沒有版本或重現步驟。要請對方補充嗎？",
+        "events": {
+          "issue-opened": {
+            "trigger": "建立議題時",
+            "action": "建議標籤及重複議題"
+          }
+        }
+      },
+      "briefing": {
+        "name": "專案週報",
+        "line": "每週摘要你選的專案。",
+        "firstChat": "整理你選的專案有哪些變更、哪些事項受阻，以及哪些需要做決定。",
+        "watches": "Linear 專案和 GitHub 存放庫",
+        "does": "整理有什麼變更、哪些事項受阻，以及哪些需要做決定。",
+        "reports": "在這裡，每週五下午 3 點",
+        "example1": "Mobile v2：已結案 6 個議題，另有 2 個在等設計。",
+        "example2": "待決定：ORC-902，推播通知權限的文案。",
+        "schedules": {
+          "weekly-brief": {
+            "when": "每週五下午 3 點",
+            "what": "週報"
+          }
+        }
+      },
+      "docs-upkeep": {
+        "name": "文件維護",
+        "line": "標出已不符合合併後程式碼的文件。",
+        "firstChat": "閱讀上週合併的 PR，列出內容已不正確的文件頁面。",
+        "watches": "已合併的 PR 及你選的存放庫中的文件",
+        "does": "列出已不符合合併後程式碼的文件頁面，並指出內容已失效的行。",
+        "reports": "在這裡，每週三上午 10 點",
+        "example1": "docs/remote.md 還寫著 SSH 需要重新啟動，但 #4108 已移除這項要求。",
+        "example2": "另有 1 個頁面仍提到舊的設定名稱。",
+        "schedules": {
+          "weekly-docs": {
+            "when": "每週三上午 10 點",
+            "what": "待更新的文件"
+          }
+        }
+      },
+      "spec-drafts": {
+        "name": "規格草稿",
+        "line": "把討論整理成一份可分享的簡短規格。",
+        "firstChat": "把 Slack 討論串或文件交給它。它會草擬一頁規格，並詢問仍待釐清的事項。",
+        "watches": "你交給它的 Slack 討論串和文件",
+        "does": "草擬一頁規格，包含問題、決定、範圍、待釐清事項。",
+        "reports": "在這裡，你提出要求時",
+        "example1": "草稿：「bot 分享 v2」。有 3 項決定和 2 個待釐清問題。",
+        "example2": "已存成文件，放在你的雲端硬碟。"
+      },
+      "backlog-cleanup": {
+        "name": "清理待辦清單",
+        "line": "找出久未更新、重複或無人負責的議題。",
+        "firstChat": "列出你選的團隊中 60 天未更新、可能重複或無人負責的議題。",
+        "watches": "你選的團隊在 Linear 上的議題",
+        "does": "列出久未更新、可能重複或無人負責的議題。",
+        "reports": "在這裡，每月 1 日",
+        "example1": "14 個議題從 8 月起就沒更新過。",
+        "example2": "ORC-511 和 ORC-688 看起來是同一個錯誤。",
+        "schedules": {
+          "monthly-list": {
+            "when": "每月 1 日上午 9 點",
+            "what": "待清理清單"
+          }
+        }
+      },
+      "incident-notes": {
+        "name": "事件紀錄",
+        "line": "在事件頻道維護時間軸並草擬事件報告。",
+        "firstChat": "追蹤你選的事件頻道及其討論串，按時間記錄進展，並在事件結束時擬一份不究責的報告。",
+        "watches": "你選的事件頻道及其討論串",
+        "does": "按時間記錄進展，再草擬一份不究責的報告。",
+        "reports": "在這裡，事件期間及結束後",
+        "example1": "14:02 觸發警報，14:09 開始復原，14:21 錯誤率回到正常水準。",
+        "example2": "報告草稿已完成。",
+        "events": {
+          "incident-posted": {
+            "trigger": "有人在事件頻道貼文時",
+            "action": "加到時間軸"
+          }
+        }
+      },
+      "oncall-handoff": {
+        "name": "值班交接",
+        "line": "每週摘要警報、事件和未完成的後續事項。",
+        "firstChat": "閱讀你的警報頻道和過去一週的事件議題，撰寫交接摘要。",
+        "watches": "你的警報頻道和事件議題",
+        "does": "摘要本週的警報和事件，列出未完成的後續事項。",
+        "reports": "在這裡，每週五下午 4 點",
+        "needsSetup": "沒有值班通知工具的連接器。只會讀取貼在 Slack 的警報。",
+        "example1": "12 則警報、2 起事件。cell-3 的磁碟警報觸發了 5 次。",
+        "example2": "還有 3 項後續事項尚未完成。",
+        "schedules": {
+          "weekly-handoff": {
+            "when": "每週五下午 4 點",
+            "what": "交接摘要"
+          }
+        }
+      },
+      "followup": {
+        "name": "待回覆事項",
+        "line": "提醒你還有哪些事情要回覆。",
+        "firstChat": "查看 Slack 討論串和議題留言，找出問了你但仍未收到回覆的問題，以及你說過要做的事。",
+        "watches": "Slack 討論串和 Linear 留言",
+        "does": "找出問了你但仍未收到回覆的問題，以及你說過要做的事。",
+        "reports": "在這裡，每天下午 4 點",
+        "example1": "2 天前你在 #design 跟同事說「我明天會看」。",
+        "example2": "昨天有人在 ORC-881 問了你一個問題。",
+        "schedules": {
+          "daily-owed": {
+            "when": "每天下午 4 點",
+            "what": "你還需要跟進的事項"
+          }
+        }
+      },
+      "standup": {
+        "name": "每日站會紀錄",
+        "line": "整理你和代理程式昨天做了什麼、接下來要做什麼。",
+        "firstChat": "根據你的工作區、已合併的 PR 和狀態變動的議題，撰寫昨天的紀錄。你可以複製到團隊平常查看的地方。",
+        "watches": "你的工作區、PR 和議題",
+        "does": "撰寫昨天的紀錄和今天的計畫。",
+        "reports": "在這裡，週一到週五上午 9 點",
+        "example1": "昨天：合併了 #4121（中繼服務重試）。代理程式完成了 2 個工作區。",
+        "example2": "今天：處理 ORC-702，審查 #4130。",
+        "schedules": {
+          "daily-notes": {
+            "when": "週一到週五上午 9 點",
+            "what": "站會紀錄"
+          }
+        }
+      },
+      "email-digest": {
+        "name": "電子郵件摘要",
+        "line": "每天兩次，整理需要你回覆的電子郵件。",
+        "firstChat": "讀取今天收到的郵件，從新到舊列出需要你回覆的郵件。絕不寄送電子郵件。",
+        "watches": "你的收件匣",
+        "does": "從新到舊列出需要你回覆的郵件。絕不寄送電子郵件。",
+        "reports": "在這裡，週一到週五上午 9 點及下午 2 點",
+        "example1": "2 封需要回覆：安全審查日期，以及一個發票問題。",
+        "example2": "略過 14 封電子報。",
+        "schedules": {
+          "morning": {
+            "when": "週一到週五上午 9 點",
+            "what": "需要你回覆的電子郵件"
+          },
+          "afternoon": {
+            "when": "週一到週五下午 2 點",
+            "what": "需要你回覆的電子郵件"
+          }
+        }
+      },
+      "meeting-prep": {
+        "name": "會議準備",
+        "line": "在每場會議前整理相關議題、PR 和文件。",
+        "firstChat": "查看今天的行事曆，為每場會議撰寫簡短的準備筆記。",
+        "watches": "你的行事曆",
+        "does": "在每場會議前列出相關議題、PR 和文件。",
+        "reports": "在這裡，每場會議前",
+        "example1": "11 點的 Mobile 同步會議：ORC-902 需要做決定，#4130 正在等你。",
+        "example2": "文件：「推播通知權限的文案」。",
+        "events": {
+          "meeting-soon": {
+            "trigger": "會議開始前 15 分鐘",
+            "action": "會議準備筆記"
+          }
+        }
+      }
     },
     "options": {
       "title": "機器人選項",
@@ -29453,7 +30012,7 @@
       "titleMany": "要授予 {{count}} 人存取 {{name}} 的權限嗎？",
       "confirm": "授予存取權限",
       "reject": "拒絕",
-      "confirmWarning": "他們會在 {{computer}} 上以你的身分操作。",
+      "confirmWarning": "他們會在{{computer}}上以你的身分操作。",
       "confirmComputer": "執行命令和修改檔案",
       "confirmNoApprovals": "執行前不會先詢問",
       "confirmMaySkipApprovals": "可能不先詢問就執行",
@@ -29463,7 +30022,7 @@
       "confirmGitHub": "以你的身分在 GitHub 上留言和推送",
       "confirmLinear": "以你的身分更新 Linear 議題",
       "controlNone": "你新增的任何人都可以透過 {{name}}，以你的身分在 {{computer}} 上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
-      "controlOne": "{{person}} 可以透過 {{name}}，以你的身分在 {{computer}} 上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
+      "controlOne": "{{person}} 可以透過 {{name}}，以你的身分在{{computer}}上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
       "controlMany": "他們可以透過 {{name}}，以你的身分在 {{computer}} 上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
       "controlBrief": "他們可以在這裡以你的身分操作。",
       "controlBriefIfAdded": "你新增的任何人都可以在這裡以你的身分操作。",
@@ -30545,6 +31104,37 @@
       "twiceDaily": "每天兩次，上午 8 點和下午 1 點",
       "mornings": "每天早上 8 點"
     },
+    "templateSkills": {
+      "nameWithFolder": "{{name}}（{{folder}}）",
+      "prReviewChecklist": "PR 審查清單",
+      "bugReproduction": "重現錯誤",
+      "ciFailureTriage": "CI 失敗分流",
+      "releaseReadiness": "發布準備",
+      "releaseNotesStyle": "版本說明格式",
+      "dependencyUpgrade": "相依套件升級",
+      "securityChecklist": "安全檢查清單",
+      "issueTriage": "議題分流",
+      "feedbackThemes": "意見回饋主題",
+      "statusBrief": "進度摘要",
+      "specFormat": "規格格式",
+      "incidentTimeline": "事件時間軸",
+      "workspaceHygiene": "工作區維護",
+      "lines": {
+        "pr-review-checklist": "查看差異，找出行為變更、缺少的測試和有風險的修改，並註明每個發現的出處。",
+        "bug-reproduction": "先記下能重現錯誤的確切步驟，再找出原因。",
+        "ci-failure-triage": "分辨不穩定的檢查、實際故障和基礎設施故障，並找出問題始於哪次提交。",
+        "release-readiness": "什麼會阻礙發布，以及如何列出：檢查、審查和未解決的阻礙。",
+        "release-notes-style": "為使用者撰寫說明，分為新增、修正、變更。不列重構和內部代號。",
+        "dependency-upgrade": "每次升級一組，閱讀變更記錄並執行測試。每組各開一個 PR。",
+        "security-checklist": "檢查變更中的機密資訊、注入問題、身分驗證檢查和不安全的預設值。",
+        "issue-triage": "加上標籤、找出重複議題，並在一則留言中詢問缺少的重現細節。",
+        "feedback-themes": "依主題整理意見，附上數量、簡短引文和現有議題的連結。",
+        "status-brief": "用不到十行簡述有哪些變更、哪些事項受阻、哪些需要做決定。",
+        "spec-format": "一頁規格：問題、決定、範圍、待釐清事項。",
+        "incident-timeline": "按時間記錄進展，再草擬不究責的報告。",
+        "workspace-hygiene": "如何判斷工作區已完成或已擱置，以及移除前要確認什麼。"
+      }
+    },
     "google": {
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
@@ -30750,7 +31340,7 @@
     },
     "tools": {
       "pasteInvalid": "貼上的內容無效。",
-      "checkUnfinished": "原生檢查未完成。請再檢查一次以重試。",
+      "checkUnfinished": "檢查未完成。請再檢查一次以重試。",
       "signIn": {
         "notThisSignIn": "這個網址不屬於此次登入。請貼上你最後停留的頁面網址。"
       },
@@ -31293,6 +31883,12 @@
   "statusBar": {
     "plugins": {
       "unavailableOnPage": "在此頁面無法使用"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "在側邊以 Orca 瀏覽器開啟",
+      "openMarkdownPreviewToSide": "在側邊開啟 Markdown 預覽"
     }
   }
 }

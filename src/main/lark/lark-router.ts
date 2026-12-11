@@ -3,12 +3,13 @@ import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
-import type {
-  LarkBufferedLine,
-  LarkPendingPrompt,
-  LarkRouterDeps,
-  PendingPairing
-} from './lark-router-types'
+import {
+  DEFAULT_PAIRING_CODE_TTL_MS,
+  LarkPairingCodeBook,
+  MAX_PAIRING_ATTEMPTS_PER_CODE,
+  MAX_PAIRING_ATTEMPTS_PER_SENDER
+} from './lark-pairing-codes'
+import type { LarkBufferedLine, LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
 import type {
   LarkCardActionEvent,
   LarkCardActionResponse,
@@ -25,8 +26,11 @@ export { larkConversationExternalId, parseLarkConversationExternalId } from './l
 
 const UNAUTHORIZED_NOTICE_TTL_MS = 60 * 60 * 1_000
 const MAX_TEAMMATE_CONTEXT_LINES = 20
-export const MAX_PAIRING_ATTEMPTS_PER_SENDER = 5
-export const MAX_PAIRING_ATTEMPTS_PER_CODE = 10
+export {
+  DEFAULT_PAIRING_CODE_TTL_MS,
+  MAX_PAIRING_ATTEMPTS_PER_CODE,
+  MAX_PAIRING_ATTEMPTS_PER_SENDER
+}
 
 function deletePrefixedKeys(map: Map<string, unknown>, prefix: string): void {
   for (const key of map.keys()) {
@@ -45,25 +49,29 @@ export class LarkRouter {
   private readonly now: () => number
   private readonly noticeCooldown = new Map<string, number>()
   private readonly teammateContext = new Map<string, LarkBufferedLine[]>()
-  private readonly pairingCodes = new Map<string, PendingPairing>()
+  private readonly pairingCodes: LarkPairingCodeBook
   private readonly pendingPrompts = new Map<string, LarkPendingPrompt>()
 
   constructor(deps: LarkRouterDeps) {
     this.deps = deps
     this.now = deps.now ?? Date.now
+    this.pairingCodes = new LarkPairingCodeBook(this.now)
   }
 
-  setPairingCode(appId: string, code: string, ttlMs = 10 * 60 * 1_000): void {
-    this.pairingCodes.set(appId, {
-      code: code.trim(),
-      expiresAt: this.now() + ttlMs,
-      totalAttempts: 0,
-      senderAttempts: new Map()
-    })
+  setPairingCode(appId: string, code: string): void {
+    this.pairingCodes.set(appId, code)
+  }
+
+  getActivePairingCode(appId: string): string | undefined {
+    return this.pairingCodes.getActive(appId)
+  }
+
+  ensurePairingCode(appId: string): string | undefined {
+    return this.pairingCodes.ensure(appId)
   }
 
   clearPairingCode(appId: string): void {
-    this.pairingCodes.delete(appId)
+    this.pairingCodes.clear(appId)
   }
 
   registerPendingPrompt(prompt: LarkPendingPrompt): void {
@@ -72,7 +80,7 @@ export class LarkRouter {
 
   clearAppMemory(appId: string): void {
     const prefix = `${appId}:`
-    this.pairingCodes.delete(appId)
+    this.pairingCodes.clear(appId)
     deletePrefixedKeys(this.noticeCooldown, prefix)
     deletePrefixedKeys(this.teammateContext, prefix)
     deletePrefixedKeys(this.pendingPrompts, prefix)
@@ -235,34 +243,13 @@ export class LarkRouter {
     event: LarkInboundMessageEvent,
     text: string
   ): Promise<boolean> {
-    const pending = this.pairingCodes.get(app.appId)
-    if (!pending) {
+    if (
+      !this.pairingCodes.consumeMatch(app.appId, event.senderOpenId, text, Boolean(app.ownerOpenId))
+    ) {
       return false
     }
-    // Never replace an already-established owner via pairing.
-    if (app.ownerOpenId || this.now() > pending.expiresAt) {
-      this.pairingCodes.delete(app.appId)
-      return false
-    }
-    const match = /^(?:pair\s+)?(\d{6})$/i.exec(text.trim())
-    if (!match) {
-      return false
-    }
-    const senderTries = pending.senderAttempts.get(event.senderOpenId) ?? 0
-    if (senderTries >= MAX_PAIRING_ATTEMPTS_PER_SENDER) {
-      return false
-    }
-    if (match[1] === pending.code) {
-      this.pairingCodes.delete(app.appId)
-      await this.deps.onOwnerPaired?.(app, event.senderOpenId, event.chatId)
-      return true
-    }
-    pending.totalAttempts += 1
-    pending.senderAttempts.set(event.senderOpenId, senderTries + 1)
-    if (pending.totalAttempts >= MAX_PAIRING_ATTEMPTS_PER_CODE) {
-      this.pairingCodes.delete(app.appId)
-    }
-    return false
+    await this.deps.onOwnerPaired?.(app, event.senderOpenId, event.chatId)
+    return true
   }
 
   private async maybeSendUnauthorizedNotice(

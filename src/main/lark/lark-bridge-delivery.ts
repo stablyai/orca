@@ -266,11 +266,20 @@ export async function deliverLarkAnswer(
   )
 }
 
-export async function notifyLarkDispatchFailed(
+export function notifyLarkDispatchFailed(
   client: LarkRestClient | null | undefined,
   messageId: string
 ): Promise<void> {
   const text = 'Something went wrong and I could not start on this. Please send it again.'
+  return replyLarkText(client, messageId, text)
+}
+
+/** Best effort: a notice that cannot be posted is dropped. */
+export async function replyLarkText(
+  client: LarkRestClient | null | undefined,
+  messageId: string,
+  text: string
+): Promise<void> {
   await client
     ?.replyMessage({
       messageId,
