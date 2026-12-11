@@ -61,6 +61,8 @@ export function hostBotChatItems(args: {
       }
     }))
   const items: WorkspaceListItem[] = []
+  // A folded chat's open worker leads, so the line in front stays reachable.
+  const inFront: WorkspaceListItem[] = []
   for (const chatView of view.chats) {
     const { chat } = chatView
     items.push({
@@ -79,6 +81,11 @@ export function hostBotChatItems(args: {
       }
     })
     if (!chatView.open) {
+      for (const branch of chatView.lines) {
+        if (branch.lines.some((line) => line.row.isActive)) {
+          inFront.push(...lineItems(branch, view.notes.get(branch.id)))
+        }
+      }
       continue
     }
     for (const branch of chatView.lines) {
@@ -102,5 +109,5 @@ export function hostBotChatItems(args: {
   for (const branch of view.stray) {
     items.push(...lineItems(branch, view.notes.get(branch.id)))
   }
-  return items
+  return [...inFront, ...items]
 }

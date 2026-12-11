@@ -123,4 +123,23 @@ describe('hostBotChatItems', () => {
       'side-read'
     ])
   })
+
+  it('keeps the worker in front visible under a folded idle chat with its tab open', () => {
+    const idle = { ...chat('side', true, ['mine']), live: 'idle' as const }
+    const result = hostBotChatItems({
+      tree: { chats: [idle], workspaceChats: { mine: 'side' } },
+      branches: [{ id: 'mine', lines: [item('mine', true)] }],
+      home: item('home'),
+      homeIdentity: 'home',
+      hostKey: 'host',
+      botId: 'agent',
+      folds: {},
+      steps: {},
+      dimmed: false
+    })
+    const ids = (result ?? []).map(
+      (entry) => entry.view.botChat?.chat.chatId ?? entry.row.worktreeId
+    )
+    expect(ids).toEqual(['mine', 'side'])
+  })
 })
