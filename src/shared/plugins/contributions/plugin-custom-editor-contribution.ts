@@ -4,6 +4,7 @@ import { pluginIdSchema, pluginRelativePathSchema } from '../manifest/plugin-man
 import {
   pluginFieldDoc,
   pluginPathFieldDoc,
+  PLUGIN_EDITOR_AGENT_PROMPT_SINCE,
   PLUGIN_EDITOR_FRAME_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_SOURCE_MODULES_SINCE
@@ -88,6 +89,16 @@ export const pluginCustomEditorContributionSchema = z
           PLUGIN_EDITOR_FRAME_SINCE,
           ['isolated']
         )
+      ),
+    agentPrompt: z
+      .boolean()
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Show a host prompt bar below this editor so the user can describe a change to the file or its selected part (`orca.document.setSelection`) and send or add it to an agent chat. Defaults to `false`.',
+          PLUGIN_EDITOR_AGENT_PROMPT_SINCE,
+          [true]
+        )
       )
   })
   .strict()
@@ -107,4 +118,8 @@ export function customEditorContentKind(editor: {
   contentKind?: PluginCustomEditorContentKind
 }): PluginCustomEditorContentKind {
   return editor.contentKind ?? 'text'
+}
+
+export function customEditorAgentPrompt(editor: { agentPrompt?: boolean }): boolean {
+  return editor.agentPrompt === true
 }

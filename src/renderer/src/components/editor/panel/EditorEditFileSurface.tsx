@@ -254,6 +254,9 @@ export function EditorEditFileSurface({
 
   // Remount per pane/path so cleanup snapshots scroll instead of reusing an instance across files.
   const monacoRemountKey = `${viewStateScopeId}\u0000${activeFile.filePath}`
+  const activeReveal = matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
+    ? pendingEditorReveal
+    : null
   const monacoEditor = (
     // Contain Monaco initialization errors to this pane; retry remounts the editor.
     <RecoverableRenderErrorBoundary
@@ -286,21 +289,9 @@ export function EditorEditFileSurface({
         worktreeId={activeFile.worktreeId}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled && isMarkdown}
         conflictDecorationsEnabled={activeFile.conflict?.conflictStatus === 'unresolved'}
-        revealLine={
-          matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
-            ? pendingEditorReveal.line
-            : undefined
-        }
-        revealColumn={
-          matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
-            ? pendingEditorReveal.column
-            : undefined
-        }
-        revealMatchLength={
-          matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
-            ? pendingEditorReveal.matchLength
-            : undefined
-        }
+        revealLine={activeReveal?.line}
+        revealColumn={activeReveal?.column}
+        revealMatchLength={activeReveal?.matchLength}
         markdownDocuments={isMarkdown ? markdownDocuments.markdownDocuments : undefined}
       />
     </RecoverableRenderErrorBoundary>
@@ -311,6 +302,8 @@ export function EditorEditFileSurface({
       key={`${activeFile.id}\u0000${customEditor.key}`}
       editor={customEditor}
       fileId={activeFile.id}
+      worktreeId={activeFile.worktreeId}
+      relativePath={activeFile.relativePath}
       content={currentContent}
       readOnly={activeFile.readOnly === true}
       onContentChange={handleContentChange}
@@ -382,13 +375,13 @@ export function EditorEditFileSurface({
     <div className="flex flex-1 min-h-0 flex-col">
       {externalChangeBanner}
       {customEditor ? null : (
-        <PluginEditorSourceFallbackNotice fileId={activeFile.id} filePath={activeFile.filePath} />
-      )}
-      {customEditor ? null : (
-        <PluginFileTypeSuggestion
-          filePath={activeFile.filePath}
-          purpose={monacoLanguage === 'plaintext' ? 'open' : 'editor'}
-        />
+        <>
+          <PluginEditorSourceFallbackNotice fileId={activeFile.id} filePath={activeFile.filePath} />
+          <PluginFileTypeSuggestion
+            filePath={activeFile.filePath}
+            purpose={monacoLanguage === 'plaintext' ? 'open' : 'editor'}
+          />
+        </>
       )}
       {activeFile.conflict && (
         <ConflictBanner
@@ -407,8 +400,9 @@ function matchesPendingEditorReveal(
   file: Pick<OpenFile, 'id' | 'filePath'>,
   viewStateId: string
 ): reveal is PendingEditorReveal {
-  if (!reveal || (reveal.viewStateId && reveal.viewStateId !== viewStateId)) {
-    return false
-  }
-  return reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath
+  return (
+    reveal !== null &&
+    (!reveal.viewStateId || reveal.viewStateId === viewStateId) &&
+    (reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath)
+  )
 }
