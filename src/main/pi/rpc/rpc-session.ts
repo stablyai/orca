@@ -125,7 +125,8 @@ export class PiRpcSession {
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
       this.probeDirectory,
-      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
+      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events),
+      this.turns
     )
     this.connection = (
       deps.openConnection ??
@@ -230,10 +231,9 @@ export class PiRpcSession {
       sessionId: this.input.identity.sessionId,
       error
     })
-    if (!this.openedLink) {
-      return
+    if (this.openedLink) {
+      closeFailedPiSession(this, this.deps.logger)
     }
-    closeFailedPiSession(this, this.deps.logger)
   }
 
   drainObservedExit(): Promise<void> {

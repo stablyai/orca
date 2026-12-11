@@ -38,7 +38,8 @@ function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
     },
     () => {},
     null,
-    () => {}
+    () => {},
+    { working: true, delivery: { hold: () => false } }
   )
   return { transitions, sent, dialogs }
 }

@@ -14,6 +14,7 @@ import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-s
 import type Database from '../../sqlite/sync-database'
 import { PiHistoryCapture, type PiHistoryAnchor } from './history/rpc-history-capture'
 import { decodePiHistoryClaim, readPiHistoryJournalView } from './history/rpc-history-journal-view'
+import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { PiRpcTurns } from './rpc-turns'
 
 const databases: Database.Database[] = []
@@ -156,8 +157,17 @@ function chat(opts: { anchor?: PiHistoryAnchor; reattached?: boolean }) {
   const view = () => readPiHistoryJournalView(journal, new Set(['pi.jsonl']))
   const pending = () => requests.map(({ method }) => method)
   const receive = (frames: JsonlRpcRecord[]) => frames.forEach((frame) => turns.receive(frame))
+  const dialogs = new PiRpcDialogCallbacks(
+    lane,
+    async () => {},
+    () => {},
+    null,
+    () => {},
+    turns
+  )
   return {
     turns,
+    dialogs,
     history,
     writes,
     claims,
@@ -193,6 +203,43 @@ it("writes a slash command's extension message after the command's opener, then 
   const turnEnd = c.writes.at(-1)!
   expect(turnEnd.kind).toBe('timeline-settlement')
   expect(c.lastClaim()).toMatchObject({ entry: 'e2', sequence: turnEnd.sequence })
+})
+
+const NOTIFY = {
+  type: 'extension_ui_request',
+  id: 'n-1',
+  method: 'notify',
+  message: 'MCP servers: docs'
+}
+const NOTICE_ROW = {
+  scope: 'thread',
+  body: { kind: 'status', tone: 'notice', text: 'MCP servers: docs' }
+}
+
+it("writes a slash command's notify after the command's opener", async () => {
+  const c = chat(OPENED)
+  void c.turns.submit('send-1', TS, { type: 'prompt', message: '/mcp' })
+  await Promise.resolve()
+  c.dialogs.receive(NOTIFY)
+  expect(c.writes).toEqual([])
+  c.turns.receive(HANDLED)
+
+  expect(c.writes.slice(0, 3)).toMatchObject([
+    { kind: 'turn-open' },
+    { kind: 'turn-opener' },
+    { kind: 'guarded-item', ...NOTICE_ROW }
+  ])
+})
+
+it('shows a notify outside any prompt at once, without claiming Pi history', async () => {
+  // Notify is not Pi history, so it shows even before a capture could claim past it.
+  const c = chat({})
+  c.dialogs.receive(NOTIFY)
+  await settle()
+
+  expect(c.writes).toMatchObject([{ kind: 'guarded-item', ...NOTICE_ROW }])
+  expect(c.pending()).toEqual([])
+  expect(c.claims).toEqual([])
 })
 
 it('shows a held extension message on its own when Pi refuses the prompt', async () => {
