@@ -62,7 +62,7 @@ export function createRuntimeRunTerminalRetention(
     sleepRunWorkspace: async (run) => {
       const ptyId = run.terminalPtyId
       if (!run.workspaceId || !ptyId) {
-        return false
+        return 'failed'
       }
       try {
         // Sleep only this PTY, preserving other live terminals and the agent resume state.
@@ -74,15 +74,18 @@ export function createRuntimeRunTerminalRetention(
           sleep.livePtyIds.length === 0 ||
           (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId))
         if (!slept) {
-          return false
+          // The sole-PTY guard stops nothing when another terminal is live here.
+          const refusedForOthers =
+            sleep.stoppedPtyIds.length === 0 && sleep.livePtyIds.some((id) => id !== ptyId)
+          return refusedForOthers ? 'shared' : 'failed'
         }
       } catch (error) {
         console.error('[automations] could not sleep a run workspace:', error)
-        return false
+        return 'failed'
       }
       // Preserve tab and pane keys for resuming the slept agent.
       await service.markDispatchResult({ runId: run.id, status: run.status, terminalPtyId: null })
-      return true
+      return 'slept'
     },
     inAutomationLane: (automationId, operation) =>
       service.runInAutomationLane(automationId, operation),
