@@ -266,6 +266,59 @@ describe('Relay credential recovery', () => {
     }
   })
 
+  // The director learns pending's install within the 90 s tolerance: retries stay quick and the screen never
+  // calls the credential refused.
+  it('heals a pending credential within 90 s without showing it refused', async () => {
+    vi.useFakeTimers()
+    const healAt = Date.now() + 60_000
+    const withPending: MobileRelayCredentialBundle = {
+      ...bundle,
+      pending: { token: 'C'.repeat(43), hash: 'D'.repeat(43), reqId: 'rotate-lost' }
+    }
+    const moved = { ...relay, cellUrl: 'https://relay-c2.onorca.dev', assignmentEpoch: 8 }
+    const openRelay = vi.fn((cell: typeof relay, credential: { token: string }) => {
+      if (cell.cellUrl !== moved.cellUrl || credential.token !== withPending.pending?.token) {
+        return new FakeRelaySession('disconnected', new RelayOuterError(4409))
+      }
+      const accepted = new FakeRelaySession('connected')
+      accepted.getResumeConfirmation = () => ({
+        v: 1,
+        reqId: 'confirm-1',
+        currentVersion: 3,
+        acceptedAs: 'current',
+        renewed: true,
+        resumeExpiresAt: 2_000_000_000_000
+      })
+      return accepted
+    })
+    const resolveRelay = vi.fn(async ({ resumeToken }: { resumeToken: string }) => {
+      if (resumeToken !== withPending.pending?.token || Date.now() < healAt) {
+        throw new RelayDirectorHttpError(401, null)
+      }
+      return moved
+    })
+    const logical = new FakeLogicalClient('disconnected', 'relay')
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openRelay,
+        readBundle: vi.fn(async () => withPending),
+        resolveRelay,
+        directUnavailable: true
+      })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(70_000)
+      expect(logical.getState()).toBe('connected')
+      expect(logical.setRelayHostReachability).not.toHaveBeenCalledWith('credential-refused')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   // A refused pending may still commit, so it stays dialable, but only on the slow credential reprobe.
   it('backs a refused pending off to the slow credential reprobe', async () => {
     vi.useFakeTimers()

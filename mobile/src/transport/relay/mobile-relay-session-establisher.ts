@@ -82,7 +82,7 @@ export class MobileRelaySessionEstablisher {
   ): Promise<
     | { outcome: 'established' }
     | { outcome: 'aborted' }
-    | { outcome: 'failed'; error: Error | null; evidence?: Error }
+    | { outcome: 'failed'; error: Error | null; evidence?: Error; directorRefusal?: Error }
   > {
     let lastError: Error | null = null
     let refusal: Error | undefined
@@ -136,15 +136,14 @@ export class MobileRelaySessionEstablisher {
       this.pendingLookupNext ||= pendingToken !== undefined && credential.token !== pendingToken
       directorRefusal = result.error
     }
+    const verdictless = relayHostReachabilityForFailure(lastError) === 'connecting'
     return {
       outcome: 'failed',
       error: lastError,
-      // A verdict-less last failure (say, a director 503 for pending) must not reopen the refused verdict. Pending's
-      // cell answer after a director 401 names no verdict, so the 401 stands and pending attempts still count.
-      evidence:
-        relayHostReachabilityForFailure(lastError) === 'connecting'
-          ? (refusal ?? directorRefusal)
-          : undefined
+      // A verdict-less last failure (say, a director 503 for pending) must not reopen the refused verdict.
+      evidence: verdictless ? refusal : undefined,
+      // Pending's verdict-less cell answer after a director 401 still counts toward slowing retries.
+      directorRefusal: verdictless ? directorRefusal : undefined
     }
   }
 

@@ -28,7 +28,8 @@ export type RelayReconnectDependencies = RetryTimerDependencies & {
 type RecoveryGate = 'external-signal' | 'fresh-credential'
 // evidence: an earlier refusal in the attempt, when the final error names no verdict, keeps that verdict standing.
 // spare: a speculative dial beside a still-live session (foreground hedge, lease rotation).
-type DialOutcome = { evidence?: Error | null; spare?: boolean }
+// directorRefusal: a director 401 earlier in the attempt, which paces retries without reaching the screen.
+type DialOutcome = { evidence?: Error | null; spare?: boolean; directorRefusal?: Error }
 type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notifyForeground'>
 
 export class RelayReconnectController {
@@ -241,7 +242,7 @@ export class RelayReconnectController {
   registerFailure(error: Error | null, scheduleRetry = true, dial: DialOutcome = {}): void {
     // Bank rejection evidence before gated early return, except when a live authenticated relay disproves revocation.
     if (!this.activeSession) {
-      this.evidence.record(dial.evidence ?? error)
+      this.evidence.record(dial.evidence ?? error, dial.directorRefusal ?? error)
     }
     const now = this.dependencies.now()
     // Booked before any gate return, so a later reset or demand never dials ahead of it.

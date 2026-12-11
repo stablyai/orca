@@ -47,10 +47,11 @@ describe('RelayReconnectController offline backoff', () => {
   function waitBeforeRetry(
     reconnect: Reconnect,
     onRetry: ReturnType<typeof vi.fn>,
-    failure: Error = hostOffline()
+    failure: Error = hostOffline(),
+    dial: Parameters<Reconnect['registerFailure']>[2] = {}
   ): number {
     const before = onRetry.mock.calls.length
-    reconnect.registerFailure(failure)
+    reconnect.registerFailure(failure, true, dial)
     let waited = 0
     while (onRetry.mock.calls.length === before && waited < 10 * 60_000) {
       vi.advanceTimersByTime(100)
@@ -202,6 +203,27 @@ describe('RelayReconnectController offline backoff', () => {
       expect(slowWait).toBe(75_000)
       expect(reachability.at(-1)).toBe('credential-refused')
       expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(150_000)
+    })
+
+    it('starts a new streak when the last refusal is long past its wait', () => {
+      const { reconnect, onRetry } = reporting()
+      waitBeforeRetry(reconnect, onRetry, refused())
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(1_000)
+    })
+
+    // With a pending credential an attempt can end on pending's verdict-less cell answer after the 401.
+    it('paces a pending attempt by its director refusal and publishes refused only with the slow wait', () => {
+      const { reconnect, onRetry, reachability } = reporting()
+      const pendingAttempt = () =>
+        waitBeforeRetry(reconnect, onRetry, new RelayOuterError(4409), {
+          directorRefusal: refused()
+        })
+      expect(pendingAttempt()).toBe(500)
+      vi.advanceTimersByTime(90_000)
+      expect(reachability).not.toContain('credential-refused')
+      expect(pendingAttempt()).toBe(75_000)
+      expect(reachability.at(-1)).toBe('credential-refused')
     })
 
     it('starts the slow cadence at its shortest wait after a long run of other failures', () => {

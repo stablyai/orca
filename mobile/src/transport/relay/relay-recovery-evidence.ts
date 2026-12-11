@@ -31,17 +31,25 @@ export class RelayRecoveryEvidence {
   }
 
   // Paces a failed dial's retry by the same evidence that shows "Relay refused access".
+  // The first slow wait also publishes the refused verdict, which a pending credential's alternating cell
+  // answers keep the latch from reaching on its own.
   failureDelayMs(hostOffline: boolean, failures: number, redial: boolean, floorMs: number): number {
-    return (
-      this.directorRefusals.slowDelayMs(this.delays, failures, floorMs) ??
-      this.delays.failureDelayMs(hostOffline, failures, redial, floorMs)
-    )
+    const slow = this.directorRefusals.slowDelayMs(this.delays, failures, floorMs)
+    if (slow === null) {
+      return this.delays.failureDelayMs(hostOffline, failures, redial, floorMs)
+    }
+    const reported = this.hostReachability.current()
+    if (reported !== 'credential-refused' && reported !== 'signed-out') {
+      this.hostReachability.assert('credential-refused')
+    }
+    return slow
   }
 
-  record(error: Error | null): void {
+  // directorRefusal: the attempt's director 401, which paces retries but is not the screen's verdict.
+  record(error: Error | null, directorRefusal: Error | null = error): void {
     this.pairingRejection.record(error)
     this.hostReachability.record(error)
-    this.directorRefusals.note(error)
+    this.directorRefusals.note(directorRefusal)
   }
 
   assert(reachability: RelayHostReachability): void {

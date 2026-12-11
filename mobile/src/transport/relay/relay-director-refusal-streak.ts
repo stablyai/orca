@@ -5,6 +5,8 @@ import type { RelayRetryDelays } from './mobile-relay-retry-delays'
 // Director 401s also come from transient edge states (a verify timeout, a cached refusal, an export freeze, a
 // director booting before it is seeded), which clear within about a minute.
 const RELAY_DIRECTOR_REFUSAL_SLOW_AFTER_MS = 90_000
+// A refusal this long past the wait booked after it is old news: a fresh one starts a new streak.
+const RELAY_DIRECTOR_REFUSAL_STALE_MS = 5 * 60_000
 const RELAY_DIRECTOR_REFUSAL_MAX_SLOW_STEP = 8
 
 export function isDirectorRefusal(error: Error | null): boolean {
@@ -12,28 +14,37 @@ export function isDirectorRefusal(error: Error | null): boolean {
 }
 
 // A director 401 can be stale (a moved host, a pending install it has not seen yet), so it keeps the normal
-// backoff until both the screen shows "Relay refused access" and the refusals have lasted 90 s; only then do
-// retries take the slow credential reprobe cadence instead of asking the director again every few seconds.
+// backoff until the refusals have lasted 90 s over at least as many attempts as the screen's refused verdict
+// needs; only then do retries take the slow credential reprobe cadence.
 export class RelayDirectorRefusalStreak {
   private attempts = 0
   private firstAt = 0
+  private lastAt = 0
   private slowWaits = 0
+  private lastSlowWaitMs = 0
 
   constructor(private readonly now: () => number) {}
 
   // Any other outcome ends the streak: the director's answer is no longer the latest evidence.
   note(error: Error | null): void {
-    if (!isDirectorRefusal(error)) {
+    const now = this.now()
+    if (
+      !isDirectorRefusal(error) ||
+      now - this.lastAt > RELAY_DIRECTOR_REFUSAL_STALE_MS + this.lastSlowWaitMs
+    ) {
       this.clear()
+    }
+    if (!isDirectorRefusal(error)) {
       return
     }
     if (this.attempts++ === 0) {
-      this.firstAt = this.now()
+      this.firstAt = now
     }
+    this.lastAt = now
   }
 
   clear(): void {
-    this.attempts = this.slowWaits = 0
+    this.attempts = this.slowWaits = this.lastSlowWaitMs = 0
   }
 
   // Null while the streak may still be transient. The step counts this streak's slow waits, capped by the
@@ -46,6 +57,7 @@ export class RelayDirectorRefusalStreak {
       return null
     }
     const step = Math.min(this.slowWaits++, failureCount - 1, RELAY_DIRECTOR_REFUSAL_MAX_SLOW_STEP)
-    return Math.max(floorMs, delays.gateReprobeDelayMs(Math.max(0, step)))
+    this.lastSlowWaitMs = Math.max(floorMs, delays.gateReprobeDelayMs(Math.max(0, step)))
+    return this.lastSlowWaitMs
   }
 }
