@@ -111,26 +111,30 @@ export async function runKnownSshWorktreeFetch(
 export async function prefetchKnownSshWorktreesForRepos(
   set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
   requests: readonly { repoId: string; executionHostId: SshExecutionHostId }[]
-): Promise<void> {
+): Promise<Set<string>> {
+  const covered = new Set<string>()
   if (requests.length === 0) {
-    return
+    return covered
   }
   const listKnownBatch = window.api.worktrees.listKnownForExecutionHosts
   if (typeof listKnownBatch !== 'function') {
     await Promise.all(
-      requests.map(({ repoId, executionHostId }) =>
-        fetchKnownSshWorktreesForRepo(set, repoId, executionHostId)
-      )
+      requests.map(async ({ repoId, executionHostId }) => {
+        if (await fetchKnownSshWorktreesForRepo(set, repoId, executionHostId)) {
+          covered.add(`${repoId}\0${executionHostId}`)
+        }
+      })
     )
-    return
+    return covered
   }
   const results = await listKnownBatch({ requests: [...requests] })
   requests.forEach(({ repoId, executionHostId }, index) => {
     const result = results?.[index]
-    if (result) {
-      admitKnownSshWorktreeResult(set, repoId, executionHostId, result)
+    if (result && admitKnownSshWorktreeResult(set, repoId, executionHostId, result)) {
+      covered.add(`${repoId}\0${executionHostId}`)
     }
   })
+  return covered
 }
 
 function admitKnownSshWorktreeResult(
