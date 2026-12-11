@@ -272,7 +272,13 @@ export class CodexAccountHistoryPasses {
 
   private async passOutcome(key: string, accountHome: string, shared: boolean): Promise<string> {
     const storeHome = getSystemCodexHomePath()
+    // What Windows raises for a folder whose files are open; another volume or a user's own link
+    // refuses without these, and is not retried.
+    let heldOpen = false
     const onWarning = (error: unknown): void => {
+      const code = (error as NodeJS.ErrnoException | null)?.code
+      heldOpen ||=
+        process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
       console.warn('[codex-account-history] Account history was not fully shared:', error)
     }
     // Whatever this pass settles, an older busy retry no longer speaks for the home.
@@ -304,12 +310,15 @@ export class CodexAccountHistoryPasses {
         this.retryWhenIdle(key, accountHome)
       }
       // Only a lock folder that couldn't link starts the helper again each pass; a history folder
-      // that failed (an antivirus handle, say) is cheap to retry.
-      if (
-        result === 'private' &&
-        !(await isLinkedDirectory(join(accountHome, WRITER_LOCKS), join(storeHome, WRITER_LOCKS)))
-      ) {
-        this.lockFolderFailedAt.set(key, Date.now())
+      // a handle held open (a live Codex, an antivirus) is cheap to retry, and frees by itself.
+      if (result === 'private') {
+        if (
+          !(await isLinkedDirectory(join(accountHome, WRITER_LOCKS), join(storeHome, WRITER_LOCKS)))
+        ) {
+          this.lockFolderFailedAt.set(key, Date.now())
+        } else if (heldOpen) {
+          this.retryWhenIdle(key, accountHome)
+        }
       }
       return result
     } catch (error) {
