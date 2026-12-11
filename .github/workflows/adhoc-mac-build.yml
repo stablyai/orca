@@ -1,6 +1,6 @@
-name: Adhoc macOS + Windows Dev Build
+name: Adhoc macOS + Windows + Linux Dev Build
 
-# Build trusted repo refs on demand: signed/notarized macOS and unsigned Windows, with qualified orcad slots; PR/release pipelines own other gates. Publish to orca-adhoc so branch experiments cannot enter main’s hourly channel or crowd stable/RC release feeds. Dispatch main’s workflow with -f ref=my-branch to avoid stale YAML. Writes use the hourly GitHub App installed on orca-adhoc (setup-hourly-release-token.sh); GITHUB_TOKEN cannot publish cross-repo. Ref vetting rejects PR refs and unreachable SHAs before source runs beside signing secrets.
+# Build trusted repo refs on demand: signed/notarized macOS, unsigned Windows, and Linux (x64 + arm64), with qualified orcad slots; PR/release pipelines own other gates. Publish to orca-adhoc so branch experiments cannot enter main’s hourly channel or crowd stable/RC release feeds. Dispatch main’s workflow with -f ref=my-branch to avoid stale YAML. Writes use the hourly GitHub App installed on orca-adhoc (setup-hourly-release-token.sh); GITHUB_TOKEN cannot publish cross-repo. Ref vetting rejects PR refs and unreachable SHAs before source runs beside signing secrets.
 
 on:
   workflow_dispatch:
@@ -181,6 +181,7 @@ jobs:
     with:
       ref: ${{ needs.resolve-ref.outputs.sha }}
       reuse_windows_prebuild_cache: true
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   release-javascript:
     needs: [resolve-ref, orcad-template-support]
@@ -232,7 +233,7 @@ jobs:
             --repo "$ADHOC_REPO" \
             --title "$NAME" \
             --draft \
-            --notes "Adhoc macOS and Windows dev build of \`$REF\` at commit \`$short_sha\`.
+            --notes "Adhoc macOS, Windows, and Linux dev build of \`$REF\` at commit \`$short_sha\`.
 
           Built from [\`stablyai/orca@$short_sha\`](https://github.com/stablyai/orca/commit/$SHA), cut by @$ACTOR.
 
@@ -273,8 +274,8 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-    # Notary waits dominate; 12 vCPUs packaged no faster than the hourly build’s 6.
-    runs-on: blacksmith-6vcpu-macos-15
+    # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
     # Allow 150min for install 3×10 + publish 2×45 + ~25 setup/build/verify; outer timeout would prevent cleanup.
     timeout-minutes: 150
     env:
@@ -325,7 +326,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/Library/Caches/orca-node-runtime
-          key: orca-node-runtime-mac-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -338,9 +339,9 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-builder-mac-${{ steps.eb-versions.outputs.versions }}
+          key: electron-builder-mac-${{ matrix.arch }}-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-mac-
+            electron-builder-mac-${{ matrix.arch }}-
 
       # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
       - name: Prune stale Electron downloads
@@ -418,6 +419,10 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: matrix.arch == 'arm64'
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       # Mint the one-hour write token after build, just before potentially long notarization/publish.
       - name: Checkout workflow packaging scripts
         uses: actions/checkout@v6
@@ -438,7 +443,7 @@ jobs:
           timeout_minutes: 45
           max_attempts: 2
           retry_wait_seconds: 30
-          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-arm64 darwin-x64 && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_ADHOC=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
+          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-${{ matrix.arch }} && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_ADHOC=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
         env:
           ORCA_ADHOC_BUILD_VERSION: ${{ needs.orcad-template-support.outputs.version }}
           ORCA_BUILD_COMMIT: ${{ needs.orcad-template-support.outputs.commit }}
@@ -493,6 +498,21 @@ jobs:
           files=()
           while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
           gh release upload "$TAG" "${files[@]}" --repo "$ADHOC_REPO" --clobber
+
+      - name: Upload optional Bun AOT runtime asset
+        if: matrix.arch == 'arm64'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "$ADHOC_REPO" --clobber
+          fi
 
       - name: Stage verified architecture manifest
         uses: actions/upload-artifact@v7
@@ -685,6 +705,43 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/dev-channel-win-publish.yml
+    secrets: inherit
+    with:
+      channel: adhoc
+      tag: v${{ needs.orcad-template-support.outputs.version }}
+      wait_for_mac_job: build-adhoc-mac
+
+  # Build Linux x64 + arm64 artifacts alongside Mac; publication waits below.
+  build-adhoc-linux:
+    needs: [resolve-ref, orcad-template-support, release-javascript]
+    if: >-
+      !cancelled() && github.repository == 'stablyai/orca' &&
+      needs.orcad-template-support.result == 'success' &&
+      needs.release-javascript.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-build.yml
+    secrets: inherit
+    with:
+      channel: adhoc
+      tag: v${{ needs.orcad-template-support.outputs.version }}
+      ref: ${{ needs.resolve-ref.outputs.sha }}
+      version: ${{ needs.orcad-template-support.outputs.version }}
+      orcad_template: ${{ needs.orcad-template-support.outputs.ships == 'true' }}
+      stage_only: true
+      javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  # Prefetch the Linux packages during notarization; the publisher still waits for Mac success.
+  publish-adhoc-linux:
+    needs: [orcad-template-support, build-adhoc-linux]
+    if: >-
+      !cancelled() && needs.orcad-template-support.result == 'success' &&
+      needs.build-adhoc-linux.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
     secrets: inherit
     with:
       channel: adhoc

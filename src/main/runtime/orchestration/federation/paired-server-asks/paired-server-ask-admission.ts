@@ -7,14 +7,18 @@ import { deliverPeerMailToBot } from '../../../rpc/methods/orchestration/federat
 import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
 import {
   dropPairedServerAsk,
+  getPairedServerAsk,
   listPairedServerAsks,
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import { pairedServerLabel } from './paired-server-display-name'
 
 // Admissions running now, by message id, so two answers or two passes never admit one ask twice.
 const admitting = new Set<string>()
+
+class AskNoLongerAdmitted extends Error {}
 
 async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
   const db = runtime.getOrchestrationDb()
@@ -36,8 +40,13 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   // Named as this computer's own catalog names it, never as the server says.
   const serverName = await runtime
     .resolveOrchestrationWorkerServer(row.environment_id)
-    .then((server) => toSafeDisplayLine(server.name))
+    .then((server) => toSafeDisplayLine(pairedServerLabel(server).name))
     .catch(() => '')
+  // Settled while the name was read (declined, reheld on switch off, or delivered): nothing to deliver.
+  if (getPairedServerAsk(db, row.message_id)?.state !== 'admit') {
+    return
+  }
+  let dropped = false
   try {
     const routed = await deliverPeerMailToBot(
       runtime,
@@ -50,17 +59,33 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       },
       pairing,
       peerMailSenderSnapshot(ask.senderLabel, ask.sender),
+      // Asks a server sends this computer are admitted as its own bot mail is, whoever's they are.
+      null,
       {
         environmentId: row.environment_id,
         serverName,
-        alsoOnAdmitted: () => void dropPairedServerAsk(db, row.message_id)
+        alsoOnAdmitted: () => {
+          if (dropped) {
+            return
+          }
+          // Reheld on switch off, declined, or settled before commit: roll back this delivery atomically.
+          if (!dropPairedServerAsk(db, row.message_id, 'admit')) {
+            throw new AskNoLongerAdmitted()
+          }
+          dropped = true
+        }
       }
     )
     if (routed !== 'delivered') {
       // Only an agent's bot takes these; anything else is declined.
       decline()
+    } else {
+      runtime.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
     }
   } catch (error) {
+    if (error instanceof AskNoLongerAdmitted) {
+      return
+    }
     if (error instanceof OrchestrationError && error.code === 'delivery_in_progress') {
       return
     }

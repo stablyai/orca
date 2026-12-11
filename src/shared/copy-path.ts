@@ -1,33 +1,44 @@
-import type { BigIntStats, CopyOptions } from 'node:fs'
+import type { EventEmitter } from 'node:events'
+import { createReadStream, createWriteStream, type BigIntStats, type CopyOptions } from 'node:fs'
 import { chmod, copyFile, cp, lstat, mkdir, readdir, stat, unlink, utimes } from 'node:fs/promises'
 import { dirname, join, parse, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+
+type CopyPathOptions = CopyOptions &
+  ({ signal?: undefined } | { signal: AbortSignal; mode?: never })
 
 // fs.cp opens every source folder with opendir, which can crash the process on Windows when the
 // open fails (#50997); there, walk folders with readdir and copy files the way fs.cp does.
 export async function copyPath(
   source: string,
   destination: string,
-  options?: CopyOptions
+  options?: CopyPathOptions
 ): Promise<void> {
-  if (process.platform !== 'win32' || !options?.recursive) {
+  if (!options?.signal && (process.platform !== 'win32' || !options?.recursive)) {
     return cp(source, destination, options)
   }
-  return copyTreeEntry(source, destination, options, true)
+  await copyTreeEntry(source, destination, options, true)
+  options.signal?.throwIfAborted()
 }
 
 async function copyTreeEntry(
   source: string,
   destination: string,
-  options: CopyOptions,
+  options: CopyPathOptions,
   isRoot: boolean
 ): Promise<void> {
+  options.signal?.throwIfAborted()
   if (options.filter && !(await options.filter(source, destination))) {
     return
   }
   const statPath = (path: string): Promise<BigIntStats> =>
     options.dereference ? stat(path, { bigint: true }) : lstat(path, { bigint: true })
   const sourceStat = await statPath(source)
-  if (!sourceStat.isDirectory() && (isRoot || !sourceStat.isFile())) {
+  if (
+    (!sourceStat.isDirectory() && !sourceStat.isFile()) ||
+    (isRoot && !sourceStat.isDirectory() && !options.signal) ||
+    (sourceStat.isDirectory() && !options.recursive)
+  ) {
     // Links and the root's own checks stay with fs.cp; it opens no folder for a non-folder.
     return cp(source, destination, { ...options, recursive: false, filter: undefined })
   }
@@ -41,6 +52,9 @@ async function copyTreeEntry(
     throw copyError('ERR_FS_CP_EINVAL', 'src and dest cannot be the same', destination)
   }
   if (sourceStat.isFile()) {
+    if (isRoot) {
+      await mkdir(dirname(destination), { recursive: true })
+    }
     return copyTreeFile(source, destination, sourceStat, destinationStat, options)
   }
   if (destinationStat && !destinationStat.isDirectory()) {
@@ -78,7 +92,7 @@ async function copyTreeFile(
   destination: string,
   sourceStat: BigIntStats,
   destinationStat: BigIntStats | null,
-  options: CopyOptions
+  options: CopyPathOptions
 ): Promise<void> {
   if (destinationStat) {
     if (destinationStat.isDirectory()) {
@@ -97,7 +111,9 @@ async function copyTreeFile(
     await unlink(destination)
   }
   const mode = Number(sourceStat.mode)
-  await copyFile(source, destination, options.mode)
+  await (options.signal
+    ? copyFileWithSignal(source, destination, options.signal)
+    : copyFile(source, destination, options.mode))
   if (options.preserveTimestamps) {
     if ((mode & 0o200) === 0) {
       await chmod(destination, mode | 0o200)
@@ -108,8 +124,28 @@ async function copyTreeFile(
   await chmod(destination, mode)
 }
 
+async function copyFileWithSignal(
+  source: string,
+  destination: string,
+  signal: AbortSignal
+): Promise<void> {
+  signal.throwIfAborted()
+  const input = createReadStream(source)
+  const output = createWriteStream(destination, { flags: 'wx', mode: 0o600 })
+  // Join both descriptors before callers release the lock that guards the destination.
+  const closed = [input, output].map(
+    (stream: EventEmitter) =>
+      new Promise<void>((resolveClose) => stream.once('close', resolveClose))
+  )
+  try {
+    await pipeline(input, output, { signal })
+  } finally {
+    await Promise.all(closed)
+  }
+}
+
 // fs.cp's isSrcSubdir plus checkParentPaths: catches a destination reached through a junction.
-async function assertNotCopyIntoSelf(
+export async function assertNotCopyIntoSelf(
   source: string,
   sourceStat: BigIntStats,
   destination: string
@@ -131,6 +167,7 @@ async function assertNotCopyIntoSelf(
     parent !== sourceParent && parent !== parse(parent).root;
     parent = dirname(parent)
   ) {
+    // A missing folder is not the source, but a higher one reached through a junction may be.
     const parentStat = await stat(parent, { bigint: true }).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') {
@@ -139,10 +176,7 @@ async function assertNotCopyIntoSelf(
         throw error
       }
     )
-    if (!parentStat) {
-      return
-    }
-    if (isSameFile(sourceStat, parentStat)) {
+    if (parentStat && isSameFile(sourceStat, parentStat)) {
       throw intoSelf()
     }
   }

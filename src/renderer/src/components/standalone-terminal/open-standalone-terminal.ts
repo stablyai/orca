@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DashboardCardTerminalInput } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import type { MacOptionAsAlt } from '@/components/terminal-pane/input/keyboard/terminal-option-shortcut-policy'
@@ -47,6 +48,9 @@ export type StandaloneTerminal = {
 /** Null when xterm can't open in the container. */
 export function openStandaloneTerminal(args: StandaloneTerminalArgs): StandaloneTerminal | null {
   const { container, kittyKeyboardModes } = args
+  if (Terminal.strings) {
+    Terminal.strings.promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
+  }
   const terminal = new Terminal(args.options)
   try {
     terminal.open(container)

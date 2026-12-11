@@ -3,7 +3,7 @@ import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import { launchAgentInExistingWorkspace } from './mobile-existing-agent-launch'
 import { reserveMobileAgentLaunch } from './mobile-agent-launch-reservation'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
@@ -146,7 +146,6 @@ export async function launchNewTabAgentThroughHost(args: {
       2400
     )
   } else if (launched.promptDelivered && options?.initialPrompt) {
-    triggerSuccess()
     showToast(
       options.successToast ?? translate('session.newTabAgentHostLaunch.notesSent', 'Notes sent')
     )

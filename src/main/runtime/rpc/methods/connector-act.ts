@@ -4,7 +4,6 @@ import {
   CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE
 } from '../../../../shared/connector-cloud-features'
-import type { ConnectorActErrorCode } from '../../../../shared/connector-action-contract'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
@@ -23,7 +22,12 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
+import {
+  observeSlackAction,
+  slackActionAcknowledgement
+} from '../../../external-conversations/connector-acknowledgement'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { ConnectorActError, requireCardCapability } from './connector-act-error'
 import {
   hostNotSignedIn,
   orcaCloudNeedsSignIn,
@@ -31,15 +35,7 @@ import {
   type OrcaSignInServer
 } from '../../../../shared/bots/host-orca-sign-in'
 
-/** A refusal whose code the CLI reads and whose message a bot can act on. */
-export class ConnectorActError extends Error {
-  constructor(
-    readonly code: ConnectorActErrorCode,
-    message: string
-  ) {
-    super(message)
-  }
-}
+export { ConnectorActError } from './connector-act-error'
 
 /** `slack find --search` with no place searches the Slack workspace of the conversation the run
  *  answers (its id starts with the workspace); elsewhere the bot names one. */
@@ -48,7 +44,7 @@ function searchedWorkspace(key: { source: string; externalId: string } | undefin
   if (!workspace) {
     throw new ConnectorActError(
       'connector_invalid_request',
-      'Name the Slack workspace to search: `orca slack find --search "<words>" --workspace <name>` (`orca bot connectors` lists them).'
+      "Name the Slack workspace to search: `orca slack find --search '<words>' --workspace <name>` (`orca bot connectors` lists them)."
     )
   }
   return `slack:${workspace}:workspace`
@@ -138,14 +134,25 @@ export async function actAsBot(
   if (runtime.lookAround.botOfLook(sessionId) && !lookAroundConnectorVerbAllowed(verb, args)) {
     throw new ConnectorActError('look_around_reads_only', LOOK_AROUND_REFUSAL)
   }
+  const proactiveCard = verb === 'post' && args.card !== undefined
+  if (proactiveCard && args.postAt !== undefined) {
+    throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')
+  }
   const cloud = runtime.getConnectorCloud()
   const features = cloud?.cloudFeatures()
+  const cloudStatus = cloud?.status()
   // Signed out, or a sign-in Orca Cloud refused after its hello (features stay cached): say so, and
   // on a headless server how it signs in, before calling a cloud that would refuse it.
-  if (cloud && orcaCloudNeedsSignIn(cloud.status())) {
+  if (orcaCloudNeedsSignIn(cloudStatus)) {
     throw signedOutError({ server: orcaSignInServer(runtime), botName: bot.name })
   }
   if (!cloud || !features) {
+    if (cloudStatus === 'ok' && cloud?.isIdle()) {
+      throw new ConnectorActError(
+        'connector_not_connected',
+        'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
+      )
+    }
     throw new ConnectorActError(
       'connector_not_connected',
       "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
@@ -210,6 +217,9 @@ export async function actAsBot(
       "Orca Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
     )
   }
+  if (args.card) {
+    requireCardCapability(proactiveCard, features)
+  }
   // A file's bytes go straight between the CLI and the source; an older cloud took them inline.
   if (
     (args.upload || args.stream || (verb === 'attach' && args.files)) &&
@@ -223,6 +233,9 @@ export async function actAsBot(
   const signal = context.signal ?? new AbortController().signal
   const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const conversation = target ? cloudConversation(target.key) : null
+  const staging = args.upload !== undefined || args.stage === true
+  const scheduled = verb === 'post' && args.postAt !== undefined
+  const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
   const actsFor = await botTurnFor(
     runtime,
@@ -244,11 +257,12 @@ export async function actAsBot(
       "Orca Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Orca Cloud updates."
     )
   }
-  const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
+  if (args.card) {
+    requireCardCapability(proactiveCard, cloud.cloudFeatures())
+  }
+  const toSlack = proactiveCard || actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
-  const staging = args.upload !== undefined || args.stage === true
-  const scheduled = verb === 'post' && args.postAt !== undefined
   const intoThread =
     !staging &&
     !scheduled &&
@@ -256,8 +270,10 @@ export async function actAsBot(
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
     : () => {}
+  const refusedAcknowledgement = signal.aborted ? undefined : await acknowledge?.()
+  const observed = refusedAcknowledgement ? observeSlackAction(cloud, signal) : undefined
   const answer = await postConnectorAction(
-    cloud,
+    observed?.transport ?? cloud,
     {
       botId: bot.id,
       verb,
@@ -276,6 +292,9 @@ export async function actAsBot(
     : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
   if (certain) {
     refused()
+  }
+  if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
+    await refusedAcknowledgement?.()
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
@@ -299,6 +318,7 @@ export async function actAsBot(
 export const CONNECTOR_ACT_METHOD = defineMethod({
   name: 'connector.act',
   permission: 'workspace',
+  share: 'not-shared',
   params: ConnectorAct,
   handler: (params, context) => actAsBot(params, context)
 })

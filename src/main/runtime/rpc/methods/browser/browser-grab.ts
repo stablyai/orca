@@ -3,6 +3,7 @@ import { BrowserTarget } from '../../../../../shared/rpc-contract/rpc-param-prim
 import {
   GrabAwait,
   GrabCancel,
+  GrabNavigate,
   GrabPickedPresent,
   GrabCaptureSelection,
   GrabSetMode,
@@ -14,48 +15,63 @@ export const BROWSER_GRAB_METHODS = [
   defineMethod({
     name: 'browser.grab.setMode',
     permission: 'workspace',
+    share: 'not-shared',
     params: GrabSetMode,
     handler: async (params, { runtime, signal }) => runtime.browserGrabSetMode(params, signal)
   }),
   defineMethod({
     name: 'browser.grab.await',
     permission: 'workspace',
+    share: 'not-shared',
     params: GrabAwait,
     handler: async (params, { runtime, signal }) => runtime.browserGrabAwait(params, signal)
   }),
   defineMethod({
     name: 'browser.grab.cancel',
     permission: 'workspace',
+    share: 'not-shared',
     params: GrabCancel,
     handler: async (params, { runtime }) => runtime.browserGrabCancel(params)
   }),
   defineMethod({
     name: 'browser.grab.pickedPresent',
     permission: 'workspace',
+    share: 'not-shared',
     params: GrabPickedPresent,
     handler: async (params, { runtime }) => runtime.browserGrabPickedPresent(params)
   }),
   defineMethod({
     name: 'browser.grab.captureSelection',
     permission: 'workspace',
+    share: 'not-shared',
     params: GrabCaptureSelection,
     handler: async (params, { runtime }) => runtime.browserGrabCaptureSelection(params)
   }),
   defineMethod({
     name: 'browser.grab.extractHover',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserGrabExtractHover(params)
   }),
   defineMethod({
+    name: 'browser.grab.navigate',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GrabNavigate,
+    handler: async (params, { runtime }) => runtime.browserGrabNavigate(params)
+  }),
+  defineMethod({
     name: 'browser.grab.viewportBridge',
     permission: 'workspace',
+    share: 'not-shared',
     params: GrabViewportBridge,
     handler: async (params, { runtime }) => runtime.browserGrabViewportBridge(params)
   }),
   defineStreamingMethod({
     name: 'browser.grab.watch',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserTarget,
     handler: async (params, { runtime, signal }, emit) =>
       runtime.browserGrabWatch(params, emit, signal)

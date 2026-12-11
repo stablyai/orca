@@ -5,17 +5,32 @@ import type {
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { AntigravityChatSwitcherMenu } from './AntigravityChatSwitcherMenu'
 
-const account = (id: string, email: string | null): AntigravityAccountSummary => ({
+const account = (
+  id: string,
+  email: string | null,
+  displayName?: string
+): AntigravityAccountSummary => ({
   id,
   email,
+  ...(displayName ? { displayName } : {}),
   subject: `${id}-subject`,
   authMethod: 'consumer',
   createdAt: 1,
   updatedAt: 1
 })
 
-function fixture({ open, emails }: { open: boolean; emails: (string | null)[] }) {
-  const accounts = emails.map((email, index) => account(`account-${index}`, email))
+function fixture({
+  open,
+  entries
+}: {
+  open: boolean
+  entries: ({ email: string | null; displayName?: string } | string | null)[]
+}) {
+  const accounts = entries.map((entry, index) =>
+    typeof entry === 'object' && entry !== null
+      ? account(`account-${index}`, entry.email, entry.displayName)
+      : account(`account-${index}`, entry)
+  )
   const state: AntigravityAccountState = {
     accounts,
     activeAccountId: accounts[0]?.id ?? null,
@@ -57,10 +72,18 @@ function fixture({ open, emails }: { open: boolean; emails: (string | null)[] })
   })
 }
 
-export const closed = fixture({ open: false, emails: ['alex@example.com', 'sam@example.com'] })
+export const closed = fixture({ open: false, entries: ['alex@example.com', 'sam@example.com'] })
 export const open = fixture({
   open: true,
-  emails: ['alex@example.com', 'sam@example.com', 'jordan.lee.long-address@example.com']
+  entries: ['alex@example.com', 'sam@example.com', 'jordan.lee.long-address@example.com']
 })
-export const openNoEmail = fixture({ open: true, emails: ['alex@example.com', null] })
-export const oneAccount = fixture({ open: false, emails: ['alex@example.com'] })
+export const openNamed = fixture({
+  open: true,
+  entries: [
+    { email: 'alex@example.com', displayName: 'Work Pro' },
+    { email: 'sam@example.com', displayName: 'Personal' },
+    'jordan.lee.long-address@example.com'
+  ]
+})
+export const openNoEmail = fixture({ open: true, entries: ['alex@example.com', null] })
+export const oneAccount = fixture({ open: false, entries: ['alex@example.com'] })

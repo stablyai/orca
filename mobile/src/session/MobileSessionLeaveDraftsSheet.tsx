@@ -67,6 +67,7 @@ export function MobileSessionLeaveDraftsSheet({
   return (
     <ActionSheetModal
       visible={leaveDrafts != null}
+      centeredTitle
       title={
         single
           ? t('session.sheets.saveChangesTo', 'Save changes to {{name}}?', { name: single.title })

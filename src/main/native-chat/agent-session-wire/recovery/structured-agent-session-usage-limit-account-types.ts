@@ -1,4 +1,13 @@
+import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
+
+export type UsageLimitAccountSwitching = {
+  automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+}
 
 export type UsageLimitAccountUsage = {
   key: string
@@ -12,6 +21,12 @@ export type UsageLimitAccountScope = {
   bootstrap?: (notWithinMs?: number) => boolean
 }
 
+export type UsageLimitAccountLabel = {
+  label: string
+  /** Set when `label` is only the sign-in method's name. */
+  method?: AgentSessionUsageLimitContinue['limitedAccountMethod']
+}
+
 export type UsageLimitAccountVerdict = {
   resetsAt: number
   unknownReset: boolean
@@ -21,4 +36,5 @@ export type UsageLimitAccountVerdict = {
   releasedByRoom: boolean
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
+  limitedAccountMethod?: UsageLimitAccountLabel['method']
 }

@@ -18,6 +18,10 @@ export type JournalSqlRequest = {
     | { type: 'promote'; sessionId: string }
     /** Compressed tool-output writes, applied on receipt so no later write runs before it; no reply. */
     | { type: 'stored-output-writes'; enabled: boolean }
+    /** Appended streamed-text writes, applied on receipt so no later write runs before it; no reply. */
+    | { type: 'text-tail-writes'; enabled: boolean }
+    /** Admit deferred index builds once the host reaches its serving milestone; no reply. */
+    | { type: 'start-deferred-indexes' }
 }
 
 /** Where one request's time went inside the writer; `op` is a closed operation-kind word. */
@@ -26,27 +30,32 @@ export type JournalSqlTiming = {
   /** Requests queued behind this one's drain, including it. */
   depth: number
   waitMs: number
-  gateMs: number
   runMs: number
   batch: number
   walFrames: number
 }
 
-export type JournalSqlResponse =
-  | { type: 'ready'; readOnly: boolean }
-  | { type: 'committed'; id: number; commit: JournalWriterCommit; timing?: JournalSqlTiming }
+export type JournalSqlWriteVolume = {
+  rows: number
+  /** UTF-8 text and blob bindings of statements that changed rows. */
+  boundBytes: number
+}
+
+type JournalSqlTimedResponse = (
+  | {
+      type: 'committed'
+      id: number
+      commit: JournalWriterCommit
+    }
   | {
       type: 'effects'
       id: number
       results: JournalWriterEffectResult[]
-      timing?: JournalSqlTiming
     }
-  | { type: 'done'; id: number }
   | {
       type: 'maintenance'
       id: number
       result: JournalSqlMaintenanceResult
-      timing?: JournalSqlTiming
     }
   | {
       type: 'failed'
@@ -54,5 +63,13 @@ export type JournalSqlResponse =
       fatal?: boolean
       outcome: 'not-dispatched' | 'rolled-back' | 'indeterminate'
       error: JournalSqlFailure
-      timing?: JournalSqlTiming
     }
+) & {
+  timing?: JournalSqlTiming
+  writeVolume?: JournalSqlWriteVolume
+}
+
+export type JournalSqlResponse =
+  | { type: 'ready'; readOnly: boolean }
+  | { type: 'done'; id: number }
+  | JournalSqlTimedResponse

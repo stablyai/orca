@@ -1,7 +1,8 @@
 import { shallow } from 'zustand/shallow'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
-import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
 import { useMemo } from 'react'
 import {
   getRuntimeEnvironmentsSearchEntry,
@@ -12,21 +13,21 @@ import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-ag
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  isWindowsTerminalCapabilityHost,
-  useWindowsTerminalCapabilities
-} from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
+import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
+import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
+import {
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards
+} from '@/store/appearance/worktree-card-style'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import {
   useChatSettingsOwnPermissions,
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
 import {
   buildCapabilitySettingsSections,
   buildSetupSettingsSections
@@ -41,24 +42,21 @@ import {
   buildRemoteSettingsSections
 } from './settings-navigation-remote-sections'
 import { buildWorkflowSettingsSections } from './settings-navigation-workflow-sections'
-import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
 import {
   getOptInOnlyExperimentVisibility,
   type OptInOnlyExperimentVisibility
 } from '../advanced/experimental-search'
+import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-
-// Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
-// Share Settings/Cmd+J visibility without Settings pane UI imports; an architecture test enforces this boundary.
 
 export function buildSettingsNavigationMetadata(
   {
@@ -73,49 +71,28 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled = !isWebClient,
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
+    worktreeCardStyleInSettings = false,
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
+    workspaceBoardAvailable = true,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
-    showTerminalAttentionExperiment = false,
     isLinearConnected = false,
+    accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
+    defaultWorktreeHostAvailable = false,
     repos,
     bots = [],
     projectGroups,
     projectGrouping
-  }: {
-    isMac: boolean
-    isWindows: boolean
-    isLocalWindowsHost?: boolean
-    isWindowsTerminalHost?: boolean
-    isWebClient: boolean
-    botsEnabled?: boolean
-    hostQueuesMessages?: boolean
-    typedChatPermissions?: boolean
-    managedBrowserCreationEnabled?: boolean
-    mobileEmulatorCreationEnabled?: boolean
-    showWorkspaceCardLayout?: boolean
-    floatingWorkspaceInSettings?: boolean
-    floatingWorkspaceShortcutsActive?: boolean
-    isDev?: boolean
-    showAgentDashboardExperiment?: boolean
-    showTerminalAttentionExperiment?: boolean
-    isLinearConnected?: boolean
-    mcpServersAvailable?: boolean
-    projectGroups?: readonly ProjectGroupSettingsEntry[]
-    repos: readonly Repo[]
-    bots?: readonly Bot[]
-    projectGrouping?: ProjectGroupingModel
-  },
+  }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
+    Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
+      showAgentDashboardExperiment?: boolean
+    },
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    {
-      isWindows,
-      isWindowsTerminalHost,
-      isMac
-    },
+    { isWindows, isWindowsTerminalHost, isMac },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
@@ -139,22 +116,24 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
+    worktreeCardStyleInSettings,
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
+    workspaceBoardAvailable,
     isDev,
     optInOnlyExperiments: {
-      agentDashboard: showAgentDashboardExperiment,
-      terminalAttention: showTerminalAttentionExperiment
+      agentDashboard: showAgentDashboardExperiment
     },
     isLinearConnected,
+    accountSelfDeleteAvailable,
     mcpServersAvailable,
+    defaultWorktreeHostAvailable,
     repos,
     bots,
     projectGroups,
     projectGrouping
   }
 
-  // Match SETTINGS_NAV_GROUPS order so Settings and Cmd+J keep siblings together.
   return [
     ...buildCapabilitySettingsSections(options, t),
     ...buildSetupSettingsSections(options, t),
@@ -181,7 +160,7 @@ export function useSettingsNavigationMetadata(
   // The locale subscription must also invalidate the memo or labels retain the previous language.
   const languageRevision = useUiLanguageRevision()
   const projectGroups = useSupportedGroupHookSettings()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const botsEnabled = useBotsEnabled()
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
@@ -196,16 +175,26 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
+  const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
+  const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
   const isWindows = isWindowsUserAgent()
   const isWebClient = isWebClientLocation()
   const isLinearConnected = useLinearProviderConnected()
-  const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(
-    settings?.activeRuntimeEnvironmentId
+  const accountSelfDeleteAvailable = useAppStore(
+    (state) => !isWebClient && isOrcaAccountSelfDeleteAvailable(state.orcaProfileAuthStatus)
+  )
+  const defaultWorktreeHostAvailable = useAppStore((state) =>
+    hasDefaultWorktreeHostChoice({
+      runtimeEnvironments: state.runtimeEnvironments,
+      sshTargetLabels: state.sshTargetLabels,
+      defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
+    })
   )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
@@ -213,27 +202,13 @@ export function useSettingsNavigationMetadata(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
   )
-  const capabilityLoadTarget = isWebClient ? { kind: 'local' as const } : runtimeTarget
-  const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
-    isWindows || isWebClient || runtimeTarget.kind === 'environment',
-    false,
-    windowsTerminalCapabilityOwnerKey,
-    capabilityLoadTarget
-  )
-  const isLocalWindowsHost = isWindowsTerminalCapabilityHost({
-    isWindowsRenderer: isWindows,
+  const { isLocalWindowsHost, isWindowsTerminalHost } = useSettingsNavigationWindowsHost({
+    isWindows,
     isWebClient,
-    target: { kind: 'local' },
-    hostPlatform:
-      isWebClient || runtimeTarget.kind === 'local'
-        ? windowsTerminalCapabilities.hostPlatform
-        : null
-  })
-  const isWindowsTerminalHost = isWindowsTerminalCapabilityHost({
-    isWindowsRenderer: isWindows,
-    isWebClient,
-    target: runtimeTarget,
-    hostPlatform: windowsTerminalCapabilities.hostPlatform
+    runtimeTarget,
+    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
+      settings?.activeRuntimeEnvironmentId
+    )
   })
 
   return useMemo(
@@ -252,19 +227,23 @@ export function useSettingsNavigationMetadata(
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
+              worktreeCardStyleInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
+              workspaceBoardAvailable,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              showTerminalAttentionExperiment: optInOnlyExperiments.terminalAttention,
               isLinearConnected,
+              accountSelfDeleteAvailable,
               mcpServersAvailable,
+              defaultWorktreeHostAvailable,
               repos,
               bots,
               projectGroups,
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups
+                projectHostSetups: projectHostSetupProjection.setups,
+                groupingSettings
               }
             },
             t
@@ -283,16 +262,20 @@ export function useSettingsNavigationMetadata(
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
+      worktreeCardStyleInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
+      workspaceBoardAvailable,
       optInOnlyExperiments.agentDashboard,
-      optInOnlyExperiments.terminalAttention,
       isLinearConnected,
+      accountSelfDeleteAvailable,
       mcpServersAvailable,
+      defaultWorktreeHostAvailable,
       repos,
       bots,
       projectGroups,
       projectHostSetupProjection,
+      groupingSettings,
       languageRevision,
       t,
       enabled

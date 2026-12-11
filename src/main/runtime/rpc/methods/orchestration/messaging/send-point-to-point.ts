@@ -24,6 +24,13 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
+import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
+import {
+  prepareSentSessionRequest,
+  type CapturedSentSessionRequest
+} from './sent-session-request-journal'
+import { stageSentSessionRequest } from './sent-session-request-recovery'
+import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -43,22 +50,21 @@ export function sendPointToPointMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
+  /** A waiting `check --wait` takes this mail, read before it was stored. */
+  takenByWaiter: boolean
+  sentSessionRequest: CapturedSentSessionRequest | null
+  mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
-}): unknown {
+}): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
+  const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
-    params,
-    runtime,
-    db,
-    from,
-    to,
-    dispatchId,
-    messageRunId,
-    senderPaneKey,
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
     revalidateLegacyCoordinator,
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
+    sentSessionRequest,
+    mutationReceiptKey,
     withSendWarnings
   } = args
   revalidateLegacyCoordinator?.()
@@ -66,7 +72,12 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
+  const commitMessage = (): {
+    receipt: object
+    nudge: () => void
+    notificationId?: string
+    finishPublication?: (receipt: unknown) => Promise<unknown>
+  } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
@@ -191,9 +202,16 @@ export function sendPointToPointMessage(args: {
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(msg.to_handle, msg.type)
-    )
+    const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
+    const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
+    const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    return {
+      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        staged ? staged.notify(notify) : notify()
+      ),
+      finishPublication: staged?.finish,
+      notificationId: publication?.messageId
+    }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
   if (messageType === 'worker_done') {
@@ -203,8 +221,23 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
+  if (params.interrupt) {
+    // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
+    const interrupt = interruptWorkerTurnAndNudge(
+      db,
+      to,
+      committed.nudge,
+      (nudge) =>
+        runtime.interruptTerminalWorkerAndNudge(
+          { addressed: params.to ?? to, mailbox: to, takenByWaiter: args.takenByWaiter },
+          nudge
+        ),
+      committed.notificationId
+    )
+    return { ...committed, receipt: { ...committed.receipt, interrupt } }
+  }
   committed.nudge()
-  return committed.receipt
+  return committed
 }
 
 type LifecycleRefusal = {

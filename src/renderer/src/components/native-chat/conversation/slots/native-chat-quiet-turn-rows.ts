@@ -8,6 +8,8 @@ import {
 import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import { isHiddenBotRequestMail, nativeChatBotTimedAnchors } from './native-chat-bot-chat-folds'
+import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 type QuietTurns = ReturnType<typeof quietTurns>
 
@@ -41,25 +43,30 @@ function nativeChatQuietTurns(
   return { quiet: split(false), leaving: split(true) }
 }
 
-/** The rows the transcript draws from: item notes folded, generated images answered, then back-to-back
- *  status rows about one thing merged past what quiet turns hide. */
+/** The rows the transcript draws from: item notes folded (only asks stay; comments and status moves
+ *  live in the item's Activity), generated images answered, then back-to-back status rows about one
+ *  thing merged past what quiet turns hide. */
 export function nativeChatShownRows(
   input: NativeChatTranscriptSlotsInput,
   settledTurnKeys: ReadonlySet<string>,
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: QuietTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
-  const rows = nativeChatGeneratedImageAnswers(
-    foldBotItemNotes(input.messages, turnKeys),
-    turnKeys,
-    settledTurnKeys,
-    imageSources
-  )
+  const notes = foldBotItemNotes(input.messages, turnKeys)
+  const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
+  const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
   const messages = nativeChatEventPlan(rows, {
     turnKeys,
     workers,
     quiet,
+    separatesEvents: timedAnchors
+      ? (message) =>
+          input.unfoldBotUpdates === true ||
+          timedAnchors.has(message.id) ||
+          isHiddenBotRequestMail(message, input.foldedRequestMail) ||
+          (message.from !== undefined && nativeChatBotChatRowKind(message) === 'kept')
+      : undefined,
     turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
   })
   return { quiet, leaving, messages }

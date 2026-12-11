@@ -18,7 +18,7 @@ import {
   patchPackagedProcessPath,
   optOutOfHiddenPageWakeUpThrottling
 } from './configure-process'
-import { installServeSupervisorDisconnectQuit } from '../updater/serve-update-handoff'
+import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
   installUncaughtExceptionQuitGuard,
   installUnhandledRejectionLogging
@@ -29,13 +29,13 @@ import {
   getDevInstanceIdentity,
   shouldApplyPreReadyAppName
 } from './profile-startup/dev-instance-identity'
-import { enableRendererHeapHeadroom } from './chromium-policy/renderer-heap-headroom'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
 } from './diagnostics/startup-diagnostics'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
+import { readMainPowerContext } from '../power/read-main-power-context'
 import {
   isMainThreadDiagnosticsEnabled,
   recordSubprocessSpawn,
@@ -96,6 +96,7 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -104,7 +105,9 @@ export type MainProcessPreflightOptions = {
 
 export function runMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
   try {
-    return initializeMainProcessPreflight(options)
+    return (
+      !serveUpdateHandoff.exitIfAppImagePostInstall() && initializeMainProcessPreflight(options)
+    )
   } catch (error) {
     console.error('[startup] Preflight failed:', error)
     handleMainProcessPreflightFailure(error)
@@ -169,8 +172,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
         (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
       download: async (runtimeId) =>
         (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-      install: async (runtimeId) =>
-        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
+      install: async (runtimeId, options) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
     },
     state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
   )
@@ -199,7 +202,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
-  startEventLoopDelayProbe('main', getCanonicalUserDataPath())
+  void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
+  startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
   if (process.platform === 'win32') {
     void Promise.all([
       import('../antigravity/hook-service'),
@@ -283,7 +287,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installDevParentWatchdog(shouldCoupleToDevParent)
   installDevParentSignalQuit(shouldCoupleToDevParent)
   // #16761: install supervisor disconnect after canonical path setup but before any await, which would allow orphaning before listener installation.
-  installServeSupervisorDisconnectQuit(state.isServeMode)
+  serveUpdateHandoff.installServeSupervisorDisconnectQuit(state.isServeMode)
   // Use captured userData for the next-launch press-and-hold record.
   applyMacPressAndHoldDefaultAtStartup(getCanonicalUserDataPath())
   // Late app.getPath may change across restarts; persistence needs canonical userData.
@@ -316,7 +320,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Keep unconditional because GPU-fallback launches skip feature setup.
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
-  enableRendererHeapHeadroom()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {

@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -18,6 +18,10 @@ import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
+import {
+  runMainCompileCacheGenerationPreflight,
+  scheduleMacMainCompileCachePrune
+} from './startup/main-compile-cache'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -39,6 +43,7 @@ import {
   readProfileStateCopySavedTimes
 } from './persistence/profile-state/startup/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-startup/profile-state-recovery-preflight'
+import { appImageAwareRelaunch } from './startup/quit/appimage-aware-relaunch'
 import { profileStateRepairSectionApproval } from '../shared/orca-profiles/profile-state-recovery-command'
 import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
@@ -57,10 +62,16 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
-import { setBackgroundWindowOpener } from './window/activation/background-window-open'
+import {
+  consumePendingOpenMobilePairing,
+  dispatchMobilePairingUiOpen,
+  setBackgroundWindowOpener,
+  setMobilePairingUiOpener
+} from './window/activation/background-window-open'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
+import { installNativeSha256Digest } from './startup/native-sha256'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -69,6 +80,7 @@ installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
+installNativeSha256Digest()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)
@@ -76,6 +88,12 @@ async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<Brow
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
+ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
+  consumePendingOpenMobilePairing(e.sender.id)
+)
+setMobilePairingUiOpener((envId) =>
+  dispatchMobilePairingUiOpen(state.mainWindow, envId, focusExistingWindow)
+)
 
 function focusExistingWindow(request: DesktopActivationRequest = {}): void {
   focusExistingWindowAction(request)
@@ -155,8 +173,9 @@ clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
 // A relaunch or installer inherits the parent's published WSL gate state; this process recomputes.
 ignoreInheritedWslHostsGateState()
-// The uninstaller's holder release and hook removal run instead of the app, never alongside it.
+// Build-time cache generation and uninstaller cleanups run instead of the app, never alongside it.
 const preflightReady =
+  !runMainCompileCacheGenerationPreflight(__dirname) &&
   !runWslHolderUninstallPreflight() &&
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
@@ -168,7 +187,10 @@ const preflightReady =
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
   enableLinearRegexpFallback()
+  scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
+  // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
+  void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
@@ -240,7 +262,7 @@ if (preflightReady) {
             })
             if (choice !== undefined) {
               // Recovery needs both profile locks, which only a fresh process can own safely.
-              app.relaunch({
+              appImageAwareRelaunch({
                 args: profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   selector: { kind: choice }
@@ -262,7 +284,7 @@ if (preflightReady) {
                 translate: translateMain
               })
             ) {
-              app.relaunch({
+              appImageAwareRelaunch({
                 args: profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   profileId: error.profileId,

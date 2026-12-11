@@ -11,6 +11,13 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
 
+const DelayedUpdateSchema = z.object({
+  version: z.string(),
+  releasedAt: z.string(),
+  availableAt: z.string(),
+  delayDays: z.number()
+})
+
 // Only the states the sheet acts on are read closely; any other one reads as idle, so a newer host's
 // state never fails the read.
 const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): UpdateStatus => {
@@ -19,19 +26,21 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
       version: z.string().optional().catch(undefined),
       percent: z.number().optional().catch(undefined),
       message: z.string().optional().catch(undefined),
-      installing: z.boolean().optional().catch(undefined)
+      installing: z.boolean().optional().catch(undefined),
+      failurePhase: z.enum(['download', 'install']).optional().catch(undefined),
+      delayedUpdate: DelayedUpdateSchema.optional().catch(undefined)
     })
     .safeParse(raw)
   if (!fields.success) {
     ctx.addIssue({ code: 'custom' })
     return z.NEVER
   }
-  const { version, percent, message, installing } = fields.data
+  const { version, percent, message, installing, failurePhase, delayedUpdate } = fields.data
   switch (raw.state) {
     case 'checking':
       return { state: 'checking' }
     case 'not-available':
-      return { state: 'not-available' }
+      return { state: 'not-available', ...(delayedUpdate ? { delayedUpdate } : {}) }
     case 'available':
       return version ? { state: 'available', version, changelog: null } : { state: 'idle' }
     case 'downloading':
@@ -41,7 +50,12 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
         ? { state: 'downloaded', version, ...(installing ? { installing } : {}) }
         : { state: 'idle' }
     case 'error':
-      return { state: 'error', message: message ?? '' }
+      return {
+        state: 'error',
+        message: message ?? '',
+        ...(failurePhase ? { failurePhase } : {}),
+        ...(version ? { version } : {})
+      }
     default:
       return { state: 'idle' }
   }
@@ -59,7 +73,10 @@ const SupportSchema = z
     reason:
       support.reason === 'available' ||
       support.reason === 'manual-service-update-required' ||
-      support.reason === 'unpackaged-build'
+      support.reason === 'unpackaged-build' ||
+      support.reason === 'pinned-update-unsupported' ||
+      support.reason === 'updates-disabled-by-policy' ||
+      support.reason === 'disabled-by-host-policy'
         ? support.reason
         : 'updater-unavailable'
   }))
@@ -69,7 +86,9 @@ const SnapshotSchema = z
     appVersion: z.string(),
     runtimeId: z.string(),
     support: SupportSchema,
-    status: StatusSchema
+    status: StatusSchema,
+    pinnedVersion: z.string().optional().catch(undefined),
+    pinnedVersionSupported: z.literal(true).optional().catch(undefined)
   })
   .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
 

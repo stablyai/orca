@@ -1,4 +1,4 @@
-import { captureHermesSqliteSessionViaWorker } from './scanners/hermes/session-scanner-hermes-worker'
+import { captureForHost } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
@@ -33,15 +33,25 @@ async function readOpenCodeHandoffText(
     signal,
     agent === 'zcode' ? 'zcode' : undefined
   )
-  return 'error' in read ? '' : read.messages.map(formatWorkerTranscriptMessage).join('\n\n')
+  return 'error' in read
+    ? ''
+    : read.messages.flatMap((message) => formatWorkerTranscriptMessage(message) ?? []).join('\n\n')
 }
 
-async function readHermesHandoffText(row: DatabaseRow, signal: AbortSignal): Promise<string> {
-  const { messages } = await captureHermesSqliteSessionViaWorker({
+async function readCapturedSqliteHandoffText(
+  row: DatabaseRow,
+  agent: 'hermes' | 'devin',
+  signal: AbortSignal
+): Promise<string> {
+  const { messages, incomplete } = await captureForHost({
     ...row,
+    agent,
     platform: process.platform,
     signal
   })
+  if (incomplete) {
+    return ''
+  }
   return messages.map((message) => `[${message.role}] ${message.text}`).join('\n\n')
 }
 
@@ -50,7 +60,7 @@ async function readHermesHandoffText(row: DatabaseRow, signal: AbortSignal): Pro
 export async function writeAiVaultSessionHandoffSnapshot(
   args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath' | 'sessionId'>
 ): Promise<AiVaultSessionHandoffResult> {
-  if (!isAiVaultDatabaseAgent(args.agent)) {
+  if (!isAiVaultDatabaseAgent(args.agent) && args.agent !== 'devin') {
     return {}
   }
   // Rows carry `<db>#<session id>` or the bare database plus sessionId; both must name a database file.
@@ -73,8 +83,8 @@ export async function writeAiVaultSessionHandoffSnapshot(
       await configureOpenCodeTranscriptWslReaders([...homes, row.dbPath], signal)
     }
     const text =
-      args.agent === 'hermes'
-        ? await readHermesHandoffText(row, signal)
+      args.agent === 'hermes' || args.agent === 'devin'
+        ? await readCapturedSqliteHandoffText(row, args.agent, signal)
         : await readOpenCodeHandoffText(row, args.agent, signal)
     if (!text.trim()) {
       return {}

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
@@ -22,22 +23,19 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
-import { NativeChatCrewBackgroundTasksStatus } from './NativeChatCrewBackgroundTasksStatus'
 import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
 import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
 import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
-import {
-  NativeChatCrewContext,
-  useNativeChatCrew
-} from '../../../orchestration-crew/use-native-chat-crew'
 
-const WorkerDockProviderDetailsDialog = lazy(() =>
-  import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
-    default: module.WorkerDockProviderDetailsDialog
-  }))
+const WorkerDockProviderDetailsDialog = lazyWithRetry(
+  () =>
+    import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
+      default: module.WorkerDockProviderDetailsDialog
+    })),
+  { reloadKey: 'worker-dock-provider-details-dialog' }
 )
 
 /** An exited worker whose dispatch is still open is not settled: with the feed away it has no Stop. */
@@ -61,8 +59,6 @@ export function NativeChatStructuredSessionStatus(props: {
   /** The agent whose view the pane shows, marked current in the strip. */
   currentAgentId?: string | null
 }): React.JSX.Element {
-  // The chat's crew, when it has one: the strip then shows even with no background work.
-  const crew = useNativeChatCrew(useContext(NativeChatCrewContext))
   const [expanded, setExpanded] = useState<{ sessionId: string; expanded: boolean } | null>(null)
   const childRowContext = useStructuredSessionChildRowContext(
     props.paneKey,
@@ -208,31 +204,6 @@ export function NativeChatStructuredSessionStatus(props: {
       failureFocus.release()
     }
   }, [attemptOpen, failureFocus])
-  if (crew) {
-    // The suspended crew panel's strip keeps main's own view while it is enabled.
-    return (
-      <NativeChatCrewBackgroundTasksStatus
-        isVisible={props.isVisible}
-        tasks={backgroundTasks.tasks}
-        settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
-        indicatorActive={backgroundTasks.isMonitoring}
-        supportsTaskStop={backgroundTasks.supportsStop}
-        offersStopAll={backgroundTasks.offersStopAll}
-        incomplete={backgroundTasks.incomplete}
-        stoppingTaskIds={stop.stoppingTaskIds}
-        stoppingAll={stop.stoppingAll}
-        expanded={expandedHere}
-        onExpandedChange={(value) => setExpanded({ sessionId: props.sessionId, expanded: value })}
-        onStop={stop.onStop}
-        currentAgentId={props.currentAgentId ?? null}
-        onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        crew={crew}
-      />
-    )
-  }
   return (
     <WorkerDockFeedLossesContext.Provider value={feed.readLosses}>
       <NativeChatBackgroundTasksStatus

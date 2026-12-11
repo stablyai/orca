@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as gitBash from '../../../pty/shell-startup/git-bash'
+import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
+import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 
-const assemble = () =>
+const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
     args: { cols: 80, rows: 24, launchAgent: 'claude' },
     env: {},
@@ -20,8 +24,15 @@ const assemble = () =>
     sessionId: undefined,
     spawnIntent: undefined,
     store: undefined,
-    claudeAuth: null
+    claudeAuth: null,
+    ...overrides
   })
+
+const originalPlatform = process.platform
+
+function stubPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+}
 
 beforeEach(() => {
   // A root CI container may export these; the gate must be tested apart from the runner's env.
@@ -30,6 +41,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  stubPlatform(originalPlatform)
+  gitBash.setGitBashAvailabilityCacheForTests(null)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
@@ -45,5 +58,141 @@ describe.skipIf(process.platform === 'win32')('root-host Claude spawn', () => {
     const user = await assemble()
     expect(user.spawnOptions.command).toBe('claude --dangerously-skip-permissions')
     expect(user.spawnOptions.startupNotice).toBeUndefined()
+  })
+})
+
+describe('Windows missing Git Bash fallback during spawn preparation', () => {
+  it('resolves git-bash to powershell.exe when unavailable and preserves git-bash when installed', async () => {
+    const winEnv = { ProgramFiles: 'C:\\Program Files' }
+    const missing = await gitBash.resolveEffectiveWindowsTerminalShellAsync('git-bash', {
+      platform: 'win32',
+      env: winEnv,
+      pathExists: async () => false
+    })
+    const installed = await gitBash.resolveEffectiveWindowsTerminalShellAsync('git-bash', {
+      platform: 'win32',
+      env: winEnv,
+      pathExists: async (candidate) => candidate === 'C:\\Program Files\\Git\\bin\\bash.exe'
+    })
+    expect(missing).toBe('powershell.exe')
+    expect(installed).toBe('git-bash')
+  })
+
+  it('falls back to PowerShell quoting and shellOverride when saved git-bash is unavailable', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    vi.spyOn(gitBash, 'resolveEffectiveWindowsTerminalShellAsync').mockResolvedValue(
+      'powershell.exe'
+    )
+
+    const pty = resolveLocalPtyOptions({ terminalWindowsShell: 'git-bash' }, undefined, undefined)
+    expect(pty.shellOverride).toBe('powershell.exe')
+    expect(agentLaunchQuotingShell({ platform: 'win32', pty })).toBe('powershell')
+
+    const result = await assemble({
+      launchCommand: 'claude',
+      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: "C:\\Users\\dev\\bob's plugin" },
+      shellOverride: 'git-bash',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
+    })
+
+    expect(result.spawnOptions.shellOverride).toBe('powershell.exe')
+    expect(result.spawnOptions.command).toBe("claude --plugin-dir 'C:\\Users\\dev\\bob''s plugin'")
+  })
+
+  it('keeps POSIX quoting and git-bash shellOverride when Git Bash is installed', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(true)
+    vi.spyOn(gitBash, 'resolveEffectiveWindowsTerminalShellAsync').mockResolvedValue('git-bash')
+
+    const pty = resolveLocalPtyOptions({ terminalWindowsShell: 'git-bash' }, undefined, undefined)
+    expect(pty.shellOverride).toBe('git-bash')
+    expect(agentLaunchQuotingShell({ platform: 'win32', pty })).toBe('posix')
+
+    const result = await assemble({
+      launchCommand: 'claude',
+      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: "C:\\Users\\dev\\bob's plugin" },
+      shellOverride: 'git-bash',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
+    })
+
+    expect(result.spawnOptions.shellOverride).toBe('git-bash')
+    expect(result.spawnOptions.command).toBe(
+      `claude --plugin-dir 'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'bob'"'"'s plugin'`
+    )
+  })
+
+  it('defers Git Bash checks in startup target resolution until after WSL and SSH routing', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    const baseArgs = {
+      worktreeId: undefined,
+      sessionId: undefined,
+      shellOverride: undefined,
+      preAdopted: true,
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }),
+      resolveStartupCwd: (_id: string | undefined, cwd: string | undefined) => cwd
+    }
+
+    const wslRuntime = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: 'C:\\repo',
+      preAdopted: false,
+      projectRuntimeSource: {
+        kind: 'sent',
+        projectRuntime: {
+          status: 'resolved',
+          runtime: {
+            kind: 'wsl',
+            hostPlatform: 'wsl',
+            projectId: 'proj-1',
+            distro: 'Ubuntu',
+            reason: 'project-override',
+            cacheKey: 'proj-1:wsl:Ubuntu'
+          }
+        }
+      }
+    })
+    expect(wslRuntime.terminalRuntimeOptions.shellOverride).toBe('wsl.exe')
+    expect(wslRuntime.expectedWslDistro).toBe('Ubuntu')
+    expect(wslRuntime.gitBashAvailable).toBeUndefined()
+
+    const wslUncCwd = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: '\\\\wsl$\\Ubuntu\\home\\dev\\repo',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
+    })
+    expect(wslUncCwd.expectedWslDistro).toBe('Ubuntu')
+    expect(wslUncCwd.codexSelectionTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    expect(wslUncCwd.gitBashAvailable).toBeUndefined()
+
+    const sshRemote = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: '/home/dev/repo',
+      connectionId: 'ssh-host',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
+    })
+    expect(sshRemote.gitBashAvailable).toBeUndefined()
+
+    const localHost = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: 'C:\\repo',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
+    })
+    expect(localHost.terminalRuntimeOptions.shellOverride).toBe('powershell.exe')
+    expect(localHost.gitBashAvailable).toBe(false)
+
+    // Session-implied WSL routes also skip Git Bash fallback during options assembly.
+    const wslSessionAssembly = await assemble({
+      launchCommand: undefined,
+      codexRuntime: 'host',
+      expectedWslDistro: 'Ubuntu',
+      shellOverride: 'git-bash',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
+    })
+    expect(wslSessionAssembly.spawnOptions.shellOverride).toBe('git-bash')
   })
 })

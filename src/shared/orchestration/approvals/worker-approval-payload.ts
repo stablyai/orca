@@ -37,7 +37,7 @@ export const WorkerApprovalOutcomeSchema = lazyZodSchema(() =>
     by: WorkerApprovalAnswererSchema,
     decision: WorkerApprovalDecisionSchema.nullable(),
     reason: z.string().nullable(),
-    /** False when the agent's prompt takes no message, so the reason went as a separate message. */
+    /** True when the reason was passed directly in the agent's prompt answer. */
     reasonDelivered: z.boolean()
   })
 )

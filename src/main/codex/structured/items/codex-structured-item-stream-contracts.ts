@@ -19,6 +19,7 @@ export type CodexItemStreamDeps = {
   maxRetainedBytes?: number
   maxTotalRetainedBytes?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
+  now?: () => number
 }
 
 export type CodexItemStreamState = {
