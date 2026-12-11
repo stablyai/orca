@@ -15,10 +15,14 @@ vi.mock('./bot-hosts', () => ({
   forEachBotHost: vi.fn()
 }))
 vi.mock('./bots-changed-window-event', () => ({ onBotsChanged: () => () => {} }))
-// The host's name is read once, when an answer fails; nothing subscribes to it.
-const namedHost = vi.fn((_hostId: string): string | null => null)
+// The host is read once, when an answer fails; nothing subscribes to it.
+const accessHost = vi.fn(
+  (_hostId: string): { kind: 'this-computer' } | { kind: 'remote'; name: string | null } => ({
+    kind: 'this-computer'
+  })
+)
 vi.mock('@/components/bots/use-bot-access-place', () => ({
-  readBotAccessNamedHost: (hostId: string) => namedHost(hostId)
+  readBotAccessHost: (hostId: string) => accessHost(hostId)
 }))
 
 const { decideAccessRequest } = await import('./bot-access-requests')
@@ -44,8 +48,8 @@ describe('decideAccessRequest failures', () => {
   beforeEach(() => {
     rpc.mockReset()
     toastError.mockReset()
-    namedHost.mockReset()
-    namedHost.mockReturnValue('m4 air')
+    accessHost.mockReset()
+    accessHost.mockReturnValue({ kind: 'remote', name: 'm4 air' })
   })
 
   it('closes an expired request silently, as before', async () => {
@@ -71,8 +75,8 @@ describe('decideAccessRequest failures', () => {
     expect(toastError).toHaveBeenCalledWith('Couldn’t save your answer. Try again.')
   })
 
-  it('says this computer when the place has no name', async () => {
-    namedHost.mockReturnValue(null)
+  it('says this computer when the bot runs locally', async () => {
+    accessHost.mockReturnValue({ kind: 'this-computer' })
     rpc.mockResolvedValue({ ok: false, error: 'signed_out' })
     await decideAccessRequest(request(), 'granted')
     expect(toastError).toHaveBeenCalledWith(
@@ -80,16 +84,25 @@ describe('decideAccessRequest failures', () => {
     )
   })
 
+  it('says the bot’s computer when a remote host’s name is unknown', async () => {
+    accessHost.mockReturnValue({ kind: 'remote', name: null })
+    rpc.mockResolvedValue({ ok: false, error: 'signed_out' })
+    await decideAccessRequest(request(), 'granted')
+    expect(toastError).toHaveBeenCalledWith(
+      'Sign in to Orca Cloud on the bot’s computer to answer requests.'
+    )
+  })
+
   it('saves quietly on success, without reading the host', async () => {
     rpc.mockResolvedValue({ ok: true, value: undefined })
     await decideAccessRequest(request(), 'declined')
     expect(toastError).not.toHaveBeenCalled()
-    expect(namedHost).not.toHaveBeenCalled()
+    expect(accessHost).not.toHaveBeenCalled()
   })
 
   it('reads the request’s own host once, only when the answer fails', async () => {
     rpc.mockResolvedValue({ ok: false, error: 'signed_out' })
     await decideAccessRequest(request(), 'granted')
-    expect(namedHost.mock.calls).toEqual([['local']])
+    expect(accessHost.mock.calls).toEqual([['local']])
   })
 })

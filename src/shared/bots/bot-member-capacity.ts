@@ -25,8 +25,8 @@ const BotMembersFullSchema = lazyZodSchema(() =>
     people: z
       .array(
         z.object({
-          id: z.string().min(1).max(200),
-          name: z.string().max(200),
+          id: z.string().min(1),
+          name: z.string(),
           ...personStandingShape
         })
       )

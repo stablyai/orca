@@ -31767,7 +31767,7 @@
       "waiting": "Wartet auf dich",
       "closedOn": "geschlossen {{date}}",
       "sayHi": "{{name}} Hallo sagen",
-      "home": "Home Chat",
+      "home": "Home-Chat",
       "handedOverInline": "übergeben",
       "fromClosedChatInline": "aus geschlossenem Chat",
       "newTag": "Neu",
@@ -32289,6 +32289,7 @@
       "decideFailed": "Deine Antwort konnte nicht gespeichert werden. Versuche es erneut.",
       "grantedNotAdded": "Zugriff gewährt, aber {{person}} wurde nicht zu „Wer fragen darf“ hinzugefügt.",
       "signInToAnswerHere": "Melde dich auf diesem Computer bei Orca Cloud an, um Anfragen zu beantworten.",
+      "signInToAnswerUnnamed": "Melde dich auf dem Computer des Bots bei Orca Cloud an, um Anfragen zu beantworten.",
       "signInToAnswer": "Melde dich auf dem Computer „{{computer}}“ bei Orca Cloud an, um Anfragen zu beantworten."
     },
     "connect": {

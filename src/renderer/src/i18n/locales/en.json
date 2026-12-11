@@ -31220,6 +31220,7 @@
       "full": "Remove someone before adding {{person}}.",
       "grantedNotAdded": "Access given, but {{person}} wasn’t added to Who can ask.",
       "signInToAnswerHere": "Sign in to Orca Cloud on this computer to answer requests.",
+      "signInToAnswerUnnamed": "Sign in to Orca Cloud on the bot’s computer to answer requests.",
       "signInToAnswer": "Sign in to Orca Cloud on {{computer}} to answer requests.",
       "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
       "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",

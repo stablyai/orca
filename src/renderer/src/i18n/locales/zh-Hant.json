@@ -31833,7 +31833,7 @@
       "waiting": "等待你處理",
       "closedOn": "{{date}} 已關閉",
       "sayHi": "向 {{name}} 打招呼",
-      "home": "Home Chat",
+      "home": "主聊天",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "來自已關閉的聊天",
       "newTag": "新",
@@ -32312,6 +32312,7 @@
       "decideFailed": "無法儲存你的答覆。請重試。",
       "grantedNotAdded": "已授予存取權限，但 {{person}} 未加入「誰可以提問」。",
       "signInToAnswerHere": "請在此電腦上登入 Orca Cloud 以回覆要求。",
+      "signInToAnswerUnnamed": "請在 bot 的電腦上登入 Orca Cloud 以回覆要求。",
       "signInToAnswer": "請在電腦「{{computer}}」上登入 Orca Cloud 以回覆要求。"
     },
     "connect": {

@@ -7,6 +7,7 @@ import { View } from 'react-native'
 import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { phoneRequesterName } from '../bot-access-request-copy'
+import { MobileBotPersonTitle } from '../MobileBotPersonTitle'
 import { phonePersonSentenceParts } from '../phone-person-suffixes'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
@@ -60,9 +61,17 @@ function AccessAskRow({
   )
   const row = (
     <ListRow
-      title={shown ? shown.name : title}
-      titleSuffix={shown?.label || undefined}
-      titleTail={shown?.tail || undefined}
+      title={title}
+      titleContent={
+        shown ? (
+          <MobileBotPersonTitle
+            name={shown.name}
+            label={shown.label || undefined}
+            tail={shown.tail || undefined}
+            emphasis="content"
+          />
+        ) : undefined
+      }
       emphasis="content"
       subtitle={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)

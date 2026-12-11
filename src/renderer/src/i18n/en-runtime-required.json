@@ -1706,7 +1706,8 @@
       "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
       "reviewButton": "Review…",
       "signInToAnswer": "Sign in to Orca Cloud on {{computer}} to answer requests.",
-      "signInToAnswerHere": "Sign in to Orca Cloud on this computer to answer requests."
+      "signInToAnswerHere": "Sign in to Orca Cloud on this computer to answer requests.",
+      "signInToAnswerUnnamed": "Sign in to Orca Cloud on the bot’s computer to answer requests."
     },
     "apps": {
       "composioLine": {

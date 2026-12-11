@@ -32074,7 +32074,7 @@
       "waiting": "あなたの操作待ち",
       "closedOn": "{{date}} にクローズ",
       "sayHi": "{{name}} に挨拶する",
-      "home": "Home Chat",
+      "home": "ホームチャット",
       "handedOverInline": "引き渡し済み",
       "fromClosedChatInline": "閉じたチャットから",
       "newTag": "新規",
@@ -32585,6 +32585,7 @@
       "decideFailed": "回答を保存できませんでした。もう一度お試しください。",
       "grantedNotAdded": "アクセスを許可しましたが、{{person}} は「質問できる人」に追加されませんでした。",
       "signInToAnswerHere": "リクエストに回答するには、このコンピュータで Orca Cloud にサインインしてください。",
+      "signInToAnswerUnnamed": "リクエストに回答するには、ボットのコンピュータで Orca Cloud にサインインしてください。",
       "signInToAnswer": "リクエストに回答するには、コンピュータ「{{computer}}」で Orca Cloud にサインインしてください。"
     },
     "connect": {

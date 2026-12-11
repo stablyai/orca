@@ -44,12 +44,8 @@ type ListRowProps = {
   marker?: string
   /** A muted mark inline before the title, e.g. an item's `#35`, so titles keep one start. */
   titlePrefix?: string
-  /** Words after the title that never cut, e.g. a guest's or external person's label: only the title
-   *  shortens. One line; read as part of the title. */
-  titleSuffix?: string
-  /** Words after the suffix that shorten first, e.g. the rest of "{{person}} asked for access": the
-   *  title (a name) keeps the room the suffix leaves it. One line; read as part of the title. */
-  titleTail?: string
+  /** Custom rendered title when the row needs multi-part truncation; `title` stays for accessibility. */
+  titleContent?: React.ReactNode
   /** Lines the subtitle may take before it cuts; two by default. */
   subtitleLines?: number
   /** A small mark before the subtitle, e.g. the agent a row runs. */
@@ -113,8 +109,7 @@ export function ListRow({
   subtitleLead,
   marker,
   titlePrefix,
-  titleSuffix,
-  titleTail,
+  titleContent,
   subtitleLines = 2,
   subtitleIcon,
   detail,
@@ -161,29 +156,8 @@ export function ListRow({
   ]
   const main = (
     <View style={listRowStyles.main}>
-      {titleSuffix || titleTail ? (
-        <View style={listRowStyles.titleWithSuffix}>
-          <Text
-            style={[
-              titleStyle,
-              listRowStyles.titleShrinks,
-              titleTail ? listRowStyles.titleKept : undefined
-            ]}
-            numberOfLines={1}
-          >
-            {title}
-          </Text>
-          {titleSuffix ? (
-            <Text style={[titleStyle, listRowStyles.titleSuffix]} numberOfLines={1}>
-              {titleSuffix}
-            </Text>
-          ) : null}
-          {titleTail ? (
-            <Text style={[titleStyle, listRowStyles.titleTail]} numberOfLines={1}>
-              {titleTail}
-            </Text>
-          ) : null}
-        </View>
+      {titleContent !== undefined ? (
+        titleContent
       ) : titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
@@ -293,12 +267,7 @@ export function ListRow({
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      accessibilityLabel={
-        accessibilityLabel ??
-        (value
-          ? `${title}${titleSuffix ?? ''}${titleTail ?? ''}, ${value}`
-          : `${title}${titleSuffix ?? ''}${titleTail ?? ''}`)
-      }
+      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
       accessibilityState={
         selected === undefined
           ? {
@@ -363,14 +332,6 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // The title shortens; the suffix after it (a person's standing) never does.
-  titleWithSuffix: { flexDirection: 'row', minWidth: 0 },
-  titleShrinks: { flexShrink: 1 },
-  titleSuffix: { flexShrink: 0 },
-  // A sentence's words after the suffix give way first, so the name stays readable.
-  titleTail: { flexShrink: 1000, minWidth: 0 },
-  // Before a sentence's words, at least 25pt of the name stays, so who is asking stays recognisable.
-  titleKept: { minWidth: 25 },
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },

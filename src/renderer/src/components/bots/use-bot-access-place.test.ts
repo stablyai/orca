@@ -7,9 +7,10 @@ vi.mock('@/app-shell/chrome/desktop-window-chrome', () => ({
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
   useAppStoreWithHostStatuses: vi.fn()
 }))
-vi.mock('@/lib/bot-host-status', () => ({ botHostMachineName: vi.fn() }))
+const botHostMachineName = vi.fn()
+vi.mock('@/lib/bot-host-status', () => ({ botHostMachineName }))
 
-const { placeFor } = await import('./use-bot-access-place')
+const { placeFor, readBotAccessHost } = await import('./use-bot-access-place')
 const { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } =
   await import('../../../../shared/execution-host/execution-host')
 const english = (_key: string, fallback: string) => fallback
@@ -48,5 +49,28 @@ describe('placeFor: which sign-in sentence a signed-out answer gets', () => {
       named: 'studio'
     })
     expect(placeFor(LOCAL_EXECUTION_HOST_ID, null, english).named).toBeNull()
+  })
+})
+
+describe('readBotAccessHost: keeps local and unnamed remote hosts apart', () => {
+  beforeEach(() => {
+    pairedWeb = false
+    botHostMachineName.mockReset()
+    botHostMachineName.mockReturnValue(null)
+  })
+
+  it('marks the desktop local host as this-computer', () => {
+    expect(readBotAccessHost(LOCAL_EXECUTION_HOST_ID)).toEqual({ kind: 'this-computer' })
+  })
+
+  it('keeps a remote host with no verified name as remote with null name', () => {
+    expect(readBotAccessHost(server)).toEqual({ kind: 'remote', name: null })
+    botHostMachineName.mockReturnValue('m4 air')
+    expect(readBotAccessHost(server)).toEqual({ kind: 'remote', name: 'm4 air' })
+  })
+
+  it('keeps a paired web window’s local server as remote even when its name is unknown', () => {
+    pairedWeb = true
+    expect(readBotAccessHost(LOCAL_EXECUTION_HOST_ID)).toEqual({ kind: 'remote', name: null })
   })
 })

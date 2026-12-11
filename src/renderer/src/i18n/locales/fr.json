@@ -32354,7 +32354,7 @@
       "waiting": "En attente de votre réponse",
       "closedOn": "fermé le {{date}}",
       "sayHi": "Dire bonjour à {{name}}",
-      "home": "Home Chat",
+      "home": "Chat principal",
       "handedOverInline": "transmis",
       "fromClosedChatInline": "d’un chat fermé",
       "newTag": "Nouveau",
@@ -32663,6 +32663,7 @@
       "decideFailed": "Impossible d’enregistrer votre réponse. Réessayez.",
       "grantedNotAdded": "Accès donné, mais l’ajout de {{person}} à « Qui peut demander » a échoué.",
       "signInToAnswerHere": "Connectez-vous à Orca Cloud sur cet ordinateur pour répondre aux demandes.",
+      "signInToAnswerUnnamed": "Connectez-vous à Orca Cloud sur l’ordinateur du bot pour répondre aux demandes.",
       "signInToAnswer": "Connectez-vous à Orca Cloud sur l’ordinateur « {{computer}} » pour répondre aux demandes."
     },
     "connect": {

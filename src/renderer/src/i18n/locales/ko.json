@@ -32024,7 +32024,7 @@
       "waiting": "내 응답 대기 중",
       "closedOn": "{{date}}에 닫힘",
       "sayHi": "{{name}}에게 인사하세요",
-      "home": "Home Chat",
+      "home": "홈 채팅",
       "handedOverInline": "넘겨받음",
       "fromClosedChatInline": "닫힌 채팅에서",
       "newTag": "신규",
@@ -32535,6 +32535,7 @@
       "decideFailed": "응답을 저장하지 못했습니다. 다시 시도하세요.",
       "grantedNotAdded": "접근 권한을 부여했지만 {{person}}님이 ‘요청할 수 있는 사람’에 추가되지 않았습니다.",
       "signInToAnswerHere": "요청에 답하려면 이 컴퓨터에서 Orca Cloud에 로그인하세요.",
+      "signInToAnswerUnnamed": "요청에 답하려면 봇의 컴퓨터에서 Orca Cloud에 로그인하세요.",
       "signInToAnswer": "요청에 답하려면 ‘{{computer}}’ 컴퓨터에서 Orca Cloud에 로그인하세요."
     },
     "connect": {

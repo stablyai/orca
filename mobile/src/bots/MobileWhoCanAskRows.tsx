@@ -21,6 +21,7 @@ import {
   phoneRequesterName
 } from './bot-access-request-copy'
 import { faceName, whoCanAskName, whoCanAskNameParts } from './who-can-ask-name'
+import { MobileBotPersonTitle } from './MobileBotPersonTitle'
 import { phonePersonParts } from './phone-person-suffixes'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import { SettingsSection } from '../settings/settings-screen-frame'
@@ -190,8 +191,10 @@ export function MobileWhoCanAskPersonRow(props: {
         <ListRow
           {...press}
           leading={<MobileWhoCanAskMemberFace member={member} />}
-          title={shown.name}
-          titleSuffix={shown.label || undefined}
+          title={name}
+          titleContent={
+            shown.label ? <MobileBotPersonTitle name={shown.name} label={shown.label} /> : undefined
+          }
           busy={props.busy}
         />
       )}
@@ -240,8 +243,10 @@ export function MobileWhoCanAskRequestRow(props: {
               picture={request.requester.avatarUrl ?? undefined}
             />
           }
-          title={shown.name}
-          titleSuffix={shown.label || undefined}
+          title={person}
+          titleContent={
+            shown.label ? <MobileBotPersonTitle name={shown.name} label={shown.label} /> : undefined
+          }
           subtitle={accessRequestLine(request, t)}
           subtitleLines={1}
           busy={props.busy}

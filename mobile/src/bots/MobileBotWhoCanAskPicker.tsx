@@ -10,6 +10,7 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileWhoCanAskMemberFace, WHO_FACE_INSET } from './MobileWhoCanAskRows'
+import { MobileBotPersonTitle } from './MobileBotPersonTitle'
 import { whoCanAskNameParts } from './who-can-ask-name'
 import type { WhoCanAskConnector, WhoCanAskFound } from './who-can-ask-connectors'
 
@@ -112,8 +113,10 @@ export function MobileBotWhoCanAskPicker(props: {
       <ListRow
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
-        title={shown.name}
-        titleSuffix={shown.label || undefined}
+        title={shown.name + shown.label}
+        titleContent={
+          shown.label ? <MobileBotPersonTitle name={shown.name} label={shown.label} /> : undefined
+        }
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"

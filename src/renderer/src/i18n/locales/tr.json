@@ -31274,7 +31274,7 @@
       "itemsNeedYou_other": "Sizin için işaretlediği {{count}} öğe"
     },
     "chats": {
-      "home": "Home Chat",
+      "home": "Ana sohbet",
       "untitled": "Yeni sohbet",
       "loading": "Sohbetler yükleniyor…",
       "readFailed": "Bu botun sohbetleri okunamadı.",
@@ -33176,6 +33176,7 @@
       "decideFailed": "Yanıtınız kaydedilemedi. Yeniden deneyin.",
       "grantedNotAdded": "Erişim verildi ancak {{person}} “Kimler sorabilir” listesine eklenmedi.",
       "signInToAnswerHere": "İsteklere yanıt vermek için bu bilgisayarda Orca Cloud'da oturum açın.",
+      "signInToAnswerUnnamed": "İsteklere yanıt vermek için botun bilgisayarında Orca Cloud'da oturum açın.",
       "signInToAnswer": "İsteklere yanıt vermek için “{{computer}}” bilgisayarında Orca Cloud'da oturum açın."
     },
     "connect": {

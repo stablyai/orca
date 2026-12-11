@@ -16,9 +16,12 @@ describe.each(LOCALES)('%s access-request failure lines', (locale) => {
   it('takes a computer name only in the named sign-in line', () => {
     expect(placeholders(lines.signInToAnswer)).toEqual(['computer'])
     expect(placeholders(lines.signInToAnswerHere)).toEqual([])
+    expect(placeholders(lines.signInToAnswerUnnamed)).toEqual([])
   })
 
-  it('keeps the here and named sign-in lines apart', () => {
+  it('keeps the here, unnamed, and named sign-in lines apart', () => {
     expect(lines.signInToAnswerHere).not.toBe(lines.signInToAnswer)
+    expect(lines.signInToAnswerUnnamed).not.toBe(lines.signInToAnswerHere)
+    expect(lines.signInToAnswerUnnamed).not.toBe(lines.signInToAnswer)
   })
 })
