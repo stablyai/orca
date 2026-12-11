@@ -4,8 +4,7 @@ import {
   GitGraphCommitActionControls,
   GitGraphCommitConfirmStrip
 } from './git-graph-commit-action-controls'
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
-import { useSidebarResize } from '@/hooks/useSidebarResize'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FileDiff, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,7 +12,10 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { GitHistoryCommitContextMenu } from '@/components/right-sidebar/source-control/sync/git-history-commit-context-menu'
 import { GitHistoryGraphSvg } from '@/components/right-sidebar/source-control/sync/git-history-graph-svg'
 import { useGitHistoryCommitActions } from '@/components/right-sidebar/source-control/sync/use-git-history-commit-actions'
-import { formatGitHistoryTimestamp } from '@/components/right-sidebar/source-control/sync/git-history-format'
+import {
+  formatGitHistoryTimestamp,
+  formatGitHistoryTimestampForWidth
+} from '@/components/right-sidebar/source-control/sync/git-history-format'
 import { GitGraphModel } from './git-graph-model'
 import { GIT_GRAPH_HEADER_HEIGHT, useGitGraphViewport } from './use-git-graph-viewport'
 import { useGitGraphHistory, gitGraphFilterSupported } from './use-git-graph-history'
@@ -21,6 +23,13 @@ import { GitGraphFilter } from './git-graph-filter'
 import { loadMoreInView } from './git-graph-viewport-paging'
 import { GitGraphDetails } from './git-graph-details'
 import { GitGraphRefs, useGitGraphWorkspaces } from './git-graph-ref-menu'
+import {
+  GIT_GRAPH_DETAILS_MIN_WIDTH,
+  GIT_GRAPH_GRAPH_CELL_PADDING_X,
+  type GitGraphColumnKey
+} from './git-graph-columns'
+import { GitGraphDetailsResizeHandle, GitGraphHeaderRow } from './git-graph-column-resize-handle'
+import { useGitGraphColumns } from './use-git-graph-columns'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -51,25 +60,8 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     selected,
     revealIndex
   } = model.update(result, selectedId, revealId)
-  const [graphWidth, setGraphWidth] = useState(controller.graphWidth)
-  const [draftGraphWidth, setDraftGraphWidth] = useState(graphWidth)
-  const commitGraphWidth = useCallback(
-    (width: number) => {
-      setGitGraphViewport(controller, 'graphWidth', width)
-      setGraphWidth(width)
-    },
-    [controller]
-  )
-  const { containerRef: graphHeader, onResizeStart } = useSidebarResize<HTMLDivElement>({
-    isOpen: true,
-    width: graphWidth,
-    minWidth: 44,
-    maxWidth: maxGraphWidth,
-    deltaSign: 1,
-    setWidth: commitGraphWidth,
-    onDraftWidthChange: setDraftGraphWidth
-  })
-  const columns = `160px ${draftGraphWidth}px minmax(200px,1fr) 120px 100px`
+
+  const bodyRef = useRef<HTMLDivElement>(null)
   const getScrollOffset = useCallback(
     () => getGitGraphViewport(controller, 'scrollOffset'),
     [controller]
@@ -86,6 +78,14 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     onScroll,
     reveal: revealRow
   } = useGitGraphViewport(rows.length, getScrollOffset, saveScrollOffset)
+  const layout = useGitGraphColumns({
+    bodyRef,
+    scrollRef,
+    rows,
+    virtualRows,
+    maxGraphWidth
+  })
+
   const endInView = lastVisibleIndex >= 0 && lastVisibleIndex >= rows.length - 1 - PAGE_AHEAD_ROWS
   useEffect(() => {
     // Viewport demand, not scroll events: page whenever the end of loaded rows is in view.
@@ -116,6 +116,12 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     isSurfaceOpen: isGraphOpen,
     placementWorkspaceId
   })
+
+  const graphSvgVisibleWidth = Math.max(
+    0,
+    layout.resolvedWidths.graph - GIT_GRAPH_GRAPH_CELL_PADDING_X
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border px-3">
@@ -143,165 +149,186 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
       {history.error && (
         <div className="shrink-0 px-3 py-2 text-xs text-destructive">{history.error}</div>
       )}
-      <div className="flex min-h-0 flex-1">
+      <div ref={bodyRef} className="flex min-h-0 flex-1">
         <div
           ref={scrollRef}
-          className="min-w-0 flex-1 overflow-auto scrollbar-sleek"
+          data-resizing={layout.resizingColumn ? 'true' : undefined}
+          className={cn(
+            'min-h-0 min-w-0 flex-1 overflow-auto scrollbar-sleek',
+            layout.resizingColumn && 'cursor-col-resize select-none'
+          )}
           style={{ scrollPaddingTop: GIT_GRAPH_HEADER_HEIGHT }}
           onScroll={onScroll}
         >
-          <div
-            className="sticky top-0 z-10 grid items-center border-b border-border bg-background px-3 text-2xs text-muted-foreground"
-            style={{
-              height: GIT_GRAPH_HEADER_HEIGHT,
-              gridTemplateColumns: columns,
-              minWidth: draftGraphWidth + 604
-            }}
-          >
-            <span>{t('gitGraph.branchTag', 'Branch / Tag')}</span>
-            <div ref={graphHeader} className="relative flex h-full items-center">
-              <span>{t('gitGraph.graph', 'Graph')}</span>
-              <div
-                role="separator"
-                tabIndex={0}
-                aria-orientation="vertical"
-                aria-label={t('gitGraph.resizeColumn', 'Resize graph column')}
-                aria-valuemin={44}
-                aria-valuemax={maxGraphWidth}
-                aria-valuenow={draftGraphWidth}
-                className="absolute inset-y-0 right-0 w-2 cursor-col-resize hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                onMouseDown={onResizeStart}
-                onDoubleClick={() => commitGraphWidth(132)}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                    event.preventDefault()
-                    commitGraphWidth(
-                      Math.max(
-                        44,
-                        Math.min(maxGraphWidth, graphWidth + (event.key === 'ArrowLeft' ? -11 : 11))
-                      )
-                    )
-                  } else if (event.key === 'Home') {
-                    event.preventDefault()
-                    commitGraphWidth(132)
-                  } else if (event.key === 'End') {
-                    event.preventDefault()
-                    commitGraphWidth(maxGraphWidth)
-                  }
-                }}
-              />
-            </div>
-            <span>{t('gitGraph.message', 'Message')}</span>
-            <span>{t('gitGraph.author', 'Author')}</span>
-            <span>{t('gitGraph.date', 'Date')}</span>
-          </div>
-          <div
-            className="relative min-w-max"
-            style={{ height: virtualHeight, minWidth: draftGraphWidth + 604 }}
-          >
-            {virtualRows.map((virtualRow) => {
-              const viewModel = rows[virtualRow.index]!
-              const item = viewModel.historyItem
-              return (
-                <ContextMenu key={item.id}>
-                  <ContextMenuTrigger asChild>
-                    <div
-                      className={cn(
-                        'absolute left-0 top-0 grid h-6 w-full items-center px-3 text-xs hover:bg-accent',
-                        selected?.id === item.id && 'bg-accent'
-                      )}
-                      style={{
-                        transform: `translateY(${virtualRow.start}px)`,
-                        gridTemplateColumns: columns
-                      }}
-                      data-current={selected?.id === item.id}
-                      onClick={() => controller.select(item.id)}
-                    >
-                      <div className="flex min-w-0 gap-1 overflow-hidden pr-2">
-                        <GitGraphRefs
-                          controller={controller.actions}
-                          support={commitActionSupport}
-                          onCheckout={(ref) => controller.actions.requestBranch(item, ref)}
-                          workspaces={workspaces}
-                          references={item.references ?? []}
-                          onSwitch={controller.switchToWorkspace}
-                          currentRefId={result?.currentRef?.id}
-                        />
-                      </div>
-                      <div className="min-w-0 overflow-hidden">
-                        <GitHistoryGraphSvg viewModel={viewModel} visibleWidth={draftGraphWidth} />
-                      </div>
-                      <button
-                        className="min-w-0 truncate pr-3 text-left"
-                        title={item.message}
-                        onClick={() => controller.select(item.id)}
-                        onDoubleClick={() => void actions.openHistoryCommitDiff(item)}
-                      >
-                        {item.subject}
-                      </button>
-                      <span className="truncate pr-2 text-muted-foreground">{item.author}</span>
-                      <span className="truncate text-2xs text-muted-foreground">
-                        {formatGitHistoryTimestamp(item.timestamp, intlLocale)}
-                      </span>
-                    </div>
-                  </ContextMenuTrigger>
-                  <GitHistoryCommitContextMenu item={item} onAction={actions.handleCommitAction}>
-                    <GitGraphCommitActionControls
-                      item={item}
-                      controller={controller.actions}
-                      support={commitActionSupport}
-                      menu
-                    />
-                  </GitHistoryCommitContextMenu>
-                </ContextMenu>
-              )
-            })}
-          </div>
-          {result?.hasMore && (
-            <Button
-              className="m-2"
-              variant="ghost"
-              size="sm"
-              disabled={history.loading}
-              onClick={() => void history.loadMore()}
-            >
-              {t('gitGraph.loadMore', 'Load more')}
-            </Button>
-          )}
-          {result && !result.items.length && (
-            <div className="p-4 text-xs text-muted-foreground">
-              {t('gitGraph.noCommits', 'No commits yet')}
-            </div>
-          )}
-        </div>
-        <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
-          <GitGraphCommitConfirmStrip controller={controller.actions} />
-          {selected && (
-            <GitGraphDetails
-              key={selected.id}
-              item={selected}
-              commitActions={
-                <GitGraphCommitActionControls
-                  item={selected}
-                  controller={controller.actions}
-                  support={commitActionSupport}
-                  leading={
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => void actions.openHistoryCommitDiff(selected)}
-                    >
-                      <FileDiff className="size-3.5" />
-                      {t('gitGraph.openDiff', 'Open diff')}
-                    </Button>
-                  }
-                />
-              }
-              actions={actions}
-              onParent={(id) => void history.reveal(id)}
+          <div className="relative" style={{ minWidth: layout.tableMinWidth }}>
+            <GitGraphHeaderRow
+              columns={layout.columns}
+              resolvedWidths={layout.resolvedWidths}
+              maxGraphWidth={maxGraphWidth}
+              onDragStart={layout.beginColumnDrag}
+              onDraftDelta={layout.draftColumnDelta}
+              onCommitDelta={layout.commitColumnDelta}
+              onCancelDrag={layout.cancelColumnDrag}
+              onStep={layout.stepColumn}
+              onAutoFit={layout.autoFitColumn}
+              onReset={layout.resetColumn}
             />
-          )}
-        </aside>
+            <div className="relative" style={{ height: virtualHeight }}>
+              {virtualRows.map((virtualRow) => {
+                const viewModel = rows[virtualRow.index]!
+                const item = viewModel.historyItem
+                const fullTimestamp = formatGitHistoryTimestamp(item.timestamp, intlLocale)
+                const displayTimestamp = formatGitHistoryTimestampForWidth(
+                  item.timestamp,
+                  layout.resolvedWidths.date,
+                  intlLocale
+                )
+                return (
+                  <ContextMenu key={item.id}>
+                    <ContextMenuTrigger asChild>
+                      <div
+                        className={cn(
+                          'absolute left-0 top-0 grid h-6 w-full items-center px-3 text-xs hover:bg-accent',
+                          selected?.id === item.id && 'bg-accent'
+                        )}
+                        style={{
+                          transform: `translateY(${virtualRow.start}px)`,
+                          gridTemplateColumns: layout.columns
+                        }}
+                        data-current={selected?.id === item.id}
+                        onClick={() => controller.select(item.id)}
+                      >
+                        <div
+                          data-git-graph-col={'refs' satisfies GitGraphColumnKey}
+                          className="flex min-w-0 gap-1 overflow-hidden pr-2"
+                        >
+                          <GitGraphRefs
+                            controller={controller.actions}
+                            support={commitActionSupport}
+                            onCheckout={(ref) => controller.actions.requestBranch(item, ref)}
+                            workspaces={workspaces}
+                            references={item.references ?? []}
+                            onSwitch={controller.switchToWorkspace}
+                            currentRefId={result?.currentRef?.id}
+                          />
+                        </div>
+                        <div
+                          data-git-graph-col={'graph' satisfies GitGraphColumnKey}
+                          className="min-w-0 overflow-hidden px-2"
+                        >
+                          <GitHistoryGraphSvg
+                            viewModel={viewModel}
+                            visibleWidth={graphSvgVisibleWidth}
+                          />
+                        </div>
+                        <button
+                          data-git-graph-col={'message' satisfies GitGraphColumnKey}
+                          className="min-w-0 truncate px-2 text-left"
+                          title={item.message}
+                          onClick={() => controller.select(item.id)}
+                          onDoubleClick={() => void actions.openHistoryCommitDiff(item)}
+                        >
+                          {item.subject}
+                        </button>
+                        <span
+                          data-git-graph-col={'author' satisfies GitGraphColumnKey}
+                          className="truncate px-2 text-muted-foreground"
+                          title={item.author}
+                        >
+                          {item.author}
+                        </span>
+                        <span
+                          data-git-graph-col={'date' satisfies GitGraphColumnKey}
+                          className="truncate pl-2 text-2xs text-muted-foreground"
+                          title={fullTimestamp}
+                        >
+                          {displayTimestamp}
+                        </span>
+                      </div>
+                    </ContextMenuTrigger>
+                    <GitHistoryCommitContextMenu item={item} onAction={actions.handleCommitAction}>
+                      <GitGraphCommitActionControls
+                        item={item}
+                        controller={controller.actions}
+                        support={commitActionSupport}
+                        menu
+                      />
+                    </GitHistoryCommitContextMenu>
+                  </ContextMenu>
+                )
+              })}
+            </div>
+            {result?.hasMore && (
+              <Button
+                className="m-2"
+                variant="ghost"
+                size="sm"
+                disabled={history.loading}
+                onClick={() => void history.loadMore()}
+              >
+                {t('gitGraph.loadMore', 'Load more')}
+              </Button>
+            )}
+            {result && !result.items.length && (
+              <div className="p-4 text-xs text-muted-foreground">
+                {t('gitGraph.noCommits', 'No commits yet')}
+              </div>
+            )}
+            {layout.dividerGuideX !== null && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 z-20 w-px bg-ring/65"
+                style={{ left: layout.dividerGuideX }}
+              />
+            )}
+          </div>
+        </div>
+        <div
+          data-git-graph-details-pane
+          className="relative flex shrink-0 border-l border-border"
+          style={{ width: layout.effectiveDetailsWidth }}
+        >
+          <GitGraphDetailsResizeHandle
+            label={t('gitGraph.resizeDetailsPanel', 'Resize commit details panel')}
+            width={layout.effectiveDetailsWidth}
+            minWidth={GIT_GRAPH_DETAILS_MIN_WIDTH}
+            maxWidth={layout.detailsMaxWidth}
+            onDragStart={layout.beginDetailsDrag}
+            onDraftDelta={layout.draftDetailsDelta}
+            onCommitDelta={layout.commitDetailsDelta}
+            onCancelDrag={layout.cancelDetailsDrag}
+            onStep={layout.stepDetailsWidth}
+            onReset={layout.resetDetailsWidth}
+          />
+          <aside className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+            <GitGraphCommitConfirmStrip controller={controller.actions} />
+            {selected && (
+              <GitGraphDetails
+                key={selected.id}
+                item={selected}
+                commitActions={
+                  <GitGraphCommitActionControls
+                    item={selected}
+                    controller={controller.actions}
+                    support={commitActionSupport}
+                    leading={
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void actions.openHistoryCommitDiff(selected)}
+                      >
+                        <FileDiff className="size-3.5" />
+                        {t('gitGraph.openDiff', 'Open diff')}
+                      </Button>
+                    }
+                  />
+                }
+                actions={actions}
+                onParent={(id) => void history.reveal(id)}
+              />
+            )}
+          </aside>
+        </div>
       </div>
     </div>
   )

@@ -50,6 +50,7 @@ export const LOCAL_STORAGE_MODULE_DISPOSITIONS: Record<string, WslMoveFieldDispo
   ...Object.fromEntries(
     [
       'src/renderer/src/components/browser-pane/annotate/markup-tools/use-markup-draw-hint.ts',
+      'src/renderer/src/components/editor/git-graph/git-graph-layout-storage.ts',
       'src/renderer/src/components/feature-tips/FeatureTipsModal.tsx',
       'src/renderer/src/components/feature-wall/setup/agent-capabilities/BrowserUseSkillSetupCard.tsx',
       'src/renderer/src/components/feature-wall/completion/feature-wall-completion-persistence.ts',
@@ -112,18 +113,17 @@ export const SQLITE_SCHEMA_FILE_DATABASES: Record<string, string> = {
   'src/main/ai-vault/parse-cache/session-parse-cache-database.ts': 'ai-vault-parse-cache',
   'src/main/ai-vault/parse-cache/session-scope-cwds-table.ts': 'ai-vault-parse-cache',
   'src/main/browser/cookies/staging/browser-cookie-staged-import.ts': 'browser-cookie-import',
-  'src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts':
-    'agent-session-journal',
-  'src/main/native-chat/agent-session-journal/writing/command-receipt-schema.ts':
-    'agent-session-journal',
-  'src/main/native-chat/agent-session-journal/database/journal-database-schema.ts':
-    'agent-session-journal',
-  'src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts':
-    'agent-session-journal',
+  ...Object.fromEntries(
+    [
+      'src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts',
+      'src/main/native-chat/agent-session-journal/writing/command-receipt-schema.ts',
+      'src/main/native-chat/agent-session-journal/database/journal-database-schema.ts',
+      'src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts',
+      'src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts'
+    ].map((file) => [file, 'agent-session-journal'])
+  ),
   'src/main/native-chat/agent-session-journal/history-import/journal-pi-active-branch.ts':
     'pi-branch-import',
-  'src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts':
-    'agent-session-journal',
   'src/main/persistence/profile-state/database/profile-state-database-schema.ts': 'profile-state',
   'src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts': 'orchestration',
   'src/main/runtime/orchestration/db/schema/create-graph-tables-sql.ts': 'orchestration',

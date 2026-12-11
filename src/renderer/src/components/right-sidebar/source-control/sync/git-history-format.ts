@@ -5,9 +5,20 @@ const GIT_HISTORY_TIMESTAMP_OPTIONS: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
   timeStyle: 'long'
 }
+const GIT_HISTORY_TIMESTAMP_COMPACT_OPTIONS: Intl.DateTimeFormatOptions = {
+  dateStyle: 'short',
+  timeStyle: 'short'
+}
+const GIT_HISTORY_DATE_ONLY_OPTIONS: Intl.DateTimeFormatOptions = {
+  dateStyle: 'short'
+}
 
-export function formatGitHistoryTimestamp(
+export const GIT_HISTORY_FULL_TIMESTAMP_MIN_WIDTH = 200
+const GIT_HISTORY_COMPACT_TIMESTAMP_MIN_WIDTH = 132
+
+function formatGitHistoryDate(
   timestamp: number | undefined,
+  options: Intl.DateTimeFormatOptions,
   intlLocale?: string
 ): string {
   if (timestamp == null || !Number.isFinite(timestamp)) {
@@ -17,7 +28,28 @@ export function formatGitHistoryTimestamp(
   if (Number.isNaN(date.getTime())) {
     return ''
   }
-  return uiDateTimeFormat(GIT_HISTORY_TIMESTAMP_OPTIONS, intlLocale).format(date)
+  return uiDateTimeFormat(options, intlLocale).format(date)
+}
+
+export function formatGitHistoryTimestamp(
+  timestamp: number | undefined,
+  intlLocale?: string
+): string {
+  return formatGitHistoryDate(timestamp, GIT_HISTORY_TIMESTAMP_OPTIONS, intlLocale)
+}
+
+export function formatGitHistoryTimestampForWidth(
+  timestamp: number | undefined,
+  columnWidth: number,
+  intlLocale?: string
+): string {
+  const options =
+    columnWidth >= GIT_HISTORY_FULL_TIMESTAMP_MIN_WIDTH
+      ? GIT_HISTORY_TIMESTAMP_OPTIONS
+      : columnWidth >= GIT_HISTORY_COMPACT_TIMESTAMP_MIN_WIDTH
+        ? GIT_HISTORY_TIMESTAMP_COMPACT_OPTIONS
+        : GIT_HISTORY_DATE_ONLY_OPTIONS
+  return formatGitHistoryDate(timestamp, options, intlLocale)
 }
 
 /** Relative commit age ("2 hours ago") for compact commit rows. */
