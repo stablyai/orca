@@ -8,7 +8,6 @@ import { runAfterEditorFramesFlush } from '../../../../components/editor/save/fl
 import { closeTerminalTab } from '../../../../components/terminal/tab-lifecycle/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
 
@@ -67,32 +66,37 @@ export function createWorkspaceTabCloseCommands({
         !opts?.skipRunningProcessConfirm &&
         useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm !== true
       ) {
-        void admitStructuredAgentSession(
-          worktreeId,
-          item,
-          'close',
-          (busy, attempt) =>
-            new Promise<void>((resolve) => {
-              const confirmed = () => {
-                try {
-                  if (attempt.current()) {
-                    close()
+        void import('@/lib/agent-session/structured-agent-session-busy').then(
+          ({ admitStructuredAgentSession }) =>
+            admitStructuredAgentSession(
+              worktreeId,
+              item,
+              'close',
+              (busy, attempt) =>
+                new Promise<void>((resolve) => {
+                  const confirmed = () => {
+                    try {
+                      if (attempt.current()) {
+                        close()
+                      }
+                    } finally {
+                      resolve()
+                    }
                   }
-                } finally {
-                  resolve()
-                }
-              }
-              if (!busy) {
-                return confirmed()
-              }
-              useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
-                // Consent belongs to this attempt; a reused tab ID must not inherit its dialog.
-                terminalTabId: createBrowserUuid(),
-                copyKind: 'chat-agent',
-                onConfirm: confirmed,
-                onCancel: resolve
-              })
-            })
+                  if (!busy) {
+                    return confirmed()
+                  }
+                  useRunningTerminalCloseConfirmStore
+                    .getState()
+                    .requestRunningTerminalCloseConfirm({
+                      // Consent belongs to this attempt; a reused tab ID must not inherit its dialog.
+                      terminalTabId: createBrowserUuid(),
+                      copyKind: 'chat-agent',
+                      onConfirm: confirmed,
+                      onCancel: resolve
+                    })
+                })
+            )
         )
       } else {
         close()

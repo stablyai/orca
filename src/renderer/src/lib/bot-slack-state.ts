@@ -29,6 +29,7 @@ const LOADING: BotSlackView = { status: 'loading' }
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
 const ON_FOCUS_MS = 60_000
+const MAX_CACHED_BOT_SLACK_ENTRIES = 200
 
 const views = new Map<string, BotSlackView>()
 const latestRequest = new Map<string, number>()
@@ -107,11 +108,31 @@ async function askBotSlack(
     views.get(key)?.status === 'ready' &&
     readAs.get(key) === account
   if (latestRequest.get(key) === request && !kept) {
+    views.delete(key)
     views.set(key, view)
     readAs.set(key, account)
+    pruneBotSlackCache()
     listeners.forEach((listener) => listener())
   }
   return readBotSlack(bot)
+}
+
+function pruneBotSlackCache(): void {
+  if (views.size <= MAX_CACHED_BOT_SLACK_ENTRIES) {
+    return
+  }
+  for (const key of views.keys()) {
+    if (views.size <= MAX_CACHED_BOT_SLACK_ENTRIES) {
+      break
+    }
+    if (polls.has(key) || inFlight.has(key)) {
+      continue
+    }
+    views.delete(key)
+    readAs.delete(key)
+    lastAsked.delete(key)
+    latestRequest.delete(key)
+  }
 }
 
 function subscribe(listener: () => void): () => void {

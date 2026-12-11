@@ -57,6 +57,7 @@ export type SlackMirrorDeps = SlackMirrorLinkDeps & {
 export type SlackMirrorTurn = { release: (event: ConversationTurnEnd) => void }
 
 const STATUS_TTL_MS = 5 * 60_000
+const MAX_STATUS_CACHE_ENTRIES = 256
 
 function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
@@ -242,9 +243,13 @@ export class SlackMirror extends SlackMirrorLinks {
       return null
     }
     const key = `${linked.link.bot.botId}\u0000${linked.link.externalId}`
+    const now = Date.now()
     const cached = this.statusCache.get(key)
-    if (cached && Date.now() - cached.at < STATUS_TTL_MS) {
-      return cached.status
+    if (cached) {
+      if (now - cached.at < STATUS_TTL_MS) {
+        return cached.status
+      }
+      this.statusCache.delete(key)
     }
     const read = await readSlackMirrorStatus(
       this.caller(cloud, linked.link.bot.botId),
@@ -254,7 +259,19 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!read || !current) {
       return read
     }
-    this.statusCache.set(key, { at: Date.now(), status: read })
+    const storedAt = Date.now()
+    this.statusCache.delete(key)
+    this.statusCache.set(key, { at: storedAt, status: read })
+    if (this.statusCache.size > MAX_STATUS_CACHE_ENTRIES) {
+      for (const [entryKey, entry] of this.statusCache) {
+        if (
+          storedAt - entry.at >= STATUS_TTL_MS ||
+          this.statusCache.size > MAX_STATUS_CACHE_ENTRIES
+        ) {
+          this.statusCache.delete(entryKey)
+        }
+      }
+    }
     this.keepStatus(current, read)
     return read
   }

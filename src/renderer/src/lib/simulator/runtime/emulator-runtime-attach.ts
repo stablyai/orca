@@ -65,7 +65,12 @@ type AcceptedStream = {
 /** One server workspace's attaches: the latest one started, the stream this desktop accepted, and
  *  whether this desktop started the server session that is running (so closing the pane stops it).
  *  Every cleanup goes through it, so an attach that lost the race never closes a newer stream. */
-type WorkspaceStream = { generation: number; accepted?: AcceptedStream; startedHere?: string }
+type WorkspaceStream = {
+  generation: number
+  inFlight: number
+  accepted?: AcceptedStream
+  startedHere?: string
+}
 
 const workspaceStreams = new Map<string, WorkspaceStream>()
 let watchingForwards = false
@@ -75,10 +80,21 @@ export const EMULATOR_STREAM_LOST_EVENT = 'orca:emulator-stream-lost'
 function workspaceStream(worktreeId: string): WorkspaceStream {
   let stream = workspaceStreams.get(worktreeId)
   if (!stream) {
-    stream = { generation: 0 }
+    stream = { generation: 0, inFlight: 0 }
     workspaceStreams.set(worktreeId, stream)
   }
   return stream
+}
+
+function pruneWorkspaceStream(worktreeId: string, stream: WorkspaceStream): void {
+  if (
+    stream.inFlight === 0 &&
+    stream.accepted === undefined &&
+    stream.startedHere === undefined &&
+    workspaceStreams.get(worktreeId) === stream
+  ) {
+    workspaceStreams.delete(worktreeId)
+  }
 }
 
 function endStreamSession(session: string): void {
@@ -186,6 +202,7 @@ export function noteEmulatorSessionStopped(worktreeId: string, generation: numbe
   const stream = workspaceStreams.get(worktreeId)
   if (stream?.generation === generation) {
     stream.startedHere = undefined
+    pruneWorkspaceStream(worktreeId, stream)
   }
 }
 
@@ -198,6 +215,7 @@ export function releaseEmulatorStream(worktreeId: string, session?: string): voi
     return
   }
   stream.accepted = undefined
+  pruneWorkspaceStream(worktreeId, stream)
   endStreamSession(accepted.session)
 }
 
@@ -229,45 +247,51 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
   await assertServerStreamForwardable(target.environmentId)
   const stream = workspaceStream(worktreeId)
   const generation = ++stream.generation
+  stream.inFlight += 1
   // Only the latest attach may close the stream it replaces.
   const replaced = (deviceUdid: string | undefined): void => {
     if (stream.generation === generation && stream.accepted?.deviceUdid !== deviceUdid) {
       releaseEmulatorStream(worktreeId)
     }
   }
-  const result = await callRuntimeRpc<TResult>(
-    target,
-    'emulator.attach',
-    { ...params, backend: 'ios', worktree: worktreeId },
-    // A cold simulator boot on the server takes far longer than an ordinary call.
-    { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
-  ).catch((error: unknown) => {
-    // Switching devices stops the old one on the server first, so its stream is gone either way.
-    if (typeof params.device === 'string') {
-      replaced(params.device)
+  try {
+    const result = await callRuntimeRpc<TResult>(
+      target,
+      'emulator.attach',
+      { ...params, backend: 'ios', worktree: worktreeId },
+      // A cold simulator boot on the server takes far longer than an ordinary call.
+      { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
+    ).catch((error: unknown) => {
+      // Switching devices stops the old one on the server first, so its stream is gone either way.
+      if (typeof params.device === 'string') {
+        replaced(params.device)
+      }
+      throw hasRuntimeRpcErrorCode(error, 'emulator_backend_unsupported')
+        ? serverAndroidUnsupportedError(target.environmentId)
+        : error
+    })
+    if (!result.info) {
+      if (typeof params.device === 'string') {
+        replaced(params.device)
+      }
+      return result
     }
-    throw hasRuntimeRpcErrorCode(error, 'emulator_backend_unsupported')
-      ? serverAndroidUnsupportedError(target.environmentId)
-      : error
-  })
-  if (!result.info) {
-    if (typeof params.device === 'string') {
-      replaced(params.device)
+    if (!scrcpyDeviceIdFromStreamUrl(result.info.streamUrl)) {
+      // The server now runs this desktop's session, whether or not its stream reaches here.
+      stream.startedHere = result.info.deviceUdid ?? result.info.device ?? ''
     }
-    return result
-  }
-  if (!scrcpyDeviceIdFromStreamUrl(result.info.streamUrl)) {
-    // The server now runs this desktop's session, whether or not its stream reaches here.
-    stream.startedHere = result.info.deviceUdid ?? result.info.device ?? ''
-  }
-  if (scrcpyDeviceIdFromStreamUrl(result.info.streamUrl)) {
-    // A server older than the backend filter handed back Android. It may be an agent's session, so
-    // it is left running.
-    replaced(result.info.deviceUdid)
-    throw serverAndroidUnsupportedError(target.environmentId)
-  }
-  return {
-    ...result,
-    info: await forwardServerStreamInfo(target.environmentId, worktreeId, result.info, generation)
+    if (scrcpyDeviceIdFromStreamUrl(result.info.streamUrl)) {
+      // A server older than the backend filter handed back Android. It may be an agent's session, so
+      // it is left running.
+      replaced(result.info.deviceUdid)
+      throw serverAndroidUnsupportedError(target.environmentId)
+    }
+    return {
+      ...result,
+      info: await forwardServerStreamInfo(target.environmentId, worktreeId, result.info, generation)
+    }
+  } finally {
+    stream.inFlight -= 1
+    pruneWorkspaceStream(worktreeId, stream)
   }
 }
