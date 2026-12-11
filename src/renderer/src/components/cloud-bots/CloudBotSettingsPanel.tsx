@@ -12,6 +12,7 @@ import type {
 import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
+import { CloudBotProjectSecretsGroup } from './CloudBotProjectSecretsGroup'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
 import { CloudBotSharingGroup } from './CloudBotSharingGroup'
 import {
@@ -46,6 +47,7 @@ export function CloudBotSettingsPanel({
   status,
   slack,
   sharing,
+  secretGrants,
   focusSection
 }: {
   bot: Bot
@@ -62,6 +64,8 @@ export function CloudBotSettingsPanel({
   slack?: React.ReactNode
   /** Who can use the bot: saves its grants, for a caller who may configure it. */
   sharing?: { put: (grants: GrantInput[]) => Promise<boolean>; saving: boolean }
+  /** Which project secrets its workers get: saves the policy's grant list (D5). */
+  secretGrants?: { save: (names: string[]) => void; saving: boolean }
   /** Scrolls this section into view on open (a Needs-you item's deep link). */
   focusSection?: 'slack'
 }): React.JSX.Element {
@@ -87,6 +91,12 @@ export function CloudBotSettingsPanel({
         handlers={status ?? { busy: false }}
       />
       <CloudBotPlacementGroup bot={bot} />
+      <CloudBotProjectSecretsGroup
+        policy={policy}
+        canEdit={configure}
+        saving={secretGrants?.saving ?? false}
+        {...(secretGrants ? { onSave: secretGrants.save } : {})}
+      />
       <CloudBotSharingGroup
         bot={bot}
         {...(sharing ? { onPutGrants: sharing.put, saving: sharing.saving } : {})}

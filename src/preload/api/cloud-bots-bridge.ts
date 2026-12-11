@@ -26,6 +26,8 @@ export type CloudBotsApi = {
   }) => Promise<CloudBotsResult<CloudBotWorkspaceOpened>>
   /** A taken-over workspace's session was closed because the takeover ended. */
   onTakeoverEnded: (listener: (event: CloudBotTakeoverEnded) => void) => () => void
+  /** The connector's advertised features from its last answer; null before any. */
+  features: () => Promise<string[] | null>
 }
 
 export const cloudBotsApi: CloudBotsApi = {
@@ -37,6 +39,7 @@ export const cloudBotsApi: CloudBotsApi = {
     }),
   cancel: (callId) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.cancel, callId),
   openWorkspace: (target) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, target),
+  features: () => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.features),
   onTakeoverEnded: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: CloudBotTakeoverEnded): void =>
       listener(payload)

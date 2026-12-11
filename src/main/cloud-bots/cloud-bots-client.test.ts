@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PolicyInput } from '../../shared/cloud-bots/cloud-bots-policy-wire'
 import { createCloudBotsC1Fake } from './cloud-bots-c1-fake.test-fixture'
-import { createCloudBotsClient } from './cloud-bots-client'
+import { createCloudBotsClient, parseCloudBotsFeatures } from './cloud-bots-client'
 import {
   createBotsTokenCache,
   type BotsIdentity,
@@ -124,5 +124,16 @@ describe('cloud bots client', () => {
       ok: false,
       error: { code: 'not_found', status: 404 }
     })
+  })
+})
+
+describe('parseCloudBotsFeatures', () => {
+  it('reads the comma list, dropping anything that isn’t a short feature name', () => {
+    expect(parseCloudBotsFeatures(null)).toBeNull()
+    expect(parseCloudBotsFeatures('registry, grants,secret-grants,<b>x</b>,')).toEqual([
+      'registry',
+      'grants',
+      'secret-grants'
+    ])
   })
 })

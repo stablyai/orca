@@ -37801,7 +37801,6 @@
       "reposFailed": "Couldn’t load repositories.",
       "noRepos": "No repositories yet. Install the Orca GitHub app on the repository this bot works in.",
       "installApp": "Install on GitHub",
-      "environment": "Environment",
       "noEnvironment": "None for this repository",
       "setUpEnvironment": "Set up",
       "pickEnvironment": "Pick one",
@@ -37815,7 +37814,8 @@
       "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
-      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs."
+      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
+      "projectOrEnvironment": "Project"
     },
     "page": {
       "title": "Orca Cloud bots",
@@ -37920,6 +37920,7 @@
       "sourceStanding": "Bot setting: merge when ready",
       "sourceChat": "Asked for in the thread",
       "sourceNow": "Merge asked for now",
+      "sourceApp": "Asked for in Orca",
       "waitingOn": "Waiting on: {{blockers}}",
       "viaQueue": "through the merge queue",
       "expires": "expires {{when}}",
@@ -37945,7 +37946,11 @@
       "login": "Agent login",
       "discard": "Discard",
       "save": "Save",
-      "checks": "Setup checks"
+      "checks": "Setup checks",
+      "projectSecrets": "Project secrets",
+      "projectSecretsProject": "Project",
+      "secretBuildStage": "Used during setup: the bot runs on a build made with it only when it’s on.",
+      "projectSecretsGrantDetail": "Off by default. Its workers get the project’s shared value for each secret you turn on. Anyone who can message this bot can get those values. Changes apply to new runs."
     },
     "setup": {
       "repoAccess": "Repository access",
