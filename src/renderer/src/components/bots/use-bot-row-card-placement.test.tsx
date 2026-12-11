@@ -94,3 +94,30 @@ it('does not open the card when code moves focus to the row', async () => {
   })
   expect(card()).toBeNull()
 })
+
+it('lets the pointer reach a card below its row when the card scrolls', async () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return this.dataset.slot === 'hover-card-content' ? 400 : 0
+  })
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return this.dataset.slot === 'hover-card-content' ? 200 : 0
+  })
+  const title = renderRow(200)
+  const mouse = { pointerType: 'mouse' }
+  fireEvent.pointerEnter(title, mouse)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500)
+  })
+  expect(card()?.dataset.side).toBe('bottom')
+  expect(card()?.hasAttribute('data-bot-row-card-pass-through')).toBe(false)
+  fireEvent.pointerLeave(title, mouse)
+  fireEvent.pointerEnter(card()!, mouse)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500)
+  })
+  expect(card()?.dataset.state).toBe('open')
+})

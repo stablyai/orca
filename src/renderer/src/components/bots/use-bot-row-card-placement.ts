@@ -36,6 +36,7 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
   const cardNode = useRef<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
   const [below, setBelow] = useState(false)
+  const [scrolls, setScrolls] = useState(false)
   const [sideOffset, setSideOffset] = useState(PANEL_GAP)
   const [maxWidth, setMaxWidth] = useState<number>()
   useEffect(trackKeyboardNavigation, [])
@@ -106,9 +107,12 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
       }
       const row = event.currentTarget
       settle()
-      // A card below lies over the next rows and lets the pointer through to them: nothing to cross to.
+      // A card below that fits lets the pointer through to the next rows: nothing to cross to. One that
+      // scrolls is reached across the gap within the HoverCard's own close delay.
       if (below) {
-        close()
+        if (!scrolls) {
+          close()
+        }
         return
       }
       if (overAnotherTrigger(event.relatedTarget, row)) {
@@ -132,7 +136,7 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
       }
       crossing.current = { hold, stop: trackPointerInGap(onMove, close) }
     },
-    [open, below, close, settle]
+    [open, below, scrolls, close, settle]
   )
 
   const onOpenChange = useCallback(
@@ -166,12 +170,21 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
     content: {
       ref: useCallback((node: HTMLElement | null) => {
         cardNode.current = node
+        if (!node) {
+          return
+        }
+        // Below its row, a card that scrolls takes the pointer so its hidden content stays reachable.
+        const measure = (): void => setScrolls(node.scrollHeight > node.clientHeight + 1)
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(node)
+        return () => observer.disconnect()
       }, []),
       onPointerEnter: settle,
       onPointerDownOutside: settle,
       onEscapeKeyDown: settle,
       style: { maxWidth },
-      'data-bot-row-card-pass-through': below ? '' : undefined,
+      'data-bot-row-card-pass-through': below && !scrolls ? '' : undefined,
       side: below ? ('bottom' as const) : ('left' as const),
       align: 'start' as const,
       sideOffset,
