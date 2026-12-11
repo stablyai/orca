@@ -1,4 +1,5 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
+import type { FileLinkOpenPlacement } from '../../../../../../shared/file-links/file-link-open-placement'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
@@ -24,6 +25,8 @@ export type TerminalFileOpenDeps = {
   openInSourceGroup?: boolean
   /** Opt-in menu request; the legacy flag remains editor-only. */
   openInSourceGroupSurface?: 'internal' | 'browser'
+  /** Explicit per-click placement override (e.g. "Open to the side"); wins over global placement. */
+  placement?: FileLinkOpenPlacement
   /** An explicit open button's destination: skips link routing and never falls back silently. */
   explicitDestination?: ExplicitFileOpenDestination
   /** An explicit 'orca-browser' open that showed no page (refused, unsupported, failed or unroutable). */

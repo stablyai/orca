@@ -196,12 +196,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   openLinksInAppPreferencePrompted: boolean
   /** Opt-in: Shift+modifier click inverts openLinksInApp instead of always forcing the system browser. Off keeps the historical one-way escape hatch. */
   openLinksInAppModifierInverts?: boolean
-  /** Show link actions on plain click in the terminal and chat; off restores modifier-click-only terminal links. */
-  terminalLinkActionPopoverEnabled?: boolean
-  /** Plain-click behavior for terminal links; optional for profiles saved before this setting existed. */
-  terminalLinkClickBehavior?: 'actions' | 'open' | 'none'
-  /** Middle mouse URL behavior; defaults to opening the primary routed destination. */
-  terminalUrlMiddleClickBehavior?: 'open' | 'actions' | 'none'
   /** Resume working structured chats after restart; on for new profiles, off for profiles that predate the default. Off still lists them for review before token spending. */
   nativeChatResumeWorkOnRestart?: boolean
   /** Queue follow-ups while the agent works on capable hosts; off for new profiles, on for older ones. */

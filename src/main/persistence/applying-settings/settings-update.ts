@@ -46,6 +46,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
+import { normalizeFileLinkOpenPlacement } from '../../../shared/file-links/file-link-open-placement'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -75,6 +76,11 @@ export function updateSettings(
   if (linkBehavior === 'actions' || linkBehavior === 'open' || linkBehavior === 'none') {
     // Loaded defaults are ambiguous; synchronize the legacy switch only on an explicit write.
     sanitizedUpdates.terminalLinkActionPopoverEnabled = linkBehavior === 'actions'
+  }
+  if ('fileLinkOpenPlacement' in updates) {
+    sanitizedUpdates.fileLinkOpenPlacement = normalizeFileLinkOpenPlacement(
+      updates.fileLinkOpenPlacement
+    )
   }
   const windowMaterial = updates.windowMaterial
   if (windowMaterial === 'off' || windowMaterial === 'translucent' || windowMaterial === 'blur') {

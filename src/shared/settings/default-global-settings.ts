@@ -23,6 +23,7 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/so
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
+import { DEFAULT_TERMINAL_LINK_SETTINGS } from '../terminal/links/terminal-link-settings'
 
 export function buildDefaultSettings(args: {
   workspaceDir: string
@@ -154,9 +155,7 @@ export function buildDefaultSettings(args: {
     openLinksInAppPreferencePrompted: false,
     openLinksInAppModifierInverts: false,
     openLinksInAppInBackground: false,
-    terminalLinkActionPopoverEnabled: true,
-    terminalLinkClickBehavior: 'actions',
-    terminalUrlMiddleClickBehavior: 'open',
+    ...DEFAULT_TERMINAL_LINK_SETTINGS,
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,

@@ -1,6 +1,9 @@
 import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from './adjacent-link-open-group'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { FileLinkOpenPlacement } from '../../../../../shared/file-links/file-link-open-placement'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { EditorOpenLinkIntent } from '@/store/slices/editor/types/editor-open-link-intent'
 
@@ -12,7 +15,9 @@ export type LinkSourceState = { unifiedTabsByWorktree?: Record<string, LinkSourc
 export type LinkPlacementState = Pick<
   AppState,
   'groupsByWorktree' | 'unifiedTabsByWorktree' | 'layoutByWorktree'
->
+> & {
+  settings?: Pick<GlobalSettings, 'fileLinkOpenPlacement'> | null
+}
 
 /** The unified tab a link came from; a terminal surface may know only its backing terminal id. */
 function findLinkSourceTab(
@@ -30,7 +35,7 @@ export function captureLinkOpenIntent(
   state: LinkSourceState,
   workspaceId: string,
   sourceTabId: string | null | undefined,
-  options?: { explicitSourceGroup?: boolean }
+  options?: { explicitSourceGroup?: boolean; placement?: FileLinkOpenPlacement }
 ): LinkOpenIntent | null {
   if (!sourceTabId) {
     return null
@@ -44,7 +49,8 @@ export function captureLinkOpenIntent(
     workspaceId,
     hostId: tab.executionHostId ?? null,
     initialGroupId: tab.groupId,
-    ...(options?.explicitSourceGroup ? { targetGroupId: tab.groupId } : {})
+    ...(options?.explicitSourceGroup ? { targetGroupId: tab.groupId } : {}),
+    ...(options?.placement ? { placement: options.placement } : {})
   }
 }
 
@@ -87,4 +93,27 @@ export function canOpenLinkInSourceGroup(
     sourceGroupId: tab.groupId
   })
   return placement !== null && ('split' in placement || placement.groupId !== tab.groupId)
+}
+
+export function resolveLinkSourceGroupId(input: {
+  intent: LinkOpenIntent | null
+  worktreeId: string
+  matchesHost: (hostId: ExecutionHostId | null | undefined) => boolean
+  tabsById: ReadonlyMap<string, Pick<Tab, 'groupId' | 'executionHostId'>>
+  liveGroups: ReadonlySet<string>
+  focusedGroupId?: string
+}): string | undefined {
+  const { intent, worktreeId, matchesHost, tabsById, liveGroups, focusedGroupId } = input
+  const source =
+    intent?.workspaceId === worktreeId && matchesHost(intent.hostId)
+      ? tabsById.get(intent.sourceTabId)
+      : undefined
+  if (
+    source &&
+    (source.executionHostId ?? null) === intent?.hostId &&
+    liveGroups.has(source.groupId)
+  ) {
+    return source.groupId
+  }
+  return focusedGroupId && liveGroups.has(focusedGroupId) ? focusedGroupId : [...liveGroups][0]
 }

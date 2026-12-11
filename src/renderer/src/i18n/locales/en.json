@@ -6282,6 +6282,8 @@
             "copiedFilePath": "Copied file path",
             "copyLinkFailed": "Failed to copy link",
             "copyFilePathFailed": "Failed to copy file path",
+            "openToSide": "Open to the side",
+            "openToSideRefused": "Couldn't open {{value0}} to the side",
             "downloadOpenWithDefaultApp": "Download & open with default app",
             "download": "Download…",
             "downloadAlreadyLocal": "'{{value0}}' is already on this computer.",
@@ -14441,7 +14443,12 @@
           "middleClickAriaLabel": "Middle click",
           "actionsLabel": "Actions",
           "openUrlLabel": "Open URL",
-          "leaveToTerminalLabel": "Leave to terminal"
+          "leaveToTerminalLabel": "Leave to terminal",
+          "fileLinkPlacementLabel": "File link placement",
+          "fileLinkPlacementDescription": "Choose whether clicking a file link in a terminal or chat opens beside it in a split or as a tab in the current group.",
+          "fileLinkPlacementAriaLabel": "File link placement",
+          "splitRightLabel": "Split right",
+          "currentGroupLabel": "Current group"
         },
         "PluginConsentDialog": {
           "reconsent": "Changed since you approved it",

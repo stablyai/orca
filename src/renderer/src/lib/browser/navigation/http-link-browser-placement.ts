@@ -2,6 +2,12 @@ import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
+import {
+  resolveLinkSourceGroupId,
+  type LinkOpenIntent
+} from '../../links/placement/link-open-intent'
+import { normalizeFileLinkOpenPlacement } from '../../../../../shared/file-links/file-link-open-placement'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
@@ -98,4 +104,88 @@ export function showWorkspaceTabs(
   if (!isFloatingWorkspaceId(worktreeId) && state.activeView !== 'terminal') {
     state.setActiveView?.('terminal')
   }
+}
+
+export function resolveBrowserLinkTargetPlacement(input: {
+  state: AppState
+  worktreeId: string
+  intent: LinkOpenIntent | null
+  resourceKind: 'website' | 'local-file' | 'document'
+  matchesHost: (hostId: ExecutionHostId | null | undefined) => boolean
+  tabsById: ReadonlyMap<string, Tab>
+  workspaces: ReadonlyMap<string, BrowserWorkspace>
+  matchesByTab: ReadonlyMap<string, unknown>
+  matchingGroups: ReadonlySet<string>
+  liveGroups: ReadonlySet<string>
+}): { groupId?: string; split?: TabSplitTarget } {
+  const {
+    state,
+    worktreeId,
+    intent,
+    resourceKind,
+    matchesHost,
+    tabsById,
+    workspaces,
+    matchesByTab,
+    matchingGroups,
+    liveGroups
+  } = input
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const focusedGroupId = state.activeGroupIdByWorktree[worktreeId]
+  const resolveSourceGroup = (): string | undefined =>
+    resolveLinkSourceGroupId({
+      intent,
+      worktreeId,
+      matchesHost,
+      tabsById,
+      liveGroups,
+      focusedGroupId
+    })
+  const prefersCurrentGroup =
+    resourceKind !== 'website' &&
+    (intent?.placement ?? normalizeFileLinkOpenPlacement(state.settings?.fileLinkOpenPlacement)) ===
+      'current-group'
+  let groupId = intent?.targetGroupId
+  if (!groupId && resourceKind !== 'website' && intent?.placement === 'split') {
+    return (
+      resolveLinkOpenSidePlacement({
+        layout: state.layoutByWorktree[worktreeId],
+        groups,
+        sourceGroupId: resolveSourceGroup(),
+        facts: new Map(
+          [...matchingGroups].map((id) => [
+            id,
+            { hasMatchingDestination: true, showsDestinationSurface: false }
+          ])
+        )
+      }) ?? {}
+    )
+  }
+  if (!groupId && prefersCurrentGroup) {
+    groupId = resolveSourceGroup()
+  }
+  if (!groupId && matchesByTab.size > 0) {
+    groupId =
+      findVisibleBrowserLinkTarget(state, worktreeId, (tab) => matchesByTab.has(tab.id))
+        ?.targetGroupId ??
+      (focusedGroupId && matchingGroups.has(focusedGroupId) ? focusedGroupId : undefined) ??
+      [...liveGroups].find((id) => matchingGroups.has(id))
+  }
+  if (!groupId) {
+    groupId = findVisibleBrowserLinkTarget(
+      state,
+      worktreeId,
+      (tab) =>
+        matchesHost(tab.executionHostId) && workspaces.has(tabsById.get(tab.id)?.entityId ?? '')
+    )?.targetGroupId
+  }
+  if (!groupId) {
+    const placement = resolveLinkOpenSidePlacement({
+      layout: state.layoutByWorktree[worktreeId],
+      groups,
+      sourceGroupId: resolveSourceGroup()
+    })
+    return placement ?? {}
+  }
+  return { groupId }
 }

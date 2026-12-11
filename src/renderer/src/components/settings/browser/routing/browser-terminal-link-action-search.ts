@@ -46,6 +46,11 @@ export function getTerminalLinkActionSearchKeywords(
     'modifier-click only',
     'middle click',
     'mouse 3',
+    'file link',
+    'file link placement',
+    'split right',
+    'current group',
+    'tab group',
     platform.isMac ? 'cmd' : 'ctrl'
   ]
 }

@@ -5,6 +5,10 @@ import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placemen
 import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
 import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
+import {
+  normalizeFileLinkOpenPlacement,
+  type FileLinkOpenPlacement
+} from '../../../../../../shared/file-links/file-link-open-placement'
 import type { AppState } from '../../../types'
 import type {
   Tab,
@@ -19,7 +23,7 @@ export function captureEditorOpenLinkIntent(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,
   workspaceId: string,
   sourceTabId: string | null | undefined,
-  options?: { explicitSourceGroup?: boolean }
+  options?: { explicitSourceGroup?: boolean; placement?: FileLinkOpenPlacement }
 ): EditorOpenLinkIntent | null {
   const captured = captureLinkOpenIntent(state, workspaceId, sourceTabId, options)
   if (!captured) {
@@ -29,7 +33,8 @@ export function captureEditorOpenLinkIntent(
     workspaceId: captured.workspaceId,
     sourceTabId: captured.sourceTabId,
     hostId: captured.hostId,
-    ...(captured.targetGroupId ? { targetGroupId: captured.targetGroupId } : {})
+    ...(captured.targetGroupId ? { targetGroupId: captured.targetGroupId } : {}),
+    ...(captured.placement ? { placement: captured.placement } : {})
   }
 }
 
@@ -146,37 +151,51 @@ export function resolveEditorLinkOpenPlacement(
   if (intent.workspaceId !== worktreeId) {
     return { kind: 'default' }
   }
-  const layout = state.layoutByWorktree?.[worktreeId]
   const tabs = state.unifiedTabsByWorktree?.[worktreeId] ?? []
   const source = tabs.find((tab) => tab.id === intent.sourceTabId)
   // Why: a closed or re-hosted source falls back to defaults, never to its stale initial group.
-  if (!layout || !source || (source.executionHostId ?? null) !== intent.hostId) {
+  if (!source || (source.executionHostId ?? null) !== intent.hostId) {
     return { kind: 'default' }
   }
+  const placementMode =
+    intent.placement ?? normalizeFileLinkOpenPlacement(state.settings?.fileLinkOpenPlacement)
+  if (placementMode === 'current-group') {
+    return isLiveLinkOpenGroup(state, worktreeId, source.groupId)
+      ? { kind: 'group', groupId: source.groupId }
+      : { kind: 'default' }
+  }
+  const layout = state.layoutByWorktree?.[worktreeId]
+  if (!layout) {
+    return { kind: 'default' }
+  }
+  const groups = state.groupsByWorktree?.[worktreeId] ?? []
+  const explicitSide = intent.placement === 'split'
+  const contentType = editorTabContentTypeForMode(mode)
   const groupId = pickAdjacentEditorOpenGroupId({
     layout,
-    groups: state.groupsByWorktree?.[worktreeId] ?? [],
+    groups,
     tabs,
     sourceGroupId: source.groupId,
     fileId,
-    contentType: editorTabContentTypeForMode(mode)
+    contentType,
+    neighborsOnly: explicitSide
   })
-  if (
+  const needsAutomaticSplit =
     groupId === source.groupId &&
     !tabs.some(
-      (tab) =>
-        tab.groupId === groupId &&
-        tab.entityId === fileId &&
-        tab.contentType === editorTabContentTypeForMode(mode)
+      (tab) => tab.groupId === groupId && tab.entityId === fileId && tab.contentType === contentType
     )
-  ) {
+  if (needsAutomaticSplit || (explicitSide && !groupId)) {
     const placement = resolveLinkOpenSidePlacement({
       layout,
-      groups: state.groupsByWorktree?.[worktreeId] ?? [],
+      groups,
       sourceGroupId: source.groupId
     })
     if (placement && 'split' in placement) {
       return { kind: 'split', split: placement.split }
+    }
+    if (placement && explicitSide) {
+      return { kind: 'group', groupId: placement.groupId }
     }
   }
   return groupId ? { kind: 'group', groupId } : { kind: 'default' }
