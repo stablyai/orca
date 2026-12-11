@@ -11,6 +11,7 @@ const SHIKI_ONIGURUMA_STUB_ID = '\0orca-pierre-diffs-shiki-oniguruma-stub'
 const SHIKI_JAVASCRIPT_STUB_ID = '\0orca-pierre-diffs-shiki-javascript-stub'
 const SHIKI_EMPTY_STUB_ID = '\0orca-pierre-diffs-shiki-empty-stub'
 const PIERRE_THEMING_THEMES_STUB_ID = '\0orca-pierre-diffs-theming-themes-stub'
+const PIERRE_HIGHLIGHTS_THEMES_LOADER_STUB_ID = '\0orca-pierre-diffs-highlights-themes-loader-stub'
 
 const WORKER_SHIKI_CHUNK_RE = /^\.\/shiki-[^/]+\.js$/
 
@@ -50,6 +51,8 @@ export const INITIAL = undefined
     return undefined
   }
 }
+`,
+  [PIERRE_HIGHLIGHTS_THEMES_LOADER_STUB_ID]: `export const themes = {}
 `
 }
 
@@ -94,6 +97,9 @@ export function createPierreDiffsShikiStubPlugin(): Plugin {
       }
       if (bareSource === '@pierre/theming/themes') {
         return PIERRE_THEMING_THEMES_STUB_ID
+      }
+      if (bareSource === '@pierre/highlights/themes/loader') {
+        return PIERRE_HIGHLIGHTS_THEMES_LOADER_STUB_ID
       }
       if (
         bareSource === 'shiki' ||
