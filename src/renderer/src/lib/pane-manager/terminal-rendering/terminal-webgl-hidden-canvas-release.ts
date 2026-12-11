@@ -1,26 +1,25 @@
-import {
-  getWindowParkVisible,
-  subscribeWindowParkVisibility
-} from '../../window-activity/window-park-visibility'
-
-// Why: reallocating the backing on reveal costs ~0.2ms (one synchronous ResizeObserver frame), so 10s frees hidden GPU surfaces promptly without affecting rapid switching.
-export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 10_000
-// Wait longer when the entire window is hidden/occluded so quick alt-tabs never touch visible canvases.
-export const WINDOW_HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
+// Why: reallocating the backing on reveal costs about one frame, so only terminals left hidden this long pay it.
+export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
+// Rapid chat <-> terminal toggles within 5s stay zero-allocation; longer chat sessions free the occluded GPU surfaces.
+export const CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS = 5_000
 
 type CanvasRelease = {
   view: Window & typeof globalThis
   resize: ResizeObserver
   mutation: MutationObserver
-  unsubscribeWindowVisibility: () => void
   timer: number | null
   // A zero-size element yields no initial ResizeObserver entry, so "no box" is the default until one reports.
   hasBox: boolean
+  occluded: boolean
   released: boolean
   lastDevicePixelSize: { width: number; height: number } | null
+  scheduleRelease: () => void
+  restoreIfReleased: () => void
 }
 
 const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasRelease>()
+const canvasByTerminal = new WeakMap<object, HTMLCanvasElement>()
+const occludedTerminals = new WeakSet<object>()
 const ONE_PIXEL_RGBA = new Uint8Array([0, 0, 0, 0])
 
 type AtlasTextureEntry = { texture?: WebGLTexture | null; version?: number }
@@ -83,19 +82,24 @@ export function releaseWebglCanvasBackingWhileHidden(
   canvas: HTMLCanvasElement,
   canRelease: () => boolean,
   restore: (devicePixelSize: { width: number; height: number } | null) => void,
-  onRelease?: () => void
+  onRelease?: () => void,
+  terminalKey?: object
 ): void {
   const view = canvas.ownerDocument.defaultView
   if (!view?.ResizeObserver || !view.MutationObserver || releasesByCanvas.has(canvas)) {
     return
   }
+  if (terminalKey) {
+    canvasByTerminal.set(terminalKey, canvas)
+  }
+  const initiallyOccluded = terminalKey ? occludedTerminals.has(terminalKey) : false
+  const isEffectivelyHidden = (): boolean => !release.hasBox || release.occluded
   const cancelRelease = (): void => {
     if (release.timer !== null) {
       view.clearTimeout(release.timer)
       release.timer = null
     }
   }
-  const isEffectivelyHidden = (): boolean => !release.hasBox || !getWindowParkVisible()
   const scheduleRelease = (): void => {
     if (
       release.timer !== null ||
@@ -104,8 +108,8 @@ export function releaseWebglCanvasBackingWhileHidden(
     ) {
       return
     }
-    const delayMs = release.hasBox
-      ? WINDOW_HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS
+    const delayMs = release.occluded
+      ? CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS
       : HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS
     release.timer = view.setTimeout(() => {
       release.timer = null
@@ -128,7 +132,7 @@ export function releaseWebglCanvasBackingWhileHidden(
   }
   const restoreIfReleased = (): void => {
     cancelRelease()
-    if (release.released && release.hasBox && getWindowParkVisible()) {
+    if (release.released && release.hasBox && !release.occluded) {
       release.released = false
       restore(release.lastDevicePixelSize)
     }
@@ -154,24 +158,45 @@ export function releaseWebglCanvasBackingWhileHidden(
     }),
     // Why: a resize while hidden regrows the backing without a box change, so no resize entry follows.
     mutation: new view.MutationObserver(() => scheduleRelease()),
-    unsubscribeWindowVisibility: () => {},
     timer: null,
     hasBox: false,
+    occluded: initiallyOccluded,
     released: false,
-    lastDevicePixelSize: null
+    lastDevicePixelSize: null,
+    scheduleRelease,
+    restoreIfReleased
   }
-  release.unsubscribeWindowVisibility = subscribeWindowParkVisibility(() => {
-    if (isEffectivelyHidden()) {
-      scheduleRelease()
-    } else {
-      restoreIfReleased()
-    }
-  })
   release.resize.observe(canvas)
   release.mutation.observe(canvas, { attributeFilter: ['width', 'height'] })
   releasesByCanvas.set(canvas, release)
   // Attached while hidden: a boxless canvas gets no initial resize entry; one with a box cancels this.
   scheduleRelease()
+}
+
+export function setWebglCanvasOccluded(canvas: HTMLCanvasElement, occluded: boolean): void {
+  const release = releasesByCanvas.get(canvas)
+  if (!release || release.occluded === occluded) {
+    return
+  }
+  release.occluded = occluded
+  if (occluded) {
+    release.scheduleRelease()
+  } else {
+    release.restoreIfReleased()
+  }
+}
+
+/** Marks a terminal's WebGL canvas occluded by an opaque Native Chat cover so its GPU backing/atlas release without destroying the context. */
+export function setWebglChatCoverOccluded(terminal: object, occluded: boolean): void {
+  if (occluded) {
+    occludedTerminals.add(terminal)
+  } else {
+    occludedTerminals.delete(terminal)
+  }
+  const canvas = canvasByTerminal.get(terminal)
+  if (canvas) {
+    setWebglCanvasOccluded(canvas, occluded)
+  }
 }
 
 export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void {
@@ -184,7 +209,6 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   }
   release.resize.disconnect()
   release.mutation.disconnect()
-  release.unsubscribeWindowVisibility()
   releasesByCanvas.delete(canvas)
 }
 
