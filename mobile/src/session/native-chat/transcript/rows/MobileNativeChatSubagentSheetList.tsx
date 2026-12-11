@@ -133,7 +133,11 @@ function useWebNewestEndAnchor(
       )
       // The viewport shrinks from the newest end (prompt card, keyboard), so keep its older edge, as the main chat does.
       const height = scroller.clientHeight
-      owed += anchor ? lastHeight - height : 0
+      // Book against the offset the anchor was read at: a grow may already have clamped scrollTop, and the scroll event for that comes later.
+      owed +=
+        anchor && height !== lastHeight
+          ? anchor.offset - scroller.scrollTop + lastHeight - height
+          : 0
       lastHeight = height
       remember(scroller.scrollTop)
       pay()
@@ -161,36 +165,59 @@ function useWebNewestEndAnchor(
 
 const NO_VIEWPORT_HOLD = {}
 
-// Native lists keep their offset when the frame resizes, so the newest end stays put and the older edge slides; shift by the height change to hold the older edge instead.
-function useNativeViewportHold(list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>): {
+type NativeViewportHold = {
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onScrollEndDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onMomentumScrollBegin?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onMomentumScrollEnd?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onLayout?: (event: LayoutChangeEvent) => void
   scrollEventThrottle?: number
-} {
+}
+
+// Native lists keep their offset when the frame resizes, so the newest end stays put and the older edge slides; shift by the height change to hold the older edge instead.
+// Like the web path, a write while the reader drags or the list coasts is dropped: it would stop iOS momentum and land on a stale offset.
+function useNativeViewportHold(
+  list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>
+): NativeViewportHold {
   const offset = useRef(0)
   const height = useRef<number | null>(null)
-  return useMemo(
-    () =>
-      IS_WEB
-        ? NO_VIEWPORT_HOLD
-        : {
-            scrollEventThrottle: 32,
-            onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-              offset.current = event.nativeEvent.contentOffset.y
-            },
-            onLayout: (event: LayoutChangeEvent) => {
-              const next = event.nativeEvent.layout.height
-              const prev = height.current
-              height.current = next
-              if (prev === null || offset.current <= NEAR_TAIL_PX) {
-                return
-              }
-              offset.current = Math.max(0, offset.current + prev - next)
-              list.current?.scrollToOffset({ offset: offset.current, animated: false })
-            }
-          },
-    [list]
-  )
+  const dragging = useRef(false)
+  const coasting = useRef(false)
+  return useMemo((): NativeViewportHold => {
+    if (IS_WEB) {
+      return NO_VIEWPORT_HOLD
+    }
+    const settle =
+      (flag: { current: boolean }, moving: boolean) =>
+      (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+        flag.current = moving
+        offset.current = event.nativeEvent.contentOffset.y
+      }
+    return {
+      scrollEventThrottle: 32,
+      onScroll: (event) => {
+        offset.current = event.nativeEvent.contentOffset.y
+      },
+      onScrollBeginDrag: settle(dragging, true),
+      onScrollEndDrag: settle(dragging, false),
+      onMomentumScrollBegin: settle(coasting, true),
+      onMomentumScrollEnd: settle(coasting, false),
+      onLayout: (event) => {
+        const next = event.nativeEvent.layout.height
+        const prev = height.current
+        height.current = next
+        if (prev === null || next === prev || offset.current <= NEAR_TAIL_PX) {
+          return
+        }
+        if (dragging.current || coasting.current) {
+          return
+        }
+        offset.current = Math.max(0, offset.current + prev - next)
+        list.current?.scrollToOffset({ offset: offset.current, animated: false })
+      }
+    }
+  }, [list])
 }
 
 export function MobileNativeChatSubagentSheetList({
