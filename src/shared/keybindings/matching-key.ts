@@ -131,10 +131,12 @@ export function shouldUseSemanticPunctuation(
     parsed.alt &&
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
-    !hasModifier(input, 'meta') &&
-    physicalPunctuationKey(input) === null
+    !hasModifier(input, 'meta')
   ) {
-    return false
+    const physicalKey = physicalPunctuationKey(input)
+    if (physicalKey === null || physicalKey !== semanticPunctuationKey(input)) {
+      return false
+    }
   }
   return true
 }

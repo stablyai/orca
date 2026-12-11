@@ -7,6 +7,10 @@ export function keybindingMatchesInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
+  // Windows/Linux report AltGr as Ctrl+Alt with AltGraph active; never hijack international character typing as an app shortcut (#62241).
+  if (platform !== 'darwin' && (input.altGraph || input.getModifierState?.('AltGraph'))) {
+    return false
+  }
   const parsed = parseKeybinding(binding)
   if (!parsed) {
     return false
