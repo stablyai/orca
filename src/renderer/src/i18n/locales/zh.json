@@ -25638,7 +25638,8 @@
         "pageChanged": "导入期间此页面已关闭或更改了配置文件。请重试",
         "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。",
         "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
-        "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。"
+        "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。",
+        "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。"
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",

@@ -603,7 +603,8 @@
         "sshHostDisconnected": "This page is no longer connected through its SSH host. Reconnect and try again.",
         "pageChanged": "This page closed or changed profile during the import. Try again.",
         "noCookiesForSites": "No cookies found for {{sites}}.",
-        "serverCantImportSites": "Update Orca on this server to import chosen sites."
+        "serverCantImportSites": "Update Orca on this server to import chosen sites.",
+        "noRefreshSource": "There is no browser import to refresh for this profile."
       },
       "notice": {
         "failed": "Cookie import failed: {{reason}}",
