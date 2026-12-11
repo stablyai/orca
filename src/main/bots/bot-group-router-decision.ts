@@ -9,6 +9,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import { maskStorePaths } from './bot-group-store-path-mask'
 
 const RecipientIds = lazyZodSchema(() => z.array(z.string().min(1).max(512)).max(63))
+const MAX_OLDER_TOPIC_SCAN_ROWS = 500
 const Decision = lazyZodSchema(() =>
   z.discriminatedUnion('topic', [
     z.strictObject({
@@ -52,8 +53,9 @@ function topicCandidates(groups: BotGroupRuntime, message: BotGroupMessage) {
   if (requested.size) {
     const needles = [...requested].map((id) => id.split(':')[1])
     let before = recent[0]?.sequence ?? message.sequence
+    const fromSequence = Math.max(1, before - MAX_OLDER_TOPIC_SCAN_ROWS)
     while (older.length < 8) {
-      const batch = groups.routing.olderTopics(message, before, needles)
+      const batch = groups.routing.olderTopics(message, before, { needles, fromSequence })
       if (!batch.length) {
         break
       }

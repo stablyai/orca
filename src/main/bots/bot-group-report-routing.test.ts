@@ -303,7 +303,7 @@ it('moves the bot’s late report while preserving the stopped topic and its wor
   expect(latest.rootRequestId).toBe(source.rootRequestId)
   expect(latest.rootSequence).toBe(source.rootSequence)
   expect(report.rootRequestId).toBe(source.rootRequestId)
-  expect(report.rootSequence).toBe(source.rootSequence)
+  expect(report.rootSequence).toBe(source.rootSequence ?? source.sequence)
   expect(isGroupTurnStopped(host.groups, older, turn)).toBe(true)
   expect(isGroupTurnStopped(host.groups, latest, latest.turns[0])).toBe(false)
   expect(host.groups.store.workerOperation(worker)).toBe(turn.operationId)
@@ -371,9 +371,61 @@ it('never invites from a fenced log whose opening marker is clipped from the dis
   expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
 })
 
-it('does not turn a status sentence into an invitation across a long gap', async () => {
+it('finds only the addressed member outside a long fenced build log', async () => {
   const host = await setup({ autoRouting: ROUTE_CONFIG })
-  const report = `Writer${' '.repeat(8_000)}has finished.`
+  const text = [
+    'Build passed.',
+    '```text',
+    'Router, check logs.',
+    ...Array(8_000).fill('Build step finished.'),
+    '```',
+    '2) Writer, are the artifacts signed？'
+  ].join('\n')
+  const id = await finishReport(host, await startRun(host), text)
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer"]}'
+  )
+  await host.settle(id)
+  expect(host.routedPrompts[0]).toContain('"addressedRecipientIds":["writer"]')
+  await eventually(() =>
+    expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT, WRITER])
+  )
+})
+
+it('honors a recipient stop recorded at the sequence of the report source', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const native = await startRun(host)
+  const source = host.groups.store.operationMessage(native.send.clientMessageId)!
+  await host.groups.stop(ROOM, 'writer')
+  const id = await finishReport(host, native, 'Writer, please verify the artifacts.')
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer"]}'
+  )
+  await host.settle(id)
+  await eventually(() => expect(host.groups.deliveries.size).toBe(0))
+  expect(host.groups.store.message(id)?.rootSequence).toBe(source.sequence)
+  expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
+})
+
+it.each([
+  ['8,000 spaces', `Writer${' '.repeat(8_000)}has finished.`],
+  [
+    '8,000 masked log lines',
+    [
+      'Writer',
+      '```text',
+      ...Array(8_000).fill('Build step finished.'),
+      '```',
+      'has finished.'
+    ].join('\n')
+  ],
+  ['a paragraph break', 'Writer,\n\nplease verify artifacts.']
+])('does not read an invitation across %s', async (_label, report) => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
   const id = await finishReport(host, await startRun(host), report)
   await finishRouter(
     host,
@@ -381,7 +433,9 @@ it('does not turn a status sentence into an invitation across a long gap', async
     '{"topic":"new","recipientBotIds":["writer"]}'
   )
   await host.settle(id)
+  expect(host.routedPrompts[0]).toContain('"addressedRecipientIds":[]')
   expect(host.groups.store.message(id)?.turns).toEqual([])
+  expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
 })
 
 it.each(['- ', '* ', '1. '])('invites an addressed member in a %s list item', async (marker) => {
@@ -677,7 +731,14 @@ it.each([
     'Writer'
   ],
   ["Writer's turn is next — Release Bot, please check.", 'Release Bot'],
-  ["Writer's turn is next – Release Bot, please check.", 'Release Bot']
+  ["Writer's turn is next – Release Bot, please check.", 'Release Bot'],
+  ['Build passed. QA.Writer, please check.', 'QA.Writer'],
+  ['Writer,\nplease verify artifacts.', 'Writer'],
+  ['Writer\nplease verify artifacts.', 'Writer'],
+  ['Writer:\r\n\tverify artifacts.', 'Writer'],
+  ['Please\nWriter, verify artifacts.', 'Writer'],
+  ['Please\nWriter confirm the release.', 'Writer'],
+  ['Writer,\ncould you verify the artifacts?', 'Writer']
 ])('invites a member directly addressed outside quotes in %j', async (body, writerName) => {
   const host = await setup({ autoRouting: ROUTE_CONFIG }, undefined, writerName)
   const topic = host.topic('status')
