@@ -31,7 +31,6 @@ import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
-import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 import { runWslDriveUncRendererStoreRewrites } from './lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites'
 import { useDocumentAppearance } from './app-shell/appearance/use-document-appearance'
@@ -55,6 +54,12 @@ import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
+
+function startLazyNativeChatDraftLoad(): void {
+  void import('./components/native-chat/drafts/native-chat-draft-startup').then((module) =>
+    module.startNativeChatDraftLoad()
+  )
+}
 
 function AppGlobalKeybindings({
   layout,
@@ -91,7 +96,7 @@ function App(): React.JSX.Element {
 
   useAppShellServices()
   // Load drafts before the startup chain so no failed step can skip them.
-  useEffect(startNativeChatDraftLoad, [])
+  useEffect(startLazyNativeChatDraftLoad, [])
   // Committed WSL moves only: the list is empty otherwise, and always with the internal gate closed.
   useEffect(() => void runWslMoveRendererStoreRewrites(), [])
   // A Windows-drive conversion's own stores, after the restart that converted the project.
