@@ -10,6 +10,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
+import { AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID } from '../../../../shared/feature-education/feature-tips'
 import {
   enableAutomaticAccountSwitchingFromCard,
   openAutomaticAccountSwitchingSettings,
@@ -54,6 +55,16 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
     trackAutomaticAccountSwitchingCard('dismissed')
     leave()
   }
+  const shownRef = useRef(false)
+  useEffect(() => {
+    if (shownRef.current) {
+      return
+    }
+    shownRef.current = true
+    useAppStore.getState().markFeatureTipsSeen([AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID])
+    trackAutomaticAccountSwitchingCard('shown')
+  }, [])
+
   const leaveFromEffect = useEffectEvent(leave)
   const dismissFromEffect = useEffectEvent(dismiss)
   useEffect(
@@ -81,13 +92,17 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
   }, [stage, hovered, focused])
 
   useEffect(() => {
-    if (stage !== 'prompt') {
+    if (stage === 'saving') {
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       // Why: menus, dialogs and the chat composer consume Escape with preventDefault but still bubble here.
       if (event.key === 'Escape' && !event.defaultPrevented && !isImeOwnedKeyboardEvent(event)) {
-        dismissFromEffect()
+        if (stage === 'done') {
+          leaveFromEffect()
+        } else {
+          dismissFromEffect()
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
