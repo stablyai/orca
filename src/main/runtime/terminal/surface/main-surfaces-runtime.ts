@@ -266,14 +266,17 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         .map((page) => page.browserPageId)
     )
     const backend = this.offscreenBrowserBackend
-    if (backend) {
-      for (const pageId of this.agentBrowserBridge?.getRegisteredTabs(worktreeId).keys() ?? []) {
-        if (backend.ownsTab(pageId)) {
+    const bridge = this.agentBrowserBridge
+    if (backend || bridge?.hasListedServerPopupPages?.(worktreeId)) {
+      for (const pageId of bridge?.getRegisteredTabs(worktreeId).keys() ?? []) {
+        if (backend?.ownsTab(pageId) || bridge?.isListedServerPopupPage?.(pageId)) {
           ids.add(pageId)
         }
       }
-      for (const tab of this.serveBrowserTabs.listUnstarted(worktreeId)) {
-        ids.add(tab.browserPageId)
+      if (backend) {
+        for (const tab of this.serveBrowserTabs.listUnstarted(worktreeId)) {
+          ids.add(tab.browserPageId)
+        }
       }
     }
     return ids
