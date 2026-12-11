@@ -475,4 +475,188 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
     expect(quietBotCollapsed.getAttribute('aria-label')).toBe('Expand Test Runner thread')
     expect(quietBotCollapsed.querySelector('[data-agent-spinner]')).toBeNull()
   })
+
+  it('announces collapsed execution-status transitions and settlement through a persistent polite live region without stealing focus', () => {
+    const runningMessages = [
+      ownerMessage('root-live-collapsed', 1, 'Coordinate rollout checks', {
+        turns: [makeTurn('op-collapsed-live', 'bot-release', 'Release Bot')]
+      })
+    ]
+    const runningSessions = new Map<string, BotGroupTurnSession>([
+      ['bot-group-member-bot-release', makeRunningSession('op-collapsed-live', FIXED_NOW - 10_000)]
+    ])
+
+    const composerProxy = document.createElement('input')
+    document.body.append(composerProxy)
+    composerProxy.focus()
+
+    try {
+      const view = renderTree({
+        messages: runningMessages,
+        sessions: runningSessions,
+        initialCollapsed: ['root-live-collapsed']
+      })
+
+      const rootNode = view.container.querySelector<HTMLElement>(
+        '[data-thread-node-id="root-live-collapsed"]'
+      )!
+      const liveRegion = rootNode.querySelector<HTMLElement>('[data-thread-collapsed-live-status]')
+      expect(liveRegion).not.toBeNull()
+      expect(liveRegion?.getAttribute('role')).toBe('status')
+      expect(liveRegion?.getAttribute('aria-live')).toBe('polite')
+      expect(liveRegion?.getAttribute('aria-atomic')).toBe('true')
+      expect(liveRegion?.hasAttribute('data-native-chat-find-skip')).toBe(true)
+      expect(document.activeElement).toBe(composerProxy)
+
+      // Transition from Running… -> Waiting for worker…
+      const waitingMessages = [
+        ownerMessage('root-live-collapsed', 1, 'Coordinate rollout checks', {
+          turns: [
+            makeTurn('op-collapsed-live', 'bot-release', 'Release Bot', {
+              reply: 'Handed off to release worker.',
+              outcome: 'success',
+              durationMs: 6_000,
+              workerDispatchIds: ['disp-collapsed-live']
+            })
+          ]
+        })
+      ]
+      const activeWorkers = new Map<string, OrchestrationSessionWorker>([
+        [
+          'disp-collapsed-live',
+          makeWorker('disp-collapsed-live', 'Sign installer', 'working', FIXED_NOW - 5_000)
+        ]
+      ])
+      view.updateState({
+        messages: waitingMessages,
+        sessions: new Map(),
+        workersByDispatchId: activeWorkers
+      })
+
+      const liveRegionAfterWaiting = rootNode.querySelector<HTMLElement>(
+        '[data-thread-collapsed-live-status]'
+      )
+      expect(liveRegionAfterWaiting).toBe(liveRegion)
+      expect(liveRegionAfterWaiting?.textContent).toBe('You thread: Waiting for worker…')
+      expect(document.activeElement).toBe(composerProxy)
+
+      // Transition from Waiting for worker… -> settled
+      const settledWorkers = new Map<string, OrchestrationSessionWorker>([
+        [
+          'disp-collapsed-live',
+          makeWorker('disp-collapsed-live', 'Sign installer', 'completed', FIXED_NOW - 5_000)
+        ]
+      ])
+      view.updateState({
+        messages: waitingMessages,
+        sessions: new Map(),
+        workersByDispatchId: settledWorkers
+      })
+
+      const liveRegionAfterSettled = rootNode.querySelector<HTMLElement>(
+        '[data-thread-collapsed-live-status]'
+      )
+      expect(liveRegionAfterSettled).toBe(liveRegion)
+      expect(liveRegionAfterSettled?.textContent).toBe('You thread finished')
+      expect(document.activeElement).toBe(composerProxy)
+    } finally {
+      composerProxy.remove()
+    }
+  })
+
+  it('announces worker count changes and completion politely without mutating the live region on 1-second tooltip elapsed ticks', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(FIXED_NOW)
+
+    const messages = [
+      ownerMessage('root-worker-live', 1, 'Run parallel verification', {
+        turns: [
+          makeTurn('op-worker-live', 'bot-tests', 'Test Runner', {
+            reply: 'Started two verification workers.',
+            outcome: 'success',
+            durationMs: 4_000,
+            workerDispatchIds: ['disp-live-a', 'disp-live-b']
+          })
+        ]
+      })
+    ]
+    const twoWorkers = new Map<string, OrchestrationSessionWorker>([
+      [
+        'disp-live-a',
+        makeWorker('disp-live-a', 'Desktop smoke suite', 'working', FIXED_NOW - 20_000, 'codex')
+      ],
+      [
+        'disp-live-b',
+        makeWorker('disp-live-b', 'Migration check', 'working', FIXED_NOW - 10_000, 'claude')
+      ]
+    ])
+
+    const view = renderTree({ messages, workersByDispatchId: twoWorkers })
+    const turnNode = view.container.querySelector<HTMLElement>(
+      '[data-thread-node-id="turn:op-worker-live"]'
+    )!
+
+    const liveRegion = turnNode.querySelector<HTMLElement>('[data-turn-worker-live-status]')
+    expect(liveRegion).not.toBeNull()
+    expect(liveRegion?.getAttribute('role')).toBe('status')
+    expect(liveRegion?.getAttribute('aria-live')).toBe('polite')
+    expect(liveRegion?.getAttribute('aria-atomic')).toBe('true')
+
+    // Transition 2 workers -> 1 worker.
+    const oneWorker = new Map<string, OrchestrationSessionWorker>([
+      [
+        'disp-live-a',
+        makeWorker('disp-live-a', 'Desktop smoke suite', 'working', FIXED_NOW - 20_000, 'codex')
+      ],
+      [
+        'disp-live-b',
+        makeWorker('disp-live-b', 'Migration check', 'completed', FIXED_NOW - 10_000, 'claude')
+      ]
+    ])
+    view.updateState({ workersByDispatchId: oneWorker })
+
+    const liveRegionAtOne = turnNode.querySelector<HTMLElement>('[data-turn-worker-live-status]')
+    expect(liveRegionAtOne).toBe(liveRegion)
+    expect(liveRegionAtOne?.textContent).toBe('Test Runner: Waiting for worker…')
+
+    // Open tooltip and advance 1-second elapsed timer ticks: tooltip updates, live region does NOT mutate.
+    const waitingBadge = turnNode.querySelector<HTMLElement>('[data-turn-waiting-workers="1"]')!
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Tab' })
+      waitingBadge.focus()
+    })
+    await waitFor(() => {
+      const tooltip = screen.getByRole('tooltip')
+      expect(tooltip.textContent).toContain('20s')
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(5_000)
+    })
+
+    await waitFor(() => {
+      const tooltip = screen.getByRole('tooltip')
+      expect(tooltip.textContent).toContain('25s')
+    })
+    expect(turnNode.querySelector<HTMLElement>('[data-turn-worker-live-status]')).toBe(liveRegion)
+    expect(liveRegion?.textContent).toBe('Test Runner: Waiting for worker…')
+
+    // Transition 1 worker -> 0 workers (completed): badge unmounts, persistent live region remains mounted and announces completion.
+    const zeroWorkers = new Map<string, OrchestrationSessionWorker>([
+      [
+        'disp-live-a',
+        makeWorker('disp-live-a', 'Desktop smoke suite', 'completed', FIXED_NOW - 20_000, 'codex')
+      ],
+      [
+        'disp-live-b',
+        makeWorker('disp-live-b', 'Migration check', 'completed', FIXED_NOW - 10_000, 'claude')
+      ]
+    ])
+    view.updateState({ workersByDispatchId: zeroWorkers })
+
+    expect(turnNode.querySelector('[data-turn-waiting-workers]')).toBeNull()
+    const liveRegionAtZero = turnNode.querySelector<HTMLElement>('[data-turn-worker-live-status]')
+    expect(liveRegionAtZero).toBe(liveRegion)
+    expect(liveRegionAtZero?.textContent).toBe('Test Runner: Worker finished')
+  })
 })

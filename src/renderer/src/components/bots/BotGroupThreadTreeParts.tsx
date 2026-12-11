@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CircleMinus, CirclePlus, CornerDownRight, User } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -270,76 +270,105 @@ export function CollapsedBranchPill({
             { author: authorName, count: liveActivity.waitingWorkerCount }
           )
 
+  const [liveStatus, setLiveStatus] = useState<{
+    prev: string | null
+    announcement: string
+  }>({ prev: activityStatusLabel, announcement: '' })
+
+  if (liveStatus.prev !== activityStatusLabel) {
+    const nextAnnouncement = activityStatusLabel
+      ? t('bots.groups.thread.collapsedStatusUpdate', '{{author}} thread: {{status}}', {
+          author: authorName,
+          status: activityStatusLabel
+        })
+      : t('bots.groups.thread.collapsedStatusSettled', '{{author}} thread finished', {
+          author: authorName
+        })
+    setLiveStatus({ prev: activityStatusLabel, announcement: nextAnnouncement })
+  }
+
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      aria-expanded="false"
-      aria-label={expandLabel}
-      data-thread-collapsed-pill=""
-      data-thread-collapsed-active={hasActivity ? 'true' : undefined}
-      data-native-chat-find-skip=""
-      onClick={onExpand}
-      className="group/pill flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg border border-transparent bg-muted/45 px-2 py-1 text-left text-xs text-chat-foreground-faint transition-colors hover:border-border/80 hover:bg-muted/80 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <CirclePlus
-        aria-hidden
-        data-threadline-plus=""
-        className="size-4 shrink-0 text-muted-foreground transition-colors group-hover/pill:text-foreground"
-      />
-      <span
-        className="relative shrink-0"
-        data-bot-avatar-badge={hasActivity ? 'working' : undefined}
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded="false"
+        aria-label={expandLabel}
+        data-thread-collapsed-pill=""
+        data-thread-collapsed-active={hasActivity ? 'true' : undefined}
+        data-native-chat-find-skip=""
+        onClick={onExpand}
+        className="group/pill flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg border border-transparent bg-muted/45 px-2 py-1 text-left text-xs text-chat-foreground-faint transition-colors hover:border-border/80 hover:bg-muted/80 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {isOwner ? (
-          <span
-            aria-hidden
-            style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
-            className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-muted text-chat-foreground"
-          >
-            <User className="size-3" />
-          </span>
-        ) : (
-          <BotAvatarTile
-            src={avatarSrc}
-            fallback={botFallback({ name: authorName, avatar: avatar ?? null })}
-            style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
-            className="size-5 shrink-0 rounded-md text-3xs"
-          />
-        )}
-        {avatarBadge ? <BotAvatarStatusBadge {...avatarBadge} /> : null}
-      </span>
-      <span className="shrink-0 font-medium text-chat-foreground">{authorName}</span>
-      {previewText ? (
-        <>
-          <span aria-hidden className="shrink-0 opacity-60">
-            ·
-          </span>
-          <span className="min-w-0 flex-1 truncate text-chat-foreground-faint">
-            “{previewText}”
-          </span>
-        </>
-      ) : (
-        <span className="flex-1" />
-      )}
-      {activityStatusLabel ? (
+        <CirclePlus
+          aria-hidden
+          data-threadline-plus=""
+          className="size-4 shrink-0 text-muted-foreground transition-colors group-hover/pill:text-foreground"
+        />
         <span
-          data-thread-collapsed-status=""
-          className="shrink-0 rounded-md bg-agent-working-text/10 px-1.5 py-0.5 text-2xs font-medium text-agent-working-text tabular-nums"
+          className="relative shrink-0"
+          data-bot-avatar-badge={hasActivity ? 'working' : undefined}
         >
-          {activityStatusLabel}
+          {isOwner ? (
+            <span
+              aria-hidden
+              style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
+              className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-muted text-chat-foreground"
+            >
+              <User className="size-3" />
+            </span>
+          ) : (
+            <BotAvatarTile
+              src={avatarSrc}
+              fallback={botFallback({ name: authorName, avatar: avatar ?? null })}
+              style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
+              className="size-5 shrink-0 rounded-md text-3xs"
+            />
+          )}
+          {avatarBadge ? <BotAvatarStatusBadge {...avatarBadge} /> : null}
         </span>
-      ) : null}
-      {replyCount > 0 ? (
-        <>
-          <span aria-hidden className="shrink-0 opacity-60">
-            ·
+        <span className="shrink-0 font-medium text-chat-foreground">{authorName}</span>
+        {previewText ? (
+          <>
+            <span aria-hidden className="shrink-0 opacity-60">
+              ·
+            </span>
+            <span className="min-w-0 flex-1 truncate text-chat-foreground-faint">
+              “{previewText}”
+            </span>
+          </>
+        ) : (
+          <span className="flex-1" />
+        )}
+        {activityStatusLabel ? (
+          <span
+            data-thread-collapsed-status=""
+            className="shrink-0 rounded-md bg-agent-working-text/10 px-1.5 py-0.5 text-2xs font-medium text-agent-working-text tabular-nums"
+          >
+            {activityStatusLabel}
           </span>
-          <span className="shrink-0 rounded-full bg-background/70 px-1.5 py-0.5 text-2xs font-medium text-chat-foreground-faint tabular-nums">
-            {repliesLabel}
-          </span>
-        </>
-      ) : null}
-    </button>
+        ) : null}
+        {replyCount > 0 ? (
+          <>
+            <span aria-hidden className="shrink-0 opacity-60">
+              ·
+            </span>
+            <span className="shrink-0 rounded-full bg-background/70 px-1.5 py-0.5 text-2xs font-medium text-chat-foreground-faint tabular-nums">
+              {repliesLabel}
+            </span>
+          </>
+        ) : null}
+      </button>
+      <span
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-thread-collapsed-live-status=""
+        data-native-chat-find-skip=""
+        className="sr-only"
+      >
+        {liveStatus.announcement}
+      </span>
+    </>
   )
 }

@@ -1,10 +1,12 @@
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
+  type botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   type BotGroupThreadNode,
   type BotGroupThreadRoot,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
+import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
@@ -26,6 +28,43 @@ export const EMPTY_BRANCH_LIVE_ACTIVITY: BotGroupBranchLiveActivity = {
   hasActivity: false,
   runningTurns: 0,
   waitingWorkerCount: 0
+}
+
+type TurnLifecycleBody = Extract<AgentJournalRenderItem['body'], { kind: 'turn' }>
+
+/** Builds the display status object for a group turn from live journal lifecycle or saved turn metadata. */
+export function buildBotGroupTurnStatus(
+  lifecycle: TurnLifecycleBody | null,
+  settledLifecycle: TurnLifecycleBody | null,
+  savedStatus: ReturnType<typeof botGroupSavedTurnStatus>
+): NativeChatTurnStatus {
+  if (settledLifecycle) {
+    const durationMs =
+      settledLifecycle.durationMs ??
+      (settledLifecycle.completedAt !== undefined && settledLifecycle.startedAt !== undefined
+        ? settledLifecycle.completedAt - settledLifecycle.startedAt
+        : 0)
+    return {
+      thinking: false,
+      startedAt: settledLifecycle.startedAt ?? null,
+      workedSeconds: durationMs / 1000,
+      verdict: settledLifecycle.outcome
+    }
+  }
+  if (savedStatus && 'workedSeconds' in savedStatus) {
+    return {
+      thinking: false,
+      startedAt: null,
+      workedSeconds: savedStatus.workedSeconds,
+      verdict: savedStatus.verdict
+    }
+  }
+  return {
+    thinking: false,
+    startedAt: lifecycle?.startedAt ?? null,
+    workedSeconds: null,
+    verdict: lifecycle?.outcome
+  }
 }
 
 /** Whether the resident bot is actively executing this turn right now. */

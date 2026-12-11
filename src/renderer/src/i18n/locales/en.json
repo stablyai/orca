@@ -31066,6 +31066,8 @@
         "cancelReply": "Cancel reply",
         "collapseBranch": "Collapse {{author}} thread",
         "collapsedRunning": "Running…",
+        "collapsedStatusSettled": "{{author}} thread finished",
+        "collapsedStatusUpdate": "{{author}} thread: {{status}}",
         "continuedThread": "Continued thread",
         "continuingFrom": "Continuing from {{author}}",
         "dismissNewReply": "Dismiss",
@@ -31086,7 +31088,11 @@
         "replyingTo": "Replying to {{author}}",
         "viewNewReply": "View",
         "waitingForWorker": "Waiting for worker…",
-        "waitingForWorkers": "Waiting for {{count}} workers…"
+        "waitingForWorkers": "Waiting for {{count}} workers…",
+        "workerStatusCompletedMany": "{{author}}: Workers finished",
+        "workerStatusCompletedOne": "{{author}}: Worker finished",
+        "workerStatusWaitingMany": "{{author}}: Waiting for {{count}} workers…",
+        "workerStatusWaitingOne": "{{author}}: Waiting for worker…"
       }
     },
     "google": {

@@ -51,6 +51,58 @@ function WorkerWaitingTooltipList({
   )
 }
 
+/** Persistent polite live region announcing worker-count changes and completion outside 1-second tooltip ticks. */
+export function BotGroupTurnWorkerStatusAnnouncement({
+  botName,
+  activeWorkerCount
+}: {
+  botName: string
+  activeWorkerCount: number
+}): React.JSX.Element {
+  const t = useTranslate()
+  useUiLanguageRevision()
+
+  const [liveStatus, setLiveStatus] = useState<{
+    prevCount: number
+    announcement: string
+  }>({ prevCount: activeWorkerCount, announcement: '' })
+
+  if (liveStatus.prevCount !== activeWorkerCount) {
+    const nextAnnouncement =
+      activeWorkerCount > 0
+        ? activeWorkerCount === 1
+          ? t('bots.groups.thread.workerStatusWaitingOne', '{{author}}: Waiting for worker…', {
+              author: botName
+            })
+          : t(
+              'bots.groups.thread.workerStatusWaitingMany',
+              '{{author}}: Waiting for {{count}} workers…',
+              { author: botName, count: activeWorkerCount }
+            )
+        : liveStatus.prevCount === 1
+          ? t('bots.groups.thread.workerStatusCompletedOne', '{{author}}: Worker finished', {
+              author: botName
+            })
+          : t('bots.groups.thread.workerStatusCompletedMany', '{{author}}: Workers finished', {
+              author: botName
+            })
+    setLiveStatus({ prevCount: activeWorkerCount, announcement: nextAnnouncement })
+  }
+
+  return (
+    <span
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-turn-worker-live-status=""
+      data-native-chat-find-skip=""
+      className="sr-only"
+    >
+      {liveStatus.announcement}
+    </span>
+  )
+}
+
 /** Inline header indicator shown when a resident bot's turn finished while its dispatched workers are still unsettled. */
 export function BotGroupTurnWorkerWaitingBadge({
   workers

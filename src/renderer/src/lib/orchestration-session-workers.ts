@@ -12,6 +12,8 @@ import {
 } from '../../../shared/orchestration-session-workers'
 
 const POLL_MS = 3_000
+const FAILED_READ_RETRY_BASE_MS = 1_500
+const MAX_FAILED_READ_RETRIES = 3
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
 
 type Feed = {
@@ -22,6 +24,9 @@ type Feed = {
   visibleViewers: number
   reading: boolean
   rereadQueued: boolean
+  queuedReadResolvers: ((ok: boolean) => void)[]
+  retryPending: boolean
+  retryAttempts: number
   /** An older host without the method answers nothing, so the feed stops asking. */
   unsupported: boolean
   /** The host announces this session's worker events, so new transcript rows need no re-read. */
@@ -47,6 +52,9 @@ function feedFor(target: RuntimeClientTarget, sessionId: string): Feed {
       visibleViewers: 0,
       reading: false,
       rereadQueued: false,
+      queuedReadResolvers: [],
+      retryPending: false,
+      retryAttempts: 0,
       unsupported: false,
       workerNotices: false,
       timer: null
@@ -103,34 +111,64 @@ export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessio
   )
 }
 
-function schedule(feed: Feed): void {
+function clearFeedTimer(feed: Feed): void {
   if (feed.timer) {
     clearTimeout(feed.timer)
     feed.timer = null
   }
-  if (
-    feed.unsupported ||
-    feed.listeners.size === 0 ||
-    feed.visibleViewers === 0 ||
-    !feed.workers.some(sessionWorkerIsRunning)
-  ) {
-    return
-  }
-  feed.timer = setTimeout(() => {
-    feed.timer = null
-    void readFeed(feed)
-  }, POLL_MS)
 }
 
-async function readFeed(feed: Feed): Promise<void> {
-  if (feed.unsupported) {
+function resetRetry(feed: Feed): void {
+  feed.retryPending = false
+  feed.retryAttempts = 0
+}
+
+function resolveQueuedReads(feed: Feed, ok: boolean): void {
+  for (const resolve of feed.queuedReadResolvers.splice(0)) {
+    resolve(ok)
+  }
+}
+
+function schedule(feed: Feed): void {
+  clearFeedTimer(feed)
+  if (feed.unsupported || feed.listeners.size === 0 || feed.visibleViewers === 0) {
+    resetRetry(feed)
     return
+  }
+  if (feed.workers.some(sessionWorkerIsRunning)) {
+    resetRetry(feed)
+    feed.timer = setTimeout(() => {
+      feed.timer = null
+      void readFeed(feed)
+    }, POLL_MS)
+    return
+  }
+  if (!feed.retryPending || feed.retryAttempts >= MAX_FAILED_READ_RETRIES) {
+    feed.retryPending = false
+    return
+  }
+  const delayMs = FAILED_READ_RETRY_BASE_MS * 2 ** feed.retryAttempts
+  feed.retryAttempts += 1
+  feed.timer = setTimeout(() => {
+    feed.timer = null
+    void readFeed(feed, { fromRetry: true })
+  }, delayMs)
+}
+
+async function readFeed(feed: Feed, options?: { fromRetry?: boolean }): Promise<boolean> {
+  if (feed.unsupported) {
+    return true
   }
   if (feed.reading) {
     feed.rereadQueued = true
-    return
+    return new Promise<boolean>((resolve) => feed.queuedReadResolvers.push(resolve))
   }
+  if (options?.fromRetry !== true && !feed.retryPending) {
+    feed.retryAttempts = 0
+  }
+  clearFeedTimer(feed)
   feed.reading = true
+  let succeeded = false
   try {
     const result = await callRuntimeRpc<OrchestrationSessionWorkersResult>(
       feed.target,
@@ -139,31 +177,38 @@ async function readFeed(feed: Feed): Promise<void> {
       // A 3 s poll: no use of an idle WSL host (#46567).
       { suppressFeatureInteraction: true, background: true }
     )
+    succeeded = true
+    resetRetry(feed)
     feed.workerNotices = result.workerNotices === true
     const workers = result.workers.length === 0 ? NO_WORKERS : result.workers
     if (!workersEqual(feed.workers, workers)) {
       feed.workers = workers
-      for (const listener of feed.listeners) {
-        listener()
-      }
+      feed.listeners.forEach((listener) => listener())
     }
   } catch (error) {
     if (isMethodNotFound(error)) {
       feed.unsupported = true
+      resetRetry(feed)
+      succeeded = true
+    } else {
+      feed.retryPending = !feed.workers.some(sessionWorkerIsRunning)
     }
   } finally {
     feed.reading = false
     // Disposed while reading: a removed chat polls no more.
-    const disposed = feeds.get(feedKey(feed.target, feed.sessionId)) !== feed
-    if (disposed) {
+    if (feeds.get(feedKey(feed.target, feed.sessionId)) !== feed) {
       feed.rereadQueued = false
+      resetRetry(feed)
+      resolveQueuedReads(feed, false)
     } else if (feed.rereadQueued) {
       feed.rereadQueued = false
-      void readFeed(feed)
+      const resolvers = feed.queuedReadResolvers.splice(0)
+      void readFeed(feed).then((queuedOk) => resolvers.forEach((resolve) => resolve(queuedOk)))
     } else {
       schedule(feed)
     }
   }
+  return succeeded
 }
 
 function isMethodNotFound(error: unknown): boolean {
@@ -181,10 +226,9 @@ export function disposeOrchestrationSessionWorkers(
     return
   }
   feeds.delete(key)
-  if (feed.timer) {
-    clearTimeout(feed.timer)
-    feed.timer = null
-  }
+  resetRetry(feed)
+  clearFeedTimer(feed)
+  resolveQueuedReads(feed, false)
 }
 
 export function orchestrationSessionWorkersFeedCountForTests(): number {
@@ -196,11 +240,9 @@ export function orchestrationSessionWorkersFeedCountForTests(): number {
 export function rereadOrchestrationSessionWorkersOnNewRow(
   target: RuntimeClientTarget,
   sessionId: string
-): void {
+): Promise<boolean> {
   const feed = feedFor(target, sessionId)
-  if (!feed.workerNotices) {
-    void readFeed(feed)
-  }
+  return feed.workerNotices ? Promise.resolve(true) : readFeed(feed)
 }
 
 /** The host's notice that one of the session's workers started or changed state; a feed nobody
@@ -211,6 +253,7 @@ export function noteOrchestrationSessionWorkersChanged(
 ): void {
   const feed = feeds.get(`${environmentId ?? 'local'}:${sessionId}`)
   if (feed && feed.listeners.size > 0) {
+    resetRetry(feed)
     void readFeed(feed)
   }
 }
