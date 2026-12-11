@@ -97,7 +97,6 @@ export function createReadStatusPass(readStatus: Map<string, Status>, publish: (
       }
       this.set(ids, 'reading')
     },
-    /** Another read owns this account's ok result; that read clears "reading" once it saves it. */
     /** A flushed batch: saved reads settle, a failed save fails them, a skipped save stays reading for finish(). */
     settleFlush(
       saved: readonly AntigravityAccountUsage[] | null,
@@ -106,6 +105,7 @@ export function createReadStatusPass(readStatus: Map<string, Status>, publish: (
       const read = flushed.filter((u) => u.limits).map((u) => u.accountId)
       this.set(saved ? savedReadingIds(saved, flushed) : read, saved ? null : 'failed')
     },
+    /** Another read owns this account's ok result; that read clears "reading" once it saves it. */
     handOff(id: string): void {
       handedOff.add(id)
     },
