@@ -97,7 +97,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       provider,
       surface: args.surface,
       outcome: 'moved',
-      onward: Boolean(result.onward || result.hop !== undefined),
+      onward: Boolean(result.onward || (result.hop !== undefined && result.hop > 0)),
       hop: clampAutomaticSwitchHop(result.hop),
       runtime: args.runtime
     })
@@ -110,7 +110,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       surface: args.surface,
       outcome: 'skipped',
       skip_reason: firstSkip.reason,
-      onward: Boolean(firstSkip.cut.onward || firstSkip.hop !== undefined),
+      onward: Boolean(firstSkip.cut.onward || (firstSkip.hop !== undefined && firstSkip.hop > 0)),
       hop: clampAutomaticSwitchHop(firstSkip.hop),
       runtime: args.runtime
     })
