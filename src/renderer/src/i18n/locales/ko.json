@@ -6312,7 +6312,7 @@
             "allAgents": "모든 에이전트",
             "usageDetails": "사용량 세부 정보 및 기록",
             "loadingUsage": "사용량 로딩 중…",
-            "usageUnavailable": "사용량 사용 불가",
+            "usageUnavailable": "사용량을 확인할 수 없음",
             "noUsageData": "사용량 데이터 없음",
             "detailed": "상세",
             "compact": "간략",
@@ -9712,10 +9712,10 @@
           "aefa1ecb59": "Git 사용자 이름이 구성되지 않았습니다.",
           "3d172725cc": "없음",
           "1f32ba27a6": "사용자 지정",
-          "sourceControlGroupOrderDescription": "소스 제어에서 변경 사항, 스테이징된 변경 사항 또는 추적되지 않는 파일 중 무엇을 먼저 표시할지 선택합니다.",
+          "sourceControlGroupOrderDescription": "소스 제어에서 스테이징된 변경 사항과 변경 사항 중 무엇을 먼저 표시할지 선택합니다.",
           "changesFirst": "변경 사항 먼저",
           "stagedFirst": "스테이징된 항목 먼저",
-          "compareAgainstUpstreamDescription": "소스 제어가 커밋된 변경 사항 비교에 기본으로 사용할 기준을 선택합니다. 브랜치 업스트림은 현재 브랜치를 자동으로 따라가며, 업스트림이 없으면 저장소 기본 브랜치로 돌아갑니다. 비교 기준은 해당 worktree의 Git 패널에서 worktree별로 변경할 수 있습니다. Pull Request 및 리베이스 대상은 변경되지 않습니다.",
+          "compareAgainstUpstreamDescription": "소스 제어가 커밋된 변경 사항 비교에 기본으로 사용할 기준을 선택합니다. 브랜치 업스트림은 현재 브랜치를 자동으로 따라가며, 업스트림이 없으면 저장소 기본 브랜치로 돌아갑니다. 비교 기준은 해당 워크트리의 Git 패널에서 워크트리별로 변경할 수 있습니다. Pull Request 및 리베이스 대상은 변경되지 않습니다.",
           "compareBaseRepositoryDefault": "저장소 기본값",
           "compareBaseBranchUpstream": "브랜치 업스트림",
           "refreshLocalBaseDescription": "워크스페이스를 만들면 Orca가 원격 기준 브랜치를 새로고침하고 <mainBranch>main</mainBranch>이나 <masterBranch>master</masterBranch> 같은 해당 로컬 브랜치를 안전하게 앞으로 이동(fast-forward)합니다. 그러면 <diffCommand>git diff main...HEAD</diffCommand> 같은 명령이 오래된 이력과 비교하지 않습니다. 해당 브랜치에 커밋되지 않은 변경 사항이나 로컬에만 있는 커밋이 있으면 Orca는 업데이트를 건너뜁니다.",
@@ -9905,7 +9905,7 @@
           "2a42dd8d6f": "알림음 볼륨",
           "4aa5085cd7": "사용자 지정:",
           "c258cb96dc": "알림 소리 선택",
-          "2a2033c388": "데스크톱 알림이 전달될 때 Orca가 재생하는 경고를 선택합니다.",
+          "2a2033c388": "데스크톱 알림이 전달될 때 Orca가 재생하는 알림음을 선택합니다.",
           "b6fc369244": "백그라운드 터미널에서 벨 문자가 출력됩니다.",
           "e4b5e909ff": "꺼져 있으면 사이드바 필터 메뉴의 숨기기 스위치로 숨긴 워크스페이스는 읽지 않음 점을 표시하지 않고 이 컴퓨터나 휴대폰으로 알림을 보내지 않습니다.",
           "55f901a59b": "코딩 에이전트가 작업을 마치고 유휴 상태가 됩니다.",
@@ -10776,7 +10776,7 @@
           "bd68f3170d": "Windows의 새 터미널 창에 대한 기본 셸을 선택합니다.",
           "a55eee649f": "Windows의 새 터미널 창에 대한 기본 셸입니다.",
           "16753eea48": "마우스 오른쪽 버튼을 클릭하여 클립보드를 붙여넣습니다. Ctrl+마우스 오른쪽 버튼을 클릭하면 컨텍스트 메뉴가 열립니다.",
-          "9c178cf8aa": "붙여넣으려면 마우스 오른쪽 버튼을 클릭하세요.",
+          "9c178cf8aa": "우클릭으로 붙여넣기",
           "af0c3b6e39": "마우스 오른쪽 버튼을 클릭하여 클립보드를 터미널에 붙여넣습니다. 컨텍스트 메뉴를 열려면 Ctrl+오른쪽 클릭을 사용하세요.",
           "scrollSpeed": {
             "description": "일반 터미널 스크롤백, 보조 키 빠른 스크롤, 전체 화면 TUI 휠 속도를 조정합니다.",
@@ -11933,14 +11933,14 @@
             "1d2fae1fa2": "Git 사용자 이름",
             "f83c8937c4": "브랜치 이름 지정",
             "5ecd91c5ef": "워크트리를 생성할 때 브랜치 이름에 접두사가 추가됩니다.",
-            "sourceControlGroupOrderDescription": "소스 제어에서 변경 사항, 스테이징된 변경 사항 또는 추적되지 않는 파일 중 무엇을 먼저 표시할지 선택합니다.",
+            "sourceControlGroupOrderDescription": "소스 제어에서 스테이징된 변경 사항과 변경 사항 중 무엇을 먼저 표시할지 선택합니다.",
             "groupOrder": "그룹 순서",
             "changesFirst": "변경 사항 먼저",
             "stagedFirst": "스테이징된 항목 먼저",
             "untrackedFirst": "추적되지 않는 파일 먼저",
             "sourceControl": "소스 제어",
             "gitChanges": "git 변경 사항",
-            "compareAgainstUpstreamDescription": "소스 제어가 커밋된 변경 사항 비교에 기본으로 사용할 기준을 선택합니다. 브랜치 업스트림은 현재 브랜치를 자동으로 따라가며, 업스트림이 없으면 저장소 기본 브랜치로 돌아갑니다. 비교 기준은 해당 worktree의 Git 패널에서 worktree별로 변경할 수 있습니다. Pull Request 및 리베이스 대상은 변경되지 않습니다.",
+            "compareAgainstUpstreamDescription": "소스 제어가 커밋된 변경 사항 비교에 기본으로 사용할 기준을 선택합니다. 브랜치 업스트림은 현재 브랜치를 자동으로 따라가며, 업스트림이 없으면 저장소 기본 브랜치로 돌아갑니다. 비교 기준은 해당 워크트리의 Git 패널에서 워크트리별로 변경할 수 있습니다. Pull Request 및 리베이스 대상은 변경되지 않습니다.",
             "compareBase": "비교 기준",
             "currentBranch": "현재 브랜치",
             "upstream": "upstream",
@@ -12779,7 +12779,7 @@
               "28ff08ed35": "Windows",
               "e7d2793b03": "터미널",
               "8ba875c132": "마우스 오른쪽 버튼을 클릭하여 클립보드를 터미널에 붙여넣습니다. 컨텍스트 메뉴를 열려면 Ctrl+오른쪽 클릭을 사용하세요.",
-              "f0b8448570": "붙여넣으려면 마우스 오른쪽 버튼을 클릭하세요.",
+              "f0b8448570": "우클릭으로 붙여넣기",
               "04994f6929": "기본값",
               "d57f870938": "고급",
               "4af2f7526e": "버전",
@@ -14056,7 +14056,7 @@
           "shareStepTitle": "공유할 파일을 선택하세요",
           "shareStepDescription": "HTML 또는 Markdown 파일을 열고 아티팩트로 공유를 선택하거나 에이전트에게 공유를 요청하세요.",
           "linkStepTitle": "공개 링크 복사",
-          "linkStepDescription": "게시 후 링크를 ​​복사하여 팀에 보내세요.",
+          "linkStepDescription": "게시 후 링크를 복사하여 팀에 보내세요.",
           "manageStepTitle": "Orca에서 관리하세요",
           "manageStepDescription": "사이드바에서 아티팩트를 열어 링크를 미리 보거나 제거하세요.",
           "showButtonDescription": "사이드바에 아티팩트 바로가기를 표시합니다.",
@@ -14105,7 +14105,7 @@
           "signIn": "Orca에 로그인",
           "howToTitle": "스킬 공유 방법",
           "howToDescription": "하나의 링크 뒤에 30개의 스킬 모음과 같은 하나의 스킬 또는 번들을 게시합니다.",
-          "openSkillsDescription": "번들을 게시하거나, 링크에서 설치하거나, ​​설치 및 공유된 스킬을 관리하세요.",
+          "openSkillsDescription": "번들을 게시하거나, 링크에서 설치하거나, 설치 및 공유된 스킬을 관리하세요.",
           "searchDescription": "공개 목록에 표시되지 않는 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다.",
           "linksReconnect": "공유 링크를 관리하려면 다시 로그인하세요.",
           "linksUnavailable": "지금은 공유 링크를 사용할 수 없습니다.",
@@ -15449,11 +15449,11 @@
             "3ce211ece6": "{{value0}} 다시 열기",
             "6645ac7dd1": "다시 여는 중...",
             "d2ca293f3d": "작업 중...",
-            "closedToast": "{{value0}} 폐쇄됨",
-            "9a41a687b7": "#{{pr}} · {{count}} PR을 통한 대기열",
-            "38a1bccb14": "#{{pr}} · {{count}} PR을 통해 대기열에 추가",
+            "closedToast": "{{value0}} 닫힘",
+            "9a41a687b7": "#{{pr}}까지 대기열에 추가 · PR {{count}}개",
+            "38a1bccb14": "#{{pr}}까지 대기열에 추가 · PR {{count}}개",
             "3de88351c5": "GitHub는 이 PR과 그 아래의 모든 PR을 병합 대기열에 추가합니다.",
-            "a32fe6dba6": "GitHub는 이 PR과 그 아래에 있는 모든 PR을 스택에 병합합니다.",
+            "a32fe6dba6": "GitHub가 이 PR과 스택에서 그 아래에 있는 모든 PR을 병합합니다.",
             "73e0e1819d": "스택을 대기열에 추가하는 중...",
             "e555a41d32": "스택 병합 중...",
             "markingReady": "검토 준비 완료로 표시하는 중...",
@@ -15913,7 +15913,7 @@
                 "6cc6eace26": "삭제",
                 "03ca88f623": "편집",
                 "d3923d18fe": "댓글로 이동",
-                "1abb17aac9": "더",
+                "1abb17aac9": "더 보기",
                 "74c6885b8a": "추가 댓글 작업",
                 "cbcc4ab3db": "처음 100개 체크 표시",
                 "0dca6bfab5": "체크 세부 정보 열기",
@@ -16159,7 +16159,7 @@
               "merge": {
                 "state": {
                   "04a3015a12": "병합 가능",
-                  "53c6d3b7e9": "GitLab에서는 이 MR이 병합될 수 있지만 파이프라인은 여전히 ​​실행 중이라고 말합니다.",
+                  "53c6d3b7e9": "GitLab에 따르면 이 MR은 병합할 수 있지만 파이프라인이 아직 실행 중입니다.",
                   "65c847ad1e": "체크 대기 중",
                   "b41fbc180c": "GitLab에서는 이 MR이 병합될 수 있지만 일부 파이프라인 작업이 실패했다고 말합니다.",
                   "49ac4fec10": "체크 실패",
@@ -16179,7 +16179,7 @@
                   "4191fdfcec": "GitLab에서는 병합 전에 해결되지 않은 토론을 해결해야 합니다.",
                   "bf628700f6": "파이프라인이 성공해야 합니다",
                   "37d8637c70": "GitLab에서는 이 MR을 병합하기 전에 파이프라인이 성공해야 합니다.",
-                  "049ea91a82": "파이프라인은 여전히 ​​실행 중입니다.",
+                  "049ea91a82": "파이프라인이 여전히 실행 중입니다.",
                   "382c70faeb": "뒤처짐",
                   "2c61100b3a": "병합하기 전에 브랜치 업데이트",
                   "195917574e": "확인 중",
@@ -16769,8 +16769,8 @@
               "stack": {
                 "confirmation": {
                   "84f6f5b9eb": "포함됨: {{numbers}}. ",
-                  "541984b2eb": "#{{pr}}을(를) 통해 대기열에 등록하시겠습니까?",
-                  "1feef35ca4": "#{{pr}}을(를) 통해 병합하시겠습니까?",
+                  "541984b2eb": "#{{pr}}까지 대기열에 추가하시겠습니까?",
+                  "1feef35ca4": "#{{pr}}까지 병합하시겠습니까?",
                   "queueDescription_one": "{{included}}GitHub이(가) PR {{count}}개를 병합 대기열에 함께 추가합니다. 대기열이 병합 방식을 선택하며, 여러 그룹으로 나누어 병합할 수 있습니다.",
                   "queueDescription_other": "{{included}}GitHub는 PR {{count}}개를 병합 대기열에 함께 추가합니다. 대기열은 병합 방법을 선택하며 여러 그룹으로 나누어 병합할 수 있습니다.",
                   "queueConfirm_one": "PR {{count}}개 대기열에 추가",
@@ -19088,7 +19088,7 @@
                       "browser": {
                         "intro": {
                           "title": "이 페이지는 데스크톱에서 렌더링됩니다.",
-                          "body": "이제 원격 브라우저 탭이 이 기기에서 렌더링됩니다. 네트워크 트래픽은 여전히 ​​원격 호스트를 통과합니다."
+                          "body": "이제 원격 브라우저 탭이 이 기기에서 렌더링됩니다. 네트워크 트래픽은 여전히 원격 호스트를 통과합니다."
                         }
                       }
                     }
@@ -27425,7 +27425,7 @@
     "codexTerminalServerIsolationNotice": {
       "title": "ORCA는 이제 공유 서버 없이 CODEX를 실행합니다",
       "description": "이를 통해 에이전트 상태를 더욱 안정적으로 유지할 수 있습니다. 설정에서 다시 켤 수 있습니다.",
-      "openSettings": "설정 열기 "
+      "openSettings": "설정 열기"
     },
     "codexSharedSettingsNotice": {
       "title": "Orca의 Codex는 이제 ~/.codex를 사용합니다",
