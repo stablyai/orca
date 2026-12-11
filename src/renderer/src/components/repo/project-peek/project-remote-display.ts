@@ -32,13 +32,13 @@ function githubIdentityFromAvatar(
   return owner && name && rest.length === 0 ? { owner, repo: name } : null
 }
 
-// Explicit http(s) remotes keep their own scheme; only ssh/scp/git remotes consult the override map.
+// Explicit http(s) remotes keep their own scheme and port; ssh/scp/git remotes consult the override map.
 function githubWebUrl(
   github: { owner: string; repo: string; host?: string },
   remoteUrl: string | undefined,
   schemes?: GitHostWebSchemes | null
 ): string | null {
-  if (remoteUrl && !/^\s*(?:git\+)?https?:\/\//i.test(remoteUrl)) {
+  if (remoteUrl) {
     const parsed = parseRemoteRepo(remoteUrl, null, { webSchemeByHost: schemes })
     if (parsed?.path.toLowerCase() === `${github.owner}/${github.repo}`.toLowerCase()) {
       return parsed.webBaseUrl
