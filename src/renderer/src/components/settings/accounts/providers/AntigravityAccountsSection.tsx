@@ -19,7 +19,6 @@ import { antigravityAccountSwitchCopy } from '@/lib/provider-accounts/account-sw
 import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
-  AntigravityAccountState,
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
@@ -37,14 +36,10 @@ import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
-import { useAgyLoginChange } from './use-agy-login-change'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
-import {
-  reconcileAntigravityStateRenames,
-  runAntigravityAccountRename,
-  type CommittedAntigravityRename
-} from './antigravity-account-rename-runner'
+import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -74,28 +69,41 @@ export function AntigravityAccountsSection({
     (s) => s.settings?.antigravityAccountSwitchRunningSessions
   )
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const [state, setState] = useState<AntigravityAccountState | null>(null)
-  const [error, setError] = useState<AntigravityAccountError | null>(null)
+  const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
   const mounted = useRef(true)
-  // Reads can answer out of order (the mount read and a login-change re-read); the newest wins.
-  const reads = useRef({ issued: 0, applied: 0 })
-  const committedRenames = useRef<Map<string, CommittedAntigravityRename>>(new Map())
-  // The error a failed read of the rows showed, which a later read that loads them answers.
-  const loadError = useRef<AntigravityAccountError | null>(null)
   const { busy, run } = useAntigravityAccountRun(perform, mounted)
   const ownerKind = owner.kind
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
+  const windowsHost = ownerPlatform === 'win32' && target.runtime === 'host'
+  const runtime = target.runtime
+  // Chats run on the host itself, never in a WSL distro.
+  const chats = runtime !== 'wsl'
+  const {
+    state,
+    error: listError,
+    shown,
+    refresh,
+    apply,
+    captureSequence
+  } = useAgyAccountList(owner, target, {
+    follow: true,
+    quiet: false,
+    onLoginChange: () => {
+      setActionError(null)
+      // The sign-in store follows the host's agy, which a WSL distro's login doesn't change.
+      if (chats) {
+        clearAntigravityChatSignInError(owner)
+      }
+    }
+  })
+  const error: AntigravityAccountError | null =
+    actionError ?? (listError ? { message: listError, accountId: null } : null)
   const remoteCanReorder = useRuntimeEnvironmentCapability(
     reorderEnabled && state && state.accounts.length > 1 ? environmentId : null,
     ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY
   )
-  const windowsHost = ownerPlatform === 'win32' && target.runtime === 'host'
-  const runtime = target.runtime
-  const wslDistro = target.wslDistro ?? null
-  // Chats run on the host itself, never in a WSL distro.
-  const chats = runtime !== 'wsl'
   const chatsHere = chats && !structuredChatUnavailableOnPlatform('antigravity', ownerPlatform)
   // The host finds agy as its chats do; an older host doesn't say, so its agent list answers.
   const hostSays = state === null || state.agyInstalled !== undefined
@@ -122,37 +130,10 @@ export function AntigravityAccountsSection({
 
   useEffect(() => {
     mounted.current = true
-    let cancelled = false
-    loadError.current = null
-    const currentOwner: RuntimeClientTarget =
-      ownerKind === 'environment' && environmentId
-        ? { kind: 'environment', environmentId }
-        : { kind: 'local' }
-    const read = ++reads.current.issued
-    void callAntigravityAccounts(currentOwner, { runtime, wslDistro }, 'List').then(
-      (next) => {
-        if (!cancelled && read > reads.current.applied) {
-          reads.current.applied = read
-          setState(reconcileAntigravityStateRenames(next, read, committedRenames.current))
-        }
-      },
-      (cause: unknown) => {
-        // A newer read already showed the accounts; this older failure describes nothing on screen.
-        if (!cancelled && read > reads.current.applied) {
-          loadError.current = {
-            message:
-              cause instanceof Error ? cause.message : 'Antigravity accounts could not be loaded.',
-            accountId: null
-          }
-          setError(loadError.current)
-        }
-      }
-    )
     return () => {
-      cancelled = true
       mounted.current = false
     }
-  }, [ownerKind, environmentId, runtime, wslDistro, accountSwitchingEnabled])
+  }, [])
 
   const handleRename = (account: AntigravityAccountSummary, displayName: string): void => {
     void runAntigravityAccountRename({
@@ -162,9 +143,6 @@ export function AntigravityAccountsSection({
       accountId: account.id,
       displayName,
       mounted,
-      reads,
-      committedRenames,
-      setState,
       setRenamingAccountIds
     })
   }
@@ -177,16 +155,14 @@ export function AntigravityAccountsSection({
   ) {
     const accountId = typeof argument === 'string' ? argument : undefined
     if (!keepShown) {
-      setError(null)
+      setActionError(null)
     }
-    const apply = (read: number, next: AntigravityAccountState | null) => {
-      if (mounted.current && read > reads.current.applied) {
-        reads.current.applied = read
-        setState(reconcileAntigravityStateRenames(next, read, committedRenames.current))
-      }
-    }
-    const read = ++reads.current.issued
     try {
+      if (action === 'List') {
+        await refresh({ fresh: true, quiet: keepShown })
+        return
+      }
+      const startedAt = captureSequence()
       if (action === 'Select' && accountId) {
         const previous = state
         const next = await selectAntigravityAccount(
@@ -195,7 +171,7 @@ export function AntigravityAccountsSection({
           accountId,
           readAntigravityRunningSessionsPolicy()
         )
-        apply(read, next)
+        apply(next, startedAt)
         if (
           handleRunningAntigravityTerminalsAfterSelect({
             owner,
@@ -217,12 +193,7 @@ export function AntigravityAccountsSection({
               typeof argument === 'object' ? argument : []
             )
           : await callAntigravityAccounts(owner, target, action, accountId)
-      apply(read, next)
-      if (action === 'List' && next && loadError.current && mounted.current) {
-        const answered = loadError.current
-        loadError.current = null
-        setError((shown) => (shown === answered ? null : shown))
-      }
+      apply(next, startedAt)
     } catch (cause) {
       if (action === 'Select') {
         announceAntigravityAccountSwitchFailure(cause)
@@ -233,23 +204,14 @@ export function AntigravityAccountsSection({
         action === 'AddCurrent' ||
         action === 'Reorder'
       ) {
-        const reread = ++reads.current.issued
-        try {
-          apply(reread, await callAntigravityAccounts(owner, target, 'List'))
-        } catch {
-          apply(reread, null)
-        }
+        await refresh({ fresh: true, quiet: true })
       }
       // A background re-read fails quietly, and a failed switch says why in its toast.
       if (mounted.current && !keepShown && action !== 'Select') {
-        const shown = {
+        setActionError({
           message: cause instanceof Error ? cause.message : 'Antigravity account action failed.',
           accountId: accountId ?? null
-        }
-        if (action === 'List') {
-          loadError.current = shown
-        }
-        setError(shown)
+        })
       }
     }
   }
@@ -272,16 +234,9 @@ export function AntigravityAccountsSection({
     : flowEnded
       ? `${flow.flowId ?? 'another client'}:${flow.phase}`
       : 'idle'
-  // agy's login on the host doesn't change a WSL distro's.
-  const shown = useAgyLoginChange(owner, chats, state, reread, () => {
-    setError(null)
-    // The sign-in store follows the host's agy, which a WSL distro's login doesn't change.
-    if (chats) {
-      clearAntigravityChatSignInError(owner)
-    }
-  })
   // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
   useOnLaterChange(chats && shown ? endedFlow : null, reread)
+  useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', reread)
   const description = windowsHost
     ? t(
         'accounts.antigravity.descriptionWindows',

@@ -3,9 +3,10 @@ import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 
-// An empty selector used to read as "flag omitted": --parent created a root item, --worktree started
-// the worker in the caller's workspace, --on started it on this machine, --bot acted on the caller's bot,
-// and bot item --for/--chat sent the item to the wrong bot or chat.
+// An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
+// wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
+// --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
+// item to the wrong bot or chat.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -24,6 +25,27 @@ describe('empty selector flags', () => {
 
   it.each([
     ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
+    [
+      'linear status set',
+      'workspace',
+      ['linear', 'status', 'set'],
+      [
+        ['id', 'ENG-1'],
+        ['to', 'Done']
+      ]
+    ],
+    ['linear save-issue', 'workspace', ['linear', 'save-issue'], [['id', 'ENG-1']]],
+    [
+      'linear comment edit',
+      'workspace',
+      ['linear', 'comment', 'edit'],
+      [
+        ['id', 'c1'],
+        ['body', 'x']
+      ]
+    ],
+    ['linear comment delete', 'workspace', ['linear', 'comment', 'delete'], [['id', 'c1']]],
     ['orchestration task-create', 'parent', ['orchestration', 'task-create'], [['spec', 'x']]],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
@@ -61,7 +83,28 @@ describe('empty selector flags', () => {
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
-    ['set offline', 'state', ['set', 'offline'], []]
+    ['set offline', 'state', ['set', 'offline'], []],
+    [
+      'emulator tap',
+      'device',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    [
+      'emulator tap',
+      'emulator',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    ['emulator kill', 'device', ['emulator', 'kill'], []],
+    ['emulator list', 'worktree', ['emulator', 'list'], []],
+    ['emulator attach', 'device', ['emulator', 'attach'], []]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])

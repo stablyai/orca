@@ -6,7 +6,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { firstMarkdownPlainLine } from '../markdown/markdown-plain-line'
-import { BOT_ITEM_LIMITS, type BotItem } from './bot-items'
+import { BOT_ITEM_LIMITS } from './bot-items'
 
 export const BOT_ITEM_ASK_LIMITS = {
   questions: 5,
@@ -344,19 +344,4 @@ function pickedOptions(
     return match(0, 0, 0)
   }
   return search(true) ?? search(false)
-}
-
-/** The open question as views get it with the item, so the hover card never waits on its event's
- *  page: its words, its body's first line as a gist, and its question lines with their quick replies. */
-export function botItemQuestionView(
-  eventId: string,
-  data: Record<string, unknown>
-): NonNullable<BotItem['question']> {
-  const shape = botItemQuestionShape(data)
-  return {
-    eventId,
-    text: typeof data.text === 'string' ? data.text : '',
-    gist: botItemQuestionLine(shape.body),
-    ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {})
-  }
 }
