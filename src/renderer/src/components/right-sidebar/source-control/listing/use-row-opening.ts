@@ -15,7 +15,10 @@ import type {
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { buildActiveOpenFileSignature, buildActiveOpenRowKeys } from './active-open-file-keys'
-import { canOpenWorkingTreeStatusEntry } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import {
+  canOpenWorkingTreeStatusEntry,
+  getUnstagedDeletedPaths
+} from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import type { FlatEntry } from './use-selection'
 import {
   isSourceControlSplitOpenModifier,
@@ -27,6 +30,7 @@ export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
   worktreePath,
+  statusEntries,
   visibleSelectionEntries,
   visibleBranchRowKeys,
   branchSummary
@@ -34,12 +38,17 @@ export function useSourceControlRowOpening({
   isMac: boolean
   activeWorktreeId: string | null
   worktreePath: string | null
+  statusEntries: readonly GitStatusEntry[]
   visibleSelectionEntries: FlatEntry[]
   visibleBranchRowKeys: readonly string[]
   branchSummary: GitBranchCompareSummary | null
 }) {
   const scope = useSourceControlScope()
   const openFile = useAppStore((s) => s.openFile)
+  const unstagedDeletedPaths = useMemo(
+    () => getUnstagedDeletedPaths(statusEntries),
+    [statusEntries]
+  )
   const executionHostId = scope?.executionHostId
   const placementWorkspaceId = scope?.placementWorkspaceId
   const placementId = placementWorkspaceId ?? activeWorktreeId
@@ -127,18 +136,22 @@ export function useSourceControlRowOpening({
 
   const handleOpenWorkingTreeFile = useCallback(
     (entry: GitStatusEntry) => {
-      if (!activeWorktreeId || !worktreePath || !canOpenWorkingTreeStatusEntry(entry)) {
+      if (
+        !activeWorktreeId ||
+        !worktreePath ||
+        !canOpenWorkingTreeStatusEntry(entry, unstagedDeletedPaths)
+      ) {
         return
       }
       openFile({
-        filePath: joinPath(worktreePath, entry.path),
+        filePath: joinGitFilePath(worktreePath, entry.path),
         relativePath: entry.path,
         worktreeId: activeWorktreeId,
         language: detectLanguage(entry.path),
         mode: 'edit'
       })
     },
-    [activeWorktreeId, openFile, worktreePath]
+    [activeWorktreeId, openFile, unstagedDeletedPaths, worktreePath]
   )
 
   const openCommittedDiff = useCallback(

@@ -24,6 +24,8 @@ import {
   canStageStatusEntry,
   canUnstageStatusEntry,
   getConflictResolutions,
+  getUnstagedDeletedPaths,
+  hasWorkingTreeFileStatusEntry,
   type ConflictResolution
 } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { isSubmoduleWorktreeOnlyChange } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -51,6 +53,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onContextMenu,
   onRevealInExplorer,
   connectionId,
+  unstagedDeletedPaths,
   onOpen,
   onOpenFile,
   onStage,
@@ -72,6 +75,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onContextMenu?: (key: string) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   connectionId?: string | null
+  unstagedDeletedPaths?: ReadonlySet<string>
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   onOpenFile: (entry: GitStatusEntry) => void
   onStage: (filePath: string) => Promise<void>
@@ -99,14 +103,16 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   // Parent Git cannot unstage submodule-internal files; match bulk gating.
   const canUnstage = canUnstageStatusEntry(entry)
   const conflictResolutions = getConflictResolutions(entry)
-  const canOpenFile = canOpenWorkingTreeStatusEntry(entry)
+  const currentUnstagedDeletedPaths = unstagedDeletedPaths ?? getUnstagedDeletedPaths([entry])
+  const hasWorkingTreeFile = hasWorkingTreeFileStatusEntry(entry, currentUnstagedDeletedPaths)
+  const canOpenFile = canOpenWorkingTreeStatusEntry(entry, currentUnstagedDeletedPaths)
 
   return (
     <SourceControlEntryContextMenu
       currentWorktreeId={currentWorktreeId}
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
+      hasWorkingTreeFile={hasWorkingTreeFile}
       connectionId={connectionId}
       onView={() => onOpen(entry)}
       onOpenFile={canOpenFile ? () => onOpenFile(entry) : undefined}

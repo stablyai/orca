@@ -161,6 +161,7 @@ export function useSourceControlFileListing({
     isMac,
     activeWorktreeId,
     worktreePath,
+    statusEntries: entries,
     visibleSelectionEntries,
     visibleBranchRowKeys,
     branchSummary

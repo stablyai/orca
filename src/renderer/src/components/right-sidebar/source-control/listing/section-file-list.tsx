@@ -32,6 +32,7 @@ export function SourceControlSectionFileList({
   toggleSubmodule,
   currentWorktreeId,
   worktreePath,
+  unstagedDeletedPaths,
   selectedKeySet,
   activeOpenRowKeys,
   handleSelect,
@@ -61,6 +62,7 @@ export function SourceControlSectionFileList({
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void
   currentWorktreeId: string
   worktreePath: string
+  unstagedDeletedPaths: ReadonlySet<string>
   selectedKeySet: ReadonlySet<string>
   activeOpenRowKeys: ReadonlySet<string>
   handleSelect: (event: React.MouseEvent, key: string, entry: GitStatusEntry) => void
@@ -120,6 +122,7 @@ export function SourceControlSectionFileList({
             entry={node.entry}
             currentWorktreeId={currentWorktreeId}
             worktreePath={worktreePath}
+            unstagedDeletedPaths={unstagedDeletedPaths}
             depth={node.depth}
             selected={selectedKeySet.has(node.key)}
             isOpenFile={activeOpenRowKeys.has(node.key)}
@@ -173,6 +176,7 @@ export function SourceControlSectionFileList({
             entry={entry}
             currentWorktreeId={currentWorktreeId}
             worktreePath={worktreePath}
+            unstagedDeletedPaths={unstagedDeletedPaths}
             depth={entry.submoduleRoot ? 1 : 0}
             selected={selectedKeySet.has(key)}
             isOpenFile={activeOpenRowKeys.has(key)}

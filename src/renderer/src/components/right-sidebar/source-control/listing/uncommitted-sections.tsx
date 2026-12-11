@@ -3,7 +3,10 @@ import { Minus, Plus, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import {
+  getUnstagedDeletedPaths,
+  type ConflictResolution
+} from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   getDiscardAllPaths,
@@ -93,6 +96,13 @@ export function SourceControlUncommittedSections(props: {
 }): React.JSX.Element {
   const embedded = useSourceControlScope() !== null
   const t = useTranslate()
+  const unstagedDeletedPaths = React.useMemo(
+    () =>
+      getUnstagedDeletedPaths(
+        Array.from(props.unfilteredDisplaySectionsById.values()).flatMap((section) => section.items)
+      ),
+    [props.unfilteredDisplaySectionsById]
+  )
   return (
     <>
       {props.displaySections.map((section) => {
@@ -201,6 +211,7 @@ export function SourceControlUncommittedSections(props: {
                   toggleSubmodule={props.toggleSubmodule}
                   currentWorktreeId={props.currentWorktreeId}
                   worktreePath={props.worktreePath}
+                  unstagedDeletedPaths={unstagedDeletedPaths}
                   selectedKeySet={props.selectedKeySet}
                   activeOpenRowKeys={props.activeOpenRowKeys}
                   handleSelect={props.handleSelect}
