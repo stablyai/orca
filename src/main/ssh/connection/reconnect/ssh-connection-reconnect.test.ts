@@ -47,7 +47,7 @@ it('keeps a host that connected before on the retry ladder when ssh2 DNS lookup 
   expect(isTransientError(dnsError)).toBe(false)
 })
 
-it('keeps a GSSAPI-only host on the retry ladder when proactive and reactive GSSAPI probes time out', async () => {
+it('keeps a GSSAPI-only host on the retry ladder when the proactive GSSAPI probe times out', async () => {
   vi.useFakeTimers()
   let status: SshConnectionStatus = 'reconnection-failed'
   let attempts = 0
@@ -151,7 +151,7 @@ it('keeps a GSSAPI-only host on the retry ladder when proactive and reactive GSS
   await vi.advanceTimersByTimeAsync(1000)
 
   expect(attempts).toBe(2)
-  expect(reactiveProbeCalls).toBe(2)
+  expect(reactiveProbeCalls).toBe(0)
   expect(requestCredential).not.toHaveBeenCalled()
   expect(status).toBe('reconnecting')
 })
