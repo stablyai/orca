@@ -6,12 +6,26 @@ const MAILBOX = `orca_session_id:${SESSION}`
 
 afterEach(() => allowBotChatRestartWake(null))
 
-/** A released bot chat whose journal holds no cards and the given pending sends. */
-function botChat(pending: { origin: string; source?: { kind: string } }[], cut: unknown = null) {
+const AGENT_MAIL = { body: { from: { kind: 'agent', orchestration: { message: 'mail-notice' } } } }
+
+/** A released bot chat restart-held with one card of agent mail, unless a case says otherwise. */
+function botChat(
+  journalHolds: {
+    pending?: { origin: string; source?: { kind: string } }[]
+    cut?: unknown
+    pauses?: string[]
+    cards?: unknown[]
+  } = {},
+  duringOpen = () => {}
+) {
+  const { pending = [], cut = null, pauses = ['restarted'], cards = [AGENT_MAIL] } = journalHolds
   const steps: string[] = []
   const writes: unknown[] = []
   const journal = {
-    queuedMessages: { pauses: async () => [{ reason: 'restarted' }], list: async () => [] },
+    queuedMessages: {
+      pauses: async () => pauses.map((reason) => ({ reason })),
+      list: async () => cards
+    },
     reads: { pendingSubmissions: async () => pending, orcaStopCut: async () => cut },
     write: async (operation: unknown) => {
       steps.push('lift')
@@ -34,6 +48,7 @@ function botChat(pending: { origin: string; source?: { kind: string } }[], cut: 
       }
     },
     conversation: async () => {
+      duringOpen()
       steps.push('open')
       return { journal }
     },
@@ -52,27 +67,42 @@ function botChat(pending: { origin: string; source?: { kind: string } }[], cut: 
 
 it('lifts a bot chat restart hold on its lane after opening it, and delivers after the lane', async () => {
   allowBotChatRestartWake((sessionId) => sessionId === SESSION)
-  const chat = botChat([{ origin: 'host', source: { kind: 'agent' } }])
+  const chat = botChat()
   await chat.wake()
   expect(chat.steps).toEqual(['open', 'lane', 'lift', 'lane end', 'deliver'])
   expect(chat.writes).toEqual([{ kind: 'queue-resume', fence: 3, onlyRestarted: true }])
 })
 
-it('only wakes a bot chat plainly while a host send, a person send, or an Orca stop cut is there', async () => {
+it.each([
+  ['a pending host send', { pending: [{ origin: 'host' }] }],
+  ['a pending person send', { pending: [{ origin: 'client' }] }],
+  [
+    'a pending agent send its cut may have rolled back',
+    { pending: [{ origin: 'host', source: { kind: 'agent' } }] }
+  ],
+  ['an Orca stop cut', { cut: { turnItemId: 'cut-turn' } }],
+  ['a person Stop', { pauses: ['stopped', 'restarted'] }],
+  ['a /clear', { pauses: ['cleared', 'restarted'] }],
+  ['a failed turn', { pauses: ['failed', 'restarted'] }],
+  ['a card a person queued', { cards: [AGENT_MAIL, { body: { from: { kind: 'user' } } }] }]
+])('only wakes a bot chat plainly while it holds %s', async (_case, journalHolds) => {
   allowBotChatRestartWake((sessionId) => sessionId === SESSION)
-  for (const chat of [
-    botChat([{ origin: 'host' }]),
-    botChat([{ origin: 'client' }]),
-    botChat([], { turnItemId: 'cut-turn' })
-  ]) {
-    await chat.wake()
-    expect(chat.steps).toEqual(['open', 'lane', 'lane end', 'plain wake'])
-    expect(chat.writes).toEqual([])
-  }
+  const chat = botChat(journalHolds)
+  await chat.wake()
+  expect(chat.steps).toEqual(['open', 'lane', 'lane end', 'plain wake'])
+  expect(chat.writes).toEqual([])
+})
+
+it('rechecks the bot chat on its lane, so a bot paused during the open is not woken', async () => {
+  allowBotChatRestartWake((sessionId) => sessionId === SESSION)
+  const chat = botChat({}, () => allowBotChatRestartWake(() => false))
+  await chat.wake()
+  expect(chat.steps).toEqual(['open', 'lane', 'lane end', 'plain wake'])
+  expect(chat.writes).toEqual([])
 })
 
 it('opens no journal for a bot chat before this start knows what the last run cut', async () => {
-  const chat = botChat([{ origin: 'host', source: { kind: 'agent' } }])
+  const chat = botChat()
   await chat.wake()
   expect(chat.steps).toEqual(['plain wake'])
 })

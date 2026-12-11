@@ -95,7 +95,7 @@ it('wakes nothing when the continuation failed or never ran, but does once it ra
   expect(gate.published[0]?.('uncut')).toBe(true)
 })
 
-it('marks a continuation that threw or had no host as not knowing the cut, and a run that did as knowing it', async () => {
+it('marks a continuation that threw, had no host, or could not read the last run as not knowing the cut', async () => {
   const threw = new StructuredAgentSessionLaunchContinuationOnce()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   threw.start(
@@ -112,23 +112,37 @@ it('marks a continuation that threw or had no host as not knowing the cut, and a
   noHost.start(undefined)
   expect((await noHost.continued).cutUnknown).toBe(true)
 
-  const ran = new StructuredAgentSessionLaunchContinuationOnce()
-  ran.start({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a restart resume with nothing to offer; only these methods are called.
-    restartResume: {
-      adoptCrashCuts: async () => [],
-      continueAfterRestart: async () => ({ resumed: [] }),
-      passOverAutomatic: async () => {},
-      list: async () => [],
-      listFailures: async () => []
-    } as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a store holding no chats; only these methods are called.
-    store: { listHeldSessionIds: () => [], replacedRuntime: () => null } as never,
-    startedAt: 0,
-    previousRunStartedAt: async () => undefined,
-    resumeWorkOnRestart: () => false
-  })
-  expect((await ran.continued).cutUnknown).toBeUndefined()
+  const ranCutUnknown = async (since: number | null | undefined, offersLaterUnreadable = false) => {
+    let reads = 0
+    const ran = new StructuredAgentSessionLaunchContinuationOnce()
+    ran.start({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a restart resume with nothing to offer; only these methods are called.
+      restartResume: {
+        adoptCrashCuts: async () => [],
+        continueAfterRestart: async () => ({ resumed: [] }),
+        passOverAutomatic: async () => {},
+        list: async () => {
+          if (offersLaterUnreadable && reads++ > 0) {
+            throw new Error('offers unreadable')
+          }
+          return []
+        },
+        listFailures: async () => []
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a store holding no chats; only these methods are called.
+      store: { listHeldSessionIds: () => [], replacedRuntime: () => null } as never,
+      startedAt: 0,
+      previousRunStartedAt: async () => since,
+      resumeWorkOnRestart: () => false
+    })
+    return (await ran.continued).cutUnknown
+  }
+  // No earlier run, or a known one: the cut is known.
+  expect(await ranCutUnknown(undefined)).toBeUndefined()
+  expect(await ranCutUnknown(1_000)).toBeUndefined()
+  // An unreadable runtime record, or restart offers that cannot be read: it is not.
+  expect(await ranCutUnknown(null)).toBe(true)
+  expect(await ranCutUnknown(1_000, true)).toBe(true)
 })
 
 it('wakes no chat of a paused bot, with bots off, outside a bot home, or a worker in its home', async () => {

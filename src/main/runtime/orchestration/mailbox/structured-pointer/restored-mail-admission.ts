@@ -68,16 +68,18 @@ export function canWakeRestartHeldBotChat(
   )
 }
 
-/** Its owner did not stop, clear or cut it, nothing failed, and it holds only other agents' mail. */
+/** Its owner did not stop, clear or cut it, nothing failed or is pending, and it holds only other
+ *  agents' mail. */
 async function botChatMayLiftRestartHold(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>
 ): Promise<boolean> {
   return (
+    // Any pending send holds it: a person's, the host's own (an idle compaction), or one whose
+    // turn may have been cut without the journal saying so.
     (await holdsOnlyAgentMail(
       journal,
       (reason) => reason !== 'restarted',
-      // Only agent mail may start it: not a person's send, nor the host's own (an idle compaction).
-      (submission) => submission.source?.kind !== 'agent'
+      () => true
     )) &&
     (await journal.reads.orcaStopCut().then(
       (cut) => cut === null,
@@ -118,8 +120,9 @@ export async function wakeStructuredMailQueue(
       await lift()
     } else {
       const lifted = await host.serialize(sessionId, async () => {
+        // Rechecked on the lane: bots, the bot, or the workspace may have changed during the open.
         if (
-          host.deps.store.isSessionExplicitlyClosed(sessionId) ||
+          !canWakeRestartHeldBotChat(host, sessionId) ||
           !(await botChatMayLiftRestartHold(journal))
         ) {
           return false
