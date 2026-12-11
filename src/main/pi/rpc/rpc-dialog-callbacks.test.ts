@@ -3,8 +3,6 @@ import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent
 import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
-import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   PI_RPC_MAX_DIALOG_BYTES,
   PI_RPC_MAX_PENDING_DIALOGS,
