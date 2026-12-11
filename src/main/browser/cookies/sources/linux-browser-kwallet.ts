@@ -1,8 +1,8 @@
 import {
   DBUS_DAEMON,
+  DbusError,
   type DbusSessionConnection
 } from '../../../linux-secret-service/dbus-session-connection'
-import { SECRET_SERVICE } from '../../../linux-secret-service/secret-service-unlock'
 import { dbusBuffer, dbusNumber, dbusString } from '../../../linux-secret-service/dbus-wire-types'
 import { addPortalSecret, type Lookup } from './linux-browser-secret-lookup'
 
@@ -22,19 +22,24 @@ async function nameOwner(connection: DbusSessionConnection, name: string): Promi
     )
 }
 
-/** Whether the Secret Service is KWallet itself (ksecretd), so its unlock prompt was the wallet's. */
-async function secretServiceIsKWallet(
+/** Whether the user already dismissed a KWallet Secret Service unlock prompt (ksecretd or kwalletd). */
+async function dismissedByThisWallet(
   connection: DbusSessionConnection,
+  dismissedOwner: string | null,
   walletOwner: string
 ): Promise<boolean> {
-  const secretsOwner = await nameOwner(connection, SECRET_SERVICE.destination)
-  if (!secretsOwner) {
+  if (!dismissedOwner) {
     return false
   }
-  return (
-    secretsOwner === walletOwner ||
-    (await nameOwner(connection, 'org.kde.ksecretd')) === secretsOwner
-  )
+  if (dismissedOwner === walletOwner) {
+    return true
+  }
+  for (const name of [...KWALLET_SERVICES.map((s) => s.destination), 'org.kde.ksecretd']) {
+    if ((await nameOwner(connection, name)) === dismissedOwner) {
+      return true
+    }
+  }
+  return false
 }
 
 type WalletCall = (
@@ -49,7 +54,7 @@ async function probeWallet(
   call: WalletCall,
   query: Lookup['query'],
   havePassword: boolean,
-  kdeSession: boolean
+  wantPortal: boolean
 ): Promise<{ wallet: string; wantPassword: boolean; portalAppIds: string[] } | null> {
   if (!(await call('isEnabled', '', []).catch(() => false))) {
     return null
@@ -61,7 +66,7 @@ async function probeWallet(
   const entry = query.kwalletEntry
   const wantPassword = !havePassword && !!entry && (await exists(entry.folder, entry.service))
   const portalAppIds: string[] = []
-  if (kdeSession) {
+  if (wantPortal) {
     for (const appId of query.portalAppIds) {
       if (await exists(KWALLET_PORTAL_FOLDER, appId)) {
         portalAppIds.push(appId)
@@ -73,7 +78,7 @@ async function probeWallet(
 }
 
 export async function readKWallet(
-  { connection, query, secrets, deadline, promptDismissed }: Lookup,
+  { connection, query, secrets, deadline, dismissedPromptOwner }: Lookup,
   kdeSession: boolean
 ): Promise<void> {
   for (const service of KWALLET_SERVICES) {
@@ -101,55 +106,86 @@ export async function readKWallet(
         })
       )[0]
     // A probe that fails (for example kwalletd exiting mid-lookup) moves on to the next service.
-    const probe = await probeWallet(call, query, secrets.password !== null, kdeSession).catch(
-      () => null
-    )
+    const probe = await probeWallet(
+      call,
+      query,
+      secrets.password !== null,
+      kdeSession && secrets.portalSecrets.length === 0
+    ).catch(() => null)
     if (!probe) {
       continue
     }
     const { wallet, wantPassword, portalAppIds } = probe
-    const entry = query.kwalletEntry
-    // The user already dismissed this wallet's unlock prompt through the Secret Service.
-    if (promptDismissed && (await secretServiceIsKWallet(connection, owner))) {
-      return
-    }
-    const remainingMs = deadline - Date.now()
-    const handle =
-      remainingMs <= 0
-        ? -1
-        : await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], remainingMs)
-            .then(dbusNumber)
-            .catch(() => -1)
-    if (handle < 0) {
+    const markLocked = (): void => {
       if (wantPassword) {
         secrets.failure = 'keyring-locked'
       }
       if (portalAppIds.length > 0) {
         secrets.portalFailure = 'keyring-locked'
       }
+    }
+    const entry = query.kwalletEntry
+    // The user already dismissed this wallet's unlock prompt through the Secret Service.
+    if (await dismissedByThisWallet(connection, dismissedPromptOwner, owner)) {
+      markLocked()
+      return
+    }
+    const openTimeoutMs = deadline - Date.now() - 50
+    if (openTimeoutMs <= 0) {
+      return
+    }
+    let handle: number
+    try {
+      handle = dbusNumber(await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], openTimeoutMs))
+    } catch (error) {
+      // Only an unanswered dialog (local open timeout or budget expiry) means locked; peer exits move on.
+      const timedOut =
+        Date.now() >= deadline - 50 ||
+        (error instanceof DbusError &&
+          error.errorName === 'org.freedesktop.DBus.Error.NoReply' &&
+          error.message === 'open timed out')
+      if (timedOut) {
+        markLocked()
+        return
+      }
+      continue
+    }
+    if (handle < 0) {
+      markLocked()
       return
     }
     try {
       if (wantPassword && entry) {
-        const password = dbusString(
-          await call('readPassword', 'isss', [handle, entry.folder, entry.service, KWALLET_APP_ID])
-        )
+        const password = await call('readPassword', 'isss', [
+          handle,
+          entry.folder,
+          entry.service,
+          KWALLET_APP_ID
+        ])
+          .then(dbusString)
+          .catch(() => '')
         if (password) {
           secrets.password = Buffer.from(password, 'utf8')
         }
       }
       for (const appId of portalAppIds) {
         // KWallet's portal backend keeps each app's secret under this folder, keyed by app id.
-        addPortalSecret(
-          secrets,
-          dbusBuffer(
-            await call('readEntry', 'isss', [handle, KWALLET_PORTAL_FOLDER, appId, KWALLET_APP_ID])
-          )
-        )
+        const value = await call('readEntry', 'isss', [
+          handle,
+          KWALLET_PORTAL_FOLDER,
+          appId,
+          KWALLET_APP_ID
+        ])
+          .then(dbusBuffer)
+          .catch(() => null)
+        if (value) {
+          addPortalSecret(secrets, value)
+        }
       }
     } finally {
       await call('close', 'ibs', [handle, false, KWALLET_APP_ID]).catch(() => {})
     }
+    // kwalletd6 and kwalletd5 back the same wallet files; stop once a daemon opened to avoid activating kwalletd5 or double-prompting.
     return
   }
 }

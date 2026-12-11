@@ -10,5 +10,6 @@ export type EncryptionKeyResult =
       portalKeys?: readonly Buffer[]
       keyringUnavailable?: boolean
       keyringFailure?: LinuxCookieKeyFailure
+      portalKeyFailure?: LinuxCookieKeyFailure
     }
   | { mode: 'aes-256-gcm'; key: Buffer }

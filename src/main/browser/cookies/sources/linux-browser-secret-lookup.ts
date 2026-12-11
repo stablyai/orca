@@ -25,8 +25,8 @@ export type Lookup = {
   deadline: number
   // Set when an unlock prompt failed or was dismissed, so the Secret Service doesn't ask again.
   promptFailed: boolean
-  // Set only when the user dismissed it.
-  promptDismissed: boolean
+  // Unique bus name of the service whose unlock prompt the user dismissed.
+  dismissedPromptOwner: string | null
 }
 
 export function addPortalSecret(secrets: LinuxBrowserSecrets, secret: Buffer): void {

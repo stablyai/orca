@@ -114,18 +114,14 @@ export async function getLinuxEncryptionKey(
     },
     // Chromium wrote these when its keyring returned an empty password.
     hostVerifiedKeysByVersion: { v10: emptyPasswordKey, v11: emptyPasswordKey },
-    ...(portalKeys.length > 0 ? { portalKeys } : {}),
+    ...(portalKeys.length > 0
+      ? { portalKeys }
+      : { portalKeyFailure: secrets.portalFailure ?? 'key-unavailable' }),
     ...(secrets.password
-      ? portalKeys.length > 0
-        ? {}
-        : { keyringFailure: secrets.portalFailure ?? 'key-unavailable' }
+      ? {}
       : {
           keyringUnavailable: true,
-          // A locked portal secret also means a locked keyring, even if the password lookup failed otherwise.
-          keyringFailure:
-            secrets.portalFailure === 'keyring-locked'
-              ? 'keyring-locked'
-              : (secrets.failure ?? 'key-unavailable')
+          keyringFailure: secrets.failure ?? 'key-unavailable'
         })
   }
 }

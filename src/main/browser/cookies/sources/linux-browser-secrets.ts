@@ -54,7 +54,7 @@ export async function readLinuxBrowserSecrets(
       secrets,
       deadline,
       promptFailed: false,
-      promptDismissed: false
+      dismissedPromptOwner: null
     }
     // One backend failing must not hide the other.
     await readSecretService(lookup).catch(() => {})
@@ -108,7 +108,7 @@ async function readSecretService(lookup: Lookup): Promise<void> {
       if (secrets.password) {
         break
       }
-      secrets.password = await searchUnlockedSecret(
+      const values = await searchUnlockedSecrets(
         lookup,
         owner,
         session,
@@ -117,9 +117,10 @@ async function readSecretService(lookup: Lookup): Promise<void> {
         'failure',
         lockedQueue
       )
+      secrets.password = values[0] ?? null
     }
     for (const attributes of portalQueries) {
-      const secret = await searchUnlockedSecret(
+      const values = await searchUnlockedSecrets(
         lookup,
         owner,
         session,
@@ -128,7 +129,7 @@ async function readSecretService(lookup: Lookup): Promise<void> {
         'portalFailure',
         lockedQueue
       )
-      if (secret) {
+      for (const secret of values) {
         addPortalSecret(secrets, secret)
       }
     }
@@ -137,11 +138,11 @@ async function readSecretService(lookup: Lookup): Promise<void> {
       if ((entry.kind === 'password' && secrets.password) || lookup.promptFailed) {
         continue
       }
-      const secret = await unlockAndReadSecret(lookup, owner, session, entry)
-      if (secret) {
-        if (entry.kind === 'password') {
-          secrets.password = secret
-        } else {
+      const values = await unlockAndReadSecrets(lookup, owner, session, entry)
+      if (entry.kind === 'password') {
+        secrets.password = values[0] ?? null
+      } else {
+        for (const secret of values) {
           addPortalSecret(secrets, secret)
         }
       }
@@ -159,7 +160,7 @@ async function readSecretService(lookup: Lookup): Promise<void> {
 }
 
 /** One query's failure is recorded and never stops the remaining queries. */
-async function searchUnlockedSecret(
+async function searchUnlockedSecrets(
   lookup: Lookup,
   owner: string,
   session: string,
@@ -167,7 +168,9 @@ async function searchUnlockedSecret(
   kind: 'password' | 'portal',
   failureField: 'failure' | 'portalFailure',
   lockedQueue: LockedQuery[]
-): Promise<Buffer | null> {
+): Promise<Buffer[]> {
+  let unlocked: string[]
+  let locked: string[]
   try {
     const [rawUnlocked, rawLocked] = await lookup.connection.call({
       ...SECRET_SERVICE,
@@ -176,31 +179,34 @@ async function searchUnlockedSecret(
       signature: 'a{ss}',
       body: [Object.entries(attributes)]
     })
-    const unlocked = dbusStringArray(rawUnlocked)
-    if (unlocked.length > 0) {
-      const value = await readItemSecrets(lookup.connection, owner, session, unlocked)
-      if (value) {
-        return value
-      }
-    }
-    const locked = dbusStringArray(rawLocked)
-    if (locked.length > 0) {
-      lookup.secrets[failureField] = 'keyring-locked'
-      lockedQueue.push({ kind, items: locked, failureField })
-    }
-    return null
+    unlocked = dbusStringArray(rawUnlocked)
+    locked = dbusStringArray(rawLocked)
   } catch {
     lookup.secrets[failureField] ??= 'key-unavailable'
-    return null
+    return []
   }
+  let values: Buffer[] = []
+  if (unlocked.length > 0) {
+    try {
+      values = await readItemSecrets(lookup.connection, owner, session, unlocked)
+    } catch {
+      lookup.secrets[failureField] ??= 'key-unavailable'
+    }
+  }
+  // Keep locked matches for pass 2 whenever we still need a password, or for portal keys where another collection may hold the current secret.
+  if (locked.length > 0 && (kind === 'portal' || values.length === 0)) {
+    lookup.secrets[failureField] = 'keyring-locked'
+    lockedQueue.push({ kind, items: locked, failureField })
+  }
+  return values
 }
 
-async function unlockAndReadSecret(
+async function unlockAndReadSecrets(
   lookup: Lookup,
   owner: string,
   session: string,
   entry: LockedQuery
-): Promise<Buffer | null> {
+): Promise<Buffer[]> {
   try {
     // Re-assert keyring-locked before prompting in case an earlier unlocked item yielded an empty value.
     lookup.secrets[entry.failureField] = 'keyring-locked'
@@ -208,22 +214,25 @@ async function unlockAndReadSecret(
     lookup.promptFailed = true
     const unlock = await unlockSecretItems(lookup.connection, entry.items, lookup.deadline, owner)
     if (unlock.dismissed) {
-      lookup.promptDismissed = true
+      lookup.dismissedPromptOwner = owner
+    } else if (!unlock.prompted) {
+      // No prompt was shown (e.g. item already unlocked or vanished), so do not suppress later locked items.
+      lookup.promptFailed = false
     }
     if (unlock.items.length === 0) {
-      return null
+      return []
     }
     if (!unlock.dismissed) {
       lookup.promptFailed = false
     }
-    const value = await readItemSecrets(lookup.connection, owner, session, unlock.items)
-    if (value || !unlock.dismissed) {
+    const values = await readItemSecrets(lookup.connection, owner, session, unlock.items)
+    if (values.length > 0 || !unlock.dismissed) {
       lookup.secrets[entry.failureField] = undefined
     }
-    return value
+    return values
   } catch {
     lookup.secrets[entry.failureField] ??= 'key-unavailable'
-    return null
+    return []
   }
 }
 
@@ -232,7 +241,7 @@ async function readItemSecrets(
   owner: string,
   session: string,
   items: string[]
-): Promise<Buffer | null> {
+): Promise<Buffer[]> {
   const [rawValues] = await connection.call({
     ...SECRET_SERVICE,
     destination: owner,
@@ -247,11 +256,12 @@ async function readItemSecrets(
       return [dbusString(path), dbusBuffer(dbusArray(secret)[2])] as const
     })
   )
+  const values: Buffer[] = []
   for (const item of items) {
     const value = byPath.get(item)
     if (value && value.length > 0) {
-      return value
+      values.push(value)
     }
   }
-  return null
+  return values
 }

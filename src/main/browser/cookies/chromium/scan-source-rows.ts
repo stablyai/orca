@@ -37,6 +37,9 @@ export function scanChromiumCookieRows(
 ): BrowserCookieImportResult | null {
   const { sourceRows, sourceKey, plannedSourceRows, partitionBySourceRow } = context
 
+  let v11KeyringFailed = 0
+  let v12KeyringFailed = 0
+
   for (const sourceRow of sourceRows) {
     const domain = sourceRow.host_key as string
     const name = sourceRow.name as string
@@ -67,12 +70,18 @@ export function scanChromiumCookieRows(
         context.decryptFailed++
         if (appBoundIneligible) {
           context.appBoundFailed++
-        } else if (
-          sourceKey?.mode === 'aes-128-cbc' &&
-          ((version === 'v11' && sourceKey.keyringUnavailable === true) ||
-            (version === 'v12' && !sourceKey.portalKeys?.length))
-        ) {
-          context.keyringUnavailableFailed++
+        } else if (sourceKey?.mode === 'aes-128-cbc') {
+          if (version === 'v11' && sourceKey.keyringUnavailable === true) {
+            context.keyringUnavailableFailed++
+            v11KeyringFailed++
+          } else if (
+            version === 'v12' &&
+            !sourceKey.portalKeys?.length &&
+            sourceKey.portalKeyFailure !== undefined
+          ) {
+            context.keyringUnavailableFailed++
+            v12KeyringFailed++
+          }
         }
         // Keep an existing live cookie at this slot if the source row is live and readable-partitioned.
         if (plannedSourceRows.has(sourceRow)) {
@@ -145,14 +154,24 @@ export function scanChromiumCookieRows(
     `  skipped ${context.integritySkipped} Google integrity cookies (SIDCC/STRP/AEC) and ${context.nonTransplantableSkipped} non-transplantable-domain cookies`
   )
   context.googleCookiesSkipped = context.nonTransplantableSkipped
+  const keyringCause =
+    sourceKey?.mode === 'aes-128-cbc'
+      ? v12KeyringFailed > v11KeyringFailed
+        ? sourceKey.portalKeyFailure
+        : v11KeyringFailed > v12KeyringFailed
+          ? sourceKey.keyringFailure
+          : sourceKey.keyringFailure === 'keyring-locked' ||
+              sourceKey.portalKeyFailure === 'keyring-locked'
+            ? 'keyring-locked'
+            : (sourceKey.keyringFailure ?? sourceKey.portalKeyFailure)
+      : undefined
   context.undecryptableWarning = buildUndecryptableWarning({
     decryptFailed: context.decryptFailed,
     appBoundFailed: context.appBoundFailed,
     keyringUnavailableFailed: context.keyringUnavailableFailed,
-    keyringFailure:
-      sourceKey?.mode === 'aes-128-cbc' && sourceKey.keyringFailure
-        ? { cause: sourceKey.keyringFailure, browser: context.browser.label }
-        : undefined
+    keyringFailure: keyringCause
+      ? { cause: keyringCause, browser: context.browser.label }
+      : undefined
   })
 
   // Refuse before live mutation if an older client cannot report partition skips.
