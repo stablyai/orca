@@ -360,6 +360,10 @@ export const treeView = defineFixture({
   width: panelWidth(264),
   render: () => <Panel scope={{ kind: 'uncommitted' }} behind={45} viewMode="tree" />
 })
+export const listView = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel scope={{ kind: 'uncommitted' }} behind={45} viewMode="list" />
+})
 
 export const folderCardMinimum = folderCard.minimum
 export const folderCardNarrow = folderCard.narrow
