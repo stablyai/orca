@@ -298,7 +298,7 @@ export async function forEachSessionFile(
       (depth === 0 &&
         entry.isSymbolicLink() &&
         options.rootChildLinks !== undefined &&
-        (await options.rootChildLinks.follows(entry, fullPath)))
+        (await options.rootChildLinks.follows(fullPath)))
     ) {
       if (options.directoryPredicate?.(entry.name, depth) ?? true) {
         await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)

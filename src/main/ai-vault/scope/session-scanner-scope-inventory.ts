@@ -103,12 +103,10 @@ export async function inventoryCwdBucketFiles(
       )
       for (const directory of directories) {
         await yieldScanInventory(index++, args.signal)
-        if (rootChildLinks) {
-          if (listed.has(directory)) {
-            continue
-          }
-          listed.add(directory)
+        if (listed.has(directory)) {
+          continue
         }
+        listed.add(directory)
         let unverified = false
         if (layout.agent === 'claude') {
           const cwd = await cachedProjectDirCwd(directory, record, layout.agent, args.signal)

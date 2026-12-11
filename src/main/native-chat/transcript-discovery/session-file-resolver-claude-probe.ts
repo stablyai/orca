@@ -101,22 +101,37 @@ export async function findClaudeSessionFile(
     }
     return null
   }
+  // Plain folders first, so a stalled link never delays them.
+  const linkedBuckets: string[] = []
   for (const bucket of buckets) {
     options.assertCurrent?.()
-    const bucketDir = join(projectsDir, bucket.name)
-    const candidate = join(bucketDir, fileName)
+    if (bucket.isSymbolicLink()) {
+      linkedBuckets.push(join(projectsDir, bucket.name))
+      continue
+    }
+    if (!bucket.isDirectory()) {
+      continue
+    }
     // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
-    if (bucket.isDirectory() && (await entryKind(candidate, options)) === 'file') {
+    const candidate = join(projectsDir, bucket.name, fileName)
+    if ((await entryKind(candidate, options)) === 'file') {
       return candidate
     }
-    // A linked folder is read without strictErrors, like the hinted buckets above.
-    if (
-      bucket.isSymbolicLink() &&
-      (await isLinkedBucket(bucketDir, options)) &&
-      (await entryKind(candidate, hintOptions)) === 'file'
-    ) {
-      return candidate
-    }
+  }
+  // All links at once, so stalled ones share one bounded wait. Read without strictErrors, like the
+  // hinted buckets above.
+  const linkedCandidates = await Promise.all(
+    linkedBuckets.map(async (bucketDir) => {
+      const candidate = join(bucketDir, fileName)
+      return (await isLinkedBucket(bucketDir, hintOptions)) &&
+        (await entryKind(candidate, hintOptions)) === 'file'
+        ? candidate
+        : null
+    })
+  )
+  const linkedCandidate = linkedCandidates.find((candidate) => candidate !== null)
+  if (linkedCandidate) {
+    return linkedCandidate
   }
   // A listing with no project folders probes nothing, so check cancellation before reporting a miss.
   options.signal?.throwIfAborted()

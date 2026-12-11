@@ -1,4 +1,3 @@
-import type { Dirent } from 'node:fs'
 import { lstat, readdir, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
@@ -44,6 +43,11 @@ export async function resolveLinkedSessionFolder(
   }
   let pending = pendingProbes.get(key)
   if (!pending) {
+    // A probe past its deadline still holds a threadpool thread. Starting more while it hangs would
+    // let links on the same dead mount take the threads every other filesystem call needs.
+    if (hasStalledProbe()) {
+      return { kind: 'unreadable', error: stalledError(linkPath) }
+    }
     const probe: Promise<LinkedSessionFolder> = probeLinkedFolder(linkPath).finally(() => {
       if (pendingProbes.get(key)?.probe === probe) {
         pendingProbes.delete(key)
@@ -62,6 +66,16 @@ export async function resolveLinkedSessionFolder(
   } catch (error) {
     return { kind: 'unreadable', error }
   }
+}
+
+function hasStalledProbe(): boolean {
+  const deadline = performance.now() - LINKED_SESSION_FOLDER_TIMEOUT_MS
+  for (const { startedAt } of pendingProbes.values()) {
+    if (startedAt <= deadline) {
+      return true
+    }
+  }
+  return false
 }
 
 async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder> {
@@ -87,6 +101,15 @@ function timeoutError(linkPath: string): Error {
   return Object.assign(new Error(`Linked folder ${linkPath} did not respond within ${seconds}s`), {
     code: 'ETIMEDOUT'
   })
+}
+
+function stalledError(linkPath: string): Error {
+  return Object.assign(
+    new Error(
+      `Linked folder ${linkPath} was not read while another linked folder is not responding`
+    ),
+    { code: 'ETIMEDOUT' }
+  )
 }
 
 function cached<T>(cache: Map<string, T>, key: string, create: () => T): T {
@@ -125,16 +148,13 @@ export class SessionRootChildLinks {
   ) {}
 
   /** Full scan: true when the walk should enter this link. Unreadable links are skipped. */
-  async follows(entry: Dirent, linkPath: string): Promise<boolean> {
-    const link = await this.resolve(entry, linkPath)
+  async follows(linkPath: string): Promise<boolean> {
+    const link = await this.resolve(linkPath)
     return link.kind === 'list' && link.path === linkPath
   }
 
   /** Workspace pass: the path to list `linkPath`'s folder under, which may be a root's own child. */
-  async resolve(entry: Dirent, linkPath: string): Promise<RootChildLink> {
-    if (!entry.isSymbolicLink()) {
-      return { kind: 'skip' }
-    }
+  async resolve(linkPath: string): Promise<RootChildLink> {
     const own = this.rootIndex(linkPath)
     // Start on every link this one may be compared with, so several offline links cost one wait.
     for (const root of this.rootDirs.slice(0, own + 1)) {
@@ -153,20 +173,20 @@ export class SessionRootChildLinks {
     if (holder !== -1) {
       return { kind: 'list', path: join(this.rootDirs[holder], basename(linked.target)) }
     }
-    const first = own === -1 ? undefined : await this.firstEarlierLink(own, linkPath, linked.target)
+    const first = await this.firstEarlierLink(own, linkPath, linked.target)
     this.signal?.throwIfAborted()
-    return typeof first === 'object' ? first : { kind: 'list', path: first ?? linkPath }
+    return first
   }
 
   /**
-   * The first link before `linkPath`, by root order and then by name, to the same folder. Only
-   * earlier links are read, all at once, so a stalled link in a later root never holds this one.
+   * The first link to the same folder, by root order and then by name, which may be `linkPath`.
+   * Only earlier links are read, all at once, so a stalled link in a later root never holds this one.
    */
   private async firstEarlierLink(
     own: number,
     linkPath: string,
     target: string
-  ): Promise<string | undefined | { kind: 'unreadable'; error: unknown }> {
+  ): Promise<RootChildLink> {
     const listings = await Promise.all(
       this.rootDirs.slice(0, own + 1).map((root) => this.listing(root))
     )
@@ -181,10 +201,11 @@ export class SessionRootChildLinks {
       )
     }
     const folders = await Promise.all(earlier.map((path) => this.folder(path)))
-    return earlier.find((_path, index) => {
+    const first = earlier.find((_path, index) => {
       const folder = folders[index]
       return folder.kind === 'folder' && folder.target === target
     })
+    return { kind: 'list', path: first ?? linkPath }
   }
 
   private rootIndex(linkPath: string): number {
@@ -218,7 +239,7 @@ export class SessionRootChildLinks {
       )
       // Code-unit order, so every platform picks the same first name.
       const names = entries.filter((entry) => entry.isSymbolicLink()).map((entry) => entry.name)
-      names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      names.sort()
       return { kind: 'links', paths: names.map((name) => join(root, name)) }
     } catch (error) {
       // Without the listing the earlier links are unknown, so the link is reported, not listed twice.

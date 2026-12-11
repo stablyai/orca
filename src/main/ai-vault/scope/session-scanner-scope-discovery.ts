@@ -136,7 +136,7 @@ export async function listProjectDirs(
       projectDirs.push(projectDir)
       continue
     }
-    const linked = await rootChildLinks.resolve(entry, projectDir)
+    const linked = await rootChildLinks.resolve(projectDir)
     throwIfAiVaultScanCancelled(signal)
     if (linked.kind === 'list') {
       // May name another root child or the folder's first link, so the full scan and this pass
