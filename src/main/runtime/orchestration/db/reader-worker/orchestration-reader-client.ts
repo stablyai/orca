@@ -23,6 +23,7 @@ import {
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
+import { readPublicOrchestrationInbox } from '../messages/message-inbox-reads'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -70,7 +71,8 @@ const IN_PLACE: {
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
-    readWorkerAttentionInputs(connection, args.dispatchIds)
+    readWorkerAttentionInputs(connection, args.dispatchIds),
+  orchestrationInbox: (connection, args) => readPublicOrchestrationInbox(connection, args)
 }
 
 /** The file a connection reads; empty for an in-memory database. */

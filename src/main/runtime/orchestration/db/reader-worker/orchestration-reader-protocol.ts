@@ -14,6 +14,7 @@ import type {
 import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
 import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
 import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import type { PublicInboxMessageRow } from '../messages/message-inbox-reads'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -59,6 +60,10 @@ export type OrchestrationReads = {
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
     value: Map<string, WorkerAttentionInput>
+  }
+  orchestrationInbox: {
+    args: { toHandle?: string; limit?: number; runId?: string }
+    value: PublicInboxMessageRow[]
   }
 }
 
