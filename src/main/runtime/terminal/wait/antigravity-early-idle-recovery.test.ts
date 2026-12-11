@@ -61,12 +61,12 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
     }
 
     try {
-      let at = Date.now()
-      runtime.onPtyData(ptyId, SIGNING_IN_ALT_SPLASH, ++at)
-      runtime.onPtyData(ptyId, OSC_7501_AUTH_BLOCK, ++at)
+      let seq = 1
+      runtime.onPtyData(ptyId, SIGNING_IN_ALT_SPLASH, ++seq)
+      runtime.onPtyData(ptyId, OSC_7501_AUTH_BLOCK, ++seq)
       // Real agy spinner frame: `\r ⣯ ` wipes `Signing in...` from tailPartialLine.
-      runtime.onPtyData(ptyId, '\r ⣯ ', ++at)
-      runtime.onPtyData(ptyId, OSC_7501_IDLE, ++at)
+      runtime.onPtyData(ptyId, '\r ⣯ ', ++seq)
+      runtime.onPtyData(ptyId, OSC_7501_IDLE, ++seq)
 
       // 1. Lagging headless screen (writeChain not yet drained): must still hold.
       expect(evaluateNow()).toEqual({ kind: 'pending', quietForeground: 'closed' })
@@ -80,8 +80,8 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
       expect(evaluateNow()).toEqual({ kind: 'pending', quietForeground: 'closed' })
 
       // Once agy exits alt-screen and mounts its composer, even after cursor-up header redraws truncate rules from tail, readiness settles.
-      runtime.onPtyData(ptyId, COMPOSER_MOUNT_CHUNK, ++at)
-      runtime.onPtyData(ptyId, HEADER_CURSOR_UP_REDRAW, ++at)
+      runtime.onPtyData(ptyId, COMPOSER_MOUNT_CHUNK, ++seq)
+      runtime.onPtyData(ptyId, HEADER_CURSOR_UP_REDRAW, ++seq)
       expect(evaluateNow()).toEqual({ kind: 'ready-strong' })
 
       internals.providerSnapshotPreferredPtys.delete(ptyId)
@@ -94,10 +94,10 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
       const returningPty = internals.ptysById.get(returningPtyId)!
       returningPty.launchCommandAgent = 'antigravity'
       internals.providerSnapshotPreferredPtys.add(returningPtyId)
-      runtime.onPtyData(returningPtyId, RETURNING_SIGNING_IN_ALT_SPLASH, ++at)
-      runtime.onPtyData(returningPtyId, OSC_7501_AUTH_BLOCK, ++at)
-      runtime.onPtyData(returningPtyId, '\r ⣯ ', ++at)
-      runtime.onPtyData(returningPtyId, OSC_7501_IDLE, ++at)
+      runtime.onPtyData(returningPtyId, RETURNING_SIGNING_IN_ALT_SPLASH, ++seq)
+      runtime.onPtyData(returningPtyId, OSC_7501_AUTH_BLOCK, ++seq)
+      runtime.onPtyData(returningPtyId, '\r ⣯ ', ++seq)
+      runtime.onPtyData(returningPtyId, OSC_7501_IDLE, ++seq)
       const evalReturning = () => {
         const lines = [...returningPty.tailBuffer.toArray(), returningPty.tailPartialLine].join(
           '\n'
@@ -107,7 +107,7 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
         )
       }
       expect(evalReturning()).toEqual({ kind: 'pending', quietForeground: 'closed' })
-      runtime.onPtyData(returningPtyId, COMPOSER_MOUNT_CHUNK, ++at)
+      runtime.onPtyData(returningPtyId, COMPOSER_MOUNT_CHUNK, ++seq)
       expect(evalReturning()).toEqual({ kind: 'ready-strong' })
       await runtime.onPtyExit(returningPtyId, 0)
 
@@ -115,8 +115,8 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
       const unknownPtyId = 'pty-unknown-alt-63212'
       internals.registerPty(unknownPtyId, 'wt-63212')
       const unknownPty = internals.ptysById.get(unknownPtyId)!
-      runtime.onPtyData(unknownPtyId, '\x1b[?1049h\x1b[H\x1b[2JCustom TUI ready\r\n', ++at)
-      runtime.onPtyData(unknownPtyId, '\x1b]7501;state=idle:app=customtui\x07', ++at)
+      runtime.onPtyData(unknownPtyId, '\x1b[?1049h\x1b[H\x1b[2JCustom TUI ready\r\n', ++seq)
+      runtime.onPtyData(unknownPtyId, '\x1b]7501;state=idle:app=customtui\x07', ++seq)
       await internals.headlessTerminals.get(unknownPtyId)!.writeChain
       const unknownEvidence = ptyTuiIdleEvidence(internals.tuiIdleEvidenceSource, unknownPty, () =>
         [...unknownPty.tailBuffer.toArray(), unknownPty.tailPartialLine].join('\n')
@@ -177,6 +177,7 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
     // Match `orca terminal create --command "agy ..."` (no launchAgent, only launchCommandAgent).
     pty.launchCommandAgent = 'antigravity'
     const handle = internals.issuePtyHandle(pty)
+    let slowTimer: NodeJS.Timeout | undefined
     try {
       runtime.onPtyData('pty-agy-repaste', COMPOSER_MOUNT_CHUNK, ++seq)
       await internals.headlessTerminals.get('pty-agy-repaste')!.writeChain
@@ -195,7 +196,6 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
       // Slow paste echo arriving after unrelated post-mount output must NOT trigger a double-paste.
       writes.length = 0
       pasteWrites = 0
-      let slowTimer: NodeJS.Timeout | undefined
       runtime.setPtyController({
         write: (_ptyId: string, data: string) => {
           writes.push(data)
@@ -229,12 +229,12 @@ describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', 
         requestId: 'req-agy-slow-echo',
         withholdSubmitOnDialog: true
       })
-      if (slowTimer) {
-        clearTimeout(slowTimer)
-      }
       expect(writes).toEqual([expectedPaste, '\r'])
       expect(slowSent.prompt?.submit).toMatchObject({ enteredAt: expect.any(Number) })
     } finally {
+      if (slowTimer) {
+        clearTimeout(slowTimer)
+      }
       await runtime.onPtyExit('pty-agy-repaste', 0)
     }
   })
