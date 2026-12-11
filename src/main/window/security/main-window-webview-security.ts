@@ -11,7 +11,10 @@ import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-p
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import {
+  attachBrowserGuestPoliciesWithFallback,
+  getLoadedBrowserManager
+} from '../../browser/guest-lifecycle/manager/browser-manager-slot'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
@@ -41,7 +44,7 @@ import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { getBrowserExtensionSessionForProfile } from '../../browser/extensions/profile-sessions/browser-extension-session-loader'
-import { isBrowserExtensionEnabledInProfile } from '../../browser/extensions/web-store/browser-extension-webstore-service'
+import { isBrowserExtensionEnabledInProfile } from '../../browser/extensions/browser-extension-profile-enabled'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import { holdWebviewFirstLoadForExtensions } from '../../browser/extensions/profile-sessions/browser-extension-page-start'
 import { linkBrowserExtensionsToRouteSession } from '../../browser/extensions/profile-sessions/browser-extension-route-sessions'
@@ -58,7 +61,7 @@ import {
   admitBrowserExtensionSidePanelAttach,
   isBrowserExtensionSidePanelAttachMarker,
   startBrowserExtensionSidePanelGuest
-} from '../../browser/extensions/side-panel/browser-extension-side-panel-attach'
+} from '../../browser/extensions/side-panel/browser-extension-side-panel-attach-slot'
 import { associateBrowserExtensionSidePanelGuest } from '../../browser/extensions/side-panel/browser-extension-side-panel-guests'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
 
@@ -240,16 +243,19 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     if (isDocPreviewSession(guest.session)) {
       // workspace-doc guests cannot use browser routing/popups/auth identity; attach this live host as their read-failure sink.
       setDocPreviewFailureSink(mainWindow.webContents)
-      browserManager.attachGuestPolicies(guest, null, {
+      attachBrowserGuestPoliciesWithFallback(guest, null, {
         profile: 'workspace-doc',
         host: mainWindow.webContents
       })
       return
     }
     // Install popup/navigation policy at creation or early redirects/target=_blank can outrun registration.
-    browserManager.attachGuestPolicies(guest)
+    attachBrowserGuestPoliciesWithFallback(guest)
     trackBrowserGuestNativeTheme(guest)
-    installBrowserJavaScriptDialogs(guest, () => browserManager.resolvePagePromptTarget(guest))
+    installBrowserJavaScriptDialogs(
+      guest,
+      () => getLoadedBrowserManager()?.resolvePagePromptTarget(guest) ?? null
+    )
     // Route guests stay blank until exact main-owned registration and override generic popup routing.
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.

@@ -3,9 +3,9 @@ import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refr
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
-  browserCertificateTrustController,
-  browserManager
-} from '../browser/guest-lifecycle/manager/browser-manager'
+  configureBrowserManager,
+  getLoadedBrowserCertificateTrustController
+} from '../browser/guest-lifecycle/manager/browser-manager-slot'
 import { handleBrowserGuestLogin } from '../browser/guest-lifecycle/prompts/browser-http-auth-prompt'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
 import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
@@ -63,7 +63,7 @@ export async function initializeBackendOwnedMainProcessReady(
   app.on(
     'certificate-error',
     (event, webContents, url, error, certificate, callback, isMainFrame) =>
-      browserCertificateTrustController.handleCertificateError({
+      getLoadedBrowserCertificateTrustController()?.handleCertificateError({
         event,
         webContents,
         url,
@@ -99,7 +99,9 @@ export async function initializeBackendOwnedMainProcessReady(
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   registerLazyDocPreviewGrantHandlers()
   browserSiteDisplayController.followZoomSettings(nativeSettings)
-  browserManager.setSiteDisplayController(browserSiteDisplayController)
+  configureBrowserManager('siteDisplayController', (manager) => {
+    manager.setSiteDisplayController(browserSiteDisplayController)
+  })
 
   let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
   const backend = new BackendSupervisor(null, {

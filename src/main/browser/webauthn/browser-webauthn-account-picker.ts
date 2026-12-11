@@ -6,7 +6,7 @@ import type {
   BrowserWebAuthnAccountRequest,
   BrowserWebAuthnAccountResponse
 } from '../../../shared/browser/prompts/browser-webauthn-account'
-import { browserManager } from '../guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../guest-lifecycle/manager/browser-manager-slot'
 
 export const BROWSER_WEBAUTHN_ACCOUNT_PICKER_TIMEOUT_MS = 60_000
 
@@ -46,7 +46,7 @@ export function requestBrowserWebAuthnAccount(
   if (!guest || guest.isDestroyed()) {
     return Promise.resolve(null)
   }
-  const context = browserManager.getRendererContextForGuest(guest.id)
+  const context = getLoadedBrowserManager()?.getRendererContextForGuest(guest.id) ?? null
   if (!context || context.renderer.isDestroyed()) {
     return Promise.resolve(null)
   }

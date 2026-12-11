@@ -3,7 +3,7 @@ import {
   type BrowserSitePermission
 } from '../../../../shared/browser/site-settings/browser-site-permission'
 import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navigation/browser-url'
-import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../../guest-lifecycle/manager/browser-manager-slot'
 import {
   browserSitePermissionOrigin,
   openBrowserPagePrompt
@@ -88,7 +88,7 @@ export function decideBrowserSitePermissions(args: {
     const opening = openBrowserPagePrompt({
       kind: 'site-permission',
       requester,
-      target: browserManager.resolvePagePromptTarget(requester),
+      target: getLoadedBrowserManager()?.resolvePagePromptTarget(requester) ?? null,
       details: () => ({ origin, permissions: unanswered }),
       // Coalesce repeated requests until the user answers.
       coalesceKey: `${origin} ${unanswered.join(' ')}`,

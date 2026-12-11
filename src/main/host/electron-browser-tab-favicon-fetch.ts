@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { webContents, type Session } from 'electron'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../browser/guest-lifecycle/manager/browser-manager-slot'
 import { isBlockedAddress, isBlockedHost } from '../link-preview/link-preview-address-guard'
 import { fetchWithPinnedAddresses, type PinnedEndpoint } from './pinned-address-fetch'
 import { fetchWithElectronManualRedirects } from './electron-manual-redirect-fetch'
@@ -33,7 +33,7 @@ async function resolvePublicDestination(
 export function electronBrowserTabFaviconFetch(
   browserPageId: string
 ): ((url: string, init: RequestInit) => Promise<Response>) | null {
-  const guestId = browserManager.getGuestWebContentsId(browserPageId)
+  const guestId = getLoadedBrowserManager()?.getGuestWebContentsId(browserPageId) ?? null
   const guest = guestId === null ? undefined : webContents.fromId(guestId)
   if (!guest || guest.isDestroyed()) {
     return null

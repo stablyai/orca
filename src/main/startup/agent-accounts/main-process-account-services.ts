@@ -13,7 +13,7 @@ import {
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { configureBrowserManager } from '../../browser/guest-lifecycle/manager/browser-manager-slot'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { areFloatingWorkspaceShortcutsActive } from '../../../shared/settings/floating-workspace-cohort'
@@ -96,10 +96,13 @@ export async function initializeMainProcessAccountServices(
     getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
-  browserManager.setSettingsResolver(() => ({
-    keybindings: core.keybindings?.getOverrides(),
-    floatingWorkspaceShortcutsActive: core.keybindings?.committedFloatingWorkspaceShortcutsActive()
-  }))
+  configureBrowserManager('settingsResolver', (manager) => {
+    manager.setSettingsResolver(() => ({
+      keybindings: core.keybindings?.getOverrides(),
+      floatingWorkspaceShortcutsActive:
+        core.keybindings?.committedFloatingWorkspaceShortcutsActive()
+    }))
+  })
   setAgentBrowserUseEnabledResolver(() => store.getSettings().agentBrowserUseEnabled !== false)
   setGiteaApiBaseUrlResolver(() => store.getSettings().giteaApiBaseUrl)
 }

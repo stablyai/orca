@@ -10,7 +10,6 @@ import {
   routePartitionDataRoot
 } from './browser-route-partition-binding-runtime'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { retireBrowserExtensionRouteProfile } from '../../extensions/profile-sessions/browser-extension-route-profiles'
 import {
   forgetBrowserRoutePartitionSessionCookies,
   releaseRetiredRoutePartitions
@@ -39,6 +38,8 @@ export function browserRoutePartitionStorageDependencies(
         return
       }
       // Why before the wipe: a running extension would write to storage again after it.
+      const { retireBrowserExtensionRouteProfile } =
+        await import('../../extensions/profile-sessions/browser-extension-route-profiles')
       await retireBrowserExtensionRouteProfile(partition)
       if (isPartitionLive(partition)) {
         return

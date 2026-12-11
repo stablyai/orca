@@ -1,11 +1,11 @@
 import { app } from 'electron'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import {
-  getBrowserExtensionSessionForProfile,
-  getBrowserExtensionProfileLoadingPhase,
-  whenBrowserExtensionProfileLoaded,
-  whenBrowserExtensionProfileUnloaded
-} from './browser-extension-session-loader'
+  getLoadedBrowserExtensionSessionForProfile as getBrowserExtensionSessionForProfile,
+  getLoadedBrowserExtensionProfileLoadingPhase as getBrowserExtensionProfileLoadingPhase,
+  whenLoadedBrowserExtensionProfileLoaded as whenBrowserExtensionProfileLoaded,
+  whenLoadedBrowserExtensionProfileUnloaded as whenBrowserExtensionProfileUnloaded
+} from './browser-extension-session-loader-slot'
 import { whenBrowserExtensionsInSession } from './browser-extension-session-presence'
 
 // Why bounded: slow restore hooks must not keep the page from loading.

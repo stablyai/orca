@@ -8,10 +8,7 @@ import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror
 import { handleBrowserGuestLogin } from '../browser/guest-lifecycle/prompts/browser-http-auth-prompt'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
-import {
-  browserCertificateTrustController,
-  browserManager
-} from '../browser/guest-lifecycle/manager/browser-manager'
+import * as browserManagerSlot from '../browser/guest-lifecycle/manager/browser-manager-slot'
 import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
@@ -77,7 +74,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   app.on(
     'certificate-error',
     (event, webContents, url, error, certificate, callback, isMainFrame) => {
-      browserCertificateTrustController.handleCertificateError({
+      browserManagerSlot.getLoadedBrowserCertificateTrustController()?.handleCertificateError({
         event,
         webContents,
         url,
@@ -323,6 +320,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)
-  browserManager.setSiteDisplayController(browserSiteDisplayController)
+  browserManagerSlot.configureBrowserManager('siteDisplayController', (m) =>
+    m.setSiteDisplayController(browserSiteDisplayController)
+  )
   await whenBrowserSessionsReadyForRestoredTabs()
 }

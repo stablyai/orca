@@ -12,6 +12,7 @@ import type {
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
+import { registerWindowSessionSaveUnchangedHook } from './browser-extension-discarded-tabs-slot'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -163,6 +164,8 @@ export function noteWindowSessionSaveUnchanged(hostId: string | null | undefined
     reconcileSavedBrowserPages(source, normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID)
   }
 }
+
+registerWindowSessionSaveUnchangedHook(noteWindowSessionSaveUnchanged)
 
 function reconcileSavedBrowserPages(
   next: SavedBrowserTabsSource,

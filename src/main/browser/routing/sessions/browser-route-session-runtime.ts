@@ -8,7 +8,7 @@ import type { BrowserRoutePartitionBindingStore } from '../partitions/browser-ro
 import { currentBrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-runtime'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import { isBrowserRouteGuestPopup } from '../guest-authority/browser-route-guest-popup-ownership'
-import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../../guest-lifecycle/manager/browser-manager-slot'
 import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   registerBrowserRoutePartitionRetentionProbe
@@ -93,13 +93,16 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
   retirePreparedPage: (page) => browserRouteSessionRegistry.retirePreparedPage(page),
   retirePreparedPagesOwnedByRenderer: (rendererWebContentsId) =>
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
-  reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
-  popupReleased: (opener) => browserManager.invalidateGuestMemoryProtection(opener),
+  reportBlockedPopup: (blocked) => getLoadedBrowserManager()?.reportRouteGuestPopupBlocked(blocked),
+  popupReleased: (opener) => getLoadedBrowserManager()?.invalidateGuestMemoryProtection(opener),
   openNewTabPopup: (source, request, observed, childOpener) =>
-    browserManager.openNewTabPopup(source, request, observed, childOpener),
-  releaseAgentLead: (openerWebContentsId) => browserManager.releaseAgentLead(openerWebContentsId),
-  isAgentCommandShownHere: (webContentsId) => browserManager.isAgentCommandShownHere(webContentsId),
-  isPersonCommandRunning: (webContentsId) => browserManager.isPersonCommandRunning(webContentsId)
+    getLoadedBrowserManager()?.openNewTabPopup(source, request, observed, childOpener) ?? false,
+  releaseAgentLead: (openerWebContentsId) =>
+    getLoadedBrowserManager()?.releaseAgentLead(openerWebContentsId),
+  isAgentCommandShownHere: (webContentsId) =>
+    getLoadedBrowserManager()?.isAgentCommandShownHere(webContentsId) ?? false,
+  isPersonCommandRunning: (webContentsId) =>
+    getLoadedBrowserManager()?.isPersonCommandRunning(webContentsId) ?? false
 })
 routeWebContentsRegistryRef.current = browserRouteWebContentsRegistry
 

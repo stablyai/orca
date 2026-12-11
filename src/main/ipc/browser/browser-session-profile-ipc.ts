@@ -6,6 +6,7 @@ import { registerBrowserDataImportHandlers } from './browser-data-import-ipc'
 import { registerCookieClearHandlers } from './browser-cookie-clear-ipc'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { loadBrowserManager } from '../../browser/guest-lifecycle/manager/browser-manager-slot'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
@@ -161,10 +162,11 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   ipc.handle(
     'browser:session:resolvePartition',
-    (event, args: { profileId: string | null }): string | null => {
+    async (event, args: { profileId: string | null }): Promise<string | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return null
       }
+      await loadBrowserManager()
       return browserSessionRegistry.resolvePartition(args.profileId)
     }
   )

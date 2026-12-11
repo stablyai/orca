@@ -27,7 +27,8 @@ import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
-import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
+import { setAgentBrowserBridgeRef } from '../../browser/guest-lifecycle/manager/browser-manager-slot'
+import { registerLazyBrowserHandlers } from '../browser/register-lazy-browser-handlers'
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
@@ -161,7 +162,7 @@ export async function registerCoreHandlers(
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
-    registerBrowserHandlers(store)
+    registerLazyBrowserHandlers(store)
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store, { isDashboardPopoutRenderer })
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))

@@ -1,6 +1,10 @@
 import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import {
+  clearPendingBrowserManagerConfig,
+  configureBrowserManager,
+  getLoadedBrowserManager
+} from '../../guest-lifecycle/manager/browser-manager-slot'
 import { clearProxySessionCredentials } from '../../../network/proxy-settings'
 import {
   applyProxyToBrowserSession,
@@ -52,7 +56,7 @@ function configureBrowserSessionUserAgentPolicy(sess: Session, installExceptions
   userAgentPolicyDisposerBySession.set(
     sess,
     installBrowserSessionUserAgentPolicy(sess, (request) =>
-      browserManager.resolveBrowserGuestRequestUserAgent(request)
+      getLoadedBrowserManager()?.resolveBrowserGuestRequestUserAgent(request)
     )
   )
 }
@@ -90,7 +94,7 @@ export async function installBrowserSessionPartitionPolicies(
   }
 
   if (options.certificateRequestGuard !== false) {
-    browserManager.installCertificateRequestGuard(sess)
+    configureBrowserManager(`certGuard:${partition}`, (m) => m.installCertificateRequestGuard(sess))
   }
   if (options?.permissions === 'deny') {
     sess.setPermissionRequestHandler((_webContents, permission, callback) =>
@@ -135,7 +139,8 @@ export function clearBrowserSessionPartitionPolicies(partition: string, sess: Se
   invalidateBrowserSessionProxyApplication(sess)
   retireBrowserSessionUserAgentPolicy(sess)
   configuredPartitions.delete(partition)
-  browserManager.removeCertificateRequestGuard(sess)
+  clearPendingBrowserManagerConfig(`certGuard:${partition}`)
+  getLoadedBrowserManager()?.removeCertificateRequestGuard(sess)
   sess.removeListener('will-download', handleWillDownload)
   sess.removeListener('will-download', handleDeniedWillDownload)
   sess.removeListener('file-system-access-restricted', denyRestrictedFileSystemAccess)

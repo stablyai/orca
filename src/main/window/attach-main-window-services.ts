@@ -22,7 +22,7 @@ import type {
 } from '../ipc/pty/host-env/types'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import { registerSshHandlers } from '../ipc/ssh/ssh'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../browser/guest-lifecycle/manager/browser-manager-slot'
 import {
   hasSystemMediaAccess,
   requestSystemMediaAccess
@@ -219,10 +219,12 @@ export async function attachMainWindowServices(
   )
 
   // A reloaded window starts with no tab muted; main's copy of its mutes follows.
-  mainWindow.webContents.on('did-navigate', () => browserManager.windowPageRows.clearTabMutes())
+  mainWindow.webContents.on('did-navigate', () =>
+    getLoadedBrowserManager()?.windowPageRows.clearTabMutes()
+  )
   mainWindow.on('closed', () => {
     // Drop guest registrations so stale tab/webContents IDs cannot survive close or hot reload.
-    browserManager.unregisterAll()
+    getLoadedBrowserManager()?.unregisterAll()
   })
 }
 

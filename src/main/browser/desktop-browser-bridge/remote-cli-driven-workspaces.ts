@@ -1,7 +1,7 @@
 // SSH-driven workspaces lose programmatic clipboard reads until quit; user paste still works.
 import { webContents } from 'electron'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
-import { browserManager } from '../guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../guest-lifecycle/manager/browser-manager-slot'
 
 const drivenWorkspaceIds = new Set<string>()
 
@@ -14,15 +14,16 @@ export function isRemoteCliDrivenGuest(webContentsId: number | undefined): boole
     return false
   }
   // Include popups because they can run code from a host-driven opener.
+  const manager = getLoadedBrowserManager()
   const pageId =
     webContentsId === undefined
       ? null
-      : browserManager.getOwningTabIdForGuestWebContentsId(webContentsId)
+      : (manager?.getOwningTabIdForGuestWebContentsId(webContentsId) ?? null)
   // Unknown guests may belong to a host-driven workspace; deny all but extension pages.
   if (!pageId) {
     return !isUnownedExtensionPage(webContentsId)
   }
-  const workspaceId = browserManager.getWorktreeIdForTab(pageId)
+  const workspaceId = manager?.getWorktreeIdForTab(pageId)
   return workspaceId !== undefined && drivenWorkspaceIds.has(workspaceId)
 }
 

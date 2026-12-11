@@ -1,5 +1,5 @@
 import type { BrowserHttpAuthCredentials } from '../../../../shared/browser/prompts/browser-http-auth'
-import { browserManager } from '../manager/browser-manager'
+import { getLoadedBrowserManager } from '../manager/browser-manager-slot'
 import { browserPagePromptOrigin, openBrowserPagePrompt } from './browser-page-prompts'
 
 function parseCredentials(value: unknown): BrowserHttpAuthCredentials | undefined {
@@ -36,7 +36,7 @@ export function handleBrowserGuestLogin(
   const opening = openBrowserPagePrompt({
     kind: 'http-auth',
     requester: guest,
-    target: browserManager.resolvePagePromptTarget(guest),
+    target: getLoadedBrowserManager()?.resolvePagePromptTarget(guest) ?? null,
     details: () => ({ origin, retry: !details.firstAuthAttempt }),
     // Coalesce protected resources sharing one challenge.
     coalesceKey: `${origin} ${authInfo.scheme} ${authInfo.realm}`,

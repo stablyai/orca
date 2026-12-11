@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../../browser/guest-lifecycle/manager/browser-manager-slot'
 import { onDocPreviewGrantRevoked } from '../../browser/document-preview/doc-preview-grant-registry'
 import {
   disposeGrabModeStateForPage,
@@ -38,7 +38,7 @@ let disposePreviewGrantSubscription: (() => void) | null = null
 function subscribeToPreviewGrantRevocation(): void {
   disposePreviewGrantSubscription?.()
   disposePreviewGrantSubscription = onDocPreviewGrantRevoked((grant) => {
-    browserManager.cancelGrabOp(grant.browserPageId, 'evicted')
+    getLoadedBrowserManager()?.cancelGrabOp(grant.browserPageId, 'evicted')
     disposeGrabModeStateForPage(grant.browserPageId)
   })
 }

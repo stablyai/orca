@@ -14,7 +14,7 @@ import {
   listBrowserRouteGuestPopups,
   resolveBrowserRouteGuestPopupOpener
 } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
-import { browserManager } from '../manager/browser-manager'
+import { configureBrowserManager, getLoadedBrowserManager } from '../manager/browser-manager-slot'
 import { cancelBrowserPasskeyRequests } from '../../webauthn/browser-passkey-requests'
 
 const PRELOAD_ID = 'orca-browser-system-dialogs'
@@ -39,26 +39,32 @@ export function unwatchBrowserSystemDialogs(browserSession: Session): void {
 /** Keeps every watched page's frames told whether the agent leads it; once per app. */
 export function listenForBrowserSystemDialogs(): void {
   ipcMain.on(BROWSER_AGENT_LEAD_QUERY_CHANNEL, (event) => {
-    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(event.sender.id))
-    event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(event.sender.id))
+    const manager = getLoadedBrowserManager()
+    event.reply(BROWSER_AGENT_LEAD_CHANNEL, manager?.isAgentLedGuest(event.sender.id) ?? false)
+    event.reply(
+      BROWSER_PRINTS_HERE_CHANNEL,
+      !(manager?.isListedAsServerPage(event.sender.id) ?? false)
+    )
   })
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
     const frame = event.senderFrame ?? null
-    browserManager.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
+    getLoadedBrowserManager()?.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
   })
-  browserManager.setAgentLeadListener((guestWebContentsId, led) => {
-    // SSH route popups follow their opener's lead.
-    const routePopups = listBrowserRouteGuestPopups().filter(
-      (popupId) => resolveBrowserRouteGuestPopupOpener(popupId) === guestWebContentsId
-    )
-    for (const id of [guestWebContentsId, ...routePopups]) {
-      publishAgentLead(id, led)
-      // A passkey request held from Windows Hello for the agent can't resume; cancelling it lets
-      // the page offer its own retry to the user who just came back.
-      if (!led && process.platform === 'win32') {
-        cancelBrowserPasskeyRequests(id)
+  configureBrowserManager('agentLeadListener', (manager) => {
+    manager.setAgentLeadListener((guestWebContentsId, led) => {
+      // SSH route popups follow their opener's lead.
+      const routePopups = listBrowserRouteGuestPopups().filter(
+        (popupId) => resolveBrowserRouteGuestPopupOpener(popupId) === guestWebContentsId
+      )
+      for (const id of [guestWebContentsId, ...routePopups]) {
+        publishAgentLead(id, led)
+        // A passkey request held from Windows Hello for the agent can't resume; cancelling it lets
+        // the page offer its own retry to the user who just came back.
+        if (!led && process.platform === 'win32') {
+          cancelBrowserPasskeyRequests(id)
+        }
       }
-    }
+    })
   })
 }
 

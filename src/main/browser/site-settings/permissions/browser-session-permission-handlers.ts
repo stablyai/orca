@@ -3,7 +3,7 @@ import {
   registerBrowserSessionNotificationGrant
 } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { isRemoteCliDrivenGuest } from '../../desktop-browser-bridge/remote-cli-driven-workspaces'
-import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../../guest-lifecycle/manager/browser-manager-slot'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
@@ -59,7 +59,7 @@ export const handleRestrictedFileSystemAccess: RestrictedFileSystemAccessListene
 ) => {
   callback('deny')
   if (details.webContents) {
-    browserManager.notifyPermissionDenied({
+    getLoadedBrowserManager()?.notifyPermissionDenied({
       guestWebContentsId: details.webContents.id,
       permission: 'fileSystem',
       rawUrl: details.origin
@@ -118,7 +118,7 @@ export function installBrowserSessionPermissionHandlers(
   sess.setPermissionRequestHandler((webContents, permission, callback, details) => {
     if (
       permission === 'openExternal' &&
-      browserManager.requestExternalAppLaunch(
+      getLoadedBrowserManager()?.requestExternalAppLaunch(
         webContents,
         'externalURL' in details ? details.externalURL : undefined,
         () => resolvePermissionNoticeUrl(webContents, details) || null
@@ -131,7 +131,7 @@ export function installBrowserSessionPermissionHandlers(
     // Capture the requesting URL before async handling; opaque frames have no named site.
     const rawUrl = resolvePermissionNoticeUrl(webContents, details)
     const notifyDenied = (): void =>
-      browserManager.notifyPermissionDenied({
+      getLoadedBrowserManager()?.notifyPermissionDenied({
         guestWebContentsId: webContents.id,
         permission,
         rawUrl

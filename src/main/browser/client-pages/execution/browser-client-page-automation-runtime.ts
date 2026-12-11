@@ -20,11 +20,14 @@ type AutomationPageRetirement = Pick<
   'browserPageId' | 'pageHostGeneration' | 'registration'
 > & { keepGuestBinding?: boolean }
 
+type AutomationBrowserManager = Pick<
+  BrowserManager,
+  'getGuestWebContentsId' | 'registerGuest' | 'unregisterGuest'
+>
+
 type AutomationRuntimeDependencies = {
-  browserManager: Pick<
-    BrowserManager,
-    'getGuestWebContentsId' | 'registerGuest' | 'unregisterGuest'
-  >
+  browserManager?: AutomationBrowserManager
+  loadBrowserManager?: () => Promise<AutomationBrowserManager>
   getAgentBrowserBridge(): Pick<AgentBrowserBridge, 'onTabClosed'> | null
   executeRpc: BrowserClientPageAutomationRpc
 }
@@ -46,11 +49,21 @@ export class BrowserClientPageAutomationRuntime {
 
   constructor(private readonly dependencies: AutomationRuntimeDependencies) {}
 
+  private resolveBrowserManager(): Promise<AutomationBrowserManager> {
+    if (this.dependencies.browserManager) {
+      return Promise.resolve(this.dependencies.browserManager)
+    }
+    if (this.dependencies.loadBrowserManager) {
+      return this.dependencies.loadBrowserManager()
+    }
+    return Promise.reject(new Error('browser_client_page_automation_runtime_unavailable'))
+  }
+
   async execute(input: AutomationPageInput, signal: AbortSignal): Promise<unknown> {
     if (signal.aborted) {
       throw new BrowserClientPageCommandError('browser_client_page_command_aborted')
     }
-    this.requireRegistration(input)
+    await this.requireRegistration(input)
     const { page: _page, worktree: _worktree, ...params } = input.params
     return this.dependencies.executeRpc(
       input.method,
@@ -73,17 +86,16 @@ export class BrowserClientPageAutomationRuntime {
     if (bridge) {
       await bridge.onTabClosed(current.webContentsId)
     }
-    if (
-      !input.keepGuestBinding &&
-      this.dependencies.browserManager.getGuestWebContentsId(input.browserPageId) ===
-        current.webContentsId
-    ) {
-      this.dependencies.browserManager.unregisterGuest(input.browserPageId)
+    if (!input.keepGuestBinding) {
+      const manager = await this.resolveBrowserManager()
+      if (manager.getGuestWebContentsId(input.browserPageId) === current.webContentsId) {
+        manager.unregisterGuest(input.browserPageId)
+      }
     }
     this.registrations.delete(input.browserPageId)
   }
 
-  private requireRegistration(input: AutomationPageInput): void {
+  private async requireRegistration(input: AutomationPageInput): Promise<void> {
     const current = this.registrations.get(input.browserPageId)
     if (current) {
       if (
@@ -94,9 +106,8 @@ export class BrowserClientPageAutomationRuntime {
       }
       return
     }
-    const registeredWebContentsId = this.dependencies.browserManager.getGuestWebContentsId(
-      input.browserPageId
-    )
+    const manager = await this.resolveBrowserManager()
+    const registeredWebContentsId = manager.getGuestWebContentsId(input.browserPageId)
     if (
       registeredWebContentsId !== null &&
       registeredWebContentsId !== input.registration.webContentsId
@@ -112,7 +123,7 @@ export class BrowserClientPageAutomationRuntime {
         webContentsId: input.registration.webContentsId,
         rendererWebContentsId: input.registration.rendererWebContentsId
       }
-      if (!this.dependencies.browserManager.registerGuest(registration)) {
+      if (!manager.registerGuest(registration)) {
         throw new BrowserClientPageCommandError(
           'browser_client_page_automation_registration_failed'
         )

@@ -7,7 +7,10 @@ import {
   DOC_PREVIEW_MINT_GRANT_CHANNEL,
   DOC_PREVIEW_REVOKE_GRANT_CHANNEL
 } from '../../shared/document-preview/doc-preview-scheme'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import {
+  getLoadedBrowserManager,
+  loadBrowserManager
+} from '../browser/guest-lifecycle/manager/browser-manager-slot'
 import { reportDocPreviewLinkClick } from '../browser/document-preview/doc-preview-guest-policy'
 import {
   authorizeDocPreviewDirectory,
@@ -50,7 +53,7 @@ function isValidGrantRequest(request: DocPreviewGrantRequest): boolean {
 export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     DOC_PREVIEW_MINT_GRANT_CHANNEL,
-    (event, request: DocPreviewGrantRequest): DocPreviewGrantResult => {
+    async (event, request: DocPreviewGrantRequest): Promise<DocPreviewGrantResult> => {
       // Granting filesystem-read authority requires a trusted renderer even if guests cannot currently invoke IPC.
       if (!isTrustedBrowserRenderer(event.sender)) {
         throw new Error('Untrusted document preview grant request')
@@ -58,8 +61,10 @@ export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMai
       if (!isValidGrantRequest(request)) {
         throw new Error('Invalid document preview grant request')
       }
+      // Ensure browserManager is loaded before the renderer mounts the doc-preview <webview>.
+      const loadedManager = getLoadedBrowserManager() ?? (await loadBrowserManager())
       // A page ID cannot belong to both browser and document registries.
-      if (browserManager.getGuestWebContentsId(request.browserPageId) !== null) {
+      if (loadedManager.getGuestWebContentsId(request.browserPageId) !== null) {
         throw new Error('Document preview grant names a browsing page')
       }
       const grant = mintDocPreviewGrant({

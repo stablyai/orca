@@ -10,6 +10,7 @@ import {
   type BrowserGuestIdleDiscardRequest
 } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ipcMain, webContents } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { normalizeBrowserGuestSrc } from '../../../shared/browser/extensions/browser-extension-url'
 import {
   prepareBrowserPageAttach,
@@ -26,7 +27,7 @@ import {
 
 const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
-export function registerBrowserGuestDiscardHandlers(): void {
+export function registerBrowserGuestDiscardHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   const scheduler = getBrowserPageIdleDiscard()
   ipcMain.removeAllListeners('browser:reportGuestVisibility')
   ipcMain.on('browser:reportGuestVisibility', (event, report: BrowserGuestVisibilityReport) => {
@@ -61,8 +62,10 @@ export function registerBrowserGuestDiscardHandlers(): void {
       scheduler.refuse(request.browserPageId, request.webContentsId, request.policyToken)
     }
   })
-  ipcMain.removeHandler('browser:preparePageAttach')
-  ipcMain.handle(
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:preparePageAttach')
+  }
+  ipc.handle(
     'browser:preparePageAttach',
     async (
       event,
@@ -101,8 +104,10 @@ export function registerBrowserGuestDiscardHandlers(): void {
     }
   )
   ipcMain.removeAllListeners('browser:reserveGuestDiscard')
-  ipcMain.removeHandler('browser:reserveGuestDiscard')
-  ipcMain.handle(
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:reserveGuestDiscard')
+  }
+  ipc.handle(
     'browser:reserveGuestDiscard',
     async (
       event,
@@ -172,8 +177,10 @@ export function registerBrowserGuestDiscardHandlers(): void {
     }
   )
   ipcMain.removeAllListeners('browser:acknowledgeGuestRemoval')
-  ipcMain.removeHandler('browser:acknowledgeGuestRemoval')
-  ipcMain.handle(
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:acknowledgeGuestRemoval')
+  }
+  ipc.handle(
     'browser:acknowledgeGuestRemoval',
     (event, args: { browserPageId?: unknown; webContentsId?: unknown }) => {
       if (
@@ -194,14 +201,18 @@ export function registerBrowserGuestDiscardHandlers(): void {
         : false
     }
   )
-  ipcMain.removeHandler('browser:wakeClientPage')
-  ipcMain.handle('browser:wakeClientPage', (event, args: { browserPageId?: unknown }) =>
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:wakeClientPage')
+  }
+  ipc.handle('browser:wakeClientPage', (event, args: { browserPageId?: unknown }) =>
     isTrustedBrowserRenderer(event.sender) && typeof args?.browserPageId === 'string'
       ? wakeBrowserClientPage(args.browserPageId)
       : false
   )
-  ipcMain.removeHandler('browser:getGuestDiscardProtection')
-  ipcMain.handle(
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:getGuestDiscardProtection')
+  }
+  ipc.handle(
     'browser:getGuestDiscardProtection',
     (event, args: { browserPageId: string; webContentsId: number }) => {
       if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {

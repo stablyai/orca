@@ -12,15 +12,7 @@ import type {
   BrowserSessionProfile,
   BrowserSessionProfileScope
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  BROWSER_SESSION_META_FILE_NAME,
-  didReadBrowserSessionMeta,
-  forgetBrowserSessionProfileMeta,
-  getCachedBrowserExtensionEnabledIds,
-  loadBrowserSessionMeta,
-  persistBrowserSessionMeta,
-  type BrowserSessionMeta
-} from './browser-session-meta-store'
+import * as metaStore from './browser-session-meta-store'
 import {
   installBrowserSessionPartitionPolicies,
   restoreBrowserSessionPartitionPolicies
@@ -32,14 +24,8 @@ import {
   clearBrowserRoutePartitionPolicies,
   installBrowserRoutePartitionPolicies
 } from '../../routing/sessions/browser-session-route-policies'
-import {
-  attachBrowserExtensionsToProfileSession,
-  getBrowserExtensionSessionForProfile
-} from '../../extensions/profile-sessions/browser-extension-session-loader'
-import {
-  browserExtensionRouteSessionProfile as routeSessionProfile,
-  browserExtensionSourceProfileId as sourceProfileId
-} from '../../extensions/profile-sessions/browser-extension-route-profiles'
+import { attachBrowserExtensionsLazily } from '../../extensions/profile-sessions/browser-extension-session-loader-slot'
+import * as routeProfileMap from '../../extensions/profile-sessions/browser-extension-route-profile-map'
 import { isBrowserExtensionSupportEnabled } from '../../extensions/browser-extension-support'
 
 type ExtensionIdListKey = 'enabledExtensionIdsByProfileId' | 'pinnedExtensionIdsByProfileId'
@@ -67,7 +53,10 @@ class BrowserSessionRegistry {
 
   configureForOrcaProfile(options: BrowserSessionRegistryProfileOptions): void {
     this.activeOrcaProfileId = options.orcaProfileId
-    this.metadataPathOverride = join(options.profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+    this.metadataPathOverride = join(
+      options.profileDirectory,
+      metaStore.BROWSER_SESSION_META_FILE_NAME
+    )
     this.defaultPartition = getOrcaProfileBrowserDefaultPartition(options.orcaProfileId)
     this.profiles.clear()
     this.resetDefaultProfile()
@@ -85,20 +74,21 @@ class BrowserSessionRegistry {
 
   private get metadataPath(): string {
     return (
-      this.metadataPathOverride ?? join(app.getPath('userData'), BROWSER_SESSION_META_FILE_NAME)
+      this.metadataPathOverride ??
+      join(app.getPath('userData'), metaStore.BROWSER_SESSION_META_FILE_NAME)
     )
   }
 
-  private persistMeta(updates: Partial<BrowserSessionMeta>): void {
-    persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates)
+  private persistMeta(updates: Partial<metaStore.BrowserSessionMeta>): void {
+    metaStore.persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates)
   }
 
   private persistProfiles(): void {
     this.persistMeta({ profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') })
   }
 
-  private loadPersistedMeta(): BrowserSessionMeta {
-    return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition)
+  private loadPersistedMeta(): metaStore.BrowserSessionMeta {
+    return metaStore.loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition)
   }
 
   // Restore profiles and their policies before any webview loads; false when the saved profiles could not be read.
@@ -115,7 +105,7 @@ class BrowserSessionRegistry {
 
     // Hydration skips the default profile, so install its policies separately.
     restoreBrowserSessionPartitionPolicies(this.getDefaultProfile())
-    return hydrated && didReadBrowserSessionMeta(this.metadataPath)
+    return hydrated && metaStore.didReadBrowserSessionMeta(this.metadataPath)
   }
 
   /**
@@ -124,21 +114,18 @@ class BrowserSessionRegistry {
    * local profile's extensions; never a doc preview.
    */
   attachExtensions(profileId: string): void {
-    const profile = this.profiles.get(profileId) ?? routeSessionProfile(profileId)
+    const profile =
+      this.profiles.get(profileId) ?? routeProfileMap.browserExtensionRouteSessionProfile(profileId)
     // Why these first: the enabled list is read from disk, and this runs for every new tab.
-    if (
-      profile &&
-      isBrowserExtensionSupportEnabled() &&
-      !getBrowserExtensionSessionForProfile(profileId)
-    ) {
-      attachBrowserExtensionsToProfileSession(profile, this.getEnabledExtensionIds(profileId))
+    if (profile && isBrowserExtensionSupportEnabled()) {
+      attachBrowserExtensionsLazily(profile, this.getEnabledExtensionIds(profileId))
     }
   }
 
   /** A remote page's session uses its local profile's list. */
   getEnabledExtensionIds(pageProfileId: string): string[] {
-    const profileId = sourceProfileId(pageProfileId)
-    const cached = getCachedBrowserExtensionEnabledIds(this.metadataPath, profileId)
+    const profileId = routeProfileMap.browserExtensionSourceProfileId(pageProfileId)
+    const cached = metaStore.getCachedBrowserExtensionEnabledIds(this.metadataPath, profileId)
     return cached ?? this.loadPersistedMeta().enabledExtensionIdsByProfileId[profileId] ?? []
   }
 
@@ -147,7 +134,11 @@ class BrowserSessionRegistry {
   }
 
   getPinnedExtensionIds(profileId: string): string[] {
-    return this.loadPersistedMeta().pinnedExtensionIdsByProfileId[sourceProfileId(profileId)] ?? []
+    return (
+      this.loadPersistedMeta().pinnedExtensionIdsByProfileId[
+        routeProfileMap.browserExtensionSourceProfileId(profileId)
+      ] ?? []
+    )
   }
 
   updatePinnedExtensionIds(update: ExtensionIdListUpdate): void {
@@ -296,7 +287,11 @@ class BrowserSessionRegistry {
     this.persistProfiles()
     this.onProfilesChanged?.()
     this.persistMeta(
-      forgetBrowserSessionProfileMeta(this.loadPersistedMeta(), profile, this.defaultPartition)
+      metaStore.forgetBrowserSessionProfileMeta(
+        this.loadPersistedMeta(),
+        profile,
+        this.defaultPartition
+      )
     )
     const retirement = await import('./browser-session-profile-retirement')
     await retirement.retireDeletedBrowserSessionProfile(profile, () =>

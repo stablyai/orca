@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { isBrowserExtensionEnabledInProfile } from '../browser-extension-profile-enabled'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { requestBrowserExtensionInstallPrompt } from '../permissions/browser-extension-install-prompt'
 import { removeBrowserExtension } from '../browser-extension-management'
@@ -43,15 +44,7 @@ import {
 
 /** Real dependencies for the store page flow, plus the Settings "Add from Chrome Web Store" action. */
 
-export function isBrowserExtensionEnabledInProfile(
-  profileId: string,
-  extensionId: string
-): boolean {
-  return (
-    getBrowserExtensionInstallStore().get(extensionId) !== null &&
-    browserSessionRegistry.getEnabledExtensionIds(profileId).includes(extensionId)
-  )
-}
+export { isBrowserExtensionEnabledInProfile }
 
 function profileLabel(profileId: string): string | null {
   return (

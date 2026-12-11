@@ -1,6 +1,9 @@
 import { app, type Event } from 'electron'
 import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-browser-bridge-reconcile'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import {
+  clearPendingBrowserManagerConfig,
+  getLoadedBrowserManager
+} from '../../browser/guest-lifecycle/manager/browser-manager-slot'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,
@@ -77,10 +80,17 @@ function retireBrowsers(): NamedQuitTeardown[] {
     import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
-  browserManager.setBrowserGuestStateChangedListener(null)
-  browserManager.setWindowPageRowChangedListener(null)
-  browserManager.setOffscreenTabOpener(null)
-  browserManager.setServerPagePopupPresenter(null)
+  clearPendingBrowserManagerConfig('browserGuestStateChanged')
+  clearPendingBrowserManagerConfig('windowPageRowChanged')
+  clearPendingBrowserManagerConfig('offscreenTabOpener')
+  clearPendingBrowserManagerConfig('serverPagePopupPresenter')
+  const loadedBrowserManager = getLoadedBrowserManager()
+  if (loadedBrowserManager) {
+    loadedBrowserManager.setBrowserGuestStateChangedListener(null)
+    loadedBrowserManager.setWindowPageRowChangedListener(null)
+    loadedBrowserManager.setOffscreenTabOpener(null)
+    loadedBrowserManager.setServerPagePopupPresenter(null)
+  }
   return [
     { name: 'browser', promise: browserShutdown },
     { name: 'browser-session-cookies', promise: browserSessionCookieFlush },

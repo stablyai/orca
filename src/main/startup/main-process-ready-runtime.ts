@@ -4,8 +4,12 @@ import { app, nativeTheme, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import {
+  configureBrowserManager,
+  getLoadedBrowserManager,
+  loadBrowserManager,
+  setAgentBrowserBridgeRef
+} from '../browser/guest-lifecycle/manager/browser-manager-slot'
 import { browserSessionRegistry } from '../browser/sessions/profiles/browser-session-registry'
 import { configureBrowserClientPageAutomationRuntime } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
 import {
@@ -35,7 +39,7 @@ import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/ses
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 
 function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
-  const id = browserManager.getGuestWebContentsId(browserPageId)
+  const id = getLoadedBrowserManager()?.getGuestWebContentsId(browserPageId) ?? null
   return id === null ? null : (webContents.fromId(id) ?? null)
 }
 
@@ -155,37 +159,50 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
         }
       },
       attachBrowserHost: (runtime) => {
-        browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
-          runtime.notifyMobileSessionTabsChanged(worktreeId)
+        configureBrowserManager('browserGuestStateChanged', (manager) => {
+          manager.setBrowserGuestStateChangedListener((worktreeId) => {
+            runtime.notifyMobileSessionTabsChanged(worktreeId)
+          })
         })
         // Main writes the rows of what it owns, so a window page's live fields reach them from here.
-        browserManager.setWindowPageRowChangedListener(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
-            : null
-        )
-        runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
-          readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
-        )
-        browserManager.setOffscreenTabOpener(async (request) => {
-          const { openOffscreenBrowserPageLink } =
-            await import('../runtime/browser/commands/offscreen-browser-page-link')
-          return openOffscreenBrowserPageLink(
-            (params, caller) => runtime.browserTabCreate(params, caller),
-            request
+        configureBrowserManager('windowPageRowChanged', (manager) => {
+          manager.setWindowPageRowChangedListener(
+            ORCA_LAYOUT_OWNER_IS_MAIN
+              ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
+              : null
           )
         })
-        browserManager.setServerPagePopupPresenter((popup) => {
-          void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
-            console.warn('[browser] could not show a page popup to its client:', error)
+        runtime.setBrowserTabLiveRowReader((tabId, pageId) => {
+          const manager = getLoadedBrowserManager()
+          return manager
+            ? readBrowserTabLiveRowFields(manager, liveBrowserGuest, tabId, pageId)
+            : { certificateFailure: null }
+        })
+        configureBrowserManager('offscreenTabOpener', (manager) => {
+          manager.setOffscreenTabOpener(async (request) => {
+            const { openOffscreenBrowserPageLink } =
+              await import('../runtime/browser/commands/offscreen-browser-page-link')
+            return openOffscreenBrowserPageLink(
+              (params, caller) => runtime.browserTabCreate(params, caller),
+              request
+            )
+          })
+        })
+        configureBrowserManager('serverPagePopupPresenter', (manager) => {
+          manager.setServerPagePopupPresenter((popup) => {
+            void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
+              console.warn('[browser] could not show a page popup to its client:', error)
+            })
           })
         })
         browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
       }
     }),
     createAgentBrowserBridge: async (onTabsChanged) => {
-      const { AgentBrowserBridge: Ctor } =
-        await import('../browser/agent-browser/agent-browser-bridge')
+      const [{ AgentBrowserBridge: Ctor }, browserManager] = await Promise.all([
+        import('../browser/agent-browser/agent-browser-bridge'),
+        loadBrowserManager()
+      ])
       const bridge: AgentBrowserBridge = new Ctor(browserManager, { onTabsChanged })
       state.agentBrowserBridge = bridge
       setAgentBrowserBridgeRef(bridge)
@@ -193,7 +210,7 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     },
     configureBrowserAutomation: (executeRpc) =>
       configureBrowserClientPageAutomationRuntime({
-        browserManager,
+        loadBrowserManager,
         getAgentBrowserBridge: () => state.agentBrowserBridge,
         executeRpc
       }),

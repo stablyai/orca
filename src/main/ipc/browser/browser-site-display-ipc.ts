@@ -1,4 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isBrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
 import {
   isBrowserSiteColorScheme,
@@ -11,14 +12,17 @@ const loadController = async () =>
 
 /** Site zoom, appearance, and fit-width for a browser page; pageGuestId gates trust. */
 export function registerBrowserSiteDisplayHandlers(
-  pageGuestId: (event: IpcMainInvokeEvent, browserPageId: unknown) => number | null
+  pageGuestId: (event: IpcMainInvokeEvent, browserPageId: unknown) => number | null,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.removeHandler('browser:getPageSiteDisplay')
-  ipcMain.removeHandler('browser:zoomPage')
-  ipcMain.removeHandler('browser:setPageSiteColorScheme')
-  ipcMain.removeHandler('browser:setPageSiteFitWidth')
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:getPageSiteDisplay')
+    ipcMain.removeHandler('browser:zoomPage')
+    ipcMain.removeHandler('browser:setPageSiteColorScheme')
+    ipcMain.removeHandler('browser:setPageSiteFitWidth')
+  }
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:getPageSiteDisplay',
     async (event, args: { browserPageId: string }): Promise<BrowserPageSiteDisplay | null> => {
       const guestId = pageGuestId(event, args?.browserPageId)
@@ -26,7 +30,7 @@ export function registerBrowserSiteDisplayHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:zoomPage',
     async (
       event,
@@ -41,7 +45,7 @@ export function registerBrowserSiteDisplayHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:setPageSiteColorScheme',
     async (
       event,
@@ -56,7 +60,7 @@ export function registerBrowserSiteDisplayHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:setPageSiteFitWidth',
     async (
       event,

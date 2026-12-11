@@ -1,4 +1,4 @@
-import { browserManager } from '../guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserManager } from '../guest-lifecycle/manager/browser-manager-slot'
 import { isRemoteCliDrivenGuest } from '../desktop-browser-bridge/remote-cli-driven-workspaces'
 import { noticeDocPreviewDownloadBlocked } from '../document-preview/doc-preview-download-block-notice'
 
@@ -6,7 +6,7 @@ import { noticeDocPreviewDownloadBlocked } from '../document-preview/doc-preview
 const closeDownloadOnlyPopup = (guest: Electron.WebContents, item: Electron.DownloadItem): void => {
   try {
     // Electron emits no did-fail-load for the download's ERR_ABORTED, so the load stays pending.
-    if (browserManager.isPopupInitialNavigationTo(guest, item.getURL())) {
+    if (getLoadedBrowserManager()?.isPopupInitialNavigationTo(guest, item.getURL())) {
       guest.close()
     }
   } catch {
@@ -21,16 +21,17 @@ export const handleWillDownload = (
 ): void => {
   // Prevent SSH-driven pages from writing host-chosen files into desktop Downloads; only the
   // host agent's own download may start, and its file goes back to the host.
+  const loadedManager = getLoadedBrowserManager()
   if (
     isRemoteCliDrivenGuest(webContents.id) &&
-    !browserManager.awaitsHostRelayedDownload(webContents.id, item)
+    !loadedManager?.awaitsHostRelayedDownload(webContents.id, item)
   ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
     closeDownloadOnlyPopup(webContents, item)
     return
   }
-  browserManager.handleGuestWillDownload({ guestWebContentsId: webContents.id, item })
+  loadedManager?.handleGuestWillDownload({ guestWebContentsId: webContents.id, item })
   closeDownloadOnlyPopup(webContents, item)
 }
 
