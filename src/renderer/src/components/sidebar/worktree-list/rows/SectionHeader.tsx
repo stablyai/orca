@@ -8,7 +8,7 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
-import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
+import { ProjectHeaderGridCellBadge } from '../../workspace-card/surface/sidebar-grid-cell-mark'
 
 import '@/store/project-groups/project-group-owner-routing'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -30,11 +30,8 @@ import {
   PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
-import {
-  FolderPathStatusIndicator,
-  isFolderWorkspaceCreateDisabled
-} from './FolderPathStatusIndicator'
-import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
+import { isFolderWorkspaceCreateDisabled } from './FolderPathStatusIndicator'
+import { ProjectHeaderStatusIndicators } from './ProjectHeaderStatusIndicators'
 import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
 import {
   folderBackedProjectGroupOf,
@@ -343,20 +340,23 @@ export function renderWorktreeSectionHeaderRow(
 
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
+                <ProjectHeaderGridCellBadge row={row} groupBy={ctx.groupBy} />
                 <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                   {label}
                 </div>
                 {isPinnedHeader ? collapseAffordance : null}
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                <RepoForkIndicator upstream={row.repo?.upstream} />
-                <FolderPathStatusIndicator status={projectGroupPathStatus} />
+                <ProjectHeaderStatusIndicators
+                  repo={row.repo}
+                  isRepoHeader={isRepoHeader}
+                  pathStatus={projectGroupPathStatus}
+                />
                 <FolderGroupWslBridgeOfflineIndicator
                   group={folderBackedProjectGroup}
                   label={label}
                   hostId={projectGroupHostIdForHeader}
                   onDelete={ctx.onDeleteProjectGroup}
                 />
-                {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
               </div>
             </div>
           </div>

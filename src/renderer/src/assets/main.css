@@ -117,6 +117,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-grid-view-active: var(--grid-view-active);
+  --color-grid-view-unread: var(--grid-view-unread);
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
   --color-panel-surface: var(--panel-surface);
@@ -387,6 +389,10 @@
   --input: #e5e5e5;
   --ring: #a1a1a1;
   --terminal-pane-locate: var(--color-blue-600);
+  /* The grid view's active cell: selection state, so it may carry colour. */
+  --grid-view-active: var(--color-blue-500);
+  /* A grid cell with agent output not read since it was last active. */
+  --grid-view-unread: var(--color-green-600);
   --ai-action-accent: var(--color-violet-500);
   /* Use one question hue across surfaces, distinct from working-yellow. */
   --agent-question: var(--color-orange-600);
@@ -579,6 +585,8 @@
   --input: rgb(255 255 255 / 0.15);
   --ring: #737373;
   --terminal-pane-locate: var(--color-blue-400);
+  --grid-view-active: var(--color-blue-400);
+  --grid-view-unread: var(--color-green-500);
   --ai-action-accent: var(--color-violet-400);
   --agent-question: var(--color-orange-500);
   --agent-working-text: var(--color-yellow-400);
@@ -3154,6 +3162,13 @@ html.native-shell .app-layout {
     color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
   );
   box-shadow: none;
+}
+
+/* The active grid cell's sidebar row carries the cell's blue frame. An outline, because the card
+   states above own border and box-shadow. */
+[data-worktree-card-surface][data-grid-view-active-cell] {
+  outline: 2px solid var(--grid-view-active);
+  outline-offset: -2px;
 }
 
 /* #15971: the wash matches the pill's fill, so its border carries the shape. A neutral sidebar tint

@@ -1,6 +1,7 @@
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
+import { gridViewWritesSettled } from '../ipc/grid-view-state'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { killAllPty } from '../ipc/pty/provider/kill-all'
@@ -266,6 +267,8 @@ export function beginDesktopCoreShutdown(
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
-    { name: 'state', promise: storeFlush }
+    { name: 'state', promise: storeFlush },
+    // The grid view's last save, sent as the window unloaded.
+    { name: 'grid-view', promise: gridViewWritesSettled() }
   ]
 }

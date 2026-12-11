@@ -126,6 +126,7 @@ function WorkspaceBoardToolbarButton({
             aria-label={t('auto.components.sidebar.SidebarToolbar.49f62c5665', 'Workspace board')}
             aria-pressed={workspaceBoardOpen}
             data-workspace-board-trigger=""
+            data-workspace-board-toggle=""
             data-workspace-board-preview={workspaceBoardDragPreviewOpen ? 'true' : undefined}
             onClick={handleWorkspaceBoardClick}
             className="text-muted-foreground"

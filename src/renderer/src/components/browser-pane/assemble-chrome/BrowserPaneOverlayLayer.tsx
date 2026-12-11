@@ -22,6 +22,7 @@ import { ClientHostedBrowserHostRowPane } from './client-hosted/client-hosted-br
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 import { BrowserExtensionSidePanelDock } from '../extension-side-panel/BrowserExtensionSidePanelDock'
+import { activateGridCell } from '@/lib/workspace/grid-view/grid-view-activation'
 
 // Why: Electron <webview> destroys its guest on DOM reparent, so BrowserPanes render at worktree level and moving a tab between groups only swaps the overlay's CSS position-anchor.
 
@@ -153,6 +154,8 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   )
   const focusGroup = useAppStore((state) => state.focusGroup)
   const isFloatingWorkspace = isFloatingWorkspaceId(worktreeId)
+  // A shown grid cell that isn't the active workspace must not answer browser chords.
+  const ownsKeyboard = useAppStore((state) => state.activeWorktreeId === worktreeId)
   const knownFocusedGroupId = useMemo(
     () =>
       focusedGroupId !== undefined && groups.some((group) => group.id === focusedGroupId)
@@ -206,6 +209,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
           )?.groupId
         : undefined
       if (groupId) {
+        activateGridCell(worktreeId)
         focusOwningGroup(groupId)
       }
     })
@@ -218,18 +222,19 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         const isActive = Boolean(isWorktreeActive && assignment && assignment.isActiveInGroup)
         const inFocusedGroup =
           knownFocusedGroupId !== undefined && assignment?.groupId === knownFocusedGroupId
-        const chromeShortcutScope: BrowserChromeShortcutScope = !isActive
-          ? 'inactive'
-          : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
-            isFloatingWorkspace
-            ? inFocusedGroup
-              ? 'owned-target-focused'
-              : 'owned-target'
-            : knownFocusedGroupId === undefined
-              ? 'owned-target'
-              : inFocusedGroup
-                ? 'focused'
-                : 'inactive'
+        const chromeShortcutScope: BrowserChromeShortcutScope =
+          !isActive || (!isFloatingWorkspace && !ownsKeyboard)
+            ? 'inactive'
+            : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
+              isFloatingWorkspace
+              ? inFocusedGroup
+                ? 'owned-target-focused'
+                : 'owned-target'
+              : knownFocusedGroupId === undefined
+                ? 'owned-target'
+                : inFocusedGroup
+                  ? 'focused'
+                  : 'inactive'
         return (
           <BrowserOverlaySlot
             key={browserTab.id}

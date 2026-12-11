@@ -1,3 +1,5 @@
+import { activateGridCellFromFocus } from '@/lib/workspace/grid-view/grid-view-focus-activation'
+import { focusActiveGridCell } from './focus-active-grid-cell'
 import React, { useMemo } from 'react'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
@@ -10,6 +12,7 @@ import {
   shouldMountRetainedBrowserOverlay
 } from '../../browser-pane/host-guest/retention/browser-worktree-surface-paintability'
 import TabGroupSplitLayout from '../../tab-group/TabGroupSplitLayout'
+import { GridViewCellContext } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import { useReleasedLayoutInputs } from './released-layout-inputs'
 import { layoutHoldsOnlyOverlayViews } from './released-layout-eligibility'
 import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
@@ -22,6 +25,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   layout,
   focusedGroupId,
   isVisible,
+  cellStyle,
+  onCellPointerDown,
   shouldMeasureHiddenWorktree,
   prewarmStage,
   shouldColdParkTerminalPanes,
@@ -36,6 +41,9 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   layout: TabGroupLayoutNode
   focusedGroupId?: string
   isVisible: boolean
+  /** Grid view: places this surface in its cell instead of filling the workbench. */
+  cellStyle?: React.CSSProperties
+  onCellPointerDown?: (worktreeId: string) => void
   shouldMeasureHiddenWorktree: boolean
   /** Hover intent: mount, then lay out, then render the revealable terminals while hidden. */
   prewarmStage: TerminalPrewarmStage | null
@@ -79,38 +87,54 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
             ? 'absolute inset-0 flex opacity-0 pointer-events-none'
             : 'absolute inset-0 hidden'
       }
+      style={cellStyle}
+      onPointerDownCapture={onCellPointerDown ? () => onCellPointerDown(worktreeId) : undefined}
+      // Focus reaching a cell another way (Tab, assistive tech) makes it the active one too, but
+      // only right after user input: focus that moves by itself never switches the active cell.
+      // A refused move hands DOM focus back to the active cell, so typing still reaches it.
+      onFocusCapture={
+        onCellPointerDown
+          ? () => {
+              if (!activateGridCellFromFocus(worktreeId)) {
+                focusActiveGridCell()
+              }
+            }
+          : undefined
+      }
       inert={!isVisible}
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
     >
-      {surfaceReleased ? null : (
-        <TabGroupSplitLayout
-          layout={layout}
+      <GridViewCellContext.Provider value={cellStyle !== undefined}>
+        {surfaceReleased ? null : (
+          <TabGroupSplitLayout
+            layout={layout}
+            worktreeId={worktreeId}
+            focusedGroupId={focusedGroupId}
+            isWorktreeActive={isVisible}
+          />
+        )}
+        <WorkspacePaneOverlayLayers
           worktreeId={worktreeId}
-          focusedGroupId={focusedGroupId}
-          isWorktreeActive={isVisible}
+          worktreePath={worktreePath}
+          isVisible={isVisible}
+          shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
+          hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
+          shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
+          isForceParked={isForceParked}
+          activityTerminalPortals={activityTerminalPortals}
+          backgroundMountTabIds={backgroundMountTabIds}
+          activationDeferredMountTabIds={activationDeferredMountTabIds}
+          surfaceReleased={surfaceReleased}
+          mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({
+            isWorktreeVisible: isVisible,
+            hasDeferredBackgroundMounts: hasPendingBackgroundMounts,
+            needsBrowserGuestPaint
+          })}
+          mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+          useWindowChatSurface
         />
-      )}
-      <WorkspacePaneOverlayLayers
-        worktreeId={worktreeId}
-        worktreePath={worktreePath}
-        isVisible={isVisible}
-        shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
-        hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
-        shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
-        isForceParked={isForceParked}
-        activityTerminalPortals={activityTerminalPortals}
-        backgroundMountTabIds={backgroundMountTabIds}
-        activationDeferredMountTabIds={activationDeferredMountTabIds}
-        surfaceReleased={surfaceReleased}
-        mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({
-          isWorktreeVisible: isVisible,
-          hasDeferredBackgroundMounts: hasPendingBackgroundMounts,
-          needsBrowserGuestPaint
-        })}
-        mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
-        useWindowChatSurface
-      />
+      </GridViewCellContext.Provider>
     </div>
   )
 })

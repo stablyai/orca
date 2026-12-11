@@ -14,6 +14,7 @@ import {
   selectAppRailWidth,
   selectRailPageHidesWorkspaceList
 } from '../../components/app-rail/app-rail-layout'
+import { useIsGridViewShown } from '@/lib/workspace/grid-view/grid-view-store'
 import {
   hasRequestedBackgroundTerminalWorktreeMount,
   subscribeBackgroundTerminalWorktreeMountRequests
@@ -30,6 +31,7 @@ export function useAppChromeLayout() {
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
+  const gridViewShown = useIsGridViewShown()
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
@@ -94,7 +96,7 @@ export function useAppChromeLayout() {
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(SYNC_FIT_PANES_EVENT))
-  }, [sidebarOpen, rightSidebarOpen, appRailWidth])
+  }, [sidebarOpen, rightSidebarOpen, appRailWidth, gridViewShown])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
   const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
@@ -142,7 +144,8 @@ export function useAppChromeLayout() {
     shouldMountTerminalWorkbench,
     showSidebar,
     // Keep the pending composer in the same viewport as the workspace it hands off to.
-    showRightSidebarControls: canShowRightSidebarForView(activeView),
+    // The right sidebar belongs to one workspace; the grid shows several (focus mode brings it back).
+    showRightSidebarControls: canShowRightSidebarForView(activeView) && !gridViewShown,
     showTitlebarAppName: settings?.showTitlebarAppName !== false,
     showTitlebarExpandButton: workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded,
     // Whether the list shows (the saved state, except collapsed on a rail page).

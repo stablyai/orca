@@ -22,6 +22,8 @@ import {
   WslMoveFolderWorkspaceMenuItem,
   WslMoveProjectMenuItem
 } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import { AddToGridViewMenuItem } from './AddToGridViewMenuItem'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -165,6 +167,13 @@ export function WorktreeContextMenuPopup({
           )}
           {!isMultiContext && (
             <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+          )}
+          {!isMultiContext && (
+            <AddToGridViewMenuItem
+              worktreeId={worktree.id}
+              executionHostId={worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)}
+              disabled={isDeleting}
+            />
           )}
           {!openedFromAgentRow && (
             <>

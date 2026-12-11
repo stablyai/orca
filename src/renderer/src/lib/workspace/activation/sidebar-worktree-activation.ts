@@ -1,9 +1,11 @@
 import {
-  activateAndRevealFolderWorkspace,
-  activateAndRevealWorktree
+  activateAndRevealFolderWorkspaceWithOutcome,
+  activateAndRevealWorktreeWithOutcome
 } from '@/lib/workspace/activation/worktree-activation'
+import { useAppStore } from '@/store'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { toast } from 'sonner'
+import { focusGridViewForSidebarOpen } from '@/lib/workspace/grid-view/grid-view-activation'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { EphemeralVmWorkspaceLifecycleResult } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
@@ -26,23 +28,31 @@ export async function activateWorktreeFromSidebar(
   executionHostId?: ExecutionHostId,
   options?: { revealInSidebar?: boolean }
 ): Promise<void> {
+  const previousActiveId = useAppStore.getState().activeWorktreeId
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
-    activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
+    const outcome = activateAndRevealFolderWorkspaceWithOutcome(workspaceScope.folderWorkspaceId, {
       navigationIntent: 'user-open',
       showWorkspaceList: true,
       ...options,
       ...(executionHostId ? { executionHostId } : {})
     })
+    // With a grid view open, a sidebar open shows that workspace alone (focus mode); a refused one leaves it.
+    if (!('refused' in outcome)) {
+      focusGridViewForSidebarOpen(previousActiveId)
+    }
     return
   }
   // Keep navigation independent from an optional runtime wake IPC.
-  activateAndRevealWorktree(worktreeId, {
+  const outcome = activateAndRevealWorktreeWithOutcome(worktreeId, {
     navigationIntent: 'user-open',
     showWorkspaceList: true,
     revealInSidebar: false,
     ...(executionHostId ? { executionHostId } : {})
   })
+  if (!('refused' in outcome)) {
+    focusGridViewForSidebarOpen(previousActiveId)
+  }
 
   await resumeEphemeralVmWorkspace(worktreeId)
 }

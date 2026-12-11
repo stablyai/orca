@@ -1,4 +1,5 @@
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
+import type { GridViewSettings } from './grid-view-settings'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
@@ -99,6 +100,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &
   TerminalScrollSettings &
+  GridViewSettings &
   TerminalBoldBrightSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &

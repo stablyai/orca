@@ -54,6 +54,7 @@ export type WorktreePointerDrag = {
   previewOffsetX: number
   previewOffsetY: number
   workspaceBoardDragPreviewRequested: boolean
+  workspaceBoardButtonDwellTimer: ReturnType<typeof setTimeout> | null
   frameId: number | null
   reorderIntent: { dropIndex: number; pointerY: number; startedAt: number } | null
   latestBoardDropTarget: WorkspaceKanbanCardTrackedDropTarget | null

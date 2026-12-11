@@ -76,6 +76,10 @@ export function keybindingMainProcessConflictGroups(
   const groups = new Set(keybindingConflictGroups(definition))
   if (isKeybindingInterceptedByMainProcess(definition)) {
     for (const scope of scopes) {
+      // Why: main yields grid chords to the renderer while the grid is on screen, so they never meet there.
+      if (scope === 'gridView') {
+        continue
+      }
       if (scope !== 'browser' || isKeybindingInterceptedBeforeBrowserChords(definition)) {
         groups.add(scope)
       }

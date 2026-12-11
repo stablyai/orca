@@ -14,6 +14,10 @@ type FocusTerminalTabSurfaceOptions = {
   /** Rename return only: claim an idle chat composer now instead of queueing a replayable reveal request. */
   oneShotChatComposerFocus?: boolean
   shouldFocus?: () => boolean
+  /** Limits the last-resort fallback to this root (a grid cell), never another cell's terminal. */
+  fallbackRoot?: () => ParentNode | null
+  /** Called when the scoped fallback finds no terminal to focus (e.g. still restoring). */
+  onNoFallbackTarget?: () => void
   onImeRefocusSkipped?: (activeElement: Element | null) => void
   refreshImeContext?: boolean
 }
@@ -112,11 +116,15 @@ export function focusTerminalTabSurface(
         }
         return
       }
-      const fallback = document.querySelector(
-        `${UNCOVERED_TERMINAL_LEAF_SELECTOR} .xterm-helper-textarea`
-      ) as HTMLElement | null
+      const fallbackRoot = options.fallbackRoot ? options.fallbackRoot() : document
+      const fallback =
+        fallbackRoot?.querySelector<HTMLElement>(
+          `${UNCOVERED_TERMINAL_LEAF_SELECTOR} .xterm-helper-textarea`
+        ) ?? null
       if (fallback) {
         focusTerminalHelper(fallback, options)
+      } else {
+        options.onNoFallbackTarget?.()
       }
     })
     pendingFocusFrameIds.push(secondFrameId)

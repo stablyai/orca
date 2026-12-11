@@ -132,7 +132,9 @@ function captureAuthorityInputs(state: WorkspaceTerminalHostAuthorityState): Aut
 }
 
 export function createWorkspaceTerminalHostAuthoritySelector(
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  /** The host the caller knows owns the workspace (a grid cell's recorded host). */
+  executionHostId?: ExecutionHostId
 ): (state: WorkspaceTerminalHostAuthorityState) => HostLiveTerminalProbeVerdict {
   let previousInputs: AuthorityInputs | null = null
   let previousResult: HostLiveTerminalProbeVerdict = 'none'
@@ -142,7 +144,7 @@ export function createWorkspaceTerminalHostAuthoritySelector(
       return previousResult
     }
     previousInputs = inputs
-    previousResult = resolveWorkspaceTerminalHostAuthority(state, worktreeId)
+    previousResult = resolveWorkspaceTerminalHostAuthority(state, worktreeId, executionHostId)
     return previousResult
   }
 }

@@ -14,7 +14,7 @@ export function TerminalLegacyBrowserPanes({
     activeTabType,
     activeView,
     browserTabsByWorktree,
-    renderedActiveWorktreeId,
+    shownWorktreeIds,
     workspaceSurfaces
   } = controller
   return (
@@ -25,8 +25,7 @@ export function TerminalLegacyBrowserPanes({
     >
       {workspaceSurfaces.map((workspace) => {
         const browserTabs = browserTabsByWorktree[workspace.id] ?? []
-        const isVisibleWorktree =
-          activeView === 'terminal' && workspace.id === renderedActiveWorktreeId
+        const isVisibleWorktree = activeView === 'terminal' && shownWorktreeIds.has(workspace.id)
         if (browserTabs.length === 0) {
           return null
         }

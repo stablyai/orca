@@ -7,6 +7,11 @@ import {
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
+import {
+  isPointOverWorkspaceBoardToggle,
+  requestBoardPreviewForDrag
+} from './board-preview-on-drag'
+import { canUseGridView } from '@/lib/workspace/grid-view/grid-view-store'
 import { getPointerDropStatusTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
 import type {
   ShouldShowWorkspaceBoardDropIndicator,
@@ -95,15 +100,15 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     ctx.clearWorktreeDrag()
     return
   }
-  // Expose the board drop target when dragging starts, before the pointer reaches the sidebar edge.
-  if (
-    !drag.workspaceBoardDragPreviewRequested &&
-    !args.workspaceBoardOpen &&
-    !hasWorkspaceKanbanSidebarDropBoard()
-  ) {
-    drag.workspaceBoardDragPreviewRequested = true
-    args.onWorkspaceBoardDragPreviewStart()
-  }
+  // Expose the board drop target when dragging starts, before the pointer reaches the sidebar edge;
+  // with the grid view available, only once the pointer rests on a board control.
+  requestBoardPreviewForDrag({
+    drag,
+    boardShown: args.workspaceBoardOpen || hasWorkspaceKanbanSidebarDropBoard(),
+    gridViewAvailable: canUseGridView(),
+    isOverBoardToggle: isPointOverWorkspaceBoardToggle,
+    startPreview: args.onWorkspaceBoardDragPreviewStart
+  })
   const boardTarget = updateWorkspaceKanbanSidebarDropTargetVisual({
     x: drag.currentX,
     y: drag.currentY,

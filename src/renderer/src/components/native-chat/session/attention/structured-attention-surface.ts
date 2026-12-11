@@ -6,7 +6,11 @@ import type {
   AgentAttentionSurfaceAdmission,
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
-import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
+import {
+  isTabOnScreen,
+  isWorkspaceInSight,
+  isWorkspaceOnScreen
+} from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
@@ -75,7 +79,8 @@ export function createStructuredAttentionSurface(state: StoreSnapshot): AgentAtt
     },
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
-    isWorkspaceActive: (workspaceId) => state.activeWorktreeId === workspaceId,
+    // A grid cell in sight gets no desktop notification, though its output stays unread until active.
+    isWorkspaceActive: (workspaceId) => isWorkspaceInSight(state, workspaceId),
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => {

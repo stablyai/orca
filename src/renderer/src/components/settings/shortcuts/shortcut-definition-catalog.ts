@@ -1,3 +1,4 @@
+import { GRID_VIEW_ACTION_IDS } from '../../../../../shared/keybindings/definitions-grid-view'
 import {
   findKeybindingConflictsForDefinitions,
   formatKeybindingList
@@ -40,6 +41,8 @@ export function buildShortcutDefinitionCatalog(
     floatingWorkspaceShortcutsActive: boolean
     /** Fail-open like the setting: only a profile stamped as new drops the board row. */
     workspaceBoardAvailable?: boolean
+    /** Off (web client, or the experimental setting off): the grid's rows are not listed or checked. */
+    gridViewAvailable?: boolean
   },
   t: Translate = translate
 ): ShortcutDefinitionCatalog {
@@ -57,7 +60,8 @@ export function buildShortcutDefinitionCatalog(
   )
   const inactiveActionIds: readonly KeybindingActionId[] = [
     ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive),
-    ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : [])
+    ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : []),
+    ...(options.gridViewAvailable === false ? GRID_VIEW_ACTION_IDS : [])
   ]
   // Rows, conflicts and the live map agree: an inactive action is neither listed nor checked.
   const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions, inactiveActionIds)

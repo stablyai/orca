@@ -1,3 +1,4 @@
+import { activateNeighbourOfEmptiedCell } from '@/lib/workspace/grid-view/grid-view-activation'
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
@@ -260,6 +261,8 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
           if (browserTab) {
             current.setActiveBrowserTab(browserTab.id)
             current.setActiveTabType('browser', owningWorktreeId)
+          } else if (activateNeighbourOfEmptiedCell(owningWorktreeId)) {
+            // A grid cell stays on screen, empty, with its neighbour active.
           } else if (options?.reason === 'pty-exit') {
             runAsAutomaticDeselection(() => current.setActiveWorktree(null))
           } else {

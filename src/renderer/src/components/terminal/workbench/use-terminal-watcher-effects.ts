@@ -1,4 +1,5 @@
 import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-mount'
+import { addShownWorktreeTransitions } from '../workspace-mounting/shown-worktree-transitions'
 import { useEffect, useRef } from 'react'
 import { useTerminalStartupActivation } from '../workspace-mounting/use-terminal-startup-activation'
 import { useTerminalParkingWorkspaceChanges } from '../../terminal-pane/parking/use-terminal-parking-workspace-changes'
@@ -47,6 +48,7 @@ type TerminalWatcherController = Pick<
   | 'pendingStartupByTabId'
   | 'reconcileWorktreeTabModel'
   | 'renderedActiveWorktreeId'
+  | 'shownWorktreeIds'
   | 'startupTerminalTabHold'
   | 'tabsByWorktree'
   | 'terminalParkingEnabled'
@@ -78,6 +80,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
+    shownWorktreeIds,
     startupTerminalTabHold,
     tabsByWorktree,
     terminalParkingEnabled,
@@ -103,6 +106,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
       effectiveParkedTerminalWorktreeIds,
       evictionExemptTerminalTabIds,
       renderedActiveWorktreeId,
+      shownWorktreeIds,
       startupTerminalTabHold,
       workspaceSurfaceIds
     }
@@ -130,17 +134,11 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
           dirty.add(renderedActiveWorktreeId)
         }
       }
-      if (
-        previous.activeView !== activeView ||
-        previous.renderedActiveWorktreeId !== renderedActiveWorktreeId
-      ) {
-        if (previous.renderedActiveWorktreeId) {
-          dirty.add(previous.renderedActiveWorktreeId)
-        }
-        if (renderedActiveWorktreeId) {
-          dirty.add(renderedActiveWorktreeId)
-        }
-      }
+      addShownWorktreeTransitions(dirty, previous, {
+        activeView,
+        renderedActiveWorktreeId,
+        shownWorktreeIds
+      })
       if (previous.startupTerminalTabHold !== startupTerminalTabHold) {
         if (previous.startupTerminalTabHold) {
           dirty.add(previous.startupTerminalTabHold.worktreeId)
@@ -211,7 +209,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
       if (!anyMountedWorktreeHasLayout && mountedWorktreeIdsRef.current.has(workspaceId)) {
         const mountedParkedTabIds = new Set<string>()
         parkedTabIds = mountedParkedTabIds
-        const isVisible = activeView === 'terminal' && workspaceId === renderedActiveWorktreeId
+        const isVisible = activeView === 'terminal' && shownWorktreeIds.has(workspaceId)
         const shouldMeasureHiddenWorktree =
           !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspaceId)
         const parked =
@@ -291,6 +289,7 @@ export function useTerminalWatcherEffects(controller: TerminalWatcherController)
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
     renderedActiveWorktreeId,
+    shownWorktreeIds,
     startupTerminalTabHold,
     tabsByWorktree,
     terminalParkingEnabled,

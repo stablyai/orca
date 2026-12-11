@@ -162,6 +162,22 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      gridView: {
+        title: translate('gridView.settings.title', 'Grid view'),
+        description: translate(
+          'gridView.settings.description',
+          'Shows several projects side by side. Drag a project from the sidebar onto the workspace, or use Add to View on its menu.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('gridView.settings.keywords.grid', 'grid'),
+          ...translateSearchKeyword('gridView.settings.keywords.split', 'side by side'),
+          ...translateSearchKeyword('gridView.settings.keywords.projects', 'projects')
+        ]
+      },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
@@ -221,7 +237,10 @@ function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        // The grid view is desktop-only; web clients never show its switch.
+        (key !== 'gridView' || !isWebClientLocation())
     )
 )
 

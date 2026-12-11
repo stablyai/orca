@@ -1,6 +1,6 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import React, { useCallback, useEffect } from 'react'
+import React, { useCallback, useContext, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
@@ -29,6 +29,8 @@ import {
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
+import { gridTabHasUnread, showsTabUnreadWash, tabUnreadWashClassName } from './tab-unread-wash'
+import { GridViewCellContext } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
@@ -84,6 +86,7 @@ export default function SortableTab({
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
+  const inGridCell = useContext(GridViewCellContext)
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
   const hasUnreadActivity = useAppStore(
     (s) =>
@@ -93,7 +96,9 @@ export default function SortableTab({
         completionTabId: statusTabId,
         unreadTerminalTabs: s.unreadTerminalTabs,
         unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
-      })
+      }) ||
+      // A grid cell's tab follows its header: an unacknowledged finished turn is unread too.
+      (inGridCell && gridTabHasUnread(s, tab.worktreeId, statusTabId, isActive))
   )
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
@@ -237,11 +242,17 @@ export default function SortableTab({
         }
       }}
     >
-      {showUnreadActivity && (
+      {showsTabUnreadWash({
+        hasUnread: hasUnreadActivity,
+        editing: isEditing,
+        live: isTerminalTabActivityLive(activityStatus),
+        inGridCell
+      }) && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
+          className={`pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] ${tabUnreadWashClassName(inGridCell)}`}
+          data-tab-unread-wash={inGridCell ? 'grid' : undefined}
         />
       )}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />

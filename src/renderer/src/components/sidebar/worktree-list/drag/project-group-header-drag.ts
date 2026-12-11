@@ -1,3 +1,4 @@
+import { gridViewProjectGroupDrag } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
@@ -23,6 +24,7 @@ import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autosc
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
+import { useReleaseGridDragOnUnmount } from './use-release-grid-drag-on-unmount'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
@@ -133,6 +135,8 @@ export function useProjectGroupHeaderDrag({
         setSessionArmed(false)
         return
       }
+      // Escape, pointer cancel or blur must also release the grid's drop overlay.
+      gridViewProjectGroupDrag.end()
       try {
         session.handleEl.releasePointerCapture(session.pointerId)
       } catch {
@@ -241,6 +245,7 @@ export function useProjectGroupHeaderDrag({
       }
       refreshHeaderRects()
       applyDrop(session.groupId, computeDrop(event.clientY))
+      gridViewProjectGroupDrag.track(event)
       ensureAutoscroll()
     }
     const onPointerUp = (event: PointerEvent): void => {
@@ -248,7 +253,8 @@ export function useProjectGroupHeaderDrag({
       if (!session || event.pointerId !== session.pointerId) {
         return
       }
-      endDrag(true)
+      // A folder project released over the grid view goes there instead of being reordered.
+      endDrag(!gridViewProjectGroupDrag.drop(session, event))
     }
     const onPointerCancel = (event: PointerEvent): void => {
       const session = dragSessionRef.current
@@ -290,6 +296,8 @@ export function useProjectGroupHeaderDrag({
     refreshHeaderRects,
     sessionArmed
   ])
+
+  useReleaseGridDragOnUnmount(dragSessionRef)
 
   useHeaderDragBodyCursor(state.draggingGroupId !== null)
 
