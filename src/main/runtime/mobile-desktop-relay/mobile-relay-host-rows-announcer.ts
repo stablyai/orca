@@ -106,7 +106,7 @@ export class RelayHostRowsAnnouncer {
         }
         const again = (): void => this.coalescer.schedule(environmentId)
         const gate = this.sources.noticeGate ?? ((_id, _exact, now) => now())
-        gate(environmentId, server.plainReaders.size > 0, announce, again)
+        gate(environmentId, this.heldByPlainReader(server.host), announce, again)
       },
       { flushMs: ROWS_FLUSH_MS, maxWaitMs: ROWS_MAX_WAIT_MS }
     )
