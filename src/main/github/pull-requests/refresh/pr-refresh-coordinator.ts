@@ -39,7 +39,7 @@ import {
   type PRBranchReadResult
 } from '../../client/lookup/pr-branch-read-resources'
 import { hostedPRReadSettlement } from './hosted-pr-read-settlement'
-
+import { registerPRRefreshCoordinatorHooks } from './pr-refresh-runtime-hooks'
 const retry = new PRRefreshRetryState()
 // Dropping an old gate index entry must not forget a visible row's current failure.
 const queue = new PRRefreshQueue((key) => {
@@ -298,3 +298,8 @@ export function refreshPRNow(
     options
   )
 }
+registerPRRefreshCoordinatorHooks({
+  retimeForCadence: retimePRRefreshesForCadence,
+  pruneWorktreeAliases: pruneWorktreePRRefreshAliases,
+  addOutcomeObserver: addPRRefreshOutcomeObserver
+})

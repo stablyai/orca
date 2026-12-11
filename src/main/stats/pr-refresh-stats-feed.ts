@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import type { PRSnapshotReply } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { Repo } from '../../shared/repository/repo-types'
-import { addPRRefreshOutcomeObserver } from '../github/pull-requests/refresh/pr-refresh-coordinator'
+import { addPRRefreshOutcomeObserverLazy } from '../github/pull-requests/refresh/pr-refresh-runtime-hooks'
 import type { StatsCollector } from './collector'
 
 type PRStatsSink = Pick<StatsCollector, 'hasCountedPR' | 'record'>
@@ -26,7 +26,7 @@ export function feedPRRefreshStats(
   stats: PRStatsSink,
   getRepos: () => readonly Repo[]
 ): () => void {
-  return addPRRefreshOutcomeObserver((candidate, outcome) => {
+  return addPRRefreshOutcomeObserverLazy((candidate, outcome) => {
     const repos = getRepos()
     const repo =
       repos.find((entry) => entry.id === candidate.repoId) ??

@@ -13,7 +13,7 @@ import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/remo
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
-import { pruneWorktreePRRefreshAliases } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
+import { pruneWorktreePRRefreshAliasesIfLoaded } from '../../../github/pull-requests/refresh/pr-refresh-runtime-hooks'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
 import {
   dropRemovedWorktreeProcessState,
@@ -101,7 +101,7 @@ export function removeWorktreeMetadataAndTransientState(
   if (!preservesSameIdOwner) {
     dropRemovedWorktreeProcessState(worktreeId)
     // Keep Electron-dependent desktop PR cleanup outside the runtime-shared drop.
-    pruneWorktreePRRefreshAliases(worktreeId)
+    pruneWorktreePRRefreshAliasesIfLoaded(worktreeId)
     // Paired clients can own browser sessions here; retire them with the workspace.
     runtime.releaseRemovedWorktreeHostSessions(worktreeId, entryPoint)
   }

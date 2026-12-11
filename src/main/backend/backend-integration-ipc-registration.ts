@@ -4,7 +4,6 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import { setGitHubWorkItemMutationPort } from '../github/work-items/github-work-item-mutation-port'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
-import { registerGitHubPRRefreshHandlers } from '../ipc/source-control/github-pr-refresh-handlers'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
@@ -12,6 +11,13 @@ import type { BackendExposedCoreServices } from './core-runtime'
 
 const channelsByPrefix = (prefix: string) =>
   BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((c) => c.startsWith(prefix))
+
+const GITHUB_PR_REFRESH_CHANNELS = [
+  'gh:prForBranch',
+  'gh:refreshPRNow',
+  'gh:enqueuePRRefresh',
+  'gh:reportVisiblePRRefreshCandidates'
+] as const
 
 const GITHUB_WORK_ITEM_CHANNELS = [
   'gh:issue',
@@ -116,13 +122,17 @@ export function registerBackendIntegrationIpcHandlers(
     }
   })
 
-  registerGitHubPRRefreshHandlers(store, services.stats, runtime, registrar, {
-    isRendererOpen: hasLiveSender,
-    sendToTrustedUI: (channel, payload) => {
-      if (channel === 'gh:prRefreshEvent' && hasLiveDesktopRenderer()) {
-        hostSend(null, 'gh:prRefreshEvent', [payload])
+  registerLazyBackendIpcGroup(registrar, GITHUB_PR_REFRESH_CHANNELS, async (ipc) => {
+    const { registerGitHubPRRefreshHandlers } =
+      await import('../ipc/source-control/github-pr-refresh-handlers')
+    registerGitHubPRRefreshHandlers(store, services.stats, runtime, ipc, {
+      isRendererOpen: hasLiveSender,
+      sendToTrustedUI: (channel, payload) => {
+        if (channel === 'gh:prRefreshEvent' && hasLiveDesktopRenderer()) {
+          hostSend(null, 'gh:prRefreshEvent', [payload])
+        }
       }
-    }
+    })
   })
 
   registerLazyBackendIpcGroup(registrar, GITHUB_WORK_ITEM_CHANNELS, async (ipc) => {
