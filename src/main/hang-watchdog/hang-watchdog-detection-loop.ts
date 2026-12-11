@@ -30,6 +30,8 @@ export function createHangWatchdogDetectionLoop(
   let lastHeartbeatAt = config.now()
   let lastTickAt = config.now()
   let detected: 'stall' | 'hang' | null = null
+  // Sleep gaps observed during an active hang are subtracted so wake recovery reports awake hang time (#51119).
+  let hangSleepGapMs = 0
   // A heartbeat received while the tick was overdue came after the wake; the overdue tick keeps it.
   let wokeHeartbeat = false
   return {
@@ -44,10 +46,23 @@ export function createHangWatchdogDetectionLoop(
         }
         lastTickAt = now
         detected = null
+        hangSleepGapMs = 0
         config.onStallEndedBySleep?.(tickGap)
-      } else if (detected) {
+      } else if (detected === 'hang' && now - lastTickAt > sleepGapMs) {
+        const tickGap = now - lastTickAt
+        if (tickGap > config.timeoutMs) {
+          config.onWatchdogGap?.(tickGap, lastTickAt)
+        }
+        lastTickAt = now
+        const awakeSilentMs = Math.max(0, silentMs - hangSleepGapMs - tickGap)
         detected = null
-        config.onHangResolved(silentMs)
+        hangSleepGapMs = 0
+        config.onHangResolved(awakeSilentMs)
+      } else if (detected) {
+        const awakeSilentMs = Math.max(0, silentMs - hangSleepGapMs)
+        detected = null
+        hangSleepGapMs = 0
+        config.onHangResolved(awakeSilentMs)
       } else if (stallMs !== null && silentMs > stallMs && now - lastTickAt <= sleepGapMs) {
         // A tick-gap reset already moved lastHeartbeatAt past any sleep, so this silence was main's.
         config.onStallMissed?.(silentMs, lastHeartbeatAt)
@@ -68,6 +83,8 @@ export function createHangWatchdogDetectionLoop(
         if (detected === 'stall') {
           detected = null
           config.onStallEndedBySleep?.(tickGap)
+        } else if (detected === 'hang') {
+          hangSleepGapMs += tickGap
         }
         // A wake heartbeat older than a sleep gap predates another sleep; it no longer marks main's start.
         if (!detected && !(wokeHeartbeat && now - lastHeartbeatAt <= sleepGapMs)) {
@@ -82,6 +99,7 @@ export function createHangWatchdogDetectionLoop(
       const unresponsiveMs = now - lastHeartbeatAt
       if (unresponsiveMs > config.timeoutMs) {
         detected = 'hang'
+        hangSleepGapMs = 0
         config.onHangDetected(unresponsiveMs)
       } else if (!detected && stallMs !== null && unresponsiveMs > stallMs) {
         detected = 'stall'

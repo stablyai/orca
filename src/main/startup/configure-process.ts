@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { optOutOfMacosAutoFillHeuristics } from './macos-autofill-heuristics-opt-out'
 import { installBestEffortSocketTypeOfService } from '../network/best-effort-socket-type-of-service'
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
@@ -84,7 +85,10 @@ export function configureElectronNetworkCompatibility(
 
 export function disableUnsupportedChromiumFeatures(): void {
   appendDisabledChromiumFeatures([...DISABLED_CHROMIUM_FEATURES])
+  optOutOfMacosAutoFillHeuristics()
 }
+
+export { optOutOfMacosAutoFillHeuristics }
 
 // Hidden-page timers otherwise clamp to once/minute after five minutes, delaying agent notifications on every platform.
 export function optOutOfHiddenPageWakeUpThrottling(): void {

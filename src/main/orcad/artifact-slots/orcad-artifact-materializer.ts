@@ -21,7 +21,10 @@ import {
 } from '../../../shared/node-runtime/node-runtime-pin'
 import { findOrcadCachePath } from '../../node-runtime/orcad-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../../node-runtime/pinned-runtime-materializer'
-import { readOrcadArtifactVerificationRecord } from './orcad-artifact-verification-record'
+import {
+  readOrcadArtifactVerificationRecord,
+  type OrcadArtifactVerificationRecord
+} from './orcad-artifact-verification-record'
 import { orcadArtifactSlotName } from './orcad-artifact-slot-name'
 import {
   isCompleteArtifact,
@@ -51,6 +54,8 @@ type MaterializeOptions = PinnedRuntimeMaterializeOptions & {
 }
 
 const materializations = new Map<string, Promise<string>>()
+// Process-memory verification cache avoids re-hashing ~100 MB on sequential SSH connects without trusting userData disk records (#43301).
+const sessionVerificationRecords = new Map<string, OrcadArtifactVerificationRecord>()
 // Retain handed-out slots: concurrent deployments may still be reading them.
 const materializedVersions = new Set<string>()
 
@@ -79,7 +84,8 @@ export async function materializeOrcadArtifact(
     templateDir,
     cacheRoot,
     target,
-    trustVerificationRecord
+    trustVerificationRecord,
+    sessionRecordKey: trustVerificationRecord ? undefined : key
   }).finally(() => materializations.delete(key))
   materializations.set(key, pending)
   return waitForPromiseWithSignal(pending, options.signal)
@@ -91,10 +97,13 @@ export async function assembleOrcadArtifact(args: {
   target: NodeRuntimeTarget
   manifest?: OrcadTemplateManifest
   now?: () => number
-  /** Disabled for SSH/local serve: hash every launch without reading/writing records. */
+  /** Disabled for SSH/local serve: never read/write on-disk userData records. */
   trustVerificationRecord?: boolean
+  /** Process-memory key for reusing verified stat signatures within the same session (#43301). */
+  sessionRecordKey?: string
 }): Promise<string> {
   const trust = args.trustVerificationRecord === true
+  const useSessionRecord = !trust && args.sessionRecordKey !== undefined
   const manifest = args.manifest ?? (await readTemplateManifest(args.templateDir))
   const mobileWebAssets = templateMobileWebAssets(manifest)
   const sources = resolveTemplateArtifactSources(
@@ -106,8 +115,18 @@ export async function assembleOrcadArtifact(args: {
   const expected = resolveExpectedTemplateSha256(args.target, manifest, mobileWebAssets)
   const targetRoot = join(args.cacheRoot, args.target)
   const nowMs = (args.now ?? Date.now)()
-  const record = trust ? await readOrcadArtifactVerificationRecord(targetRoot) : null
-  const identity = await verifiedArtifactIdentity(sources, expected, record, nowMs, trust)
+  const record = trust
+    ? await readOrcadArtifactVerificationRecord(targetRoot)
+    : useSessionRecord
+      ? (sessionVerificationRecords.get(args.sessionRecordKey!) ?? null)
+      : null
+  const identity = await verifiedArtifactIdentity(
+    sources,
+    expected,
+    record,
+    nowMs,
+    trust || useSessionRecord
+  )
   await verifyTemplateMarkers(args.templateDir, args.target, manifest)
   const { fullVersion, sourceHashes } = identity
   const recordedSlot =
@@ -130,6 +149,14 @@ export async function assembleOrcadArtifact(args: {
     if (trust) {
       const slot = slotFromRecord ? recordedSlot : await signSlot(targetDir, sources, nowMs)
       await rememberVerification(targetRoot, record, identity, slot)
+    } else if (useSessionRecord && identity.signed) {
+      const slot = slotFromRecord ? recordedSlot : await signSlot(targetDir, sources, nowMs)
+      sessionVerificationRecords.set(args.sessionRecordKey!, {
+        version: 1,
+        contentDigest: identity.contentDigest,
+        sources: identity.signed,
+        slot
+      })
     }
     return targetDir
   }
@@ -160,6 +187,13 @@ export async function assembleOrcadArtifact(args: {
     if (trust) {
       // Fresh copies are unsettled, so the next launch must hash again.
       await rememberVerification(targetRoot, record, identity, null)
+    } else if (useSessionRecord && identity.signed) {
+      sessionVerificationRecords.set(args.sessionRecordKey!, {
+        version: 1,
+        contentDigest: identity.contentDigest,
+        sources: identity.signed,
+        slot: null
+      })
     }
     return targetDir
   } finally {
@@ -245,4 +279,5 @@ function resolveOrcadTemplateDir(): string {
 
 export function resetOrcadArtifactMaterializationsForTests(): void {
   materializations.clear()
+  sessionVerificationRecords.clear()
 }
