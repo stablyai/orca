@@ -17,12 +17,12 @@ import {
   requireInstalledStructuredHost,
   requireStructuredAgentAudience
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
-import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
+import { requireChatRunningHere } from './agent-conversation-running-chat'
 
 type SendRequest = { id: string; text: string; now?: boolean }
 
@@ -152,23 +152,10 @@ async function admitTarget(
       `Agent ${resolved.orcaSessionId} is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with \`orca orchestration send\` to its terminal handle, which \`orca agent show\` lists. Nothing was sent.`
     )
   }
-  const { record, store, orcaSessionId } = resolved
+  const { record, orcaSessionId } = resolved
   requireStructuredAgentAudience(ctx, record.provider)
-  // The session that continues the conversation now; the receipt names it, never a later one.
-  const running = resolveLineageRunningSession(store, record.sessionId)
-  if (running.kind === 'other-host') {
-    throw new AgentConversationRefusal(
-      CODES.unavailable,
-      `Agent ${orcaSessionId} runs on another host. Send to it there, or add \`--environment <host>\`. Nothing was sent.`
-    )
-  }
-  if (running.kind === 'unverifiable') {
-    throw new AgentConversationRefusal(
-      CODES.unavailable,
-      `Orca can't verify agent ${orcaSessionId}'s current conversation after /clear. Open the agent in Orca and try again. Nothing was sent.`
-    )
-  }
-  const { sessionId } = running
+  // The receipt names the session running the conversation now, never a later one.
+  const { sessionId } = requireChatRunningHere(resolved, 'send')
   if (sessionId.startsWith('bot-group-')) {
     // As the chat's own send refuses: a group member speaks through its room, for its audience.
     throw new AgentConversationRefusal(

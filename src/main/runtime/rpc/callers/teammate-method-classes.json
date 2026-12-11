@@ -698,6 +698,7 @@
     "accounts.zcodePlanClearApiKey",
     "accounts.zcodePlanCredentialsStatus",
     "accounts.zcodePlanSaveApiKey",
+    "agent.open",
     "agent.read",
     "agent.send",
     "agent.show",

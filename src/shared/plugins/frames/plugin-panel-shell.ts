@@ -204,6 +204,9 @@ ${PLUGIN_FRAME_FACADES_SCRIPT}  if (C.user) {
     orca.shell = Object.freeze({
       openExternal: function (url) { return userCall(C.user.openExternal, { url: String(url) }) }
     })
+    orca.agent = Object.freeze({
+      open: function (orcaSessionId) { return userCall(C.user.agentOpen, { orcaSessionId: String(orcaSessionId) }) }
+    })
     orca.files = Object.freeze({
       saveAs: function (options) {
         var o = options || {}

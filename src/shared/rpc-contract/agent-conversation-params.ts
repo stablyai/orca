@@ -22,6 +22,14 @@ export const AgentShowParams = lazyZodSchema(() =>
   })
 )
 
+export const AgentOpenParams = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing agent ID'),
+    /** Also move the host window to the agent's workspace and select its tab or pane. */
+    focus: z.boolean().optional()
+  })
+)
+
 export const AgentReadParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID'),
