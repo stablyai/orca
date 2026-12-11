@@ -3,7 +3,6 @@ import { attachWebgl, clearTerminalWebglAttachBackoff, disposeWebgl } from './pa
 import { canRetryPaneWebglAfterContextLoss } from './pane-webgl-context-loss-policy'
 import {
   setTerminalWebglAtlasRebuilder,
-  takeCoveredDetachedPane,
   type DeferredReattachVerdict
 } from './terminal-webgl-atlas-memory-rebuild'
 import {
@@ -13,7 +12,6 @@ import {
 } from './terminal-webgl-atlas-rebuild-interaction'
 import { isXtermInstanceDisposed } from '../terminal-output/xterm-instance-disposed'
 import { paintReplacementCanvasNow } from './terminal-render-pause-release'
-import { restoreDomRendererIfMissing } from './terminal-hidden-dom-renderer'
 
 export function clearPaneWebglContextLossForRetry(pane: ManagedPaneInternal): boolean {
   if (!pane.webglDisabledAfterContextLoss) {
@@ -49,22 +47,6 @@ export function rebuildAttachedWebgl(pane: ManagedPaneInternal): void {
   pane.webglRebuildDeferred = false
   disposeWebgl(pane)
   reattachDetachedWebgl(pane)
-}
-
-/** Gives WebGL back to a pane an atlas rebuild left detached under a chat cover that is now closing. */
-export function restoreWebglAfterChatCover(terminal: ManagedPaneInternal['terminal']): void {
-  const pane = takeCoveredDetachedPane(terminal)
-  if (
-    pane &&
-    !pane.webglAddon &&
-    !isXtermInstanceDisposed(pane.terminal) &&
-    pane.container.isConnected
-  ) {
-    reattachWebglIfNeeded(pane)
-    if (!pane.webglAddon) {
-      restoreDomRendererIfMissing(pane.terminal)
-    }
-  }
 }
 
 /** Detaches every renderer; returns those to reattach. */

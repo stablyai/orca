@@ -25,7 +25,14 @@ import {
   tryRetainHiddenPanesWebgl,
   type HiddenWebglRetentionOwner
 } from './terminal-webgl-hidden-retention'
+import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { isElementInVisiblePaneManager } from '../pane-manager-registry'
+import { isXtermInstanceDisposed } from '../terminal-output/xterm-instance-disposed'
+import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
+import { takeCoveredDetachedPane } from './terminal-webgl-atlas-memory-rebuild'
 import { restoreDomRendererIfMissing } from './terminal-hidden-dom-renderer'
+
+const coveredDeferredPanes = new WeakMap<ManagedPaneInternal['terminal'], ManagedPaneInternal>()
 
 export function setPaneGpuRenderingState(
   panes: Map<number, ManagedPaneInternal>,
@@ -76,7 +83,7 @@ export function suspendPaneRendering(
     pane.ligaturesAddon?.clearCache?.()
     // Live WebGL needs blink suspension; DOM blink stops on blur without rewriting xterm's stylesheet.
     if (pane.webglAddon) {
-      suspendTerminalCursorBlink(pane.terminal)
+      suspendTerminalCursorBlink(pane.terminal, 'visibility')
     }
   }
   // Retain recent hidden WebGL for immediate switch-back; evicted/over-cap owners dispose.
@@ -88,6 +95,29 @@ export function suspendPaneRendering(
   }
 }
 
+function resumeSinglePaneRendering(pane: ManagedPaneInternal): void {
+  coveredDeferredPanes.delete(pane.terminal)
+  clearTerminalWebglAttachBackoff(pane)
+  // Restore blink before constructing WebGL so its first frame samples the right option.
+  resumeTerminalCursorBlink(pane.terminal, 'visibility')
+  const rebuildDeferred = pane.webglRebuildDeferred === true
+  pane.webglAttachmentDeferred = false
+  // Reveal can retry before the next resume, so both paths share the bounded loss policy.
+  clearPaneWebglContextLossForRetry(pane)
+  pane.webglRebuildDeferred = false
+  if (pane.webglAddon && isPaneWebglContextLost(pane)) {
+    disposeWebgl(pane)
+  }
+  if (rebuildDeferred && pane.webglAddon) {
+    rebuildAttachedWebgl(pane)
+    return
+  }
+  reattachWebglIfNeeded(pane)
+  if (!pane.webglAddon) {
+    restoreDomRendererIfMissing(pane.terminal)
+  }
+}
+
 export function resumePaneRendering(
   panes: Iterable<ManagedPaneInternal>,
   retentionOwner?: HiddenWebglRetentionOwner
@@ -96,25 +126,40 @@ export function resumePaneRendering(
     releaseHiddenWebglRetention(retentionOwner)
   }
   for (const pane of panes) {
-    clearTerminalWebglAttachBackoff(pane)
-    // Restore blink before constructing WebGL so its first frame samples the right option.
-    resumeTerminalCursorBlink(pane.terminal)
-    const rebuildDeferred = pane.webglRebuildDeferred === true
-    pane.webglAttachmentDeferred = false
-    // Reveal can retry before the next resume, so both paths share the bounded loss policy.
-    clearPaneWebglContextLossForRetry(pane)
-    pane.webglRebuildDeferred = false
-    if (pane.webglAddon && isPaneWebglContextLost(pane)) {
-      disposeWebgl(pane)
-    }
-    if (rebuildDeferred && pane.webglAddon) {
-      rebuildAttachedWebgl(pane)
+    if (paneIsCoveredByNativeChat(pane)) {
+      coveredDeferredPanes.set(pane.terminal, pane)
       continue
     }
-    reattachWebglIfNeeded(pane)
-    if (!pane.webglAddon) {
-      restoreDomRendererIfMissing(pane.terminal)
+    resumeSinglePaneRendering(pane)
+  }
+}
+
+/** Resumes rendering for a pane deferred or detached under a chat cover once the cover closes while shown. */
+export function restoreWebglAfterChatCover(terminal: ManagedPaneInternal['terminal']): void {
+  const deferredPane = coveredDeferredPanes.get(terminal)
+  if (deferredPane) {
+    coveredDeferredPanes.delete(terminal)
+  }
+  // Always drain atlas-rebuild cover tracking so a concurrent worktree deferral cannot leave a stale entry.
+  const detachedPane = takeCoveredDetachedPane(terminal)
+  if (deferredPane) {
+    if (
+      !isXtermInstanceDisposed(deferredPane.terminal) &&
+      deferredPane.container.isConnected &&
+      getWindowParkVisible() &&
+      isElementInVisiblePaneManager(deferredPane.container) &&
+      deferredPane.container.getClientRects().length > 0
+    ) {
+      resumeSinglePaneRendering(deferredPane)
     }
+    return
+  }
+  if (
+    detachedPane &&
+    !isXtermInstanceDisposed(detachedPane.terminal) &&
+    detachedPane.container.isConnected
+  ) {
+    resumeSinglePaneRendering(detachedPane)
   }
 }
 

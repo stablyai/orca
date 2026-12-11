@@ -19,6 +19,11 @@ import { auditPaneWeightParity } from '../../render-health/terminal-render-desyn
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { repairPaneWebglCanvasDprMismatch } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
+import {
+  resumeTerminalCursorBlink,
+  suspendTerminalCursorBlink
+} from '@/lib/pane-manager/pane-focus/pane-cursor-blink-suspension'
+import { paneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
 const WINDOW_WAKE_FLUSH_CHARS = 64 * 1024
@@ -75,8 +80,16 @@ export function resumeTerminalVisibility({
   let repairedDpr = false
   withSuppressedScrollTracking(() => {
     if (shouldUseLightTabResume) {
+      // A pane deferred while chat-covered whose cover closed while hidden still needs WebGL/DOM restored.
+      if (manager.getRenderingDiagnostics?.().some((entry) => entry.webglAttachmentDeferred)) {
+        manager.resumeRendering()
+      }
       let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
+        resumeTerminalCursorBlink(pane.terminal, 'visibility')
+        if (paneIsCoveredByNativeChat(pane)) {
+          continue
+        }
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
           cellMetricsChanged = true
         }
@@ -145,6 +158,13 @@ export function hideTerminalVisibility({
     return { hiddenReason: 'tab', renderingSuspended: true }
   }
   if (wasVisible && isWorktreeActive) {
+    // Hidden same-worktree tabs retain WebGL; blur and park blink so inactive tabs stop redrawing rows.
+    for (const pane of manager.getPanes()) {
+      pane.terminal.blur()
+      if (manager.hasWebglRenderer?.(pane.id) === true) {
+        suspendTerminalCursorBlink(pane.terminal, 'visibility')
+      }
+    }
     return { hiddenReason: 'tab', renderingSuspended: false }
   }
   if (!isWorktreeActive) {
@@ -162,6 +182,9 @@ export function recoverVisibleTerminalWindowWake({
   // Display wake can leave visible xterm renderer/input stale without triggering hidden-state resume.
   syncTerminalViewportIntents(manager)
   for (const pane of manager.getPanes()) {
+    if (paneIsCoveredByNativeChat(pane)) {
+      continue
+    }
     // Undock/monitor moves can change DPR without box changes the addon detects; repair on wake/refocus too.
     if (repairPaneWebglCanvasDprMismatch(pane)) {
       presentPaneViewport(pane)
@@ -208,6 +231,9 @@ function resumeTerminalVisibilityHeavy(manager: PaneManager, shouldFocus: boolea
   // Unchanged grid can still have stale backing-store DPR; repair before final shared-atlas presentation.
   let repairedDpr = false
   for (const pane of manager.getPanes()) {
+    if (paneIsCoveredByNativeChat(pane)) {
+      continue
+    }
     if (repairPaneWebglCanvasDprMismatch(pane)) {
       repairedDpr = true
     }

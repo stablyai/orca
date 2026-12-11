@@ -1,3 +1,4 @@
+import type { Terminal } from '@xterm/xterm'
 import type { WebglAddon } from '@xterm/addon-webgl'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
@@ -53,6 +54,11 @@ type XtermWebglAddonInternals = {
 }
 
 const panesAwaitingWebglAddon = new Set<ManagedPaneInternal>()
+const attachedWebglTerminals = new WeakSet<Terminal>()
+
+export function isTerminalWebglAttached(terminal: Terminal): boolean {
+  return attachedWebglTerminals.has(terminal)
+}
 
 setTerminalWebglAddonLoadHandlers({
   onLoaded: () => {
@@ -126,6 +132,7 @@ export function disposeWebgl(
 ): void {
   cancelPendingWebglRefresh(pane)
   panesAwaitingWebglAddon.delete(pane)
+  attachedWebglTerminals.delete(pane.terminal)
   untrackTerminalWebglAtlasPane(pane)
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
@@ -296,6 +303,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     })
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    attachedWebglTerminals.add(pane.terminal)
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
@@ -318,6 +326,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     }
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
+    attachedWebglTerminals.delete(pane.terminal)
     untrackTerminalWebglAtlasPane(pane)
     try {
       webglAddon?.dispose()
