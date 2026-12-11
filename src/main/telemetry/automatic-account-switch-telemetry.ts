@@ -2,15 +2,14 @@
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  type AutomaticAccountSwitchAttemptProps,
-  type AutomaticAccountSwitchContinuedResult,
-  type AutomaticAccountSwitchFailureClass,
-  type AutomaticAccountSwitchRecoverMsBucket,
-  type AutomaticAccountSwitchRuntime,
-  type AutomaticAccountSwitchSurface,
-  type AutomaticAccountSwitchTelemetryProvider
+import type {
+  AutomaticAccountSwitchAttemptProps,
+  AutomaticAccountSwitchContinuedResult,
+  AutomaticAccountSwitchFailureClass,
+  AutomaticAccountSwitchRecoverMsBucket,
+  AutomaticAccountSwitchRuntime,
+  AutomaticAccountSwitchSurface,
+  AutomaticAccountSwitchTelemetryProvider
 } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
   AutomaticAccountSwitchCut,
@@ -26,9 +25,14 @@ export function toAutomaticSwitchTelemetryProvider(
   if (!provider) {
     return null
   }
-  return (AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS as readonly string[]).includes(provider)
-    ? (provider as AutomaticAccountSwitchTelemetryProvider)
-    : null
+  switch (provider) {
+    case 'claude':
+    case 'codex':
+    case 'antigravity':
+      return provider
+    default:
+      return null
+  }
 }
 
 export function clampAutomaticSwitchHop(hop: number | undefined): number {

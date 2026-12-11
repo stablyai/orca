@@ -84,11 +84,13 @@ function makeStore(options: { optedIn: boolean; automaticAccountSwitching: boole
       existedBeforeTelemetryRelease: false
     }
   }
-  return {
+  const stub = {
     getSettings: () => settings,
     updateSettings: vi.fn(),
     getRepos: () => []
-  } as unknown as Store
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the Store methods called by initTelemetry and track.
+  return stub as unknown as Store
 }
 
 describe('automatic account switch telemetry schemas', () => {
@@ -352,29 +354,33 @@ describe('automatic account switch telemetry schemas', () => {
 })
 
 describe('automatic account switch telemetry end-to-end client behavior', () => {
-  const prevEnv = {
-    ORCA_BUILD_IDENTITY: (globalThis as Record<string, unknown>).ORCA_BUILD_IDENTITY,
-    ORCA_POSTHOG_WRITE_KEY: (globalThis as Record<string, unknown>).ORCA_POSTHOG_WRITE_KEY,
-    ORCA_TELEMETRY_DISABLED: process.env.ORCA_TELEMETRY_DISABLED
-  }
+  const CLEAR_ENV_VARS = [
+    'ORCA_TELEMETRY_DISABLED',
+    'DO_NOT_TRACK',
+    'CI',
+    'GITHUB_ACTIONS',
+    'GITLAB_CI',
+    'CIRCLECI',
+    'TRAVIS',
+    'BUILDKITE',
+    'JENKINS_URL',
+    'TEAMCITY_VERSION'
+  ] as const
 
   beforeEach(() => {
     vi.resetModules()
     fakeInstances.length = 0
-    ;(globalThis as Record<string, unknown>).ORCA_BUILD_IDENTITY = 'stable'
-    ;(globalThis as Record<string, unknown>).ORCA_POSTHOG_WRITE_KEY = 'phc_test_key'
-    delete process.env.ORCA_TELEMETRY_DISABLED
+    vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
+    vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'phc_test_key')
+    for (const envVar of CLEAR_ENV_VARS) {
+      vi.stubEnv(envVar, '')
+    }
   })
 
-  afterEach(async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     vi.resetModules()
-    ;(globalThis as Record<string, unknown>).ORCA_BUILD_IDENTITY = prevEnv.ORCA_BUILD_IDENTITY
-    ;(globalThis as Record<string, unknown>).ORCA_POSTHOG_WRITE_KEY = prevEnv.ORCA_POSTHOG_WRITE_KEY
-    if (prevEnv.ORCA_TELEMETRY_DISABLED === undefined) {
-      delete process.env.ORCA_TELEMETRY_DISABLED
-    } else {
-      process.env.ORCA_TELEMETRY_DISABLED = prevEnv.ORCA_TELEMETRY_DISABLED
-    }
   })
 
   it('emits app_opened flag and strips display names from moved, skipped, and continued events', async () => {
@@ -387,8 +393,9 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       return () => {}
     })
     runStart?.()
-    // Allow dynamic posthog-node import to resolve.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await vi.waitFor(() => {
+      expect(fakeInstances).toHaveLength(1)
+    })
 
     client.trackAppOpenedOnce()
 
@@ -510,7 +517,9 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       return () => {}
     })
     runStart?.()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await vi.waitFor(() => {
+      expect(fakeInstances).toHaveLength(1)
+    })
 
     client.trackAppOpenedOnce()
     helper.trackAutomaticAccountSwitchAttemptResult({
