@@ -87,6 +87,7 @@ export function botShareListedBots(
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
       // Their own item marks, never the owner's; an empty map says this host keeps them.
       itemActivityMarks: bot.itemActivityMarksBy?.[scope.accountId] ?? {},
+      itemsCleared: bot.itemsClearedBy?.[scope.accountId],
       // Dismissed offer answers only, so a declined card stays declined without exposing owner choices.
       ...(bot.offerAnswers?.some((entry) => entry.dismissed === true)
         ? {

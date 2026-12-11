@@ -124,8 +124,8 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     set({ orcaProfileSwitching: true })
     try {
       const result = await window.api.orcaProfiles.switchProfile({ profileId })
-      if (result?.status !== 'relaunching') {
-        // Only actual relaunch locks switcher; stale already-active answers must unlock it.
+      if (result?.status !== 'relaunching' && result?.status !== 'relaunch-failed') {
+        // Only a committed switch locks the switcher; stale already-active answers must unlock it.
         set({ orcaProfileSwitching: false })
       }
       return result
@@ -153,7 +153,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
           )
         )
       }
-      if (result.status === 'transferred' && result.willRelaunch) {
+      if (result.status === 'transferred' && result.appExit) {
         set({ orcaProfileSwitching: true })
       }
       return result

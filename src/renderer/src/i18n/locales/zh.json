@@ -27402,7 +27402,7 @@
       "titleOne": "将 1 个项目移至 {{distro}} 主机",
       "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
       "why": "Git 和终端会更快、更可靠。",
-      "waits": "有工作正在运行的项目在结束前无法移动。Orca 不会替你停止。",
+      "waits": "项目中仍有工作在运行时，无法移动该项目。Orca 不会替你停止正在运行的工作。",
       "move": "移动…",
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
@@ -31321,7 +31321,7 @@
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signIn": {
         "notThisSignIn": "该地址不是来自此次登录。请粘贴你最终到达的页面地址"
       },

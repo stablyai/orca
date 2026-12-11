@@ -5686,6 +5686,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "你的電腦",
+      "distroHost": "WSL 發行版 {{distro}}",
+      "stopped": "發行版已停止，無法使用 {{host}} 上的專案。請在 {{computer}} 上開啟 Orca 並啟動該發行版。",
+      "updateNeeded": "Orca 伺服器需要更新，無法使用 {{host}} 上的專案。請在 {{computer}} 上開啟 Orca 並更新伺服器。",
+      "notConnected": "{{computer}} 尚未連線到主機，無法使用 {{host}} 上的專案。請在 {{computer}} 上開啟 Orca 並連線。"
+    },
     "agentRowDisplay": {
       "blocked": "已阻塞",
       "days_one": "{{count}} 天",
@@ -7325,7 +7332,7 @@
       "hide": "隱藏",
       "nameTaken": "名為 {{name}} 的工具已存在。請換一個名稱。",
       "useName": "使用 {{name}}",
-      "checkUnfinished": "原生檢查沒有完成。請重新檢查。",
+      "checkUnfinished": "檢查沒有完成。請重新檢查。",
       "signedInTo": "已登入 {{app}}",
       "back": "返回工具",
       "problem": "問題",
