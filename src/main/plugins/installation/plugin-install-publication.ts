@@ -24,6 +24,11 @@ export async function publishPluginInstall(input: {
   pluginsDir: string
   pluginDir: string
   entry: PluginLockEntry
+  /**
+   * Runs after both policy checks and the provenance write, right before the pointer write, so a
+   * refused publication keeps what it would drop. Must not wait on the plugin service queue.
+   */
+  beforePublish?: () => Promise<void>
 }): Promise<void> {
   const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
@@ -56,6 +61,7 @@ export async function publishPluginInstall(input: {
   if (currentPolicyError) {
     throw new Error(currentPolicyError)
   }
+  await input.beforePublish?.()
   await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
   try {
     await writePluginLockfile(input.pluginsDir, nextLock)
