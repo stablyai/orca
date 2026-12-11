@@ -21,6 +21,7 @@ export type RemoteServerUpdateSupport = {
     | 'updater-unavailable'
     | 'pinned-update-unsupported'
     | 'updates-disabled-by-policy'
+    // Legacy reason kept for wire compatibility with older servers.
     | 'disabled-by-host-policy'
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import {
   useMobileNativeChatTailFollow,
@@ -143,4 +143,25 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     followTail()
   }, [followTail])
   return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
+}
+
+const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()
+
+/** Ask ids answered during this visit to `scopeKey`, kept expanded until the reader leaves. */
+export function useBotItemAnsweredThisVisit(scopeKey: string) {
+  const [visit, setVisit] = useState<{ scope: string; ids: ReadonlySet<string> }>(() => ({
+    scope: scopeKey,
+    ids: EMPTY_ASK_IDS
+  }))
+  const ids = visit.scope === scopeKey ? visit.ids : EMPTY_ASK_IDS
+  const mark = useCallback(
+    (askId: string) => {
+      setVisit((prev) => {
+        const current = prev.scope === scopeKey ? prev.ids : EMPTY_ASK_IDS
+        return current.has(askId) ? prev : { scope: scopeKey, ids: new Set(current).add(askId) }
+      })
+    },
+    [scopeKey]
+  )
+  return { ids, mark }
 }

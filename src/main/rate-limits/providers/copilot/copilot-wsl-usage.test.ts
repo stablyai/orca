@@ -184,4 +184,35 @@ describe.skipIf(process.platform === 'win32')('readWslCopilotUsage', () => {
       )
     ).rejects.toThrow('WSL (Ubuntu)')
   })
+
+  it('shows no numbers and names the Windows GitHub CLI when it is signed in as another account', async () => {
+    const fetchGh = vi.fn<FetchGh>(async () => ({
+      status: 'ok',
+      response: user('win-dev'),
+      login: 'win-dev'
+    }))
+    const reading = await readWslCopilotUsage(
+      'Ubuntu',
+      signal(),
+      deps(await guest({ config: signedIn }), fetchGh)
+    )
+    expect(fetchGh).toHaveBeenCalled()
+    expect(reading?.status).toBe('unavailable')
+    expect(reading?.session ?? null).toBeNull()
+    expect(reading?.monthly ?? null).toBeNull()
+    expect(reading?.buckets ?? []).toEqual([])
+    expect(reading?.usageMetadata?.account?.id).toBe('wsl-dev')
+    expect(reading?.error).toBe(
+      'Copilot in WSL (Ubuntu) uses @wsl-dev, but the Windows GitHub CLI is signed in as @win-dev. Sign it in as @wsl-dev to show these AI credits.'
+    )
+
+    const noGhReading = await readWslCopilotUsage(
+      'Ubuntu',
+      signal(),
+      deps(await guest({ config: signedIn }))
+    )
+    expect(noGhReading?.error).toBe(
+      'Copilot in WSL (Ubuntu) is signed in as @wsl-dev, but the Windows GitHub CLI is not signed in as that account and Copilot CLI has no fresh cached usage.'
+    )
+  })
 })

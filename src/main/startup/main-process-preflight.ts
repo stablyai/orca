@@ -1,6 +1,6 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
-import { app, net } from 'electron'
+import { app } from 'electron'
 import os from 'node:os'
 import { join } from 'node:path'
 import { maybeRedirectCliLaunch } from './cli-launch/cli-launch-redirect'
@@ -173,9 +173,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       install: async (runtimeId, options) =>
         (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
     },
-    state.isServeMode ? 'unsupported-headless-serve' : 'interactive',
-    true,
-    (input, init) => net.fetch(input, init)
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
   )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.

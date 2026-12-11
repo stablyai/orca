@@ -34,7 +34,7 @@
     "@xterm/addon-webgl": "0.20.0-beta.329",
     "@xterm/xterm": "6.1.0-beta.336",
     "buffer": "^6.0.3",
-    "diff": "8.0.4",
+    "diff": "9.0.0",
     "dompurify": "3.5.1",
     "expo": "~58.0.22",
     "expo-build-properties": "^58.0.12",

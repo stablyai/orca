@@ -31,8 +31,14 @@ export function launchedAgentSessionAccount(
     launchedAccountHome?: AgentSessionAccountHome
     launchedAccountId?: string
     movedAccountHome?: AgentSessionAccountHome
+    reattached?: true
   }
 ): AgentSessionLaunchedAccount | undefined {
+  // A reattached agent launched before this fence: the launch resolved now names the account
+  // selected now, which may not be the one it runs on.
+  if (args.reattached) {
+    return record.launchedAccount && { ...record.launchedAccount, fence: args.fence }
+  }
   const accountHome =
     args.launchedAccountHome ??
     (args.launchedAccountId
@@ -69,6 +75,8 @@ export function createAgentSessionOwnerProof(
     launchedAccountId?: string
     /** The home a chat with no conversation yet moved to at this launch. */
     movedAccountHome?: AgentSessionAccountHome
+    /** A kept agent was reattached, so the record's launched account still holds. */
+    reattached?: true
   }): Promise<AgentSessionRecord> =>
     mutate(args.sessionId, (record) => {
       const { launchedAccount: _previous, ...proved } = withAcquiredAgentSessionAccount(

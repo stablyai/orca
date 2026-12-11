@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orca",
     "slug": "orca-mobile",
-    "version": "0.0.76",
+    "version": "0.0.77",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -87,7 +87,7 @@
       "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "dev.orca.app",
-      "versionCode": 40,
+      "versionCode": 41,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [

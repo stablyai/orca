@@ -1,3 +1,4 @@
+import { useNativeChatMcpAppAsksShown } from '../mcp-apps/native-chat-mcp-app-chat'
 import { Server } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -27,6 +28,7 @@ export function NativeChatPairedServerAskStack({
 }): React.JSX.Element | null {
   const home = bot !== null && bot.chatSessionId === sessionId
   const cards = usePairedServerAsks(home ? bot : null)
+  useNativeChatMcpAppAsksShown(sessionId, home && cards.length > 0)
   if (!home || cards.length === 0) {
     return null
   }
