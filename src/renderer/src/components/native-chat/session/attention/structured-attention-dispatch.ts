@@ -41,6 +41,7 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
+import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
@@ -114,6 +115,19 @@ function dispatchStructuredAttention(
   const attentionKey = agentSessionAttentionKey(edge)
   const state = useAppStore.getState()
   const paneKey = chatPaneKey(tab.entityId)
+  const row = state.agentStatusByPaneKey.get(paneKey)
+  const isBotSession =
+    botHome !== null || findBotByWorkspace(bots, tab.worktreeId, tab.executionHostId) !== null
+  if (
+    isBotSession &&
+    edge.type === 'completion' &&
+    news.agentState === 'done' &&
+    news.outcome === 'success' &&
+    row?.lastAssistantMessage &&
+    isQuietBotResult(row.lastAssistantMessage)
+  ) {
+    return
+  }
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
     executionHostIdForNotificationOwner(resolveNotificationTabOwner(state, tab)) ??
@@ -158,8 +172,6 @@ function dispatchStructuredAttention(
     }
     return
   }
-  const row = state.agentStatusByPaneKey.get(paneKey)
-  // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
   const tabLabel = isOwnBotHome(
     findBotByWorkspace(readBots(), tab.worktreeId, tab.executionHostId),
     tab.entityId
@@ -219,8 +231,14 @@ function dispatchStructuredAttention(
               )
             : {}),
           ...(row?.lastAssistantMessage
-            ? { agentLastAssistantMessage: row.lastAssistantMessage }
+            ? (() => {
+                const text = isBotSession
+                  ? quietBotResultText(row.lastAssistantMessage).trim()
+                  : row.lastAssistantMessage
+                return text ? { agentLastAssistantMessage: text } : {}
+              })()
             : {}),
+          ...(isBotSession ? { agentBotSession: true as const } : {}),
           ...(isSlackThreadSession(state, tab.worktreeId, sessionId)
             ? { agentRepliesInSlack: true as const }
             : {})

@@ -14,6 +14,7 @@ import {
   transformWithPlainSlackMentions
 } from '../../../shared/connectors/slack-message-markup'
 import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
+import { quietBotResultText } from '../../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 type NotificationTranslator = (key: string, fallback: string) => string
@@ -177,8 +178,12 @@ function buildAgentTaskCompleteRichBody(
   if (pending !== undefined) {
     return pending
   }
-  const reply = args.agentLastAssistantMessage?.trim()
-  if (reply) {
+  const rawReply = args.agentLastAssistantMessage?.trim()
+  if (rawReply) {
+    const reply = args.agentBotSession ? quietBotResultText(rawReply).trim() : rawReply
+    if (!reply) {
+      return null
+    }
     const bounded = sliceAtCodeUnitLimit(reply, NOTIFICATION_MARKDOWN_SCAN_LIMIT)
     const plain = args.agentRepliesInSlack
       ? transformWithPlainSlackMentions(bounded, markdownPlainText)
@@ -310,18 +315,11 @@ function buildAgentTaskCompleteFallbackNotificationOptions(
       translate('notifications.taskComplete.title', 'Task complete in {{worktree}}'),
       { worktree: args.worktreeLabel ?? translateWorkspace(translate) }
     ),
-    body: buildAgentTaskCompleteFallbackBody(args, translate)
-  }
-}
-
-function buildAgentTaskCompleteFallbackBody(
-  args: NotificationDispatchRequest,
-  translate: NotificationTranslator
-): string {
-  return args.repoLabel
-    ? `${args.repoLabel}${args.terminalTitle ? ` · ${args.terminalTitle}` : ''}`
-    : (args.terminalTitle ??
+    body: args.repoLabel
+      ? `${args.repoLabel}${args.terminalTitle ? ` · ${args.terminalTitle}` : ''}`
+      : (args.terminalTitle ??
         translate('notifications.taskComplete.body', 'A coding agent finished working.'))
+  }
 }
 
 function formatNotificationAgentLabel(agentType: string | null | undefined): string {

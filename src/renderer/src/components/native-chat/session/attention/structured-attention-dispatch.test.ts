@@ -4,6 +4,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { useBotOwnChats } from '@/lib/bot-own-work'
@@ -164,7 +165,12 @@ afterEach(() => {
   stopStandIns()
   publishBots([])
   publishBotGroups([])
-  useAppStore.setState({ updateFolderWorkspace, folderWorkspaces: [], unifiedTabsByWorktree: {} })
+  useAppStore.setState({
+    updateFolderWorkspace,
+    folderWorkspaces: [],
+    unifiedTabsByWorktree: {},
+    agentStatusByPaneKey: acceptedAgentStatuses()
+  })
 })
 
 /** The flag a home's sidebar headline reads, as written to its host too. */
@@ -252,4 +258,88 @@ it("a bot's tabless thread that settles leaves its headline plain; anything else
   // Nothing reads the host's chats any more, so its changes go unheard.
   row.unmount()
   expect(boldsHeadline(standIn(THREAD))).toBe(true)
+})
+
+it('suppresses bot Home completion notifications when the final assistant message is a quiet NO_REPLY marker', () => {
+  delivered.length = 0
+  const homeTab = standIn(HOME_CHAT)
+  useAppStore.setState({
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      [
+        chatPaneKey(HOME_CHAT),
+        {
+          state: 'done',
+          prompt: 'Report status',
+          updatedAt: 100,
+          stateStartedAt: 100,
+          agentType: 'claude',
+          paneKey: chatPaneKey(HOME_CHAT),
+          terminalTitle: 'claude',
+          stateHistory: [],
+          lastAssistantMessage: 'NO_REPLY'
+        }
+      ]
+    ])
+  })
+  dispatchStructuredTurnCompletionAttention(
+    homeTab,
+    {
+      scope,
+      sessionId: HOME_CHAT,
+      turnId: 'quiet-turn-1',
+      outcome: 'success',
+      completedAt: 100
+    },
+    { kind: 'local' }
+  )
+  expect(delivered).toEqual([])
+
+  // Ordinary non-bot chats keep NO_REPLY text and still deliver notifications.
+  const regularWorkspaceId = folderWorkspaceKey('regular-folder')
+  const regularTab: StructuredTab = {
+    ...makeStructuredChatTab({
+      id: 'tab-regular',
+      worktreeId: regularWorkspaceId,
+      entityId: 'regular-chat'
+    }),
+    contentType: 'agent-session'
+  }
+  useAppStore.setState({
+    folderWorkspaces: [
+      ...useAppStore.getState().folderWorkspaces,
+      makeFolderWorkspace({ id: 'regular-folder' })
+    ],
+    unifiedTabsByWorktree: {
+      ...useAppStore.getState().unifiedTabsByWorktree,
+      [regularWorkspaceId]: [regularTab]
+    },
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      [
+        chatPaneKey('regular-chat'),
+        {
+          state: 'done',
+          prompt: 'Report status',
+          updatedAt: 101,
+          stateStartedAt: 101,
+          agentType: 'claude',
+          paneKey: chatPaneKey('regular-chat'),
+          terminalTitle: 'claude',
+          stateHistory: [],
+          lastAssistantMessage: 'NO_REPLY'
+        }
+      ]
+    ])
+  })
+  dispatchStructuredTurnCompletionAttention(
+    regularTab,
+    {
+      scope: { ...scope, workspaceId: regularWorkspaceId },
+      sessionId: 'regular-chat',
+      turnId: 'regular-turn-1',
+      outcome: 'success',
+      completedAt: 101
+    },
+    { kind: 'local' }
+  )
+  expect(delivered).toEqual([regularWorkspaceId])
 })

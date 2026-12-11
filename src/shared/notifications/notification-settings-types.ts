@@ -121,6 +121,8 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The chat answers a Slack thread, so its reply is written in Slack's markup. */
   agentRepliesInSlack?: true
+  /** The chat belongs to a bot, so its quiet NO_REPLY marker is stripped from notification bodies. */
+  agentBotSession?: true
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
   /** Why a failed turn failed, typed: its body says so instead of the last message. */
