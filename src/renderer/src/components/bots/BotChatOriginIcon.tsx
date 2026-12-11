@@ -5,7 +5,11 @@ import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinn
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botChatEffectiveLive,
+  type BotChatLiveSource,
+  type BotChatTreeChat
+} from '../../../../shared/bots/bot-chat-tree'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { usageLimitStopTip } from './BotUsageLimitMark'
@@ -44,23 +48,28 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
   }
 }
 
-/** "Replying" or "Waiting for you" while the chat is live; null while idle. */
-function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
+/** "Waiting for you", "Replying" or "Working" while the chat or its work is live; null while idle. */
+function useBotChatStateLabel(chat: BotChatLiveSource): string | null {
   const t = useTranslate()
-  return live === 'replying'
-    ? t('bots.chats.replyingState', 'Replying')
-    : live === 'needs-you'
-      ? t('bots.chats.waiting', 'Waiting for you')
-      : null
+  const effective = botChatEffectiveLive(chat)
+  if (effective === 'needs-you') {
+    return t('bots.chats.waiting', 'Waiting for you')
+  }
+  if (effective === 'working') {
+    return chat.live === 'replying'
+      ? t('bots.chats.replyingState', 'Replying')
+      : t('sidebar.cardSlot.working', 'Working')
+  }
+  return null
 }
 
 /** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
 export function useBotChatLabel(
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>,
+  chat: Pick<BotChatTreeChat, 'origin' | 'homeOf'> & BotChatLiveSource,
   title: string
 ): string {
   const kind = useChatKindLabel(chat)
-  const state = useBotChatStateLabel(chat.live)
+  const state = useBotChatStateLabel(chat)
   return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
 }
 
@@ -70,8 +79,9 @@ const BADGE_CUTOUT: React.CSSProperties = {
     'radial-gradient(circle at calc(100% - 0.5px) calc(100% - 0.5px), transparent 4.5px, #000 5px)'
 }
 
-/** A chat's glyph slot: its icon always, with a corner badge while live: the spinner while the bot
- *  replies there, the waiting dot while it waits on the owner. The tooltip names the kind of chat. */
+/** A chat's glyph slot: its icon always, with a corner badge while live: the waiting dot while it or
+ *  its workers/items wait on the owner, the spinner while it replies or runs workers, or the stopped
+ *  mark while quiet on a usage limit. The tooltip names the kind of chat. */
 export function BotChatStatusSlot({
   chat,
   className,
@@ -79,7 +89,7 @@ export function BotChatStatusSlot({
   stop = null,
   onClick
 }: {
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>
+  chat: Pick<BotChatTreeChat, 'origin' | 'homeOf'> & BotChatLiveSource
   className?: string
   iconClassName?: string
   /** Stopped on its usage limit while quiet: the corner shows the stopped mark. */
@@ -88,9 +98,9 @@ export function BotChatStatusSlot({
 }): React.JSX.Element {
   const t = useTranslate()
   const kind = useChatKindLabel(chat)
-  const liveState = useBotChatStateLabel(chat.live)
-  const stopped = liveState === null && stop !== null
-  const state = stopped ? usageLimitStopTip(t, stop) : liveState
+  const effective = botChatEffectiveLive(chat, stop !== null)
+  const liveState = useBotChatStateLabel(chat)
+  const state = effective === 'stopped' && stop ? usageLimitStopTip(t, stop) : liveState
   // Another person's Home Chat draws a house, as the viewer's own does.
   const Icon = ORIGIN_ICONS[chat.homeOf ? 'home' : chat.origin]
   return (
@@ -102,14 +112,14 @@ export function BotChatStatusSlot({
         onClick={onClick}
       >
         <span className={cn('relative shrink-0', iconClassName)}>
-          <span className="block size-full" style={state ? BADGE_CUTOUT : undefined}>
+          <span className="block size-full" style={effective !== 'idle' ? BADGE_CUTOUT : undefined}>
             <Icon className="block size-full text-muted-foreground" />
           </span>
-          {state ? (
+          {effective !== 'idle' ? (
             <span className="absolute -right-[3px] -bottom-[3px] flex size-[7px]">
-              {stopped ? (
+              {effective === 'stopped' ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
-              ) : chat.live === 'replying' ? (
+              ) : effective === 'working' ? (
                 <AgentWorkingSpinner size={7} />
               ) : (
                 <span className="block size-[7px] rounded-full bg-agent-question" />

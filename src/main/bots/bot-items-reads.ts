@@ -251,6 +251,18 @@ export class BotItemsReads extends BotItemsTables {
     return readOpenChatBotItems(this.db, this.canMutateSchema, botId, chatIds, limit)
   }
 
+  /** Chats of `botId` holding an open, unsnoozed `needs_you` item. */
+  needsYouChatIds(botId: string, now: number): string[] {
+    return this.db
+      .prepare(
+        `SELECT DISTINCT chat_id FROM items
+         WHERE status = 'needs_you' AND owner_bot_id = ?
+           AND (snoozed_until IS NULL OR snoozed_until <= ?)`
+      )
+      .all(botId, now)
+      .map((row) => text(row, 'chat_id'))
+  }
+
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
    *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
   markFacts(

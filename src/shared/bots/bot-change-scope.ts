@@ -86,6 +86,9 @@ export const BOT_WORK_KINDS: readonly BotChangeKind[] = [
   'lookAround'
 ]
 
+/** What `bots.chatTree` shows: a bot's work, plus its items' Needs you state on each chat row. */
+export const BOT_CHAT_TREE_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'items']
+
 /** Every view of one bot: its work, and its tools and sign-ins. */
 export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'settings']
 

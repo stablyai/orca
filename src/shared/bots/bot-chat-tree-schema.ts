@@ -81,6 +81,7 @@ const chatSchema = lazyZodSchema(() =>
     origin: openEnum(ORIGINS, 'side'),
     originLabel: salvagedOptional('originLabel', z.string()),
     live: openEnum(LIVE, 'idle'),
+    itemNeedsYou: salvagedOptional('itemNeedsYou', z.literal(true)),
     lastActiveAt: z.number(),
     unread: z.boolean(),
     turnDone: salvagedOptional('turnDone', z.looseObject({ paneKey: z.string(), at: z.number() })),
