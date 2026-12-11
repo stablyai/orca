@@ -13,6 +13,24 @@
   font-style: normal;
   font-display: swap;
 }
+/* Geist has no Arabic-script glyphs: Vazirmatn (OFL, fonts/Vazirmatn-OFL.txt) draws Persian and
+   Arabic inside every Geist stack, user fonts included, while Latin keeps Geist. */
+@font-face {
+  font-family: 'Geist';
+  src: url('./fonts/Vazirmatn-NL-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('./fonts/Vazirmatn-NL-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF;
+}
 
 @font-face {
   font-family: 'Orca Nerd Font Symbols';
@@ -316,7 +334,7 @@
   --font-sans: var(--app-font-family);
   --font-mono:
     'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    ui-monospace, 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
+    ui-monospace, Vazirmatn, 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
   --radius: 0.625rem;
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;

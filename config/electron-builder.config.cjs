@@ -253,6 +253,11 @@ function createPlatformRustHelperResources(platform) {
     }
   ]
 }
+// OFL requires the license text to travel with the font; src/** is excluded from app.asar.
+const vazirmatnLicenseResource = {
+  from: 'src/renderer/src/assets/fonts/Vazirmatn-OFL.txt',
+  to: 'licenses/Vazirmatn-OFL.txt'
+}
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
@@ -268,7 +273,8 @@ const commonExtraResources = [
   skillFreshnessResources,
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
-  emojiShortcodeDatasetResource
+  emojiShortcodeDatasetResource,
+  vazirmatnLicenseResource
 ]
 // electron-builder replaces these defaults when `depends` is configured; retain
 // Electron's loader requirements alongside Orca's headless-host dependencies.
