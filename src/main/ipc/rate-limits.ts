@@ -3,6 +3,7 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import type {
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   UseClaudeResetGrantRequest
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
@@ -19,6 +20,9 @@ export function registerRateLimitHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
+  ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
+    rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
+  )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
     rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
   )
@@ -36,15 +40,19 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
   )
-  // Why manual: opening the switcher is the user asking for these rows now, so it may pass a
-  // 429's Retry-After once; the automated callers keep honoring it.
-  ipc.handle('rateLimits:fetchInactiveClaudeAccounts', (_event, nativeChatPreview?: boolean) =>
-    rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true, 'manual')
+  ipc.handle(
+    'rateLimits:fetchInactiveClaudeAccounts',
+    (_event, nativeChatPreview?: boolean, force?: boolean) =>
+      rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true, force === true)
   )
   ipc.handle('rateLimits:fetchInactiveCodexAccounts', (_event, force?: boolean) =>
     rateLimits.fetchInactiveCodexAccountsOnOpen(force === true)
   )
+  ipc.handle('rateLimits:fetchInactiveAntigravityAccounts', (_event, force?: boolean) =>
+    rateLimits.fetchInactiveAntigravityAccountsOnOpen(force === true)
+  )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
+  ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
   ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
@@ -59,7 +67,7 @@ export function registerRateLimitHandlers(
     (
       _event,
       target: RateLimitRuntimeTarget,
-      providers: RuntimeTargetUsageProvider[],
+      providers: TargetUsageReadProvider[],
       explicit?: boolean
     ) =>
       rateLimits.readUsageForRuntimeTarget(

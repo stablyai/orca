@@ -7,6 +7,7 @@ import {
   CodexAppServerUnsupportedError,
   toCodexAppServerResponseError
 } from '../codex-app-server-request-error'
+import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
@@ -572,6 +573,68 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(second).toBe(true)
     expect(fake.loaded.has('kept-root')).toBe(false)
     expect(server.keep.endedChats.has('kept-workload-fail')).toBe(true)
+  })
+
+  it.each([
+    ['observed', true],
+    ['unobserved (its relay was lost)', false]
+  ])(
+    'an %s server exit before an unopened kept delete proves the stop: %s',
+    async (_exit, stopped) => {
+      const fake = scriptedCodexServer({
+        'kept-root': { parentThreadId: null, runningTurnId: 'turn-kept-root' }
+      })
+      const server = new CodexSharedServer(
+        { key: 'k-exited', launch: launch(), chatEnv: {} },
+        () => {},
+        fake.connect,
+        async () => true
+      )
+      await server.ready
+      // A relayed server's close reports an exited tree for a lost relay too.
+      Object.assign(fake.connection, { closeResult: { root: 'exited', tree: 'exited' } })
+      server.exitedWith(withLostProviderOutcome(new Error('exited'), { outcomeLost: !stopped }))
+
+      expect(
+        await stopUnopenedKeptCodexChat(server, {
+          sessionId: 'kept-exited',
+          workload: 'w-exited',
+          rootThreadIds: ['kept-root']
+        })
+      ).toBe(stopped)
+      expect(server.keep.endedChats.has('kept-exited')).toBe(stopped)
+    }
+  )
+
+  it('refuses an unopened kept delete whose server is lost, unobserved, during the stop', async () => {
+    const fake = scriptedCodexServer({
+      'kept-root': { parentThreadId: null, runningTurnId: 'turn-kept-root' }
+    })
+    const server = new CodexSharedServer(
+      { key: 'k-lost', launch: launch(), chatEnv: {} },
+      () => {},
+      fake.connect,
+      async () => true
+    )
+    await server.ready
+    Object.assign(fake.connection, { closeResult: { root: 'exited', tree: 'exited' } })
+    const request = fake.connection.request.bind(fake.connection)
+    fake.connection.request = (method, params, options) => {
+      if (method === 'thread/loaded/list') {
+        server.exitedWith(withLostProviderOutcome(new Error('relay lost'), { outcomeLost: true }))
+      }
+      return request(method, params, options)
+    }
+
+    expect(
+      await stopUnopenedKeptCodexChat(server, {
+        sessionId: 'kept-lost',
+        workload: 'w-lost',
+        rootThreadIds: ['kept-root']
+      })
+    ).toBe(false)
+    expect(server.keep.endedChats.has('kept-lost')).toBe(false)
+    expect(server.leases.size).toBe(0)
   })
 
   it('closes a never-prompted shared Codex chat cleanly when thread/turns/list rejects with -32600 not materialized yet', async () => {

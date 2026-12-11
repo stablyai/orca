@@ -72,6 +72,10 @@ export class CodexSharedServerKeep
     super()
   }
 
+  get relayId(): string | undefined {
+    return this.server.physicalConnection?.relay?.relayId
+  }
+
   /** Null until the server exits; true when that exit was no observation of it (its relay lost,
    *  or it handed to its daemon). */
   private exitUnproven: boolean | null = null
@@ -82,6 +86,11 @@ export class CodexSharedServerKeep
       providerOutcomeLost(error) ||
       this.toDaemon ||
       this.server.physicalConnection?.relay?.handedOff?.() === true
+  }
+
+  /** The server exited without that exit being observed: nothing it ran is proven over. */
+  get exitUnobserved(): boolean {
+    return this.exitUnproven === true
   }
 
   /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with

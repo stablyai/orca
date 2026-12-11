@@ -67,6 +67,7 @@ export function describeRelayHostListing(
         health: host.health,
         relay: relayVerdict(host.health, answer),
         ...(host.installationId ? { installationId: host.installationId } : {}),
+        ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
@@ -87,6 +88,35 @@ function relayedWslHostOf(distro: string, answer: RuntimeStatus | null): MobileR
 
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {
   return `${identity.pairingRevision}\0${identity.runtimeId}`
+}
+
+/** Explicit wire projection so internal fields on DescribedRelayHost never ship to phones. */
+export function toMobileRelayHost({
+  hostId,
+  label,
+  health,
+  relay,
+  stoppedOnDesktop,
+  unavailableOnDesktop,
+  installationId,
+  runtimeId,
+  rowChanges,
+  managedOverSsh,
+  wsl
+}: DescribedRelayHost): MobileRelayHost {
+  return {
+    hostId,
+    label,
+    health,
+    relay,
+    ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
+    ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
+    ...(installationId ? { installationId } : {}),
+    ...(runtimeId ? { runtimeId } : {}),
+    ...(rowChanges ? { rowChanges } : {}),
+    ...(managedOverSsh ? { managedOverSsh } : {}),
+    ...(wsl ? { wsl } : {})
+  }
 }
 
 function publishesRowChanges(answer: RuntimeStatus | null): boolean {

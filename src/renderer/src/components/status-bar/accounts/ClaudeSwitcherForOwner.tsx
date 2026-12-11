@@ -127,7 +127,7 @@ export function ClaudeSwitcherForOwner({
       setOpen(nextOpen)
       if (nextOpen) {
         if (!hasActiveRuntimeEnvironment) {
-          void fetchInactiveClaudeAccountUsage(nativeChatPreview)
+          void fetchInactiveClaudeAccountUsage(nativeChatPreview, true)
         }
         // Why reload: the login each account folder holds changes without a settings change.
         void loadAccounts().catch((error) => {

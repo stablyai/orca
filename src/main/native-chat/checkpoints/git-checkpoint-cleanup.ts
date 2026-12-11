@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   checkpointWslDistro,
@@ -112,6 +112,44 @@ async function pathExists(filePath: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+function isAbsentPathError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+}
+
+/** True only when a local `cwd` exists and provably has no `.git` in it or any parent; Git would refuse to run there. */
+export async function isOutsideLocalGitRepository(
+  target: Pick<CheckpointGitTarget, 'cwd' | 'wslDistro'>
+): Promise<boolean> {
+  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
+    return false
+  }
+  // Git discovers from the physical directory, so walk the real path's parents, not a symlink's.
+  let current = await realpath(target.cwd).catch(() => null)
+  if (current === null) {
+    return false
+  }
+  for (let depth = 0; depth < 64; depth++) {
+    try {
+      await stat(path.join(current, '.git'))
+      return false
+    } catch (error) {
+      if (!isAbsentPathError(error)) {
+        return false
+      }
+    }
+    const parent = path.dirname(current)
+    if (parent === current) {
+      return true
+    }
+    current = parent
+  }
+  return false
 }
 
 /** Delete checkpoint refs in one batched `update-ref --stdin -z` call; throws on Git error so callers retain cleanup debt. */

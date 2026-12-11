@@ -13,6 +13,27 @@ export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
   return spec.instructions !== undefined && !spec.instructionsInWorkspace
 }
 
+function optionalAroundSessionOpen(
+  agent: AcpLaunchSpec['agent'],
+  sessionId: string,
+  place: NonNullable<AcpInstructionsLaunch['aroundSessionOpen']>,
+  logger?: StructuredAgentSessionLogger
+): NonNullable<AcpInstructionsLaunch['aroundSessionOpen']> {
+  return async (cwd) => {
+    try {
+      return await place(cwd)
+    } catch (error) {
+      logger?.warn(`${agent} cannot place the visuals instructions; the chat has no visuals`, {
+        scope: 'nativeChatVisuals.acp',
+        sessionId,
+        cwd,
+        error
+      })
+      return async () => undefined
+    }
+  }
+}
+
 export type AcpInstructionsLaunchFields = Pick<
   AcpInstructionsLaunch,
   | 'sessionMeta'
@@ -68,10 +89,20 @@ export async function acpInstructionsWithVisuals(
         ...input,
         text: input.text ? `${input.text}\n\n${section}` : section
       })
+      const aroundSessionOpen =
+        !input.text && launch?.aroundSessionOpen
+          ? optionalAroundSessionOpen(
+              spec.agent,
+              input.sessionId,
+              launch.aroundSessionOpen,
+              deps.logger
+            )
+          : undefined
       const withMeta = launch
         ? {
             ...launch,
             ...(!input.text ? { sessionMetaOptional: true as const } : {}),
+            ...(aroundSessionOpen ? { aroundSessionOpen } : {}),
             ...(resumeSessionMeta ? { resumeSessionMeta } : {})
           }
         : null

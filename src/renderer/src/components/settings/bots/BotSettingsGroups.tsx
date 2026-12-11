@@ -5,12 +5,14 @@ import { ChevronDown, ChevronRight, Laptop, Server, UserRound } from 'lucide-rea
 import {
   ACCOUNT_CONNECTORS,
   type BotConnector,
+  botsLinkSummary,
   useBotConnectorAvailable
 } from '@/components/bots/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/BotConnectorsHostNotice'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
 import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
@@ -117,6 +119,11 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
         account={account.email}
       />
       <LinearAccountSettings hostId={account.hostId} hostName={account.hostName} />
+      <DiscordAccountSettings
+        hostId={account.hostId}
+        botHostIds={account.hostIds}
+        hostName={account.hostName}
+      />
       <GitHubAccountSettings hostId={account.hostId} hostName={account.hostName} />
     </SettingsGroup>
   )
@@ -127,6 +134,9 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
+  if (id === 'discord' || id === 'telegram') {
+    return botsLinkSummary(bots, id)
+  }
   const connected =
     id === 'linear'
       ? bots.some((bot) => bot.linear)
@@ -170,7 +180,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
       <ul className="divide-y divide-border rounded-md border border-border">
-        {ACCOUNT_CONNECTORS.map((connector) => (
+        {ACCOUNT_CONNECTORS.filter((c) => c.id !== 'telegram' || available(c)).map((connector) => (
           <li
             key={connector.id}
             aria-disabled={!available(connector)}

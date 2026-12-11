@@ -4,6 +4,7 @@ import {
   getProviderUsageStatusLabel,
   isUsageStatusNotice
 } from './usage-error-copy'
+
 import { hasPendingUsageRetry } from './usage-rate-limit-retry'
 
 const NOW = Date.parse('2026-11-24T12:00:00Z')
@@ -73,13 +74,12 @@ describe('getProviderUsageStatusLabel for a rate-limited usage check', () => {
   it('flags a parked check so the caller keeps a clock running for it', () => {
     expect(
       hasPendingUsageRetry({
-        provider: 'claude',
         error: 'rate limited',
         usageMetadata: { failureKind: 'rate-limited', retryAtMs: NOW + 60_000 }
       })
     ).toBe(true)
-    expect(hasPendingUsageRetry({ provider: 'claude', error: 'rate limited' })).toBe(false)
-    expect(hasPendingUsageRetry({ provider: 'claude', error: 'boom' })).toBe(false)
+    expect(hasPendingUsageRetry({ error: 'rate limited' })).toBe(false)
+    expect(hasPendingUsageRetry({ error: 'boom' })).toBe(false)
   })
 })
 

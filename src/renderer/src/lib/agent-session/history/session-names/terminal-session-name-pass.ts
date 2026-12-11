@@ -11,6 +11,7 @@ import {
 } from '../../identity/pane-agent-conversations'
 import type { AgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
+  batchTerminalSessionNameWrites,
   forgetTerminalSessionNames,
   getTerminalSessionNameEntry,
   hasTerminalSessionNames,
@@ -93,10 +94,20 @@ function settleDeferredOfClosedTabs(
 export function reconcileTerminalSessionNames(
   state: AppState,
   now = Date.now(),
-  options: {
-    onlyTabIds?: ReadonlySet<string>
-    index?: AgentPaneConversationIndex<AiVaultAgent>
-  } = {}
+  options: TerminalSessionNamePassOptions = {}
+): TerminalSessionNamePassResult {
+  return batchTerminalSessionNameWrites(() => reconcileNames(state, now, options))
+}
+
+type TerminalSessionNamePassOptions = {
+  onlyTabIds?: ReadonlySet<string>
+  index?: AgentPaneConversationIndex<AiVaultAgent>
+}
+
+function reconcileNames(
+  state: AppState,
+  now: number,
+  options: TerminalSessionNamePassOptions
 ): TerminalSessionNamePassResult {
   const result: TerminalSessionNamePassResult = {
     hostSkipped: false,

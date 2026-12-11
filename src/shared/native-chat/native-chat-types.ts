@@ -1,6 +1,7 @@
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
 import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
+import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
 import type {
   NativeChatBotCardFields,
   NativeChatBotMessageCardFields
@@ -23,7 +24,6 @@ import type {
   AgentJournalMessageSendMode,
   AgentJournalMessageState,
   AgentJournalPosition,
-  AgentJournalProducerLinkage,
   AgentJournalToolCallEnding,
   AgentJournalToolCallState
 } from '../agent-session/journal/agent-session-journal-types'
@@ -75,6 +75,8 @@ export type NativeChatTextBlock = {
   failure?: AgentSessionFailureFact
   /** Host also published live retry activity for this root retry row; transcript hides it. */
   liveRetryShown?: true
+  /** On a CI result line: when Orca recorded the result, shown as the line's time. */
+  ciResultAt?: number
   /** On the line about a reply Orca's own stop cut off: why, and the turn it cut. */
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
@@ -249,7 +251,7 @@ export type NativeChatBlock =
   | NativeChatBackgroundTaskBlock
 
 /** Structured rows preserve journal producer linkage; terminal-backed rows omit it. */
-export type NativeChatMessage = AgentJournalProducerLinkage & {
+export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Client projection: this answer preceded a goal check grouped into its goal row. */
   goalCheckAnswer?: true
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */

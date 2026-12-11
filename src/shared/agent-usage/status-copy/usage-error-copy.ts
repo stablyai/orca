@@ -9,13 +9,15 @@ import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
 } from '../../agent-accounts/codex/codex-auth-errors'
+import { isUsageRateLimitError, usageRetryMinutes } from './usage-rate-limit-retry'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
   isUsageWaitingForCli
 } from './usage-waiting-for-cli'
-import { isUsageRateLimited, usageRetryMinutes } from './usage-rate-limit-retry'
+
+export { isUsageRateLimitError }
 
 /** The fields the copy reads; strings stay open so a phone can pass a newer host's kind, which gets the generic copy. */
 export type UsageStatusCopySource = {
@@ -162,7 +164,7 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.failureKind === 'no-subscription') {
     return t('auto.components.status.bar.tooltip.usage.noSubscription.label', 'No subscription')
   }
-  if (isUsageRateLimited(p)) {
+  if (isUsageRateLimitError(p)) {
     // Why: "Limited" read as "this account's quota is used up" when it only meant Orca's check
     // was throttled; name the check and, when known, when it may retry.
     const retryMinutes = usageRetryMinutes(p, nowMs)
@@ -291,7 +293,7 @@ export function getProviderUsageErrorMessage(
   if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
-  if (isUsageRateLimited(p)) {
+  if (isUsageRateLimitError(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {

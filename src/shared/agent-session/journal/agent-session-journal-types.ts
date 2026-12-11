@@ -363,6 +363,9 @@ export type AgentJournalAnsweredTurnIdentity = {
 export const AGENT_JOURNAL_DISPATCH_STATES = ['pending', 'accepted', 'rejected', 'unknown'] as const
 export type AgentJournalDispatchState = (typeof AGENT_JOURNAL_DISPATCH_STATES)[number]
 
+/** Why a person's steer went unanswered: a Stop, or the chat closing. */
+export type AgentJournalNotAnswered = 'stop' | 'close'
+
 /** The write-ahead submission row, projected. `unknown` is a displayed state:
  *  the turn reads as delivery unconfirmed, never as sent and never as failed. */
 export type AgentJournalSubmission = {
@@ -391,6 +394,9 @@ export type AgentJournalSubmission = {
    *  On `accepted`: the running turn the send joined, which another send opened; absent when it
    *  opened its own or the provider did not say. */
   answeredInTurn?: AgentJournalAnsweredTurn | null
+  /** On `accepted`: a Stop ('stop') or a close ('close') ended the turn before the agent read this
+   *  steer, so nothing answered it. The agent keeps it. Readers ignore other values. */
+  notAnswered?: string
   /** Set when crash reconciliation resolved the dispatch, not the provider. A live
    *  `unknown` is a send still outstanding; a recovered one outlived its writer. */
   recovered?: true
