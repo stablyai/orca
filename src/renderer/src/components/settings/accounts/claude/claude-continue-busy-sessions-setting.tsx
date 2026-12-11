@@ -13,7 +13,7 @@ export function getClaudeContinueBusySessionsSearchEntry(
   return {
     title: t(
       'accounts.claude.switchSessions.continueBusyTitle',
-      'Ask busy sessions to carry on after a restart'
+      'Ask terminals cut off mid-reply to carry on after a restart'
     ),
     description: t(
       'accounts.claude.switchSessions.continueBusyDescription',
