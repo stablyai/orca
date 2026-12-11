@@ -49,15 +49,7 @@ export type BotItemWalkList = Pick<
   'groups' | 'closedTotal' | 'loadMoreClosed' | 'closedEnded'
 >
 
-const NO_MEMBERS: readonly string[] = []
-
-export function useBotItemWalk(
-  list: BotItemWalkList,
-  botKey: string
-): BotItemWalkState & {
-  /** The open walk's known members in order, empty without one: a group's list remembers whose each is. */
-  members: readonly string[]
-} {
+export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
   const [current, setCurrent] = useState<Open | null>(() => {
     const kept = openByBot.get(botKey)
     return kept ? { ...kept, restored: true } : null
@@ -153,7 +145,6 @@ export function useBotItemWalk(
   const index = current?.walk ? botItemWalkIndex(current.walk, current.uid) : null
   return {
     uid: current?.uid ?? null,
-    members: current?.walk?.uids ?? NO_MEMBERS,
     place: current?.walk && index !== null ? { index: index + 1, total: current.walk.total } : null,
     pending,
     failed: failed !== null,
