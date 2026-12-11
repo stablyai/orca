@@ -14169,17 +14169,17 @@
           "f40f6ef17c": "粗体字体粗细"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "显示链接操作",
-          "descriptionV2": "控制如何点击终端窗格和聊天记录中检测到的网址",
+          "titleV2": "文件与 URL 链接点击",
+          "descriptionV3": "控制点击终端窗格和聊天记录中检测到的文件路径和 URL 时的行为",
           "plainClickLabel": "单击",
-          "plainClickDescription": "选择左键单击时显示操作、打开网址，还是交由终端处理，Cmd/Ctrl+单击始终会直接打开",
-          "plainClickAriaLabel": "单击网址时的行为",
+          "plainClickDescriptionV2": "选择左键单击时显示操作、打开链接，或使用默认行为。Cmd/Ctrl+单击始终直接打开",
+          "plainClickAriaLabelV2": "单击链接行为",
           "middleClickLabel": "中键单击",
           "middleClickDescription": "选择鼠标滚轮单击检测到的终端网址时执行的操作",
           "middleClickAriaLabel": "中键单击",
-          "actionsLabel": "操作",
-          "openUrlLabel": "打开网址",
-          "leaveToTerminalLabel": "交由终端处理"
+          "actionsLabelV2": "显示操作",
+          "openLinkLabel": "打开链接",
+          "defaultBehaviorLabel": "使用默认行为"
         },
         "ReleaseChannelSection": {
           "switchFailed": "无法切换到此版本",

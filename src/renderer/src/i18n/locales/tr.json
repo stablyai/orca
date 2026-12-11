@@ -14757,17 +14757,17 @@
           "description": "Terminal, sohbet ve markdown bağlantıları, tıkladığınız yerdeki odağı değiştirmeden tarayıcıda açılır."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Terminal URL tıklamaları",
-          "descriptionV2": "Terminal bölmelerinde ve sohbet dökümlerinde yazdırılan tespit edilen URL'lere tıklamaları kontrol edin.",
+          "titleV2": "Dosya ve URL bağlantılarına tıklama",
+          "descriptionV3": "Terminal panellerinde ve sohbet dökümlerinde algılanan dosya yollarına ve URL'lere tıklama davranışını denetleyin.",
           "plainClickLabel": "Düz tıklama",
-          "plainClickDescription": "Sol tıklamanın eylemleri mi göstereceğini, URL'yi mi açacağını yoksa terminale mi bırakacağını seçin. Cmd/Ctrl+tıklama her zaman doğrudan açar.",
-          "plainClickAriaLabel": "Düz tıklama URL davranışı",
+          "plainClickDescriptionV2": "Sol tıklamanın eylemleri göstermesini, bağlantıyı açmasını veya varsayılan davranışı kullanmasını seçin. Cmd/Ctrl ile tıklama her zaman doğrudan açar.",
+          "plainClickAriaLabelV2": "Düz tıklama bağlantı davranışı",
           "middleClickLabel": "Orta tık",
           "middleClickDescription": "Tespit edilen bir terminal URL'sinde fare tekerleği tıklamasının ne yapacağını seçin.",
           "middleClickAriaLabel": "Orta tık",
-          "actionsLabel": "Eylemler",
-          "openUrlLabel": "URL'yi Aç",
-          "leaveToTerminalLabel": "Terminale bırak"
+          "actionsLabelV2": "Eylemleri göster",
+          "openLinkLabel": "Bağlantıyı aç",
+          "defaultBehaviorLabel": "Varsayılan davranışı kullan"
         },
         "PluginConsentDialog": {
           "reconsent": "Bu eklentiyi son incelemenizden bu yana izinler, işçi güven düzeyi veya talimat içeriği değişti. Çalışabilmesi için tekrar inceleyin.",

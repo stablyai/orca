@@ -14211,17 +14211,17 @@
           "f40f6ef17c": "굵은 글꼴 두께"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "터미널 URL 클릭",
-          "descriptionV2": "터미널 창과 채팅 기록에 출력된 URL을 클릭할 때의 동작을 제어합니다.",
+          "titleV2": "파일 및 URL 링크 클릭",
+          "descriptionV3": "터미널 창과 채팅 기록에 출력된 파일 경로와 URL을 클릭할 때의 동작을 제어합니다.",
           "plainClickLabel": "일반 클릭",
-          "plainClickDescription": "왼쪽 클릭 시 동작 메뉴를 표시할지, URL을 열지, 터미널에 맡길지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다.",
-          "plainClickAriaLabel": "일반 클릭 URL 동작",
+          "plainClickDescriptionV2": "왼쪽 클릭 시 동작 메뉴를 표시할지, 링크를 열지, 기본 동작을 사용할지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다.",
+          "plainClickAriaLabelV2": "일반 클릭 시 링크 동작",
           "middleClickLabel": "가운데 클릭",
           "middleClickDescription": "감지된 터미널 URL에서 마우스 휠 클릭이 수행하는 작업을 선택합니다.",
           "middleClickAriaLabel": "가운데 클릭",
-          "actionsLabel": "동작 메뉴 표시",
-          "openUrlLabel": "URL 열기",
-          "leaveToTerminalLabel": "터미널에 맡기기"
+          "actionsLabelV2": "동작 메뉴 표시",
+          "openLinkLabel": "링크 열기",
+          "defaultBehaviorLabel": "기본 동작 사용"
         },
         "ReleaseChannelSection": {
           "switchFailed": "해당 버전으로 전환할 수 없습니다.",
