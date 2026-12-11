@@ -1415,12 +1415,9 @@
         "model": "Model",
         "agentDefault": "Ajan varsayılanı",
         "effortDefault": "Varsayılan",
-        "savedModel": "Ayarlar bölümündeki model: {{value0}}",
         "chatsOnly": "Yalnızca sohbetler için geçerlidir",
         "terminalsOnly": "Yalnızca terminaller için geçerlidir",
-        "extraArgs": "Ek CLI argümanları",
         "launchOptions": "Model ve izinler",
-        "savedLaunchOptions": "Kaydedilen seçenekler: {{value0}}. Eski sunucular kendi izin ayarlarını kullanır.",
         "effort": "Çaba"
       }
     },
@@ -3533,10 +3530,6 @@
         "serverSshUpdateRequired": "SSH cihazlarındaki bağlantı noktalarını görmek için sunucuyu güncelleyin.",
         "hostMismatch": "Sunucu, bu çalışma alanının çalıştığı cihaz yerine başka bir cihazı taradı."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK bulunamadı. Android Studio'yu yükleyin ve ANDROID_HOME değişkenini ayarlayın.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator araçları kullanılamıyor. Xcode'un tam sürümünü yükleyin, bir kez açın, ardından `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` komutuyla seçin."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "Kullanım sınırlarını okumak için ChatGPT’de oturum açmanız gerekiyor",
@@ -5532,16 +5525,6 @@
         "dialog": {
           "f26c4baeda": "Kapat",
           "minimize": "Simge durumuna küçült"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "Aramanızla eşleşen proje yok.",
-              "bfd8ce21c6": "Tüm projeler",
-              "a58a0cd100": "Proje ara...",
-              "65a3dae41d": "Proje yok"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "Kapat"
@@ -22739,15 +22722,6 @@
         "renameSessionTerminal": "Oturumu terminalde yeniden adlandır",
         "timelineTerminal": "Oturumun zaman çizelgesine terminalde göz at",
         "exportTerminal": "Oturumu terminalde dışa aktar"
-      },
-      "modelDescriptions": {
-        "fable": "En zor ve en uzun süren görevler için en yetkin model",
-        "grok_4_5": "xAI'ın daha eski bir öncü modeli",
-        "grok_4_6": "xAI'ın önceki öncü modeli",
-        "grok_4_7": "xAI'ın en yeni öncü modeli",
-        "haiku": "Hızlı yanıtlar için en hızlı model",
-        "opus": "Günlük ve karmaşık görevler için en iyi model",
-        "sonnet": "Rutin görevler için verimli"
       },
       "transcript": {
         "imageFallback": "Görsel"

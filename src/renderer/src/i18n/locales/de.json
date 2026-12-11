@@ -1419,12 +1419,9 @@
         "model": "Modell",
         "agentDefault": "Standard des Agenten",
         "effortDefault": "Standard",
-        "savedModel": "Modell aus den Einstellungen: {{value0}}",
         "chatsOnly": "Gilt nur für Chats",
         "terminalsOnly": "Gilt nur für Terminals",
-        "extraArgs": "Zusätzliche CLI-Argumente",
         "launchOptions": "Modell und Berechtigungen",
-        "savedLaunchOptions": "Gespeicherte Optionen: {{value0}}. Ältere Server verwenden ihre eigenen Berechtigungseinstellungen.",
         "effort": "Denkaufwand"
       }
     },
@@ -3503,10 +3500,6 @@
         "serverSshUpdateRequired": "Aktualisiere den Server, um Ports auf seinen SSH-Hosts anzuzeigen.",
         "hostMismatch": "Der Server hat einen anderen Host als den dieses Arbeitsbereichs durchsucht."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK nicht gefunden. Installiere Android Studio und setze ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Die Xcode-Simulator-Tools sind nicht verfügbar. Installiere das vollständige Xcode, öffne es einmal und wähle es dann mit `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` aus."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "Zum Lesen der Ratenlimits ist eine ChatGPT-Authentifizierung erforderlich",
@@ -5523,16 +5516,6 @@
         "dialog": {
           "f26c4baeda": "Schließen",
           "minimize": "Minimieren"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "Keine Projekte entsprechen der Suche.",
-              "bfd8ce21c6": "Alle Projekte",
-              "a58a0cd100": "Projekte suchen…",
-              "65a3dae41d": "Keine Projekte"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "Schließen"
@@ -22673,15 +22656,6 @@
         "renameSessionTerminal": "Sitzung im Terminal umbenennen",
         "timelineTerminal": "Sitzungsverlauf im Terminal durchsuchen",
         "exportTerminal": "Sitzung im Terminal exportieren"
-      },
-      "modelDescriptions": {
-        "fable": "Am leistungsfähigsten für die schwierigsten und am längsten dauernden Aufgaben",
-        "grok_4_5": "Ein früheres Spitzenmodell von xAI",
-        "grok_4_6": "Das vorherige Spitzenmodell von xAI",
-        "grok_4_7": "Das neueste Spitzenmodell von xAI",
-        "haiku": "Schnellstes Modell für schnelle Antworten",
-        "opus": "Am besten für komplexe Aufgaben im Alltag",
-        "sonnet": "Effizient für Routineaufgaben"
       },
       "transcript": {
         "imageFallback": "Bild"

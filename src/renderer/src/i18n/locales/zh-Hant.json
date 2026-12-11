@@ -1396,12 +1396,9 @@
         "effort": "推理強度",
         "agentDefault": "代理程式預設值",
         "effortDefault": "預設",
-        "savedModel": "「設定」中的模型：{{value0}}",
         "chatsOnly": "僅適用於聊天",
         "terminalsOnly": "僅適用於終端機",
-        "extraArgs": "額外的 CLI 參數",
-        "launchOptions": "模型與權限",
-        "savedLaunchOptions": "已儲存的選項：{{value0}}。舊版伺服器使用自身的權限設定。"
+        "launchOptions": "模型與權限"
       }
     },
     "mcp": {
@@ -3515,10 +3512,6 @@
         "serverSshUpdateRequired": "請更新伺服器以查看其 SSH 主機上的連接埠。",
         "hostMismatch": "伺服器掃描的主機與此工作區執行所在的主機不同。"
       },
-      "emulator": {
-        "androidSdkNotFound": "找不到 Android SDK。請安裝 Android Studio 並設定 ANDROID_HOME。",
-        "xcodeSimulatorToolsUnavailable": "無法使用 Xcode Simulator 工具。請安裝完整版 Xcode，開啟一次，然後使用 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 選取它。"
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "需要 ChatGPT 驗證才能讀取速率限制",
@@ -5516,16 +5509,6 @@
         "dialog": {
           "f26c4baeda": "關閉",
           "minimize": "最小化"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "沒有符合你搜尋條件的專案。",
-              "bfd8ce21c6": "所有專案",
-              "a58a0cd100": "搜尋專案...",
-              "65a3dae41d": "沒有專案"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "關閉"
@@ -22390,15 +22373,6 @@
         "renameSessionTerminal": "在終端機中重新命名工作階段",
         "timelineTerminal": "在終端機中瀏覽工作階段時間軸",
         "exportTerminal": "在終端機中匯出工作階段"
-      },
-      "modelDescriptions": {
-        "fable": "能力最強，適合最困難、耗時最長的任務",
-        "grok_4_5": "xAI 較早期的尖端模型",
-        "grok_4_6": "xAI 上一代的尖端模型",
-        "grok_4_7": "xAI 最新的尖端模型",
-        "haiku": "速度最快，適合快速回答",
-        "opus": "最適合處理日常的複雜任務",
-        "sonnet": "高效處理例行任務"
       },
       "transcript": {
         "imageFallback": "圖片"

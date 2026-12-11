@@ -629,12 +629,9 @@
         "effort": "추론 수준",
         "agentDefault": "에이전트 기본값",
         "effortDefault": "기본값",
-        "savedModel": "설정의 모델: {{value0}}",
         "chatsOnly": "채팅에만 적용",
         "terminalsOnly": "터미널에만 적용",
-        "extraArgs": "추가 CLI 인수",
-        "launchOptions": "모델 및 권한",
-        "savedLaunchOptions": "저장된 옵션: {{value0}}. 이전 서버는 서버의 권한 설정을 사용합니다."
+        "launchOptions": "모델 및 권한"
       }
     },
     "ssh": {
@@ -2730,10 +2727,6 @@
         "serverSshUpdateRequired": "서버의 SSH 호스트 포트를 보려면 서버를 업데이트하세요.",
         "hostMismatch": "서버가 이 워크스페이스가 실행되는 호스트와 다른 호스트를 스캔했습니다."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "사용량 한도를 읽으려면 ChatGPT 인증이 필요합니다",
@@ -4709,16 +4702,6 @@
         "dialog": {
           "f26c4baeda": "닫기",
           "minimize": "최소화"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "검색어와 일치하는 프로젝트가 없습니다.",
-              "bfd8ce21c6": "모든 프로젝트",
-              "a58a0cd100": "프로젝트 검색...",
-              "65a3dae41d": "프로젝트 없음"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "닫기"
@@ -21856,15 +21839,6 @@
         "renameSessionTerminal": "터미널에서 세션 이름 변경",
         "timelineTerminal": "터미널에서 세션 타임라인 보기",
         "exportTerminal": "터미널에서 세션 내보내기"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI의 최신 프런티어 모델",
-        "grok_4_6": "xAI의 이전 프런티어 모델",
-        "grok_4_5": "xAI의 초기 프런티어 모델",
-        "fable": "가장 어렵고 오래 걸리는 작업에 가장 적합",
-        "opus": "일상적인 복잡한 작업에 가장 적합",
-        "sonnet": "일상 작업에 효율적",
-        "haiku": "빠른 답변에 가장 빠름"
       },
       "transcript": {
         "imageFallback": "이미지"
