@@ -1,15 +1,19 @@
 // Past asks in a bot chat, each labeled by where its item's events say it stands.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { stubBots, stubServerBots } from '../../../component-fixtures/fixture-bots'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { BotItemStatus, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
 
 const at = Date.parse('2026-11-14T15:14:00Z')
+const environmentId = 'ask-fixture'
+const pairedBot = { ...fixtureCos, id: 'paired-cos', hostId: `runtime:${environmentId}` as const }
 const owner = {
-  target: { kind: 'local' as const },
+  target: { kind: 'environment' as const, environmentId },
   sessionId: 'chat-cos',
   worktreeId: `folder:${fixtureCos.folderWorkspaceId}`
 }
@@ -17,7 +21,7 @@ const owner = {
 const askEvent = (id: string, prompts: string[]): BotItemEvent => ({
   id,
   kind: 'commented',
-  actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-cos' },
+  actor: { kind: 'bot', botId: pairedBot.id, chatId: 'chat-cos' },
   data: { ask: { questions: prompts.map((prompt) => ({ prompt, options: [] })) } },
   at
 })
@@ -67,38 +71,76 @@ const askReads: Record<string, { status: BotItemStatus; events: BotItemEvent[] }
   }
 }
 
-/** Past asks: answered, replaced, partly answered and still open, unloaded history, sent with a line
- *  skipped, a read pending, a read failed, and an older note that names no ask. */
+/** A paired Home shares its folder id with a local bot, but only the paired bot can read these asks. */
 export const pastAsks = defineFixture({
   width: 680,
   store: {
+    runtimeEnvironments: [
+      {
+        id: environmentId,
+        name: 'Fixture server',
+        createdAt: 1,
+        updatedAt: 1,
+        lastUsedAt: null,
+        runtimeId: null,
+        endpoints: [],
+        preferredEndpointId: environmentId
+      }
+    ],
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        environmentId,
+        { status: createCompatibleRuntimeStatusResponse(environmentId).result, checkedAt: 1 }
+      ]
+    ]),
     folderWorkspaces: [
       makeFolderWorkspace({
         id: fixtureCos.folderWorkspaceId,
         projectGroupId: 'bots',
         name: fixtureCos.name,
-        folderPath: '/home/fixture/.orca/bots/cos'
+        folderPath: '/home/fixture/.orca/bots/cos',
+        executionHostId: pairedBot.hostId
       })
     ],
-    activeWorktreeId: `folder:${fixtureCos.folderWorkspaceId}`
+    activeWorktreeId: owner.worktreeId,
+    activeWorkspaceExecutionHostId: pairedBot.hostId
   },
   setup: () => {
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId: pairedBot.hostId, state: 'live' }
+      ],
+      updateNeeded: []
+    })
     stubBots([fixtureCos])
-    const call = window.api.runtime.call
-    Reflect.set(window.api, 'runtime', {
-      ...window.api.runtime,
+    publishBots([pairedBot], { threadReplies: false, webhooks: false }, pairedBot.hostId)
+    stubServerBots({ [environmentId]: [pairedBot] })
+    const call = window.api.runtimeEnvironments.call
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      ...window.api.runtimeEnvironments,
       call: async (request: Parameters<typeof call>[0]) => {
         const params: unknown = request.params
-        const uid =
-          params && typeof params === 'object' && 'item' in params ? String(params.item) : ''
+        if (
+          request.selector !== environmentId ||
+          request.method !== 'bots.items.owner.show' ||
+          !params ||
+          typeof params !== 'object' ||
+          !('botId' in params) ||
+          params.botId !== pairedBot.id ||
+          !('item' in params)
+        ) {
+          return call(request)
+        }
+        const uid = String(params.item)
         const read = askReads[uid]
-        if (request.method === 'bots.items.owner.show' && uid === 'item-16') {
+        if (uid === 'item-16') {
           return new Promise<never>(() => {})
         }
-        if (request.method === 'bots.items.owner.show' && uid === 'item-17') {
+        if (uid === 'item-17') {
           return { ok: false, error: { code: 'runtime_error', message: 'offline' } }
         }
-        return request.method === 'bots.items.owner.show' && read
+        return read
           ? { ok: true, result: { item: { uid, status: read.status }, events: read.events } }
           : call(request)
       }

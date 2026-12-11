@@ -1,8 +1,10 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotRef } from '@/lib/bot-hosts'
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { Button } from '@/components/ui/button'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
+import { findBotGroupMemberRef } from '@/components/bots/bot-group-members-dialog-roster'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { useBotGroupMembers } from '@/components/bots/use-bot-group-members'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
@@ -31,18 +33,23 @@ export function NativeChatBotNeedsYouCards({
   items: readonly NativeChatBotAskedItem[]
   ownerBotId?: string
 }): React.JSX.Element {
-  const worktreeId = useNativeChatVisualOwner()?.worktreeId ?? null
-  const bot = useBotForWorkspace(worktreeId)
-  const group = useBotGroupForWorkspace(bot ? null : worktreeId)
-  const home = bot ?? group
-  const members = useBotGroupMembers(ownerBotId ? group : null)
-  const itemBot = bot ?? members.find((member) => member.id === ownerBotId) ?? null
+  const owner = useNativeChatVisualOwner()
+  const bot = useBotForChat(owner)
+  const group = useBotGroupForWorkspace(
+    bot ? null : (owner?.worktreeId ?? null),
+    owner ? getRuntimeTargetHostId(owner.target) : undefined
+  )
+  const member = group && ownerBotId ? findBotGroupMemberRef(group, ownerBotId) : null
+  const members = useBotGroupMembers(member ? group : null)
+  const knownOwner = ownerBotId === undefined || bot?.id === ownerBotId || member !== null
+  const home = knownOwner ? (bot ?? group) : null
+  const itemBot = member ? (members.find((entry) => isSameBot(entry, member)) ?? null) : bot
   return (
     <div className="flex flex-col gap-1.5">
       {items.map((item) => (
         <NeedsYouCard
           key={item.questionId ?? item.uid}
-          bot={itemBot}
+          bot={knownOwner ? itemBot : null}
           home={home}
           item={item}
           ownerBotId={ownerBotId}
@@ -65,8 +72,7 @@ function NeedsYouCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const read = useBotItemAskState(bot, item.uid, item.questionId)
-  // An older note names no ask to read; a named one gets no tag until its read says where it stands.
-  const state = item.questionId === undefined ? 'waiting' : read
+  const state = item.questionId ? read : 'past'
   return (
     <div data-bot-needs-you="" className="flex items-center gap-2 py-1">
       {state ? (

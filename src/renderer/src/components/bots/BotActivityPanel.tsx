@@ -74,15 +74,16 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
  *  members' items, or the focused chat's workers. */
 export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
-  const bot = useBotForWorkspace(workspaceId)
-  const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const hostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? undefined)
+  const bot = useBotForWorkspace(workspaceId, hostId)
+  const group = useBotGroupForWorkspace(bot ? null : workspaceId, hostId)
   if (group) {
-    return <BotGroupItemsPanel key={group.id} group={group} />
+    return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={bot.id} bot={bot} />
+  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */

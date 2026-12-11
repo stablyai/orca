@@ -130,11 +130,17 @@ export function useBotForChatTab(
 }
 
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
-export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
+export function useBotGroupForWorkspace(
+  workspaceId: string | null,
+  hostId?: ExecutionHostId
+): BotGroup | null {
   const botsEnabled = useBotsEnabled()
   const physical = workspaceId ? physicalWorkspaceOf(workspaceId) : null
   const groups = useBotGroups(botsEnabled && workspaceMayHaveAgent(workspaceId))
-  return botOfHomeWorkspace(groups, physical)
+  return botOfHomeWorkspace(
+    hostId ? groups.filter((group) => group.hostId === hostId) : groups,
+    physical
+  )
 }
 
 /** The bot's Chat, shown as its Home tab, which stays open for the life of the bot. */

@@ -2,13 +2,14 @@ import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupSessionIds, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
+import { findBotGroupMemberRef } from './bot-group-members-dialog-roster'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotItemsFilterButton, botItemChatName } from './items/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from './items/BotItemsAllClear'
@@ -43,7 +44,7 @@ const heldByWalk = new Map<string, string>()
 
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
-  const walkKey = `group:${group.id}`
+  const walkKey = `group:${botRefKey(group)}`
   const [heldKey, setHeldKey] = useState<string | null>(() => heldByWalk.get(walkKey) ?? null)
   useEffect(() => {
     if (heldKey === null) {
@@ -75,11 +76,11 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const merged = useBotGroupItems(members, filter, clock)
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
-  const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
+  const [openOwner, setOpenOwner] = useState<{ uid: string; bot: BotRef | null } | null>(null)
   const walk = useBotItemWalk(merged.list, walkKey)
   const openItem = (uid: string, ownerBotId?: string): void => {
     setReturnTo(null)
-    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
+    setOpenOwner(ownerBotId ? { uid, bot: findBotGroupMemberRef(group, ownerBotId) } : null)
     walk.open(uid)
   }
   useBotItemOpenRequest(group, openItem)
@@ -99,12 +100,12 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
-  const openBot = walk.uid
-    ? (merged.botOfUid(walk.uid) ??
-      (openOwner?.uid === walk.uid
-        ? (members.find((bot) => bot.id === openOwner.botId) ?? null)
-        : null))
-    : null
+  const namedOwner = openOwner?.uid === walk.uid ? openOwner : null
+  const openBot = namedOwner
+    ? (members.find((bot) => namedOwner.bot && isSameBot(bot, namedOwner.bot)) ?? null)
+    : walk.uid
+      ? merged.botOfUid(walk.uid)
+      : null
   // The open item's member stays read if its computer drops, so the item stays up offline.
   // Held from before a remount, its read may no longer hold the item (its kept list was let go, or
   // the item sits on a Closed page not read again): offline it can't, so it's let go, the item
@@ -120,7 +121,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   // before falling back to the list.
   const { uid: openUid, close } = walk
   const unowned = openUid !== null && openBot === null && merged.ready
-  const ownerAsked = openOwner?.uid === openUid
+  const ownerAsked = namedOwner !== null
   // Read through effect events: `close` and `members` change on unrelated renders, and re-running
   // the effect on those would cancel and repeat every ask.
   const closeItem = useEffectEvent(() => void close())
@@ -156,7 +157,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
           // Only its own computer says whose an item is.
           if (botId !== null && memberOn(host.hostId, botId)) {
             live = false
-            setOpenOwner({ uid: openUid, botId })
+            setOpenOwner({ uid: openUid, bot: { hostId: host.hostId, id: botId } })
           } else if (waiting === 0) {
             closeItem()
           }

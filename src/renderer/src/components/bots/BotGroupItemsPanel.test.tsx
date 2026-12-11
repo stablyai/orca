@@ -14,6 +14,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { findBotGroupMemberRef } from './bot-group-members-dialog-roster'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 
 const group: BotGroup = {
@@ -140,6 +141,17 @@ const remote = {
   avatar: null,
   agent: 'claude' as const
 }
+
+it('uses a note owner only when the group roster identifies one host for that bot id', () => {
+  const room = { ...group, remoteMembers: [remote] }
+  expect(findBotGroupMemberRef(room, 'p')).toEqual({ hostId: 'runtime:env-1', id: 'p' })
+  expect(
+    findBotGroupMemberRef(
+      { ...room, members: [...room.members, { botId: 'p', sessionId: 'p-local' }] },
+      'p'
+    )
+  ).toBeNull()
+})
 
 function pairedHost(state: 'live' | 'offline'): void {
   setBotHostListing({
