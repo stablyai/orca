@@ -17,6 +17,10 @@ function legacyContactAddress(row: string): string | null {
   }
   const name = row.slice(0, start)
   const email = row.slice(start + 2, end)
+  // Older clients clipped at 120 UTF-16 units, or 119 before a surrogate pair, without a marker.
+  if (email.length >= 119) {
+    return null
+  }
   // A preceding list could be other recipients or part of the contact's display name.
   if ((name.includes('@') && /[,;<>]/.test(name)) || !isCalendarMailbox(email)) {
     return null

@@ -13,6 +13,15 @@ it('keeps an unambiguous contact row printed by older clients', () => {
   ])
 })
 
+it('refuses a legacy row whose address could have been clipped to another mailbox', () => {
+  const prefix =
+    'notifications-for-enterprise-customers-in-north-america@regional-operations-groups.international-project-team.example.'
+  for (const suffix of ['c', 'co']) {
+    expect(() => attendeeEmails([`Support <${prefix}${suffix}> · contacts`])).toThrow()
+  }
+  expect(attendeeEmails([`<${prefix}com> (Support · contacts)`])).toEqual([`${prefix}com`])
+})
+
 it.each([
   'Sam <sam@example.org> Lee <lee@example.org>',
   'Sam <sam@example.org> lee@example.org',
