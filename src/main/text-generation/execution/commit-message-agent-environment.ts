@@ -155,6 +155,15 @@ export async function prepareLocalCommitMessageAgentEnv(
 
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
       const preparation = await resolvers.prepareForClaudeLaunch(target)
+      // A host binary cannot use a guest's managed home: on Windows its Linux path would only
+      // create an empty local folder, so a host launch keeps the host's own sign-in instead.
+      if (
+        target?.runtime !== 'wsl' &&
+        process.platform === 'win32' &&
+        preparation.configDir.startsWith('/')
+      ) {
+        return hostBase ? { ok: true, env: hostBase } : { ok: true, env: base }
+      }
       const env = applyClaudeEnvPatch({ ...base }, preparation.envPatch)
       return { ok: true, env }
     }
