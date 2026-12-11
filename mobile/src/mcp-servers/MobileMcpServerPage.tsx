@@ -6,7 +6,7 @@ import { KeyRound, LogOut, MoreHorizontal, RefreshCw } from 'lucide-react-native
 import type { BotToolDetails, BotToolInput } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { ListRow, SectionHeader } from '../components/list/ListGroup'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -273,7 +273,7 @@ export function MobileMcpServerPage(props: {
                   subtitleLines={2}
                   leading={<MobileAgentIcon agentId={agent} size={18} />}
                   accessory={
-                    <MobileSwitch
+                    <Switch
                       value={on}
                       disabled={locked || actions.agentsBusy}
                       accessibilityLabel={name}
@@ -296,7 +296,7 @@ export function MobileMcpServerPage(props: {
               'Uses less memory. Runs outside the workspace folder.'
             )}
             accessory={
-              <MobileSwitch
+              <Switch
                 value={server.sharedProcess}
                 disabled={locked || actions.sharedBusy}
                 accessibilityLabel={t(

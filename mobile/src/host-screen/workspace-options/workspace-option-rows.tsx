@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
 
@@ -67,7 +67,7 @@ export function SwitchRow(props: {
       // An empty leading slot indents the row under the option it qualifies.
       leading={props.indent ? <View /> : undefined}
       accessory={
-        <MobileSwitch
+        <Switch
           value={props.value}
           onValueChange={props.onChange}
           disabled={props.disabled}

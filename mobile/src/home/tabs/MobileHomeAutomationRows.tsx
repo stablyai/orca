@@ -13,7 +13,7 @@ import {
 } from '../../automations/automation-run-presentation'
 import { automationRowSubtitle } from '../../automations/AutomationList'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
@@ -67,7 +67,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
         </View>
       </Pressable>
       <View style={list.trailing}>
-        <MobileSwitch
+        <Switch
           value={props.enabled}
           onValueChange={(value) => props.onToggle(props.row, value)}
           disabled={props.disabled}

@@ -3,7 +3,7 @@ import type { MobileComposerSource } from '../../source-selection/use-mobile-com
 import { spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { Switch } from '../../../ui/components/Switch'
 import { TextField } from '../../../components/composer-input/TextField'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
@@ -70,7 +70,7 @@ export function SmartWorkspaceAdvancedFields({ composer, selectedRepoIsGit }: Pr
               title={reuseTitle}
               subtitle={composer.reuseEligibleBranch}
               accessory={
-                <MobileSwitch
+                <Switch
                   value={composer.reuseSelectedBranch}
                   onValueChange={composer.setReuseSelectedBranch}
                   accessibilityLabel={reuseTitle}

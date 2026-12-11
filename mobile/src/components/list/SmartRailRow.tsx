@@ -1,5 +1,5 @@
 import { ListRow } from './ListGroup'
-import { MobileSwitch } from '../controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 /** The Smart rail setting: keys for what the terminal's agent is doing, at the front of the key row. */
@@ -16,9 +16,7 @@ export function SmartRailRow({
     <ListRow
       title={title}
       subtitle={t('components.smartRailRow.subtitle', 'Shows keys for what your agent is doing')}
-      accessory={
-        <MobileSwitch accessibilityLabel={title} value={enabled} onValueChange={onChange} />
-      }
+      accessory={<Switch accessibilityLabel={title} value={enabled} onValueChange={onChange} />}
     />
   )
 }

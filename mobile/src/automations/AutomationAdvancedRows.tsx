@@ -1,6 +1,6 @@
 // The editor's Advanced page: time zone, catch-up, the workspace's setup and the precheck.
 import { View } from 'react-native'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -106,7 +106,7 @@ export function AutomationAdvancedRows({
             key="reuse"
             title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
             accessory={
-              <MobileSwitch
+              <Switch
                 accessibilityLabel={t(
                   'automations.mobile.reuseAgentSession',
                   'Reuse agent session'

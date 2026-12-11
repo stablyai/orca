@@ -26,7 +26,7 @@ import {
   saveTerminalAccessoryLayout,
   setTerminalAccessoryBuiltInVisible
 } from '../../key-input/terminal-accessory-layout'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { Switch } from '../../../ui/components/Switch'
 import { customKeyBytes, keyName, withVisibleOrder } from './terminal-key-row-entries'
 import { SmartRailRow } from '../../../components/list/SmartRailRow'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -361,7 +361,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
                   'Pin the arrow pad in the side rail. Without it, the rail lists the arrow keys.'
                 )}
                 accessory={
-                  <MobileSwitch
+                  <Switch
                     accessibilityLabel={t(
                       'components.terminalShortcutSettings.showDirectionPad',
                       'Show D-pad'

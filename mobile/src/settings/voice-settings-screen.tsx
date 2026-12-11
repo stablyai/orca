@@ -19,7 +19,7 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings
@@ -373,7 +373,7 @@ export default function VoiceSettingsScreen({
                   : undefined
               }
               accessory={
-                <MobileSwitch
+                <Switch
                   testID="voice-enabled"
                   accessibilityLabel={dictationTitle}
                   value={enabled}

@@ -11,7 +11,7 @@ import {
 } from '../../../../platform/haptics/haptics'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { Switch } from '../../../../ui/components/Switch'
 import {
   hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
@@ -387,7 +387,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
                 key="draft"
                 title={t('pullRequest.createSheet.draft', 'Create as draft')}
                 accessory={
-                  <MobileSwitch
+                  <Switch
                     value={fields.draft}
                     onValueChange={(value) => update({ draft: value })}
                     disabled={creating}

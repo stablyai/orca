@@ -4,7 +4,7 @@ import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../../components/composer-input/TextField'
 import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
 import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { Switch } from '../../../ui/components/Switch'
 import { ListGroup, ListRow, SectionHeader } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import {
@@ -245,7 +245,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
                     key={modifier.id}
                     title={modifier.label}
                     accessory={
-                      <MobileSwitch
+                      <Switch
                         accessibilityLabel={modifier.label}
                         value={shortcutModifiers.includes(modifier.id)}
                         onValueChange={(on) => toggleModifier(modifier.id, on)}
@@ -290,7 +290,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
                 <ListRow
                   title={t('components.customKeyModal.pressEnter', 'Press Enter')}
                   accessory={
-                    <MobileSwitch
+                    <Switch
                       accessibilityLabel={t('components.customKeyModal.pressEnter', 'Press Enter')}
                       value={macroEnter}
                       onValueChange={setMacroEnter}

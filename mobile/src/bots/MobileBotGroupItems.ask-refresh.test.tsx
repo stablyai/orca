@@ -89,8 +89,8 @@ vi.mock('../components/list/ListGroup', () => ({
   SectionHeader: () => null,
   LIST_ROW_PADDING: 12
 }))
-vi.mock('../components/controls/MobileSwitch', () => ({
-  MobileSwitch: ({ onValueChange }: { onValueChange: (value: boolean) => void }) =>
+vi.mock('../ui/components/Switch', () => ({
+  Switch: ({ onValueChange }: { onValueChange: (value: boolean) => void }) =>
     createElement('Switch', { onValueChange, accessibilityLabel: 'Needs you only' })
 }))
 vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))

@@ -13,7 +13,7 @@ import {
   workspaceMatchesSetup,
   type AutomationTargets
 } from './automation-target-inventory'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
@@ -138,7 +138,7 @@ export function AutomationDetail(props: {
         <ListRow
           title={t('automations.mobile.on', 'On')}
           accessory={
-            <MobileSwitch
+            <Switch
               accessibilityLabel={t(
                 'automations.mobile.runOnSchedule',
                 'Run {{name}} on schedule',

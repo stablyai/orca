@@ -18,7 +18,7 @@ import { type QuickCommandDraft, isQuickCommandDraftPromptTooLong } from './quic
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 
 type Props = {
   draft: QuickCommandDraft
@@ -230,7 +230,7 @@ export function QuickCommandEditorForm({
                   'Submit immediately instead of only inserting text.'
                 )}
                 accessory={
-                  <MobileSwitch
+                  <Switch
                     accessibilityLabel={appendEnterTitle}
                     value={draft.appendEnter}
                     onValueChange={(appendEnter) => onChange({ appendEnter })}

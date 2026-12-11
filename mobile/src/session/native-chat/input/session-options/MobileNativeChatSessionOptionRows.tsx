@@ -26,7 +26,7 @@ import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-c
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
 import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { Switch } from '../../../../ui/components/Switch'
 import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotice'
 import { LEGACY_HOST_PERMISSION_VALUE } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -228,7 +228,7 @@ export function descriptorRowElements(
               : t('chat.sessionOptionRows.notReportedMarker', 'Not reported')
         }
         accessory={
-          <MobileSwitch
+          <Switch
             accessibilityLabel={label}
             value={
               kind.type === 'boolean'

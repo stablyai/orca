@@ -2,7 +2,7 @@
 // choice Repository settings' switches edit on the desktop.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Folder } from 'lucide-react-native'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
@@ -104,7 +104,7 @@ export function MobileMcpWorkspacesPage(props: {
         <ListRow
           title={laterLabel}
           accessory={
-            <MobileSwitch
+            <Switch
               value={chosen.later}
               // Flipping it writes out every known workspace's state; disabled before workspaces list.
               disabled={!props.online || !props.workspacesLoaded}

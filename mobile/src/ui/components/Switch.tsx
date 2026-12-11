@@ -22,6 +22,7 @@ export type SwitchProps = {
   accessibilityLabel: string
   /** Also how a row shows a pending write: locked at 50% beside its spinner. */
   disabled?: boolean
+  testID?: string
 }
 
 /** On/off that takes effect at once; the knob's side carries the state, not just the colour. */
@@ -29,7 +30,8 @@ export function Switch({
   value,
   onValueChange,
   accessibilityLabel,
-  disabled = false
+  disabled = false,
+  testID
 }: SwitchProps): React.JSX.Element {
   const styles = useUiStyles(sheet)
   const knob = useMotionState({ translateX: value ? TRAVEL : 0 }, { spring: spring.quick })
@@ -43,6 +45,7 @@ export function Switch({
       hitSlop={HIT_SLOP}
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
+      testID={testID}
       // The one checked prop both native and the page read.
       aria-checked={value}
       style={disabled ? styles.disabled : undefined}
