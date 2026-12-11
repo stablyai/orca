@@ -221,7 +221,8 @@ export function createBrowserRouteGuestPopupController(input: {
         url: details?.url ?? normalized ?? '',
         frameName: details?.frameName ?? '',
         disposition: details?.disposition ?? '',
-        postBody: details?.postBody
+        postBody: details?.postBody,
+        features: details?.features
       }
       const noOpener = resolveGuestNoOpenerPopup({
         source,
