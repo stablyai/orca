@@ -535,113 +535,56 @@ describe('resolveRemoteServerReleaseTarget', () => {
       }
     })
 
-    // 7. Truncated history walk (100-release cap of 5 full pages of RCs) returns unavailable and is not cached as exhaustive.
-    let truncatedPageCalls = 0
+    // 7. Capped 100-release history under minimum + delay: check and install gate agree on the lowest qualifying REST tag.
+    let cappedPage = 0
     netFetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('/releases.atom')) {
-        return atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+        return atomFeed('v1.4.295', new Date(NOW - DAY_MS).toISOString())
       }
-      truncatedPageCalls += 1
-      const rcPage = Array.from({ length: 20 }, (_, i) => ({
-        tag_name: `v2.1.0-rc.${truncatedPageCalls * 20 + i}`,
+      cappedPage += 1
+      const pageEntries = Array.from({ length: 20 }, (_, i) => ({
+        tag_name: `v1.4.${304 - ((cappedPage - 1) * 20 + i)}`,
         published_at: new Date(NOW - DAY_MS).toISOString(),
         assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
       }))
-      return new Response(JSON.stringify(rcPage), {
-        status: 200,
-        headers: { 'content-type': 'application/json' }
-      })
-    })
-    await expect(
-      resolveRemoteServerReleaseTarget(
-        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
-        {},
-        {
-          teamPolicy: { orgIds: ['org'] },
-          emergencyFloor: '2.0.1',
-          memberChannel: null,
-          getUpdateDelayDays: () => 0
-        },
-        { now: () => NOW, probeTagReadiness: readyProbe }
-      )
-    ).resolves.toEqual({ kind: 'unavailable' })
-    expect(truncatedPageCalls).toBe(5)
-
-    // Subsequent check is NOT served from a bogus exhaustive cache and finds a ready stable release.
-    netFetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('/releases.atom')
-        ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
-        : new Response(
-            JSON.stringify([
-              {
-                tag_name: 'v2.0.2',
-                published_at: new Date(NOW - DAY_MS).toISOString(),
-                assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
-              }
-            ]),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-          )
-    )
-    await expect(
-      resolveRemoteServerReleaseTarget(
-        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
-        {},
-        {
-          teamPolicy: { orgIds: ['org'] },
-          emergencyFloor: '2.0.1',
-          memberChannel: null,
-          getUpdateDelayDays: () => 0
-        },
-        { now: () => NOW, probeTagReadiness: readyProbe }
-      )
-    ).resolves.toEqual({ kind: 'target', targetTag: 'v2.0.2', delayedUpdate: null })
-
-    // 7b. Truncated REST with a fresh unready v2.0.2 + 99 RCs must not suppress a ready Atom v2.0.3 under minimum + delay.
-    let truncatedFallbackPage = 0
-    netFetchMock.mockImplementation(async (url: string) => {
-      if (url.endsWith('/releases.atom')) {
-        return atomFeed('v2.0.3', new Date(NOW - DAY_MS).toISOString())
-      }
-      truncatedFallbackPage += 1
-      const pageEntries = Array.from({ length: 20 }, (_, i) =>
-        truncatedFallbackPage === 1 && i === 0
-          ? {
-              tag_name: 'v2.0.2',
-              published_at: new Date(NOW - DAY_MS).toISOString(),
-              assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
-            }
-          : {
-              tag_name: `v2.1.0-rc.${truncatedFallbackPage * 20 + i}`,
-              published_at: new Date(NOW - DAY_MS).toISOString(),
-              assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
-            }
-      )
       return new Response(JSON.stringify(pageEntries), {
         status: 200,
         headers: { 'content-type': 'application/json' }
       })
     })
-    const truncatedAtomFallback = await resolveRemoteServerReleaseTarget(
-      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
-      {},
-      {
-        teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1', updateDelayDays: 7 },
-        emergencyFloor: null,
-        memberChannel: null,
-        getUpdateDelayDays: () => 0
-      },
-      {
-        now: () => NOW,
-        probeTagReadiness: async (tag) => ({
-          readiness: tag === 'v2.0.3' ? 'ready' : 'unavailable',
-          daemonProtocolVersion: null
-        })
-      }
-    )
-    expect(truncatedAtomFallback.kind).toBe('target')
-    if (truncatedAtomFallback.kind === 'target') {
-      expect(truncatedAtomFallback.targetTag).toBe('v2.0.3')
-    }
+    const cappedPolicy = () => ({
+      teamPolicy: { orgIds: ['org'], minimumVersion: '1.4.150', updateDelayDays: 60 },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    const cappedHost = async () => makeStatus({ appVersion: '1.4.100', hostPlatform: 'linux' })
+    const cappedCheck = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_1',
+      getPolicyContext: cappedPolicy,
+      getHostStatus: cappedHost,
+      deps: { now: () => NOW, probeTagReadiness: readyProbe }
+    })
+    expect(cappedCheck).toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v1.4.205' },
+      validatedRuntimeId: 'rt_1'
+    })
+    const cappedInstall = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.install',
+      params: { expectedVersion: '1.4.205' },
+      runtimeId: 'rt_1',
+      getPolicyContext: cappedPolicy,
+      getHostStatus: cappedHost,
+      deps: { now: () => NOW }
+    })
+    expect(cappedInstall).toEqual({
+      kind: 'forward',
+      params: { expectedVersion: '1.4.205' },
+      validatedRuntimeId: 'rt_1'
+    })
 
     // 8. Rate-limited REST history failure surfaces the existing rateLimitedInMinutes* coded message through the policy gate.
     netFetchMock.mockImplementation(async (url: string) =>

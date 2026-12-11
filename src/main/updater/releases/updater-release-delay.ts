@@ -15,15 +15,13 @@ type OlderReleasesCacheEntry = {
   tags: DatedReleaseTag[]
   expiresAt: number
   exhaustive: boolean
-  truncated: boolean
 }
 type OlderReleasesInFlightResult =
-  | { kind: 'ok'; tags: DatedReleaseTag[]; exhaustive: boolean; truncated: boolean }
+  | { kind: 'ok'; tags: DatedReleaseTag[]; exhaustive: boolean }
   | { kind: 'error'; codedFailure?: UpdaterCodedMessage }
 
 export type OlderReleaseTagsResult = {
   tags: DatedReleaseTag[] | null
-  truncated: boolean
   codedFailure?: UpdaterCodedMessage
 }
 const olderReleasesCache = new Map<string, OlderReleasesCacheEntry>()
@@ -134,79 +132,56 @@ export async function fetchOlderReleaseTags(
 export async function fetchOlderReleaseTagsWithStatus(
   settlesDelay: (tags: DatedReleaseTag[]) => boolean,
   now: number,
-  options: {
-    platform?: NodeJS.Platform
-    requiredAsset?: string
-    signal?: AbortSignal
-    failOnHistoryError?: boolean
-  } = {}
+  options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
 ): Promise<OlderReleaseTagsResult> {
   if (options.signal?.aborted) {
-    return { tags: null, truncated: false }
+    return { tags: null }
   }
   const targetPlatform = options.platform ?? process.platform
   const targetArch = targetPlatform === process.platform ? process.arch : undefined
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
-  const rejectTruncatedCache = options.failOnHistoryError === true
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
-    if (
-      cached &&
-      cached.expiresAt > now &&
-      ((cached.exhaustive && (!rejectTruncatedCache || !cached.truncated)) ||
-        settlesDelay(cached.tags))
-    ) {
-      return { tags: cached.tags, truncated: false }
+    if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
+      return { tags: cached.tags }
     }
     const existing = olderReleasesInFlight.get(cacheKey)
     if (existing) {
       const shared = await raceWithAbort(existing, options.signal)
       if (options.signal?.aborted) {
-        return { tags: null, truncated: false }
+        return { tags: null }
       }
       if (shared === null || shared.kind === 'error') {
         return {
           tags: null,
-          truncated: false,
           ...(shared?.kind === 'error' && shared.codedFailure
             ? { codedFailure: shared.codedFailure }
             : {})
         }
       }
       if (shared.exhaustive || settlesDelay(shared.tags)) {
-        return { tags: shared.tags, truncated: false }
-      }
-      if (shared.truncated) {
-        return { tags: shared.tags, truncated: true }
+        return { tags: shared.tags }
       }
       // Loop back through cache/in-flight acquisition so deeper waiters coalesce into one walk.
       continue
     }
     const load = (async (): Promise<OlderReleasesInFlightResult> => {
       try {
-        let truncated = false
         const builds = await listMainRepoReleaseBuildsUntil(
           (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
           targetPlatform,
           targetArch,
-          {
-            requiredAsset: options.requiredAsset,
-            onTruncated: () => {
-              truncated = true
-            }
-          }
+          { requiredAsset: options.requiredAsset }
         )
         const tags = builds.map(toDatedReleaseTag)
-        const settled = settlesDelay(tags)
-        const exhaustive = !settled
-        // Truncated walks stay marked so paired server checks (failOnHistoryError) never treat them as exhaustive.
+        const exhaustive = !settlesDelay(tags)
+        // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
         olderReleasesCache.set(cacheKey, {
           tags,
           expiresAt: now + OLDER_RELEASES_TTL_MS,
-          exhaustive,
-          truncated
+          exhaustive
         })
-        return { kind: 'ok', tags, exhaustive: exhaustive && !truncated, truncated }
+        return { kind: 'ok', tags, exhaustive }
       } catch (error) {
         // Callers without failOnHistoryError fall back to Atom-only results; paired server checks surface the failure when no Atom target applies.
         return { kind: 'error', codedFailure: extractRateLimitFailure(error) }
@@ -220,19 +195,15 @@ export async function fetchOlderReleaseTagsWithStatus(
     })
     const result = await raceWithAbort(load, options.signal)
     if (options.signal?.aborted || result === null) {
-      return { tags: null, truncated: false }
+      return { tags: null }
     }
     if (result.kind === 'error') {
       return {
         tags: null,
-        truncated: false,
         ...(result.codedFailure ? { codedFailure: result.codedFailure } : {})
       }
     }
-    return {
-      tags: result.tags,
-      truncated: result.truncated && !settlesDelay(result.tags)
-    }
+    return { tags: result.tags }
   }
 }
 

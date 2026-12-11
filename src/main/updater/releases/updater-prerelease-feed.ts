@@ -133,10 +133,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
       options.now ?? Date.now(),
       options
     )
-    if (
-      signal?.aborted ||
-      ((older.tags === null || older.truncated) && options.failOnHistoryError)
-    ) {
+    if (signal?.aborted || (older.tags === null && options.failOnHistoryError)) {
       return {
         tags: [],
         state: 'unavailable',
@@ -176,8 +173,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
   if (signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
-  const olderTags =
-    olderResult && (!olderResult.truncated || !options.failOnHistoryError) ? olderResult.tags : null
+  const olderTags = olderResult?.tags ?? null
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
   const allCandidates = candidates(allTags)
   const { eligible, releaseDelay } = applyReleaseDelay(
@@ -194,14 +190,13 @@ export async function fetchNewerReleaseTagsWithReadiness(
     bypassDelayForMinimum ? 1 : maxTags,
     resolveOptions
   )
-  const historyIncomplete =
-    needsOlderTags && (olderResult === null || olderResult.tags === null || olderResult.truncated)
+  const historyFailed = needsOlderTags && (olderResult === null || olderResult.tags === null)
   const hasUsableTarget =
     result.tags.length > 0 ||
     (result.state === 'not-ready' &&
       result.lastGoodTag !== undefined &&
       compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0)
-  if (historyIncomplete && options.failOnHistoryError && !hasUsableTarget) {
+  if (historyFailed && options.failOnHistoryError && !hasUsableTarget) {
     return {
       tags: [],
       state: 'unavailable',
