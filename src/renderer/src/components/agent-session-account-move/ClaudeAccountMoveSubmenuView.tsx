@@ -1,4 +1,4 @@
-import { Check, UserRound } from 'lucide-react'
+import { Check, RotateCw, UserRound } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuLabel,
@@ -48,22 +48,24 @@ const MENU_PARTS = {
 } as const
 
 /** The "Claude account ▸" submenu as shown: the trigger names the current account, and the
- *  choices are null while the account list loads. */
+ *  choices are 'loading' or 'failed' until the account list arrives. */
 export function ClaudeAccountMoveSubmenuView({
   menuKind,
   separator,
   disabled,
   currentLabel,
   choices,
-  onPick
+  onPick,
+  onRetry
 }: {
   menuKind: ClaudeAccountMoveMenuKind
   /** A separator before or after the submenu, shown only with it. */
   separator?: 'before' | 'after'
   disabled: boolean
   currentLabel: string | null
-  choices: readonly ClaudeAccountMoveChoice[] | null
+  choices: readonly ClaudeAccountMoveChoice[] | 'loading' | 'failed'
   onPick: (choice: ClaudeAccountMoveChoice) => void
+  onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { Sub, SubTrigger, SubContent, Item, Label, Separator } = MENU_PARTS[menuKind]
@@ -90,10 +92,25 @@ export function ClaudeAccountMoveSubmenuView({
             )}
           </Label>
           <Separator />
-          {choices === null ? (
+          {choices === 'loading' ? (
             <Item disabled>
               {t('components.agentSessionAccountMove.loading', 'Loading accounts…')}
             </Item>
+          ) : choices === 'failed' ? (
+            <>
+              <Item disabled>
+                {t('components.agentSessionAccountMove.loadFailed', 'Could not load accounts.')}
+              </Item>
+              <Item
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onRetry()
+                }}
+              >
+                <RotateCw className="size-3.5 shrink-0" />
+                {t('components.agentSessionAccountMove.retry', 'Try again')}
+              </Item>
+            </>
           ) : (
             choices.map((choice) => (
               <Item

@@ -56,12 +56,33 @@ export function findClaudeAccountMovePane(
   }
 }
 
+// Moves this window made, until a hook names the restarted terminal's own transcript.
+const movedPanes = new Map<
+  string,
+  { accountId: string | null; transcriptPath: string | undefined }
+>()
+
+/** Notes that `pane` now runs on `accountId`: its launch-seeded row keeps the old transcript, and
+ *  so the old folder, until Claude's first hook in the restarted terminal. */
+export function rememberClaudePaneMove(
+  pane: ClaudeAccountMovePane,
+  accountId: string | null
+): void {
+  movedPanes.set(pane.paneKey, { accountId, transcriptPath: pane.transcriptPath })
+}
+
 /** The account the pane's conversation runs on, from the folder its transcript sits in. */
 export function resolveClaudeAccountMovePaneFolder(
   saved: readonly ClaudeManagedAccount[],
   pane: ClaudeAccountMovePane,
   host: ClaudeRateLimitAccountsState
 ): ClaudePaneFolder | undefined {
+  const moved = movedPanes.get(pane.paneKey)
+  if (moved && moved.transcriptPath === pane.transcriptPath) {
+    return moved.accountId === null
+      ? { kind: 'system-default' }
+      : { kind: 'account', accountId: moved.accountId }
+  }
   return resolveClaudePaneFolder(pane.transcriptPath, saved, host, getRendererAppPlatform())
 }
 
