@@ -14,7 +14,6 @@ import {
   type TabGroupPanelGeometrySnapshot
 } from './tab-group-panel-split-target'
 import { isPaneDropData, isTabDragData, type TabDragItemData } from './tab-drag-data'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   dropTabThroughLayoutOwner,
   reorderTabInGroup,
@@ -179,9 +178,6 @@ export function tryHoldMainOwnedTabDragDrop({
   onFrame: () => void
   onSettled: HeldTabDragEnd['onSettled']
 }): { resolved: ResolvedTabDragDrop; cancelWait: () => void } | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const resolved = resolveTabDragDrop({ event, worktreeId, dragGeometryRef })
   if (!resolved) {
     return null
@@ -219,7 +215,7 @@ export function commitTabDragDrop({
 
   if (drop.kind === 'split') {
     // End the drag now; main’s answer draws the requested pane placement.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && dropTabThroughLayoutOwner(worktreeId, drop)) {
+    if (dropTabThroughLayoutOwner(worktreeId, drop)) {
       finishDrag(true)
       return
     }

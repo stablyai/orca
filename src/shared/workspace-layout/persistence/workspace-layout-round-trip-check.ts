@@ -1,6 +1,5 @@
 // Check load/save idempotence: a second load must change nothing. Known first-load kinds are broad; return per-kind counts for logging so new normalizations remain visible.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { loadWorkspaceLayout } from './workspace-layout-load'
@@ -50,7 +49,7 @@ export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
   'file.isPreview',
   'file.worktreeId',
   // Switch-off drops untitled flags on load, matching main; switch-on keeps them in the model.
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? [] : ['file.isUntitled', 'file.deleteUntouchedOnClose']),
+
   'browser.worktreeId',
   'sleeping.worktreeId',
   'closedTab.worktreeId',

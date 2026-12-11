@@ -10,7 +10,6 @@ import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
@@ -254,7 +253,7 @@ export async function registerRuntimeEnvironmentHandlers(
     remoteRuntimeSubscriptions,
     pendingSubscriptions,
     recordLayoutFrame: (environmentId, method, response) => {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && shouldSkipRemoteLayoutFrame?.(environmentId)) {
+      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
         return
       }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.

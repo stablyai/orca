@@ -7,7 +7,6 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -78,7 +77,7 @@ export class RemoteServerPureClientPartitions {
   /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze (S6). */
   onPureClientDowngraded(environmentId: string): void {
     const hostId = toRuntimeExecutionHostId(environmentId)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !this.verifiedNonPureEnvs.has(environmentId)) {
+    if (!this.verifiedNonPureEnvs.has(environmentId)) {
       const handBack = this.readLastSeenSession(hostId)
       if (handBack) {
         this.hooks.onHandBackToStore?.(hostId, handBack)
@@ -98,9 +97,6 @@ export class RemoteServerPureClientPartitions {
     storedSession?: WorkspaceSessionState | null,
     windowKey = MAIN_WINDOW_KEY
   ): boolean {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return false
-    }
     if (!settled) {
       this.settledWindowsByEnv.get(environmentId)?.delete(windowKey)
       if (this.handoverSettledEnvs.delete(environmentId)) {
@@ -126,9 +122,6 @@ export class RemoteServerPureClientPartitions {
     windowKey: string,
     cacheForEnv: (environmentId: string) => ReadableRemoteLayoutCache | undefined
   ): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     for (const [envId, windows] of this.settledWindowsByEnv) {
       windows.delete(windowKey)
       if (
@@ -146,9 +139,7 @@ export class RemoteServerPureClientPartitions {
     this.handoverSettledEnvs.has(envId) || this.lastSeen.has(envId)
 
   private canTrack = (envId: string): boolean =>
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    !this.verifiedNonPureEnvs.has(envId) &&
-    this.isKnownPureOrFrozen(envId)
+    !this.verifiedNonPureEnvs.has(envId) && this.isKnownPureOrFrozen(envId)
 
   noteCacheCommit(
     envId: string,
@@ -174,7 +165,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   private activeEnvId(hostId: string | null | undefined): string | null {
-    const envId = ORCA_LAYOUT_OWNER_IS_MAIN ? runtimeEnvIdOf(hostId) : null
+    const envId = runtimeEnvIdOf(hostId)
     return envId && !this.verifiedNonPureEnvs.has(envId) ? envId : null
   }
 
@@ -197,7 +188,6 @@ export class RemoteServerPureClientPartitions {
     patch: PureClientDesktopOverlayPatch
   ): boolean {
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       this.verifiedNonPureEnvs.has(envId) ||
       (!this.activePureEnvs.has(envId) && !this.isKnownPureOrFrozen(envId))
     ) {
@@ -240,19 +230,15 @@ export class RemoteServerPureClientPartitions {
     !this.verifiedNonPureEnvs.has(envId) && this.lastSeen.has(envId)
 
   listLastSeenHostIds = (): ExecutionHostId[] =>
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.lastSeen
-          .listEnvironmentIds()
-          .filter((id) => !this.verifiedNonPureEnvs.has(id))
-          .map(toRuntimeExecutionHostId)
-      : []
+    this.lastSeen
+      .listEnvironmentIds()
+      .filter((id) => !this.verifiedNonPureEnvs.has(id))
+      .map(toRuntimeExecutionHostId)
 
   listFrozenEnvironmentIds = (): string[] =>
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? [...new Set([...this.handoverSettledEnvs, ...this.lastSeen.listEnvironmentIds()])].filter(
-          (id) => !this.verifiedNonPureEnvs.has(id)
-        )
-      : []
+    [...new Set([...this.handoverSettledEnvs, ...this.lastSeen.listEnvironmentIds()])].filter(
+      (id) => !this.verifiedNonPureEnvs.has(id)
+    )
 
   dispose = (): void => {
     this.lastSeen.dispose()

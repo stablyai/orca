@@ -19,7 +19,6 @@ import {
   selectHydratedActiveGroupId
 } from './tab-hydration-records'
 import { sanitizeRecentTabIds } from './tab-selection-history'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { restoresSavedContentTab } from '../../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 
@@ -187,16 +186,12 @@ export function buildHydratedTabState(
           ? (sanitizedRecent.at(-1) ?? ownedTabOrder[0] ?? null)
           : canonicalActiveTabId
       // On main-owned layouts, avoid mutating untouched groups' MRU order on hydration; tab activation records the leaving active tab lazily.
-      const recentTabIds = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? sanitizedRecent
-        : activeTabId && sanitizedRecent.at(-1) !== activeTabId
-          ? [...sanitizedRecent.filter((id) => id !== activeTabId), activeTabId]
-          : sanitizedRecent
+      const recentTabIds = sanitizedRecent
       return {
         ...g,
         tabOrder,
         activeTabId,
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN && g.recentTabIds === undefined ? {} : { recentTabIds })
+        ...(g.recentTabIds === undefined ? {} : { recentTabIds })
       }
     })
     const hydratedGroups = validatedGroups.filter((group, index) => {

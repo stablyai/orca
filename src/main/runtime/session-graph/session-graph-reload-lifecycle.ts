@@ -1,7 +1,6 @@
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as TransitionGraphReloadToTerminalStateMethods } from './session-graph-authority'
 import { OrcaRuntimeWithSessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AttachedWindowPublisher } from './attached-window-publishers'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
@@ -57,7 +56,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     for (const worktreeId of windowStatusReplicaPool(this).dropWindow(windowId)) {
       this.republishMobileSessionTabsSnapshot(worktreeId)
     }
-    const surfaces = ORCA_LAYOUT_OWNER_IS_MAIN ? startedMainTerminalSurfaces(this) : null
+    const surfaces = startedMainTerminalSurfaces(this)
     surfaces?.dropWindow(windowId)
     if (!isPromotion) {
       this.windowPublishers.refreshSurfacesAfterDrop(surfaces, affectedViews)
@@ -247,9 +246,9 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     }
     this.graphReloadLifecycle.settleActive('cancelled')
     // Closed windows never republish; serve/main-owned layouts must reclaim the graph (#27292).
-    if (ORCA_LAYOUT_OWNER_IS_MAIN || this.servesHeadlessGraph) {
-      this.headlessGraphFallbackAvailable = true
-    }
+
+    this.headlessGraphFallbackAvailable = true
+
     if (this.shouldRestoreHeadlessGraph(windowId)) {
       this.pendingHeadlessPromotionWindowId = null
       this.restoreHeadlessGraphAuthority()
@@ -286,7 +285,6 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
 
   protected restoreHeadlessGraphIfDetached(): void {
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       this.headlessGraphFallbackAvailable &&
       this.authoritativeWindowId === null &&
       !this.hasAuthoritativeWindow()

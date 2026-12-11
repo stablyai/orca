@@ -3,7 +3,6 @@
 
 import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport, workspaceKeys } from './workspace-layout-load'
 import {
   loadedShareRefs,
@@ -85,22 +84,11 @@ export function memoizedWorkspaceRefs(
   return refs
 }
 
-function freshSingleSessionRefs(session: WorkspaceSessionState): CachedSessionRefs | null {
-  if (hasLegacyTombstones(session)) {
-    return null
-  }
-  const order = workspaceKeys(session)
-  const refs = buildFreshSessionRefs(session, order, workspaceRefs)
-  return refs ? { refs, keys: () => order } : null
-}
-
 export function cachedSessionRefsForSession(
   session: WorkspaceSessionState,
   partitionId: WorkspaceSessionPartitionId
 ): CachedSessionRefs | null {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? cachedSessionRefs(session, memoizedWorkspaceRefs, partitionId)
-    : freshSingleSessionRefs(session)
+  return cachedSessionRefs(session, memoizedWorkspaceRefs, partitionId)
 }
 
 /** Fresh full-partition refs index for cache-oracle verification against cachedSessionRefsForSession. */
@@ -123,9 +111,7 @@ function combinedRefs(sessions: readonly WorkspaceSessionState[]): SessionRefsIn
       return null
     }
     for (const key of workspaceKeys(session)) {
-      const held = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? memoizedWorkspaceRefs(session, key)
-        : workspaceRefs(session, key)
+      const held = memoizedWorkspaceRefs(session, key)
       if (!held) {
         return null
       }
@@ -220,9 +206,7 @@ export function tieWorkspaces(
 ): TiedWorkspaces | null {
   const single =
     sessions.length === 1
-      ? ORCA_LAYOUT_OWNER_IS_MAIN
-        ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs, partitionId)
-        : freshSingleSessionRefs(sessions[0]!)
+      ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs, partitionId)
       : null
   const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)
   if (!refs) {

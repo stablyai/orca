@@ -3,7 +3,6 @@ import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   isWorkspaceKey,
   worktreeWorkspaceKey,
@@ -148,9 +147,6 @@ export function createWindowOwnershipMoveInRehydrator(
         replaceWorkspaceKeys: stillOwned,
         additionalValidWorkspaceKeys: validKeys
       })
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-        state.reconcileWorktreeTabModels(stillOwned)
-      }
       deps.acknowledged.forget(hostId)
     })
   }

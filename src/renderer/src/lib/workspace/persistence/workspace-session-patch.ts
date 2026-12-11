@@ -20,7 +20,6 @@ import {
   type UnifiedTabSessionCache
 } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { assignSelectedEditorSessionFields } from './workspace-session-editor-filters'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 
@@ -149,24 +148,21 @@ export function buildWorkspaceSessionPatch(
       snapshot.activeTabTypeByWorktree,
       snapshot.strandedEditorDrafts
     )
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const [fOpen, fDrafts, fFrontmatter, fActiveFile, fActiveType, fStranded] = editorFields
-      const openFilesChanged = changed.has(fOpen)
-      const activeFileChanged = changed.has(fActiveFile)
-      const openFilesByWorktree = openFilesChanged || changed.has(fDrafts) || changed.has(fStranded)
-      const activeFileIdByWorktree = openFilesChanged || activeFileChanged
-      const activeTabTypeByWorktree =
-        openFilesChanged || activeFileChanged || changed.has(fActiveType)
-      const markdownFrontmatterVisible = openFilesChanged || changed.has(fFrontmatter)
-      assignSelectedEditorSessionFields(patch, editorData, {
-        openFilesByWorktree,
-        activeFileIdByWorktree,
-        activeTabTypeByWorktree,
-        markdownFrontmatterVisible
-      })
-    } else {
-      Object.assign(patch, editorData)
-    }
+
+    const [fOpen, fDrafts, fFrontmatter, fActiveFile, fActiveType, fStranded] = editorFields
+    const openFilesChanged = changed.has(fOpen)
+    const activeFileChanged = changed.has(fActiveFile)
+    const openFilesByWorktree = openFilesChanged || changed.has(fDrafts) || changed.has(fStranded)
+    const activeFileIdByWorktree = openFilesChanged || activeFileChanged
+    const activeTabTypeByWorktree =
+      openFilesChanged || activeFileChanged || changed.has(fActiveType)
+    const markdownFrontmatterVisible = openFilesChanged || changed.has(fFrontmatter)
+    assignSelectedEditorSessionFields(patch, editorData, {
+      openFilesByWorktree,
+      activeFileIdByWorktree,
+      activeTabTypeByWorktree,
+      markdownFrontmatterVisible
+    })
   }
   // Staged-browser filtering depends on handles; clearing staged status changes persisted rows even when browser/tab objects are unchanged.
   const stagedVisibilityChanged = changed.has('remoteBrowserPageHandlesByPageId')

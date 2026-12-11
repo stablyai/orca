@@ -9,7 +9,6 @@ import {
 import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
@@ -165,7 +164,7 @@ export function isFrozenPureClientOnlyFieldChange(args: {
   unifiedTabsSource: Keyed
   state: AppState
 }): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !hasFrozenPureClientPartitions() || !args.prevFields) {
+  if (!hasFrozenPureClientPartitions() || !args.prevFields) {
     return false
   }
   const { field, prevFields, nextFields, state } = args

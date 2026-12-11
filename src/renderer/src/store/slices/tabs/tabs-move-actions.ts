@@ -4,11 +4,9 @@ import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import {
   pickNextActiveTab,
-  pushRecentTabId,
   recordRecentTabActivation,
   sanitizeRecentTabIds
 } from './tab-selection-history'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
@@ -80,14 +78,12 @@ export function createTabsMoveActions(
               activeTabId: opts?.activate ? tabId : group.activeTabId,
               tabOrder: targetOrder,
               recentTabIds: opts?.activate
-                ? ORCA_LAYOUT_OWNER_IS_MAIN
-                  ? recordRecentTabActivation(
-                      group.recentTabIds,
-                      targetOrder,
-                      group.activeTabId,
-                      tabId
-                    )
-                  : pushRecentTabId(sanitizedTargetRecent, tabId)
+                ? recordRecentTabActivation(
+                    group.recentTabIds,
+                    targetOrder,
+                    group.activeTabId,
+                    tabId
+                  )
                 : sanitizedTargetRecent
             }
           }

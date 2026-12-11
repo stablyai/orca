@@ -35,7 +35,6 @@ import {
   readLiveRuntimePaneTitles,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { changedWindowWorkspaceViews, commitWindowViewReport } from './window-workspace-views'
 import {
   appliedOrchestrationRevision,
@@ -52,9 +51,7 @@ export async function syncRuntimeGraph(): Promise<void> {
   const systemPrefersDark = getSystemPrefersDark()
   const ambiguousTerminalTabIds = collectAmbiguousTerminalTabIds(state.tabsByWorktree)
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
-  const publicationInputs = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? mobileSessionPublicationInputs(state, systemPrefersDark)
-    : undefined
+  const publicationInputs = mobileSessionPublicationInputs(state, systemPrefersDark)
   const mobileSessionTabs = buildMobileSessionTabSnapshots(
     state,
     systemPrefersDark,
@@ -62,9 +59,11 @@ export async function syncRuntimeGraph(): Promise<void> {
     publicationInputs
   )
   // Switch point: main writes the rows of what it owns; this window reports what it shows.
-  const windowViews = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? changedWindowWorkspaceViews(state, publicationInputs!, ambiguousTerminalTabIds)
-    : null
+  const windowViews = changedWindowWorkspaceViews(
+    state,
+    publicationInputs!,
+    ambiguousTerminalTabIds
+  )
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
   const fontSize = state.settings?.terminalFontSize ?? 14
   const gridSizes = getCachedTerminalGroupGridSizes(fontSize, state.settings)
@@ -113,7 +112,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     }
     const manager = registeredTab.getManager()
     // Switch point: main lists this workspace's panes; the window says only which it shows.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
+    if (mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
       addMountedPanes(graph, registeredTab.tabId, manager?.getPanes() ?? [], state)
       continue
     }

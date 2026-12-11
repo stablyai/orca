@@ -3,7 +3,6 @@
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { recordLayoutFallback } from '../layout-fallback-counters'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
@@ -149,11 +148,6 @@ export function cachedSessionRefs(
 ): CachedSessionRefs | null {
   if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
     return null
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const order = workspaceKeys(session)
-    const fresh = buildFreshSessionRefs(session, order, refsOf)
-    return fresh ? { refs: fresh, keys: () => order } : null
   }
   const slotKey: string = partitionId
   const existing = cachedSlots.get(slotKey) ?? null

@@ -2,7 +2,6 @@
 // a command that reads ids the slice does not tie (browser pages, renamed editor files, live terminals) or several workspaces.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   recordLayoutFallback,
   type LayoutFallbackCounterName
@@ -204,9 +203,6 @@ export function loadSlicedLayout(
   context: WorkspaceLayoutLoadContext,
   fallback?: SlicedLoadFallback
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
-  }
   const forceFull = isOracleFullReplay()
   // A lone chooser's workspace has no saved record for a slice to name; others' slices never load one.
   const emptyKeys = context.emptyGroupKeys?.() ?? []
@@ -249,7 +245,7 @@ export function loadLayoutCommand(
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
-  const ids = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutCommandSliceIds(command) : null
+  const ids = layoutCommandSliceIds(command)
   return loadSlicedLayout(hostId, session, ids ? [ids] : null, context, {
     unsliced: 'command_load.unsliced_command',
     sliceFallback: 'command_load.slice_fallback'
@@ -261,9 +257,6 @@ export function slicedRecords(
   loaded: LoadedWorkspaceLayout,
   after: WorkspaceSessionState
 ): WorkspaceSessionState | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const patched = patchSlicedSession(session, saveWorkspaceLayout(loaded), after)
   return patched === session ? null : patched
 }
@@ -274,9 +267,6 @@ export function withSliceViews(
   slice: WorkspaceLayoutModel,
   changed: PartitionHeldLayout
 ): PartitionHeldLayout {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return views
-  }
   const next: Record<string, PartitionHeldLayout[string]> = { ...views }
   for (const key of Object.keys(slice.workspaces)) {
     delete next[key]

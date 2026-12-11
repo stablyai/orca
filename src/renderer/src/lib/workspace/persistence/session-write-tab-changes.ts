@@ -1,6 +1,5 @@
 import type { AppState } from '../../../store/types'
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
@@ -99,9 +98,12 @@ function changedOutsideTitle(
   )
 }
 
-const IGNORED_TERMINAL_TAB_FIELDS = ORCA_LAYOUT_OWNER_IS_MAIN
-  ? (['title', 'pendingActivationSpawn', 'recovery', 'restoredFromSession'] as const)
-  : (['title', 'pendingActivationSpawn', 'recovery'] as const)
+const IGNORED_TERMINAL_TAB_FIELDS = [
+  'title',
+  'pendingActivationSpawn',
+  'recovery',
+  'restoredFromSession'
+] as const
 
 export function createTerminalSessionTabsProjection() {
   return createWorktreeTabBucketProjection<TerminalTab, TerminalTab>({
@@ -189,9 +191,6 @@ export function resolveSessionFieldChangeScope(args: {
       args.prevUnifiedTabsSource,
       args.unifiedTabsSource
     )
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return 'whole'
   }
   if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
     return args.prevFields ? 'global' : 'whole'

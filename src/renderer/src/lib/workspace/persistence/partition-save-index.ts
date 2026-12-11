@@ -1,7 +1,6 @@
 // Per-partition incremental index of row homes and leaf counts for the window's saved layout copy.
 
 import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type {
@@ -229,7 +228,6 @@ export class PartitionSaveIndex {
     if (!this.dirty) {
       return
     }
-    recordLayoutFallback('renderer_save.partition_index_rebuild')
     this.clear()
     for (const [key, rows] of ownWorkspaceEntries(copy.tabsByWorktree ?? {})) {
       this.addWorkspaceRows(key, rows, copy.terminalLayoutsByTabId)

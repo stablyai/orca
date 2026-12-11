@@ -8,14 +8,12 @@ import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/termina
 import type { PaneCwdEntry } from '../split/resolve-split-cwd'
 import { detachTerminalLayoutLeaf } from './terminal-layout-leaf-detach'
 import { moveLeafThroughLayoutOwner } from './terminal-pane-detach-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   moveWebRuntimeLeafToNewTab,
-  resolvePaneMoveHost,
   settleHostPaneMove
 } from '@/runtime/hosted-terminals/actions/web-runtime-leaf-move'
 import { resolveHostTabDropTarget } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
@@ -149,10 +147,7 @@ async function moveLeafToNewTab(
   }
 
   const livePtyId = args.livePtyId ?? persistedPtyId ?? null
-  const paneMoveHost =
-    !ORCA_LAYOUT_OWNER_IS_MAIN && livePtyId !== null && isWebTerminalSurfaceTabId(args.sourceTabId)
-      ? await resolvePaneMoveHost(args.worktreeId)
-      : null
+  const paneMoveHost = null
   args.persistLayoutSnapshot()
   const request: TerminalLeafMoveRequest = {
     worktreeId: args.worktreeId,
@@ -182,23 +177,16 @@ async function moveLeafToNewTab(
     return applied
   }
   // Switch point: main moves the pane and names the new tab.
-  const answer = await (
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? moveLeafThroughLayoutOwner(
-          request,
-          { groupId: args.targetGroupId, index: args.targetIndex },
-          args.sourcePaneCwd?.cwd
-        )
-      : window.api.pty.moveLeafToNewTab(request)
+  const answer = await moveLeafThroughLayoutOwner(
+    request,
+    { groupId: args.targetGroupId, index: args.targetIndex },
+    args.sourcePaneCwd?.cwd
   ).catch((error: unknown) => {
     console.warn('[terminal-pane-detach] main did not answer the move', error)
     return null
   })
   if (answer?.status === 'moved') {
-    const moved =
-      ORCA_LAYOUT_OWNER_IS_MAIN && answer.tabId
-        ? { ...request, targetTabId: answer.tabId }
-        : request
+    const moved = answer.tabId ? { ...request, targetTabId: answer.tabId } : request
     return applyMove(args, moved, true, answer.ptyId)
   }
   if (answer?.status === 'not_held') {
@@ -251,10 +239,9 @@ function applyMove(
     (candidate) => candidate.id === sourceTabId
   )?.shellOverride
   // Switch point: the reply runs after the frame with main's new tab, which may have drawn it.
-  const frameDrawn =
-    ORCA_LAYOUT_OWNER_IS_MAIN && mainMoved
-      ? latestStore.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === targetTabId)
-      : undefined
+  const frameDrawn = mainMoved
+    ? latestStore.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === targetTabId)
+    : undefined
   const tab =
     frameDrawn ??
     latestStore.createTab(worktreeId, args.targetGroupId, sourceShellOverride, {

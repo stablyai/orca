@@ -2,7 +2,6 @@ import {
   canonicalTabGap,
   visibleLayoutGroups
 } from '../client-views/workspace-layout-client-visibility'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { insertTabIdIntoOrder } from '../tab-groups/tab-order'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import type {
@@ -115,12 +114,9 @@ export function locatePane(
 
 export type TabPlacement = { groupId?: string; afterTabId?: string; index?: number }
 
-/** In owner builds, reuse the sender’s empty group or the window/Loader root ID; otherwise mint an ID. */
-function firstGroupId(key: string, placement: TabPlacement, context: LayoutContext): string {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return placement.groupId ?? workspaceRootGroupId(key)
-  }
-  return context.mintId()
+/** Reuse the sender’s empty group or the window/Loader root ID. */
+function firstGroupId(key: string, placement: TabPlacement): string {
+  return placement.groupId ?? workspaceRootGroupId(key)
 }
 
 /** Place in named group, anchor group or first group (create when absent); preserve pinned-before-unpinned order. */
@@ -143,7 +139,7 @@ export function placeNewTab(
     workspace.groups[0]
   const groups = [...workspace.groups]
   if (!group) {
-    group = { id: firstGroupId(key, placement, context), tabOrder: [] }
+    group = { id: firstGroupId(key, placement), tabOrder: [] }
     groups.push(group)
   }
   let tabOrder: string[]

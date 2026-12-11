@@ -1,6 +1,5 @@
 import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import {
   MAX_WORKSPACE_DOC_HISTORY_ENTRIES,
   type WorkspaceDocHistoryEntry
@@ -131,7 +130,7 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   isPatch: boolean,
   onForeignRejected?: () => void
 ): void {
-  if (isPatch || !ORCA_LAYOUT_OWNER_IS_MAIN) {
+  if (isPatch) {
     if (incomingMap === undefined) {
       return
     }

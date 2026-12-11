@@ -1,7 +1,6 @@
 // A tab for one of a bot's chats in its home, shown without taking focus.
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botSessionAgent } from './bot-preamble'
@@ -65,7 +64,7 @@ export function syncBotSessionTabSnapshot(
     return true
   }
   // Main-owned layouts rebuild from persisted layout rows when backed by a layout store.
-  const savesMainLayout = ORCA_LAYOUT_OWNER_IS_MAIN && runtime.canSaveMainLayout?.() === true
+  const savesMainLayout = runtime.canSaveMainLayout?.() === true
   if (savesMainLayout || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
     return false
   }

@@ -16,7 +16,6 @@ import {
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
@@ -103,7 +102,7 @@ function ownedHostsForSecondaryWindow(
 
 /** True when this window may write `hostId`. Secondary windows skip non-local partitions they own nothing on. */
 export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
+  if (!isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
     return true
   }
   const owned = ownedHostsForSecondaryWindow(
@@ -116,17 +115,11 @@ export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
 
 /** True when a main-owned build skips saving `hostId` (unowned secondary partition or frozen pure-client paired host). */
 export function isSkippedMainOwnedPartition(hostId: ExecutionHostId): boolean {
-  return (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    (!secondaryWindowOwnsPartition(hostId) || isPureClientPartitionFrozenHost(hostId))
-  )
+  return !secondaryWindowOwnsPartition(hostId) || isPureClientPartitionFrozenHost(hostId)
 }
 
 /** Strip non-local slices that this window must not write (unowned secondary partitions and frozen pure-client paired hosts). */
 export function withoutUnownedSecondaryPartitions(slices: HostSessionSlices): HostSessionSlices {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return slices
-  }
   let droppedAny = false
   const kept: HostSessionSlices = {}
   for (const [key, slice] of Object.entries(slices)) {

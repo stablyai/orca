@@ -4,7 +4,6 @@ import { createTerminalRevealWarning, ownerSurfacing } from './terminal-presenta
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 function terminalRevealViewerOptions(
   opts: Pick<TerminalCreateOptions, 'surfaceOwner' | 'agentLaunchViewer'>
@@ -65,11 +64,7 @@ export function revealCreatedTerminal(args: {
   }
   // Why: background skips focus, not the tab on window-owned builds; main-owned builds already hold the tab in layout (#40721).
   const background = presentation === 'background'
-  if (
-    (!background ||
-      (!ORCA_LAYOUT_OWNER_IS_MAIN && opts.leafId === undefined && !adoptedStablePane)) &&
-    reveal
-  ) {
+  if (!background && reveal) {
     return (async () => {
       try {
         await reveal(workspace.id, {

@@ -8,7 +8,6 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { Worktree } from '../../../shared/worktree/types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import { structuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
@@ -46,9 +45,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         )
     }
   )
-  readonly remoteServerLayouts = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new RemoteServerLayoutManager((windowKey, ws) => this.windowOwnership.shareOf(windowKey, ws))
-    : null
+  readonly remoteServerLayouts = new RemoteServerLayoutManager((windowKey, ws) =>
+    this.windowOwnership.shareOf(windowKey, ws)
+  )
   /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
   readonly splitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: this.windowOwnership,

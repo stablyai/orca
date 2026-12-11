@@ -25,7 +25,6 @@ import { startDeferredSessionReattach } from '../reattach/deferred-session-reatt
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 /**
  * Holds the connect while main is still answering who starts the pane; true while it waits. A
@@ -35,9 +34,6 @@ export function waitsForPaneStartOwner(
   session: ConnectPanePtySession,
   connect: () => void
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   if (paneStartOwner(session.cacheKey) !== 'asking') {
     return false
   }
@@ -66,24 +62,15 @@ export function waitsForPaneStartOwner(
 }
 
 export function attachesMainStartedPane(session: ConnectPanePtySession): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   return paneStartOwner(session.cacheKey) === 'main'
 }
 
 export function attachMainStartedPane(session: ConnectPanePtySession): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   void reattachMainStartedPane(session)
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
 export function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return Promise.resolve(false)
-  }
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
@@ -109,9 +96,6 @@ export function restartMainStartedPane(
   /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
   asToday?: () => void
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   // Main stops the replaced terminal itself; the window must not kill it on dispose.
   const replaced = session.claimPendingReplacedPtyId()
   // One Restart sends one restartPane; a later connect of this session attaches.

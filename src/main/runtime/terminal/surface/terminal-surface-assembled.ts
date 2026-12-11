@@ -1,7 +1,6 @@
 // Structurally-shared assembly metadata for MainTerminalSurfaces: lazy flat arrays, O(1) leaf/tab
 // counts, incremental bound-leaf list, and O(1) pane lookup backed by per-workspace shares.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
@@ -129,14 +128,6 @@ function createAssembledSurfaces(args: {
 export function buildAssembledWorkspaceSurfaces(
   shares: readonly WorkspaceSurfaces[]
 ): AssembledSurfacesShape {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      tabs: shares.flatMap((share) => share.tabs),
-      leaves: shares.flatMap((share) => share.leaves),
-      worktreeIds: new Set(shares.map((share) => share.worktreeId)),
-      paneFacts: new Map(shares.flatMap((share) => share.paneFacts))
-    }
-  }
   const buckets: WorkspaceMapBucket<MainPaneFacts>[] = []
   const worktreeIds = new Set<string>()
   const boundLeaves: RuntimeSyncedLeaf[] = []
@@ -179,7 +170,7 @@ export function replaceWorkspaceSurfacesStructural(
   newShare: WorkspaceSurfaces,
   worktreeIds: ReadonlySet<string>
 ): AssembledSurfacesShape | null {
-  const prevMeta = ORCA_LAYOUT_OWNER_IS_MAIN ? assembledMeta.get(previous) : undefined
+  const prevMeta = assembledMeta.get(previous)
   if (!prevMeta || !(previous.paneFacts instanceof WorkspacePartitionedMap)) {
     return null
   }
@@ -207,7 +198,7 @@ export function removeWorkspaceSurfacesStructural(
   nextShares: readonly WorkspaceSurfaces[],
   deletions: readonly { slot: number; oldShare: WorkspaceSurfaces }[]
 ): AssembledSurfacesShape | null {
-  const prevMeta = ORCA_LAYOUT_OWNER_IS_MAIN ? assembledMeta.get(previous) : undefined
+  const prevMeta = assembledMeta.get(previous)
   if (!prevMeta || !(previous.paneFacts instanceof WorkspacePartitionedMap)) {
     return null
   }

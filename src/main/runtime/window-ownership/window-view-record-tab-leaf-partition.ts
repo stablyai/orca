@@ -4,7 +4,6 @@ import {
   collectTerminalLayoutPaneLeafIds,
   resolveRootlessTerminalLayoutLeafId
 } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import {
@@ -90,7 +89,7 @@ export function collectPartitionedTabAndLeafIds(
   const ctx = nameBasedLoadContext()
   // Reuse the single cached saved-partition load on large records instead of re-loading the whole partition.
   const cachedPartition =
-    ORCA_LAYOUT_OWNER_IS_MAIN && cacheOwner && record.workspaces.length > MAX_SLICED_WORKSPACES
+    cacheOwner && record.workspaces.length > MAX_SLICED_WORKSPACES
       ? (peekSavedPartition(partition, stored, cacheOwner) ??
         (record.workspaces.length > MAX_ADAPTIVE_SLICED_WORKSPACES
           ? readSavedPartition(partition, stored, cacheOwner).load

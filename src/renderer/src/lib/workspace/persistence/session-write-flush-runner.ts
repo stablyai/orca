@@ -1,7 +1,6 @@
 import type { AppState } from '../../../store/types'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { isLayoutCacheOracleError } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { shouldPersistWorkspaceSession, type SessionRelevantField } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
 import {
@@ -87,7 +86,6 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
         throw error
       }
       // The whole path rebuilds every key, so a keyed failure costs only this write's speed.
-      recordLayoutFallback('renderer_save.keyed_write_declined')
       deps.onPersistError?.(error)
       return null
     }

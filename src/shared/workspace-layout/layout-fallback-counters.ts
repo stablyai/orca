@@ -1,6 +1,4 @@
-// Zero-allocation named counters for every fall-back-to-whole branch on the main-owned layout path.
-
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
+// Zero-allocation named counters for main-process fall-back-to-whole branches on the layout path.
 
 const LAYOUT_FALLBACK_COUNTER_NAMES = [
   // Main derived maps: projection, saved partition cache, runtime overlay, shown layouts, surface index, session rows, window drafts, composed window graph.
@@ -30,29 +28,19 @@ const LAYOUT_FALLBACK_COUNTER_NAMES = [
   'chat_fork_anchor.whole_partition_load',
   'orphan_adoption.whole_partition_load',
   'serve_browser_layout.whole_partition_fallback',
-  // Main & shared whole-view saves and session refs cache.
+  // Main whole-view saves and session refs cache.
   'window_view_save.whole_partition_load',
   'window_view_fence.split_whole_load',
   'window_view_fence.partition_ids_whole_load',
-  'session_refs_cache.full_scan',
-  'window_view_record.whole_loader_load',
-  // Renderer whole-session split, view-record fallbacks, and frame full builds/scans.
-  'renderer_save.keyed_write_declined',
-  'renderer_save.whole_host_split',
-  'renderer_save.whole_snapshot_persist',
-  'renderer_save.host_routing_rebuild',
-  'renderer_save.partition_index_rebuild',
-  'renderer_save.view_record_whole_workspaces',
-  'renderer_save.view_record_loader_fallback',
-  'renderer_save.whole_field_view_build',
-  'renderer_frame.full_build_whole_store',
-  'renderer_frame.unframed_entities_full_scan',
-  'renderer_frame.shown_outside_full_scan'
+  'session_refs_cache.full_scan'
 ] as const
 
 export type LayoutFallbackCounterName = (typeof LAYOUT_FALLBACK_COUNTER_NAMES)[number]
 
 export type LayoutFallbackCounterDelta = Partial<Record<LayoutFallbackCounterName, number>>
+
+// Shared helpers (e.g. session refs cache) also run in renderers, where nothing reads these counters.
+const IS_RENDERER_PROCESS = typeof process === 'undefined' || process.type === 'renderer'
 
 // Fixed-shape numeric object keeps every increment allocation-free and monomorphic.
 const counts: Record<LayoutFallbackCounterName, number> = {
@@ -84,23 +72,11 @@ const counts: Record<LayoutFallbackCounterName, number> = {
   'window_view_save.whole_partition_load': 0,
   'window_view_fence.split_whole_load': 0,
   'window_view_fence.partition_ids_whole_load': 0,
-  'session_refs_cache.full_scan': 0,
-  'window_view_record.whole_loader_load': 0,
-  'renderer_save.keyed_write_declined': 0,
-  'renderer_save.whole_host_split': 0,
-  'renderer_save.whole_snapshot_persist': 0,
-  'renderer_save.host_routing_rebuild': 0,
-  'renderer_save.partition_index_rebuild': 0,
-  'renderer_save.view_record_whole_workspaces': 0,
-  'renderer_save.view_record_loader_fallback': 0,
-  'renderer_save.whole_field_view_build': 0,
-  'renderer_frame.full_build_whole_store': 0,
-  'renderer_frame.unframed_entities_full_scan': 0,
-  'renderer_frame.shown_outside_full_scan': 0
+  'session_refs_cache.full_scan': 0
 }
 
 export function recordLayoutFallback(name: LayoutFallbackCounterName): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+  if (IS_RENDERER_PROCESS) {
     return
   }
   counts[name] += 1
@@ -126,7 +102,7 @@ export function createLayoutFallbackWindowTracker(): LayoutFallbackWindowTracker
     }
   }
   const read = (): { total: number; fallbacks: LayoutFallbackCounterDelta } | null => {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (IS_RENDERER_PROCESS) {
       return null
     }
     let total = 0
@@ -158,7 +134,7 @@ export function createLayoutFallbackWindowTracker(): LayoutFallbackWindowTracker
   }
 }
 
-/** Stateful non-destructive delta reader for periodic probes/traces. */
+/** Stateful delta reader that advances its baseline on each call, for periodic probes/traces. */
 export function createLayoutFallbackDeltaReader(): () => {
   total: number
   fallbacks: LayoutFallbackCounterDelta

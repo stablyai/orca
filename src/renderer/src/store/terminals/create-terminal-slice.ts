@@ -12,7 +12,6 @@ import { createTerminalTabNavigationActions } from './tabs/terminal-tab-navigati
 import { createTerminalTabPresentationActions } from './tabs/presentation/terminal-tab-presentation'
 import { createTerminalTabAppearanceActions } from './tabs/presentation/terminal-tab-appearance'
 import { routeTerminalTabChangesThroughLayoutOwner } from './tabs/presentation/terminal-tab-layout-owner-actions'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { createTerminalPtyBindingActions } from './pty/terminal-pty-bindings'
 import { createTerminalPtyReleaseActions } from './pty/terminal-pty-release'
 import { createTerminalUnverifiedPtyLossActions } from './pty/terminal-unverified-pty-loss'
@@ -118,9 +117,7 @@ export const createTerminalSlice: (
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
 >(actions: T, get: TerminalStoreGet): T {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
-    : actions
+  return { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
 }
 
 /** Switch point: closeTab on an in-flight main-first create routes to main once created. */
@@ -128,9 +125,6 @@ function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'c
   actions: T,
   get: TerminalStoreGet
 ): T {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return actions
-  }
   return {
     ...actions,
     closeTab: (tabId, opts) => {

@@ -11,7 +11,6 @@ import type {
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
 import { verifyMainRowStatusMembersScope } from '../terminal/surface/graph-sync-cache-oracle'
@@ -143,9 +142,6 @@ export class MainRowStatusMembersCollector {
     changedMobileWorktrees: ReadonlySet<string>,
     boundWorktrees?: ReadonlySet<string>
   ): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     const { owned, snapshots, tabs, leaves, getLeafKey } = context
     const sameSnapshots = this.snapshots === snapshots
     const wasSeeded = this.seeded

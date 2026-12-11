@@ -1,6 +1,5 @@
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 /** Use graph-sequenced evidence: self-consistency cannot prove attachment, while pending spawns and lost graphs cannot prove detachment (#18191, #7587). */
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPane } from './pty-pane-query'
@@ -22,54 +21,25 @@ export function spawnSurfaceClaimSequence(graphSequence: number): number {
 type SurfaceWrites = Pick<TerminalIdentitySource, 'setRecordedSurface' | 'confirmPtyWorktree'>
 
 export function recordPtySurfaceClaim(
-  source: SurfaceWrites,
-  pty: RecordedPtySurface,
-  paneKey: string | null,
-  graphSequence: number
-): void {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  // Replaying a claim adds no evidence but must preserve its existing graph standing.
-  const standing =
-    paneKey === pty.paneKey
-      ? Math.max(
-          pty.surfaceRecordedAtGraphSequence ?? SURFACE_CLAIM_WITHOUT_STANDING,
-          graphSequence
-        )
-      : graphSequence
-  source.setRecordedSurface(pty, undefined, paneKey, standing)
-}
+  _source: SurfaceWrites,
+  _pty: RecordedPtySurface,
+  _paneKey: string | null,
+  _graphSequence: number
+): void {}
 
 export function recordPtySurface(
   source: SurfaceWrites,
   pty: RecordedPtySurface,
-  tabId: string,
-  paneKey: string,
-  graphSequence: number
+  _tabId: string,
+  _paneKey: string,
+  _graphSequence: number
 ): void {
   // A pane is a binding, so worktree stops and sleep act on it even if a cwd guess filed it (#36716).
   source.confirmPtyWorktree(pty)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  const standing =
-    paneKey === pty.paneKey
-      ? Math.max(
-          pty.surfaceRecordedAtGraphSequence ?? SURFACE_CLAIM_WITHOUT_STANDING,
-          graphSequence
-        )
-      : graphSequence
-  source.setRecordedSurface(pty, tabId, paneKey, standing)
 }
 
 /** Drops a PTY's surface claim; layout-owner builds keep none. */
-export function forgetPtySurface(source: SurfaceWrites, pty: RecordedPtySurface): void {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  source.setRecordedSurface(pty, null, null, undefined)
-}
+export function forgetPtySurface(_source: SurfaceWrites, _pty: RecordedPtySurface): void {}
 
 export type PtySurfaceTopology = {
   /** Monotonic count of authoritative graph statements applied so far. */

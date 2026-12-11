@@ -1,7 +1,6 @@
 // Reproject dirty Store partitions from the single shared saved-partition cache + thin runtime overlay, publishing each workspace only from its owning partition.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -115,7 +114,7 @@ export class WorkspaceLayoutProjection {
     const pending = this.stale.get(hostId)
     const written = workspaces && savedPartitionRefHolders(store, hostId, workspaces, refs)
     // Window-owned builds always reload whole partitions.
-    if (!written || !ORCA_LAYOUT_OWNER_IS_MAIN || pending === 'whole') {
+    if (!written || pending === 'whole') {
       this.stale.set(hostId, 'whole')
     } else {
       this.stale.set(hostId, new Set([...(pending ?? []), ...written]))
@@ -165,7 +164,6 @@ export class WorkspaceLayoutProjection {
       hostIds.length === this.routedHostIds.length &&
       hostIds.every((hostId, index) => hostId === this.routedHostIds[index])
     const canIncremental =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       canTrustRouteCache &&
       !this.routesDirty &&
       listingToken === this.routedListingToken &&
@@ -286,9 +284,6 @@ export class WorkspaceLayoutProjection {
     try {
       return this.deps.homeHostId(key)
     } catch (error) {
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-        throw error
-      }
       unroutable.add(key)
       if (!this.routingFailureLogged) {
         this.routingFailureLogged = true

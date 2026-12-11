@@ -2,7 +2,6 @@
 // and live browser guest presence for MainOwnedSessionRows.
 
 import { KeyedChangeJournal } from '../../../../shared/collections/keyed-change-journal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   StateWriteOptions,
@@ -81,7 +80,7 @@ export function createMainRowExternalChangeReader(
   let watchedStore: unknown = null
   let stopWatchingState: (() => void) | null = null
   let stopWatchingMeta: (() => void) | null = null
-  const metaInstanceChanges = new KeyedChangeJournal(ORCA_LAYOUT_OWNER_IS_MAIN ? 64 : 16)
+  const metaInstanceChanges = new KeyedChangeJournal(64)
   return (since: unknown) => {
     const store = deps.store()
     if (store && !store.onStateWritten) {

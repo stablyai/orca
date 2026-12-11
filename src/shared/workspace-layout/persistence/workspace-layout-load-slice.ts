@@ -2,7 +2,6 @@
 
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../worktree/id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, type WorkspaceLayout } from '../workspace-layout-model'
 import { CARRIED_SESSION_FIELDS, FACT_SESSION_FIELDS } from './workspace-layout-beside'
@@ -191,12 +190,12 @@ export function sliceWorkspaceSession(
       }
     }
     // Main-owned commands never write activeTabIdByWorktree; window-owned rewriteSliceRecords may follow subsumed rows across workspaces.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const activeTabs = pick(session.activeTabIdByWorktree, keys)
-      if (activeTabs) {
-        slice.activeTabIdByWorktree = activeTabs
-      }
+
+    const activeTabs = pick(session.activeTabIdByWorktree, keys)
+    if (activeTabs) {
+      slice.activeTabIdByWorktree = activeTabs
     }
+
     if (session.terminalTopologyRevisionByRepoId) {
       const repoIds = new Set([...worktreeIds].map(getRepoIdFromWorktreeId))
       const revisions = pick(session.terminalTopologyRevisionByRepoId, repoIds)

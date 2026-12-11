@@ -1,7 +1,6 @@
 // Share one loaded partition per saved WorkspaceSessionState (incrementally reloading changed workspaces on writes) across all main readers: projection, stream, chat-tab lookups, sessionTabsOf, and unwatched reads.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   diffJsonValues,
@@ -174,9 +173,6 @@ export function forgetSavedPartitionLayout(
   owner: SavedPartitionCacheOwner,
   hostId?: WorkspaceSessionPartitionId
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   if (hostId === undefined) {
     lastByOwner.delete(owner)
     return
@@ -189,9 +185,6 @@ export function pruneSavedPartitionHosts(
   owner: SavedPartitionCacheOwner,
   activeHostIds: readonly WorkspaceSessionPartitionId[]
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   const hosts = lastByOwner.get(owner)
   if (!hosts || hosts.size === 0) {
     return
@@ -211,13 +204,6 @@ export function readSavedPartition(
   owner?: SavedPartitionCacheOwner | null,
   options?: SavedPartitionReadOptions
 ): SavedPartitionReadResult {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      load: { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext()) },
-      changedKeys: null,
-      source: 'whole-load'
-    }
-  }
   const hosts = owner ? ownerHosts(owner) : undefined
   const previous = hosts?.get(hostId)
   if (previous && previous.session === session) {
@@ -285,9 +271,6 @@ export function peekSavedPartition(
   session: WorkspaceSessionState,
   owner?: SavedPartitionCacheOwner | null
 ): PartitionLoad | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const previous = owner ? lastByOwner.get(owner)?.get(hostId) : undefined
   if (previous && previous.session === session) {
     return previous.load
@@ -305,9 +288,6 @@ export function readSavedPartitionLayout(
   session: WorkspaceSessionState,
   owner?: SavedPartitionCacheOwner | null
 ): LoadedWorkspaceLayoutRead {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-  }
   const result = readSavedPartition(hostId, session, owner)
   const loaded = result.load.loaded
   if (result.source !== 'whole-load') {

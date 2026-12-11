@@ -4,7 +4,6 @@ import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/ident
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function createNewTerminalTab(
   activeWorktreeId: string | null,
@@ -56,7 +55,6 @@ export function createNewTerminalTab(
     ...(options?.command ? { pendingStartup: { command: options.command } } : {})
   })
   if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
     !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === tabId)
   ) {
     options?.onSettled?.(true)

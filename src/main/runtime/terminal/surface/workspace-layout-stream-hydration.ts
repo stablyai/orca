@@ -2,7 +2,6 @@
 
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   BrowserTabLiveState,
   EditorDraft
@@ -114,14 +113,6 @@ export function readPartitionEditorDrafts(
   if (!partition) {
     return undefined
   }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const loaded = partition.loaded
-    const workspace = loaded?.layout.workspaces[key]
-    if (!loaded || !workspace) {
-      return undefined
-    }
-    return publishEditorDrafts(workspace.editorFiles, loaded.desktopView.editorDrafts[key])
-  }
   // Read single-workspace files and drafts without forcing full-partition map materialization.
   const cached = partition.cachedLoaded()
   if (cached) {
@@ -178,16 +169,12 @@ export function watchWorkspaceLayoutStore(
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
   const stopWrites = store?.onWorkspaceSessionWritten?.(callbacks.onWritten)
   // Switch point: a window-owned build publishes when the writes' task ends, as before.
-  const stopOperations = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
-    : undefined
-  const stopState = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? store?.onStateWritten?.((domains, options) => {
-        if (savedWorkspaceRoutingCatalog(domains, options)) {
-          callbacks.onCatalogWritten()
-        }
-      })
-    : undefined
+  const stopOperations = store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
+  const stopState = store?.onStateWritten?.((domains, options) => {
+    if (savedWorkspaceRoutingCatalog(domains, options)) {
+      callbacks.onCatalogWritten()
+    }
+  })
   const stop =
     stopWrites || stopOperations || stopState
       ? () => {
@@ -232,11 +219,7 @@ const upstreamReplyFrameSeqs = new WeakMap<LayoutReplyFrameSeqCandidate, number>
 
 /** Mark a paired-server layout.apply reply so desktop main's replyAfterCommit preserves its upstream server frameSeq (M1) without affecting nested local answerLayoutWrite replies. */
 export function tagUpstreamReplyFrameSeq<T extends { frameSeq?: number }>(reply: T): T {
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    typeof reply.frameSeq === 'number' &&
-    Number.isFinite(reply.frameSeq)
-  ) {
+  if (typeof reply.frameSeq === 'number' && Number.isFinite(reply.frameSeq)) {
     upstreamReplyFrameSeqs.set(reply, reply.frameSeq)
   }
   return reply
@@ -247,7 +230,7 @@ export function resolveReplyFrameSeq(
   windowSeq: number | undefined,
   fallbackSeq: number
 ): number {
-  const upstreamSeq = ORCA_LAYOUT_OWNER_IS_MAIN ? upstreamReplyFrameSeqs.get(result) : undefined
+  const upstreamSeq = upstreamReplyFrameSeqs.get(result)
   if (upstreamSeq !== undefined) {
     return upstreamSeq
   }

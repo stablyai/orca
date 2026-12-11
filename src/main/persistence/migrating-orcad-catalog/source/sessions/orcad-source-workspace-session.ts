@@ -39,7 +39,6 @@ import {
 import { withoutOrcadMigrationDrafts } from '../worktrees/orcad-source-draft-rename'
 import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 import { orcadMigrationSessionPartitions } from './orcad-source-session-partitions'
 import { collectDuplicateOrcadMigrationSessionIdentities } from './orcad-source-duplicate-session-identities'
@@ -167,8 +166,7 @@ function collectWorkspaceSession(
           : null,
       mapWorktreeId: unqualifyOrcadMigrationOwnerKey,
       projectSessionFocus:
-        sourceHostPartition &&
-        (!ORCA_LAYOUT_OWNER_IS_MAIN || scope.partitionHostId === LOCAL_EXECUTION_HOST_ID)
+        sourceHostPartition && scope.partitionHostId === LOCAL_EXECUTION_HOST_ID
           ? ({ source, transferred, terminalTabIds }) =>
               projectDormantSessionFocus(source, transferred, scope, terminalTabIds)
           : undefined,
@@ -181,8 +179,7 @@ function collectWorkspaceSession(
             }
           : null
     })
-    const useLocalSshFocus =
-      ORCA_LAYOUT_OWNER_IS_MAIN && scope.partitionHostId !== LOCAL_EXECUTION_HOST_ID
+    const useLocalSshFocus = scope.partitionHostId !== LOCAL_EXECUTION_HOST_ID
     if (!sourceHostPartition || useLocalSshFocus) {
       // Global client focus lives on `local`; clear any partition copy before projecting local focus.
       fragment.activeWorktreeId = null

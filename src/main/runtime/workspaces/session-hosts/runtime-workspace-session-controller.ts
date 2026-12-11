@@ -1,5 +1,4 @@
 import {
-  getConnectionExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -9,7 +8,6 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { Repo } from '../../../../shared/repository/repo-types'
 import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
@@ -65,18 +63,8 @@ export class RuntimeWorkspaceSessionController {
       if (!workspace) {
         return null
       }
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        return layoutOwnerFolderHostId(workspace, store)
-      }
-      // Explicit folder host wins; connectionId is the fallback for records predating host ids.
-      if (workspace.executionHostId != null) {
-        const parsedHostId = parseExecutionHostId(workspace.executionHostId)?.id
-        if (!parsedHostId) {
-          return null
-        }
-        return parsedHostId
-      }
-      return getConnectionExecutionHostId(this.deps.resolveFolderConnectionId(workspace))
+
+      return layoutOwnerFolderHostId(workspace, store)
     }
     const resolvedWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
     const repoId = getRepoIdFromWorktreeId(resolvedWorktreeId)
@@ -97,7 +85,7 @@ export class RuntimeWorkspaceSessionController {
     worktreeId: string,
     repos?: readonly Repo[]
   ): ExecutionHostId | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
+    if (!splitWorktreeId(worktreeId)) {
       return null
     }
     if (store.getRepoRegistrations) {
@@ -156,7 +144,7 @@ export class RuntimeWorkspaceSessionController {
     if (!preferredHostId || preferredHostId === TEAMMATE_HOMES_SESSION_PARTITION) {
       return preferredHostId
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
+    if (parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
       return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
@@ -249,15 +237,7 @@ export class RuntimeWorkspaceSessionController {
     }
     const folderHostIdByWorkspaceId = new Map(
       (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
-        }
-        const explicitHostId =
-          workspace.executionHostId != null
-            ? (parseExecutionHostId(workspace.executionHostId)?.id ?? null)
-            : null
-        const connectionId = explicitHostId ? null : this.deps.resolveFolderConnectionId(workspace)
-        return [workspace.id, explicitHostId ?? getConnectionExecutionHostId(connectionId)] as const
+        return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
       })
     )
     const hostIds = new Set<WorkspaceSessionPartitionId>(['local'])

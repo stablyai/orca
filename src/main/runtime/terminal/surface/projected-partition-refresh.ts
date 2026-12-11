@@ -1,7 +1,6 @@
 // Refresh one host's ProjectedPartition or unwatched overlaid read from the single saved-partition cache + thin runtime overlay.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -40,10 +39,8 @@ export function readUnwatchedOverlaidPartition(
     return null
   }
   const bindingVersion = store?.getPtyBindingGenerationVersion?.(hostId)
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || bindingVersion === undefined) {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      recordLayoutFallback('projection.unwatched_whole_load')
-    }
+  if (bindingVersion === undefined) {
+    recordLayoutFallback('projection.unwatched_whole_load')
     return loadWorkspaceLayoutWithoutReport(
       hostId,
       session,
@@ -86,20 +83,6 @@ export function refreshProjectedPartition(args: {
     return {
       partition: new ProjectedPartition(hostId, null, null, null),
       routeKeys: cached?.session ? 'whole' : null
-    }
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    if (cached && pending === undefined && cached.session === session) {
-      return { partition: cached, routeKeys: null }
-    }
-    const loaded = loadWorkspaceLayoutWithoutReport(
-      hostId,
-      session,
-      runtimeLayoutLoadContext(store, hostId)
-    )
-    return {
-      partition: new ProjectedPartition(hostId, session, { loaded }, null),
-      routeKeys: 'whole'
     }
   }
   const bindingVersion = store?.getPtyBindingGenerationVersion?.(hostId)

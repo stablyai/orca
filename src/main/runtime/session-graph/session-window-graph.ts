@@ -8,7 +8,6 @@ import {
 import { assertUniqueRuntimeGraphTabIds } from './runtime-graph-tab-ids'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { composedGraphDeltaOf } from '../terminal/surface/incremental-main-surface-composer'
@@ -61,24 +60,20 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
     }
     const previousActiveScoped = this.activeScopedTitleAuthority
     this.lastInstallActivityDelta = null
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.activeScopedTitleAuthority = scopedTitleAuthority
-    }
+
+    this.activeScopedTitleAuthority = scopedTitleAuthority
+
     let mobileSessionResyncWorktrees: Set<string>
     try {
-      graph = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? this.withMainSurfaces(windowId, graph, options?.republishedByMain)
-        : graph
-      let trackedMainOwned = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
-        : null
+      graph = this.withMainSurfaces(windowId, graph, options?.republishedByMain)
+      let trackedMainOwned = startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null
 
       const grids = this.syncWindowGraphGrids(windowId, graph, options?.republishedByMain)
       if (grids) {
         this.terminalGroupGridSizes = grids.terminalGroupGridSizes
         this.singleGroupWorkspaceGridSize = grids.singleGroupWorkspaceGridSize
       }
-      const graphDelta = ORCA_LAYOUT_OWNER_IS_MAIN ? composedGraphDeltaOf(graph) : null
+      const graphDelta = composedGraphDeltaOf(graph)
       const incrementalResult = this.tryInstallWindowGraphIncremental({
         windowId,
         graph,
@@ -206,9 +201,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             trackedMainOwned = windowGraphLeaves.trackMainOwnershipShift(
               scopedTitleAuthority,
               trackedMainOwned,
-              ORCA_LAYOUT_OWNER_IS_MAIN
-                ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
-                : null
+              startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null
             )
             owns = this.captureMainOwnership() // The record can move its workspace's partition.
           }
@@ -285,7 +278,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             (leavesChanged && haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves))
         })
         if (
-          ORCA_LAYOUT_OWNER_IS_MAIN &&
           graphDelta !== null &&
           windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
           this.graphStatus === 'ready' &&
