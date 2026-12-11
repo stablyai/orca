@@ -31,6 +31,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import { importedAgentSessionForkTipSettled } from './imported-agent-session-fork-tip'
 import { structuredAgentSessionForkBoundary } from './structured-agent-session-fork-boundary'
+import { nativeForkCopyReaches } from './structured-agent-session-native-fork-reach'
 
 export type StructuredAgentSessionForkInput = {
   host: StructuredAgentSessionHost
@@ -152,15 +153,20 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         `${name} could not find this response in the current chat. Open the chat again and try again.`
       )
     let selected = boundary(capability)
-    // The agent's own copy reaches only its latest reply and needs its saved conversation and an
-    // agent build that copies; Orca copies the rest.
+    const inherited = isInheritedAgentSessionItem(snapshot.items, anchor, input.throughItemId)
+    // Orca copies a reply the agent's own copy cannot reach (an inherited one goes to the original
+    // unless this chat has no conversation yet) or past its available tip.
     if (
-      capability === 'tip' &&
-      declared?.portableFork &&
-      (!selected.latest ||
-        !head ||
-        pendingClear ||
-        readAcpForkSupport(input.agent) === 'unsupported')
+      (capability === 'checkpoint' &&
+        (!head ||
+          (!inherited &&
+            !nativeForkCopyReaches(selected.checkpoint.selectedItemId, head.handle)))) ||
+      (capability === 'tip' &&
+        declared?.portableFork &&
+        (!selected.latest ||
+          !head ||
+          pendingClear ||
+          readAcpForkSupport(input.agent) === 'unsupported'))
     ) {
       capability = 'portable'
       selected = boundary(capability)
@@ -173,15 +179,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       )
     }
     // A portable fork copies this chat's own rows, inherited ones included, so it never needs the original.
-    if (
-      !portable &&
-      record.forkedFrom &&
-      isInheritedAgentSessionItem(
-        snapshot.items,
-        record.forkedFrom.childBoundary,
-        input.throughItemId
-      )
-    ) {
+    if (!portable && record.forkedFrom && inherited) {
       const ancestor = host.deps.store.getRecord(record.forkedFrom.sessionId)
       const originalHead = ancestor && activeProviderContext(ancestor).head
       const key = parseAgentJournalItemKey(input.throughItemId)

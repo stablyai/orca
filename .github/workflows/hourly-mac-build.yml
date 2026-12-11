@@ -81,17 +81,16 @@ jobs:
             echo "main moved to $head_sha (last hourly built $last_sha); building."
           fi
 
-  # As release-cut does: every SSH host runs orcad, deployed from the template this build ships.
+  # Reuse a qualified template when main's commit was already qualified (e.g. force dispatch or prior release/adhoc).
   orcad-template:
     needs: preflight
     if: needs.preflight.outputs.should_build == 'true'
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/node-server-tests.yml
+    uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ needs.preflight.outputs.head_sha }}
-      build_template: true
       reuse_windows_prebuild_cache: true
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
