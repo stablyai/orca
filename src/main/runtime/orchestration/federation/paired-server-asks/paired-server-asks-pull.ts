@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -121,14 +122,17 @@ async function statusSupport(
   onPlatform: (platform: string) => void
 ): Promise<ServerAsksSupport> {
   const status = ServerStatus.safeParse(
-    await runtime.callOrchestrationWorkerServer(
-      server.environmentId,
-      'status.get',
-      undefined,
-      STATUS_TIMEOUT_MS,
-      undefined,
-      { expectedEnvironmentPairingRevision: server.pairingRevision }
-    )
+    // Shared until it settles: a read that never does would hold every later refresh of the pull loop.
+    await sharedPromiseSettlementWaiters(
+      runtime.callOrchestrationWorkerServer(
+        server.environmentId,
+        'status.get',
+        undefined,
+        STATUS_TIMEOUT_MS,
+        undefined,
+        { expectedEnvironmentPairingRevision: server.pairingRevision }
+      )
+    ).wait({ timeoutMs: 2 * STATUS_TIMEOUT_MS })
   )
   if (status.success && status.data.hostPlatform) {
     onPlatform(status.data.hostPlatform)
