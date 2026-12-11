@@ -7,6 +7,7 @@ import {
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
+import { useSidebarCollapseShortcut } from '@/components/sidebar/use-sidebar-collapse-shortcut'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,6 +69,9 @@ export function SidebarBotsSection({
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const hasCollapseShortcut = useAppStore(
+    (s) => (s.keybindings['sidebar.bots.toggleCollapse']?.length ?? 0) > 0
+  )
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||
@@ -237,6 +241,7 @@ export function SidebarBotsSection({
       toggleCollapsedGroup(BOTS_GROUP_KEY)
     }
   }
+  useSidebarCollapseShortcut('sidebar.bots.toggleCollapse', hasCollapseShortcut, toggleBots)
   const collapseLabel = collapsed
     ? t('bots.section.expand', 'Expand Bots')
     : t('bots.section.collapse', 'Collapse Bots')

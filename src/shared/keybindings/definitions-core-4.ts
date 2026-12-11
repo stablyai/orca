@@ -49,6 +49,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'sidebar.bots.toggleCollapse',
+    title: 'Collapse / expand all bots',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'sidebar', 'bots', 'collapse', 'expand', 'all'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'chat.find',
     title: 'Find in chat',
     group: 'Chat',

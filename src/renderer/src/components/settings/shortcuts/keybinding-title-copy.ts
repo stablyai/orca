@@ -40,6 +40,8 @@ const STATIC_TITLE_COPY = {
   'sidebar.left.toggle': () => translate('keybindings.title.196b416429', 'Toggle sidebar'),
   'sidebar.projects.toggleCollapse': () =>
     translate('keybindings.title.5468defe61', 'Collapse / expand all projects'),
+  'sidebar.bots.toggleCollapse': () =>
+    translate('keybindings.title.sidebarBotsToggleCollapse', 'Collapse / expand all bots'),
   'sidebar.right.toggle': () => translate('keybindings.title.e0d7e6b665', 'Toggle right sidebar'),
   'sidebar.explorer.toggle': () =>
     translate('keybindings.title.sidebarExplorerToggle', 'Show Explorer'),

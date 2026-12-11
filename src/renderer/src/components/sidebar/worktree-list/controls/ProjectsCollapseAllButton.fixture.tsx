@@ -2,17 +2,17 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { ContextualTourOverlay } from '@/components/contextual-tours/ContextualTourOverlay'
+import { useSidebarCollapseShortcut } from '@/components/sidebar/use-sidebar-collapse-shortcut'
 import { Button } from '@/components/ui/button'
 import SidebarHeader from '../../chrome/SidebarHeader'
 import { useAppStore } from '@/store'
 import { ProjectsCollapseAllButton } from './ProjectsCollapseAllButton'
 import { useProjectsCollapseAllAnnouncement } from './use-projects-collapse-all-announcement'
-import { useProjectsCollapseShortcut } from './use-projects-collapse-shortcut'
 
 function CollapseControl() {
   const [collapsed, setCollapsed] = useState(false)
   const toggle = () => setCollapsed((value) => !value)
-  useProjectsCollapseShortcut(true, toggle)
+  useSidebarCollapseShortcut('sidebar.projects.toggleCollapse', true, toggle)
   return <ProjectsCollapseAllButton allCollapsed={collapsed} onToggle={toggle} />
 }
 

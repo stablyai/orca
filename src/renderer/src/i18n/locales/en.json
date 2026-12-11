@@ -28707,6 +28707,7 @@
       "workspaceCreate": "Create worktree",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
+      "sidebarBotsToggleCollapse": "Collapse / expand all bots",
       "sidebarExplorerToggle": "Show Explorer",
       "sidebarFocusWorktreeList": "Focus worktree list",
       "tabNewTerminal": "New terminal tab",

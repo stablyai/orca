@@ -5,27 +5,37 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
-} from '../../../../../../shared/keybindings/modifier-double-tap-detector'
+} from '../../../../shared/keybindings/modifier-double-tap-detector'
 
-const ACTION_ID = 'sidebar.projects.toggleCollapse'
+type SidebarCollapseAction = 'sidebar.projects.toggleCollapse' | 'sidebar.bots.toggleCollapse'
 
-function canToggleProjects(): boolean {
+function canToggleSidebarCollapse(actionId: SidebarCollapseAction): boolean {
   const state = useAppStore.getState()
   return (
     state.activeModal === 'none' &&
     // Why: a rail page hides the list (still mounted); folding it there would change a preference the user cannot see.
     !selectRailPageHidesWorkspaceList(state) &&
-    !hasVisibleOverlay({ ignoreMatches: '[data-contextual-tour-panel="projects-collapse-all"]' }) &&
+    !hasVisibleOverlay(
+      actionId === 'sidebar.projects.toggleCollapse'
+        ? { ignoreMatches: '[data-contextual-tour-panel="projects-collapse-all"]' }
+        : undefined
+    ) &&
     !document.querySelector('[data-shortcut-recorder-active]')
   )
 }
 
-export function useProjectsCollapseShortcut(enabled: boolean, onToggle: () => void): void {
+export function useSidebarCollapseShortcut(
+  actionId: SidebarCollapseAction,
+  enabled: boolean,
+  onToggle: () => void
+): void {
+  const toggle = useLatestHandler(onToggle)
   useEffect(() => {
     if (!enabled) {
       return
@@ -66,21 +76,21 @@ export function useProjectsCollapseShortcut(enabled: boolean, onToggle: () => vo
           : 'app'
       const terminalShortcutPolicy = settings?.terminalShortcutPolicy
       if (
-        !keybindingMatchesAction(ACTION_ID, input, platform, keybindings, {
+        !keybindingMatchesAction(actionId, input, platform, keybindings, {
           context,
           terminalShortcutPolicy
         }) ||
-        textFieldClaimsActionKey(event, ACTION_ID) ||
-        !canToggleProjects()
+        textFieldClaimsActionKey(event, actionId) ||
+        !canToggleSidebarCollapse(actionId)
       ) {
         return
       }
       event.preventDefault()
       event.stopPropagation()
       if (context === 'terminal' && (terminalShortcutPolicy ?? 'orca-first') === 'orca-first') {
-        showTerminalShortcutCaptureNotification({ actionId: ACTION_ID, platform, keybindings })
+        showTerminalShortcutCaptureNotification({ actionId, platform, keybindings })
       }
-      onToggle()
+      toggle()
     }
     const onKeyUp = (event: KeyboardEvent): void => {
       processDoubleTap(event)
@@ -89,16 +99,19 @@ export function useProjectsCollapseShortcut(enabled: boolean, onToggle: () => vo
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
-    const unsubscribeGuestShortcut = window.api.ui.onToggleProjectsCollapse?.(() => {
-      if (canToggleProjects()) {
-        onToggle()
-      }
-    })
+    const unsubscribeGuestShortcut =
+      actionId === 'sidebar.projects.toggleCollapse'
+        ? window.api.ui.onToggleProjectsCollapse?.(() => {
+            if (canToggleSidebarCollapse(actionId)) {
+              toggle()
+            }
+          })
+        : undefined
     return () => {
       unsubscribeGuestShortcut?.()
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [enabled, onToggle])
+  }, [actionId, enabled, toggle])
 }
