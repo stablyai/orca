@@ -1,3 +1,4 @@
+import { normalizeSidebarOfficeIndex } from '../../../../../shared/sidebar-section-order'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { normalizeBotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
@@ -22,6 +23,8 @@ export function hydrateBotSidebarState(
   | 'botItemActivityMarks'
   | 'sidebarBotsHeight'
   | 'sidebarProjectsFirst'
+  | 'sidebarOfficeHeight'
+  | 'sidebarOfficeIndex'
 > {
   return {
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
@@ -29,7 +32,9 @@ export function hydrateBotSidebarState(
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
-    sidebarProjectsFirst: ui.sidebarProjectsFirst === true
+    sidebarProjectsFirst: ui.sidebarProjectsFirst === true,
+    sidebarOfficeHeight: normalizeSidebarBotsHeight(ui.sidebarOfficeHeight),
+    sidebarOfficeIndex: normalizeSidebarOfficeIndex(ui.sidebarOfficeIndex)
   }
 }
 

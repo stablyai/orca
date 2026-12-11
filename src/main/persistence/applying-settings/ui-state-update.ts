@@ -1,3 +1,6 @@
+import { normalizeSidebarOfficeIndex } from '../../../shared/sidebar-section-order'
+import { normalizeOffices } from '../../../shared/offices/office-record'
+import { normalizeAgentTaskGroupsByWorkspace } from '../../../shared/agent-task-groups/agent-task-groups'
 import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-filters'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -168,6 +171,19 @@ export function updatePersistedUI(
       ) ?? undefined,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
+    // Unset reads back as undefined, so a null here would make every unchanged write look changed.
+    sidebarOfficeHeight:
+      normalizeSidebarBotsHeight(
+        sanitizedUpdates.sidebarOfficeHeight !== undefined
+          ? sanitizedUpdates.sidebarOfficeHeight
+          : operations.state.ui?.sidebarOfficeHeight
+      ) ?? undefined,
+    sidebarOfficeIndex:
+      normalizeSidebarOfficeIndex(
+        sanitizedUpdates.sidebarOfficeIndex !== undefined
+          ? sanitizedUpdates.sidebarOfficeIndex
+          : operations.state.ui?.sidebarOfficeIndex
+      ) ?? undefined,
     syncTaskStatusFromWorkspaceBoard:
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
         ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true
@@ -235,6 +251,16 @@ export function updatePersistedUI(
       sanitizedUpdates.notificationsMutedByWorktree !== undefined
         ? normalizeNotificationsMutedByWorktree(sanitizedUpdates.notificationsMutedByWorktree)
         : normalizeNotificationsMutedByWorktree(operations.state.ui?.notificationsMutedByWorktree),
+    agentTaskGroupsByWorkspace: normalizeAgentTaskGroupsByWorkspace(
+      sanitizedUpdates.agentTaskGroupsByWorkspace !== undefined
+        ? sanitizedUpdates.agentTaskGroupsByWorkspace
+        : operations.state.ui?.agentTaskGroupsByWorkspace
+    ),
+    offices: normalizeOffices(
+      sanitizedUpdates.offices !== undefined
+        ? sanitizedUpdates.offices
+        : operations.state.ui?.offices
+    ),
     // Union dismissals so stale clients cannot revive one-time tips.
     featureTipsSeenIds:
       sanitizedUpdates.featureTipsSeenIds !== undefined

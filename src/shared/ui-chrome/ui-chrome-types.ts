@@ -139,3 +139,5 @@ export type TopLevelView =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  /** An office's chat, with its members and where it runs beside it. */
+  | 'office'

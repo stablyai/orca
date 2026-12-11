@@ -21,30 +21,38 @@ async function settleLifecycleCall(
   }
 }
 
+/** Opens the workspace; false when it refused to open (missing, or a blocked folder path). */
 export async function activateWorktreeFromSidebar(
   worktreeId: string,
   executionHostId?: ExecutionHostId,
-  options?: { revealInSidebar?: boolean }
-): Promise<void> {
+  /** `providesInitialSurface`: the caller opens the first tab itself, so an empty workspace is not seeded with the default one. */
+  options?: { revealInSidebar?: boolean; providesInitialSurface?: true }
+): Promise<boolean> {
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
-    activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
-      navigationIntent: 'user-open',
-      showWorkspaceList: true,
-      ...options,
-      ...(executionHostId ? { executionHostId } : {})
-    })
-    return
+    return (
+      activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
+        navigationIntent: 'user-open',
+        showWorkspaceList: true,
+        ...options,
+        ...(executionHostId ? { executionHostId } : {})
+      }) !== false
+    )
   }
   // Keep navigation independent from an optional runtime wake IPC.
-  activateAndRevealWorktree(worktreeId, {
+  const opened = activateAndRevealWorktree(worktreeId, {
     navigationIntent: 'user-open',
     showWorkspaceList: true,
     revealInSidebar: false,
+    ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {}),
     ...(executionHostId ? { executionHostId } : {})
   })
+  if (opened === false) {
+    return false
+  }
 
   await resumeEphemeralVmWorkspace(worktreeId)
+  return true
 }
 
 /** Wakes the per-workspace VM behind a worktree, if it has one; host health reads Waking meanwhile. */

@@ -18,6 +18,7 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { AgentTaskGroupMenuItems } from '../../workspace-card/task-groups/AgentTaskGroupMenuItems'
 import {
   WslMoveFolderWorkspaceMenuItem,
   WslMoveProjectMenuItem
@@ -37,10 +38,13 @@ import {
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  openedFromAgentRow,
+  agentRowTabId
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  /** The agent row the menu opened on, for moving it between task groups. */
+  agentRowTabId: string | null
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -165,6 +169,14 @@ export function WorktreeContextMenuPopup({
           )}
           {!isMultiContext && (
             <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+          )}
+          {!isMultiContext && (
+            <AgentTaskGroupMenuItems
+              worktreeId={worktree.id}
+              executionHostId={worktree.hostId}
+              agentTabId={agentRowTabId}
+              disabled={isDeleting}
+            />
           )}
           {!openedFromAgentRow && (
             <>

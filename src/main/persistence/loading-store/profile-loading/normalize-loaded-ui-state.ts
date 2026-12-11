@@ -1,3 +1,5 @@
+import { normalizeOffices } from '../../../../shared/offices/office-record'
+import { normalizeAgentTaskGroupsByWorkspace } from '../../../../shared/agent-task-groups/agent-task-groups'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
@@ -247,6 +249,10 @@ export function normalizeLoadedUiState(
     notificationsMutedByWorktree: normalizeNotificationsMutedByWorktree(
       parsed.ui?.notificationsMutedByWorktree
     ),
+    agentTaskGroupsByWorkspace: normalizeAgentTaskGroupsByWorkspace(
+      parsed.ui?.agentTaskGroupsByWorkspace
+    ),
+    offices: normalizeOffices(parsed.ui?.offices),
     workspaceStatuses,
     _workspaceStatusesDefaultOrderMigrated: true,
     _workspaceStatusesReorderedDefaultRepaired: true,

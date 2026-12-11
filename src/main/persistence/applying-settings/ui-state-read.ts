@@ -1,3 +1,6 @@
+import { normalizeSidebarOfficeIndex } from '../../../shared/sidebar-section-order'
+import { normalizeOffices } from '../../../shared/offices/office-record'
+import { normalizeAgentTaskGroupsByWorkspace } from '../../../shared/agent-task-groups/agent-task-groups'
 import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-filters'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -59,6 +62,8 @@ export function getPersistedUI(
     workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(state.ui?.workspaceBoardColumnWidth),
     sidebarBotsHeight: normalizeSidebarBotsHeight(state.ui?.sidebarBotsHeight) ?? undefined,
     sidebarProjectsFirst: state.ui?.sidebarProjectsFirst === true,
+    sidebarOfficeHeight: normalizeSidebarBotsHeight(state.ui?.sidebarOfficeHeight) ?? undefined,
+    sidebarOfficeIndex: normalizeSidebarOfficeIndex(state.ui?.sidebarOfficeIndex) ?? undefined,
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(state.ui?.usagePercentageDisplay),
     statusBarUsageMode: normalizeStatusBarUsageMode(state.ui?.statusBarUsageMode),
@@ -83,6 +88,10 @@ export function getPersistedUI(
     notificationsMutedByWorktree: normalizeNotificationsMutedByWorktree(
       state.ui?.notificationsMutedByWorktree
     ),
+    agentTaskGroupsByWorkspace: normalizeAgentTaskGroupsByWorkspace(
+      state.ui?.agentTaskGroupsByWorkspace
+    ),
+    offices: normalizeOffices(state.ui?.offices),
     featureTipsSeenIds: normalizeFeatureTipIds(state.ui?.featureTipsSeenIds),
     contextualToursSeenIds: normalizeContextualTourIds(state.ui?.contextualToursSeenIds),
     featureInteractions: normalizeFeatureInteractions(state.ui?.featureInteractions),

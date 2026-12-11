@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotPaletteSource } from '@/components/bots/bot-palette-source'
 import { useBotTemplatePaletteSource } from '@/components/bots/templates/bot-template-palette-source'
+import { useOfficePaletteSource } from '@/components/office/office-palette-source'
 import type { PaletteExtraSource } from './palette-extra-results'
 
 /** Each source registers here with its own hook; return a memoized list. */
@@ -21,9 +22,11 @@ export function usePaletteExtraSources({
 } {
   const bots = useBotPaletteSource({ query, visible })
   const templates = useBotTemplatePaletteSource({ query, visible: visible && !scoped })
+  const offices = useOfficePaletteSource({ query, visible: visible && !scoped })
   const sources = useMemo(
-    () => [bots, templates].filter((source): source is PaletteExtraSource => source !== null),
-    [bots, templates]
+    () =>
+      [bots, offices, templates].filter((source): source is PaletteExtraSource => source !== null),
+    [bots, offices, templates]
   )
   // Keyed by the predicates, not the results, so a keystroke that only changes bot rows keeps it.
   const botHides = bots?.hidesWorkspace

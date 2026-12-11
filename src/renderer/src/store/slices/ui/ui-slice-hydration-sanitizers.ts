@@ -1,3 +1,5 @@
+import { normalizeOffices } from '../../../../../shared/offices/office-record'
+import { normalizeAgentTaskGroupsByWorkspace } from '../../../../../shared/agent-task-groups/agent-task-groups'
 import { isProjectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../../../shared/file-listing/file-explorer-display-root'
 import type { AppState } from '../../types'
@@ -138,7 +140,8 @@ export function sanitizeHydratedActiveView(
   webClient = isWebClientLocation()
 ): TopLevelView {
   // Why: older data (pre-activeView) or a view a different build doesn't have falls back to terminal rather than rendering nothing.
-  if (!isTopLevelView(value)) {
+  // The open office is not saved, so a restart that was on one returns to the workspace.
+  if (!isTopLevelView(value) || value === 'office') {
     return 'terminal'
   }
   // Why: a paired web client reads the desktop's last view, but plugins run only in the desktop app.
@@ -203,7 +206,11 @@ export function sanitizePerWorktreePreferences(
   ui: PersistedUIState
 ): Pick<
   AppState,
-  'explorerDisplayRootByWorktree' | 'showDotfilesByWorktree' | 'notificationsMutedByWorktree'
+  | 'explorerDisplayRootByWorktree'
+  | 'showDotfilesByWorktree'
+  | 'notificationsMutedByWorktree'
+  | 'agentTaskGroupsByWorkspace'
+  | 'offices'
 > {
   return {
     explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(
@@ -211,6 +218,8 @@ export function sanitizePerWorktreePreferences(
     ),
     showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree),
     // Same persisted shape as the dotfile map: a per-worktree boolean opt-in record.
-    notificationsMutedByWorktree: sanitizeShowDotfilesByWorktree(ui.notificationsMutedByWorktree)
+    notificationsMutedByWorktree: sanitizeShowDotfilesByWorktree(ui.notificationsMutedByWorktree),
+    agentTaskGroupsByWorkspace: normalizeAgentTaskGroupsByWorkspace(ui.agentTaskGroupsByWorkspace),
+    offices: normalizeOffices(ui.offices)
   }
 }

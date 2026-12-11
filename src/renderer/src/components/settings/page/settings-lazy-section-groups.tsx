@@ -20,6 +20,7 @@ type SettingsSectionGroupId =
   | 'advanced'
   | 'project'
   | 'bots'
+  | 'office'
 
 const CAPABILITY_SECTIONS = new Set([
   'agents',
@@ -197,10 +198,19 @@ const LazyBotsGroup = lazyWithPreload(() =>
   }))
 )
 
+const LazyOfficeGroup = lazyWithPreload(() =>
+  import('../office/office-settings-section-renderer').then((m) => ({
+    default: function OfficeSettingsGroup({ context, t }: SectionGroupProps) {
+      return m.renderOfficeSettingsSection(context, t)
+    }
+  }))
+)
+
 const GROUP_ORDER: readonly SettingsSectionGroupId[] = [
   'capability',
   'setup-workflow',
   'bots',
+  'office',
   'git-task',
   'interface-primary',
   'interface-secondary',
@@ -218,7 +228,8 @@ const GROUP_COMPONENTS: Record<SettingsSectionGroupId, typeof LazyCapabilityGrou
   'remote-security': LazyRemoteSecurityGroup,
   advanced: LazyAdvancedGroup,
   project: LazyProjectGroup,
-  bots: LazyBotsGroup
+  bots: LazyBotsGroup,
+  office: LazyOfficeGroup
 }
 
 export function resolveSettingsSectionGroup(sectionId: string): SettingsSectionGroupId {
@@ -246,6 +257,9 @@ export function resolveSettingsSectionGroup(sectionId: string): SettingsSectionG
     sectionId.startsWith('group-')
   ) {
     return 'project'
+  }
+  if (sectionId === 'office') {
+    return 'office'
   }
   if (isBotsSettingsSection(sectionId)) {
     return 'bots'

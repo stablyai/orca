@@ -12,6 +12,11 @@ import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telem
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { resolveTaskGroupLaunchTarget } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-launch-target'
+import {
+  fileLaunchInTaskGroup,
+  taskGroupFolderLaunchArgs
+} from '@/components/sidebar/workspace-card/task-groups/agent-task-group-chat-filing'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
@@ -82,6 +87,11 @@ export function useTabAgentMenuLaunch({
       const { agent } = row
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
+      // The tab bar's + files into the task group you are in (or the one picked in its menu).
+      const taskGroup =
+        launchSource === 'tab_bar_quick_launch'
+          ? resolveTaskGroupLaunchTarget(useAppStore.getState(), worktreeId)
+          : null
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
@@ -104,6 +114,15 @@ export function useTabAgentMenuLaunch({
           : {}),
         worktreeId,
         groupId,
+        // The group belongs to one host's copy; the session must start on that same copy.
+        ...(taskGroup?.group ? { workspaceExecutionHostId: taskGroup.launchExecutionHostId } : {}),
+        ...(taskGroup?.group
+          ? taskGroupFolderLaunchArgs(
+              taskGroup.group.folderPath,
+              taskGroup.executionHostId,
+              taskGroup.workspaceRoot
+            )
+          : {}),
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
         ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
         ...(promptDelivery !== undefined ? { promptDelivery } : {}),
@@ -114,6 +133,14 @@ export function useTabAgentMenuLaunch({
       })
       if (!result || 'refused' in result) {
         return false
+      }
+      if (taskGroup?.group) {
+        fileLaunchInTaskGroup({
+          outcome: result,
+          worktreeId,
+          workspaceKey: taskGroup.workspaceKey,
+          groupId: taskGroup.group.id
+        })
       }
       if (onPromptHandedOff && result.promptDeliveryResult) {
         const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })

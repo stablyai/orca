@@ -33,6 +33,8 @@ type SidebarHeaderProps = {
   activityCountTarget?: React.Ref<HTMLSpanElement>
   /** Only with Bots present, so the sidebar never folds down to nothing. */
   collapsible?: boolean
+  /** Its header drags to reorder the sidebar's sections even when Projects cannot fold. */
+  reorderable?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
 }
 
@@ -44,6 +46,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   activityOptionsTarget,
   activityCountTarget,
   collapsible = false,
+  reorderable = false,
   projectsCollapseTarget
 }: SidebarHeaderProps) {
   const t = useTranslate()
@@ -98,7 +101,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
     <SidebarSectionHeader
       title={sidebarTitle}
       sectionId={inboxShowing ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
-      reorderable={collapsible}
+      reorderable={collapsible || reorderable}
       fold={fold}
       tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.

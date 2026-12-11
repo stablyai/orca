@@ -9,6 +9,7 @@ import type { BuiltInWorktreeVisibilitySourceId } from '../repository/repo-types
 import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from './catalog/worktree-scan-failure'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
+import type { WorkspaceAgentTaskGroups } from '../agent-task-groups/agent-task-groups'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
 
 export type WorkspaceAttachmentOrigin = {
@@ -168,6 +169,8 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** The host's task groups for this workspace; null right after an edit cleared them. */
+  agentTaskGroups?: WorkspaceAgentTaskGroups | null
   /** Owning bot stamped by the host at create or Hand to bot; missing means legacy/non-bot. */
   botOwner?: WorkspaceBotOwner
   /** Multi-repo TaskFolder root directory when created from a multi-member Project. */

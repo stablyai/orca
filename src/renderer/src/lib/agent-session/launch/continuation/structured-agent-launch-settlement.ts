@@ -29,8 +29,11 @@ export type StructuredAgentLaunchSettlement =
   | { kind: 'visibility-unknown'; sessionId: string }
   /** `notified`: the launch already told the user, so a caller adds no message of its own. */
   | { kind: 'failed'; error: unknown; notified?: true }
-  /** The owning host declined the chat before anything was created; its terminal opened instead. */
-  | { kind: 'terminal' }
+  /**
+   * The owning host declined the chat before anything was created; its terminal opened instead.
+   * `tabId`: that terminal's tab, when the launch reported it.
+   */
+  | { kind: 'terminal'; tabId?: string }
 
 export type StructuredAgentLaunchHooks = {
   activate?: boolean
