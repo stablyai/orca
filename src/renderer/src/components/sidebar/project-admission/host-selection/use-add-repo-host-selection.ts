@@ -23,6 +23,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { defaultWslHostForAddProject } from './add-repo-default-wsl-host'
 import { addRepoOpenTargetHostId } from './add-repo-open-target-host'
+import { useProjectScopedRuntimeEnvironmentIds } from '@/runtime/rpc/compatibility/runtime-project-scope'
 
 export function useAddRepoHostSelection({
   isOpen,
@@ -70,16 +71,25 @@ export function useAddRepoHostSelection({
       ),
     [runtimeEnvironments]
   )
+  const runtimeEnvironmentIds = useMemo(
+    () => runtimeEnvironments.map((environment) => environment.id),
+    [runtimeEnvironments]
+  )
+  // A connection limited to shared projects takes no new project, so it is never offered.
+  const sharedProjectsOnlyEnvironmentIds =
+    useProjectScopedRuntimeEnvironmentIds(runtimeEnvironmentIds)
   const selectableHostOptions = useMemo(
     () =>
       pickerExecutionHosts(hostOptions).filter((host) => {
         const parsed = parseExecutionHostId(host.id)
         return (
           !(isWebClient && parsed?.kind === 'local') &&
-          (parsed?.kind !== 'runtime' || !ephemeralRuntimeEnvironmentIds.has(parsed.environmentId))
+          (parsed?.kind !== 'runtime' ||
+            (!ephemeralRuntimeEnvironmentIds.has(parsed.environmentId) &&
+              !sharedProjectsOnlyEnvironmentIds.has(parsed.environmentId)))
         )
       }),
-    [ephemeralRuntimeEnvironmentIds, hostOptions, isWebClient]
+    [ephemeralRuntimeEnvironmentIds, hostOptions, isWebClient, sharedProjectsOnlyEnvironmentIds]
   )
   const pairedWebRuntimeHost = isWebClient
     ? selectableHostOptions.find((host) => host.kind === 'runtime' && canSelectAddRepoHost(host))

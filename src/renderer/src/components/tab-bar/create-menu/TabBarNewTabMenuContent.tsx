@@ -21,6 +21,7 @@ import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItem
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { useProjectScopedWorkspace } from '@/runtime/rpc/compatibility/use-project-scoped-host'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -159,10 +160,11 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
   const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
+  const sharedProjectsOnly = useProjectScopedWorkspace(worktreeId)
 
   return (
     <>
-      {!terminalOnly && onOpenEntry ? (
+      {!terminalOnly && onOpenEntry && !sharedProjectsOnly ? (
         <>
           <TabBarAgentPickerEntry
             inventory={agentPickerInventory}
@@ -221,9 +223,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           queueNewActiveTerminalFocusAfterNewTabMenuClose={
             queueNewActiveTerminalFocusAfterNewTabMenuClose
           }
+          sharedProjectsOnly={sharedProjectsOnly}
         />
       ) : null}
-      {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs === 'all' ? (
+      {showStaticCreateMenuItems &&
+      showAgentLaunchItems &&
+      !sharedProjectsOnly &&
+      !botGroup &&
+      workspaceTabs === 'all' ? (
         <>
           <DropdownMenuSeparator />
           {bot ? (

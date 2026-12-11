@@ -4,7 +4,10 @@ import type { SetupScriptImportCandidate } from '../../../../shared/workspace-se
 import type { RepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { HookCheckResult } from '@/runtime/repo-hooks/runtime-hooks-client'
-import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  isProjectScopeRefusal,
+  isRuntimeScopeForbiddenError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import { hasEffectiveSetupCommand } from './setup-script-status'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -92,7 +95,7 @@ export async function inspectSetupScriptPromptState({
     if (signal?.aborted) {
       return null
     }
-    if (isRuntimeScopeForbiddenError(error)) {
+    if (isRuntimeScopeForbiddenError(error) || isProjectScopeRefusal(error)) {
       return { status: 'forbidden', repoId: repo.id }
     }
     console.warn('[setup-script-prompt] Failed to inspect setup scripts:', error)

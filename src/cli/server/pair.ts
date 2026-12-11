@@ -1,9 +1,10 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,
@@ -16,6 +17,7 @@ import {
   type PairingListDevicesResult,
   type PairingRevokeDeviceResult
 } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
@@ -84,6 +86,21 @@ function requirePairingOwner(client: RuntimeClient): void {
   }
 }
 
+/** A mistyped id, or a project on SSH or another host, would mint a link that reaches nothing; name it instead. */
+async function requireShareableProjects(client: RuntimeClient, projects: string[]): Promise<void> {
+  const { repos } = (await client.call<RuntimeRepoList>('repo.list')).result
+  const shareable = new Set(
+    repos.filter((repo) => getRepoExecutionHostId(repo) === 'local').map((repo) => repo.id)
+  )
+  const rejected = projects.filter((id) => !shareable.has(id))
+  if (projects.length === 0 || rejected.length > 0) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--projects needs ids of projects on this computer from \`orca repo list --json\`${rejected.length > 0 ? `; unknown or on another host: ${rejected.join(', ')}` : ''}`
+    )
+  }
+}
+
 export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   pair: async ({ client, flags, json }) => {
     const mobile = flags.get('mobile') === true
@@ -96,8 +113,23 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
+    // An empty value (an unset shell variable) must fail, never fall back to a full-access link.
+    const projects = getOptionalStringFlagAllowingEmpty(flags, 'projects')
+      ?.split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
+    if (projects !== undefined && (mobile || flags.get('grant-desktop-control') === true)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--projects applies only to an access link without --grant-desktop-control'
+      )
+    }
+    if (projects !== undefined) {
+      await requireShareableProjects(client, projects)
+    }
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
+      ...(projects ? { projects } : {}),
       address: getOptionalStringFlag(flags, 'address'),
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,

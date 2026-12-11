@@ -13,6 +13,7 @@ import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisio
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
 import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
+import { notSharedFailure, runtimeEnvironmentOffers } from '../compatibility/runtime-project-scope'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
@@ -190,6 +191,10 @@ async function callRuntimeRpcResponseOnce<TResult>(
       : null
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
+  }
+  // A limited connection is refused anything outside its projects; answer that here, not over the wire.
+  if (target.kind === 'environment' && !runtimeEnvironmentOffers(target.environmentId, method)) {
+    throw new RuntimeRpcCallError(notSharedFailure(method), target)
   }
   const selectedParams = options.paramsForStatus
     ? options.paramsForStatus(compatibilityStatus)

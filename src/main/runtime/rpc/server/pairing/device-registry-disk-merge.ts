@@ -3,8 +3,13 @@ import {
   writeDurableSecureJsonFile,
   writeSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
+import { sameProjectAccess } from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
+import {
+  encodeDeviceRowForDisk,
+  pinRestrictedProjectAccess
+} from './device-registry-project-credential'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
 
@@ -23,30 +28,60 @@ const TORN_READ_RETRY_MS = 25
  * - rows that appeared on disk since are kept, unless this process ever removed them: `removed`
  *   holds those ids, so a stale writer putting a revoked row back can't get it adopted;
  * - a sighting never goes backwards, so a stale writer cannot turn a paired row back into an
- *   unscanned (expirable, rotatable) offer.
+ *   unscanned (expirable, rotatable) offer;
+ * - a row's projects edited on disk are taken unless this save edits them (or names them in
+ *   `accessEdits`, an explicit request even when memory already held that value), so another
+ *   writer's narrowing applies here without a restart.
  */
 export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
   disk: DeviceRegistryFileRead,
-  removed: ReadonlySet<string> = new Set()
+  removed: ReadonlySet<string> = new Set(),
+  accessEdits: ReadonlySet<string> = new Set()
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
   const onDisk = new Set(disk.devices.map((device) => device.deviceId))
   const saving = new Set(next.map((device) => device.deviceId))
-  const diskLastSeen = new Map(disk.devices.map((device) => [device.deviceId, device.lastSeenAt]))
+  const beforeById = new Map(before.map((device) => [device.deviceId, device]))
+  const diskById = new Map(disk.devices.map((device) => [device.deviceId, device]))
   return [
     ...next
       .filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId))
-      .map((device) => withLatestSighting(device, diskLastSeen.get(device.deviceId))),
+      .map((device) => {
+        const onDiskRow = diskById.get(device.deviceId)
+        return onDiskRow
+          ? withDiskProjectAccess(
+              withLatestSighting(device, onDiskRow.lastSeenAt),
+              accessEdits.has(device.deviceId) ? undefined : beforeById.get(device.deviceId),
+              onDiskRow
+            )
+          : device
+      }),
     ...disk.devices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
   ]
 }
 
-function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
-  return diskLastSeenAt !== undefined && diskLastSeenAt > device.lastSeenAt
-    ? { ...device, lastSeenAt: diskLastSeenAt }
-    : device
+function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number): DeviceEntry {
+  return diskLastSeenAt > device.lastSeenAt ? { ...device, lastSeenAt: diskLastSeenAt } : device
+}
+
+function withDiskProjectAccess(
+  device: DeviceEntry,
+  before: DeviceEntry | undefined,
+  disk: DeviceEntry
+): DeviceEntry {
+  const editedHere = !before || !sameProjectAccess(before.projectAccess, device.projectAccess)
+  return editedHere || sameProjectAccess(device.projectAccess, disk.projectAccess)
+    ? device
+    : { ...device, projectAccess: disk.projectAccess }
+}
+
+/** A save's plan no longer holds over the file as another writer left it; re-read and re-plan. */
+export class StaleRegistrySave extends Error {
+  constructor() {
+    super('Device registry changed under this save')
+  }
 }
 
 /**
@@ -106,7 +141,14 @@ export class DeviceRegistryWriter {
   write(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: { durable?: boolean; backupCorrupt?: boolean; onCorruptBackedUp?: () => void } = {}
+    options: {
+      durable?: boolean
+      accessEdits?: ReadonlySet<string>
+      /** Refuses a merge another writer made stale: nothing is written and StaleRegistrySave throws. */
+      accept?: (merged: readonly DeviceEntry[]) => boolean
+      backupCorrupt?: boolean
+      onCorruptBackedUp?: () => void
+    } = {}
   ): DeviceEntry[] {
     const saving = new Set(next.map((device) => device.deviceId))
     for (const { deviceId } of before) {
@@ -145,15 +187,27 @@ export class DeviceRegistryWriter {
       const merged =
         disk.unreadable || disk.corruptFilePending
           ? [...next]
-          : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
-      const persisted = merged.map(stripPlaintextTokensForDisk)
+          : mergeDeviceRegistrySave(before, next, disk, this.removedIds, options.accessEdits)
+      if (options.accept && !options.accept(merged)) {
+        throw new StaleRegistrySave()
+      }
+      const persisted = pinRestrictedProjectAccess(merged.map(stripPlaintextTokensForDisk))
       let unchanged = true
+      const rows = persisted.map(encodeDeviceRowForDisk)
       const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
-      write(this.registryPath, persisted, {
-        // Last check before the rename; a lost race discards the stage and merges again.
-        shouldPublish: () =>
-          (unchanged = lastAttempt || readRawRegistry(this.registryPath) === snapshot)
-      })
+      try {
+        write(this.registryPath, rows, {
+          // Last check before the rename; a lost race discards the stage and merges again.
+          shouldPublish: () =>
+            (unchanged = lastAttempt || readRawRegistry(this.registryPath) === snapshot)
+        })
+      } catch (error) {
+        // A failure after the rename (the directory sync) still published this save: memory must follow.
+        if (readRawRegistry(this.registryPath) !== JSON.stringify(rows, null, 2)) {
+          throw error
+        }
+        console.error('[runtime] Device registry saved but not confirmed durable:', error)
+      }
       if (unchanged) {
         return persisted
       }

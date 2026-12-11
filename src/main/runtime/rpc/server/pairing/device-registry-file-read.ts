@@ -6,6 +6,7 @@ import {
 import { corruptRegistryCopyExists, isMissingFileError } from './device-registry-corruption'
 import type { DeviceEntry } from './device-entry'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
+import { decodeStoredDeviceRow } from './device-registry-project-credential'
 
 export type DeviceRegistryFileRead = {
   devices: DeviceEntry[]
@@ -29,7 +30,7 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
       throw new Error('Device registry is not an array')
     }
     const devices = parsed
-      .map(normalizeLoadedDeviceRow)
+      .map((row) => normalizeLoadedDeviceRow(decodeStoredDeviceRow(row)))
       .filter((device): device is DeviceEntry => device !== null)
     // Why: a dropped row may still be some client's credential; set the file aside like a corrupt one.
     const droppedRows = devices.length !== parsed.length

@@ -1,5 +1,7 @@
 import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
+import { projectScopeOf } from '../../callers/rpc-caller-scope'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
@@ -10,6 +12,33 @@ import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace
 import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
+import { PROJECT_SCOPED_RUNTIME_CAPABILITIES } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
+
+// A project-scoped pairing gets what connecting needs, never the host's tabs, browser or control state.
+function projectScopedStatus(
+  status: RuntimeStatus,
+  sharedRepoIds: readonly string[]
+): RuntimeStatus {
+  return {
+    runtimeId: status.runtimeId,
+    rendererGraphEpoch: status.rendererGraphEpoch,
+    graphStatus: status.graphStatus,
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    runtimeProtocolVersion: status.runtimeProtocolVersion,
+    minCompatibleRuntimeClientVersion: status.minCompatibleRuntimeClientVersion,
+    protocolVersion: status.protocolVersion,
+    minCompatibleMobileVersion: status.minCompatibleMobileVersion,
+    hostPlatform: status.hostPlatform,
+    machineName: status.machineName,
+    deviceScope: status.deviceScope,
+    capabilities: status.capabilities?.filter((capability) =>
+      PROJECT_SCOPED_RUNTIME_CAPABILITIES.has(capability)
+    ),
+    sharedRepoIds: [...sharedRepoIds]
+  }
+}
 
 export const STATUS_METHODS = [
   defineMethod({
@@ -22,6 +51,15 @@ export const STATUS_METHODS = [
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
         return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
+      }
+      const projects = projectScopeOf(context.callerScope)
+      if (projects) {
+        const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+        return {
+          ...projectScopedStatus(runtime.getStatus(), projects.repoIds),
+          ...(pairedDeviceId ? { pairedDeviceId } : {}),
+          appVersion
+        }
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.

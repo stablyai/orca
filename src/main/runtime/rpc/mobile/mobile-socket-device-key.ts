@@ -52,7 +52,7 @@ export function resolveSocketDeviceKey(
   }
   return {
     kind: 'found',
-    device: toAuthenticatedDevice(lookup.device),
+    device: toAuthenticatedDevice(lookup.device, stores.registry),
     devicePublicKeyB64: lookup.device.devicePublicKeyB64
   }
 }

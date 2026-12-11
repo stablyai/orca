@@ -239,8 +239,9 @@ export function installActiveSessionTabsSubscription({
                 return
               }
               if (response.ok === false) {
-                console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
-                streamEnded(ended)
+                if (streamEvents.noteSessionTabsSubscriptionRefused(response.error.message)) {
+                  streamEnded(ended)
+                }
                 return
               }
               if (isSessionTabsStreamEnd(response.result)) {

@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -82,7 +83,9 @@ function startHostRead(environmentId: string, reader: Reader): HostRead {
       }
     })
     .catch((error: unknown) => {
-      console.warn('Failed to read a host’s PR auto-refresh setting:', error)
+      if (!isProjectScopeRefusal(error)) {
+        console.warn('Failed to read a host’s PR auto-refresh setting:', error)
+      }
     })
     .then(() => {
       endHostPRAutoRefreshCadenceRead(environmentId, authority)

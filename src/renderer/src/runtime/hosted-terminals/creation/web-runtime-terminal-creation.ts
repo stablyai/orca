@@ -60,12 +60,13 @@ async function createWebRuntimeTerminal(
     // The start already told the user why; the host is still stopped.
     return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
   }
-  const notify = (message: string): void => {
+  const notify = (message: string, sentToHost = true): void => {
     if (options.notifyFailure !== false) {
-      notifyWebRuntimeTerminalCreateFailure(message, {
-        environmentId: args.environmentId ?? null,
-        worktreeId: args.worktreeId
-      })
+      notifyWebRuntimeTerminalCreateFailure(
+        message,
+        { environmentId: args.environmentId ?? null, worktreeId: args.worktreeId },
+        sentToHost
+      )
     }
   }
   // Why: a relayed WSL host's machine already says why nothing reaches it; the relay would not.
@@ -73,7 +74,7 @@ async function createWebRuntimeTerminal(
     ? relayedWslHostUnavailable(environmentId, readRuntimeStatuses())
     : null
   if (relayed && !relayed.pending) {
-    notify(relayed.reason)
+    notify(relayed.reason, false)
     return { status: 'failed', message: relayed.reason }
   }
   const created = await create()
@@ -82,7 +83,7 @@ async function createWebRuntimeTerminal(
   }
   // A New Terminal the user asked for always says why it failed, even before reaching the host.
   if (created.outcome.status === 'failed' && (created.hostFailed || options.userAct)) {
-    notify(created.outcome.message)
+    notify(created.outcome.message, created.hostFailed === true)
   }
   return created.outcome.status === 'created' && created.hostTabId
     ? { ...created.outcome, mirroredTabId: webTerminalMirroredTabId(created.hostTabId) }

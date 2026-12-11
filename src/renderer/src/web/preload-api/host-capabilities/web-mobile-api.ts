@@ -94,6 +94,7 @@ export function createWebMobileApi(): Partial<PreloadApi> {
       revokeDevice,
       listRuntimeAccessGrants: () => Promise.resolve({ grants: [] }),
       revokeRuntimeAccess: () => Promise.resolve({ revoked: false }),
+      updateRuntimeAccess: () => Promise.resolve({ updated: false }),
       getRelayStatus: () => Promise.resolve({ status: 'offline' as const }),
       onRelayStatusChanged: () => noopUnsubscribe,
       onDevicesChanged: () => noopUnsubscribe,

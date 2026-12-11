@@ -1,3 +1,4 @@
+import { isProjectScopeDenial } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 import type {
   RuntimeRpcFailure,
   RuntimeRpcResponse
@@ -38,5 +39,18 @@ export function unwrapRuntimeRpcResult<TResult>(response: RuntimeRpcResponse<TRe
 
 // Mobile tokens refuse nonallowlisted methods as forbidden; surface one scope banner instead of empty/retrying UI.
 export function isRuntimeScopeForbiddenError(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'forbidden'
+  return (
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'forbidden' &&
+    !isProjectScopeDenial(error.message)
+  )
+}
+
+/** Refused because this connection only reaches the projects shared with it, here or by the host. */
+export function isProjectScopeRefusal(error: unknown): boolean {
+  return (
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'forbidden' &&
+    isProjectScopeDenial(error.message)
+  )
 }

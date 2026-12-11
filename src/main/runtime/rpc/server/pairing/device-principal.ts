@@ -1,6 +1,7 @@
 import { isTestRelayRuntimeDevice } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DeviceEntry } from './device-entry'
 import type { BotShareCallerScope, RpcCallerScope } from '../../callers/rpc-caller-scope'
+import { projectScopeOfDevice, type ProjectAccessSource } from './device-project-access'
 import type { BotShareDevice, BotShareGrant } from './bot-share-device-store'
 import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-device'
 import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
@@ -33,7 +34,26 @@ export function devicePrincipalOf(device: DeviceEntry, presentedToken?: string):
 // Dev-only rig switch: a paired desktop calls as a teammate with the workspace tier.
 const PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH = 'ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE'
 
-export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): RpcCallerScope {
+/** `projectAccess`: where the device's shared projects are read (the registry); a device with only
+ *  some projects gets a project-scoped caller scope (project-scoped-methods.ts). */
+export function callerScopeOf(
+  device: DeviceEntry,
+  hasUpgradeOrigin = false,
+  projectAccess?: ProjectAccessSource | null
+): RpcCallerScope {
+  const projects = projectAccess ? projectScopeOfDevice(projectAccess, device) : undefined
+  if (projects) {
+    return device.scope === 'mobile'
+      ? { kind: 'mobile', delegated: device.parentDeviceId !== undefined, projects }
+      : {
+          kind: 'runtime-paired',
+          grants: device.grants ?? [],
+          projects,
+          ...(hasUpgradeOrigin || device.ephemeral || device.delegatedBrowser
+            ? { browser: true }
+            : {})
+        }
+  }
   if (device.scope === 'runtime' && unshippedTestSwitchOn(PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH)) {
     return {
       kind: 'bot-share',
@@ -85,16 +105,21 @@ export function botShareCallerScopeOf(
   }
 }
 
+/** `projectAccess`: where the device's effective access is read, so auth can refuse what a
+ *  project-scoped pairing may not name (a teammate's workspace). */
 export function toAuthenticatedDevice(
   device: DeviceEntry,
+  projectAccess: Pick<ProjectAccessSource, 'effectiveProjectAccessOf'>,
   presentedToken?: string
 ): E2EEAuthenticatedDevice {
   const deviceToken = presentedToken ?? device.token
+  const access = projectAccess.effectiveProjectAccessOf(device)
   return {
     ...devicePrincipalOf(device, deviceToken),
     pairingReach: device.pairingReach,
     ...(deviceToken !== undefined ? { deviceToken } : {}),
-    ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {})
+    ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {}),
+    ...(access !== undefined ? { projectAccess: access } : {})
   }
 }
 export function fingerprintAuthenticatedPairingCredential(token: string): string {

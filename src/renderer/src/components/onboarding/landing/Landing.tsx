@@ -22,6 +22,10 @@ import {
   LandingShortcutList,
   type LandingShortcutItem
 } from './landing-layout'
+import {
+  useNoProjectTakesNewWorkspaces,
+  useProjectScopedWebClient
+} from '@/runtime/rpc/compatibility/use-project-scoped-host'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -225,6 +229,9 @@ export default function Landing(): React.JSX.Element {
   const moveUpLabel = t('auto.components.Landing.moveUpWorkspace', 'Move up workspace')
   const moveDownLabel = t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
   const hasProjects = repos.length > 0
+  // A connection limited to shared projects can't add projects or create workspaces.
+  const sharedProjectsOnly = useProjectScopedWebClient()
+  const noWorkspaceTarget = useNoProjectTakesNewWorkspaces()
   const hasGitHubProject = useMemo(() => hasGitHubBackedProject(repos), [repos])
   const showGitHubSupportFooter = repos.length === 0 || hasGitHubProject
 
@@ -237,11 +244,14 @@ export default function Landing(): React.JSX.Element {
   const nextWorktreeShortcut = useShortcutKeyDetails('worktree.navigateDown')
   const shortcuts = useMemo<LandingShortcutItem[]>(() => {
     return [
-      { id: 'create', shortcut: createWorktreeShortcut, action: createActionLabel },
+      ...(noWorkspaceTarget
+        ? []
+        : [{ id: 'create', shortcut: createWorktreeShortcut, action: createActionLabel }]),
       { id: 'up', shortcut: previousWorktreeShortcut, action: moveUpLabel },
       { id: 'down', shortcut: nextWorktreeShortcut, action: moveDownLabel }
     ]
   }, [
+    noWorkspaceTarget,
     createActionLabel,
     moveUpLabel,
     moveDownLabel,
@@ -267,20 +277,26 @@ export default function Landing(): React.JSX.Element {
               : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
           </p>
 
-          <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
-              <FolderPlus className="size-3.5" />
-              {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
-            </button>
+          {sharedProjectsOnly ? null : (
+            <div className="flex items-center justify-center gap-2.5 flex-wrap">
+              <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
+                <FolderPlus className="size-3.5" />
+                {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
+              </button>
 
-            <button
-              className={LANDING_ACTION_BUTTON_CLASS}
-              onClick={() => openModal('new-workspace-composer', { telemetrySource: 'unknown' })}
-            >
-              <GitBranchPlus className="size-3.5" />
-              {createActionLabel}
-            </button>
-          </div>
+              {noWorkspaceTarget ? null : (
+                <button
+                  className={LANDING_ACTION_BUTTON_CLASS}
+                  onClick={() =>
+                    openModal('new-workspace-composer', { telemetrySource: 'unknown' })
+                  }
+                >
+                  <GitBranchPlus className="size-3.5" />
+                  {createActionLabel}
+                </button>
+              )}
+            </div>
+          )}
 
           <LandingShortcutList shortcuts={shortcuts} />
         </div>

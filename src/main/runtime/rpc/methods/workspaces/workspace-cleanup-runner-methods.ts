@@ -15,6 +15,20 @@ import {
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { readOrcaChatHistoryDiskUsage } from '../../../../workspaces/cleanup/chat-history/orca-chat-history-disk-usage'
 import { defineMethod, type RpcContext } from '../../core'
+import { projectScopeOf } from '../../callers/rpc-caller-scope'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { sharedRepoId } from '../../dispatch/project-scoped-call-admission'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+
+/** A limited pairing protects only checkouts of its shared projects on this host. */
+function isSharedLocalWorktreeId(
+  runtime: OrcaRuntimeService,
+  sharedRepoIds: ReadonlySet<string>,
+  worktreeId: string
+): boolean {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  return repoId !== worktreeId && sharedRepoId(runtime, sharedRepoIds, repoId) !== null
+}
 
 // Ids come from clients, so one socket can't release another's read.
 function codexHistoryConsumer(connectionId: string | undefined, consumerId: string): string {
@@ -126,12 +140,17 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkspaceCleanupReportUnsavedEditorsParams,
-    handler: (params, { runtime, connectionId, signal }) => {
+    handler: (params, { runtime, connectionId, signal, callerScope }) => {
       // Socket-scoped: without a live connection nothing would clear the report.
       if (!connectionId || signal?.aborted) {
         return { recorded: false }
       }
-      reportClientUnsavedEditors(runtime, connectionId, params.reporterId ?? '', params.worktreeIds)
+      const projects = projectScopeOf(callerScope)
+      const shared = projects ? new Set(projects.repoIds) : null
+      const worktreeIds = shared
+        ? params.worktreeIds.filter((id) => isSharedLocalWorktreeId(runtime, shared, id))
+        : params.worktreeIds
+      reportClientUnsavedEditors(runtime, connectionId, params.reporterId ?? '', worktreeIds)
       return { recorded: true }
     }
   })

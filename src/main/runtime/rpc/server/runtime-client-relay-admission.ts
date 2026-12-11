@@ -2,11 +2,16 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
-import { denyRpcMethodForCaller, type RpcCallerScope } from '../callers/rpc-caller-scope'
+import {
+  denyRpcMethodForCaller,
+  projectScopeOf,
+  type RpcCallerScope
+} from '../callers/rpc-caller-scope'
 import type { RpcMethodPermission } from '../callers/rpc-method-permission'
 import type { RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../shared/settings/host-owned-settings'
+import { PROJECT_SCOPE_DENIAL } from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 
 export type RuntimeClientRelayAdmission =
   | { kind: 'run-here' }
@@ -65,6 +70,10 @@ export async function admitRuntimeClientRelay(
   // This computer resolves its own local and SSH targets itself, as before.
   if (target.kind !== 'runtime') {
     return { kind: 'run-here' }
+  }
+  // Another host would answer with this computer's own credential, outside its project checks.
+  if (projectScopeOf(input.callerScope)) {
+    return forbidden(PROJECT_SCOPE_DENIAL)
   }
   if (METHOD_PREFIXES_NEVER_RELAYED.some((prefix) => method.startsWith(prefix))) {
     return forbidden(`Method '${method}' is never relayed to a host`)

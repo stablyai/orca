@@ -3,14 +3,26 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
+import { projectScopedMethodRule } from './project-scoped-methods'
+import { projectScopedMethodDenial } from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
+
+/** A pairing held to some of the host's projects (`DeviceEntry.projectAccess`): only the methods
+ *  project-scoped-methods.ts lists, each checked against these repos at admission. */
+export type ProjectScope = {
+  repoIds: readonly string[]
+  /** The repos the pairing reaches now (re-read from its row; empty once revoked), or null once it
+   *  was widened to full access. Streams check it before every event. */
+  current: () => readonly string[] | null
+}
 
 export type RpcCallerScope =
   | { kind: 'owner' }
   /** Delegated phones inherit at most their paired desktop's scope, which never includes pairing-admin. */
-  | { kind: 'mobile'; delegated?: boolean }
+  | { kind: 'mobile'; delegated?: boolean; projects?: ProjectScope }
   | {
       kind: 'runtime-paired'
       grants: readonly RuntimeDeviceGrant[]
+      projects?: ProjectScope
       browser?: true
       /** Test-only: a desktop paired over Relay keeps its own Relay credential, as a phone does. */
       relayCredentialSelf?: true
@@ -59,6 +71,10 @@ export function denyRpcMethodForCaller(
   permission: RpcMethodPermission | undefined,
   share: RpcMethodShare | undefined
 ): string | null {
+  // Deny by default: a project-scoped pairing reaches only the listed methods, whatever its other grants.
+  if (projectScopeOf(scope)) {
+    return projectScopedMethodRule(methodName) ? null : projectScopedMethodDenial(methodName)
+  }
   if (scope.kind === 'mobile') {
     if (!MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)) {
       return `Method '${methodName}' is not available to mobile clients`
@@ -83,5 +99,11 @@ export function denyRpcMethodForCaller(
   return !RUNTIME_PAIRED_STANDARD.has(permission) &&
     !scope.grants.some((grant) => grant === permission)
     ? `Method '${methodName}' needs the '${permission}' permission, which this paired client was not granted when it paired.`
+    : null
+}
+
+export function projectScopeOf(scope: RpcCallerScope | undefined): ProjectScope | null {
+  return (scope?.kind === 'mobile' || scope?.kind === 'runtime-paired') && scope.projects
+    ? scope.projects
     : null
 }

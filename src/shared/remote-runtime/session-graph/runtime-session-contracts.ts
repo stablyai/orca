@@ -102,6 +102,8 @@ export type RuntimeStatus = {
   /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
   gitBashAvailable?: boolean
   deviceScope?: DeviceScope
+  /** Set only for a connection limited to shared projects, which can reach nothing else on the host. */
+  sharedRepoIds?: string[]
   floatingWorkspaceEnabled?: boolean
   // COMPAT(runtimeStatusMobileAliases): added 2026-05-15 for older mobile builds.
   protocolVersion?: number

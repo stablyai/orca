@@ -332,6 +332,10 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "sharedProjectsOnly": {
+      "title": "Shared projects only",
+      "detail": "You can browse and edit files. Terminals, agents and bots aren’t available on this connection."
     }
   },
   "app": {
@@ -11216,7 +11220,14 @@
           "noActiveLinks": "No active links.",
           "createdAt": "Created {{value0}}",
           "revoke": "Revoke",
-          "legacyEncryption": "Last used with older encryption. Update Orca where this link is used."
+          "legacyEncryption": "Last used with older encryption. Update Orca where this link is used.",
+          "legacyFullAccess": "Full access · created before project sharing",
+          "fullAccess": "Full access",
+          "noProjects": "No projects",
+          "someProjectsMore": "Projects: {{names}} +{{more}}",
+          "someProjects": "Projects: {{names}}",
+          "editAccessFor": "Edit access for {{value0}}",
+          "editAccess": "Edit access"
         },
         "RuntimeEnvironmentsPane": {
           "af53761f31": "Cancel",
@@ -11321,6 +11332,7 @@
           "accessLinkLabel": "Access link",
           "accessLinkHelp": "Paste this into Add server on the other Orca.",
           "staleAddressCreate": "The connection address changed. Create a new link for {{address}}.",
+          "staleAccessCreate": "What the link can reach changed. Create a new link with this access.",
           "linkExpired": "Link expired",
           "unusedLinkExpires": "Unused link expires at {{time}}"
         },
@@ -16206,6 +16218,26 @@
           "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
           "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
           "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
+        },
+        "RuntimeProjectAccessDialog": {
+          "saved": "Access updated.",
+          "gone": "This link was already revoked.",
+          "limitedByCreator": "The link this one was created from reaches fewer projects. Edit that link first.",
+          "failed": "Failed to update access.",
+          "title": "Edit access for {{name}}",
+          "description": "Saving disconnects anyone using this link. They reconnect with the new access.",
+          "save": "Save"
+        },
+        "RuntimeProjectAccessPicker": {
+          "label": "What it can reach",
+          "fullAccess": "Full access",
+          "selectedProjects": "Selected projects",
+          "fullAccessHelp": "Every project on this computer, plus terminals, agents, the browser and settings.",
+          "noProjects": "Add a project to Orca first.",
+          "sshProject": "On SSH, can’t be shared",
+          "hiddenProject": "Hidden from sidebar",
+          "selectedCount": "{{selected}} of {{total}} selected.",
+          "limitsHelp": "It can browse, search and edit files in these projects and read their git history. Terminals, agents, the browser, commits and settings stay off, because each of them can reach every project on this computer. Projects you add later aren’t included."
         }
       },
       "right": {
@@ -19638,7 +19670,8 @@
                 "action": "Save as UTF-8"
               }
             },
-            "deniedByPlugin": "The plugin {{plugin}} refused this save: {{reason}}"
+            "deniedByPlugin": "The plugin {{plugin}} refused this save: {{reason}}",
+            "sharedProjectsRefused": "This file can’t be changed on a connection limited to shared projects."
           }
         },
         "RichMarkdownTableControls": {
@@ -22062,7 +22095,8 @@
       "webRuntimeSession": {
         "remoteHostDisconnected": "The workspace is not connected to a remote Orca host.",
         "splitSourceUnpublished": "The pane didn’t split: its terminal hasn’t started on the host yet.",
-        "terminalCreateUnconfirmed": "Orca couldn’t confirm that the new terminal opened on the host."
+        "terminalCreateUnconfirmed": "Orca couldn’t confirm that the new terminal opened on the host.",
+        "terminalsNotShared": "Terminals and agents aren’t available on a connection limited to shared projects."
       },
       "gitlabJobTraceClient": {
         "loadFailed": "Failed to load the GitLab job log.",
@@ -27948,6 +27982,10 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
+    },
+    "sharedProjectsOnly": {
+      "title": "Shared projects only",
+      "detail": "Open files from the Explorer to read and edit them. Terminals and agents aren’t available on this connection."
     }
   },
   "tabHoverCard": {
@@ -33782,6 +33820,9 @@
       "featureOff": "Off",
       "turnOn": "Turned off. Show it to turn it back on.",
       "moreOptions": "More options"
+    },
+    "sharedProjectsOnly": {
+      "note": "Terminals and agents aren’t available on a connection limited to shared projects."
     }
   },
   "emulatorPane": {

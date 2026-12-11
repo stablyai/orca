@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
@@ -57,7 +58,11 @@ function requestOtherStoresCrossStoreLineage(
   for (const target of otherStores.values()) {
     void refreshCrossStoreLineageForTarget(target, set, get, {
       reuseRecentCompatibilityFailure: true
-    }).catch((err: unknown) => console.warn('Host worktree lineage refresh failed:', err))
+    }).catch((err: unknown) => {
+      if (!isProjectScopeRefusal(err)) {
+        console.warn('Host worktree lineage refresh failed:', err)
+      }
+    })
   }
 }
 
@@ -84,7 +89,9 @@ export function createFetchWorktreeLineage(
         reuseRecentCompatibilityFailure: true
       })
     } catch (err) {
-      console.error('Failed to fetch worktree lineage:', err)
+      if (!isProjectScopeRefusal(err)) {
+        console.error('Failed to fetch worktree lineage:', err)
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agen
 import type { AgentSessionAttentionEdge } from '../../../../../shared/agent-session/view/agent-session-attention'
 import { AGENT_SESSION_TURN_COMPLETION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { isProjectScopedRuntimeEnvironment } from '../../rpc/compatibility/runtime-project-scope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionTurnCompletions } from '../requests/structured-agent-session-subscriptions'
 
@@ -139,10 +140,13 @@ function createOwner(target: RuntimeClientTarget, key: string): OwnedTurnComplet
           subscribeToHost(candidate)
           return
         }
-        console.warn(
-          '[structured-session-completion] host too old for the turn-completion feed',
-          environmentId
-        )
+        // A connection limited to shared projects is never told of agent features; it isn't old.
+        if (!isProjectScopedRuntimeEnvironment(environmentId)) {
+          console.warn(
+            '[structured-session-completion] host too old for the turn-completion feed',
+            environmentId
+          )
+        }
       })
       .catch(() => loseConnection(candidate))
   }
