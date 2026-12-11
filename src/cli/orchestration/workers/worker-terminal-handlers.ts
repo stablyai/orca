@@ -196,11 +196,14 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       )
     }
     if (all) {
-      result = await readAllWorkerListPages(result, (nextCursor) =>
-        client.call<WorkerListResult>('orchestration.workerList', {
-          ...params,
-          cursor: nextCursor
-        })
+      result = await readAllWorkerListPages(
+        result,
+        (nextCursor) =>
+          client.call<WorkerListResult>('orchestration.workerList', {
+            ...params,
+            cursor: nextCursor
+          }),
+        params.on !== undefined
       )
     }
     if (!flags.has('full')) {

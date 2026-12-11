@@ -28,7 +28,10 @@ function page(dispatchId: string, nextCursor: string | null): RuntimeRpcSuccess<
 
 it('keeps all worker pages and remote failures without adding snapshot counts twice', async () => {
   const first = page('first', 'next')
-  first.result.warnings = ['cached observation']
+  first.result.warnings = [
+    'Showing 1 of 2 Dispatches, newest first; more are on later pages. Follow page.nextCursor with --cursor.',
+    'cached observation'
+  ]
   const last = page('last', null)
   last.result.warnings = ['cached observation', 'later warning']
   last.result.partialHostErrors = [
@@ -61,4 +64,43 @@ it('refuses to combine pages from different runtime incarnations', async () => {
   await expect(
     readAllWorkerListPages(page('first', 'next'), async () => restarted)
   ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+})
+
+it('rejects a finished page that omits workers from the reported inventory', async () => {
+  const truncated = page('remote-worker', null)
+  truncated.result.warnings = ['Showing the newest 1 of 2 workers on paired servers.']
+  await expect(
+    readAllWorkerListPages(truncated, async () => {
+      throw new Error('There is no remote continuation cursor')
+    })
+  ).rejects.toMatchObject({ code: 'invalid_response' })
+})
+
+it('requires stable target identity when the same home runtime forwards multiple pages', async () => {
+  const first = page('first', 'next')
+  first.result.page!.runtimeId = 'server-before-restart'
+  const restarted = page('last', null)
+  restarted.result.page!.runtimeId = 'server-after-restart'
+  await expect(readAllWorkerListPages(first, async () => restarted, true)).rejects.toMatchObject({
+    code: 'incompatible_runtime'
+  })
+  await expect(
+    readAllWorkerListPages(page('first', 'next'), async () => page('last', null), true)
+  ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+})
+
+it('accepts a canonical empty inventory without requiring a server that never received the Run', async () => {
+  const empty = page('unused', null)
+  empty.result.workers = []
+  empty.result.counts = {}
+  empty.result.page!.total = 0
+  const result = await readAllWorkerListPages(
+    empty,
+    async () => {
+      throw new Error('An empty inventory has no continuation')
+    },
+    true
+  )
+  expect(result.result.workers).toEqual([])
+  expect(result.result.page).toEqual({ total: 0, hasMore: false, nextCursor: null })
 })

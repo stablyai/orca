@@ -75,7 +75,7 @@ export type WorkerListResult = {
     server?: RemoteWorkerServer
   }[]
   counts: Record<string, number>
-  page?: { hasMore: boolean; nextCursor: string | null; total: number }
+  page?: { hasMore: boolean; nextCursor: string | null; total: number; runtimeId?: string }
   warnings?: string[]
   partialHostErrors?: {
     environmentId: string
