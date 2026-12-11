@@ -231,14 +231,13 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                 dispatchTerminalPaneSplitRequest(detail)
               }
             } else {
-              const paneTitle = undefined
               // Why: CLI/runtime PTYs emit hook events before the tab mounts, so the leaf must exist in layout for paneKey validation.
               const existingLayout = reusedTab
                 ? activateExistingLeafInLayout(
                     store.terminalLayoutsByTabId?.[tab.id],
                     leafId,
                     ptyId,
-                    paneTitle,
+                    undefined,
                     { activateLeaf: shouldSurfaceOwner }
                   )
                 : null
@@ -246,7 +245,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                 store.updateTabPtyId(tab.id, ptyId)
                 store.setTabLayout(tab.id, existingLayout)
               } else {
-                store.setTabLayout(tab.id, singlePaneLayoutSnapshot(leafId, ptyId, paneTitle))
+                store.setTabLayout(tab.id, singlePaneLayoutSnapshot(leafId, ptyId, undefined))
               }
             }
           }

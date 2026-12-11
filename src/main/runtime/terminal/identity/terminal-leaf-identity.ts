@@ -36,7 +36,7 @@ type LeafIdentityContext = {
 
 /** Owns leaf bindings and the stopped PTY archives their processless panes can protect. */
 export class TerminalLeafIdentity {
-  private leafRecords: ReadonlyMap<string, MutableLeaf> =
+  private leafRecords: WorkspacePartitionedMap<MutableLeaf> =
     WorkspacePartitionedMap.empty<MutableLeaf>()
   private readonly leafBindings = new Map<string, string>()
   private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, MutableLeaf>()
@@ -263,7 +263,7 @@ export class TerminalLeafIdentity {
     this.context.paneCandidates.leaves.clear()
     this.processlessLeafHandles.clear()
     this.clearSleptPtys()
-    this.leafRecords = clearLeafRecordsMap(this.leafRecords)
+    this.leafRecords = clearLeafRecordsMap()
     if (hadAny) {
       this.context.changed()
       this.context.handleTouches.touch(null)

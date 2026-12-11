@@ -84,10 +84,7 @@ export type HostSessionRouting = {
   claims: WorktreeHostClaims
 }
 
-export function buildHostSessionRouting(
-  state: HostPersistenceState,
-  _debounced = false
-): HostSessionRouting {
+export function buildHostSessionRouting(state: HostPersistenceState): HostSessionRouting {
   return memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
 }
 
@@ -144,7 +141,7 @@ export function patchWorkspaceSessionByHost(
   if (afterProbe) {
     return afterProbe
   }
-  const routing = buildHostSessionRouting(state, Boolean(acknowledged && api.patchEntries))
+  const routing = buildHostSessionRouting(state)
   const slices = withoutUnownedSecondaryPartitions(
     splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
   )

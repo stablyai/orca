@@ -21,10 +21,6 @@ import {
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
-  isDisconnectedRuntimeHostState,
-  runtimeHostConnectionStateForEntry
-} from '../../hosts/connections/runtime-host-connection-state'
-import {
   setPureClientPartitionFrozen,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -36,10 +32,9 @@ import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
 export type WantedServerStream = {
   readonly identity: string
-  readonly pureClient: boolean
 }
 
-/** Determine which paired servers want a layout stream and whether each uses desktop main's pure-client fanout. */
+/** Determine which paired servers want a layout stream (desktop main's pure-client fanout). */
 export function resolveWantedServerStreams(
   environments: readonly PublicKnownRuntimeEnvironment[],
   statuses: RuntimeStatuses
@@ -49,26 +44,18 @@ export function resolveWantedServerStreams(
     const entry = statuses.get(environment.id)
     const status = lastVerifiedRuntimeStatus(entry)
     const capabilities = status?.capabilities
-    if (!capabilities?.includes(LAYOUT_INTENTS_RUNTIME_CAPABILITY)) {
+    if (
+      !capabilities?.includes(LAYOUT_INTENTS_RUNTIME_CAPABILITY) ||
+      !capabilities.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)
+    ) {
       continue
     }
     const pairingRevision = environment.pairingRevision ?? environment.createdAt
-    if (capabilities.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)) {
-      // Pure-client servers keep desktop main's fanned-out stream alive across transient disconnects;
-      // only explicit retirement, auth/protocol revocation, removal, or capability downgrade tears it down.
-      if (!isRuntimeHostContactRevoked(entry)) {
-        wanted.set(environment.id, {
-          identity: `pure-client|${pairingRevision}`,
-          pureClient: true
-        })
-      }
-      continue
-    }
-    // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 use direct per-window layout streams + mirror fallback.
-    if (!isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
+    // Pure-client servers keep desktop main's fanned-out stream alive across transient disconnects;
+    // only explicit retirement, auth/protocol revocation, removal, or capability downgrade tears it down.
+    if (!isRuntimeHostContactRevoked(entry)) {
       wanted.set(environment.id, {
-        identity: `${status?.runtimeId ?? ''}|${pairingRevision}|${entry?.connectionGeneration ?? 0}`,
-        pureClient: false
+        identity: `pure-client|${pairingRevision}`
       })
     }
   }
@@ -103,35 +90,23 @@ export function watchPairedServerOwnershipChanges(
 
 export function createPairedServerViewReport(
   environmentId: string,
-  translator: Pick<ServerLayoutFrameTranslator, 'serverTabId' | 'serverLayout'>,
-  pureClient: boolean
+  translator: Pick<ServerLayoutFrameTranslator, 'serverTabId' | 'serverLayout'>
 ): ServerViewReport {
   return createServerViewReport(environmentId, {
     serverTabId: translator.serverTabId,
     serverLayout: translator.serverLayout,
-    ...(pureClient
-      ? {
-          viewId: currentWindowKey(),
-          liveViewIds: () => [
-            ...new Set([
-              MAIN_WINDOW_KEY,
-              currentWindowKey(),
-              ...getWindowOwnershipSnapshot().claims.map((entry) => entry.windowKey)
-            ])
-          ]
-        }
-      : {})
+    viewId: currentWindowKey(),
+    liveViewIds: () => [
+      ...new Set([
+        MAIN_WINDOW_KEY,
+        currentWindowKey(),
+        ...getWindowOwnershipSnapshot().claims.map((entry) => entry.windowKey)
+      ])
+    ]
   })
 }
 
-export function syncPureClientMirrorGate(
-  environmentId: string,
-  pureClient: boolean,
-  active: boolean
-): void {
-  if (!pureClient) {
-    return
-  }
+export function syncPureClientMirrorGate(environmentId: string, active: boolean): void {
   if (!active) {
     setPureClientServerEnvironment(environmentId, null)
     return
@@ -165,16 +140,14 @@ export function createServerLayoutApplyRoute(options: {
   >
   readonly redraw: () => void
   readonly capabilities: readonly string[]
-  readonly pureClient: boolean
 }): ServerLayoutApplyRoute {
-  const { environmentId, worktreeId, translator, redraw, capabilities, pureClient } = options
+  const { environmentId, worktreeId, translator, redraw, capabilities } = options
   return {
     environmentId,
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
     desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
     redraw,
     holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
-    supportsRemoteClient: pureClient,
     serverLayout: () => translator.serverLayout(worktreeId)
   }
 }
@@ -191,7 +164,6 @@ export function createServerStreamReconciler(
   openStream: (
     environmentId: string,
     inherited: ReadonlySet<string>,
-    pureClient: boolean,
     onRefused: () => void
   ) => ServerLayoutStreamHandle
 ): {
@@ -235,16 +207,11 @@ export function createServerStreamReconciler(
       for (const [environmentId, target] of wanted) {
         if (!open.has(environmentId)) {
           let entry: { identity: string; frames: ServerLayoutStreamHandle } | null = null
-          const frames = openStream(
-            environmentId,
-            replaced.get(environmentId) ?? new Set(),
-            target.pureClient,
-            () => {
-              if (entry === null || open.get(environmentId) === entry) {
-                refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
-              }
+          const frames = openStream(environmentId, replaced.get(environmentId) ?? new Set(), () => {
+            if (entry === null || open.get(environmentId) === entry) {
+              refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
             }
-          )
+          })
           entry = { identity: target.identity, frames }
           open.set(environmentId, entry)
         }

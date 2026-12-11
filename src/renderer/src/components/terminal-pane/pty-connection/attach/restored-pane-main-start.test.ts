@@ -680,8 +680,7 @@ describe('restored panes and initial activation tabs start in main, never throug
             serverTabId: (id) => id,
             desktopTabId: (id) => id,
             redraw: () => {},
-            holdsEmptyGroups: true,
-            supportsRemoteClient: true
+            holdsEmptyGroups: true
           }
         : null
     )

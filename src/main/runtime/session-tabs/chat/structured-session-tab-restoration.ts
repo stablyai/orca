@@ -109,7 +109,6 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
 
   private projectVisibleSessionRows(rows: Iterable<VisibleStructuredSessionRow>, repair = false) {
     return projectVisibleStructuredSessionTabsBatch(this, rows, {
-      readSavedOrder: true,
       getLocalSession: () => this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
       fallbackSavedOrder: (id) => this.savedStructuredSessionTabOrder(id),
       reopenClosedTabs: (ids) => this.clientSessionTabSelections.reopenManyForAllClients(ids),

@@ -12,7 +12,7 @@ export function prepareTerminalPaneScrollback(
   deps: UseTerminalPaneLifecycleDeps,
   snapshots: LocalScrollbackSnapshots,
   retainedInlineLayout: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'] | undefined
-): boolean {
+): void {
   const paneStarts = useAppStore.getState().terminalPaneStartsByPaneKey
   const normalizedInitialLayout = normalizeTerminalLayoutSnapshot(deps.initialLayoutRef.current, {
     isLeafPending: (leafId) => hasPendingPaneStart(paneStarts, deps.tabId, leafId)
@@ -21,7 +21,6 @@ export function prepareTerminalPaneScrollback(
     deps.initialLayoutRef.current = normalizedInitialLayout.snapshot
     useAppStore.getState().setTabLayout(deps.tabId, normalizedInitialLayout.snapshot)
   }
-  const initialLayoutHadBuffers = Boolean(deps.initialLayoutRef.current.buffersByLeafId)
   deps.initialLayoutRef.current = restoreRetainedInlineScrollback(
     deps.initialLayoutRef.current,
     retainedInlineLayout,
@@ -35,5 +34,4 @@ export function prepareTerminalPaneScrollback(
   if (hydratedInitialScrollback.hydrated) {
     deps.initialLayoutRef.current = hydratedInitialScrollback.layout
   }
-  return initialLayoutHadBuffers
 }

@@ -8,7 +8,6 @@ import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qual
 import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
 import { contestedPartitionHosts } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   buildHostSessionRouting,
   type HostPersistenceState,
@@ -128,7 +127,7 @@ export function patchWorkspaceSessionEntriesByHost(
   if (!patchEntries) {
     return declineKeyedWrite()
   }
-  const routing = buildHostSessionRouting(state, true)
+  const routing = buildHostSessionRouting(state)
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const hostIds = acknowledged.settledHosts(routing, fields)
   if (!hostIds) {
@@ -208,11 +207,7 @@ export function patchWorkspaceSessionEntriesByHost(
     touchedHosts.add(LOCAL_EXECUTION_HOST_ID)
   }
 
-  // Under main-owned layout, `local` carries global focus/history/close-intent fields once (matching
-  // `withoutNonLocalMainOwnedGlobals` in the whole path). Switch-off never enters keyed globals.
-  const nonLocalGlobals: WorkspaceSessionPatch | undefined = undefined
-
-  // Switch-on skips untouched partitions entirely; switch-off preserves empty saves for unchanged-save handling.
+  // `local` carries global focus/history/close-intent fields once (matching `withoutNonLocalMainOwnedGlobals`).
   const targetHosts: ExecutionHostId[] = [...touchedHosts]
 
   const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
@@ -220,12 +215,7 @@ export function patchWorkspaceSessionEntriesByHost(
     if (mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
       return declineKeyedWrite()
     }
-    const hostGlobals =
-      hostId === LOCAL_EXECUTION_HOST_ID
-        ? globalFields
-        : nonLocalGlobals && Object.keys(nonLocalGlobals).length > 0
-          ? nonLocalGlobals
-          : undefined
+    const hostGlobals = hostId === LOCAL_EXECUTION_HOST_ID ? globalFields : undefined
     const diff = acknowledged.diffEntries(
       hostId,
       entriesByHost.get(hostId) ?? {},

@@ -164,7 +164,7 @@ export function initializeMainProcessRuntime(
   )
   agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
   agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
-  runtime.remoteServerLayouts?.partitions.initialize(getProfileUserDataPath(), {
+  runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
     onHandBackToStore: (hostId, session) => {
@@ -183,21 +183,20 @@ export function initializeMainProcessRuntime(
   })
   const detachWindowWatch = onAppWindowsChanged((event) => {
     if (event.type === 'unregistered' && event.entry.trust === 'full') {
-      runtime.remoteServerLayouts?.onWindowClosed(event.entry.windowKey)
+      runtime.remoteServerLayouts.onWindowClosed(event.entry.windowKey)
     }
   })
-  const detachRemoteLayouts = runtime.remoteServerLayouts?.attachTransport(
+  const detachRemoteLayouts = runtime.remoteServerLayouts.attachTransport(
     createRemoteServerLayoutTransport(() => userDataPath)
   )
   deps.registerCleanup(() => {
     detachWindowWatch()
-    detachRemoteLayouts?.()
-    runtime.remoteServerLayouts?.dispose()
+    detachRemoteLayouts()
+    runtime.remoteServerLayouts.dispose()
   })
 
   attachSharedRuntimeHostPorts(runtime, {
-    desktopHost: deps.desktopHost,
-    followSystemAppearance: true
+    desktopHost: deps.desktopHost
   })
   runtime.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>
@@ -207,7 +206,7 @@ export function initializeMainProcessRuntime(
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   )
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
-    runtime.remoteServerLayouts?.forgetEnvironment(environmentId, { removeLastSeen: true })
+    runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
   })
   return runtime

@@ -8,10 +8,6 @@ import {
 } from '../runtime/window-ownership/window-view-record-fence'
 import type { Store } from '../persistence/loading-store/store'
 import {
-  legacyRelayAdoptionBatch,
-  type LegacyRelayBaseline
-} from '../persistence/desktop-relay-legacy-adoption'
-import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseExecutionHostId,
@@ -48,11 +44,7 @@ const desktopRelayWriteSchema = lazyZodSchema(() =>
 
 type RelayStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getWorkspaceSession'
-  | 'getWorkspaceSessionHostIds'
-  | 'hasWorkspaceSessionHost'
-  | 'patchWorkspaceSessionRelays'
+  'getWorkspaceSession' | 'hasWorkspaceSessionHost' | 'patchWorkspaceSessionRelays'
 >
 
 export type DesktopRelayHostApplied = {
@@ -152,30 +144,17 @@ export function registerDesktopRelayHandlers(
   isFenced: (hostId: string) => boolean,
   ownership?: DesktopRelayOwnershipGate
 ): (hostIds: readonly ExecutionHostId[]) => DesktopRelayHostApply {
-  // Main-owned layout never applies the window's relay ids by ownership, so nothing is adopted there.
-  const legacyBaseline: LegacyRelayBaseline = new Map()
-  // One apply batch: legacy adoption indexes rows at most once.
-  const relayApplier = (hostIds: readonly ExecutionHostId[]): DesktopRelayHostApply => {
-    const adoptionFor = legacyRelayAdoptionBatch(store, legacyBaseline, hostIds)
-    return (hostId, host, base) => {
-      const { patch, refused, changedTabIds } = applyDesktopRelayWrite(
-        base,
-        host,
-        adoptionFor(hostId)
-      )
-      // Never materialize a partition just to record that it holds nothing.
-      const kept =
-        patch && (patch.remoteSessionIdsByTabId || store.hasWorkspaceSessionHost(hostId))
-          ? patch
-          : null
-      const stored = () => {
-        if (kept?.desktopRelayAdoptionVersion !== undefined) {
-          legacyBaseline.delete(hostId)
-        }
-      }
-      return { patch: kept, changedTabIds, refused, stored }
-    }
+  const applyRelayHost: DesktopRelayHostApply = (hostId, host, base) => {
+    const { patch, refused, changedTabIds } = applyDesktopRelayWrite(base, host, () => ({}))
+    // Never materialize a partition just to record that it holds nothing.
+    const kept =
+      patch && (patch.remoteSessionIdsByTabId || store.hasWorkspaceSessionHost(hostId))
+        ? patch
+        : null
+    return { patch: kept, changedTabIds, refused, stored: () => {} }
   }
+  const relayApplier = (_hostIds: readonly ExecutionHostId[]): DesktopRelayHostApply =>
+    applyRelayHost
   // Answering proves this main registered the apply handler; older mains reject the probe.
   ipcMain.handle('session:desktop-relays-version', () => DESKTOP_RELAY_WRITE_VERSION)
 

@@ -76,7 +76,7 @@ export function buildReplacedSyncedTabs(
   current: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>,
   inputs: readonly RuntimeSyncedTab[],
   copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>
-): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> | null {
+): WorkspacePartitionedMap<Readonly<RuntimeSyncedTab>> | null {
   if (inputs.length === current.size) {
     let unchanged = true
     let index = 0
@@ -113,13 +113,13 @@ export function buildReplacedSyncedTabs(
 
 /** Copy-on-write patch of synced tabs; copies only touched workspace buckets under main-owned layout. */
 export function patchSyncedTabs(
-  current: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>,
+  current: WorkspacePartitionedMap<Readonly<RuntimeSyncedTab>>,
   upsertTabs: readonly RuntimeSyncedTab[],
   removedTabIds: readonly string[],
   copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>,
   canonicalTabs?: readonly RuntimeSyncedTab[] | (() => readonly RuntimeSyncedTab[]),
   workspaceScope?: WorkspaceTabOrderScope
-): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> | null {
+): WorkspacePartitionedMap<Readonly<RuntimeSyncedTab>> | null {
   const resolveTab = (tab: RuntimeSyncedTab): Readonly<RuntimeSyncedTab> => {
     const existing = current.get(tab.tabId)
     if (existing && matchesTab(existing, tab, copiedFrom)) {
@@ -140,45 +140,43 @@ export function patchSyncedTabs(
   const hasOrderChange = canonicalTabs !== undefined
   const matches = (existing: Readonly<RuntimeSyncedTab>, incoming: RuntimeSyncedTab) =>
     matchesTab(existing, incoming, copiedFrom)
-  if (current instanceof WorkspacePartitionedMap) {
-    if (!hasOrderChange) {
-      const next = patchPartitionedTabsUnordered(current, upsertTabs, removedTabIds, resolveTab)
-      if (next === 'unchanged') {
-        return null
+  if (!hasOrderChange) {
+    const next = patchPartitionedTabsUnordered(current, upsertTabs, removedTabIds, resolveTab)
+    if (next === 'unchanged') {
+      return null
+    }
+    if (next !== null) {
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
+        verifyPatchedTabsOracle(next, current, upsertTabs, removedTabIds, matches, undefined)
       }
-      if (next !== null) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isMainLayoutCacheOracleEnabled()
-        ) {
-          verifyPatchedTabsOracle(next, current, upsertTabs, removedTabIds, matches, undefined)
-        }
-        return next
+      return next
+    }
+  } else if (workspaceScope && current.hasSingleBucket(workspaceScope.worktreeId)) {
+    const next = patchPartitionedTabsSingleWorkspace(
+      current,
+      workspaceScope,
+      upsertTabs,
+      removedTabIds,
+      resolveTab
+    )
+    if (next !== null) {
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
+        verifyPatchedTabsOracle(
+          next,
+          current,
+          upsertTabs,
+          removedTabIds,
+          matches,
+          resolveCanonical()
+        )
       }
-    } else if (workspaceScope && current.hasSingleBucket(workspaceScope.worktreeId)) {
-      const next = patchPartitionedTabsSingleWorkspace(
-        current,
-        workspaceScope,
-        upsertTabs,
-        removedTabIds,
-        resolveTab
-      )
-      if (next !== null) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isMainLayoutCacheOracleEnabled()
-        ) {
-          verifyPatchedTabsOracle(
-            next,
-            current,
-            upsertTabs,
-            removedTabIds,
-            matches,
-            resolveCanonical()
-          )
-        }
-        return next
-      }
+      return next
     }
   }
   const rebuilt = buildPlainPatchedSyncedTabs(
@@ -193,7 +191,7 @@ export function patchSyncedTabs(
 
 /** Owns synced tab records and immutable-tab identity caching for `TerminalIdentitySource`. */
 export class TerminalTabIdentity {
-  private tabRecords: ReadonlyMap<string, Readonly<RuntimeSyncedTab>> =
+  private tabRecords: WorkspacePartitionedMap<Readonly<RuntimeSyncedTab>> =
     WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
   private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
 
@@ -244,34 +242,19 @@ export class TerminalTabIdentity {
   }
 
   removeTab = (id: string): boolean => {
-    if (this.tabRecords instanceof WorkspacePartitionedMap) {
-      const next = this.tabRecords.deleteKey(id)
-      if (!next) {
-        return false
-      }
-      this.tabRecords = next
-      this.onStructureChanged()
-      this.onChanged()
-      return true
-    }
-    if (!(this.tabRecords instanceof Map)) {
+    const next = this.tabRecords.deleteKey(id)
+    if (!next) {
       return false
     }
-    const removed = this.tabRecords.delete(id)
-    if (removed) {
-      this.onStructureChanged()
-      this.onChanged()
-    }
-    return removed
+    this.tabRecords = next
+    this.onStructureChanged()
+    this.onChanged()
+    return true
   }
 
   clearTabs = (): void => {
     if (this.tabRecords.size > 0) {
-      if (this.tabRecords instanceof WorkspacePartitionedMap) {
-        this.tabRecords = WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
-      } else if (this.tabRecords instanceof Map) {
-        this.tabRecords.clear()
-      }
+      this.tabRecords = WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
       this.onStructureChanged()
       this.onChanged()
       this.onCleared()

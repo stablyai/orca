@@ -128,7 +128,6 @@ function registerRoute(
   workspaces: Record<
     string,
     {
-      supportsRemoteClient: boolean
       serverLayout?: PublishedWorkspaceLayout
       tabMap?: Record<string, string>
     }
@@ -147,7 +146,6 @@ function registerRoute(
       const reverse = Object.fromEntries(Object.entries(forward).map(([k, v]) => [v, k]))
       return {
         environmentId,
-        supportsRemoteClient: entry.supportsRemoteClient,
         holdsEmptyGroups: true,
         serverTabId: (desktopTabId) => forward[desktopTabId] ?? null,
         desktopTabId: (serverTabId) => reverse[serverTabId] ?? serverTabId,
@@ -205,7 +203,7 @@ function terminalTab(id: string, worktreeId: string): TerminalTab {
 }
 
 describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', () => {
-  it('routes all 9 remoteClient commands with server-ID translation and rejects them on older layout.intents.v1-only servers', () => {
+  it('routes all 9 remoteClient commands with server-ID translation and rejects them on unrouted servers', () => {
     const desktopEditorA = ownedEditorFileId('/repo/a.ts', WS_A, ENV)
     const desktopEditorB = ownedEditorFileId('/repo/b.ts', WS_A, ENV)
     const desktopDiffA = diffEditorFileId(WS_A, 'unstaged', 'a.ts', ENV)
@@ -216,7 +214,6 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     // Legacy bare-path server entityId (/repo/a.ts) in WS_A verifies exact server entityId lookup.
     registerRoute(ENV, {
       [WS_A]: {
-        supportsRemoteClient: true,
         serverLayout: publishedLayout(WS_A, '/repo/a.ts'),
         tabMap: {
           [WEB_TAB_1]: HOST_TAB_1,
@@ -225,15 +222,13 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
         }
       },
       [WS_B]: {
-        supportsRemoteClient: true,
         tabMap: {
           [desktopEditorTarget]: serverEditorTarget
         }
       }
     })
     registerRoute(ENV_OTHER, {
-      [WS_A]: { supportsRemoteClient: false },
-      [WS_B]: { supportsRemoteClient: true }
+      [WS_B]: {}
     })
 
     // 1. moveTabs
@@ -497,8 +492,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
   })
 
   it('enables mainStartsPane and isPureClientPairedPane for layout.remoteClient.v1 workspaces only', () => {
-    registerRoute(ENV, { [WS_A]: { supportsRemoteClient: true } })
-    registerRoute(ENV_OTHER, { [WS_B]: { supportsRemoteClient: false } })
+    registerRoute(ENV, { [WS_A]: {} })
     const store = createTestStore()
     vi.spyOn(useAppStore, 'getState').mockImplementation(() => store.getState())
 
@@ -539,7 +533,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
   })
 
   it('skips pure-client paired workspaces when following sleeping records while still mirroring local workspaces', () => {
-    registerRoute(ENV, { [WS_A]: { supportsRemoteClient: true } })
+    registerRoute(ENV, { [WS_A]: {} })
     const recordSpy = vi.spyOn(layoutApplySend, 'recordLayoutApply').mockImplementation(() => {})
 
     const remotePaneKey = makePaneKey(WEB_TAB_1, LEAF_1)
@@ -629,13 +623,6 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
   it('routes split-workspace group commands through desktop main for S6/S7 claim joining on layout.remoteClient.v1 servers (S4)', () => {
     registerRoute(ENV, {
       [WS_A]: {
-        supportsRemoteClient: true,
-        tabMap: { [WEB_TAB_1]: HOST_TAB_1 }
-      }
-    })
-    registerRoute(ENV_OTHER, {
-      [WS_A]: {
-        supportsRemoteClient: false,
         tabMap: { [WEB_TAB_1]: HOST_TAB_1 }
       }
     })
@@ -695,7 +682,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
       })
       expect(moveViaMain?.viaDesktopMain).toBe(true)
 
-      // Old servers without layout.remoteClient.v1 never take the desktop-main split route.
+      // Unrouted servers never take the desktop-main split route.
       setWindowOwnershipSnapshot({
         claims: [
           {
@@ -718,13 +705,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
         besideGroupId: 'g-pop',
         direction: 'right'
       })
-      expect(oldSplit?.viaDesktopMain).toBeUndefined()
-      expect(oldSplit?.command).toEqual({
-        type: 'splitGroup',
-        tabId: HOST_TAB_1,
-        besideGroupId: 'g-pop',
-        direction: 'right'
-      })
+      expect(oldSplit).toBeNull()
     } finally {
       setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
     }

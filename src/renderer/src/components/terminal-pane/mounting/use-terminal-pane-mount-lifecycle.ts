@@ -192,9 +192,7 @@ function mountTerminalPane(
   restoreTerminalPaneLayout({
     manager,
     deps,
-    refs,
-    ptyDeps,
-    initialLayoutHadBuffers: preparation.initialLayoutHadBuffers
+    ptyDeps
   })
 
   runBootstrapSplitInMain({

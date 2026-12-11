@@ -54,10 +54,9 @@ const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
 export function routesSplitCommandThroughDesktopMain(
   environmentId: string,
   worktreeId: string,
-  command: WindowLayoutCommand,
-  supportsRemoteClient: boolean
+  command: WindowLayoutCommand
 ): boolean {
-  if (!supportsRemoteClient || !SPLIT_OWNERSHIP_COMMANDS.has(command.type)) {
+  if (!SPLIT_OWNERSHIP_COMMANDS.has(command.type)) {
     return false
   }
   const hostId = toRuntimeExecutionHostId(environmentId)
@@ -154,7 +153,7 @@ function isSamePairedEnvironment(
   targetWorktreeId: string,
   drawn: ServerRemoteClientDrawn
 ): boolean {
-  if (serverLayoutApplyRoute(environmentId, targetWorktreeId)?.supportsRemoteClient) {
+  if (serverLayoutApplyRoute(environmentId, targetWorktreeId) !== null) {
     return true
   }
   return runtimeEnvironmentIdUnlessTwin(drawn, targetWorktreeId) === environmentId
@@ -243,7 +242,7 @@ export function translateRemoteClientLayoutCommand(
     const alsoIn: NonNullable<CommandOf<'renameEditorFiles'>['alsoIn']> = []
     for (const part of command.alsoIn) {
       const partRoute = serverLayoutApplyRoute(route.environmentId, part.workspace)
-      if (!partRoute?.supportsRemoteClient) {
+      if (!partRoute) {
         return null
       }
       alsoIn.push({

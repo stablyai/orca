@@ -58,7 +58,6 @@ function openServerFrames(
   environmentId: string,
   /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
   inherited: ReadonlySet<string>,
-  pureClient: boolean,
   onRefused: () => void
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(
@@ -66,16 +65,14 @@ function openServerFrames(
     (worktreeId) => (hostTabId, leafId) =>
       mirroredTerminalHandle(environmentId, worktreeId, hostTabId, leafId),
     Date.now,
-    { usesFrameHandles: pureClient }
+    { usesFrameHandles: true }
   )
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
-  const pureFreeze = createPureClientFreezeController(environmentId, pureClient, () =>
-    store.getState()
-  )
+  const pureFreeze = createPureClientFreezeController(environmentId, () => store.getState())
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
   const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
@@ -83,7 +80,7 @@ function openServerFrames(
     const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
     gated = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
-    syncPureClientMirrorGate(environmentId, pureClient, !releasePure && (live || serverRemoved))
+    syncPureClientMirrorGate(environmentId, !releasePure && (live || serverRemoved))
     resyncReturnedServerWorkspaces(environmentId, returned)
   }
   const startHandover = () =>
@@ -103,8 +100,8 @@ function openServerFrames(
     const added = [...keys].filter((key) => !gated.has(key))
     if (added.length > 0 || keys.size !== gated.size) {
       gate(keys, serverRemoved)
-    } else if (pureClient && (live || serverRemoved)) {
-      syncPureClientMirrorGate(environmentId, pureClient, true)
+    } else if (live || serverRemoved) {
+      syncPureClientMirrorGate(environmentId, true)
     }
     pureFreeze.settle(live, handover.hasPending())
     return added
@@ -135,7 +132,7 @@ function openServerFrames(
     showHeld()
   }
   const draws = serverDraws(environmentId)
-  const viewReport = createPairedServerViewReport(environmentId, translator, pureClient)
+  const viewReport = createPairedServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
     if (live) {
@@ -167,11 +164,12 @@ function openServerFrames(
     environmentId,
     translator,
     (frame) => sync.receive(frame),
-    { listenMirroredHandles: !pureClient }
+    { listenMirroredHandles: false }
   )
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
-    target: pureClient ? { kind: 'local' } : { kind: 'environment', environmentId },
-    ...(pureClient ? { positionKey: environmentId, subscribeParams: { environmentId } } : {}),
+    target: { kind: 'local' },
+    positionKey: environmentId,
+    subscribeParams: { environmentId },
     owns: () => owns,
     // Only gated workspaces: a handed-back one is the mirror's, whatever the frozen frames still hold.
     draws: (state) => {
@@ -209,9 +207,6 @@ function openServerFrames(
       if (status.state === 'refused') {
         handBack(true)
         onRefused()
-      } else if (!pureClient && status.state === 'lost') {
-        // COMPAT(paired-legacy-mirror): older servers hand workspaces back to the mirror on disconnect.
-        handBack()
       }
     }
   })
@@ -242,12 +237,10 @@ function openServerFrames(
     routing = next
     admitNew()
   })
-  const stopOwnershipWatch = pureClient
-    ? watchPairedServerOwnershipChanges(environmentId, () => {
-        admitNew()
-        reportCurrent()
-      })
-    : () => {}
+  const stopOwnershipWatch = watchPairedServerOwnershipChanges(environmentId, () => {
+    admitNew()
+    reportCurrent()
+  })
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
   const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
     live && gated.has(worktreeId)
@@ -256,8 +249,7 @@ function openServerFrames(
           worktreeId,
           translator,
           redraw: () => sync.redraw([worktreeId]),
-          capabilities: serverCapabilities(),
-          pureClient
+          capabilities: serverCapabilities()
         })
       : null
   )
@@ -294,8 +286,8 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   pruneDesktopCreatedServerTabs(store.getState())
   const streams = createServerStreamReconciler(
     () => runtimeStatusSubscriptionsFor(store).readStatuses(),
-    (environmentId, inherited, pureClient, onRefused) =>
-      openServerFrames(store, environmentId, inherited, pureClient, onRefused)
+    (environmentId, inherited, onRefused) =>
+      openServerFrames(store, environmentId, inherited, onRefused)
   )
   let inputs: unknown[] = []
   const reconcile = (state: AppState, statuses: RuntimeStatuses): void => {
