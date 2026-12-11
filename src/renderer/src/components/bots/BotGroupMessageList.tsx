@@ -1,10 +1,6 @@
 import { Fragment, useCallback, useLayoutEffect, useRef } from 'react'
-import {
-  defaultRangeExtractor,
-  elementScroll,
-  useVirtualizer,
-  type Range
-} from '@tanstack/react-virtual'
+import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
+import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
@@ -91,7 +87,7 @@ export function BotGroupMessageList({
         : defaultRangeExtractor(range),
     [findActive]
   )
-  const virtualizer = useVirtualizer({
+  const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer({
     count: messages.length,
     getScrollElement: () => scrollRef.current,
     estimateSize,
@@ -119,8 +115,6 @@ export function BotGroupMessageList({
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
-  const virtualItems = virtualizer.getVirtualItems()
-  const totalSize = virtualizer.getTotalSize()
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">
@@ -133,8 +127,14 @@ export function BotGroupMessageList({
         return (
           <Fragment key={item.key}>
             <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
-            <div data-index={item.index} ref={measureRow} className="w-full pb-6 empty:hidden">
-              <div className="space-y-5 empty:hidden">
+            <div data-index={item.index} ref={measureRow} className="w-full">
+              <div
+                className={
+                  item.index < messages.length - 1
+                    ? 'space-y-5 pb-6 empty:hidden'
+                    : 'space-y-5 empty:hidden'
+                }
+              >
                 {message.detached ? null : ownerRows.has(message.id) ? (
                   <MessageRow
                     message={ownerRows.get(message.id)!}

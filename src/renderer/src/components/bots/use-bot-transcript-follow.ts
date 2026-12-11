@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import { useNativeChatViewMemory } from '../native-chat/pane/ownership/native-chat-view-memory'
 import {
   geometryOf,
   isNearBottom,
@@ -117,13 +118,43 @@ export function useBotTranscriptFollow({
     scrollTo,
     enabled: !disableReaderAnchor
   })
+  const readingPositionMemory = useNativeChatViewMemory<{ atEnd: boolean; scrollTop: number }>(
+    'bot-group-reading-position'
+  )
+  const restoredReadingPositionRef = useRef(false)
+  const readerAtEnd = scroll.readerAtEnd
+  const readerLeavesEnd = scroll.readerLeavesEnd
+  useLayoutEffect(() => {
+    if (!restoredReadingPositionRef.current && input.isVisible && input.itemCount > 0) {
+      restoredReadingPositionRef.current = true
+      const saved = readingPositionMemory.saved
+      if (saved && !saved.atEnd && saved.scrollTop > 0) {
+        readerLeavesEnd()
+        scrollTo(saved.scrollTop)
+      }
+    }
+  }, [input.isVisible, input.itemCount, readerLeavesEnd, readingPositionMemory.saved, scrollTo])
+  useLayoutEffect(
+    () => () => {
+      const element = scrollRef.current
+      if (!element) {
+        return
+      }
+      readingPositionMemory.write({ atEnd: readerAtEnd(), scrollTop: element.scrollTop })
+    },
+    [readerAtEnd, readingPositionMemory]
+  )
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
       followScroll(event)
       recordAnchor()
+      readingPositionMemory.write({
+        atEnd: readerAtEnd(),
+        scrollTop: event.currentTarget.scrollTop
+      })
     },
-    [followScroll, recordAnchor]
+    [followScroll, readerAtEnd, readingPositionMemory, recordAnchor]
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll: noop,

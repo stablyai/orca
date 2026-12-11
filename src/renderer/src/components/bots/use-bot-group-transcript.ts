@@ -62,8 +62,11 @@ export function useBotGroupTranscript(
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
-  const sameRoom = data?.group.id === groupId && data?.group.hostId === hostId
-  const active = sameRoom && data?.messages.at(-1)?.threadId === threadId ? data : null
+  const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
+  const active =
+    sameRoom && (data.messages.length === 0 || data.messages.at(-1)?.threadId === threadId)
+      ? data
+      : null
   const roomData = useEffectEvent(() => active)
   useEffect(() => {
     if (cacheKey && active) {
