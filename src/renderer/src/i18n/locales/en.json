@@ -33560,7 +33560,7 @@
         "peopleIn": "People in {{org}}",
         "noMatch": "No person matching “{{query}}”",
         "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
-        "outsiders": "Everyone else in {{org}} gets a reply to ask you.",
+        "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
         "notYet": "Reconnect {{service}} to add people from {{org}}.",
         "loadFailed": "Could not load people from {{service}}. Try again."
       },

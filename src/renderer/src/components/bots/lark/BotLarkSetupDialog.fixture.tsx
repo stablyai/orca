@@ -18,14 +18,14 @@ const APP = {
   groupMsgStatus: 'active' as const,
   wsState: 'connected' as const
 }
-const SESSION = {
+const makeSession = () => ({
   sessionId: 'sess-fixture-1',
   verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=DEMO01',
   intervalSec: 5,
   expiresAt: Date.now() + 582_000,
   expiresInSec: 582,
   region: 'feishu' as const
-}
+})
 
 function Stage({ step, height }: { step: LarkSetupStep; height: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
@@ -52,7 +52,7 @@ export const qr = defineFixture({
   render: () => (
     <Stage
       height={580}
-      step={{ kind: 'qr', region: 'feishu', session: SESSION, expired: false, error: null }}
+      step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: false, error: null }}
     />
   )
 })

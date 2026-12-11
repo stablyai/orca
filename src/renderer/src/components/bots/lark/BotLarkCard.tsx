@@ -5,16 +5,10 @@ import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { updateBot } from '@/lib/bot-catalog'
+import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
-import {
-  botLarkApps,
-  botMemberSource,
-  larkMembersOf,
-  type Bot,
-  type BotLarkApp
-} from '../../../../../shared/bot-types'
+import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
@@ -67,6 +61,7 @@ export function BotLarkCard({
       ? t('bots.lark.service.feishu', 'Feishu')
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || app.botName || service
+  const appName = face.live?.botName || app.botName || bot.name
 
   const people = useMemo((): BotWhoCanAskService => {
     const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
@@ -112,7 +107,7 @@ export function BotLarkCard({
       workspace: place,
       outsiders: t(
         'bots.lark.whoCanAsk.outsiders',
-        'Everyone else in {{org}} gets a reply to ask you.',
+        'Everyone else in {{org}} is told that only the owner or invited people can ask.',
         { org: place }
       ),
       notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
@@ -198,12 +193,7 @@ export function BotLarkCard({
         )
         return
       }
-      await updateBot(bot, {
-        larkApps: botLarkApps(bot).filter((entry) => entry.appId !== app.appId),
-        members: bot.members.filter(
-          (m) => botMemberSource(m) !== 'lark' || m.workspaceId !== app.appId
-        )
-      })
+      void refreshBotHost(bot.hostId)
       void refreshBotLark(bot.hostId)
     } catch (error: unknown) {
       toast.error(botErrorMessage(error))
@@ -213,7 +203,7 @@ export function BotLarkCard({
   const howToAsk = t(
     'bots.lark.connection.howToAsk',
     'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
-    { name: bot.name, ...HOW_TO_ASK_ESCAPED }
+    { name: appName, ...HOW_TO_ASK_ESCAPED }
   )
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
@@ -239,7 +229,7 @@ export function BotLarkCard({
             text={t(
               'bots.lark.connection.pendingAdminDetail',
               'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
-              { org: place, name: bot.name, ...HOW_TO_ASK_ESCAPED }
+              { org: place, name: appName, ...HOW_TO_ASK_ESCAPED }
             )}
           />
         </p>
@@ -259,7 +249,7 @@ export function BotLarkCard({
           {t(
             'bots.lark.manual.pairingPrompt',
             'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
-            { name: bot.name, service }
+            { name: appName, service }
           )}
         </p>
         <CopyFieldRow

@@ -66,7 +66,7 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
         name: live.ownerName
       })
     : installedBy
-  if (live.pairingCode && !live.ownerOpenId) {
+  if (!live.ownerOpenId) {
     return {
       kind: 'pairing-needed',
       description: desc,
