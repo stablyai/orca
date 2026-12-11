@@ -15,6 +15,7 @@ import {
   resolveDocumentTheme
 } from './document-theme'
 import { browserColorProbe } from './plugin-theme-tokens'
+import { useChatBackgroundPaint } from './chat-background-paint'
 import {
   resolvePaintedTheme,
   synthesizeTerminalAppTheme,
@@ -83,6 +84,7 @@ export function useAppThemePaint(): AppThemePaintState {
   const pluginThemesLoaded = usePluginThemeStore((s) => s.loaded)
   const ready = matchTerminal || pluginThemesLoaded
   const appPainted = useRef<Readonly<Record<string, string>>>({})
+  useChatBackgroundPaint(dark)
 
   useEffect(() => {
     if (theme) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  nativeChatCustomBackground,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings
@@ -39,5 +40,22 @@ describe('native chat appearance lineHeight persistence', () => {
     expect(resetNativeChatAppearanceSettings(withFutureKey)).toEqual({
       futureSetting: 'keep'
     })
+  })
+})
+
+describe('native chat background persistence', () => {
+  it('keeps a half-typed value per mode but paints only a full hex color', () => {
+    const typing = normalizeNativeChatAppearanceSettings({ backgroundDark: ' #12 ' })
+    expect(typing).toEqual({ backgroundDark: '#12' })
+    expect(nativeChatCustomBackground(typing, 'dark')).toBeUndefined()
+
+    const chosen = normalizeNativeChatAppearanceSettings({
+      backgroundDark: '#ABC',
+      backgroundLight: '#faede9'
+    })
+    expect(nativeChatCustomBackground(chosen, 'dark')).toBe('#aabbcc')
+    expect(nativeChatCustomBackground(chosen, 'light')).toBe('#faede9')
+    expect(nativeChatCustomBackground({ backgroundDark: 'red' }, 'dark')).toBeUndefined()
+    expect(resetNativeChatAppearanceSettings(chosen)).toBeUndefined()
   })
 })

@@ -62,6 +62,22 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...translateSearchKeyword('settings.appearance.chat.fontKeywordTypography', 'typography')
         ]
       },
+      background: {
+        targetSectionId: 'chat-background',
+        title: translate('settings.appearance.chat.background', 'Background'),
+        description: translate(
+          'settings.appearance.chat.backgroundDescription',
+          "Chat background for the mode you're in. Leave it empty to use your theme's."
+        ),
+        keywords: [
+          ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
+          ...translateSearchKeyword('settings.appearance.chat.backgroundKeywordColor', 'color'),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.backgroundKeywordBackground',
+            'background'
+          )
+        ]
+      },
       textSize: {
         targetSectionId: 'chat-text-size',
         title: translate('settings.appearance.chat.textSize', 'Text size'),

@@ -1121,12 +1121,13 @@ body[data-modal-overlay-open]
 :root,
 .dark,
 .native-chat-appearance {
-  --chat-source-background: var(--background);
+  /* Appearance > Chat UI > Background paints --chat-background-override on the root; else the theme's. */
+  --chat-source-background: var(--chat-background-override, var(--background));
   --chat-source-foreground: var(--foreground);
   --chat-source-muted-foreground: var(--muted-foreground);
   --chat-canvas: color-mix(
     in srgb,
-    var(--chat-source-foreground) var(--chat-canvas-mix),
+    var(--chat-source-foreground) var(--chat-canvas-lift, var(--chat-canvas-mix)),
     var(--chat-source-background)
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
