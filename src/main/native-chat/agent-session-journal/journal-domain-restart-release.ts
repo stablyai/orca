@@ -45,8 +45,8 @@ export const JOURNAL_RESTART_RELEASE_CANDIDATES_SQL = `SELECT DISTINCT head.sess
   FROM journal_queue_cards card INDEXED BY journal_queue_order
   JOIN journal_chat_state head ON head.session_id=card.session_id AND head.epoch=card.epoch
   WHERE card.state IN ('waiting','returned') AND card.state='waiting'
-    AND COALESCE(json_extract(card.payload_json,'$.unattended'),0)=0
-    AND json_extract(card.payload_json,'$.body.from') IS NULL
+    AND NOT (json_extract(card.payload_json,'$.body.from.kind') IS 'agent'
+      AND json_extract(card.payload_json,'$.body.from.orchestration.message') IS 'mail-notice')
     AND json_extract(card.payload_json,'$.holdReason') IS NULL`
 
 /**

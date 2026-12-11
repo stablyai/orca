@@ -361,6 +361,8 @@ describe('the launch candidates', () => {
     card('a', 1, 5)
     for (const [sessionId, extra] of [
       ['mail-only', { from: MAIL }],
+      // Mail a person edited keeps no sender: it is the person's now.
+      ['edited-mail', { unattended: true }],
       ['marked', { holdReason: 'edit' }],
       ['closed', {}]
     ] as const) {
@@ -370,7 +372,10 @@ describe('the launch candidates', () => {
     db.prepare(`UPDATE journal_chat_state SET queue_reopened_sequence=8, queue_held_sequence=8
       WHERE session_id='closed'`).run()
 
-    expect(readJournalDomainRestartReleaseCandidates(db, NOW)).toEqual([target.sessionId])
+    expect(readJournalDomainRestartReleaseCandidates(db, NOW).sort()).toEqual([
+      target.sessionId,
+      'edited-mail'
+    ])
   })
 
   it('and the loop bound read their indexes on real SQLite', () => {

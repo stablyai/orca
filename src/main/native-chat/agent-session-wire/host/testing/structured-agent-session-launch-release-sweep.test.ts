@@ -94,6 +94,37 @@ describe('the launch release of what a restart held', () => {
     expect(await rig.handoff(card)).toBeUndefined()
   })
 
+  it('leaves a chat whose workspace went to sleep while it opened', async () => {
+    let asleep = false
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      hostDeps: {
+        ...RESUMING,
+        usageLimitAutoContinue: {
+          isEnabled: () => false,
+          isWorkspaceAsleep: () => asleep,
+          subscribe: () => () => {}
+        }
+      }
+    })
+    const card = await restartedAndHeld()
+    const { host } = rig
+    const opening = {
+      deps: host.deps,
+      wakeQueuedMessages: host.wakeQueuedMessages,
+      conversation: async (sessionId: string) => {
+        const opened = await host.conversation(sessionId)
+        asleep = true
+        return opened
+      }
+    }
+
+    await releaseRestartHeldQueuesAtLaunch(opening, new Set())
+
+    expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
+    expect(await rig.handoff(card)).toBeUndefined()
+  })
+
   it('sends the person’s card through the drain and clears the pause', async () => {
     rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: RESUMING })
     const card = await restartedAndHeld()

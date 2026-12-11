@@ -22,18 +22,16 @@ export async function releaseRestartHeldQueuesAtLaunch(
   if (read.kind !== 'restart-release-candidates') {
     return
   }
-  const chats = read.sessionIds.filter(
-    (sessionId) =>
-      !skip.has(sessionId) &&
-      host.deps.resumeWorkOnRestart?.(sessionId) === true &&
-      releasedOpenAwakeRecord(host, sessionId) !== null
-  )
+  // Read again once a chat opens: the setting, the bot or the workspace may have changed meanwhile.
+  const eligible = (sessionId: string) =>
+    host.deps.resumeWorkOnRestart?.(sessionId) === true &&
+    releasedOpenAwakeRecord(host, sessionId) !== null
+  const chats = read.sessionIds.filter((sessionId) => !skip.has(sessionId) && eligible(sessionId))
   await mapWithConcurrency(chats, RELEASE_CONCURRENCY, async (sessionId) => {
     try {
       const { journal } = await host.conversation(sessionId)
       const fence = host.deps.store.getConversation(sessionId)?.currentFence
-      // Read again: the setting or the bot may have changed while earlier chats opened.
-      if (fence === undefined || host.deps.resumeWorkOnRestart?.(sessionId) !== true) {
+      if (fence === undefined || !eligible(sessionId)) {
         return
       }
       await liftStructuredQueueRestartHold(journal, fence, { automatic: true })
