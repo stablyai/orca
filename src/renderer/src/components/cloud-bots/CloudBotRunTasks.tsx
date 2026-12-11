@@ -4,11 +4,12 @@ import React from 'react'
 import { CircleCheck, CircleDashed, CircleX, ExternalLink, GitPullRequest } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { RunDetail, TaskView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { cloudBotPublicationCopy, cloudBotTaskStateLabel } from './cloud-bot-run-copy'
 import { CloudBotMergeIntent } from './CloudBotMergeIntent'
+import { cloudBotWorkspaceLine } from './cloud-bot-run-workspace-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   isTerminalPhase,
@@ -41,11 +42,13 @@ function TaskRow({
   now: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const can = runCapabilities(run)
   const pending = actions.pending ?? new Set<string>()
   const workspace = taskWorkspace(run, task.taskKey)
   const publication = taskPublication(run, task.taskKey)
   const head = task.acceptedCommitSha ?? workspace?.workHeadSha ?? null
+  const workspaceLine = workspace ? cloudBotWorkspaceLine(workspace, t, locale) : null
   const live = !isTerminalPhase(run.phase)
   const canRetry =
     can.operate && live && (task.state === 'failed' || task.state === 'blocked') && actions.retry
@@ -94,6 +97,9 @@ function TaskRow({
                 }`
               : null}
           </span>
+          {workspaceLine ? (
+            <span className="mt-1 block text-xs text-muted-foreground">{workspaceLine}</span>
+          ) : null}
           {task.result?.summary ? (
             <span className="mt-1 block text-xs text-foreground/80">{task.result.summary}</span>
           ) : null}

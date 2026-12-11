@@ -4,14 +4,20 @@ import React from 'react'
 import { ArrowLeft, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InlineError } from '@/components/ui/inline-error'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
+import { CloudBotRunArtifacts } from './CloudBotRunArtifacts'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
 import { blockerText } from './cloud-bot-run-copy'
 import { cloudBotWaitCopy } from './cloud-bot-wait-copy'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
+import {
+  cloudBotHandbackSavedLine,
+  cloudBotReviewLine,
+  myHandbackSaved
+} from './cloud-bot-run-workspace-copy'
 import { isTerminalPhase, runCapabilities, type CloudBotRunActions } from './cloud-bot-run-actions'
 import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
@@ -74,9 +80,12 @@ export function CloudBotRunView({
   now?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const can = runCapabilities(run)
   const terminal = isTerminalPhase(run.phase)
   const wait = cloudBotWaitCopy(run.waitReason, t)
+  const review = cloudBotReviewLine(run, t, locale)
+  const saved = myHandbackSaved(run, meUserId)
   const payer = payerLine(run, meUserId, t)
   const minutes = Math.round(run.usage.computeMs / 60_000)
   const continuable = run.workspaces.find((workspace) => workspace.workHeadSha)
@@ -122,7 +131,10 @@ export function CloudBotRunView({
             </>
           ) : null}
         </p>
-        {wait && !terminal ? <p className="text-sm">{wait}</p> : null}
+        {wait && !terminal && run.phase !== 'waiting_review' ? (
+          <p className="text-sm">{wait}</p>
+        ) : null}
+        {review ? <p className="text-sm">{review}</p> : null}
         {blockers?.length && !terminal ? (
           <ul className="space-y-1 text-sm text-muted-foreground">
             {blockers.map((item) => (
@@ -161,6 +173,11 @@ export function CloudBotRunView({
           actions={actions}
         />
       ))}
+      {saved.map((entry) => (
+        <p key={entry.sandboxId} className="text-sm">
+          {cloudBotHandbackSavedLine(entry, t)}
+        </p>
+      ))}
       {children}
       <section className="space-y-1">
         <h4 className="text-xs font-medium text-muted-foreground">
@@ -168,6 +185,7 @@ export function CloudBotRunView({
         </h4>
         <CloudBotRunTasks run={run} actions={actions} now={now} />
       </section>
+      <CloudBotRunArtifacts run={run} />
       {(can.operate && !terminal && actions.stop) ||
       (continuable && actions.continueInOwnWorkspace) ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">

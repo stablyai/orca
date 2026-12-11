@@ -2400,6 +2400,41 @@
         "keywordMemory": "memory",
         "keywordOutputStyles": "output styles",
         "description": "Skills, slash commands, subagents, output styles and memory from Claude and Codex on this computer, synced to your cloud workspaces."
+      },
+      "mcpServers": {
+        "failed": "Orca Cloud didn’t take the change. Try again.",
+        "sendValues": {
+          "title": "Send saved values to Orca Cloud?",
+          "line": "They’ll be stored encrypted and sent only to {{host}}.",
+          "confirm": "Send and add"
+        },
+        "groupTitle": "Orca Cloud",
+        "groupOn": "Cloud workspaces, routines and bots get this server.",
+        "groupOff": "Not on Orca Cloud. Add it so cloud runs get it too.",
+        "manageThere": "Manage it in Settings › Orca Cloud › MCP servers.",
+        "ownerLabel": "Who gets it",
+        "ownerYou": "Only you",
+        "ownerTeam": "Your team",
+        "projectLabel": "Projects",
+        "allProjects": "All projects",
+        "add": "Add to Orca Cloud",
+        "valueSaved": "Value saved in Orca Cloud",
+        "valueMissing": "No value yet",
+        "setValue": "Set value",
+        "valueLabel": "Value for {{name}}",
+        "save": "Save",
+        "cancel": "Cancel",
+        "oneProject": "One project",
+        "title": "Servers on Orca Cloud",
+        "description": "Cloud workspaces, routines and bots get these. Add one from a server’s page in MCP servers.",
+        "empty": "No servers on Orca Cloud yet.",
+        "remove": "Remove",
+        "signedIn": "Signed in",
+        "needsSignIn": "Needs sign-in",
+        "signOut": "Sign out",
+        "signInDone": "Orca Cloud is signed in. You can close this tab.",
+        "signInFailed": "Orca Cloud couldn’t finish the sign-in.",
+        "signIn": "Sign in"
       }
     },
     "groups": {
@@ -37761,7 +37796,9 @@
       "reviews": "Approvals",
       "fixes": "Needs a fix",
       "empty": "Nothing needs you right now.",
-      "waitingOn": "Waiting on {{blockers}}"
+      "waitingOn": "Waiting on {{blockers}}",
+      "dismiss": "Dismiss",
+      "info": "Updates"
     },
     "approval": {
       "title": "Approve this pull request?",
@@ -38098,7 +38135,13 @@
     },
     "handback": {
       "title": "Hand “{{task}}” back to the bot?",
-      "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed."
+      "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed.",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "commits_one": "{{count}} commit",
+      "commits_other": "{{count}} commits",
+      "savedCounts2": "Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace.",
+      "saved2": "Your unpushed changes were saved on the old workspace."
     },
     "board": {
       "fromBase": "Starts from the base commit",
@@ -38174,6 +38217,27 @@
       "networkDefault": "Orca’s default list of package and Git hosts",
       "limits": "Limits",
       "limitsDetail": "Up to {{tasks}} tasks a run, {{workers}} at once, {{minutes}} min of machine time"
+    },
+    "workspace": {
+      "rebuilt": "Rebuilt from commit {{sha}}. Uncommitted files and running processes from the original are gone.",
+      "reconstruct": "Will be rebuilt from commit {{sha}} on the next follow-up.",
+      "original": "Original workspace, kept until {{date}}."
+    },
+    "review": {
+      "ended": "Orca stopped watching this PR; it’s still open.",
+      "waitingUntil": "Follow-ups update this PR. Orca watches it until {{date}}.",
+      "waiting": "Follow-ups update this PR."
+    },
+    "artifacts": {
+      "transcript": "Transcript",
+      "reviewDiff": "Review diff",
+      "testLog": "Test log",
+      "summary": "Summary",
+      "other": "Artifact",
+      "title": "Artifacts",
+      "expired": "Expired on {{date}}",
+      "keptUntil": "Kept until {{date}}",
+      "deleted": "Deleted"
     },
     "slack": {
       "waitingInstall": "Waiting for you to install it in Slack",
