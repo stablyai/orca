@@ -1,4 +1,7 @@
-import type { DbusSessionConnection } from '../../../linux-secret-service/dbus-session-connection'
+import {
+  DBUS_DAEMON,
+  type DbusSessionConnection
+} from '../../../linux-secret-service/dbus-session-connection'
 import { SECRET_SERVICE } from '../../../linux-secret-service/secret-service-unlock'
 import { dbusBuffer, dbusNumber, dbusString } from '../../../linux-secret-service/dbus-wire-types'
 import { addPortalSecret, type Lookup } from './linux-browser-secret-lookup'
@@ -9,28 +12,10 @@ const KWALLET_SERVICES = [
 ]
 const KWALLET_APP_ID = 'Orca'
 const KWALLET_PORTAL_FOLDER = 'xdg-desktop-portal'
-async function nameHasOwner(connection: DbusSessionConnection, name: string): Promise<boolean> {
-  const [owned] = await connection.call({
-    destination: 'org.freedesktop.DBus',
-    path: '/org/freedesktop/DBus',
-    interface: 'org.freedesktop.DBus',
-    member: 'NameHasOwner',
-    signature: 's',
-    body: [name]
-  })
-  return owned === true
-}
 
 async function nameOwner(connection: DbusSessionConnection, name: string): Promise<string | null> {
   return connection
-    .call({
-      destination: 'org.freedesktop.DBus',
-      path: '/org/freedesktop/DBus',
-      interface: 'org.freedesktop.DBus',
-      member: 'GetNameOwner',
-      signature: 's',
-      body: [name]
-    })
+    .call({ ...DBUS_DAEMON, member: 'GetNameOwner', signature: 's', body: [name] })
     .then(
       ([owner]) => (typeof owner === 'string' ? owner : null),
       () => null
@@ -40,18 +25,16 @@ async function nameOwner(connection: DbusSessionConnection, name: string): Promi
 /** Whether the Secret Service is KWallet itself (ksecretd), so its unlock prompt was the wallet's. */
 async function secretServiceIsKWallet(
   connection: DbusSessionConnection,
-  kwalletName: string
+  walletOwner: string
 ): Promise<boolean> {
   const secretsOwner = await nameOwner(connection, SECRET_SERVICE.destination)
   if (!secretsOwner) {
     return false
   }
-  for (const name of [kwalletName, 'org.kde.ksecretd']) {
-    if ((await nameOwner(connection, name)) === secretsOwner) {
-      return true
-    }
-  }
-  return false
+  return (
+    secretsOwner === walletOwner ||
+    (await nameOwner(connection, 'org.kde.ksecretd')) === secretsOwner
+  )
 }
 
 type WalletCall = (
@@ -94,20 +77,26 @@ export async function readKWallet(
   kdeSession: boolean
 ): Promise<void> {
   for (const service of KWALLET_SERVICES) {
-    // Outside KDE, never D-Bus-activate kwalletd.
-    if (!kdeSession && !(await nameHasOwner(connection, service.destination))) {
+    // Outside KDE, resolveOwner with noAutoStart checks ownership without ever activating kwalletd.
+    const owner = await connection
+      .resolveOwner(service.destination, {
+        noAutoStart: !kdeSession,
+        timeoutMs: Math.min(5_000, Math.max(1, deadline - Date.now()))
+      })
+      .catch(() => null)
+    if (!owner) {
       continue
     }
     const call: WalletCall = async (member, signature, body, timeoutMs) =>
       (
         await connection.call({
-          ...service,
+          destination: owner,
+          path: service.path,
           interface: 'org.kde.KWallet',
           member,
           signature,
           body,
           timeoutMs,
-          // Outside KDE, a kwalletd that exits between calls must not be restarted.
           noAutoStart: !kdeSession
         })
       )[0]
@@ -121,7 +110,7 @@ export async function readKWallet(
     const { wallet, wantPassword, portalAppIds } = probe
     const entry = query.kwalletEntry
     // The user already dismissed this wallet's unlock prompt through the Secret Service.
-    if (promptDismissed && (await secretServiceIsKWallet(connection, service.destination))) {
+    if (promptDismissed && (await secretServiceIsKWallet(connection, owner))) {
       return
     }
     const handle = dbusNumber(

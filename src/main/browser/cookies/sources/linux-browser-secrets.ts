@@ -1,4 +1,7 @@
-import { openSessionBus } from '../../../linux-secret-service/dbus-session-connection'
+import {
+  openSessionBus,
+  type DbusSessionConnection
+} from '../../../linux-secret-service/dbus-session-connection'
 import {
   SECRET_SERVICE,
   unlockSecretItems
@@ -70,10 +73,20 @@ export async function readLinuxBrowserSecrets(
   return secrets
 }
 
+type LockedQuery = {
+  kind: 'password' | 'portal'
+  items: string[]
+  failureField: 'failure' | 'portalFailure'
+}
+
 async function readSecretService(lookup: Lookup): Promise<void> {
   const { connection, query, secrets } = lookup
+  const owner = await connection.resolveOwner(SECRET_SERVICE.destination, {
+    timeoutMs: Math.min(CALL_TIMEOUT_MS, Math.max(1, lookup.deadline - Date.now()))
+  })
   const [, rawSession] = await connection.call({
     ...SECRET_SERVICE,
+    destination: owner,
     member: 'OpenSession',
     signature: 'sv',
     body: ['plain', ['s', '']]
@@ -88,36 +101,55 @@ async function readSecretService(lookup: Lookup): Promise<void> {
     'xdg:schema': 'org.freedesktop.portal.Secret',
     app_id: appId
   }))
+  const lockedQueue: LockedQuery[] = []
   try {
-    // Read whatever is already unlocked first, so an unanswered prompt can't cost a readable key.
-    const portalRead = new Set<Record<string, string>>()
-    for (const allowPrompt of [false, true]) {
-      if (allowPrompt) {
-        // Pass 2 re-runs only what pass 1 couldn't read, so it decides the failure reasons afresh.
-        secrets.failure = undefined
-        secrets.portalFailure = undefined
+    // Pass 1: read everything already unlocked before any prompt can stall the lookup budget.
+    for (const attributes of passwordQueries) {
+      if (secrets.password) {
+        break
       }
-      for (const attributes of passwordQueries) {
-        if (secrets.password) {
-          break
-        }
-        secrets.password = await searchSecret(lookup, session, attributes, 'failure', allowPrompt)
+      secrets.password = await searchUnlockedSecret(
+        lookup,
+        owner,
+        session,
+        attributes,
+        'password',
+        'failure',
+        lockedQueue
+      )
+    }
+    for (const attributes of portalQueries) {
+      const secret = await searchUnlockedSecret(
+        lookup,
+        owner,
+        session,
+        attributes,
+        'portal',
+        'portalFailure',
+        lockedQueue
+      )
+      if (secret) {
+        addPortalSecret(secrets, secret)
       }
-      for (const attributes of portalQueries) {
-        if (portalRead.has(attributes)) {
-          continue
-        }
-        const secret = await searchSecret(lookup, session, attributes, 'portalFailure', allowPrompt)
-        if (secret) {
+    }
+    // Pass 2: unlock only the items that were locked in pass 1.
+    for (const entry of lockedQueue) {
+      if ((entry.kind === 'password' && secrets.password) || lookup.promptFailed) {
+        continue
+      }
+      const secret = await unlockAndReadSecret(lookup, owner, session, entry)
+      if (secret) {
+        if (entry.kind === 'password') {
+          secrets.password = secret
+        } else {
           addPortalSecret(secrets, secret)
-          portalRead.add(attributes)
         }
       }
     }
   } finally {
     await connection
       .call({
-        destination: SECRET_SERVICE.destination,
+        destination: owner,
         path: session,
         interface: 'org.freedesktop.Secret.Session',
         member: 'Close'
@@ -127,60 +159,81 @@ async function readSecretService(lookup: Lookup): Promise<void> {
 }
 
 /** One query's failure is recorded and never stops the remaining queries. */
-async function searchSecret(
+async function searchUnlockedSecret(
   lookup: Lookup,
+  owner: string,
   session: string,
   attributes: Record<string, string>,
+  kind: 'password' | 'portal',
   failureField: 'failure' | 'portalFailure',
-  allowPrompt: boolean
+  lockedQueue: LockedQuery[]
 ): Promise<Buffer | null> {
   try {
-    return await searchSecretOrThrow(lookup, session, attributes, failureField, allowPrompt)
+    const [rawUnlocked, rawLocked] = await lookup.connection.call({
+      ...SECRET_SERVICE,
+      destination: owner,
+      member: 'SearchItems',
+      signature: 'a{ss}',
+      body: [Object.entries(attributes)]
+    })
+    const unlocked = dbusStringArray(rawUnlocked)
+    if (unlocked.length > 0) {
+      const value = await readItemSecrets(lookup.connection, owner, session, unlocked)
+      if (value) {
+        return value
+      }
+    }
+    const locked = dbusStringArray(rawLocked)
+    if (locked.length > 0) {
+      lookup.secrets[failureField] = 'keyring-locked'
+      lockedQueue.push({ kind, items: locked, failureField })
+    }
+    return null
   } catch {
     lookup.secrets[failureField] ??= 'key-unavailable'
     return null
   }
 }
 
-async function searchSecretOrThrow(
+async function unlockAndReadSecret(
   lookup: Lookup,
+  owner: string,
   session: string,
-  attributes: Record<string, string>,
-  failureField: 'failure' | 'portalFailure',
-  allowPrompt: boolean
+  entry: LockedQuery
 ): Promise<Buffer | null> {
-  const { connection, secrets } = lookup
-  const [rawUnlocked, rawLocked] = await connection.call({
-    ...SECRET_SERVICE,
-    member: 'SearchItems',
-    signature: 'a{ss}',
-    body: [Object.entries(attributes)]
-  })
-  let items = dbusStringArray(rawUnlocked)
-  const locked = dbusStringArray(rawLocked)
-  if (items.length === 0 && locked.length > 0) {
-    secrets[failureField] = 'keyring-locked'
+  try {
     // A failed or dismissed unlock prompt is not shown again for the remaining lookups.
-    if (!allowPrompt || lookup.promptFailed) {
-      return null
-    }
     lookup.promptFailed = true
-    const unlock = await unlockSecretItems(connection, locked, lookup.deadline)
-    items = unlock.items
+    const unlock = await unlockSecretItems(lookup.connection, entry.items, lookup.deadline, owner)
     if (unlock.dismissed) {
       lookup.promptDismissed = true
     }
-    if (items.length === 0) {
+    if (unlock.items.length === 0) {
       return null
     }
-    lookup.promptFailed = false
-    secrets[failureField] = undefined
-  }
-  if (items.length === 0) {
+    if (!unlock.dismissed) {
+      lookup.promptFailed = false
+    }
+    const value = await readItemSecrets(lookup.connection, owner, session, unlock.items)
+    if (value || !unlock.dismissed) {
+      lookup.secrets[entry.failureField] = undefined
+    }
+    return value
+  } catch {
+    lookup.secrets[entry.failureField] ??= 'key-unavailable'
     return null
   }
+}
+
+async function readItemSecrets(
+  connection: DbusSessionConnection,
+  owner: string,
+  session: string,
+  items: string[]
+): Promise<Buffer | null> {
   const [rawValues] = await connection.call({
     ...SECRET_SERVICE,
+    destination: owner,
     member: 'GetSecrets',
     signature: 'aoo',
     body: [items, session]
