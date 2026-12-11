@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { evaluateHookTurn, readTuiIdleHookTurn } from './tui-idle-hook-lane'
 
-const NOW = Date.now()
+const NOW = 1_800_000_000_000
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
 
 /** A Claude turn ended while a background shell it started keeps running. */
@@ -35,6 +35,13 @@ function verdict(row: typeof held & Record<string, unknown>, lastInputAt?: numbe
 }
 
 describe('a Claude pane held only by background shells', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('takes input, even once its hold outlives the freshness window', () => {
     expect(verdict(held)).toEqual({ kind: 'ready-weak' })
     const aged = NOW - AGENT_STATUS_STALE_AFTER_MS - 60_000
