@@ -1,6 +1,6 @@
 // The Bots section's Orca Cloud reads: the team's cloud bots, the caller's Needs you, and the recent
-// runs that say which bots are at work. The bots and runs are read once a minute only while the
-// group is listed and the window shows; Needs you keeps the header dot's one read either way.
+// runs that say which bots are at work, once a minute and only while the rows are listed and the
+// window shows.
 import { useMemo, useSyncExternalStore } from 'react'
 import {
   getWindowParkVisible,
@@ -17,10 +17,10 @@ const RECENT_RUNS = 50
 
 export type CloudBotsSidebar =
   | { state: 'off' }
-  | { state: 'folded'; needsYou: number }
+  | { state: 'folded' }
   | { state: 'loading' }
   | { state: 'error'; failure: CloudBotsFailure; reload: () => void }
-  | { state: 'ready'; rows: CloudBotSidebarRow[]; needsYou: number }
+  | { state: 'ready'; rows: CloudBotSidebarRow[] }
 
 /** `listed`: the Bots section is unfolded, so the group's rows show. */
 export function useCloudBotsSidebar(listed: boolean): CloudBotsSidebar {
@@ -34,7 +34,7 @@ export function useCloudBotsSidebar(listed: boolean): CloudBotsSidebar {
   // Folded or hidden, the rows aren't read; unfolding shows the last answer while it re-reads.
   const rowsShown = on && listed && visible
   const bots = useCloudBotsQuery('listBots', rowsShown ? {} : null, SIDEBAR_POLL_MS)
-  const needsYou = useCloudBotsQuery('needsYou', on ? {} : null, SIDEBAR_POLL_MS)
+  const needsYou = useCloudBotsQuery('needsYou', rowsShown ? {} : null, SIDEBAR_POLL_MS)
   const runs = useCloudBotsQuery(
     'listRuns',
     rowsShown ? { limit: RECENT_RUNS } : null,
@@ -51,8 +51,7 @@ export function useCloudBotsSidebar(listed: boolean): CloudBotsSidebar {
     return { state: 'off' }
   }
   if (!rowsShown) {
-    // The header's dot still reads Needs you.
-    return { state: 'folded', needsYou: items?.length ?? 0 }
+    return { state: 'folded' }
   }
   if (bots.state === 'error') {
     return { state: 'error', failure: bots.failure, reload: bots.reload }
@@ -61,5 +60,5 @@ export function useCloudBotsSidebar(listed: boolean): CloudBotsSidebar {
     return { state: 'loading' }
   }
   // Needs you and runs only add to the rows: a failed read leaves them unmarked, not broken.
-  return { state: 'ready', rows, needsYou: items?.length ?? 0 }
+  return { state: 'ready', rows }
 }

@@ -33,13 +33,27 @@ export function BotPanelHostLine({
       </div>
     )
   }
-  const runsOn = t('bots.panel.runsOn', 'Runs on {{host}}', { host })
   const status =
     down === 'connecting'
       ? botHostDownText(t, down)
       : offline
         ? t('bots.panel.disconnected', 'Disconnected')
         : children(true)
+  return <BotHostLineView host={host} status={status} title={offline ? undefined : title} />
+}
+
+/** The host line itself, for a host that isn't an execution host too (an Orca Cloud bot's page). */
+export function BotHostLineView({
+  host,
+  status,
+  title
+}: {
+  host: string
+  status: React.ReactNode
+  title?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const runsOn = t('bots.panel.runsOn', 'Runs on {{host}}', { host })
   return (
     <div className={`@container/host-line flex min-w-0 items-center gap-1 ${LINE}`}>
       {/* The host gives way before the status; on a line too short for both, only its icon stays. */}
@@ -59,7 +73,7 @@ export function BotPanelHostLine({
           <span className="@max-[10rem]/host-line:hidden" aria-hidden>
             ·
           </span>
-          <span className="min-w-0 flex-1 truncate" title={offline ? undefined : title}>
+          <span className="min-w-0 flex-1 truncate" title={title}>
             {status}
           </span>
         </>

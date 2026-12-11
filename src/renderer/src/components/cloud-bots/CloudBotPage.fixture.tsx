@@ -11,8 +11,7 @@ import {
   installCloudBotsFixtureApi,
   ok
 } from './cloud-bots-api-fixtures'
-import { BOT, bot, me } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
-import { BotSummary } from '../../../../shared/cloud-bots/cloud-bots-wire'
+import { BOT } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
 const page = (request: Omit<CloudBotPageRequest, 'key'>) => () => (
   <div className="h-[720px]">
@@ -27,7 +26,6 @@ const live = () =>
     needsYou: () => ok({ items: NEEDS_YOU }),
     getRun: () => ok(RUNS.needsYou),
     getSetupChecks: () => ok(CHECKS.running),
-    listBots: () => ok({ bots: [BotSummary.parse({ ...bot, me })] }),
     getOrgSettings: () =>
       ok({ settings: { blockBotMerges: false, setByUserId: null, setAt: null } })
   })
@@ -74,32 +72,4 @@ export const loading = defineFixture({
   setup: () =>
     installCloudBotsFixtureApi({ getBot: PENDING, listRuns: PENDING, needsYou: PENDING }),
   render: page({ botId: BOT, view: 'runs' })
-})
-
-/** The team's cloud bots, with what needs you across them. */
-export const teamList = defineFixture({
-  width: 760,
-  setup: live,
-  render: page({ botId: null, view: 'runs' })
-})
-
-/** No cloud bots yet. */
-export const teamEmpty = defineFixture({
-  width: 760,
-  setup: () =>
-    installCloudBotsFixtureApi({
-      listBots: () => ok({ bots: [] }),
-      needsYou: () => ok({ items: [] })
-    }),
-  render: page({ botId: null, view: 'runs' })
-})
-
-export const teamError = defineFixture({
-  width: 760,
-  setup: () =>
-    installCloudBotsFixtureApi({
-      listBots: () => ({ ok: false, error: { code: 'not_available', status: 403 } }),
-      needsYou: () => ok({ items: [] })
-    }),
-  render: page({ botId: null, view: 'runs' })
 })

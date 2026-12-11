@@ -5,7 +5,6 @@ import React from 'react'
 import {
   Bot,
   CalendarClock,
-  Cloud,
   Cpu,
   GitBranch,
   Globe,
@@ -35,7 +34,7 @@ export function CloudBotPlacementGroup({ bot }: { bot: Bot }): React.JSX.Element
   return (
     <SettingsInsetGroup title={t('cloudBots.access.placement', 'Where it runs')}>
       <SettingsInsetRow
-        icon={<Cloud />}
+        icon={<Server />}
         title={t('cloudBots.access.botRunsOn', 'Bot runs on')}
         value={placeLabel(botRunsOn, t)}
         detail={t(

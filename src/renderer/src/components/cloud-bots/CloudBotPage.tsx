@@ -1,8 +1,8 @@
 // A cloud bot's page over the workspace: ask it, follow its runs, answer what it needs, and its
-// settings. With no bot it lists the team's cloud bots. One open at a time, like Bot templates.
+// settings. One open at a time, like Bot templates. Its header reads like any bot's: Orca Cloud is
+// just the host it runs on.
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { Cloud } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -15,10 +15,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
+import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
+import { BotHostLineView } from '../bots/BotPanelHostLine'
 import { cloudBotsCall, cloudBotsFailureCopy, mutation } from './cloud-bots-call'
 import {
   closeCloudBotPage,
-  openCloudBotPage,
   type CloudBotPageRequest,
   type CloudBotPageView
 } from './cloud-bot-page-open'
@@ -46,25 +47,16 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
   const [runId, setRunId] = useState<string | null>(request.runId ?? null)
   const meUserId = useMeUserId()
   const botId = request.botId
-  const bot = useCloudBotsQuery('getBot', botId ? { botId } : null)
-  const bots = useCloudBotsQuery('listBots', botId ? null : {}, LIST_POLL_MS, HIDDEN_PAUSE)
-  const runs = useCloudBotsQuery(
-    'listRuns',
-    botId ? { botId, limit: 50 } : null,
-    LIST_POLL_MS,
-    HIDDEN_PAUSE
-  )
+  const bot = useCloudBotsQuery('getBot', { botId })
+  const runs = useCloudBotsQuery('listRuns', { botId, limit: 50 }, LIST_POLL_MS, HIDDEN_PAUSE)
   const needsYou = useCloudBotsQuery('needsYou', {}, LIST_POLL_MS, HIDDEN_PAUSE)
   const needs = useCloudBotNeedsYou(() => {
     needsYou.reload()
     runs.reload()
   })
-  const name =
-    bot.state === 'ready' ? bot.value.bot.name : t('cloudBots.page.title', 'Orca Cloud bots')
+  const name = bot.state === 'ready' ? bot.value.bot.name : t('cloudBots.page.botFallback', 'Bot')
   const items =
-    needsYou.state === 'ready'
-      ? needsYou.value.items.filter((item) => !botId || item.botId === botId)
-      : []
+    needsYou.state === 'ready' ? needsYou.value.items.filter((item) => item.botId === botId) : []
   const paused =
     bot.state === 'ready' && bot.value.bot.state !== 'enabled'
       ? bot.value.bot.pauseReason === 'agent_login_needed'
@@ -101,196 +93,131 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
       >
         <DialogHeader>
           <DialogTitle>
-            <span className="flex items-center gap-2">
-              <Cloud aria-hidden className="size-4 text-muted-foreground" />
-              <span className="min-w-0 truncate">{name}</span>
-            </span>
+            {bot.state === 'loading' ? (
+              <Skeleton className="h-5 w-40" />
+            ) : (
+              <span className="block truncate">{name}</span>
+            )}
           </DialogTitle>
-          <DialogDescription>
-            {bot.state === 'ready'
-              ? t(
-                  'cloudBots.page.descriptionHarness',
-                  'Works in {{repo}} on Orca Cloud with {{agent}}',
-                  {
-                    repo: bot.value.policy.repo.fullName,
-                    agent: cloudBotHarnessLabel(bot.value.policy.harness.agent)
-                  }
-                )
-              : t(
-                  'cloudBots.page.listDescription',
-                  'Bots that run on Orca Cloud while your computer is off'
-                )}
+          <DialogDescription asChild>
+            <div>
+              <BotHostLineView
+                host={ORCA_CLOUD_LABEL}
+                status={
+                  bot.state === 'ready'
+                    ? t('cloudBots.page.worksIn', 'Works in {{repo}} with {{agent}}', {
+                        repo: bot.value.policy.repo.fullName,
+                        agent: cloudBotHarnessLabel(bot.value.policy.harness.agent)
+                      })
+                    : null
+                }
+              />
+            </div>
           </DialogDescription>
         </DialogHeader>
-        {botId ? (
-          <Tabs
-            value={view}
-            onValueChange={(next) => {
-              if (next === 'runs' || next === 'needs-you' || next === 'settings') {
-                setView(next)
-              }
-              setRunId(null)
-            }}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <TabsList variant="line">
-              <TabsTrigger value="runs">{t('cloudBots.page.runs', 'Runs')}</TabsTrigger>
-              <TabsTrigger value="needs-you">
-                {items.length
-                  ? t('cloudBots.page.needsYouCount', 'Needs you ({{count}})', {
-                      count: items.length
-                    })
-                  : t('cloudBots.page.needsYou', 'Needs you')}
-              </TabsTrigger>
-              <TabsTrigger value="settings">{t('cloudBots.page.settings', 'Settings')}</TabsTrigger>
-            </TabsList>
-            <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 pt-3 scrollbar-sleek">
-              <TabsContent value="runs">
-                <div className="space-y-4">
-                  {runId ? (
-                    <CloudBotRunContainer
-                      runId={runId}
-                      meUserId={meUserId}
-                      needsYou={items}
-                      onBack={() => setRunId(null)}
-                      onNeedsYouChanged={needsYou.reload}
-                    />
-                  ) : (
-                    <>
-                      <CloudBotAskComposer
-                        botName={name}
-                        disabled={cannotAsk ?? paused}
-                        onSend={async (text, { noPr }) => {
-                          const result = await cloudBotsCall('startConversation', {
-                            botId,
-                            body: {
-                              ...mutation(),
-                              text,
-                              ...(noPr ? { publish: 'off' as const } : {})
-                            }
-                          })
-                          if (!result.ok) {
-                            toast.error(cloudBotsFailureCopy(result.error, t))
-                            return false
+        <Tabs
+          value={view}
+          onValueChange={(next) => {
+            if (next === 'runs' || next === 'needs-you' || next === 'settings') {
+              setView(next)
+            }
+            setRunId(null)
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabsList variant="line">
+            <TabsTrigger value="runs">{t('cloudBots.page.runs', 'Runs')}</TabsTrigger>
+            <TabsTrigger value="needs-you">
+              {items.length
+                ? t('cloudBots.page.needsYouCount', 'Needs you ({{count}})', {
+                    count: items.length
+                  })
+                : t('cloudBots.page.needsYou', 'Needs you')}
+            </TabsTrigger>
+            <TabsTrigger value="settings">{t('cloudBots.page.settings', 'Settings')}</TabsTrigger>
+          </TabsList>
+          <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 pt-3 scrollbar-sleek">
+            <TabsContent value="runs">
+              <div className="space-y-4">
+                {runId ? (
+                  <CloudBotRunContainer
+                    runId={runId}
+                    meUserId={meUserId}
+                    needsYou={items}
+                    onBack={() => setRunId(null)}
+                    onNeedsYouChanged={needsYou.reload}
+                  />
+                ) : (
+                  <>
+                    <CloudBotAskComposer
+                      botName={name}
+                      disabled={cannotAsk ?? paused}
+                      onSend={async (text, { noPr }) => {
+                        const result = await cloudBotsCall('startConversation', {
+                          botId,
+                          body: {
+                            ...mutation(),
+                            text,
+                            ...(noPr ? { publish: 'off' as const } : {})
                           }
-                          setRunId(result.value.runId)
-                          runs.reload()
-                          return true
-                        }}
+                        })
+                        if (!result.ok) {
+                          toast.error(cloudBotsFailureCopy(result.error, t))
+                          return false
+                        }
+                        setRunId(result.value.runId)
+                        runs.reload()
+                        return true
+                      }}
+                    />
+                    {runs.state === 'ready' ? (
+                      <CloudBotRunsList
+                        runs={runs.value.runs}
+                        onOpen={(run) => setRunId(run.runId)}
                       />
-                      {runs.state === 'ready' ? (
-                        <CloudBotRunsList
-                          runs={runs.value.runs}
-                          onOpen={(run) => setRunId(run.runId)}
-                        />
-                      ) : runs.state === 'error' ? (
-                        <InlineError
-                          title={t('cloudBots.runs.loadFailed', 'Couldn’t load runs.')}
-                          detail={cloudBotsFailureCopy(runs.failure, t)}
-                          retryLabel={t('cloudBots.retry', 'Retry')}
-                          onRetry={runs.reload}
-                        />
-                      ) : (
-                        <div className="space-y-2">
-                          <Skeleton className="h-10 w-full" />
-                          <Skeleton className="h-10 w-full" />
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </TabsContent>
-              <TabsContent value="needs-you">
-                <CloudBotNeedsYouList
-                  items={items}
-                  handlers={{
-                    ...needs.handlers,
-                    openRun: (item) => {
-                      setView('runs')
-                      setRunId(item.runId ?? null)
-                    }
-                  }}
-                />
-              </TabsContent>
-              <TabsContent value="settings">
+                    ) : runs.state === 'error' ? (
+                      <InlineError
+                        title={t('cloudBots.runs.loadFailed', 'Couldn’t load runs.')}
+                        detail={cloudBotsFailureCopy(runs.failure, t)}
+                        retryLabel={t('cloudBots.retry', 'Retry')}
+                        onRetry={runs.reload}
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-10 w-full" />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </TabsContent>
+            <TabsContent value="needs-you">
+              <CloudBotNeedsYouList
+                items={items}
+                handlers={{
+                  ...needs.handlers,
+                  openRun: (item) => {
+                    setView('runs')
+                    setRunId(item.runId ?? null)
+                  }
+                }}
+              />
+            </TabsContent>
+            <TabsContent value="settings">
+              <div className="space-y-5">
                 <CloudBotSettingsContainer
                   bot={bot}
                   meUserId={meUserId}
                   initialCheckId={request.checkId}
                   {...(request.section ? { initialSection: request.section } : {})}
                 />
-              </TabsContent>
-            </div>
-          </Tabs>
-        ) : (
-          <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 scrollbar-sleek">
-            {bots.state === 'ready' ? (
-              bots.value.bots.length ? (
-                <section className="space-y-1">
-                  <h4 className="text-xs font-medium text-muted-foreground">
-                    {t('cloudBots.page.bots', 'Bots')}
-                  </h4>
-                  <ul className="-mx-2">
-                    {bots.value.bots.map((entry) => (
-                      <li key={entry.botId}>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent/60"
-                          onClick={() => openCloudBotPage({ botId: entry.botId, view: 'runs' })}
-                        >
-                          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                          {entry.state !== 'enabled' ? (
-                            <span className="text-xs text-muted-foreground">
-                              {t('cloudBots.page.paused', 'Paused')}
-                            </span>
-                          ) : null}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  {t(
-                    'cloudBots.page.empty',
-                    'No cloud bots yet. Make one with New bot → Orca Cloud.'
-                  )}
-                </p>
-              )
-            ) : bots.state === 'error' ? (
-              <InlineError
-                title={t('cloudBots.page.loadFailed', 'Couldn’t load cloud bots.')}
-                detail={cloudBotsFailureCopy(bots.failure, t)}
-                retryLabel={t('cloudBots.retry', 'Retry')}
-                onRetry={bots.reload}
-              />
-            ) : (
-              <div className="space-y-2">
-                <Skeleton className="h-9 w-full" />
-                <Skeleton className="h-9 w-full" />
+                {/* The team's switch, here now that there's no team list to hold it. */}
+                <CloudBotOrgSettings />
               </div>
-            )}
-            {items.length ? (
-              <section className="space-y-1">
-                <h4 className="text-xs font-medium text-muted-foreground">
-                  {t('cloudBots.page.needsYou', 'Needs you')}
-                </h4>
-                <CloudBotNeedsYouList
-                  items={items}
-                  handlers={needs.handlers}
-                  botNames={
-                    new Map(
-                      bots.state === 'ready'
-                        ? bots.value.bots.map((entry) => [entry.botId, entry.name])
-                        : []
-                    )
-                  }
-                />
-              </section>
-            ) : null}
-            <CloudBotOrgSettings />
+            </TabsContent>
           </div>
-        )}
+        </Tabs>
         {needs.dialog}
       </DialogContent>
     </Dialog>

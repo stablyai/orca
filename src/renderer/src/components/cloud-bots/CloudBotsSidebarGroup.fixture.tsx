@@ -76,8 +76,7 @@ const frame = (children: React.ReactNode) => (
 
 export const rows = defineFixture({
   width: 300,
-  render: () =>
-    frame(<CloudBotsSidebarGroup sidebar={{ state: 'ready', rows: ROWS, needsYou: 2 }} />)
+  render: () => frame(<CloudBotsSidebarGroup sidebar={{ state: 'ready', rows: ROWS }} />)
 })
 
 export const loading = defineFixture({
