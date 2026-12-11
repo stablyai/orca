@@ -325,12 +325,29 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     // Home Wi-Fi joins seconds later, well inside the throttle that round booked.
     now += 5_000
     answering.add(LAN)
-    follower.onNetworkChange()
+    follower.onNetworkMoved()
     await answer(2, [TAILNET, LAN])
     await settleDial(3)
     await settleDial(4)
     await vi.waitFor(() => expect(follower.directEndpoint()).toBe(LAN))
     expect(dialed).toEqual([TAILNET, LAN, TAILNET, LAN])
+    follower.stop()
+  })
+
+  it('drops a dial still in flight from the old network and starts over', async () => {
+    await savedRow(LAN)
+    const { follower, dialed, answer } = follow({
+      saved: LAN,
+      answering: new Set(),
+      onRelay: () => true
+    })
+    follower.onConnected()
+    await answer(1, [TAILNET, LAN])
+    await vi.waitFor(() => expect(dialed).toEqual([LAN]))
+    // The old dial never settles; only the abort lets the new network's round begin.
+    follower.onNetworkMoved()
+    await answer(2, [TAILNET, LAN])
+    await vi.waitFor(() => expect(dialed).toEqual([LAN, LAN]))
     follower.stop()
   })
 
@@ -344,7 +361,7 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
       onRelay: () => onRelay,
       now: () => now
     })
-    follower.onNetworkChange()
+    follower.onNetworkMoved()
     await answer(1, [TAILNET, LAN])
     await settleDial(1)
     await settleDial(2)
@@ -356,7 +373,7 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     expect(dialed).toEqual([LAN, TAILNET])
     // Direct carries the session: a network change asks the desktop nothing.
     onRelay = false
-    follower.onNetworkChange()
+    follower.onNetworkMoved()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(reads()).toBe(2)
     expect(dialed).toEqual([LAN, TAILNET])

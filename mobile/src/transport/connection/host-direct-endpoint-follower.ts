@@ -40,7 +40,7 @@ export type HostDirectEndpointFollower = {
   directEndpoint(): string
   onConnected(): void
   /** The phone joined another network, where a recent miss may now answer: one fresh round, on Relay. */
-  onNetworkChange(): void
+  onNetworkMoved(): void
   refresh(): void
   /** Abort a verification dial in flight; the next foreground refresh tries again. */
   cancel(): void
@@ -200,9 +200,10 @@ export function createHostDirectEndpointFollower(args: {
       nextReplacement = 0
       refresh()
     },
-    onNetworkChange() {
-      // Misses still in flight were on the old network and must not throttle this round.
+    onNetworkMoved() {
+      // A dial still in flight was on the old network: drop it, and let its miss throttle nothing.
       connection += 1
+      verifying?.abort()
       nextReplacement = 0
       missedAt = null
       if (args.onRelay()) {

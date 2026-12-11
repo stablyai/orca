@@ -116,9 +116,7 @@ export function startMobileEndpointLifecycle(
     nudge(reason) {
       // Why: a focus nudge can precede the AppState listener; keep the closure in
       // sync or a later supervisor swap would start with a stale background flag.
-      if (reason === 'network-change') {
-        directEndpoints.onNetworkChange()
-      } else {
+      if (reason !== 'network-change') {
         foreground = true
         directEndpoints.refresh()
       }
@@ -190,6 +188,8 @@ function createSupervisor(
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
     randomBytes: ExpoCrypto.getRandomBytes,
