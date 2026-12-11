@@ -203,6 +203,45 @@ export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequ
     | undefined
 }
 
+/** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
+export function pruneSettledBotRequests(this: OrchestrationDb, botId: string): number {
+  return withinAdmission(this, () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
+    const rows = this.db
+      .prepare(
+        `SELECT r.message_id
+           FROM bot_requests r
+           JOIN bot_request_outcomes o ON o.message_id = r.message_id
+          WHERE r.to_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
+         UNION
+         SELECT r.message_id
+           FROM bot_requests r
+           JOIN bot_request_outcomes o ON o.message_id = r.message_id
+          WHERE r.from_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
+      )
+      .all(botId, botId) as { message_id: string }[]
+    if (rows.length === 0) {
+      return 0
+    }
+    const idsJson = JSON.stringify(rows.map((row) => row.message_id))
+    const deleted = Number(
+      this.db
+        .prepare('DELETE FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))')
+        .run(idsJson).changes
+    )
+    this.db
+      .prepare(
+        'DELETE FROM bot_request_outcomes WHERE message_id IN (SELECT value FROM json_each(?))'
+      )
+      .run(idsJson)
+    return deleted
+  })
+}
+
 export type BotRequestStoreMethods = {
   admitBotRequest: typeof admitBotRequest
   reserveBotRequest: typeof reserveBotRequest
@@ -210,6 +249,7 @@ export type BotRequestStoreMethods = {
   releaseBotRequest: typeof releaseBotRequest
   botRequestBlocked: typeof botRequestBlocked
   getBotRequest: typeof getBotRequest
+  pruneSettledBotRequests: typeof pruneSettledBotRequests
 }
 
 export function attachBotRequestStore(ctor: { prototype: object }): void {
@@ -219,6 +259,7 @@ export function attachBotRequestStore(ctor: { prototype: object }): void {
     admitReservedBotRequest,
     releaseBotRequest,
     botRequestBlocked,
-    getBotRequest
+    getBotRequest,
+    pruneSettledBotRequests
   })
 }

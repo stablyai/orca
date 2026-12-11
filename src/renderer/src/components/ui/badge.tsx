@@ -33,6 +33,9 @@ const badgeVariants = cva(
         /** An uppercase kind label set before a banner title; takes its color from the parent. */
         paneLabel:
           'h-4 border-current/30 px-1.5 py-0 align-[1px] text-3xs font-semibold tracking-wider uppercase',
+        /** Solid inverted square-rounded label set before a quiet pane banner title. */
+        paneQuietLabel:
+          'h-4 cursor-default rounded border-transparent bg-foreground px-1.5 py-0 text-2xs font-semibold leading-none text-background outline-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-quiet-banner-surface @max-[22rem]:px-1',
         /** High-contrast solid pill for the active account in Settings account cards. */
         accountTag:
           'h-4 gap-1 rounded border-transparent bg-foreground px-1.5 py-0 text-3xs font-semibold leading-none text-background',
@@ -45,6 +48,8 @@ const badgeVariants = cva(
         /** A caution next to a name, such as a community plugin asking for trust. */
         warning:
           'border-status-warning-border bg-status-warning-background text-status-warning-text',
+        /** An approved or ready status next to a name, pairing with `warning`. */
+        success: 'border-status-success-border bg-status-success-background text-status-success',
         /** A skill, file or bot sitting inline in the chat message box, ringed while selected. */
         promptPill:
           'max-w-full border-border bg-secondary px-1.5 py-0 align-baseline text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring data-[muted=true]:border-dashed data-[muted=true]:opacity-70',

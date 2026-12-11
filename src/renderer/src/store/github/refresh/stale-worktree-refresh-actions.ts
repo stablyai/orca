@@ -12,7 +12,6 @@ import {
   selectDrawsNewWorktreeCards,
   selectDrawsWorktreeCardV2
 } from '@/store/appearance/worktree-card-style'
-import { resolveWorkspaceGroupBy } from '../../../../../shared/workspace-view/workspace-view-options'
 
 export const createStaleWorktreeRefreshActions = (
   get: Parameters<StateCreator<AppState>>[1]
@@ -40,7 +39,7 @@ export const createStaleWorktreeRefreshActions = (
     const branch = worktree.branch.replace(/^refs\/heads\//, '')
     const cardProps = state.worktreeCardProperties ?? []
     const shouldRefreshPR =
-      resolveWorkspaceGroupBy(state) === 'pr-status' ||
+      state.groupBy === 'pr-status' ||
       (selectDrawsNewWorktreeCards(state) && !selectDrawsWorktreeCardV2(state)
         ? cardProps.includes('status')
         : cardProps.includes('pr') || cardProps.some((property: string) => property === 'ci')) ||

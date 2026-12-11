@@ -22,7 +22,7 @@ import {
   decodeStructuredAgentSessionOptionValue,
   encodeStructuredAgentSessionOptionValue
 } from '../../../agent-session/options/selection/structured-agent-session-option-codec'
-import { ANTIGRAVITY_LEVEL_SUFFIX } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 export function resolveNativeChatSessionOptionDefaults(
@@ -160,8 +160,7 @@ export function structuredLaunchModelSeedOptions(
   agent: AgentType,
   requested: Readonly<Record<string, string>> & { model: string }
 ): Record<string, string> {
-  // A leveled Antigravity id names its effort, so default effort must not override it (#45701).
-  if (agent === 'antigravity' && ANTIGRAVITY_LEVEL_SUFFIX.test(requested.model)) {
+  if (isAntigravityLeveledModel(agent, requested.model)) {
     return { ...requested }
   }
   const agentDefaults = isTuiAgent(agent) ? settings?.agentLaunchChoices?.[agent] : undefined

@@ -31,6 +31,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.zoom',
   'browser.siteDisplay',
   'browser.setSiteColorScheme',
+  'browser.setSiteFitWidth',
   'browser.setAudioMuted',
   'browser.findInPage',
   'browser.stopFindInPage',

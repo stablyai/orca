@@ -4,9 +4,16 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
-import type { UsageWorktreeSource } from './usage-worktree-metadata'
+import type {
+  UsageFolderWorkspaceRef,
+  UsageProjectGroupHostRef,
+  UsageWorktreeSource
+} from './usage-worktree-metadata'
 
-type HistoryStore = Pick<UsageWorktreeSource, 'getRepos' | 'getAllWorktreeMeta'> & {
+type HistoryStore = Pick<
+  UsageWorktreeSource,
+  'getRepos' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
+> & {
   onWorktreeMetaWritten: (listener: (write: { worktreeId: string }) => void) => () => void
 }
 
@@ -74,6 +81,14 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   getRepos(): Repo[] {
     return this.store.getRepos()
+  }
+
+  getFolderWorkspaces(): UsageFolderWorkspaceRef[] {
+    return this.store.getFolderWorkspaces?.() ?? []
+  }
+
+  getProjectGroups(): UsageProjectGroupHostRef[] {
+    return this.store.getProjectGroups?.() ?? []
   }
 
   getAllWorktreeMeta(): Record<string, Pick<WorktreeMeta, 'displayName'>> {

@@ -43,7 +43,7 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => `Suggested: ${value.suggestion.title}`)
   },
   'bot look-around set': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const every = getOptionalStringFlag(flags, 'every')
     const focus = flags.get('focus')

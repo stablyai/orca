@@ -172,8 +172,10 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
       call.signal,
       {
         beforeSend,
+        onDispatched: call.onDispatched,
         prepareRequest: call.prepareRequest,
         prepareGuard: call.prepareGuard,
+        responseTimeoutMs: call.responseTimeoutMs,
         idlePassive: call.idlePassive
       }
     )
