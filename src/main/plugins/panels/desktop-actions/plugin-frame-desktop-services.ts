@@ -29,9 +29,17 @@ let services: PluginDesktopFrameServices | null = null
 let askOncePromise: Promise<ReturnType<typeof createPluginConfirmationGate>> | null = null
 
 function getAskOnce(): Promise<ReturnType<typeof createPluginConfirmationGate>> {
-  askOncePromise ??= import('../../consent/plugin-confirmation-gate').then(
-    ({ createPluginConfirmationGate: createGate }) => createGate()
-  )
+  if (!askOncePromise) {
+    const pending = import('../../consent/plugin-confirmation-gate')
+      .catch((error: unknown) => {
+        if (askOncePromise === pending) {
+          askOncePromise = null
+        }
+        throw error
+      })
+      .then(({ createPluginConfirmationGate: createGate }) => createGate())
+    askOncePromise = pending
+  }
   return askOncePromise
 }
 

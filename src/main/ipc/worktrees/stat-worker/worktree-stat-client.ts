@@ -151,6 +151,21 @@ let hasLocalCheckpoints = false
 let localClearGen = 0
 let localQueries: Promise<WorktreeStatQueries> | undefined
 
+function loadLocalQueries(): Promise<WorktreeStatQueries> {
+  if (!localQueries) {
+    const pending = import('./worktree-stat-queries')
+      .catch((error: unknown) => {
+        if (localQueries === pending) {
+          localQueries = undefined
+        }
+        throw error
+      })
+      .then((m) => new m.WorktreeStatQueries())
+    localQueries = pending
+  }
+  return localQueries
+}
+
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner
   statOwners.add(owner)
@@ -200,8 +215,7 @@ export async function readWorktreeStats(
     return response.result
   }
   const gen = localClearGen
-  localQueries ??= import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
-  const queries = await localQueries
+  const queries = await loadLocalQueries()
   hasLocalCheckpoints = true
   return queries.run(query, --localRevision, signal, true).finally(() => {
     if (localClearGen === gen) {

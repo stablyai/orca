@@ -32,20 +32,42 @@ export function registerDeferredDesktopCoreServices(
   providerMaintenanceReady: Promise<void>
 ): void {
   let cleanupRunnerPromise: Promise<WorkspaceCleanupRunner | null> | null = null
-  const ensureCleanupRunner = () =>
-    (cleanupRunnerPromise ??= import('../workspaces/cleanup/workspace-cleanup-runner-startup').then(
-      ({ startWorkspaceCleanupRunner }) => startWorkspaceCleanupRunner(runtime, store)
-    ))
+  const ensureCleanupRunner = (): Promise<WorkspaceCleanupRunner | null> => {
+    if (!cleanupRunnerPromise) {
+      const pending = import('../workspaces/cleanup/workspace-cleanup-runner-startup')
+        .catch((error: unknown) => {
+          if (cleanupRunnerPromise === pending) {
+            cleanupRunnerPromise = null
+          }
+          throw error
+        })
+        .then(({ startWorkspaceCleanupRunner }) => startWorkspaceCleanupRunner(runtime, store))
+      cleanupRunnerPromise = pending
+    }
+    return cleanupRunnerPromise
+  }
   registerWorkspaceCleanupRunnerLoader(runtime, ensureCleanupRunner)
 
   let starNagPromise: Promise<StarNagService> | null = null
-  const ensureStarNag = () =>
-    (starNagPromise ??= import('../star-nag/service').then(({ StarNagService }) => {
-      const starNag = new StarNagService(store, core.stats!)
-      core.starNag = starNag
-      starNag.start()
-      return starNag
-    }))
+  const ensureStarNag = (): Promise<StarNagService> => {
+    if (!starNagPromise) {
+      const pending = import('../star-nag/service')
+        .catch((error: unknown) => {
+          if (starNagPromise === pending) {
+            starNagPromise = null
+          }
+          throw error
+        })
+        .then(({ StarNagService }) => {
+          const starNag = new StarNagService(store, core.stats!)
+          core.starNag = starNag
+          starNag.start()
+          return starNag
+        })
+      starNagPromise = pending
+    }
+    return starNagPromise
+  }
   registerLazyIpcHandleGroup(STAR_NAG_IPC_CHANNELS, async (ipc) => {
     const starNag = await ensureStarNag()
     starNag.registerIpcHandlers(ipc)

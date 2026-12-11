@@ -17,7 +17,16 @@ export function registerUpdaterService(service: RegisteredUpdaterService): void 
 }
 
 export function loadUpdaterService(): Promise<typeof UpdaterServiceModule> {
-  return (serviceModulePromise ??= import('./updater-service'))
+  if (!serviceModulePromise) {
+    const pending = import('./updater-service').catch((error: unknown) => {
+      if (serviceModulePromise === pending) {
+        serviceModulePromise = null
+      }
+      throw error
+    })
+    serviceModulePromise = pending
+  }
+  return serviceModulePromise
 }
 
 export function getLoadedUpdateStatus(): UpdateStatus {
