@@ -282,6 +282,7 @@ import {
 } from './bots-look-around-params'
 import {
   BotActivityRead,
+  BotAsks,
   BotChat,
   BotChatAdoptContinuedHome,
   BotChatOpen,
@@ -1063,6 +1064,12 @@ import {
   SetOptionParams
 } from './structured-agent-session/structured-agent-session-core-params'
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
+import {
+  AgentSessionMcpAppCallToolParams,
+  AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppModelContextParams,
+  AgentSessionMcpAppReadResourceParams
+} from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
 import {
   AcknowledgeAttentionParams,
@@ -1166,6 +1173,7 @@ import {
   WebhooksList
 } from './webhooks-params'
 import {
+  WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
@@ -1345,6 +1353,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
+  'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,
+  'agentSession.mcpAppDocument': AgentSessionMcpAppDocumentParams,
+  'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
+  'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
@@ -1426,6 +1438,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
   'bots.agentChoices': BotAgentChoices,
+  'bots.asks': BotAsks,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
@@ -2526,6 +2539,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.rotate': WebhookRotate,
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
+  'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
   'workspaceCleanup.getCachedScan': null,

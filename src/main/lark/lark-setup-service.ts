@@ -1,5 +1,5 @@
 // Host-side setup & approval helpers for Feishu/Lark RPC methods (local and paired servers).
-import { randomInt, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type {
   ConnectorLarkAppStatus,
   ConnectorLarkQrPollResult,
@@ -31,7 +31,6 @@ type PendingQrEntry = {
 }
 
 const qrSessions = new Map<string, PendingQrEntry>()
-const pairingCodesByApp = new Map<string, string>()
 
 function sweepExpiredQrSessions(now: number = Date.now()): void {
   for (const [id, entry] of qrSessions) {
@@ -155,18 +154,9 @@ async function fetchUserName(client: LarkRestClient, openId: string): Promise<st
   }
 }
 
-export function getLarkPairingCode(appId: string): string | undefined {
-  return pairingCodesByApp.get(appId)
-}
-
-export function clearLarkPairingCode(appId: string): void {
-  pairingCodesByApp.delete(appId)
-}
-
 export function toLarkAppStatus(
   state: Awaited<ReturnType<LarkHostService['listAppStates']>>[number]
 ): ConnectorLarkAppStatus {
-  const pairingCode = pairingCodesByApp.get(state.appId)
   return {
     appId: state.appId,
     region: state.region,
@@ -178,7 +168,10 @@ export function toLarkAppStatus(
     ...(state.ownerName ? { ownerName: state.ownerName } : {}),
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     wsState: state.wsState,
-    ...(pairingCode ? { pairingCode } : {})
+    ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
+    ...(state.lastInboundMessageAt !== undefined
+      ? { lastInboundMessageAt: state.lastInboundMessageAt }
+      : {})
   }
 }
 
@@ -253,19 +246,15 @@ export async function saveAndConnectLarkApp(
     ]
   }))
   await host.connectAppWithRetry(saved)
-  let pairingCode: string | undefined
-  if (!ownerOpenId) {
-    pairingCode = String(randomInt(100_000, 1_000_000))
-    pairingCodesByApp.set(saved.appId, pairingCode)
-    host.router.setPairingCode(saved.appId, pairingCode)
-  }
+  const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)
   const app = toLarkAppStatus(
     states.find((s) => s.appId === saved.appId) ?? {
       ...saved,
       wsState: host.wsManager.getConnectionState(saved.appId),
       wsHistory: [],
-      apiErrors: []
+      apiErrors: [],
+      ...(pairingCode ? { pairingCode } : {})
     }
   )
   return pairingCode
