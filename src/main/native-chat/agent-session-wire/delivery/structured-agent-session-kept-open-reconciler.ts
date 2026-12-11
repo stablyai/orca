@@ -75,6 +75,9 @@ export class StructuredAgentSessionKeptOpens {
             ...(options?.requireTreeCloseProof ? { requireTreeCloseProof: true } : {})
           })
         : await unroutedProviderRelayRunLiveness(record)
+      if (this.disposed) {
+        return verdict
+      }
       if (verdict === 'gone') {
         await this.settleNow(chatKey)
       } else if (verdict === 'kept') {
@@ -249,6 +252,9 @@ export class StructuredAgentSessionKeptOpens {
           return
         }
         const verdict = await providerRelayRunLiveness(record, { fresh: true })
+        if (this.disposed) {
+          return
+        }
         if (verdict === 'gone') {
           await this.settleSerialized(id)
         } else if (verdict === 'kept') {
@@ -276,6 +282,9 @@ export class StructuredAgentSessionKeptOpens {
   }
 
   private async settleNow(sessionId: string): Promise<void> {
+    if (this.disposed) {
+      return
+    }
     const open = this.input.sessions.get(sessionId)
     const since = open ? this.opened.get(open) : undefined
     if (!open || since === undefined) {
