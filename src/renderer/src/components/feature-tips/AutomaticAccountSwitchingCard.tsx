@@ -23,11 +23,28 @@ const EXIT_ANIMATION_MS = 150
 type Stage = 'prompt' | 'saving' | 'done'
 
 /** Offers automatic account switching to people with 2+ saved accounts for one agent. */
-export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void }): JSX.Element {
+export function AutomaticAccountSwitchingCard({
+  onClose
+}: {
+  onClose: () => void
+}): JSX.Element | null {
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const prefersReducedMotion = usePrefersReducedMotion()
   const switchingOn = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
+  const blocked = useAppStore(
+    (s) =>
+      s.activeModal !== 'none' ||
+      s.contextualToursBlockingSurfaceVisible ||
+      s.sshCredentialQueue.length > 0 ||
+      s.remoteServerUpdateDialogOpen ||
+      Boolean(s.activeContextualTourId)
+  )
+  // Waits out any dialog or tour before first appearing, then stays put so its state survives.
+  const [appeared, setAppeared] = useState(false)
+  if (!appeared && !blocked) {
+    setAppeared(true)
+  }
   const [stage, setStage] = useState<Stage>('prompt')
   const [exiting, setExiting] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -56,6 +73,9 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
     leave()
   }
   useEffect(() => {
+    if (!appeared) {
+      return
+    }
     const { featureTipsSeenIds, markFeatureTipsSeen } = useAppStore.getState()
     // Seen ids persist, so a remount (e.g. the shell hidden and shown again) never re-counts the card.
     if (featureTipsSeenIds.includes(AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID)) {
@@ -63,7 +83,7 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
     }
     markFeatureTipsSeen([AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID])
     trackAutomaticAccountSwitchingCard('shown')
-  }, [])
+  }, [appeared])
 
   const leaveFromEffect = useEffectEvent(leave)
   const dismissFromEffect = useEffectEvent(dismiss)
@@ -92,7 +112,7 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
   }, [stage, hovered, focused])
 
   useEffect(() => {
-    if (stage === 'saving') {
+    if (!appeared || stage === 'saving') {
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -107,7 +127,7 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [stage])
+  }, [appeared, stage])
 
   const handleEnable = async (): Promise<void> => {
     if (stage !== 'prompt' || closingRef.current) {
@@ -140,6 +160,9 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
       : 'animate-update-card-enter'
   const dismissLabel = t('featureTips.automaticAccountSwitching.dismiss', 'Dismiss')
 
+  if (!appeared) {
+    return null
+  }
   if (stage === 'done') {
     return (
       <div className={exiting ? animationClass : undefined}>
