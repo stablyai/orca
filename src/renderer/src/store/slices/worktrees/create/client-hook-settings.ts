@@ -2,6 +2,13 @@ import type {
   RepoHookSettings,
   ShippedRepoHookSettings
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
+import { mergeShippedHookSettings } from '../../../../../../shared/workspace-setup/hooks/merge-shipped-hook-settings'
+import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { getIntlLocale, translate } from '../../../../i18n/i18n'
 
 /**
@@ -61,4 +68,26 @@ export function pickClientHookSettings(
       picked.scripts || picked.setupRunPolicy || picked.commandSourcePolicy ? picked : undefined,
     warnings
   }
+}
+
+/** The desktop-owned row whose Settings scripts travel with a runtime create. */
+function findClientHookRepo(repos: readonly Repo[], repo: Repo): Repo | undefined {
+  return (
+    repos.find((row) => repoMatchesHostIdentity(row, repo.id, LOCAL_EXECUTION_HOST_ID)) ??
+    repos.find((row) => repoMatchesHostIdentity(row, repo.id, getRepoExecutionHostId(repo)))
+  )
+}
+
+/** The repo as the runtime host will see it for this create, so the setup prompt matches admission. */
+export function withClientSetupSettings<T extends Repo>(
+  repo: T | undefined,
+  repos: readonly Repo[]
+): T | undefined {
+  if (!repo || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+    return repo
+  }
+  return mergeShippedHookSettings(
+    repo,
+    pickClientHookSettings(findClientHookRepo(repos, repo)?.hookSettings).hookSettings
+  )
 }
