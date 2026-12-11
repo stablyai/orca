@@ -96,7 +96,7 @@ export async function readKWallet(
           member,
           signature,
           body,
-          timeoutMs,
+          timeoutMs: timeoutMs ?? Math.min(5_000, Math.max(1, deadline - Date.now())),
           noAutoStart: !kdeSession
         })
       )[0]
@@ -113,9 +113,13 @@ export async function readKWallet(
     if (promptDismissed && (await secretServiceIsKWallet(connection, owner))) {
       return
     }
-    const handle = dbusNumber(
-      await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], Math.max(1, deadline - Date.now()))
-    )
+    const remainingMs = deadline - Date.now()
+    const handle =
+      remainingMs <= 0
+        ? -1
+        : await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], remainingMs)
+            .then(dbusNumber)
+            .catch(() => -1)
     if (handle < 0) {
       if (wantPassword) {
         secrets.failure = 'keyring-locked'

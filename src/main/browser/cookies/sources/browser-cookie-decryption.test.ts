@@ -84,7 +84,11 @@ describe('decryptChromiumCookieValue', () => {
     const encrypted = Buffer.concat([Buffer.from('v12'), nonce, body, cipher.getAuthTag()])
 
     const wrongKey = Buffer.alloc(32, 1)
-    const keys = { mode: 'aes-128-cbc' as const, keysByVersion: {}, portalKeys: [wrongKey, portalKey] }
+    const keys = {
+      mode: 'aes-128-cbc' as const,
+      keysByVersion: {},
+      portalKeys: [wrongKey, portalKey]
+    }
     expect(decryptChromiumCookieValue(encrypted, keys, host, 24)).toBe('v12-value')
     // Second call uses the remembered winning portal key.
     expect(decryptChromiumCookieValue(encrypted, keys, host, 24)).toBe('v12-value')

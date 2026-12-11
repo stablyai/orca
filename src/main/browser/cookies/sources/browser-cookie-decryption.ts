@@ -183,7 +183,7 @@ export function decryptChromiumEncryptedValue(
     return plaintext
   }
   const fallback = decryptAes128Cbc(ciphertext, fallbackKey)
-  // Pre-schema-24 rows carry no host hash, so an unverified primary result still stands.
+  // When schemaVersion is unknown, an unhashed primary result still stands for stripHostKeyHash to check.
   return fallback && verifyPlaintext?.(fallback) ? fallback : plaintext
 }
 
@@ -196,7 +196,7 @@ function decryptAes128Cbc(ciphertext: Buffer, key: Buffer): Buffer | null {
     // Validate PKCS#7 padding in JS so wrong-key rows don't allocate OpenSSL exceptions per cookie.
     decipher.setAutoPadding(false)
     const raw = Buffer.concat([decipher.update(ciphertext), decipher.final()])
-    const pad = raw[raw.length - 1]
+    const pad = raw.at(-1) ?? 0
     if (pad < 1 || pad > 16 || pad > raw.length) {
       return null
     }
