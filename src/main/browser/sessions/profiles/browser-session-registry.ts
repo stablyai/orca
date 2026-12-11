@@ -114,7 +114,9 @@ class BrowserSessionRegistry {
     const hydrated = this.hydrateFromPersisted(meta.profiles)
 
     // Hydration skips the default profile, so install its policies separately.
-    restoreBrowserSessionPartitionPolicies(this.getDefaultProfile())
+    const defaultProfile = this.getDefaultProfile()
+    restoreBrowserSessionPartitionPolicies(defaultProfile)
+    this.profiles.indexSession(defaultProfile.id, session.fromPartition(defaultProfile.partition))
     return hydrated && didReadBrowserSessionMeta(this.metadataPath)
   }
 
@@ -197,9 +199,7 @@ class BrowserSessionRegistry {
 
   /** Called after startup has materialized the known profile sessions. */
   profileIdForSession(candidate: Electron.Session): string | null {
-    return (
-      this.listProfiles().find((p) => session.fromPartition(p.partition) === candidate)?.id ?? null
-    )
+    return this.profiles.idForSession(candidate, (partition) => session.fromPartition(partition))
   }
 
   /** The local browser profile a partition belongs to; tabs attach only in these. */
@@ -256,6 +256,7 @@ class BrowserSessionRegistry {
       throw error
     }
     this.profiles.set(id, profile)
+    this.profiles.indexSession(id, session.fromPartition(partition))
     this.persistProfiles()
     void import('../../cookies/session-restore/browser-session-cookie-restore')
       .then(({ trackBrowserSessionCookies }) => trackBrowserSessionCookies(profile))
@@ -343,6 +344,7 @@ class BrowserSessionRegistry {
       this.profiles.set(profile.id, profile)
       if (profile.partition !== this.defaultPartition) {
         restoreBrowserSessionPartitionPolicies(profile)
+        this.profiles.indexSession(profile.id, session.fromPartition(profile.partition))
       }
     }
     return valid.length === profiles.length
