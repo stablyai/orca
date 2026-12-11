@@ -8,8 +8,25 @@ import type {
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
 export const DEFAULT_DAEMON_IDLE_SUSPEND_MS = 60_000
+export const BACKGROUNDED_SESSION_IDLE_SUSPEND_MS = 10_000
 export const EXITED_SESSION_IDLE_SUSPEND_MS = 5_000
 export const MAX_IDLE_SUSPEND_MS = 2_147_483_647
+
+export function resolveIdleSuspendDelayMs(
+  foregroundDelayMs: number | null,
+  currentDelayMs: number | null,
+  flags: { exited: boolean; backgrounded: boolean }
+): number | null {
+  if (foregroundDelayMs === null || currentDelayMs === null) {
+    return currentDelayMs
+  }
+  if (flags.exited) {
+    return Math.min(foregroundDelayMs, EXITED_SESSION_IDLE_SUSPEND_MS)
+  }
+  return flags.backgrounded
+    ? Math.min(foregroundDelayMs, BACKGROUNDED_SESSION_IDLE_SUSPEND_MS)
+    : foregroundDelayMs
+}
 
 export type EmulatorRecreateOptions = Pick<
   HeadlessEmulatorOptions,

@@ -222,6 +222,7 @@ export class Session extends SessionProcessInspection {
     return this.output.getVisibleProjection()
   }
   getPartialEscapeTailAnsi = (): string => this.output.getPartialEscapeTailAnsi()
+  setBackgrounded = (background: boolean): void => this.output.setBackgrounded(background)
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
   takePendingOutput = (
     includeSnapshot: boolean,

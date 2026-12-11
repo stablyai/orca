@@ -210,6 +210,7 @@ export abstract class DaemonPtyRuntimeState {
         .catch((error) => console.warn('[history] closeSession failed:', sessionId, error))
     }
     this.initialCwds.delete(sessionId)
+    this.probedShellCwds.delete(sessionId)
     this.wslDistrosBySessionId.delete(sessionId)
     this.wslBridgeBootIdentity.forget(sessionId)
     this.wslPaneKeysBySessionId.delete(sessionId)

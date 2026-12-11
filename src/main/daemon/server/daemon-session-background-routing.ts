@@ -24,6 +24,7 @@ export class DaemonSessionBackgroundRouting {
     if (!changed) {
       return {}
     }
+    this.options.host.setSessionBackgrounded(sessionId, background)
     if (background) {
       this.options.transientFactRelay.seedSessionScanState(
         sessionId,
