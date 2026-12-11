@@ -15,6 +15,7 @@ import {
   type MobileNativeChatSubagentSheetHistory
 } from './MobileNativeChatSubagentSheetList'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatSubagentSwitcherItem } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
 
 export function MobileNativeChatSubagentSheet({
   title,
@@ -23,6 +24,7 @@ export function MobileNativeChatSubagentSheet({
   entry,
   chain,
   entries,
+  switcher,
   available,
   receipts,
   actionablePromptIds,
@@ -41,6 +43,8 @@ export function MobileNativeChatSubagentSheet({
   entry?: NativeChatSubagentEntry
   chain: readonly string[]
   entries: ReadonlyMap<string, NativeChatSubagentEntry>
+  /** The subagents the menu lists, which the sheet can open. */
+  switcher: readonly NativeChatSubagentSwitcherItem[]
   /** Ids whose rows this chat holds, so nested groups in the sheet stay tappable. */
   available: ReadonlySet<string>
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
@@ -86,7 +90,10 @@ export function MobileNativeChatSubagentSheet({
       <View style={styles.sheet}>
         <MobileNativeChatSubagentSheetHeader
           title={title}
+          agentId={openId}
           entry={entry}
+          entries={entries}
+          switcher={switcher}
           needsYou={needsYou}
           stop={
             backgroundTasks && openId ? (

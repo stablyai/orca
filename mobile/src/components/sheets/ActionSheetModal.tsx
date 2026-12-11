@@ -13,6 +13,8 @@ export type ActionSheetAction = {
   label: string
   icon?: LucideIcon
   renderIcon?: () => ReactNode
+  /** A slot before the label, for a status dot; a pull-down menu draws it, a sheet ignores it. */
+  renderLeading?: () => ReactNode
   destructive?: boolean
   disabled?: boolean
   hint?: string

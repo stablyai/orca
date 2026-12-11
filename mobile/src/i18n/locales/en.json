@@ -4146,6 +4146,8 @@
       "ran_other": "Ran {{count}} subagents",
       "tokens": "{{value0}} tokens",
       "unnamed": "Subagent",
+      "mainAgent": "Main agent",
+      "openMenu": "Open subagent menu: {{name}}",
       "openTranscript": "Open transcript",
       "backToParent": "Back to {{name}}",
       "noSteps": "No steps yet",

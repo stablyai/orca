@@ -1,28 +1,25 @@
-import { disambiguateSubagentLabels } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import { nativeChatSubagentChain } from './native-chat-subagent-scope'
+import { disambiguateSubagentLabels } from './native-chat-subagent-items'
+import type { NativeChatSubagentEntry } from '../../native-chat-types'
 
 export type NativeChatSubagentSwitcherItem = { id: string; label: string; depth: number }
 
-/** Every subagent, each spawner's children right under it; repeated or missing names get ordinals. */
+/** Every openable subagent, each spawner's children right under it; repeated or missing names get ordinals. */
 export function nativeChatSubagentSwitcherItems(
   entries: ReadonlyMap<string, NativeChatSubagentEntry>,
-  subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>,
+  openable: ReadonlySet<string>,
+  chainOf: (agentId: string) => readonly string[],
   unnamed: string
 ): readonly NativeChatSubagentSwitcherItem[] {
   const ids = [
-    ...entries.keys(),
-    ...Array.from(subagentRows.keys()).filter((id) => !entries.has(id))
+    ...Array.from(entries.keys()).filter((id) => openable.has(id)),
+    ...Array.from(openable).filter((id) => !entries.has(id))
   ]
   const labels = new Map(
     disambiguateSubagentLabels(ids.map((id) => entries.get(id)?.label ?? unnamed)).map(
       (label, index) => [ids[index]!, label]
     )
   )
-  const parentOf = new Map(
-    ids.map((id) => [id, nativeChatSubagentChain(id, subagentRows).at(-2) ?? null])
-  )
+  const parentOf = new Map(ids.map((id) => [id, chainOf(id).at(-2) ?? null]))
   // Each spawner's children in roster order, so placing every subagent visits each once.
   const childrenOf = new Map<string | null, string[]>()
   for (const id of ids) {

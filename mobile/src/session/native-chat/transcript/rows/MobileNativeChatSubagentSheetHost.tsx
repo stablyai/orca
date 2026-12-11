@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   NativeChatMessage,
@@ -9,6 +9,8 @@ import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobi
 import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
 import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
+import { nativeChatSubagentSwitcherItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import { mobileNativeChatSubagentChain } from '../projection/mobile-native-chat-subagent-scope'
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
@@ -60,6 +62,18 @@ export function MobileNativeChatSubagentSheetHost({
     onOpen: subagents?.onOpen,
     onClose: subagents?.onClose ?? NO_CLOSE
   })
+  const unnamed = t('chat.subagentGroup.unnamed', 'Subagent')
+  const rows = subagents?.rows
+  const switcher = useMemo(
+    () =>
+      nativeChatSubagentSwitcherItems(
+        subagents?.entries ?? EMPTY_ENTRIES,
+        sheet.available,
+        (agentId) => mobileNativeChatSubagentChain(agentId, rows ?? EMPTY_ROWS),
+        unnamed
+      ),
+    [subagents?.entries, rows, sheet.available, unnamed]
+  )
   if (!sheet.agentId || !subagents) {
     return null
   }
@@ -72,6 +86,7 @@ export function MobileNativeChatSubagentSheetHost({
       entry={entry}
       chain={sheet.chain}
       entries={subagents.entries}
+      switcher={switcher}
       available={sheet.available}
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
