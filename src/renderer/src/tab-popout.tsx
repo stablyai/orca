@@ -21,6 +21,8 @@ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
+import { useAppMenuPaste } from './hooks/clipboard/menu/useAppMenuPaste'
+import { APP_MENU_PASTE_EVENT } from './lib/clipboard/menu/app-menu-paste'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import { structuredAgentSessionTargetForHost } from './runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -58,6 +60,7 @@ applyPopoutFonts(startupSettings)
 function TabPopoutSettingsSync(): null {
   const settings = useAppStore((state) => state.settings)
   useReduceVisualEffects(settings?.reduceVisualEffects)
+  useAppMenuPaste()
   useAppThemePaint()
 
   useEffect(() => {
@@ -142,9 +145,25 @@ function FloatingTerminalView({ ptyId }: { ptyId: string }): React.JSX.Element {
       window.api.pty.resize(ptyId, term.cols, term.rows)
     })
     observer.observe(container)
+    const onAppMenuPaste = (event: Event): void => {
+      if (!container.contains(document.activeElement)) {
+        return
+      }
+      event.preventDefault()
+      void window.api.ui
+        .readClipboardText()
+        .then((text) => {
+          if (text) {
+            term.paste(text)
+          }
+        })
+        .catch(() => undefined)
+    }
+    window.addEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
     term.focus()
 
     return () => {
+      window.removeEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
       observer.disconnect()
       onInput.dispose()
       offData()
