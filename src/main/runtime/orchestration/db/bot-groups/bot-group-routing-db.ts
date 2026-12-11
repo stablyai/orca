@@ -35,14 +35,14 @@ export class BotGroupRoutingStore {
     )
   }
 
-  olderTopicIds(
+  olderTopics(
     { groupId, threadId }: Pick<BotGroupMessage, 'groupId' | 'threadId'>,
     beforeSequence: number,
     needles: readonly string[]
-  ): string[] {
+  ): BotGroupMessage[] {
     return listBotGroupRoomMessages
       .call(this.db, groupId, threadId, 80, beforeSequence, needles)
-      .map((message) => message.id)
+      .toReversed()
   }
 
   set(id: string, receipt: BotGroupRoutingReceipt): void {

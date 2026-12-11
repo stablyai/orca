@@ -206,11 +206,10 @@ export async function deliverRemoteAsks(
           } catch (error) {
             const refused = refusedAsk(error)
             for (const ask of computerAsks) {
-              if (options.routed && !routedAskStillOwed(groups, message, ask)) {
-                await settleAsk(groups, message, ask.requestId, { state: 'failed' })
-                continue
-              }
-              await settleAsk(groups, message, ask.requestId, { state: 'failed', ...refused })
+              await settleAsk(groups, message, ask.requestId, {
+                state: 'failed',
+                ...(options.routed && !routedAskStillOwed(groups, message, ask) ? {} : refused)
+              })
             }
             return
           }
@@ -222,10 +221,8 @@ export async function deliverRemoteAsks(
           })
           try {
             for (const ask of computerAsks) {
-              if (
-                (message.reportOperationId || message.topicTakeover) &&
-                !routedAskStillOwed(groups, message, ask)
-              ) {
+              if (options.routed && !routedAskStillOwed(groups, message, ask)) {
+                await settleAsk(groups, message, ask.requestId, { state: 'failed' })
                 continue
               }
               try {
@@ -313,13 +310,15 @@ async function settleAsk(
 ): Promise<void> {
   await runKeyedSerializedOperation(groups.queues, message.groupId, async () => {
     const current = groups.store.message(message.id)
-    if (!current?.remoteAsks?.some((ask) => ask.requestId === requestId)) {
+    const sending = (ask: BotGroupRemoteAsk) =>
+      ask.requestId === requestId && ask.state === 'sending' && !ask.reply
+    if (!current?.remoteAsks?.some(sending)) {
       return
     }
     groups.store.update({
       ...current,
       remoteAsks: current.remoteAsks.map((ask) =>
-        ask.requestId === requestId && !ask.reply
+        sending(ask)
           ? { ...(outcome.error ? newError(ask, outcome) : ask), state: outcome.state }
           : ask
       )

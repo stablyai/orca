@@ -26,9 +26,20 @@ export function stopBotGroup(
     const members = previous.members.map((member) =>
       stopping(member) ? { ...member, stoppedThroughSequence: sequence } : member
     )
-    stopPendingBotGroupRemoteRoutes(groups, groupId, threadId, botId)
+    for (const router of groups.activeRouterTurns.values()) {
+      if (router.groupId === groupId && router.threadId === threadId && stopping(router)) {
+        router.controller.abort()
+      }
+    }
+    const reserved = stopPendingBotGroupRemoteRoutes(groups, groupId, threadId, botId)
+    const messages = new Map(
+      [...groups.store.roomMessages(groupId, threadId, 40), ...reserved].map((message) => [
+        message.id,
+        message
+      ])
+    )
     // Remote members can't be stopped from here: their unanswered asks only say so.
-    for (const message of groups.store.roomMessages(groupId, threadId, 40)) {
+    for (const message of messages.values()) {
       const stops = (ask: NonNullable<typeof message.remoteAsks>[number]) =>
         !ask.reply && !ask.stopped && stopping({ botId: botGroupRemoteKey(ask) })
       if (message.remoteAsks?.some(stops)) {

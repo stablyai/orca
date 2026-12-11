@@ -6,6 +6,11 @@ import { expect, it, onTestFinished } from 'vitest'
 import * as z from 'zod'
 import { BotGroupMessageSchema, type BotGroup } from '../../shared/bots/bot-group-schema'
 import type { BotGroupDisplayPlacement } from '../../shared/bots/bot-group-display-placement'
+import {
+  readBotGroupTranscript,
+  reduceBotGroupTranscript
+} from '../../shared/bots/bot-group-transcript'
+import { BotGroupSchema } from '../../shared/bots/bot-group-record-schema'
 import { buildBotGroupThreadForest } from '../../shared/bots/bot-group-thread-tree'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -61,8 +66,8 @@ const bots = [
   { id: 'writer', name: 'Writer', avatar: null, agent: 'claude', hostId: 'local', paused: false }
 ]
 
-function openRoom(path: string) {
-  const db = new OrchestrationDb(path)
+function openRoom(database: string | OrchestrationDb) {
+  const db = typeof database === 'string' ? new OrchestrationDb(database) : database
   const ports = {
     getRuntimeId: () => 'placement-test',
     getOrchestrationDb: () => db,
@@ -110,7 +115,12 @@ function openRoom(path: string) {
   }
   const read = async (overrides: Record<string, unknown> = {}) =>
     z
-      .object({ messages: z.array(BotGroupMessageSchema), hasEarlier: z.boolean() })
+      .object({
+        group: BotGroupSchema,
+        messages: z.array(BotGroupMessageSchema),
+        hasEarlier: z.boolean(),
+        replyCursor: z.number().optional()
+      })
       .parse(await ok('read', { groupId: ROOM, ...overrides }))
   const move = (messageId: string, displayPlacement: BotGroupDisplayPlacement) =>
     ok('reparent', { groupId: ROOM, messageId, displayPlacement })
@@ -120,14 +130,26 @@ function openRoom(path: string) {
 async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'orca-display-placement-'))
   const path = join(dir, 'orca.db')
-  const fixture = openRoom(path)
-  let databaseOpen = true
+  let database: OrchestrationDb | undefined
+  let disposeRig: (() => Promise<void>) | undefined
   const closeDatabase = () => {
-    if (databaseOpen) {
-      databaseOpen = false
-      fixture.db.close()
-    }
+    const db = database
+    database = undefined
+    db?.close()
   }
+  onTestFinished(async () => {
+    try {
+      await disposeRig?.()
+    } finally {
+      try {
+        closeDatabase()
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  })
+  database = new OrchestrationDb(path)
+  const fixture = openRoom(database)
   fixture.groups.store.put(room)
   const dispatched: StructuredAgentSessionDispatchInput[] = []
   const writerProviderSessionId = randomUUID()
@@ -154,20 +176,18 @@ async function setup() {
       }
     })
   })
-  setStructuredAgentSessionHost(rig.host)
-  onTestFinished(async () => {
+  disposeRig = async () => {
     try {
-      if (databaseOpen) {
+      if (database) {
         await eventually(() => expect(fixture.groups.deliveries.size).toBe(0))
       }
     } finally {
       stopAgentSessionAttachments()
       setStructuredAgentSessionHost(null)
       await rig.dispose()
-      closeDatabase()
-      rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }
+  setStructuredAgentSessionHost(rig.host)
   expect(
     await rig.host.attach(
       QUEUED_RIG_CALLER,
@@ -563,4 +583,231 @@ it.each<{ name: string; options: RpcDispatchStreamingOptions }>([
     target,
     { ...source, displayPlacement }
   ])
+})
+
+it('moves an existing child to the retried mail turn and accepts a still-open reply composer', async () => {
+  const { groups, db, send, read, call, delivered } = await setup()
+  const request = await send('@Scout Check the release')
+  const [{ operationId: requestOperationId }] = request.turns
+  await delivered(requestOperationId)
+  const run = db.createRun({
+    objective: 'Check the release',
+    coordinatorHandle: 'fixture',
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  })
+  const worker = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskSpec: 'Check',
+    taskRunId: run.id,
+    startOptions: {}
+  }).dispatch.id
+  await groups.recordWorker(Promise.resolve(requestOperationId), worker)
+  const from = `dispatch:${worker}`
+  const mailbox = `orca_session_id:${SCOUT}`
+  const receipt = db.insertMessage({
+    runId: run.id,
+    from,
+    to: mailbox,
+    type: 'worker_done',
+    subject: 'Check completed'
+  })
+  const reserve = (operationId: string) =>
+    groups.reserveMailTurn({
+      sessionId: SCOUT,
+      dispatchId: null,
+      operationId,
+      expectedRuntimeFence: 1,
+      stillOwed: () => true,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox,
+            dispatchId: null,
+            messages: [{ messageId: receipt.id, runId: run.id, from }]
+          }
+        }
+      }
+    })
+  const original = hostTestOperationId()
+  const replacement = hostTestOperationId()
+  reserve(original)
+  const parent = groups.store.operationMessage(original)!
+  const placement = { kind: 'attach', messageId: parent.id, operationId: original }
+  const child = await send('A reply to the mail turn', { displayPlacement: placement })
+
+  reserve(replacement)
+  groups.assertQueuedMessageAllowed(SCOUT, replacement)
+  expect(() => groups.assertQueuedMessageAllowed(SCOUT, original)).toThrow()
+  const page = await read()
+  const updatedPlacement = { ...placement, operationId: replacement }
+  expect(page.messages.find((message) => message.id === child.id)).toEqual({
+    ...child,
+    displayPlacement: updatedPlacement
+  })
+  expect(buildBotGroupThreadForest(page.messages)[0]).toMatchObject({
+    id: request.id,
+    children: expect.arrayContaining([
+      expect.objectContaining({
+        id: parent.id,
+        children: [
+          expect.objectContaining({
+            id: `turn:${replacement}`,
+            children: [expect.objectContaining({ id: child.id })]
+          })
+        ]
+      })
+    ])
+  })
+  expect(await send(child.text, { messageId: child.id, displayPlacement: placement })).toEqual({
+    ...child,
+    displayPlacement: updatedPlacement
+  })
+  const late = await send('Another reply from the open composer', { displayPlacement: placement })
+  expect(late.displayPlacement).toEqual(updatedPlacement)
+  expect(
+    await call('send', {
+      groupId: ROOM,
+      revision: room.revision,
+      messageId: randomUUID(),
+      text: 'Invalid turn',
+      displayPlacement: { ...placement, operationId: 'unknown-attempt' }
+    })
+  ).toMatchObject({ ok: false })
+})
+
+it('refreshes a moved older loaded message along with the latest page without changing the room revision', async () => {
+  const { current, source, read, move } = await loadPlacementPages(80)
+  const placement = { kind: 'attach' as const, messageId: 'post-2' }
+  await move('post-80', placement)
+  const updatedGroup = (await read()).group
+  const withUpdatedGroup = reduceBotGroupTranscript(current, { kind: 'group', group: updatedGroup })
+  const recent = await readBotGroupTranscript(read, withUpdatedGroup)
+  const refreshed = reduceBotGroupTranscript(withUpdatedGroup, { kind: 'recent', page: recent })
+  expect(recent.group.revision).toBe(room.revision)
+  expect(refreshed?.messages).toHaveLength(80)
+  expect(refreshed?.messages.find(({ id }) => id === source.id)).toEqual({
+    ...source,
+    displayPlacement: placement
+  })
+  expect(refreshed?.messages.at(-1)?.displayPlacement).toEqual(placement)
+  expect(refreshed?.hasEarlier).toBe(false)
+})
+
+async function loadPlacementPages(count = 120) {
+  const fixture = openRoom(':memory:')
+  const { db, groups, read, move } = fixture
+  onTestFinished(() => db.close())
+  groups.store.put(room)
+  for (let sequence = 1; sequence <= count; sequence++) {
+    groups.store.append({
+      id: `post-${sequence}`,
+      groupId: ROOM,
+      author: { kind: 'owner' },
+      text: 'Release discussion',
+      createdAt: sequence,
+      turns: []
+    })
+  }
+  const latest = await readBotGroupTranscript(read, null)
+  const earlier = await readBotGroupTranscript(read, null, latest.messages[0].sequence)
+  const current = reduceBotGroupTranscript(latest, { kind: 'earlier', page: earlier })
+  expect(current?.messages).toHaveLength(80)
+  const [source, target] = earlier.messages
+  await move(source.id, { kind: 'attach', messageId: target.id })
+  return { ...fixture, current, source }
+}
+
+it.each([
+  {
+    change: 'a second placement change',
+    update: ({ move }: ReturnType<typeof openRoom>) =>
+      move('post-43', { kind: 'attach', messageId: 'post-44' }),
+    expectedRoom: { placementRevision: 2, name: 'Release', revision: 1 },
+    secondPlacement: { kind: 'attach', messageId: 'post-44' }
+  },
+  {
+    change: 'a room configuration change',
+    update: ({ groups }: ReturnType<typeof openRoom>) =>
+      groups.store.put({ ...groups.store.get(ROOM), name: 'Updated room', revision: 2 }),
+    expectedRoom: { placementRevision: 1, name: 'Updated room', revision: 2 },
+    secondPlacement: undefined
+  }
+])(
+  'keeps both loaded pages when $change interrupts a placement refresh',
+  async ({ update, expectedRoom, secondPlacement }) => {
+    const fixture = await loadPlacementPages()
+    const { current, read } = fixture
+    let changed = false
+    const page = await readBotGroupTranscript(async (query) => {
+      if (query.beforeSequence !== undefined && !changed) {
+        changed = true
+        await update(fixture)
+      }
+      return read(query)
+    }, current)
+    const refreshed = reduceBotGroupTranscript(current, { kind: 'recent', page })
+    expect(refreshed?.messages).toHaveLength(80)
+    expect(refreshed).toMatchObject({ group: expectedRoom, hasEarlier: true })
+    expect(refreshed?.messages[0]).toMatchObject({
+      id: 'post-41',
+      displayPlacement: { kind: 'attach', messageId: 'post-42' }
+    })
+    expect(refreshed?.messages.find(({ id }) => id === 'post-43')?.displayPlacement).toEqual(
+      secondPlacement
+    )
+  }
+)
+
+it('keeps the loaded pages and their placement version until a quiet refresh can reconcile them', async () => {
+  const { current, move, read } = await loadPlacementPages()
+  const destinations = ['post-44', 'post-45', 'post-46', 'post-47', 'post-48', 'post-49']
+  const page = await readBotGroupTranscript(async (query) => {
+    if (query.beforeSequence !== undefined) {
+      const messageId = destinations.shift()
+      if (messageId) {
+        await move('post-43', { kind: 'attach', messageId })
+      }
+    }
+    return read(query)
+  }, current)
+  const deferred = reduceBotGroupTranscript(current, { kind: 'recent', page })
+  expect(deferred?.messages).toHaveLength(80)
+  expect(deferred?.group.placementRevision).toBe(current?.group.placementRevision)
+  expect(deferred?.hasEarlier).toBe(true)
+
+  const quiet = await readBotGroupTranscript(read, deferred)
+  const refreshed = reduceBotGroupTranscript(deferred, { kind: 'recent', page: quiet })
+  expect(refreshed?.messages).toHaveLength(80)
+  expect(refreshed?.hasEarlier).toBe(true)
+  expect(refreshed?.group.placementRevision).toBe((await read()).group.placementRevision)
+  expect(refreshed?.messages[0]).toMatchObject({
+    id: 'post-41',
+    displayPlacement: { kind: 'attach', messageId: 'post-42' }
+  })
+})
+
+it('resets to the latest page when room members change during a placement refresh', async () => {
+  const { current, groups, read } = await loadPlacementPages()
+  const members = room.members.slice(0, 1)
+  const page = await readBotGroupTranscript(async (query) => {
+    if (query.beforeSequence !== undefined) {
+      groups.store.put({ ...groups.store.get(ROOM), members, revision: 2 })
+    }
+    return read(query)
+  }, current)
+  const refreshed = reduceBotGroupTranscript(current, { kind: 'recent', page })
+  expect(refreshed?.messages).toHaveLength(40)
+  expect(refreshed?.messages[0]?.id).toBe('post-81')
+  expect(refreshed).toMatchObject({
+    group: { members, revision: 2, placementRevision: 1 },
+    hasEarlier: true
+  })
 })

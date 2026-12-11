@@ -282,14 +282,16 @@ export function stopPendingBotGroupRemoteRoutes(
   groupId: string,
   threadId: string | undefined,
   botId: string | undefined
-): void {
+): BotGroupMessage[] {
+  const reserved: BotGroupMessage[] = []
   for (const id of groups.routing.unsettled(groupId)) {
     const message = groups.store.message(id)
     const receipt = groups.routing.get(id)?.receipt
-    if (
-      message?.threadId !== threadId ||
-      (receipt?.stage !== 'pending' && receipt?.stage !== 'running' && receipt?.stage !== 'decided')
-    ) {
+    if (!message || message.threadId !== threadId || !receipt || receipt.stage === 'done') {
+      continue
+    }
+    if (receipt.stage === 'reserved') {
+      reserved.push(message)
       continue
     }
     const { plan } = receipt
@@ -300,4 +302,5 @@ export function stopPendingBotGroupRemoteRoutes(
       groups.routing.set(id, { ...receipt, plan: { ...plan, fallback } })
     }
   }
+  return reserved
 }

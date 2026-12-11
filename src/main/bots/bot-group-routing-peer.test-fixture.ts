@@ -13,7 +13,7 @@ import { ORCHESTRATION_METHODS } from '../runtime/rpc/methods/orchestration/orch
 import { makeTestBot } from './bot.test-fixture'
 import { ROUTE_CONFIG, setup } from './bot-group-routing.test-fixture'
 
-export async function setupPairedRouting() {
+export async function setupPairedRouting(beforeCapabilities?: () => Promise<void>) {
   const remoteDb = new OrchestrationDb(':memory:')
   onTestFinished(() => remoteDb.close())
   const remoteRuntime = new OrcaRuntimeService(null)
@@ -59,6 +59,7 @@ export async function setupPairedRouting() {
       }
     }
     if (method === 'status.get') {
+      await beforeCapabilities?.()
       return {
         capabilities: [
           ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,

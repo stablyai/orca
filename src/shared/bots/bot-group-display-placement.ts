@@ -23,6 +23,13 @@ export function sameBotGroupRoom(left: Room, right: Room): boolean {
   return left.groupId === right.groupId && left.threadId === right.threadId
 }
 
+export function botGroupHandoffOperationId(messageId: string): string | undefined {
+  if (!messageId.startsWith('handoff:')) {
+    return undefined
+  }
+  return messageId.slice('handoff:'.length, messageId.lastIndexOf(':')) || undefined
+}
+
 export function botGroupDisplayParent(
   message: BotGroupMessage,
   byOperation: (operationId: string) => BotGroupMessage | null | undefined
@@ -30,9 +37,9 @@ export function botGroupDisplayParent(
   if (message.displayPlacement) {
     return message.displayPlacement.kind === 'attach' ? message.displayPlacement : undefined
   }
-  if (message.id.startsWith('handoff:')) {
-    const operationId = message.id.slice('handoff:'.length, message.id.lastIndexOf(':'))
-    const source = operationId ? byOperation(operationId) : undefined
+  const operationId = botGroupHandoffOperationId(message.id)
+  if (operationId) {
+    const source = byOperation(operationId)
     if (
       source &&
       source.id !== message.id &&

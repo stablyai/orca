@@ -5,11 +5,7 @@ import {
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
-import {
-  BOT_GROUP_KEPT_FIELDS,
-  keepBotGroupFieldTrigger,
-  withoutClearedRoster
-} from '../../../../bots/bot-group-store-tables'
+import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import {
   appendBotGroupMessage,
@@ -45,6 +41,7 @@ import {
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 import { setBotGroupDisplayPlacement } from './bot-group-display-placement-db'
+import { BOT_GROUP_KEPT_FIELDS, keepBotGroupFieldTrigger } from './bot-group-store-triggers'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
@@ -217,7 +214,10 @@ export function botGroupExists(this: OrchestrationDbConnection, groupId: string)
   return this.db.prepare('SELECT 1 FROM bot_groups WHERE id = ?').get(groupId) !== undefined
 }
 
-export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): void {
+export function putBotGroup(
+  this: OrchestrationDbConnection,
+  { placementRevision: _placementRevision, ...group }: BotGroup
+): void {
   this.db
     .prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'

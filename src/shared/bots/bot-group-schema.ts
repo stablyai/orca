@@ -135,6 +135,7 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     ownerInput: z.object({ replyTo: BotGroupDisplayPlacementSchema.optional() }).optional(),
     topicTakeover: z.literal(true).optional(),
     reportOperationId: z.string().min(1).optional(),
+    reportSourceMessageId: z.string().min(1).optional(),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })

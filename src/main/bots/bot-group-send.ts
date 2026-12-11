@@ -13,7 +13,10 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
 import { deliverTurn } from './bot-group-delivery'
-import { botGroupDisplayTarget } from './bot-group-display-placement'
+import {
+  botGroupDisplayTarget,
+  resolveBotGroupDisplayPlacement
+} from './bot-group-display-placement'
 import { requireGroupBots } from './bot-group-membership'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { remoteAsksFor } from './bot-group-remote-question'
@@ -58,11 +61,8 @@ export async function sendBotGroupMessage(
     if (group.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeSend')
     }
-    botGroupDisplayTarget(
-      groups.store,
-      { id: input.messageId, groupId: input.groupId, threadId: input.threadId },
-      input.displayPlacement
-    )
+    const source = { id: input.messageId, groupId: input.groupId, threadId: input.threadId }
+    botGroupDisplayTarget(groups.store, source, input.displayPlacement)
     const autoRoute =
       options.autoRoute !== false &&
       (group.autoRouting?.topicClassification || group.autoRouting?.recipientSelection)
@@ -99,6 +99,11 @@ export async function sendBotGroupMessage(
       input.text,
       requestedImages
     )
+    const { placement } = resolveBotGroupDisplayPlacement(
+      groups.store,
+      source,
+      input.displayPlacement
+    )
     const post: Omit<BotGroupMessage, 'sequence' | 'turns' | 'createdAt'> = {
       id: input.messageId,
       groupId: group.id,
@@ -107,7 +112,7 @@ export async function sendBotGroupMessage(
       ...(options.authenticOwner ? { ownerInput: { replyTo: input.displayPlacement } } : {}),
       text: input.text,
       ...(images.length > 0 ? { images } : {}),
-      ...(input.displayPlacement ? { displayPlacement: input.displayPlacement } : {})
+      ...(placement ? { displayPlacement: placement } : {})
     }
     const { plan, audience } = autoRoute
       ? planBotGroupRoute(groups, group, {

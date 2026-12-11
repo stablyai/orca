@@ -1,8 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { BOT_GROUP_ROUTER_TIMEOUT_MS } from './bot-group-router-turn'
+import { assertLookAroundMayCall } from '../runtime/rpc/look-around-rpc-guard'
 import {
   ROUTE_CONFIG,
+  ROUTER,
   ROOM,
   SCOUT,
   WRITER,
@@ -44,6 +46,56 @@ it('preserves an explicit reply and multi-bot mentions without a router turn', a
   expect(host.routedPrompts).toEqual([])
 })
 
+it('requires a replacement router or disabled routing when removing the configured router', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const edit = { groupId: ROOM, revision: 1, botIds: ['writer', 'scout'] }
+  expect(await host.call('update', edit)).toMatchObject({ ok: false })
+  expect(host.groups.store.get(ROOM).autoRouting).toEqual(ROUTE_CONFIG)
+  expect(host.groups.store.get(ROOM).members.map(({ botId }) => botId)).toContain('router')
+})
+
+it('rejects multiple responders for an unmentioned owner post', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG, replyMode: { kind: 'all' } })
+  const post = await host.send('Who can verify the build?')
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer","scout"]}'
+  )
+  await host.settle(post.id)
+  expect(host.groups.store.message(post.id)?.turns).toEqual([])
+  expect(host.deliveries).toEqual([])
+})
+
+it.each([40, 121])(
+  'finds the newest exact older topics behind %i unrelated topics',
+  async (count) => {
+    const host = await setup({ autoRouting: ROUTE_CONFIG })
+    for (let index = 1; index <= 9; index++) {
+      host.topic(`matching-${index}`, 'Releasing PR #1')
+    }
+    for (let index = 0; index < count; index++) {
+      host.topic(`unrelated-${index}`, 'Release from 2021')
+    }
+    const post = await host.send('What changed in PR # 1?')
+    const router = await host.waitForRouter()
+    await finishRouter(
+      host,
+      router,
+      '{"topic":"attach","targetMessageId":"matching-9","recipientBotIds":[]}'
+    )
+    await host.settle(post.id)
+    expect(host.groups.store.message(post.id)?.displayPlacement).toEqual({
+      kind: 'attach',
+      messageId: 'matching-9'
+    })
+    expect(host.routedPrompts[0]).not.toContain('"id":"matching-1"')
+    for (let index = 2; index <= 9; index++) {
+      expect(host.routedPrompts[0]).toContain(`"id":"matching-${index}"`)
+    }
+  }
+)
+
 it('classifies a topic without changing default recipients', async () => {
   const host = await setup({
     autoRouting: { ...ROUTE_CONFIG, recipientSelection: false },
@@ -72,6 +124,22 @@ it('classifies a topic without changing default recipients', async () => {
     displayPlacement: { kind: 'attach', messageId: target.id },
     turns: [{ botId: 'writer' }]
   })
+})
+
+it('does not match an identifier after a long gap followed by a non-number', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  host.topic('numbered', 'PR #1')
+  for (let index = 0; index < 40; index++) {
+    host.topic(`later-${index}`)
+  }
+  const post = await host.send(`PR${' '.repeat(16_000)}x`)
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"attach","targetMessageId":"numbered","recipientBotIds":[]}'
+  )
+  await host.settle(post.id)
+  expect(host.groups.store.message(post.id)?.displayPlacement).toBeUndefined()
 })
 
 it('selects exactly one local member and attaches to an identifier match older than the display page', async () => {
@@ -106,14 +174,6 @@ it('selects exactly one local member and attaches to an identifier match older t
   expect(result.displayPlacement).toEqual({ kind: 'attach', messageId: older.id })
   expect(result.rootRequestId).toBeUndefined()
   expect(result.rootSequence).toBeUndefined()
-  await finishRouter(
-    host,
-    turn,
-    JSON.stringify({
-      topic: 'new',
-      recipientBotIds: ['scout']
-    })
-  )
   await host.send(text, { messageId: post.id })
   await eventually(() =>
     expect(host.groups.activeRoutes.size + host.groups.deliveries.size).toBe(0)
@@ -139,15 +199,107 @@ it('allows an empty recipient selection while keeping an explicit display target
   expect(host.deliveries).toEqual([])
 })
 
+it('runs classification outside the business session of the router member', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const post = await host.send('Classify this status')
+  const classifier = await host.waitForRouter()
+  const sessionId = classifier.send.sessionId
+  expect(sessionId).not.toBe(ROUTER)
+  expect(host.readOnlySession(sessionId)).toBe('reply-only')
+  expect(host.rig.host.deps.toolFreeSession?.(sessionId)).toBe(true)
+  expect(host.readOnlySession(ROUTER)).toBeNull()
+  expect(() =>
+    assertLookAroundMayCall(
+      {},
+      { method: 'bots.list', orchestrationCompatibilityEvidence: { agentSessionId: sessionId } },
+      undefined
+    )
+  ).toThrow('only replies')
+  const business = await host.send('@Router Continue this work', {
+    displayPlacement: { kind: 'root' }
+  })
+  const delivery = await host.waitForDelivery(business.turns[0].operationId)
+  expect(delivery.send.sessionId).toBe(ROUTER)
+  await finishRouter(host, classifier, '{"topic":"new","recipientBotIds":[]}')
+  await host.settle(post.id)
+  await eventually(() =>
+    expect(host.rig.store.getRecord(sessionId)?.lease.claimStatus).toBe('released')
+  )
+})
+
+it('closes the isolated classifier when its room is stopped', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const post = await host.send('Classify this status')
+  const { send } = await host.waitForRouter()
+  await host.groups.stop(ROOM)
+  await host.settle(post.id)
+  await eventually(() =>
+    expect(host.rig.store.getRecord(send.sessionId)?.lease.claimStatus).toBe('released')
+  )
+  expect(host.groups.store.message(post.id)?.turns).toEqual([])
+})
+
+it('closes an allocated classifier session if the native start is refused', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const allocated = Promise.withResolvers<string>()
+  host.routerStart.mockImplementationOnce(async (_runtime, _bot, { sessionId }) => {
+    if (!sessionId) {
+      throw new Error('Router start did not supply its session ID')
+    }
+    await host.attach(sessionId)
+    allocated.resolve(sessionId)
+    throw new Error('Native start refused')
+  })
+  const post = await host.send('@Writer Check the release')
+  await host.settle(post.id)
+  const sessionId = await allocated.promise
+  await eventually(() =>
+    expect(host.rig.store.getRecord(sessionId)?.lease.claimStatus).toBe('released')
+  )
+  expect(host.groups.store.message(post.id)?.turns.map(({ botId }) => botId)).toEqual(['writer'])
+  expect(host.routedPrompts).toEqual([])
+})
+
+it('rechecks a routed owner question that was stopped during peer lookup', async () => {
+  const lookup = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const { host, peerRequests, replyFirst } = await setupPairedRouting(() => {
+    lookup.resolve()
+    return release.promise
+  })
+  replyFirst.resolve()
+  const post = await host.send('Can someone check the build?')
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["remote:release-box:release-peer"]}'
+  )
+  await lookup.promise
+  try {
+    await host.groups.stop(ROOM, 'remote:release-box:release-peer')
+  } finally {
+    release.resolve()
+  }
+  await host.settle(post.id)
+  expect(peerRequests).toEqual([])
+  expect(host.groups.store.message(post.id)?.remoteAsks).toMatchObject([
+    { state: 'failed', stopped: true }
+  ])
+})
+
 it('delivers explicit mentions when the router turn fails', async () => {
   const host = await setup({ autoRouting: ROUTE_CONFIG })
   const post = await host.send('@Writer @Scout Continue the release')
-  await finishRouter(host, await host.waitForRouter(), '', 'failure')
+  const classifier = await host.waitForRouter()
+  await finishRouter(host, classifier, '', 'failure')
   await host.settle(post.id)
   await eventually(() =>
     expect(host.deliveries.map(({ sessionId }) => sessionId).toSorted()).toEqual([SCOUT, WRITER])
   )
   expect(host.groups.store.message(post.id)?.displayPlacement).toBeUndefined()
+  await eventually(() =>
+    expect(host.rig.store.getRecord(classifier.send.sessionId)?.lease.claimStatus).toBe('released')
+  )
 })
 
 it('times out and retains the original topic-only recipient', async () => {
@@ -157,7 +309,7 @@ it('times out and retains the original topic-only recipient', async () => {
   })
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const post = await host.send('Who has the status?')
-  await host.waitForRouter()
+  const { send } = await host.waitForRouter()
   await vi.advanceTimersByTimeAsync(BOT_GROUP_ROUTER_TIMEOUT_MS + 1)
   vi.useRealTimers()
   await host.settle(post.id)
@@ -165,6 +317,9 @@ it('times out and retains the original topic-only recipient', async () => {
     expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([WRITER])
   )
   expect(host.groups.store.message(post.id)?.displayPlacement).toBeUndefined()
+  await eventually(() =>
+    expect(host.rig.store.getRecord(send.sessionId)?.lease.claimStatus).toBe('released')
+  )
 })
 
 it.each([

@@ -7,13 +7,11 @@ import {
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { requireStructuredHost } from './bot-chat-session'
-import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
+import { isBotGroupRouterSession } from './bot-look-around-policy'
 import { assertBotGroupRouterActive } from './bot-group-router-turn'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
-import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 
 export function assertGroupQueuedMessageAllowed(
@@ -21,16 +19,16 @@ export function assertGroupQueuedMessageAllowed(
   sessionId: string,
   operationId: string
 ): void {
-  if (!isBotGroupMemberSession(sessionId)) {
-    return
-  }
-  const routingId = groups.routing.messageId(operationId)
-  if (routingId) {
-    const routingMessage = groups.store.message(routingId)
+  if (isBotGroupRouterSession(sessionId)) {
+    const routingId = groups.routing.messageId(operationId)
+    const routingMessage = routingId && groups.store.message(routingId)
     if (!routingMessage) {
       throw new BotFailureError('groupTurnInactive')
     }
     assertBotGroupRouterActive(groups, routingMessage, sessionId)
+    return
+  }
+  if (!isBotGroupMemberSession(sessionId)) {
     return
   }
   const found = groupOperationTurn(groups, sessionId, operationId)
@@ -162,26 +160,4 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
   }
 }
 
-/** One room's latest page; its `group` carries that room's member sessions. */
-export function readBotGroup(
-  groups: BotGroupRuntime,
-  groupId: string,
-  beforeSequence?: number,
-  threadId?: string
-) {
-  const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
-  settleDeadGroupMailTurns(groups, messages)
-  return {
-    group,
-    messages: presentPageAnswers(messages).map((message) =>
-      presentBotGroupPageMessage(groups, message)
-    ),
-    hasEarlier:
-      messages.length > 0 &&
-      groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
-  }
-}
+export { readBotGroup } from './bot-group-transcript-read'

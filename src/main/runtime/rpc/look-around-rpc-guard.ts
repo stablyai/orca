@@ -1,4 +1,5 @@
 import {
+  isBotGroupRouterSession,
   LOOK_AROUND_REFUSAL,
   lookAroundOrchestrationAllowed,
   REPLY_ONLY_REFUSAL
@@ -15,18 +16,23 @@ export function assertLookAroundMayCall(
   pairedDeviceId: string | undefined,
   params?: unknown
 ): void {
-  if (pairedDeviceId !== undefined) {
-    return
-  }
   const sessionId = request.orchestrationCompatibilityEvidence?.agentSessionId
   const caller =
     typeof params === 'object' && params !== null && 'callerSessionId' in params
       ? params.callerSessionId
       : undefined
   for (const id of [sessionId, caller]) {
-    if (typeof id === 'string' && id && runtime.lookAround?.botOfTidyUp(id)) {
+    if (
+      typeof id === 'string' &&
+      id &&
+      (isBotGroupRouterSession(id) ||
+        (pairedDeviceId === undefined && runtime.lookAround?.botOfTidyUp(id)))
+    ) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
     }
+  }
+  if (pairedDeviceId !== undefined) {
+    return
   }
   if (
     sessionId &&

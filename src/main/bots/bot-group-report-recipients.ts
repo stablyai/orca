@@ -7,18 +7,15 @@ import { isGroupTurnStopped } from './bot-group-stopped-turn'
 type ReportMember = { id: string; name: string }
 
 export async function addressedBotGroupReportRecipients(
-  message: BotGroupMessage,
+  authorId: string,
+  fullText: string,
   roster: readonly ReportMember[]
 ): Promise<string[]> {
-  if (message.author.kind !== 'bot') {
-    return []
-  }
-  const author = message.author.id
   const text = blankBotGroupReportQuotes(
-    blankBotGroupReplyReferences(await blankBotGroupMarkdown(message.text))
+    blankBotGroupReplyReferences(await blankBotGroupMarkdown(fullText))
   )
   return roster
-    .filter(({ id, name }) => id !== author && name.length > 0 && explicitlyAsked(text, name))
+    .filter(({ id, name }) => id !== authorId && name.length > 0 && explicitlyAsked(text, name))
     .map(({ id }) => id)
 }
 
@@ -112,11 +109,11 @@ function explicitlyAsked(text: string, name: string): boolean {
   const request = '(?:please\\b|(?:can|could|would|will) you\\b|请)'
   const imperative =
     '(?:check|confirm|fix|inspect|investigate|reproduce|rerun|review|test|verify)\\b'
-  const addressedRequest = `(?:[,，:：]?\\s*${request}|[,，:：]\\s*(?:${imperative}|[^.!?\\n]*[?？]))`
-  const clauseStart = '(?:^|[.!?;。！？；—–\\n])'
+  const addressedRequest = `(?:${request}|[,，:：](?:\\s*(?:${request}|${imperative})|[^.!?\\n]*[?？]))`
+  const clauseStart = '(?:^|\\n)[ \\t]*(?:[-+*]|\\d+[.)])[ \\t]+|(?:^|[.!?;。！？；—–\\n])\\s*'
   return new RegExp(
-    `${clauseStart}\\s*${address}\\s*${addressedRequest}|` +
-      `${clauseStart}\\s*(?:please|can|could|would|will)\\s+${address}(?:\\s|[,，:：])`,
+    `(?:${clauseStart})(?:${address}\\s*${addressedRequest}|` +
+      `(?:please|can|could|would|will)\\s+${address}(?:\\s|[,，:：]))`,
     'iu'
   ).test(text)
 }

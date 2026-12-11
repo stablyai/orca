@@ -1,10 +1,12 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import { botGroupReportId } from '../../shared/bots/bot-group-report'
 import { buildBotGroupThreadForest } from '../../shared/bots/bot-group-thread-tree'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { hostTestOperationId } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -355,6 +357,156 @@ it('times out a report router without inviting anyone', async () => {
   await host.settle(id)
   expect(host.groups.store.message(id)?.turns).toEqual([])
   expect(host.deliveries).toHaveLength(1)
+})
+
+it('never invites from a fenced log whose opening marker is clipped from the display text', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const fence = '```'
+  const text = `${fence}text\n${'log entry\n'.repeat(1800)}Writer, verify artifacts.\n${fence}`
+  const id = await finishReport(host, await startRun(host), text)
+  const router = await host.waitForRouter()
+  await finishRouter(host, router, '{"topic":"new","recipientBotIds":["writer"]}')
+  await host.settle(id)
+  expect(host.groups.store.message(id)?.turns).toEqual([])
+  expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
+})
+
+it('does not turn a status sentence into an invitation across a long gap', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const report = `Writer${' '.repeat(8_000)}has finished.`
+  const id = await finishReport(host, await startRun(host), report)
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer"]}'
+  )
+  await host.settle(id)
+  expect(host.groups.store.message(id)?.turns).toEqual([])
+})
+
+it.each(['- ', '* ', '1. '])('invites an addressed member in a %s list item', async (marker) => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const id = await finishReport(
+    host,
+    await startRun(host),
+    `Build passed.\n${marker}Writer, please verify artifacts.`
+  )
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer"]}'
+  )
+  await host.settle(id)
+  expect(host.groups.store.message(id)?.turns.map(({ botId }) => botId)).toEqual(['writer'])
+})
+
+it('stops a reserved report invitation after the report moves off the newest page', async () => {
+  const lookup = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  onTestFinished(() => release.resolve())
+  const { host, peerRequests, replyFirst } = await setupPairedRouting(() => {
+    lookup.resolve()
+    return release.promise
+  })
+  replyFirst.resolve()
+  const id = await finishReport(host, await startRun(host), 'Peer, please verify artifacts.')
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["remote:release-box:release-peer"]}'
+  )
+  await lookup.promise
+  for (let index = 0; index < 41; index++) {
+    host.topic(`later-${index}`)
+  }
+  try {
+    await host.groups.stop(ROOM, 'remote:release-box:release-peer')
+  } finally {
+    release.resolve()
+  }
+  await host.settle(id)
+  expect(peerRequests).toEqual([])
+  expect(host.groups.store.message(id)?.remoteAsks).toMatchObject([
+    { state: 'failed', stopped: true }
+  ])
+})
+
+it('records an invitation as not sent if a member leaves during peer lookup', async () => {
+  const lookup = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  onTestFinished(() => release.resolve())
+  const { host, peerRequests, replyFirst } = await setupPairedRouting(() => {
+    lookup.resolve()
+    return release.promise
+  })
+  replyFirst.resolve()
+  const id = await finishReport(host, await startRun(host), 'Peer, please verify artifacts.')
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["remote:release-box:release-peer"]}'
+  )
+  await lookup.promise
+  host.groups.store.put({ ...host.groups.store.get(ROOM), remoteMembers: [], revision: 2 })
+  release.resolve()
+  await host.settle(id)
+  expect(peerRequests).toEqual([])
+  expect(host.groups.store.message(id)?.remoteAsks).toMatchObject([{ state: 'failed' }])
+})
+
+it('recovers a report when the initial native journal is unreadable', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const native = await startRun(host)
+  await finishRouter(host, native, 'Build passed.')
+  const reads = vi.spyOn(host.rig.host, 'journalReads')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    reads.mockRejectedValueOnce(new Error('Journal unavailable'))
+  }
+  try {
+    await expect(
+      noteBotGroupMemberReply(host.groups.runtime, SCOUT, native.turnId)
+    ).rejects.toThrow('Journal unavailable')
+  } finally {
+    reads.mockRestore()
+  }
+  expect(host.groups.store.pendingReplyIntents(0, false)).toMatchObject([
+    { sessionId: SCOUT, turnId: native.turnId }
+  ])
+  await resumeBotGroupReplies(host.groups, () => true)
+  await finishRouter(host, await host.waitForRouter(), '{"topic":"new","recipientBotIds":[]}')
+  const id = botGroupReportId(native.send.clientMessageId)
+  await host.settle(id)
+  expect(host.groups.store.message(id)?.text).toBe('Build passed.')
+})
+
+it('does not publish a report queued against a database that the runtime replaced', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const native = await startRun(host)
+  const previous = host.db
+  const replacement = new OrchestrationDb(':memory:')
+  onTestFinished(() => replacement.close())
+  const release = Promise.withResolvers<void>()
+  const { groups } = host
+  const holding = runKeyedSerializedOperation(groups.queues, ROOM, () => release.promise)
+  const lane = groups.queues.get(ROOM)
+  const finishing = finishReport(host, native, 'Build passed.')
+  const database = vi.spyOn(groups.runtime, 'getOrchestrationDb')
+  try {
+    await eventually(() => expect(groups.queues.get(ROOM)).not.toBe(lane))
+    database.mockReturnValue(replacement)
+  } finally {
+    release.resolve()
+  }
+  await holding
+  const id = await finishing
+  database.mockRestore()
+  const report = previous.getBotGroupMessage(id)
+  if (report) {
+    await finishRouter(host, await host.waitForRouter(), '{"topic":"new","recipientBotIds":[]}')
+    await host.settle(id)
+  }
+  expect(report).toBeNull()
+  expect(host.routedPrompts).toEqual([])
 })
 
 it.each(['worker receipt', 'paired reply', 'peer request'])(
