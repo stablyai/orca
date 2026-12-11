@@ -31,6 +31,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'retry-request':
     '--retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it',
   focus: '--focus                Reveal the created terminal session in Orca',
+  floating:
+    '--floating             Target the Floating Workspace (tab create/list/switch/close) instead of a worktree',
   headless:
     '--headless             On a server or SSH host, open the tab in its own headless browser',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
