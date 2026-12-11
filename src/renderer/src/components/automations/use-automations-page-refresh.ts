@@ -38,6 +38,43 @@ function dropUnreachablePendingNavigation(navigation: PendingAutomationRunNaviga
 }
 
 /** Refreshes host-scoped rows and wires lifecycle/selection history effects. */
+type CoalescedRefreshState = {
+  inFlight: Promise<void> | null
+  trailing: boolean
+}
+
+type AutomationsRefreshOptions = {
+  awaitExternalManagers?: boolean
+  forPendingNavigation?: boolean
+  /** An explicit Retry: probe these external scopes afresh rather than replay a cached failure. */
+  refreshExternalScopeKeys?: Iterable<string>
+}
+
+async function runCoalescedRefresh(
+  state: CoalescedRefreshState,
+  run: (options?: AutomationsRefreshOptions) => Promise<void>,
+  options?: AutomationsRefreshOptions
+): Promise<void> {
+  if (state.inFlight && !options?.refreshExternalScopeKeys && !options?.forPendingNavigation) {
+    state.trailing = true
+    await state.inFlight
+    return
+  }
+  const pending = run(options)
+  state.inFlight = pending
+  try {
+    await pending
+  } finally {
+    if (state.inFlight === pending) {
+      state.inFlight = null
+    }
+  }
+  if (state.trailing) {
+    state.trailing = false
+    await runCoalescedRefresh(state, run)
+  }
+}
+
 export function useAutomationsPageRefresh({
   store,
   local,
@@ -76,13 +113,11 @@ export function useAutomationsPageRefresh({
     count: 0
   })
 
-  const refresh = useCallback(
-    async (options?: {
-      awaitExternalManagers?: boolean
-      forPendingNavigation?: boolean
-      /** An explicit Retry: probe these external scopes afresh rather than replay a cached failure. */
-      refreshExternalScopeKeys?: Iterable<string>
-    }): Promise<void> => {
+  const refreshCoalesceRef = useRef<CoalescedRefreshState>({ inFlight: null, trailing: false })
+  const lastFocusRefreshAtRef = useRef(0)
+
+  const runRefresh = useCallback(
+    async (options?: AutomationsRefreshOptions): Promise<void> => {
       setIsLoading(true)
       const pendingNavigation = useAppStore.getState().pendingAutomationRunNavigation
       // Until navigation names a host, only the desktop’s legacy unscoped arm can be addressed without guessing.
@@ -138,6 +173,12 @@ export function useAutomationsPageRefresh({
       setHasCompletedInitialLoad,
       setIsLoading
     ]
+  )
+
+  const refresh = useCallback(
+    (options?: AutomationsRefreshOptions): Promise<void> =>
+      runCoalescedRefresh(refreshCoalesceRef.current, runRefresh, options),
+    [runRefresh]
   )
 
   const hydratePersistedUIState = useCallback(async (): Promise<void> => {
@@ -227,9 +268,16 @@ export function useAutomationsPageRefresh({
   }, [refresh])
   useEffect(() => {
     const onVisibilityOrFocus = (): void => {
-      if (document.visibilityState === 'visible') {
-        void refresh()
+      if (document.visibilityState !== 'visible') {
+        return
       }
+      // Deduplicate paired focus + visibilitychange events fired back-to-back on window return.
+      const now = Date.now()
+      if (now - lastFocusRefreshAtRef.current < 500) {
+        return
+      }
+      lastFocusRefreshAtRef.current = now
+      void refresh()
     }
     window.addEventListener('focus', onVisibilityOrFocus)
     document.addEventListener('visibilitychange', onVisibilityOrFocus)
