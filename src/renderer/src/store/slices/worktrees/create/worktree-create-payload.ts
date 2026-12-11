@@ -8,15 +8,7 @@ import type {
   CreateWorktreeArgs,
   CreateWorktreeResult
 } from '../../../../../../shared/worktree/create-types'
-import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type {
   CrossStoreInferredSource,
@@ -24,77 +16,8 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
-import type {
-  RepoHookSettings,
-  ShippedRepoHookSettings
-} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getIntlLocale, translate } from '../../../../i18n/i18n'
-
-/**
- * Matches the `worktree.create` schema cap. Settings can hold longer scripts, but
- * sending one would reject the whole create, so oversized scripts are left behind
- * (never truncated) and reported through `warnings`.
- */
-export const MAX_SHIPPED_HOOK_SCRIPT_LENGTH = 100_000
-
-export type PickedClientHookSettings = {
-  hookSettings?: ShippedRepoHookSettings
-  warnings: string[]
-}
-
-/** Only scripts and policies travel to a runtime host; paths and repo ids stay on this machine. */
-export function pickClientHookSettings(
-  hookSettings: RepoHookSettings | undefined
-): PickedClientHookSettings {
-  if (!hookSettings) {
-    return { warnings: [] }
-  }
-  const warnings: string[] = []
-  const scripts: NonNullable<ShippedRepoHookSettings['scripts']> = {}
-  for (const kind of ['setup', 'archive'] as const) {
-    const script = hookSettings.scripts?.[kind]
-    if (!script?.trim()) {
-      continue
-    }
-    if (script.length > MAX_SHIPPED_HOOK_SCRIPT_LENGTH) {
-      const limit = MAX_SHIPPED_HOOK_SCRIPT_LENGTH.toLocaleString(getIntlLocale())
-      warnings.push(
-        kind === 'setup'
-          ? translate(
-              'components.toastFallbacks.setupScriptNotSentTooLarge',
-              'The setup script was not sent to the workspace host because it exceeds {{limit}} characters.',
-              { limit }
-            )
-          : translate(
-              'components.toastFallbacks.archiveScriptNotSentTooLarge',
-              'The archive script was not sent to the workspace host because it exceeds {{limit}} characters.',
-              { limit }
-            )
-      )
-      continue
-    }
-    scripts[kind] = script
-  }
-  const picked: ShippedRepoHookSettings = {
-    ...(Object.keys(scripts).length > 0 ? { scripts } : {}),
-    ...(hookSettings.setupRunPolicy ? { setupRunPolicy: hookSettings.setupRunPolicy } : {}),
-    ...(hookSettings.commandSourcePolicy
-      ? { commandSourcePolicy: hookSettings.commandSourcePolicy }
-      : {})
-  }
-  return {
-    hookSettings:
-      picked.scripts || picked.setupRunPolicy || picked.commandSourcePolicy ? picked : undefined,
-    warnings
-  }
-}
-
-export type ActiveWorkspaceSelection = {
-  activeWorkspaceKey: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-}
-
-/** Create choices that steer the call itself or are packed differently for each transport. */
+import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+/** Trailing bag for `createWorktree` args that outgrew its positional list. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
@@ -123,8 +46,6 @@ export type CreateWorktreeCallOptions = {
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
   /** Parent picked in the composer. Sets sidebar nesting only; ignored if it no longer exists. */
   parentWorktreeId?: string
-  /** Active workspace at submit, for the implicit folder parent; absent reads the live one. */
-  submittedActiveWorkspace?: ActiveWorkspaceSelection
   /** Saved with the workspace, so a task id in it nests the workspace at creation. */
   note?: string
   provisionedRoot?: {
@@ -134,36 +55,6 @@ export type CreateWorktreeCallOptions = {
     expectedRefHead?: string
   }
 }
-
-/** What a `createWorktree` caller chooses; `creationId` ties backend progress to a pending creation. */
-export type CreateWorktreeCall = Pick<
-  CreateWorktreeArgs,
-  | 'repoId'
-  | 'name'
-  | 'baseBranch'
-  | 'setupDecision'
-  | 'sparseCheckout'
-  | 'telemetrySource'
-  | 'displayName'
-  | 'linkedIssue'
-  | 'linkedPR'
-  | 'pushTarget'
-  | 'createdWithAgent'
-  | 'linkedLinearIssue'
-  | 'branchNameOverride'
-  | 'workspaceStatus'
-  | 'linkedGitLabMR'
-  | 'linkedGitLabIssue'
-  | 'startup'
-  | 'pendingFirstAgentMessageRename'
-  | 'creationId'
-  | 'linkedLinearIssueWorkspaceId'
-  | 'linkedLinearIssueOrganizationUrlKey'
-  | 'linkedBitbucketPR'
-  | 'linkedAzureDevOpsPR'
-  | 'linkedGiteaPR'
-  | 'compareBaseRef'
-> & { options?: CreateWorktreeCallOptions }
 
 export type HostAgentLaunch = {
   agent: TuiAgent
@@ -264,48 +155,12 @@ function sharedCreateFields(
   }
 }
 
-export function localCompanionSetupApprovals(
-  state: {
-    repos: readonly Repo[]
-    projects: readonly Project[]
-    projectHostSetups: readonly ProjectHostSetup[]
-    trustedOrcaHooks: PersistedTrustedOrcaHooks
-  },
-  anchorId: string
-): NonNullable<CreateWorktreeArgs['companionSetupApprovals']> {
-  const setup = state.projectHostSetups?.find(
-    (candidate) => candidate.repoId === anchorId && candidate.hostId === LOCAL_EXECUTION_HOST_ID
-  )
-  const members = setup && state.projects.find((project) => project.id === setup.projectId)?.members
-  const approvals: NonNullable<CreateWorktreeArgs['companionSetupApprovals']> = []
-  for (const { kind, repoId } of members ?? []) {
-    if (kind !== 'git' || !repoId || repoId === anchorId) {
-      continue
-    }
-    // Persisted approvals are keyed by ID, so a second host makes their owner ambiguous.
-    const matches = state.repos.filter((repo) => repo.id === repoId)
-    if (matches.length !== 1 || getRepoExecutionHostId(matches[0]) !== LOCAL_EXECUTION_HOST_ID) {
-      continue
-    }
-    const hashes = state.trustedOrcaHooks[repoId]?.all
-      ? 'all'
-      : approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup')
-    if (hashes.length) {
-      approvals.push({ repoId, sourcePath: matches[0].path, hashes })
-    }
-  }
-  return approvals
-}
-
 export function buildLocalWorktreeCreateArgs(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt
 ): CreateWorktreeArgs {
   return {
     repoId: request.repoId,
-    ...(request.companionSetupApprovals?.length
-      ? { companionSetupApprovals: request.companionSetupApprovals }
-      : {}),
     ...sharedCreateFields(request, attempt),
     ...(request.startup ? { startup: request.startup } : {}),
     ...(request.creationId ? { creationId: request.creationId } : {})
