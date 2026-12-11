@@ -217,8 +217,8 @@ export function findResumableAiVaultSessionPaneInIndex(
   return (
     firstResolvedPaneTarget(
       index.state,
-      // The host retires a session after the user ends its agent; that shell is not a running owner.
-      index.liveByProvider.get(key)?.filter((entry) => !entry.resumeRetired),
+      // A retired or sleeping status is a stopped agent; the sleep-record branch decides wake-on-focus.
+      index.liveByProvider.get(key)?.filter((entry) => !entry.resumeRetired && !entry.paneSleep),
       matchesSessionHost
     ) ??
     firstResolvedPaneTarget(
