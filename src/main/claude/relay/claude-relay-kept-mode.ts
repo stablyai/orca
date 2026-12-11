@@ -86,6 +86,10 @@ export function feedClaudeKeptModeLines(
       return line === undefined ? [] : [line]
     })
   child.kept.drop()
+  // Its launch mode first: a turn begun in Plan keeps no report of the mode Plan was entered from.
+  if (child.initializeLine) {
+    observe?.(`${child.initializeLine}\n`)
+  }
   let confirmed: string | null | undefined
   let launched: string | null | undefined
   for (const line of lines) {
