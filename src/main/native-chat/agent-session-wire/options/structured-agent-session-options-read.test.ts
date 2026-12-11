@@ -267,6 +267,10 @@ it("shows the settings level only for an Antigravity chat that starts on the set
   const unknown = { value: undefined, source: 'unknown' }
   expect(shownEffort({ ...unpicked, sessionNeverStarted: false })).toEqual(unknown)
   expect(shownEffort({ ...unpicked, defaultsUnsent: true })).toEqual(unknown)
+  // Right after a discovery the in-memory declaration names the settings level; it is no fact
+  // about a started chat either.
+  const declared = await agySettingsState({}, { declared: 'high' })
+  expect(shownEffort({ ...declared, sessionNeverStarted: false })).toEqual(unknown)
   // A picked model opens at agy's own level, not the settings' one, until the chat reports it.
   expect(
     shownEffort(await agySettingsState({ model: 'gemini-4-neon' }, { declared: 'high' }))
