@@ -5688,6 +5688,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "お使いのコンピューター",
+      "distroHost": "WSL ディストリビューション {{distro}}",
+      "stopped": "ディストリビューションが停止しているため、{{host}} のプロジェクトを利用できません。{{computer}}で Orca を開いて起動してください。",
+      "updateNeeded": "Orca サーバーの更新が必要なため、{{host}} のプロジェクトを利用できません。{{computer}}で Orca を開いてサーバーを更新してください。",
+      "notConnected": "{{computer}}がホストに接続されていないため、{{host}} のプロジェクトを利用できません。{{computer}}で Orca を開いて接続してください。"
+    },
     "agentRowDisplay": {
       "blocked": "ブロック中",
       "days_one": "{{count}}日",
@@ -7294,7 +7301,7 @@
       "hide": "非表示",
       "nameTaken": "{{name}} という名前のツールはすでにあります。別の名前を選んでください。",
       "useName": "{{name}} を使用",
-      "checkUnfinished": "ネイティブのチェックが完了しませんでした。もう一度チェックして再試行してください。",
+      "checkUnfinished": "チェックが完了しませんでした。もう一度チェックして再試行してください。",
       "signedInTo": "{{app}} にサインイン済み",
       "back": "ツールに戻る",
       "problem": "問題",

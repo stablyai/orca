@@ -236,6 +236,13 @@ export function NativeChatUserMessageRow({
           rowId={message.id}
         />
       ) : null}
+      {!from && message.notAnswered ? (
+        <p className="text-2xs text-chat-foreground-faint">
+          {message.notAnswered === 'stop'
+            ? t('components.native-chat.steer.notAnsweredStop', 'Not answered before Stop')
+            : t('components.native-chat.steer.notAnswered', 'Not answered')}
+        </p>
+      ) : null}
       {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta
           markdown={markdown}
