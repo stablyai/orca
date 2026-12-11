@@ -1,10 +1,12 @@
-// Shared scenario builders, proxy traffic assertions, and markdown report formatting for the bridge E2E suite.
+// Shared scenario builders, pathname-aware proxy traffic assertions, fail-closed PR #63803
+// frozen manifest invocation, and markdown report formatting for the bridge E2E suite.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import {
+  assertInstalledPublisherNames,
   cleanInstallBuild,
   clearUpdaterCache,
   closeOrcaSession,
@@ -12,19 +14,11 @@ import {
   driveUpdaterCheck,
   driveUpdaterDownload,
   launchOrcaForUpdater,
+  readAppLogsFromUserData,
+  seedWarmExeWithoutBlockmap,
   seedWarmUpdaterCache,
   writeLogExcerpt
 } from './app-updater-driver.mjs'
-
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
-const FREEZE_HELPER = path.join(
-  REPO_ROOT,
-  'config',
-  'scripts',
-  'release',
-  'publication',
-  'freeze-windows-legacy-manifests.mjs'
-)
 
 export function manifestNamesForArch(arch) {
   return arch === 'arm64'
@@ -36,10 +30,11 @@ export function manifestNamesForArch(arch) {
     : { legacy: 'latest.yml', bridge: 'stable.yml', exe: 'orca-windows-setup.exe' }
 }
 
-export function loadManifestText(build, preferredName, fallbackName) {
-  const targetPath = build.manifests[preferredName] ?? build.manifests[fallbackName]
+export function loadManifestText(build, preferredName, fallbackName = null) {
+  const targetPath =
+    build.manifests[preferredName] ?? (fallbackName && build.manifests[fallbackName])
   if (!targetPath || !existsSync(targetPath)) {
-    throw new Error(`Missing manifest ${preferredName}/${fallbackName} for build ${build.id}`)
+    throw new Error(`Missing manifest ${preferredName} for build ${build.id}`)
   }
   return readFileSync(targetPath, 'utf8')
 }
@@ -54,24 +49,26 @@ export function makeReleaseEntry(build, arch, options = {}) {
     bridgeManifestOverride = null,
     publishedAt = new Date(Date.now() - 30 * 24 * 3600_000).toISOString(),
     prerelease = build.version.includes('-'),
-    tagOverride = null
+    tagOverride = null,
+    exeFilePathOverride = null
   } = options
 
-  const baseManifest = loadManifestText(build, bridge, legacy)
   const assets = {
-    [exe]: { filePath: build.installerPath }
+    [exe]: { filePath: exeFilePathOverride ?? build.installerPath }
   }
   if (includeBlockmap && build.blockmapPath && existsSync(build.blockmapPath)) {
     assets[`${exe}.blockmap`] = { filePath: build.blockmapPath }
   }
   if (includeBridge) {
-    assets[bridge] = { content: bridgeManifestOverride ?? baseManifest }
+    const content = bridgeManifestOverride ?? loadManifestText(build, bridge, legacy)
+    assets[bridge] = { content }
   }
   if (includeLegacy) {
-    assets[legacy] = { content: legacyManifestOverride ?? baseManifest }
+    const content = legacyManifestOverride ?? loadManifestText(build, legacy, bridge)
+    assets[legacy] = { content }
   }
   return {
-    tag: tagOverride ?? build.tag,
+    tag: tagOverride ?? build.releaseTag ?? build.tag,
     version: build.version,
     prerelease,
     publishedAt,
@@ -79,87 +76,196 @@ export function makeReleaseEntry(build, arch, options = {}) {
   }
 }
 
-export function buildFrozenLegacyManifest(bridgeBuild, arch, tempDir) {
-  const { legacy, exe } = manifestNamesForArch(arch)
-  if (existsSync(FREEZE_HELPER)) {
-    const outDir = path.join(tempDir, 'frozen-manifests')
-    const fromDir = path.join(tempDir, 'bridge-src')
-    mkdirSync(outDir, { recursive: true })
-    mkdirSync(fromDir, { recursive: true })
-    const raw = loadManifestText(
-      bridgeBuild,
-      legacy,
-      arch === 'arm64' ? 'stable-arm64.yml' : 'stable.yml'
+/**
+ * Invoke the EXACT reviewed freeze-windows-legacy-manifests.mjs from PR #63803 with complete
+ * x64 + ARM64 inputs and --verify-source-dir. Fails closed (no silent fallback) and returns
+ * the emitted frozen manifest bytes unchanged.
+ *
+ * Note: PR #63803's parseDesktopVersion() accepts release SemVer (X.Y.Z, without +e2etest build
+ * metadata), so we pass the core release tag (e.g. v1.4.902 for 1.4.902+e2etest) and serve the
+ * exact unmodified emitted bytes while mounting the SignPath bridge at that core tag in the feed.
+ */
+export function buildFrozenLegacyManifest({
+  bridgeBuild,
+  arm64ManifestText,
+  arch,
+  tempDir,
+  freezeHelperPath,
+  verifySourceDir
+}) {
+  if (!freezeHelperPath || !existsSync(freezeHelperPath)) {
+    throw new Error(
+      `Missing required PR #63803 freeze helper at '${freezeHelperPath}'; refusing fallback.`
     )
-    writeFileSync(path.join(fromDir, legacy), raw, 'utf8')
-    try {
-      execFileSync(
-        process.execPath,
-        [
-          FREEZE_HELPER,
-          '--bridge-tag',
-          bridgeBuild.tag,
-          '--from-dir',
-          fromDir,
-          '--out-dir',
-          outDir,
-          ...(arch === 'x64' ? ['--x64-only'] : [])
-        ],
-        { stdio: 'pipe', encoding: 'utf8' }
-      )
-      const frozenPath = path.join(outDir, legacy)
-      if (existsSync(frozenPath)) {
-        return readFileSync(frozenPath, 'utf8')
-      }
-    } catch {
-      // Fall back to direct canonical frozen manifest generation if helper is unavailable on this branch.
-    }
   }
-  const encodedTag = encodeURIComponent(bridgeBuild.tag)
-  const absUrl = `https://github.com/stablyai/orca/releases/download/${encodedTag}/${exe}`
-  const raw = loadManifestText(
-    bridgeBuild,
-    legacy,
-    arch === 'arm64' ? 'stable-arm64.yml' : 'stable.yml'
+  if (!verifySourceDir || !existsSync(verifySourceDir)) {
+    throw new Error(
+      `Missing --verify-source-dir '${verifySourceDir}' for freeze-windows-legacy-manifests.mjs.`
+    )
+  }
+  if (!arm64ManifestText) {
+    throw new Error('Missing complete ARM64 manifest input for freeze-windows-legacy-manifests.mjs')
+  }
+
+  const coreVersion = bridgeBuild.version.replace(/\+.*$/, '')
+  const bridgeTag = `v${coreVersion}`
+  const { legacy } = manifestNamesForArch(arch)
+  const outDir = path.join(tempDir, 'frozen-manifests')
+  const fromDir = path.join(tempDir, 'bridge-src')
+  mkdirSync(outDir, { recursive: true })
+  mkdirSync(fromDir, { recursive: true })
+
+  const x64Raw = loadManifestText(bridgeBuild, 'latest.yml', 'stable.yml').replace(
+    /^version: .+$/m,
+    `version: ${coreVersion}`
   )
-  const parsed = parseYaml(raw)
-  const releaseDate = parsed.releaseDate ?? new Date().toISOString()
-  return `${[
-    `version: ${bridgeBuild.version}`,
-    'files:',
-    `  - url: ${absUrl}`,
-    `    sha512: ${bridgeBuild.sha512}`,
-    `    size: ${bridgeBuild.size}`,
-    ...(bridgeBuild.blockMapSize ? [`    blockMapSize: ${bridgeBuild.blockMapSize}`] : []),
-    `path: ${absUrl}`,
-    `sha512: ${bridgeBuild.sha512}`,
-    `releaseDate: '${releaseDate}'`
-  ].join('\n')}\n`
+  const arm64Raw = arm64ManifestText.replace(/^version: .+$/m, `version: ${coreVersion}`)
+  writeFileSync(path.join(fromDir, 'latest.yml'), x64Raw, 'utf8')
+  writeFileSync(path.join(fromDir, 'latest-arm64.yml'), arm64Raw, 'utf8')
+
+  execFileSync(
+    process.execPath,
+    [
+      freezeHelperPath,
+      '--bridge-tag',
+      bridgeTag,
+      '--from-dir',
+      fromDir,
+      '--out-dir',
+      outDir,
+      '--verify-source-dir',
+      verifySourceDir
+    ],
+    { stdio: 'pipe', encoding: 'utf8' }
+  )
+
+  const frozenPath = path.join(outDir, legacy)
+  if (!existsSync(frozenPath)) {
+    throw new Error(`freeze-windows-legacy-manifests.mjs did not emit ${frozenPath}`)
+  }
+  const emitted = readFileSync(frozenPath, 'utf8')
+  const parsed = parseYaml(emitted)
+  if (parsed?.version !== coreVersion) {
+    throw new Error(`Frozen ${legacy} version '${parsed?.version}' !== '${coreVersion}'`)
+  }
+  if (
+    !Number.isInteger(Number(parsed?.vendor?.daemonProtocolVersion)) ||
+    Number(parsed.vendor.daemonProtocolVersion) !== bridgeBuild.daemonProtocolVersion
+  ) {
+    throw new Error(
+      `Frozen ${legacy} lost vendor.daemonProtocolVersion: got ${JSON.stringify(parsed?.vendor)}, expected ${bridgeBuild.daemonProtocolVersion}`
+    )
+  }
+  return { frozenYaml: emitted, frozenVersion: coreVersion, frozenBridgeTag: bridgeTag }
+}
+
+function requestPathname(req) {
+  if (typeof req.pathname === 'string') {
+    return req.pathname
+  }
+  const qIdx = String(req.path ?? '').indexOf('?')
+  return qIdx === -1 ? String(req.path ?? '') : String(req.path).slice(0, qIdx)
+}
+
+function requestQuery(req) {
+  if (typeof req.query === 'string') {
+    return req.query
+  }
+  const qIdx = String(req.path ?? '').indexOf('?')
+  return qIdx === -1 ? '' : String(req.path).slice(qIdx)
 }
 
 export function summarizeProxyTraffic(requests) {
   const manifestGets = requests
-    .filter((r) => r.method === 'GET' && /\.yml$/i.test(r.path) && r.host === 'github.com')
-    .map((r) => `${r.path} (${r.status})`)
+    .filter(
+      (r) => r.method === 'GET' && /\.yml$/i.test(requestPathname(r)) && r.host === 'github.com'
+    )
+    .map((r) => ({
+      pathname: requestPathname(r),
+      query: requestQuery(r),
+      status: r.status,
+      isUpdaterQuery: requestQuery(r).includes('noCache=')
+    }))
+
   const manifestHeads = requests
-    .filter((r) => r.method === 'HEAD' && /\.yml$/i.test(r.path) && r.host === 'github.com')
-    .map((r) => `${r.path} (${r.status})`)
+    .filter(
+      (r) => r.method === 'HEAD' && /\.yml$/i.test(requestPathname(r)) && r.host === 'github.com'
+    )
+    .map((r) => ({ pathname: requestPathname(r), status: r.status }))
+
   const blockmapGets = requests
-    .filter((r) => r.method === 'GET' && /\.blockmap$/i.test(r.path) && r.host === 'github.com')
-    .map((r) => `${r.path} (${r.status})`)
-  const exeTransfers = requests.filter(
-    (r) =>
-      r.method === 'GET' && /\.exe$/i.test(r.path) && r.host === 'objects.githubusercontent.com'
-  )
+    .filter(
+      (r) =>
+        r.method === 'GET' && /\.blockmap$/i.test(requestPathname(r)) && r.host === 'github.com'
+    )
+    .map((r) => ({ pathname: requestPathname(r), query: requestQuery(r), status: r.status }))
+
+  const exeTransfers = requests
+    .filter(
+      (r) =>
+        r.method === 'GET' &&
+        /\.exe$/i.test(requestPathname(r)) &&
+        r.host === 'objects.githubusercontent.com'
+    )
+    .map((r) => {
+      const pn = requestPathname(r)
+      const m = /^\/e2e\/([^/]+)\/(.+)$/.exec(pn)
+      return {
+        pathname: pn,
+        tag: m ? decodeURIComponent(m[1]) : null,
+        exeName: m ? decodeURIComponent(m[2]) : path.basename(pn),
+        status: r.status,
+        bytesSent: r.bytesSent || 0,
+        range: r.range ?? null
+      }
+    })
+
   return {
     totalRequests: requests.length,
     manifestHeads,
     manifestGets,
     blockmapGets,
+    exeTransfers,
     rangeRequestCount: exeTransfers.filter((r) => r.status === 206).length,
     fullRequestCount: exeTransfers.filter((r) => r.status === 200).length,
-    totalExeBytes: exeTransfers.reduce((sum, r) => sum + (r.bytesSent || 0), 0)
+    totalExeBytes: exeTransfers.reduce((sum, r) => sum + r.bytesSent, 0)
   }
+}
+
+export function assertHopFetchedManifest(
+  requests,
+  { tag = null, manifestName, requireUpdaterNoCache = true }
+) {
+  const summary = summarizeProxyTraffic(requests)
+  const expectedEncodedTag = tag ? encodeURIComponent(tag) : null
+  const matching = summary.manifestGets.filter((m) => {
+    const fileOk = m.pathname.endsWith(`/${manifestName}`)
+    const tagOk =
+      !expectedEncodedTag ||
+      m.pathname.includes(`/releases/download/${expectedEncodedTag}/`) ||
+      m.pathname.includes(`/releases/download/${tag}/`)
+    const statusOk = m.status === 302 || m.status === 200
+    const queryOk = !requireUpdaterNoCache || m.isUpdaterQuery
+    return fileOk && tagOk && statusOk && queryOk
+  })
+  assert(
+    matching.length >= 1,
+    `Expected updater GET ${tag ? `${tag}/` : ''}${manifestName}${requireUpdaterNoCache ? ' (?noCache=...)' : ''}, saw ${JSON.stringify(summary.manifestGets)}`
+  )
+  return matching
+}
+
+export function assertHopDownloadedExe(requests, { tag, exeName, minBytes = 1 }) {
+  const summary = summarizeProxyTraffic(requests)
+  const matching = summary.exeTransfers.filter(
+    (t) => t.tag === tag && t.exeName === exeName && (t.status === 200 || t.status === 206)
+  )
+  const bytes = matching.reduce((sum, t) => sum + t.bytesSent, 0)
+  assert(
+    matching.length >= 1 && bytes >= minBytes,
+    `Expected EXE transfer from tag '${tag}' (${exeName}) >= ${minBytes}B, got ${bytes}B; all transfers=${JSON.stringify(summary.exeTransfers)}`
+  )
+  return { transfers: matching, bytes }
 }
 
 export function extractUpdaterLogs(logLines) {
@@ -231,8 +337,12 @@ export async function runStandardUpdateFlow({
   uiOverrides = {}
 }) {
   await cleanInstallBuild(fromBuild)
+  assertInstalledPublisherNames(fromBuild.publisherName)
+
   if (cacheMode === 'warm') {
     seedWarmUpdaterCache(fromBuild)
+  } else if (cacheMode === 'warm-no-blockmap') {
+    seedWarmExeWithoutBlockmap(fromBuild)
   } else {
     clearUpdaterCache()
   }
@@ -271,17 +381,16 @@ export async function runStandardUpdateFlow({
     const verified = await driveQuitAndInstallAndVerify({
       session,
       expectedVersion: toBuild.version,
+      expectedPublishers: toBuild.publisherName,
       userDataDir,
-      proxyUrl: proxy.proxyUrl,
-      relaunchLogPath: path.join(caseDir, 'relaunch.log'),
-      screenshotPath: path.join(caseDir, 'post-relaunch.png')
+      markerRepoName: session.markerRepoName
     })
-    const postRelaunchLogs = extractUpdaterLogs(verified.session.logLines)
-    await closeOrcaSession(verified.session)
+    const postRelaunchLogs = extractUpdaterLogs(readAppLogsFromUserData(userDataDir))
+    await verified.stopRelaunched()
     writeLogExcerpt(path.join(caseDir, 'updater-excerpt.log'), [
       '=== Pre-install updater logs ===',
       ...preInstallLogs,
-      '=== Post-relaunch updater logs ===',
+      '=== Post-relaunch app logs (auto-relaunched process) ===',
       ...postRelaunchLogs
     ])
     return {
@@ -289,8 +398,11 @@ export async function runStandardUpdateFlow({
       toVersion: toBuild.version,
       fromSigner: fromBuild.signature.Subject,
       toSigner: toBuild.signature.Subject,
+      fromPublishers: fromBuild.publisherName,
+      toPublishers: verified.installedPublishers,
       relaunchedPid: verified.relaunchedPid,
       relaunchedAliveAfter4s: verified.relaunchedAliveAfter4s,
+      relaunchedGraphStatus: verified.relaunchedGraphStatus,
       runningVersionAfter: verified.runningVersion,
       updaterLogExcerpt: preInstallLogs.slice(-25)
     }
@@ -309,6 +421,7 @@ export function renderMarkdownReport({ arch, suite, catalog, results }) {
     '',
     `- **Passed**: ${passed.length}/${results.length}`,
     `- **Failed**: ${failed.length}/${results.length}`,
+    `- **Runner arch**: \`${catalog.runnerArch ?? process.arch}\``,
     `- **Generated (UTC)**: ${new Date().toISOString()}`,
     '',
     '## Summary',
@@ -317,9 +430,12 @@ export function renderMarkdownReport({ arch, suite, catalog, results }) {
     '| --- | --- | --- | --- |'
   ]
   for (const r of results) {
+    const manifestLabels = (r.proxySummary?.manifestGets ?? []).map(
+      (m) => `${path.posix.basename(m.pathname)}${m.isUpdaterQuery ? '?noCache' : ''}(${m.status})`
+    )
     const note =
       r.status === 'PASS'
-        ? `${r.fromVersion ?? ''} -> ${r.runningVersionAfter ?? r.toVersion ?? ''} (manifests: ${(r.proxySummary?.manifestGets ?? []).join(', ')})`
+        ? `${r.fromVersion ?? ''} -> ${r.runningVersionAfter ?? r.toVersion ?? ''} (pid=${r.relaunchedPid ?? 'n/a'}, manifests: ${manifestLabels.join(', ')})`
         : String(r.error ?? '').split('\n')[0]
     lines.push(
       `| \`${r.id}\` (${r.title}) | **${r.status}** | ${r.durationSec}s | ${note.replaceAll('|', '\\|')} |`
@@ -328,7 +444,7 @@ export function renderMarkdownReport({ arch, suite, catalog, results }) {
   lines.push('', '## Build Catalog', '')
   for (const [role, b] of Object.entries(catalog.builds)) {
     lines.push(
-      `- \`${role}\`: version \`${b.version}\`, signer \`${b.signature?.Subject}\`, thumbprint \`${b.signature?.Thumbprint}\`, size ${b.size} bytes`
+      `- \`${role}\`: version \`${b.version}\` (releaseTag \`${b.releaseTag ?? b.tag}\`, proto ${b.daemonProtocolVersion}, PE ${b.peMachine}), signer \`${b.signature?.Subject}\`, thumbprint \`${b.signature?.Thumbprint}\`, publishers \`${JSON.stringify(b.publisherName)}\`, size ${b.size} bytes`
     )
   }
   lines.push('', '## Per-test Details', '')
@@ -341,11 +457,13 @@ export function renderMarkdownReport({ arch, suite, catalog, results }) {
       lines.push(`- **To**: \`${r.toVersion}\` (${r.toSigner ?? ''})`)
     }
     if (r.runningVersionAfter) {
-      lines.push(`- **Verified running version after relaunch**: \`${r.runningVersionAfter}\``)
+      lines.push(
+        `- **Auto-relaunched verification (live RPC)**: version \`${r.runningVersionAfter}\`, PID \`${r.relaunchedPid ?? 'n/a'}\`, graphStatus \`${r.relaunchedGraphStatus ?? 'n/a'}\`, aliveAfter4s=\`${r.relaunchedAliveAfter4s ?? 'n/a'}\`, installedPublishers=\`${JSON.stringify(r.toPublishers ?? [])}\``
+      )
     }
     if (r.proxySummary) {
       lines.push(
-        `- **Proxy traffic**: manifest GETs=${JSON.stringify(r.proxySummary.manifestGets)}, manifest HEADs=${JSON.stringify(r.proxySummary.manifestHeads)}, blockmap GETs=${JSON.stringify(r.proxySummary.blockmapGets)}, 206 ranges=${r.proxySummary.rangeRequestCount}, 200 full=${r.proxySummary.fullRequestCount}, exe bytes=${r.proxySummary.totalExeBytes}`
+        `- **Proxy traffic**: manifest GETs=${JSON.stringify(r.proxySummary.manifestGets)}, manifest HEADs=${JSON.stringify(r.proxySummary.manifestHeads)}, blockmap GETs=${JSON.stringify(r.proxySummary.blockmapGets)}, exe transfers=${JSON.stringify(r.proxySummary.exeTransfers)}, 206 ranges=${r.proxySummary.rangeRequestCount}, 200 full=${r.proxySummary.fullRequestCount}, exe bytes=${r.proxySummary.totalExeBytes}`
       )
     }
     if (r.error) {

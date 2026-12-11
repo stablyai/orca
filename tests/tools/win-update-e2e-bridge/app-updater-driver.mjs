@@ -1,5 +1,5 @@
-// Drives a real NSIS-installed Orca build through Playwright Electron + window.api.updater IPC,
-// records every [autoUpdater] and [updater] main-process log line, and verifies real NSIS quitAndInstall relaunch.
+// Drives a real NSIS-installed Orca build through Playwright Electron + window.api.updater IPC
+// and verifies real NSIS quitAndInstall automatic relaunch directly over Orca's named-pipe RPC.
 
 import { _electron as electron } from '@stablyai/playwright-test'
 import { execFileSync, spawn } from 'node:child_process'
@@ -8,6 +8,7 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -15,7 +16,16 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { buildFreshProfile, seedFreshProfile } from '../win-update-e2e/onboarding-profile.mjs'
+import {
+  buildFreshProfile,
+  createSeededRepo,
+  seedFreshProfile
+} from '../win-update-e2e/onboarding-profile.mjs'
+import {
+  driveRpcUpdaterInstall,
+  readRuntimeMetadata,
+  waitForAutoRelaunchedRuntime
+} from './runtime-rpc-client.mjs'
 
 const DEFAULT_INSTALL_DIR = path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Orca')
 const DEFAULT_EXE_PATH = path.join(DEFAULT_INSTALL_DIR, 'Orca.exe')
@@ -50,10 +60,37 @@ export function readInstalledAppUpdateYml(installDir = DEFAULT_INSTALL_DIR) {
   return { raw, parsed: parseYaml(raw) }
 }
 
+/** Assert the installed resources/app-update.yml publisherName list matches expectedPublishers exactly. */
+export function assertInstalledPublisherNames(
+  expectedPublishers,
+  installDir = DEFAULT_INSTALL_DIR
+) {
+  const info = readInstalledAppUpdateYml(installDir)
+  if (!info || !info.parsed) {
+    throw new Error(`Missing or unreadable installed app-update.yml under ${installDir}`)
+  }
+  const rawPub = info.parsed.publisherName
+  const actual = Array.isArray(rawPub) ? rawPub : rawPub ? [rawPub] : []
+  if (JSON.stringify(actual) !== JSON.stringify(expectedPublishers)) {
+    throw new Error(
+      `Installed app-update.yml publisherName mismatch: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expectedPublishers)}`
+    )
+  }
+  return actual
+}
+
 export function resolveUpdaterCacheDir(installDir = DEFAULT_INSTALL_DIR) {
   const appUpdate = readInstalledAppUpdateYml(installDir)
   const dirName = appUpdate?.parsed?.updaterCacheDirName || 'orca-updater'
   return path.join(process.env.LOCALAPPDATA ?? '', dirName)
+}
+
+export function listPendingUpdaterFiles(installDir = DEFAULT_INSTALL_DIR) {
+  const pendingDir = path.join(resolveUpdaterCacheDir(installDir), 'pending')
+  if (!existsSync(pendingDir)) {
+    return []
+  }
+  return readdirSync(pendingDir).filter((name) => !name.startsWith('temp-'))
 }
 
 export function clearUpdaterCache(installDir = DEFAULT_INSTALL_DIR) {
@@ -70,6 +107,15 @@ export function seedWarmUpdaterCache(build, installDir = DEFAULT_INSTALL_DIR) {
   if (build.blockmapPath && existsSync(build.blockmapPath)) {
     copyFileSync(build.blockmapPath, path.join(cacheDir, 'current.blockmap'))
   }
+  return cacheDir
+}
+
+/** Seed warm installer.exe WITHOUT current.blockmap so electron-updater must fetch old+new blockmaps over HTTP. */
+export function seedWarmExeWithoutBlockmap(build, installDir = DEFAULT_INSTALL_DIR) {
+  const cacheDir = resolveUpdaterCacheDir(installDir)
+  rmSync(cacheDir, { recursive: true, force: true })
+  mkdirSync(cacheDir, { recursive: true })
+  copyFileSync(build.installerPath, path.join(cacheDir, 'installer.exe'))
   return cacheDir
 }
 
@@ -119,7 +165,7 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function stopProcessesStartedAfter(baselinePids, { includeNames = null } = {}) {
+export async function stopProcessesStartedAfter(baselinePids, { includeNames = null } = {}) {
   const current = listOrcaProcesses()
   for (const proc of current) {
     if (baselinePids.has(proc.ProcessId)) {
@@ -132,12 +178,25 @@ async function stopProcessesStartedAfter(baselinePids, { includeNames = null } =
   }
 }
 
+export function readAppLogsFromUserData(userDataDir) {
+  const logFile = path.join(userDataDir, 'logs', 'main.log')
+  if (!existsSync(logFile)) {
+    return []
+  }
+  try {
+    return readFileSync(logFile, 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => line.trim())
+  } catch {
+    return []
+  }
+}
+
 /** Cleanly remove any prior test install and install the target NSIS installer silently. */
 export async function cleanInstallBuild(build, { timeoutMs = 180_000 } = {}) {
   const { installDir, exePath, uninstallerPath } = getDefaultInstallPaths()
   const baselinePids = new Set(listOrcaProcesses().map((p) => p.ProcessId))
 
-  // Uninstall prior test install if present on this disposable runner.
   if (existsSync(uninstallerPath)) {
     await new Promise((resolve, reject) => {
       const child = spawn(uninstallerPath, ['/S'], { stdio: 'ignore', windowsHide: true })
@@ -154,7 +213,6 @@ export async function cleanInstallBuild(build, { timeoutMs = 180_000 } = {}) {
         reject(err)
       })
     })
-    // Wait briefly for uninstaller cleanup of %LOCALAPPDATA%\Programs\Orca.
     const uninstallDeadline = Date.now() + 30_000
     while (existsSync(exePath) && Date.now() < uninstallDeadline) {
       await sleep(500)
@@ -163,7 +221,6 @@ export async function cleanInstallBuild(build, { timeoutMs = 180_000 } = {}) {
 
   rmSync(resolveUpdaterCacheDir(installDir), { recursive: true, force: true })
 
-  // Run silent NSIS install.
   await new Promise((resolve, reject) => {
     const child = spawn(build.installerPath, ['/S'], { stdio: 'ignore', windowsHide: true })
     const timer = setTimeout(() => {
@@ -207,6 +264,9 @@ export async function cleanInstallBuild(build, { timeoutMs = 180_000 } = {}) {
       `Installed version mismatch after clean install: expected ${build.version}, got ${installedVersion}`
     )
   }
+  if (build.publisherName) {
+    assertInstalledPublisherNames(build.publisherName, installDir)
+  }
   return {
     installDir,
     exePath,
@@ -222,12 +282,20 @@ export async function launchOrcaForUpdater({
   proxyUrl,
   logPath,
   seedProfile = true,
+  markerRepoName = null,
   settingsOverrides = {},
   uiOverrides = {}
 }) {
   mkdirSync(userDataDir, { recursive: true })
+  const resolvedMarkerName =
+    markerRepoName ?? `e2e-marker-${path.basename(path.dirname(userDataDir))}`
   if (seedProfile) {
-    const base = buildFreshProfile()
+    const repoDir = path.join(userDataDir, 'marker-repo')
+    const seededRepo = {
+      ...createSeededRepo(repoDir),
+      displayName: resolvedMarkerName
+    }
+    const base = buildFreshProfile({ repo: seededRepo })
     const merged = {
       ...base,
       settings: {
@@ -292,7 +360,6 @@ export async function launchOrcaForUpdater({
   try {
     page = await app.firstWindow({ timeout: 120_000 })
     await page.waitForLoadState('domcontentloaded')
-    // Wait until preload window.api.updater is available.
     await page.waitForFunction(() => Boolean(window.api?.updater?.getVersion), null, {
       timeout: 60_000
     })
@@ -313,6 +380,8 @@ export async function launchOrcaForUpdater({
     page,
     mainPid,
     runningVersion,
+    markerRepoName: resolvedMarkerName,
+    userDataDir,
     logLines,
     closeLog() {
       logStream.end()
@@ -340,7 +409,7 @@ export async function closeOrcaSession(session) {
 
 /** Invoke window.api.updater.check(options) and wait for a terminal check outcome. */
 export async function driveUpdaterCheck(page, options = undefined, timeoutMs = 90_000) {
-  const result = await page.evaluate(
+  return page.evaluate(
     ({ opts, timeout }) =>
       new Promise((resolve) => {
         const events = []
@@ -379,7 +448,6 @@ export async function driveUpdaterCheck(page, options = undefined, timeoutMs = 9
         window.api.updater
           .check(opts)
           .then(async () => {
-            // Immediate synchronous returns (e.g. same-version pinned check) may settle before onStatus fires.
             const current = await window.api.updater.getStatus().catch(() => null)
             if (
               !settled &&
@@ -400,7 +468,6 @@ export async function driveUpdaterCheck(page, options = undefined, timeoutMs = 9
       }),
     { opts: options, timeout: timeoutMs }
   )
-  return result
 }
 
 /** Invoke window.api.updater.download() and wait for downloaded or error. */
@@ -439,25 +506,34 @@ export async function driveUpdaterDownload(page, timeoutMs = 240_000) {
 }
 
 /**
- * Trigger real quitAndInstall(), wait for old app exit, NSIS install completion,
- * and automatic NSIS relaunch of the new Orca.exe, then launch Playwright against the updated app
- * to assert app.getVersion() === expectedVersion.
+ * Trigger real quitAndInstall() (either from a Playwright session or directly via named-pipe RPC
+ * on an already-automatically-relaunched process), wait for old PID exit + NSIS install + automatic
+ * NSIS relaunch, and verify the AUTOMATICALLY RELAUNCHED process directly via orca-runtime.json RPC
+ * (new main PID, appVersion, graphStatus=ready, desktopWindowStatus=available, persisted marker repo,
+ * exact app-update.yml publisherName, and liveness after 4s). Never kills & replaces with Playwright.
  */
 export async function driveQuitAndInstallAndVerify({
-  session,
+  session = null,
+  rpcRuntime = null,
   expectedVersion,
+  expectedPublishers,
   userDataDir,
-  proxyUrl,
-  relaunchLogPath,
-  screenshotPath = null,
+  markerRepoName = null,
   timeoutMs = 240_000
 }) {
   const { installDir, exePath } = getDefaultInstallPaths()
-  const oldPid = session.mainPid
+  const preMeta = readRuntimeMetadata(userDataDir)
+  const oldPid = session ? session.mainPid : rpcRuntime.pid
+  const oldRuntimeId = rpcRuntime?.runtimeId ?? preMeta?.runtimeId ?? null
   const prePids = new Set(listOrcaProcesses().map((p) => p.ProcessId))
 
-  // Trigger real updater quitAndInstall; ignore IPC disconnect as the app exits.
-  await session.page.evaluate(() => window.api.updater.quitAndInstall()).catch(() => {})
+  if (session) {
+    await session.page.evaluate(() => window.api.updater.quitAndInstall()).catch(() => {})
+  } else if (rpcRuntime) {
+    await driveRpcUpdaterInstall(rpcRuntime.metadata, expectedVersion)
+  } else {
+    throw new Error('driveQuitAndInstallAndVerify requires either session or rpcRuntime')
+  }
 
   const deadline = Date.now() + timeoutMs
 
@@ -468,10 +544,11 @@ export async function driveQuitAndInstallAndVerify({
   if (isPidAlive(oldPid)) {
     throw new Error(`Old Orca main PID ${oldPid} did not exit after quitAndInstall()`)
   }
-  session.closeLog()
+  if (session) {
+    session.closeLog()
+  }
 
-  // 2. Wait for NSIS installer to finish updating files AND auto-relaunch a new Orca.exe.
-  let relaunchedProc = null
+  // 2. Wait for NSIS installer to finish updating files on disk.
   while (Date.now() < deadline) {
     const installedNow = readInstalledVersion(installDir)
     const live = listOrcaProcesses()
@@ -480,15 +557,7 @@ export async function driveQuitAndInstallAndVerify({
         !prePids.has(p.ProcessId) &&
         (p.Name === 'orca-windows-setup.exe' || p.Name === 'orca-windows-setup-arm64.exe')
     )
-    const newOrca = live.find(
-      (p) =>
-        !prePids.has(p.ProcessId) &&
-        p.Name === 'Orca.exe' &&
-        p.ExecutablePath &&
-        path.normalize(p.ExecutablePath).toLowerCase() === path.normalize(exePath).toLowerCase()
-    )
-    if (installedNow === expectedVersion && newOrca && !installerActive) {
-      relaunchedProc = newOrca
+    if (installedNow === expectedVersion && !installerActive) {
       break
     }
     await sleep(1_000)
@@ -500,44 +569,42 @@ export async function driveQuitAndInstallAndVerify({
       `Post-quitAndInstall version on disk mismatch: expected ${expectedVersion}, got ${installedAfter}`
     )
   }
-  if (!relaunchedProc) {
-    throw new Error(
-      `NSIS did not relaunch Orca.exe at ${exePath} within ${timeoutMs}ms (disk version is ${installedAfter})`
-    )
-  }
 
-  // Give the relaunched process 4 seconds to prove it stays alive without immediate crash, then stop only our new PIDs.
-  await sleep(4_000)
-  const relaunchedAliveAfter4s = isPidAlive(relaunchedProc.ProcessId)
-  await stopProcessesStartedAfter(prePids, { includeNames: ['Orca.exe'] })
-  await sleep(1_000)
+  const installedPublishers = expectedPublishers
+    ? assertInstalledPublisherNames(expectedPublishers, installDir)
+    : readInstalledAppUpdateYml(installDir)?.parsed?.publisherName
 
-  // 3. Re-open the updated installed Orca via Playwright Electron to assert live app.getVersion() and allow chained hops.
-  const nextSession = await launchOrcaForUpdater({
-    exePath,
+  // 3. Verify the ACTUAL automatically NSIS-relaunched process directly over orca-runtime.json RPC.
+  const remainingMs = Math.max(30_000, deadline - Date.now())
+  const relaunched = await waitForAutoRelaunchedRuntime({
     userDataDir,
-    proxyUrl,
-    logPath: relaunchLogPath,
-    seedProfile: false
+    oldPid,
+    oldRuntimeId,
+    expectedVersion,
+    expectedExePath: exePath,
+    expectedMarkerRepoName: markerRepoName ?? session?.markerRepoName ?? null,
+    listOrcaProcesses,
+    isPidAlive,
+    timeoutMs: remainingMs
   })
-  if (screenshotPath) {
-    mkdirSync(path.dirname(screenshotPath), { recursive: true })
-    await nextSession.page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {})
-  }
-  if (nextSession.runningVersion !== expectedVersion) {
-    await closeOrcaSession(nextSession)
-    throw new Error(
-      `Relaunched app.getVersion() mismatch: expected ${expectedVersion}, got ${nextSession.runningVersion}`
-    )
-  }
+
   return {
     oldPid,
-    relaunchedPid: relaunchedProc.ProcessId,
-    relaunchedAliveAfter4s,
+    relaunchedPid: relaunched.pid,
+    relaunchedRuntimeId: relaunched.runtimeId,
+    relaunchedAliveAfter4s: relaunched.aliveAfter4s,
+    relaunchedGraphStatus: relaunched.status.graphStatus,
+    relaunchedWindowStatus: relaunched.status.desktopWindowStatus,
     installedVersion: installedAfter,
-    runningVersion: nextSession.runningVersion,
+    runningVersion: relaunched.status.appVersion,
+    installedPublishers,
     appUpdateYml: readInstalledAppUpdateYml(installDir),
-    session: nextSession
+    rpcRuntime: relaunched,
+    async stopRelaunched() {
+      killPidTree(relaunched.pid)
+      await stopProcessesStartedAfter(prePids, { includeNames: ['Orca.exe'] })
+      await sleep(1_000)
+    }
   }
 }
 

@@ -1,8 +1,8 @@
-// Ephemeral Root CA and TLS leaf cert generator + Windows LocalMachine\Root trust helpers
-// for isolated GitHub-hosted Windows E2E test runners.
+// Ephemeral Root CA, TLS leaf cert, and wrong-publisher code-signing cert generator
+// + Windows LocalMachine\Root trust helpers for isolated GitHub-hosted Windows E2E runners.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 function resolveOpenSslPath() {
@@ -17,6 +17,22 @@ function resolveOpenSslPath() {
     }
   }
   return 'openssl'
+}
+
+function resolveSignToolPath() {
+  const ps = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    "$st = Get-ChildItem -Path 'C:\\Program Files (x86)\\Windows Kits\\10\\bin\\*\\x64\\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1",
+    "if (-not $st) { $st = Get-ChildItem -Path 'C:\\Program Files (x86)\\Windows Kits\\10\\bin\\*\\arm64\\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1 }",
+    'if ($st) { Write-Output $st.FullName }'
+  ].join('; ')
+  const found = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+    encoding: 'utf8'
+  }).trim()
+  if (!found || !existsSync(found)) {
+    throw new Error('Could not locate Windows SDK signtool.exe for wrong-publisher control signing')
+  }
+  return found
 }
 
 export function generateEphemeralCerts(certDir) {
@@ -108,6 +124,8 @@ export function generateEphemeralCerts(certDir) {
   ])
 
   return {
+    certDir,
+    caKeyPath: caKey,
     caCrtPath: caCrt,
     caPem: readFileSync(caCrt, 'utf8'),
     serverKey: readFileSync(srvKey, 'utf8'),
@@ -115,16 +133,125 @@ export function generateEphemeralCerts(certDir) {
   }
 }
 
+/**
+ * Create a valid-chain Authenticode-signed copy of an installer with a non-matching CN,
+ * chained to the ephemeral test Root CA already trusted in Cert:\LocalMachine\Root.
+ * Used to prove bridge and Azure clients actively enforce publisherName CN verification.
+ */
+export function signWithWrongPublisherCert({
+  srcExe,
+  destExe,
+  certs,
+  subjectCn = 'Wrong Publisher E2E Test'
+}) {
+  const openssl = resolveOpenSslPath()
+  const signtool = resolveSignToolPath()
+  const dir = certs.certDir
+  const keyPath = path.join(dir, 'wrong-pub.key')
+  const csrPath = path.join(dir, 'wrong-pub.csr')
+  const crtPath = path.join(dir, 'wrong-pub.crt')
+  const extPath = path.join(dir, 'wrong-pub.ext')
+  const pfxPath = path.join(dir, 'wrong-pub.pfx')
+  const pfxPass = 'orca-e2e-wrong-pub'
+
+  if (!existsSync(pfxPath)) {
+    writeFileSync(
+      extPath,
+      [
+        'basicConstraints = CA:FALSE',
+        'keyUsage = critical, digitalSignature',
+        'extendedKeyUsage = codeSigning'
+      ].join('\n')
+    )
+    const runOpenSsl = (args) =>
+      execFileSync(openssl, args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
+    runOpenSsl([
+      'req',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-keyout',
+      keyPath,
+      '-out',
+      csrPath,
+      '-subj',
+      `/CN=${subjectCn}`
+    ])
+    runOpenSsl([
+      'x509',
+      '-req',
+      '-in',
+      csrPath,
+      '-CA',
+      certs.caCrtPath,
+      '-CAkey',
+      certs.caKeyPath,
+      '-CAcreateserial',
+      '-out',
+      crtPath,
+      '-days',
+      '2',
+      '-sha256',
+      '-extfile',
+      extPath
+    ])
+    runOpenSsl([
+      'pkcs12',
+      '-export',
+      '-out',
+      pfxPath,
+      '-inkey',
+      keyPath,
+      '-in',
+      crtPath,
+      '-certfile',
+      certs.caCrtPath,
+      '-passout',
+      `pass:${pfxPass}`
+    ])
+  }
+
+  mkdirSync(path.dirname(destExe), { recursive: true })
+  copyFileSync(srcExe, destExe)
+  // Strip any existing Azure/SignPath signature first so signtool writes a clean single wrong-publisher signature.
+  try {
+    execFileSync(signtool, ['remove', '/s', destExe], { stdio: 'ignore' })
+  } catch {
+    // Already unsigned.
+  }
+  execFileSync(signtool, ['sign', '/f', pfxPath, '/p', pfxPass, '/fd', 'SHA256', destExe], {
+    stdio: 'pipe'
+  })
+
+  const verifyRaw = execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $s = Get-AuthenticodeSignature -LiteralPath $env:CHK_EXE; [PSCustomObject]@{ Status = [string]$s.Status; Subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null } } | ConvertTo-Json -Compress'
+    ],
+    { encoding: 'utf8', env: { ...process.env, CHK_EXE: destExe } }
+  ).trim()
+  const verified = JSON.parse(verifyRaw)
+  if (verified.Status !== 'Valid' || !String(verified.Subject ?? '').includes(`CN=${subjectCn}`)) {
+    throw new Error(
+      `Wrong-publisher control installer failed chain verification: ${JSON.stringify(verified)}`
+    )
+  }
+  return verified
+}
+
 export function installTrustedRootCaWindows(caCrtPath) {
   const ps = [
     "$ErrorActionPreference = 'Stop'",
-    `$cert = Import-Certificate -FilePath '${caCrtPath.replace(/'/g, "''")}' -CertStoreLocation Cert:\\LocalMachine\\Root`,
+    '$cert = Import-Certificate -FilePath $env:CA_CRT_PATH -CertStoreLocation Cert:\\LocalMachine\\Root',
     'Write-Output $cert.Thumbprint'
   ].join('; ')
   const thumbprint = execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-Command', ps],
-    { encoding: 'utf8' }
+    { encoding: 'utf8', env: { ...process.env, CA_CRT_PATH: caCrtPath } }
   ).trim()
   if (!/^[0-9A-Fa-f]{40}$/.test(thumbprint)) {
     throw new Error(`Unexpected root CA thumbprint after import: ${thumbprint}`)
