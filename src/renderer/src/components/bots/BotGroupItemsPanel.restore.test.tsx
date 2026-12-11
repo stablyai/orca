@@ -134,10 +134,26 @@ vi.mock('./items/BotItemPane', () => ({
       <button type="button" onClick={onBack}>
         Back
       </button>
-      <button type="button" onClick={() => walk.step(1)}>
+      <button
+        type="button"
+        disabled={offline}
+        onClick={() => {
+          if (!offline) {
+            walk.step(1)
+          }
+        }}
+      >
         Next
       </button>
-      <button type="button" onClick={() => walk.step(-1)}>
+      <button
+        type="button"
+        disabled={offline}
+        onClick={() => {
+          if (!offline) {
+            walk.step(-1)
+          }
+        }}
+      >
         Previous
       </button>
       <button type="button" onClick={() => walk.markGone(uid)}>
@@ -455,20 +471,20 @@ it('closes a neighbour whose activity moved it up before it was removed', () => 
   expect(pane()).toBeNull()
 })
 
-it('releases an offline evicted paired owner when Next steps onto a removed neighbour', async () => {
+it('releases a held paired owner when Next steps onto a removed neighbour before its host drops', async () => {
   read(local, landed([localItem, deepClosed]))
   read(paired('env-1'), landed([pairedItem, older]))
   const group = makeGroup()
   openThenLeave(group, older.title)
-  hosts('offline')
   read(paired('env-1'), evicted)
   mount(group)
   expect(pane()?.dataset.uid).toBe(older.uid)
   expect(pane()?.dataset.bot).toBe('p')
-  expect(pane()?.dataset.offline).toBe('true')
+  expect(pane()?.dataset.offline).toBe('false')
   reads(() => read(local, landed([localItem])))
   fireEvent.click(screen.getByText('Next'))
   expect(pane()).toBeNull()
+  reads(() => hosts('offline'))
   expect(listDisabled()).toBe(false)
   await act(async () => {})
   fireEvent.click(screen.getByText(localItem.title))
