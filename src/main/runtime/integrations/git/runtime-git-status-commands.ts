@@ -80,7 +80,7 @@ export class RuntimeGitStatusCommands {
     const statusOptions: GitProviderStatusOptions | undefined = target.worktree.pushTarget
       ? { ...options, pushTarget: target.worktree.pushTarget }
       : options
-    const root = await gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     return statusOptions ? provider.getStatus(root, statusOptions) : provider.getStatus(root)
   }
 
@@ -108,7 +108,7 @@ export class RuntimeGitStatusCommands {
   async getRuntimeGitRefs(worktreeSelector: string, query?: string, repoPath?: string) {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getHistoryRefs(
-      await gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
       query
     )
   }
@@ -119,7 +119,7 @@ export class RuntimeGitStatusCommands {
   ): Promise<{ name: string; url: string }[]> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).listRemoteUrls(
-      await gitRepoRootFor(target.worktree.path, repoPath)
+      await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     )
   }
 

@@ -2,6 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, normalize, sep } from 'node:path'
 import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { translateWslOutputPath } from '../../../git/command-runner/host-routing/wsl-path-translation'
 
 /**
  * The directory a runtime git command reads: the worktree itself, or a repository inside it.
@@ -24,7 +25,8 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
  */
 export async function gitRepoRootFor(
   worktreePath: string,
-  repoPath: string | undefined
+  repoPath: string | undefined,
+  options: { wslDistro?: string } = {}
 ): Promise<string> {
   if (repoPath === undefined || repoPath === '') {
     return worktreePath
@@ -50,7 +52,7 @@ export async function gitRepoRootFor(
   }
   // A repository whose config moves its worktree elsewhere (core.worktree) would run every git
   // command against that directory instead of the one containment just approved.
-  if (!(await isItsOwnWorktree(real))) {
+  if (!(await isItsOwnWorktree(real, options))) {
     throw new Error('invalid_repo_path')
   }
   return real
@@ -62,10 +64,17 @@ export async function gitRepoRootFor(
  * resolution answers where its commands would actually run. A bare repository has no worktree and
  * answers nothing, which is likewise not a directory a diff or a write may address.
  */
-async function isItsOwnWorktree(dir: string): Promise<boolean> {
+async function isItsOwnWorktree(
+  dir: string,
+  options: { wslDistro?: string }
+): Promise<boolean> {
   try {
     const { stdout } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], { cwd: dir })
-    return (await canonicalWorktreePath(stdout.trim())) === dir
+    // Strip only the line terminator: a directory name may legitimately end in a space.
+    const reported = stdout.replace(/(?:\r?\n)+$/, '')
+    // WSL Git answers in the guest's spelling; translate it before comparing host paths.
+    const translated = translateWslOutputPath(reported, dir, options)
+    return (await canonicalWorktreePath(translated)) === dir
   } catch {
     return false
   }

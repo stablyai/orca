@@ -90,8 +90,9 @@ describe('runtime Git commit with repoPath', () => {
     await writeFile(join(subPath, 'tracked.txt'), 'sub v2\n')
     await git(subPath, 'add', 'tracked.txt')
 
-    await expect(sync.commitRuntimeGit('id:ws-1', 'sub change', 'sub')).resolves.toEqual({
-      success: true
+    await expect(sync.commitRuntimeGit('id:ws-1', 'sub change', 'sub')).resolves.toMatchObject({
+      success: true,
+      sha: expect.stringMatching(/^[0-9a-f]{40,64}$/)
     })
     await expect(git(subPath, 'log', '-1', '--pretty=%s')).resolves.toBe('sub change\n')
     await expect(git(worktreePath, 'log', '-1', '--pretty=%s')).resolves.toBe('root\n')
@@ -102,8 +103,9 @@ describe('runtime Git commit with repoPath', () => {
     await writeFile(join(worktreePath, 'root.txt'), 'root v2\n')
     await git(worktreePath, 'add', 'root.txt')
 
-    await expect(sync.commitRuntimeGit('id:ws-1', 'root change')).resolves.toEqual({
-      success: true
+    await expect(sync.commitRuntimeGit('id:ws-1', 'root change')).resolves.toMatchObject({
+      success: true,
+      sha: expect.stringMatching(/^[0-9a-f]{40,64}$/)
     })
     await expect(git(worktreePath, 'log', '-1', '--pretty=%s')).resolves.toBe('root change\n')
     await expect(git(subPath, 'log', '-1', '--pretty=%s')).resolves.toBe('sub\n')

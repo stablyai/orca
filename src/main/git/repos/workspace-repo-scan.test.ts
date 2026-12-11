@@ -211,7 +211,10 @@ describe('scanWorkspaceRepos', () => {
 })
 
 describe('scanWorkspaceRepos metadata hardening', () => {
-  it('TC-005-15 异常：refs 文件是符号链接时只认提交号形状的值，外部文件内容不外泄', async () => {
+  // Windows needs Developer Mode or the symlink privilege to create the link this case needs.
+  it.skipIf(process.platform === 'win32')(
+    'TC-005-15 异常：refs 文件是符号链接时只认提交号形状的值，外部文件内容不外泄',
+    async () => {
     const root = await makeRoot()
     const repoDir = join(root, 'repo')
     await mkdir(join(repoDir, '.git', 'refs', 'heads'), { recursive: true })
@@ -222,7 +225,17 @@ describe('scanWorkspaceRepos metadata hardening', () => {
 
     const [repo] = await scanWorkspaceRepos(root)
 
-    expect(repo).toMatchObject({ relPath: 'repo', branch: 'leak', head: null })
+      expect(repo).toMatchObject({ relPath: 'repo', branch: 'leak', head: null })
+    }
+  )
+
+  it('TC-005-17 边界：HEAD 不是普通文件时不读取，扫描不会卡住', async () => {
+    const root = await makeRoot()
+    await mkdir(join(root, '.git', 'HEAD'), { recursive: true })
+
+    const [repo] = await scanWorkspaceRepos(root)
+
+    expect(repo).toMatchObject({ branch: null, head: null })
   })
 
   it('TC-005-16 异常：detached HEAD 不是提交号时 head 为 null', async () => {

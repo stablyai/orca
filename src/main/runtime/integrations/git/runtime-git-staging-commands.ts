@@ -11,6 +11,16 @@ import { gitRepoRootFor } from './runtime-git-repo-path'
 import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
 import type { DiscardStagedReceipt } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 
+/**
+ * A write to a repository inside the workspace reads that repository's own config: the outer
+ * workspace's shared links must not decide which of its files a stage-all excludes.
+ */
+function nestedWriteProvider(
+  repoPath: string | undefined
+): { nestedRepository: true } | undefined {
+  return repoPath === undefined || repoPath === '' ? undefined : { nestedRepository: true }
+}
+
 export class RuntimeGitStagingCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
 
@@ -50,10 +60,14 @@ export class RuntimeGitStagingCommands {
     repoPath?: string
   ): Promise<{ ok: true } & Partial<GitStageWorktreeScopeReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const root = await gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
     // Why: every provider throws when its host did not run the scoped stage, so success is a receipt.
-    await requireRuntimeGitProvider(target).bulkStageFiles(root, relativePaths, scope)
+    await requireRuntimeGitProvider(target, nestedWriteProvider(repoPath)).bulkStageFiles(
+      root,
+      relativePaths,
+      scope
+    )
     return scope ? { ok: true, stagedScope: scope } : { ok: true }
   }
 
@@ -63,9 +77,12 @@ export class RuntimeGitStagingCommands {
     repoPath?: string
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const root = await gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
-    await requireRuntimeGitProvider(target).bulkUnstageFiles(root, relativePaths)
+    await requireRuntimeGitProvider(target, nestedWriteProvider(repoPath)).bulkUnstageFiles(
+      root,
+      relativePaths
+    )
     return { ok: true }
   }
 
@@ -76,8 +93,8 @@ export class RuntimeGitStagingCommands {
     repoPath?: string
   ): Promise<{ ok: true } & Partial<DiscardStagedReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const root = await gitRepoRootFor(target.worktree.path, repoPath)
-    const provider = requireRuntimeGitProvider(target)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
+    const provider = requireRuntimeGitProvider(target, nestedWriteProvider(repoPath))
     if (stagedPaths) {
       const relativeStagedPaths = stagedPaths.map((path) => normalizeRuntimeGitRelativePath(path))
       const result = await provider.discardStagedChanges(root, relativeStagedPaths)

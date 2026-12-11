@@ -154,6 +154,8 @@ export async function stageWorktreeChanges(
 ): Promise<GitStageWorktreeScopeReceipt> {
   invalidateGitReadCaches()
   try {
+    // Both scopes rewrite the index, so they defer to a reader holding it exactly as a stage does.
+    await waitForIndexLockRelease(worktreePath, options, { forWrite: true })
     const gitOptions = gitOptionsForWorktree(worktreePath, options)
     // Exclude unignored shared links from add --all; excluding an ignored path makes add exit 1.
     // A link inside a submodule is the submodule's to stage, and Git rejects it as a pathspec here.

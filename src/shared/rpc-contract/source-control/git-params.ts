@@ -102,7 +102,7 @@ export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
 )
 
 export const GitGeneratePullRequestFields = lazyZodSchema(() =>
-  GitGenerateCommitMessage.extend({
+  GitGenerateCommitMessage.omit({ repoPath: true }).extend({
     base: z.string().min(1, 'Missing base branch'),
     title: z.string(),
     body: z.string(),

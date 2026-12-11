@@ -232,12 +232,12 @@ export class RuntimeGitSyncCommands {
     worktreeSelector: string,
     message: string,
     repoPath?: string
-  ): Promise<{ success: boolean; error?: string }> {
+  ): Promise<{ success: boolean; error?: string; sha?: string }> {
     if (message.trim().length === 0) {
       throw new Error('Commit message is required')
     }
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const root = await gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     return requireRuntimeGitProvider(target).commit(root, message)
   }
 

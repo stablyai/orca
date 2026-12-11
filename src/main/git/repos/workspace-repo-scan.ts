@@ -70,7 +70,11 @@ async function readBranchAndHead(
   if (await isDirectory(join(await refsGitDirOf(gitDir), 'reftable'))) {
     return { branch: null, head: null }
   }
-  const head = await readFile(join(gitDir, 'HEAD'), 'utf8').catch(() => null)
+  // A FIFO named HEAD would block the read forever and hold a threadpool thread with it, so only a
+  // regular file is read; `stat` follows a symlink, which Git itself resolves as well.
+  const headPath = join(gitDir, 'HEAD')
+  const headInfo = await stat(headPath).catch(() => null)
+  const head = headInfo?.isFile() ? await readFile(headPath, 'utf8').catch(() => null) : null
   if (head === null) {
     return { branch: null, head: null }
   }

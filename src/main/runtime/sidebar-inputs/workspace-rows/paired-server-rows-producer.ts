@@ -309,19 +309,8 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       const stored = await this.fetch(hosts, entry)
       // A failed fetch with another queued leaves its joiners waiting on that one.
       if (stored || !entry.refreshAgain) {
-        // A paired Git call may only answer from rows this fetch confirmed under the current pairing,
-        // and a contact gap while hosts.list() is read withdraws that confirmation.
-        let listing: MobileDesktopRelayListing | undefined
-        if (stored && entry.confirmed) {
-          const hostListing = await hosts.list()
-          if (
-            entry.confirmed &&
-            this.servers.get(entry.environmentId) === entry &&
-            this.servers.get(entry.environmentId) === entry
-          ) {
-            listing = hostListing
-          }
-        }
+        // A paired Git call may only answer from rows this fetch confirmed under the current pairing.
+        const listing = stored && entry.confirmed ? await this.confirmedListing(hosts, entry) : undefined
         publishRefresh(entry, stored, listing)
       }
     } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
@@ -337,4 +326,27 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       unconfirm: (candidate) => this.unconfirm(candidate)
     })
   }
+
+  /** The listing for confirmed rows, re-reading until a watch event's refresh settles; a contact gap withdraws it. */
+  private async confirmedListing(
+    hosts: MobileDesktopRelayHosts,
+    entry: ServerEntry
+  ): Promise<MobileDesktopRelayListing | undefined> {
+    // A watch event during the listing read sets `refreshAgain`; read again before claiming confirmation.
+    while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry) {
+      entry.refreshAgain = false
+      const refreshed = await this.fetch(hosts, entry)
+      if (!refreshed || !entry.confirmed) {
+        return undefined
+      }
+    }
+    if (!entry.confirmed || this.servers.get(entry.environmentId) !== entry) {
+      return undefined
+    }
+    const listing = await hosts.list()
+    return entry.confirmed && this.servers.get(entry.environmentId) === entry
+      ? listing
+      : undefined
+  }
+
 }

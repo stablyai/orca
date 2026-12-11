@@ -10,6 +10,9 @@ import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-fact
 import type { MobileDesktopRelayListing } from './mobile-desktop-relay-hosts'
 import type { PairedWorktreeIndex } from './paired-worktree-index'
 import { relayHostFence } from './mobile-relay-host-descriptions'
+import { newerServerRows } from './on-demand-server-worktree-rows'
+// Why the type-only catalog import: the row source and the catalog name the same two snapshots.
+import type { ServerRowsMode } from './mobile-relay-host-catalog'
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
@@ -37,14 +40,30 @@ export type PairedWorkspaceRowSource = {
 export function pairedWorkspaceRowSource(
   options: {
     serverRows: {
-      rows: (environmentId: string, fence: string) => readonly MobileRelayServerWorktreeRow[] | null
+      rows: (
+        environmentId: string,
+        fence: string,
+        mode?: ServerRowsMode
+      ) => readonly MobileRelayServerWorktreeRow[] | null
+      sentAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
     }
     pendingVmCheckouts?: () => PendingVmCheckoutIndex
   },
   worktreeIndex: PairedWorktreeIndex
 ): PairedWorkspaceRowSource {
   return {
-    rows: (environmentId, fence) => options.serverRows.rows(environmentId, fence),
+    // The newer of the two snapshots answers: coarse rows keep branch and display name, so a
+    // context read must not stay on an older exact snapshot's values.
+    rows: (environmentId, fence) => {
+      const { sentAt } = options.serverRows
+      return sentAt
+        ? newerServerRows(
+            { rows: options.serverRows.rows, sentAt },
+            environmentId,
+            fence
+          )
+        : options.serverRows.rows(environmentId, fence)
+    },
     noteRows: (environmentId, fence, rows) => worktreeIndex.note(environmentId, fence, rows),
     ...(options.pendingVmCheckouts ? { pendingVmCheckouts: options.pendingVmCheckouts } : {})
   }

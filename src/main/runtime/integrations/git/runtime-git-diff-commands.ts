@@ -39,7 +39,7 @@ export class RuntimeGitDiffCommands {
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
       }).getDiff(
-        await gitRepoRootFor(target.worktree.path, repoPath),
+        await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
         relativePath,
         staged,
         compareAgainstHead,
@@ -67,7 +67,7 @@ export class RuntimeGitDiffCommands {
   ): Promise<GitCommitCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getCommitCompare(
-      await gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
       commitId
     )
   }

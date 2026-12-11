@@ -126,7 +126,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'workspace.gitChanged':
-    "A workspace's Git state moved (a commit, checkout, fetch or index write); `workspaceId` is what `workspace.list` gives it, and a listener re-reads the `git.*` methods it uses. It fires for the workspaces this Orca owns: a paired server's moves do not arrive here, a fetch that moves only a ref other than the tracked upstream does not fire it, and neither does a repository no workspace lists. Present since host API 1.11.",
+    "A workspace's Git state moved (a commit, checkout, fetch or index write); `workspaceId` is what `workspace.list` gives it, and a listener re-reads the `git.*` methods it uses. It fires for the workspaces this Orca owns: a paired server's moves do not arrive here, and a repository no workspace lists does not fire it. A fetch that only adds or removes an untracked loose ref does not fire it; a fetch that moves a packed ref (a prune of `origin/topic`, say) still can. Present since host API 1.11.",
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }

@@ -97,7 +97,9 @@ export function registerFilesystemGitDiffHandlers(
         args.worktreePath,
         args.wakeWslDistro,
         async (worktreePath, gitOptions) => {
-          const gitDirectory = await gitRepoRootFor(worktreePath, args.repoPath)
+          const gitDirectory = await gitRepoRootFor(worktreePath, args.repoPath, {
+            ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {})
+          })
           return getCommitDiff(
             gitDirectory,
             {
