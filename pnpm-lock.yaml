@@ -207,7 +207,7 @@ patchedDependencies:
   '@tiptap/extension-list@3.31.3': b7f9434d310233f758b7aabe3ae9e8b2a096341512bab3c6b28d04c4b2988d25
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
   '@vscode/windows-process-tree@0.8.0': cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6
-  '@xterm/addon-image@0.10.0-beta.335': c9c2ad827a8d5dc136f3a3b577141d253bd0572cddfc4a5e5dd12a60a1bee29a
+  '@xterm/addon-image@0.10.0-beta.335': 047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': eee5338dd2621ece46e79c61ec06766cd7fadaf79ffdb24e2a8ab68e97ef31f0
   '@xterm/addon-serialize@0.15.0-beta.334': 17ca66ab9c7f52fc2fee94053b3b587c1210da468f3ddc7c4f5dba50b521c93e
@@ -311,11 +311,11 @@ importers:
         specifier: 1.8.0
         version: 1.8.0
       '@pierre/diffs':
-        specifier: 1.7.2
-        version: 1.7.2(@shikijs/themes@4.6.1)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
+        specifier: 1.7.3
+        version: 1.7.3(@shikijs/themes@4.6.1)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
       '@pierre/highlights':
-        specifier: 0.6.0
-        version: 0.6.0
+        specifier: 0.7.0
+        version: 0.7.0
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1(electron@45.6.1(supports-color@7.2.0))
@@ -420,7 +420,7 @@ importers:
         version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
       '@xterm/addon-image':
         specifier: 0.10.0-beta.335
-        version: 0.10.0-beta.335(patch_hash=c9c2ad827a8d5dc136f3a3b577141d253bd0572cddfc4a5e5dd12a60a1bee29a)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
+        version: 0.10.0-beta.335(patch_hash=047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
         version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))
@@ -467,8 +467,8 @@ importers:
         specifier: 6.0.4
         version: 6.0.4
       diff:
-        specifier: 8.0.4
-        version: 8.0.4
+        specifier: 9.0.0
+        version: 9.0.0
       dompurify:
         specifier: 3.5.1
         version: 3.5.1
@@ -2449,8 +2449,8 @@ packages:
     resolution: {integrity: sha512-ODOov0sGMJMf3jPonOkgGqPknTsu+DdQ7kD++gz8aI+aFMOMHFbWAA2taqXXVTdP+OTOQR/znGvSpmkeI0WTYQ==}
     engines: {node: '>=14.18.0'}
 
-  '@pierre/diffs@1.7.2':
-    resolution: {integrity: sha512-zMYTBWK4srIYKoKMTSwCVWxbgpJT8UXJ2v5ONTXBbzDSDYpOCpgqfoyQexDWo6FH9RDicZvkeZwIbiTrBBSJ2Q==}
+  '@pierre/diffs@1.7.3':
+    resolution: {integrity: sha512-hWrOIKrfivPdzGsimfV5aCNXvaIH6OkI9LKUbSKEf9jNCb89zL5OI2NOOEEaHnZH2CzwtlEXgjPs1QGn4Oy3fQ==}
     peerDependencies:
       '@types/react': '*'
       '@types/react-dom': '*'
@@ -2466,8 +2466,8 @@ packages:
       react-dom:
         optional: true
 
-  '@pierre/highlights@0.6.0':
-    resolution: {integrity: sha512-5RhenEkZxlcsw2hrDaYlGyT6ERfQgHSvZxRg/ByZ11SVkoWuAwDMozL7HxUfUnOVyShD5WKMxqiakg8S/8Fi7A==}
+  '@pierre/highlights@0.7.0':
+    resolution: {integrity: sha512-ALiK8nPxIRwgJbQonY4xNxIpakVidT9WYsYZ55JQVlI9jGGdpWB/tvllzseU1TMQTxfmJhOT2UISFz2agL2fEw==}
 
   '@pierre/patches@0.0.1':
     resolution: {integrity: sha512-NycJQVQNuqmBdr7u1LsUcmkiIz1fRm9xhWZyRbm21oJYd0MVVCa45t9Lsuj5IKrTMBonxOuh4LMv+R3BpL4bmQ==}
@@ -5155,10 +5155,6 @@ packages:
 
   devlop@1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
-
-  diff@8.0.4:
-    resolution: {integrity: sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==}
-    engines: {node: '>=0.3.1'}
 
   diff@9.0.0:
     resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
@@ -9243,9 +9239,9 @@ snapshots:
       tslib: 2.8.1
       webcrypto-core: 1.9.2
 
-  '@pierre/diffs@1.7.2(@shikijs/themes@4.6.1)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
+  '@pierre/diffs@1.7.3(@shikijs/themes@4.6.1)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
     dependencies:
-      '@pierre/highlights': 0.6.0
+      '@pierre/highlights': 0.7.0
       '@pierre/patches': 0.0.1
       '@pierre/theme': 2.1.0
       '@pierre/theming': 1.0.2(@pierre/theme@2.1.0)(@shikijs/themes@4.6.1)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)(shiki@4.6.1)
@@ -9264,7 +9260,7 @@ snapshots:
       - '@types/shiki'
       - '@types/shikijs__themes'
 
-  '@pierre/highlights@0.6.0': {}
+  '@pierre/highlights@0.7.0': {}
 
   '@pierre/patches@0.0.1': {}
 
@@ -10926,7 +10922,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
 
-  '@xterm/addon-image@0.10.0-beta.335(patch_hash=c9c2ad827a8d5dc136f3a3b577141d253bd0572cddfc4a5e5dd12a60a1bee29a)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
+  '@xterm/addon-image@0.10.0-beta.335(patch_hash=047610387ab83a408cccb4722c5b58771091ee2a2ace73569f4fe68ec50a3532)(@xterm/xterm@6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=c8c58289e1feec82e4d09686639a1b1d59364370ad3181dcccf56104706024bb)
 
@@ -11466,8 +11462,6 @@ snapshots:
   devlop@1.1.0:
     dependencies:
       dequal: 2.0.3
-
-  diff@8.0.4: {}
 
   diff@9.0.0: {}
 
