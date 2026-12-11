@@ -56,7 +56,9 @@ export class RuntimeFileMutations {
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string,
-    diskPrecondition?: FileWriteDiskPrecondition
+    diskPrecondition?: FileWriteDiskPrecondition,
+    /** A teammate's save: never the owner's memory change, which only the owner makes. */
+    teammate = false
   ): Promise<FileWriteResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -67,7 +69,7 @@ export class RuntimeFileMutations {
     )
     const provider = requireRuntimeFileProvider(target, this.host)
     const saved =
-      runtimeFileRouteForTarget(target).kind === 'local'
+      !teammate && runtimeFileRouteForTarget(target).kind === 'local'
         ? await this.host.beforeEditorSave?.(target.path)
         : null
     const result = await provider.writeFileWithDiskPrecondition(
