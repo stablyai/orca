@@ -13,8 +13,11 @@ import type {
 } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { isSafeDisplayText } from '../../shared/text/display-text-safety'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import { capToolOutput } from '../../shared/tool-output-limits'
-import { formatWhen } from './google-read-format'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { accountFlag, formatWhenWithYear } from './google-read-format'
 
 const KINDS: Record<string, string> = {
   'application/vnd.google-apps.document': 'Doc',
@@ -26,16 +29,13 @@ const KINDS: Record<string, string> = {
 
 const kind = (mimeType: string) => KINDS[mimeType] ?? mimeType.replace(/^application\/(vnd\.)?/, '')
 
-const size = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
-
 function fileLine(file: DriveFileSummary): string {
   return [
     file.id,
     inlineUntrusted(file.name, 120),
     kind(file.mimeType),
-    ...(file.modifiedAt !== undefined ? [`modified ${formatWhen(file.modifiedAt)}`] : []),
-    ...(file.size !== undefined ? [size(file.size)] : []),
+    ...(file.modifiedAt !== undefined ? [`modified ${formatWhenWithYear(file.modifiedAt)}`] : []),
+    ...(file.size !== undefined ? [formatFileSize(file.size)] : []),
     ...(file.owner ? [`owner ${inlineUntrusted(file.owner, 120)}`] : [])
   ].join(' · ')
 }
@@ -48,8 +48,14 @@ const orcaFileLine = (file: DriveFileSummary) =>
 const names = (lines: string[]) => untrustedContent('names as Google has them', lines.join('\n'))
 
 export function formatDriveList(view: DriveListView, more: string): string {
+  const incomplete = view.incompleteSearch
+    ? ['[Orca: Google did not search every drive; some files may be missing.]']
+    : []
   if (view.files.length === 0) {
-    return `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`
+    return [
+      `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`,
+      ...incomplete
+    ].join('\n')
   }
   return [
     capToolOutput(
@@ -59,7 +65,12 @@ export function formatDriveList(view: DriveListView, more: string): string {
       ].join('\n'),
       'Pass --limit for fewer.'
     ),
-    ...(view.nextPageToken ? [`Next page: ${more} --page ${view.nextPageToken}`] : [])
+    ...incomplete,
+    ...(view.nextPageToken
+      ? [
+          `Next page: ${more} --page ${quoteCliCommandArgument(view.nextPageToken)}${accountFlag(view.account)}`
+        ]
+      : [])
   ].join('\n')
 }
 
@@ -70,7 +81,9 @@ export function formatDriveRead(view: DriveReadView): string {
   const about = [
     `Name: ${view.file.name}`,
     ...(view.file.owner ? [`Owner: ${view.file.owner}`] : []),
-    ...(view.file.modifiedAt !== undefined ? [`Modified: ${formatWhen(view.file.modifiedAt)}`] : [])
+    ...(view.file.modifiedAt !== undefined
+      ? [`Modified: ${formatWhenWithYear(view.file.modifiedAt)}`]
+      : [])
   ]
   return [
     capToolOutput(
@@ -82,7 +95,9 @@ export function formatDriveRead(view: DriveReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca drive read ${view.file.id} --offset ${view.nextOffset}`]
+      ? [
+          `More: orca drive read ${quoteCliCommandArgument(view.ref || view.file.id)} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -109,15 +124,18 @@ function commentBlock(comment: DocsComment, index: number): string {
 
 export function formatDocsRead(view: DocsReadView): string {
   const hidden = view.part && view.part.from > 0 ? 0 : view.openComments - view.comments.length
+  const atLeast = view.moreComments ? '+' : ''
   const commentLines =
     view.part && view.part.from > 0
       ? []
-      : view.openComments === 0
+      : view.openComments === 0 && !view.moreComments
         ? ['[Orca: no open comments]']
         : [
-            `[Orca: ${view.openComments} open comment${view.openComments === 1 ? '' : 's'}]`,
+            `[Orca: ${view.openComments}${atLeast} open comment${view.openComments === 1 && !atLeast ? '' : 's'}]`,
             ...view.comments.map(commentBlock),
-            ...(hidden > 0 ? [`[Orca: ${hidden} more not shown; they are in the doc]`] : [])
+            ...(hidden > 0
+              ? [`[Orca: ${hidden}${atLeast} more not shown; they are in the doc]`]
+              : [])
           ]
   return [
     capToolOutput(
@@ -136,7 +154,9 @@ export function formatDocsRead(view: DocsReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset}`]
+      ? [
+          `More: orca docs read ${quoteCliCommandArgument(view.id)} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -149,7 +169,6 @@ export function formatDocsWrite(view: DocsWriteView): string {
 }
 
 export function formatSheetsRead(view: SheetsReadView): string {
-  const tab = splitA1(view.range).tab
   const about = [
     `Title: ${view.title}`,
     `Tabs: ${view.tabs.map((entry) => `${entry.title} (${entry.rows}×${entry.columns})`).join(', ')}`,
@@ -170,12 +189,25 @@ export function formatSheetsRead(view: SheetsReadView): string {
       ].join('\n'),
       'Read a smaller --range.'
     ),
-    ...(view.nextRange
-      ? [
-          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(inlineUntrusted(tab, 100))}` : ''} --range ${view.nextRange}`
-        ]
-      : [])
+    ...moreRowsLines(view)
   ].join('\n')
+}
+
+function moreRowsLines(view: SheetsReadView): string[] {
+  if (!view.nextRange) {
+    return []
+  }
+  const tab = splitA1(view.range).tab
+  // Why: a tab name is the sheet owner's text, and POSIX quoting keeps a line break or bidi override
+  // raw, which would end or reorder this line outside the fence; such a name gets no pasteable command.
+  if (tab && !isSafeDisplayText(tab)) {
+    return [
+      `More rows: --range ${view.nextRange} of this tab; its name holds characters that cannot be printed safely, so pass it with --tab.`
+    ]
+  }
+  return [
+    `More rows: orca sheets read ${quoteCliCommandArgument(view.id)}${tab ? ` --tab ${quoteCliCommandArgument(tab)}` : ''} --range ${quoteCliCommandArgument(view.nextRange)}${accountFlag(view.account)}`
+  ]
 }
 
 export function formatSheetsWrite(view: SheetsWriteView): string {

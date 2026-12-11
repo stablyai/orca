@@ -9,6 +9,7 @@ import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote
 import type { HostedGithubRepoAccessResponse } from '../../../../shared/hosted-sandbox/hosted-github-wire'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { cloudWorkspaceApi } from './orca-cloud-workspace-store'
+import { useOrcaCloudMultiRepoAccessUrl } from './orca-cloud-project-support'
 import { useOrcaCloudIdentityKey } from './orca-cloud-identity'
 
 type OrcaCloudRepoAccessState =
@@ -141,7 +142,9 @@ export function useOrcaCloudRepoAccess(
   const repo = useAppStore((s) =>
     repoId ? s.repos.find((entry) => entry.id === repoId) : undefined
   )
-  const repoUrl = orcaCloudGitHubRepoUrl(repo)
+  // A multi-repo project's folder has no remote: its first repository stands for the project's access.
+  const multiRepoUrl = useOrcaCloudMultiRepoAccessUrl(repoId)
+  const repoUrl = orcaCloudGitHubRepoUrl(repo) ?? multiRepoUrl
   const enabled = options.enabled !== false && Boolean(repoUrl)
   const { poll = false, setupSessionId } = options
   const [answer, setAnswer] = useState<{

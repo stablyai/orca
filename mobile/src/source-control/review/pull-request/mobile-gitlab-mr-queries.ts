@@ -1,0 +1,114 @@
+import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
+import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+import type {
+  GitLabAssignableUser,
+  GitLabMRApprovalState,
+  GitLabProjectRef
+} from '../../../../../src/shared/gitlab/gitlab-types'
+import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import { defineHostQuery } from '../../../query/host-query'
+import type { HostQueryParams } from '../../../query/host-query-key'
+import { gitlabDetailsToSidebarDetails } from './mobile-gitlab-mr-adapter'
+import {
+  detectMobileHostedReviewProvider,
+  fetchGitLabAssignableUsers,
+  fetchGitLabMRDetails
+} from './mobile-gitlab-mr-rpc'
+
+export type GitLabMrDetailsInput = {
+  iid: number
+  projectHost: string | null
+  projectPath: string | null
+}
+
+export type GitLabMrSidebarDetails = {
+  details: GitHubWorkItemDetails
+  checks: PRCheckDetail[]
+  approvalState: GitLabMRApprovalState | null
+  reviewers: GitLabAssignableUser[]
+  projectRef: GitLabProjectRef | null
+}
+
+export const NO_GITLAB_MR: GitLabMrDetailsInput = {
+  iid: 0,
+  projectHost: null,
+  projectPath: null
+}
+
+export function gitlabProjectRefFromInput(
+  input: Pick<GitLabMrDetailsInput, 'projectHost' | 'projectPath'> | null | undefined
+): GitLabProjectRef | null {
+  return input?.projectHost && input?.projectPath
+    ? { host: input.projectHost, path: input.projectPath }
+    : null
+}
+
+/** Hosted review provider for the workspace's repo, matching Desktop forge detection. */
+export const hostedReviewProviderQuery = defineHostQuery({
+  family: 'hostedReview.provider',
+  staleTime: 30 * 60_000,
+  fetch: async (client, target, _input: HostQueryParams): Promise<HostedReviewProvider> => {
+    const outcome = await detectMobileHostedReviewProvider(client, target.worktree ?? '')
+    if (!outcome.ok) {
+      throw new Error(outcome.error)
+    }
+    return outcome.result
+  }
+})
+
+async function fetchAdaptedGitLabMr(
+  client: Parameters<typeof fetchGitLabMRDetails>[0],
+  worktreeId: string,
+  input: GitLabMrDetailsInput,
+  includeReviewDetails: boolean
+): Promise<GitLabMrSidebarDetails> {
+  const projectRef = gitlabProjectRefFromInput(input)
+  const outcome = await fetchGitLabMRDetails(client, worktreeId, {
+    iid: input.iid,
+    projectRef,
+    includeReviewDetails
+  })
+  if (!outcome.ok) {
+    throw new Error(outcome.error)
+  }
+  if (!outcome.result) {
+    throw new Error('Unable to load merge request details.')
+  }
+  const { details, checks } = gitlabDetailsToSidebarDetails(outcome.result)
+  return {
+    details,
+    checks,
+    approvalState: outcome.result.approvalState ?? null,
+    reviewers: outcome.result.reviewers ?? [],
+    projectRef: outcome.result.item.projectRef ?? projectRef
+  }
+}
+
+// Lightweight checks + pipeline + comments query for summary views and interval polling (skips diffs/approvals/reviewers).
+export const gitlabMrChecksQuery = defineHostQuery({
+  family: 'gitlab.mrChecks',
+  staleTime: 15_000,
+  refetchOnWindowFocus: true,
+  fetch: (client, target, input: GitLabMrDetailsInput): Promise<GitLabMrSidebarDetails> =>
+    fetchAdaptedGitLabMr(client, target.worktree ?? '', input, false)
+})
+
+// Full MR review details (approvals, reviewers, file list); revalidated on updatedAt move, refresh, or mutation.
+export const gitlabMrDetailsQuery = defineHostQuery({
+  family: 'gitlab.mrDetails',
+  staleTime: Infinity,
+  fetch: (client, target, input: GitLabMrDetailsInput): Promise<GitLabMrSidebarDetails> =>
+    fetchAdaptedGitLabMr(client, target.worktree ?? '', input, true)
+})
+
+export const gitlabAssignableUsersQuery = defineHostQuery({
+  family: 'gitlab.assignableUsers',
+  staleTime: 10 * 60_000,
+  fetch: async (client, target, _input: HostQueryParams): Promise<GitLabAssignableUser[]> => {
+    const outcome = await fetchGitLabAssignableUsers(client, target.worktree ?? '')
+    if (!outcome.ok) {
+      throw new Error(outcome.error)
+    }
+    return outcome.result
+  }
+})

@@ -21,12 +21,12 @@ import { ComposioAppLogo } from './ComposioAppLogo'
 import {
   addComposioTool,
   cancelComposioConnect,
-  connectComposioApp,
   disconnectComposioApp,
   openComposioPage,
   readComposioApps,
   type ComposioBotView
 } from './composio-client'
+import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 
 const SEARCH_DELAY_MS = 250
 const FIRST_LOOK = 6
@@ -126,7 +126,23 @@ function appActions({ bot, app, added, connection, pending }: CatalogRowProps): 
 } {
   const run = (action: () => Promise<unknown>) =>
     void action().catch((error: unknown) => toast.error(botToolErrorMessage(error)))
-  const connect = () => run(() => connectComposioApp(bot, app.slug))
+  const connectLabel = translate('bots.composio.connectNamed', 'Connect {{app}}', { app: app.name })
+  const browser = (
+    <ComposioBrowserPicker
+      bot={bot}
+      app={app.slug}
+      url={pending?.url}
+      label={
+        pending
+          ? translate('bots.composio.openAgain', 'Open again')
+          : connection
+            ? translate('bots.composio.reconnect', 'Reconnect')
+            : translate('bots.composio.connect', 'Connect')
+      }
+      ariaLabel={pending || connection ? undefined : connectLabel}
+      size="xs"
+    />
+  )
   if (pending) {
     return {
       line: translate(
@@ -135,9 +151,7 @@ function appActions({ bot, app, added, connection, pending }: CatalogRowProps): 
       ),
       actions: (
         <>
-          <Button size="xs" variant="ghost" onClick={() => openComposioPage(pending.url)}>
-            {translate('bots.composio.openAgain', 'Open again')}
-          </Button>
+          {browser}
           <Button
             size="xs"
             variant="ghost"
@@ -165,9 +179,7 @@ function appActions({ bot, app, added, connection, pending }: CatalogRowProps): 
           : translate('bots.composio.signInAgain', 'Needs you to sign in again'),
       actions: (
         <>
-          <Button size="xs" variant={working ? 'ghost' : 'outline'} onClick={connect}>
-            {translate('bots.composio.reconnect', 'Reconnect')}
-          </Button>
+          {browser}
           {working ? (
             <Button
               size="xs"
@@ -224,16 +236,7 @@ function appActions({ bot, app, added, connection, pending }: CatalogRowProps): 
             line: app.description ?? app.name
           })
         : (app.description ?? ''),
-    actions: (
-      <Button
-        size="xs"
-        variant="outline"
-        aria-label={translate('bots.composio.connectNamed', 'Connect {{app}}', { app: app.name })}
-        onClick={connect}
-      >
-        {translate('bots.composio.connect', 'Connect')}
-      </Button>
-    )
+    actions: <>{browser}</>
   }
 }
 

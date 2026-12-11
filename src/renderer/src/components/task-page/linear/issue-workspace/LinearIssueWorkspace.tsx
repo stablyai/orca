@@ -1,3 +1,4 @@
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import React, { useCallback, useMemo } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 
@@ -55,9 +56,16 @@ function LinearIssueWorkspaceIssue({
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
+  // Why stamps: the open action ranks by live activity, so the label must name the same workspace.
+  const worktreeActivityStamps = useAppStore((state) => state.worktreeActivityStamps)
+  const folderActivityStamps = useAppStore((state) => state.folderActivityStamps)
   const attachmentWorkspaces = useMemo(
-    () => [...allWorktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)],
-    [allWorktrees, folderWorkspaces]
+    () =>
+      withWorkspaceActivityStamps(
+        [...allWorktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)],
+        { worktreeActivityStamps, folderActivityStamps }
+      ),
+    [allWorktrees, folderWorkspaces, worktreeActivityStamps, folderActivityStamps]
   )
   const detail = useLinearIssueWorkspaceDetail({ issue, providerSettings, requestKey })
   const attachedWorkspace = useMemo(

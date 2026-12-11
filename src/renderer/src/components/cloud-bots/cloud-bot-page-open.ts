@@ -11,6 +11,8 @@ export type CloudBotPageRequest = {
   runId?: string
   /** Setup checks started by Create, shown on Settings until they settle. */
   checkId?: string
+  /** A Settings section to scroll to (Needs-you `slack_grant_needed` opens the Slack section). */
+  section?: 'slack'
   /** Remounts the page when the same bot opens again. */
   key: number
 }

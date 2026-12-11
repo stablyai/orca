@@ -8,55 +8,107 @@ type ExplorerOp = {
   redo: () => Promise<void>
 }
 
-const past: ExplorerOp[] = []
-const future: ExplorerOp[] = []
+type RecordedOp = ExplorerOp & { sequence: number }
 
-export function commitFileExplorerOp(op: ExplorerOp): void {
-  past.push(op)
+const past: RecordedOp[] = []
+const future: RecordedOp[] = []
+let committedOpCount = 0
+// Ops at or below this sequence were dropped or cleared, so a replay must not write them back.
+let historyFloor = 0
+let replaying = false
+// The in-flight op's claim on Redo; anything that clears Redo also revokes it.
+let redoClaim: RecordedOp | null = null
+
+function insertPast(op: RecordedOp, index = past.length): void {
+  past.splice(index, 0, op)
   if (past.length > MAX_STEPS) {
     past.shift()
   }
+}
+
+function clearFuture(): void {
   future.length = 0
+  redoClaim = null
+}
+
+export function commitFileExplorerOp(op: ExplorerOp): void {
+  committedOpCount += 1
+  insertPast({ ...op, sequence: committedOpCount })
+  clearFuture()
+}
+
+export function getFileExplorerHistoryMark(): number {
+  return committedOpCount
+}
+
+// Undo must not step past an irreversible change into ops committed at or before its action's mark.
+export function dropFileExplorerHistoryThrough(mark: number): void {
+  historyFloor = Math.max(historyFloor, mark)
+  past.splice(0, past.length, ...past.filter((op) => op.sequence > historyFloor))
+  clearFuture()
 }
 
 export function clearFileExplorerUndoHistory(): void {
-  past.length = 0
-  future.length = 0
+  dropFileExplorerHistoryThrough(committedOpCount)
 }
 
-export async function undoFileExplorer(): Promise<boolean> {
-  const op = past.pop()
+// Edits committed after the replay started stay above the op, so Undo still reaches them first.
+function restoreToPast(op: RecordedOp, mark: number): void {
+  if (op.sequence <= historyFloor) {
+    return
+  }
+  const firstNewer = past.findIndex((entry) => entry.sequence > mark)
+  insertPast(op, firstNewer === -1 ? past.length : firstNewer)
+}
+
+function restoreToFuture(op: RecordedOp): void {
+  if (redoClaim === op) {
+    future.push(op)
+  }
+}
+
+async function replay(direction: keyof ExplorerOp): Promise<boolean> {
+  if (replaying) {
+    return false
+  }
+  const undoing = direction === 'undo'
+  const op = (undoing ? past : future).pop()
   if (!op) {
     return false
   }
+  const mark = committedOpCount
+  replaying = true
+  redoClaim = op
   try {
-    await op.undo()
+    await op[direction]()
+    if (undoing) {
+      restoreToFuture(op)
+    } else {
+      restoreToPast(op, mark)
+    }
+    return true
   } catch (error) {
-    // Only refusals guarantee no write and can retry; timeouts may have applied, so replay could overwrite newer changes.
+    // Only a refusal guarantees no write, so only a refused operation can return to its stack.
     if (error instanceof FileWriteRefusedError) {
-      past.push(op)
+      if (undoing) {
+        restoreToPast(op, mark)
+      } else {
+        restoreToFuture(op)
+      }
     }
     throw error
+  } finally {
+    replaying = false
+    redoClaim = null
   }
-  future.push(op)
-  return true
 }
 
-export async function redoFileExplorer(): Promise<boolean> {
-  const op = future.pop()
-  if (!op) {
-    return false
-  }
-  try {
-    await op.redo()
-  } catch (error) {
-    if (error instanceof FileWriteRefusedError) {
-      future.push(op)
-    }
-    throw error
-  }
-  past.push(op)
-  return true
+export function undoFileExplorer(): Promise<boolean> {
+  return replay('undo')
+}
+
+export function redoFileExplorer(): Promise<boolean> {
+  return replay('redo')
 }
 
 export function fileExplorerHasUndo(): boolean {

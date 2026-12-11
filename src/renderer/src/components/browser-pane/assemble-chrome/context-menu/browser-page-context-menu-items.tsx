@@ -10,6 +10,7 @@ import {
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../../shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
 
@@ -39,6 +40,8 @@ export type BrowserPageContextMenuActions = {
   openInNewTab: (url: string, activate: boolean) => void
   /** The address the OS browser should open, or null to leave the item out. */
   externalUrl: (url: string) => string | null
+  /** Opens what externalUrl returned; the OS browser as is when left out. */
+  openExternal?: (url: string) => void
   /** Left out where the page's downloads, pixels or DevTools are not on this machine. */
   saveImage?: (url: string) => void
   copyImage?: () => void
@@ -51,7 +54,7 @@ export type BrowserPageContextMenuActions = {
 function searchLabelText(selection: string): string {
   const collapsed = selection.replace(/\s+/g, ' ').trim()
   return collapsed.length > SEARCH_LABEL_MAX_CHARS
-    ? `${collapsed.slice(0, SEARCH_LABEL_MAX_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(collapsed, SEARCH_LABEL_MAX_CHARS - 1)}…`
     : collapsed
 }
 
@@ -101,7 +104,8 @@ function buildMenuSections(
   })
   const externalItem = (label: string, url: string): MenuItem[] => {
     const targetUrl = actions.externalUrl(url)
-    return targetUrl ? [item(label, () => void window.api.shell.openUrl(targetUrl))] : []
+    const open = actions.openExternal ?? ((target: string) => void window.api.shell.openUrl(target))
+    return targetUrl ? [item(label, () => open(targetUrl))] : []
   }
   const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
 

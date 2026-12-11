@@ -2,7 +2,10 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useAppStore } from '@/store'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserLoadFailureOverlay } from './browser-load-failure-overlay'
-import { getOpenableExternalUrl, toDisplayUrl } from '../describe-page/browser-page-url-display'
+import {
+  getRemoteRoutedOpenableExternalUrl,
+  toDisplayUrl
+} from '../describe-page/browser-page-url-display'
 import { isOrcaCloudEnvironmentId } from '@/lib/orca-cloud/orca-cloud-environment-id'
 import { useSetupScriptAsleepCloud } from '../../sidebar/use-setup-script-asleep-cloud'
 import {
@@ -56,7 +59,8 @@ export function ClientHostedBrowserLoadFailure({
       onRetry={onRetry}
       autoRetry={{ active: isActive, loading: browserTab.loading }}
       onOpenExternal={(url) => void window.api.shell.openUrl(url)}
-      externalUrl={getOpenableExternalUrl(failedNavigationUrl)}
+      // The page browses through the server, so its loopback is the server's, not this desktop's.
+      externalUrl={getRemoteRoutedOpenableExternalUrl(failedNavigationUrl)}
       certificateFailure={certificateFailure}
       expectedBrowserPageId={browserTab.id}
       // This desktop owns the guest session, so certificate decisions use the same local IPC as local browser panes.

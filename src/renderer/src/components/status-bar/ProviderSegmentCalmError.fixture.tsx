@@ -37,7 +37,7 @@ export const calmErrors = defineFixture({
   render: () => (
     <div className="flex h-6 items-center gap-4 border-t border-border px-3 text-xs">
       <ProviderSegment p={errorProvider('cursor', 'stale-token')} compact={false} display="used" />
-      <ProviderSegment p={errorProvider('gemini', 'unknown')} compact={false} display="used" />
+      <ProviderSegment p={errorProvider('kimi', 'unknown')} compact={false} display="used" />
       <ProviderSegment p={notConfiguredOnCloud} compact={false} display="used" />
     </div>
   )

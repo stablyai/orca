@@ -29,7 +29,7 @@ export class ConnectorDeliveryAcks {
   // Of those, the ones confirmed only by done (a trigger, a pull request event): never `received`, so
   // a quit before done leaves the cloud to resend them rather than reconcile them as unknown.
   private readonly onlyDone = new Set<string>()
-  // Admitted through the reply outbox and not yet settled: `received` waits for the admission commit.
+  // Pickup waits for a committed admission or the outcome of a replay.
   private readonly unadmitted = new Set<string>()
 
   constructor(
@@ -44,11 +44,17 @@ export class ConnectorDeliveryAcks {
       /** The account whose reply outbox admits deliveries, while the hello's answer lists
        *  replies.outbox; null otherwise (they go the legacy way). */
       outbox?: () => string | null
+      /** The cloud took a `received`, or the `done` of a delivery never received: either lets the
+       *  conversation's next delivery out, with no wake for it. */
+      onUnblocked?: () => void
     }
   ) {
     this.acks = new ConnectorOutbox<ConnectorAck>({
       headSize: () => MAX_ACKS_PER_REQUEST,
       onAccepted: (sent) => {
+        if (sent.some((ack) => ack.step === 'received' || this.onlyDone.has(ack.deliveryId))) {
+          deps.onUnblocked?.()
+        }
         for (const ack of sent.filter((sentAck) => sentAck.step === 'done')) {
           this.active.delete(ack.deliveryId)
           this.onlyDone.delete(ack.deliveryId)
@@ -123,21 +129,23 @@ export class ConnectorDeliveryAcks {
     return this.deps.outbox?.() ?? null
   }
 
-  private track({ deliveryId, received, done, viaOutbox }: DispatchedDelivery): void {
+  private track({ deliveryId, received, done, waitForAdmission }: DispatchedDelivery): void {
     this.active.add(deliveryId)
     if (!received) {
       this.onlyDone.add(deliveryId)
-    } else if (viaOutbox) {
-      // Its outbox row commits with its admission: until then the cloud keeps it leased, so a crash
-      // before the commit hands it out again rather than leaving it received and never answered.
+    } else if (waitForAdmission) {
+      // Leave the delivery leased until we can confirm the machine took it.
       this.unadmitted.add(deliveryId)
     } else {
       this.push({ deliveryId, step: 'received' })
     }
     void done.then((result) => {
-      // Only a committed admission is received; a refusal before the journal is done alone. Both
-      // go in one push, so no request carries the received without its done.
-      const admitted = this.unadmitted.delete(deliveryId) && result.outcome === 'accepted'
+      // Muted or refused deliveries settle with done alone. A confirmed pickup goes with done.
+      const unadmitted = this.unadmitted.delete(deliveryId)
+      const admitted = unadmitted && result.outcome === 'accepted' && !result.muted
+      if (unadmitted && !admitted) {
+        this.onlyDone.add(deliveryId)
+      }
       this.push(...(admitted ? [{ deliveryId, step: 'received' as const }] : []), {
         deliveryId,
         step: 'done',

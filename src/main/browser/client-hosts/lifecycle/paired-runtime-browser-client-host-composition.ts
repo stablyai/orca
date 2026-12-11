@@ -31,6 +31,7 @@ type ComposedPageExecutor = {
   snapshotPageInventory(): readonly BrowserClientHostedPageInventory[]
   beginAuthorityTransition(): void
   completeAuthorityTransition(input: BrowserClientHostAuthorityTransitionInput): void
+  whenWakesSettled?(): Promise<void>
   fenceNavigation(): void
   close(): Promise<void>
 }
@@ -182,8 +183,8 @@ export class PairedRuntimeBrowserClientHostComposition<
     if (!this.closePromise) {
       throw new Error('paired_runtime_browser_client_host_composition_open')
     }
-    await this.closePromise
-    await this.deferredExecutorClose
+    // A failed close can still have page teardown running behind unsettled handlers.
+    await this.closePromise.finally(() => this.deferredExecutorClose)
   }
 
   private createHost(input: Start, requiresReconciliation: boolean): ComposedClientHost {
@@ -244,17 +245,16 @@ export class PairedRuntimeBrowserClientHostComposition<
     error: Error
   ): Promise<BrowserClientHostLeaseAuthority> {
     const previousHost = this.host
-    const settled = await previousHost.close(error)
-    if (!settled) {
+    if (!(await previousHost.close(error))) {
       await previousHost.whenHandlersSettled()
     }
+    await this.executor.whenWakesSettled?.()
     if (this.closed) {
       throw new Error('paired_runtime_browser_client_host_composition_closed')
     }
     this.executor.completeAuthorityTransition(input)
-    const replacementHost = this.createHost(input, true)
-    this.host = replacementHost
-    return replacementHost.start()
+    this.host = this.createHost(input, true)
+    return this.host.start()
   }
 
   private async handleCommand(

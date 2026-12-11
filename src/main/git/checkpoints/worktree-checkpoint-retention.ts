@@ -1,10 +1,14 @@
 // Keeps checkpoint refs bounded: the newest N under one prefix, and nothing older than a max age
-// anywhere under refs/orca/checkpoints/. Deleting a ref only drops its reachability; git gc frees
-// the objects later on its own schedule.
+// among this module's refs (<root><session>/turn|undo/<id>) under refs/orca/checkpoints/. Upstream's
+// rewind checkpoints (<root><scope>/turn-<id>) share the root but are tracked and pruned by their own
+// service, so the age sweep leaves them alone. Deleting a ref only drops its reachability; git gc
+// frees the objects later on its own schedule.
 
 import { type CheckpointRepo, CHECKPOINT_REF_ROOT } from './worktree-checkpoint-git'
 
 type RefAge = { ref: string; committedAt: number }
+
+const OWN_CHECKPOINT_REF = /\/(turn|undo)\/[^/]+$/
 
 async function listRefs(repo: CheckpointRepo, prefix: string): Promise<RefAge[]> {
   const out = await repo.git([
@@ -58,7 +62,7 @@ export async function pruneCheckpointRefs(
   const overCount = (await listRefs(repo, input.prefix)).slice(input.keep).map((entry) => entry.ref)
   const cutoff = input.now - input.maxAgeMs
   const tooOld = (await listRefs(repo, CHECKPOINT_REF_ROOT))
-    .filter((entry) => entry.committedAt < cutoff)
+    .filter((entry) => entry.committedAt < cutoff && OWN_CHECKPOINT_REF.test(entry.ref))
     .map((entry) => entry.ref)
   const kept = new Set(input.protect ?? [])
   const doomed = [...new Set([...overCount, ...tooOld])].filter((ref) => !kept.has(ref))

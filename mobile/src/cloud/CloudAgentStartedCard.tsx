@@ -1,10 +1,10 @@
 import { CircleCheck } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { cloudAgentLabel } from './CloudAgentPicker'
-import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 
 /** After a prompt starts an agent on the sandbox: what happened, and where its sign-in lives.
  *  A cloud agent that isn't signed in yet waits in its terminal; the chat view alone would look
@@ -13,7 +13,8 @@ export function CloudAgentStartedCard(props: {
   agent: string
   onOpenTerminal: (() => void) | null
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const agent = cloudAgentLabel(props.agent)
   return (

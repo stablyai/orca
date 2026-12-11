@@ -80,7 +80,7 @@ export function useMobileNewTabAgentOptions(args: {
       return
     }
     if (!settingsSignalled) {
-      reloadNewTabSettings(queryClient, hostId, target.exec)
+      reloadNewTabSettings(queryClient, hostId, target.exec, client)
     }
     const queryKey = hostQueryKey(hostId, detectedAgentsQuery.family, target, input)
     const cached = queryClient.getQueryState<MobileDetectedAgents>(queryKey)

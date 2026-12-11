@@ -18,6 +18,8 @@ export type BrowserToolbarProfileSubProps = {
   effectiveProfileId: string
   onSwitchProfile: (profileId: string | null) => void
   onNewProfile: () => void
+  /** Set while a switch is in flight; the host refuses a second one meanwhile. */
+  switching?: boolean
 }
 
 /** Which profile the page's browsing session uses. Cookie import has its own top-level row. */
@@ -26,21 +28,26 @@ export function BrowserToolbarProfileSub({
   allProfiles,
   effectiveProfileId,
   onSwitchProfile,
-  onNewProfile
+  onNewProfile,
+  switching = false
 }: BrowserToolbarProfileSubProps): React.JSX.Element {
   const t = useTranslate()
   const currentProfile = allProfiles.find((profile) => profile.id === effectiveProfileId)
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger disabled={switching}>
         <UserRound className="size-3.5" />
-        {t('browser.toolbar.profile', 'Profile')}
-        <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">
+        <span className="shrink-0">{t('browser.toolbar.profile', 'Profile')}</span>
+        <span className="-me-1 min-w-0 flex-1 truncate ps-2 text-end text-xs text-muted-foreground">
           {translateBrowserSessionProfileLabel(currentProfile?.label, effectiveProfileId)}
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
-        <DropdownMenuSubContent className="w-56" data-browser-page-menu-id={browserPageId}>
+        <DropdownMenuSubContent
+          scrollable
+          className="w-56"
+          data-browser-page-menu-id={browserPageId}
+        >
           {allProfiles.map((profile) => {
             const isSelectedProfile = profile.id === effectiveProfileId
             return (

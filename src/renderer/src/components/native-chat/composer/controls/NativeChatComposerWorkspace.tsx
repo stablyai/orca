@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -26,14 +27,17 @@ const FOOTER_TEXT =
 export function NativeChatComposerWorkspace({
   terminalTabId,
   structuredTransport,
+  pendingCreationId,
   isWorking = false
 }: {
   terminalTabId: string
+  pendingCreationId?: string
   structuredTransport?: NativeChatComposerWorkspaceTarget
   isWorking?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
+  const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
   const hasTransport = structuredTransport !== undefined
   const selector = useMemo(
     () =>
@@ -41,9 +45,10 @@ export function NativeChatComposerWorkspace({
         terminalTabId,
         hasTransport
           ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
-          : undefined
+          : undefined,
+        creationId
       ),
-    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport]
+    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
   )
   const {
     worktreeId: rowWorktreeId,
@@ -56,6 +61,15 @@ export function NativeChatComposerWorkspace({
     branch,
     head
   } = useAppStore(useShallow(selector))
+  const parsedHost = hostId ? parseExecutionHostId(hostId) : null
+  const probedMachineName = useRuntimeHostStatusSelector(
+    parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
+    (entry) => entry?.status?.machineName?.trim() || null
+  )
+  const displayedMachine =
+    parsedHost?.kind === 'runtime' && machine === parsedHost.environmentId
+      ? (probedMachineName ?? machine)
+      : machine
 
   const isCloud = useIsCloudWorkspace(rowWorktreeId)
   const identity = getWorktreeGitIdentityDisplay({ branch, head })
@@ -140,10 +154,10 @@ export function NativeChatComposerWorkspace({
           {isCloud ? (
             <span className={FOOTER_TEXT}>{t('orcaCloudWorkspace.productName', 'Orca Cloud')}</span>
           ) : hostId === 'local' ? (
-            <LocalMachineName name={machine ?? ''} />
+            <LocalMachineName name={displayedMachine ?? ''} />
           ) : (
-            <span className={FOOTER_TEXT} title={machine}>
-              {machine}
+            <span className={FOOTER_TEXT} title={displayedMachine}>
+              {displayedMachine}
             </span>
           )}
         </span>

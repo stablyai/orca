@@ -19,7 +19,7 @@ import {
   getHostedEnvironmentService,
   hostedEnvironmentResult
 } from '../../../../hosted-sandbox/environments/hosted-environment-service'
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 
 const followers = createHostedEnvironmentBuildFollowers()
 
@@ -44,14 +44,14 @@ function withClient<T>(work: (client: HostedEnvironmentClient) => Promise<T>) {
 export const CLOUD_ENVIRONMENT_METHODS_RPC = [
   defineMethod({
     name: CLOUD_ENVIRONMENT_METHODS.show,
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CloudEnvironmentShowParams,
     handler: ({ env, refresh }) =>
       withClient((client) => showCloudEnvironment(client, env, refresh === true))
   }),
   defineMethod({
     name: CLOUD_ENVIRONMENT_METHODS.setInstallScript,
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CloudEnvironmentSetInstallScriptParams,
     handler: ({ env, script, expectedRevision }) =>
       withClient((client) =>
@@ -60,19 +60,19 @@ export const CLOUD_ENVIRONMENT_METHODS_RPC = [
   }),
   defineMethod({
     name: CLOUD_ENVIRONMENT_METHODS.startBuild,
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CloudEnvironmentSelectParams,
     handler: ({ env }) => withClient((client) => startCloudEnvironmentBuild(client, env))
   }),
   defineMethod({
     name: CLOUD_ENVIRONMENT_METHODS.builds,
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CloudEnvironmentSelectParams,
     handler: ({ env }) => withClient((client) => listCloudEnvironmentBuilds(client, env))
   }),
   defineMethod({
     name: CLOUD_ENVIRONMENT_METHODS.followBuild,
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CloudEnvironmentFollowBuildParams,
     handler: (params) =>
       withClient((client) => followCloudEnvironmentBuild(client, followers, params))

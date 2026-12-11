@@ -10,6 +10,7 @@ const storeState = vi.hoisted(() => ({
 vi.mock('@/store', () => ({ useAppStore: { getState: () => storeState } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
+import { toast } from 'sonner'
 import type { CloudSetupSession } from '../../../../shared/orca-cloud-setup'
 import {
   SETUP_FAST_POLL_MS,
@@ -157,6 +158,16 @@ describe('cloud setup session (renderer)', () => {
     // to another browser trip.
     cloudSetupStart.mockResolvedValueOnce({ status: 'cancelled' })
     expect(await startCloudSetupSession({ needs: ['plan'] })).toEqual({ cancelled: true })
+    // A sign-in refused because bots hold the current account says why, and opens nothing else.
+    cloudSetupStart.mockResolvedValueOnce({
+      status: 'failed',
+      error: "Remove these bots' connectors or move the bots first: Triage.",
+      accountSwitchRefused: true
+    })
+    expect(await startCloudSetupSession({ needs: ['plan'] })).toEqual({ cancelled: true })
+    expect(toast.error).toHaveBeenCalledWith('Still signed in to your current account', {
+      description: "Remove these bots' connectors or move the bots first: Triage."
+    })
 
     cloudSetupGet.mockResolvedValue({ status: 'not-found' })
     await refreshCloudSetupSession(ID)

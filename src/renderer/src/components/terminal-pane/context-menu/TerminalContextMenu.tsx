@@ -73,6 +73,9 @@ type TerminalContextMenuProps = {
   canToggleNativeChat: boolean
   isNativeChatView: boolean
   onToggleNativeChat: () => void
+  /** Agents that cannot toggle in place may still continue their conversation in a new chat. */
+  canResumeInNewNativeChat: boolean
+  onResumeInNewNativeChat: () => void
   onCopyAgentSessionContext: () => void
   quickCommandHosts: TerminalQuickCommandMenuHost[]
   quickCommandHostLoadFailed: boolean
@@ -175,6 +178,8 @@ function TerminalContextMenuItems({
   canToggleNativeChat,
   isNativeChatView,
   onToggleNativeChat,
+  canResumeInNewNativeChat,
+  onResumeInNewNativeChat,
   onCopyAgentSessionContext,
   quickCommandHosts,
   quickCommandHostLoadFailed,
@@ -268,6 +273,11 @@ function TerminalContextMenuItems({
           {shortcuts.nativeChat ? (
             <DropdownMenuShortcut>{shortcuts.nativeChat}</DropdownMenuShortcut>
           ) : null}
+        </DropdownMenuItem>
+      ) : canResumeInNewNativeChat ? (
+        <DropdownMenuItem onSelect={onResumeInNewNativeChat}>
+          <MessageSquare />
+          {t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

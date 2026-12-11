@@ -16,8 +16,9 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { structuredSessionOperationId } from '../session/native-chat/agent-session/structured-session-operation-id'
 import { SettingsNavBar } from '../settings/settings-screen-frame'
-import { colors, spacing } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { CloudAgentStartedCard } from './CloudAgentStartedCard'
 import { CloudErrorBanner } from './CloudErrorBanner'
 import { CloudPromptComposer } from './CloudPromptComposer'
@@ -49,7 +50,7 @@ import { cloudMissingState } from './cloud-screen-states'
 import { cloudRepoLine } from './cloud-workspace-display'
 import {
   cloudScrollBottomPadding,
-  cloudWorkspaceScreenStyles as styles
+  cloudWorkspaceScreenStylesSheet
 } from './cloud-workspace-screen-styles'
 import { CloudReadSnapshotRefusedError } from './cloud-read-snapshot'
 import { useCloudReadSnapshot } from './use-cloud-read-snapshot'
@@ -69,7 +70,8 @@ export function CloudWorkspaceScreen({
   sandboxId: string
   autostart?: boolean
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const insets = useSafeAreaInsets()

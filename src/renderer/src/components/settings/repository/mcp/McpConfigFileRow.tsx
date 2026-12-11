@@ -43,13 +43,16 @@ function serverDetailLabel(
   server: LoadedMcpConfigInspection['servers'][number],
   t: Translate = translate
 ): string {
+  if (server.issue) {
+    return server.issue
+  }
   if (server.transport === 'http') {
     return server.url ?? t('settings.mcp.httpServer', 'HTTP server')
   }
   if (server.transport === 'stdio') {
     return server.command ?? t('settings.mcp.stdioServer', 'stdio server')
   }
-  return server.issue ?? t('settings.mcp.invalidServer', 'Invalid server')
+  return t('settings.mcp.invalidServer', 'Invalid server')
 }
 
 export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): React.JSX.Element {

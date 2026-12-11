@@ -26,6 +26,8 @@ export type AcpStructuredSession = {
   permission: AgentChatPermissionChoice
   /** Full access came from launch arguments, so only a restart can take it away. */
   launchArgsGrantFullAccess: boolean
+  /** A kept agent that had ended when its acquisition finished: it only replays its output. */
+  endedBeforeAcquire?: true
   childStops?: AcpChildStops
   connection: AcpStructuredConnection
   lane: AcpStructuredLane
@@ -38,6 +40,11 @@ export type AcpStructuredSession = {
   /** Null while provider events can still reach the journal. */
   journalClosed: string | null
   historyCatchUp?: AbortController
+  resumeCursor?: string
+  persistedResumeCursor?: string
+  resumeCursorWriteRevision?: number
+  resumeCursorWrite?: Promise<void>
+  syncResumeCursor?: () => void
   /** Exit was proven and reported to the host. */
   ended: boolean
   exitObservedAt: number | null

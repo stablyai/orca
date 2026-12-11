@@ -24,6 +24,20 @@ export const needsYou = defineFixture({
   )
 })
 
+/** A cloud bot's Slack app whose creator's grant no longer serves the team. */
+export const slackGrantNeeded = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <CloudBotNeedsYouList
+        items={NEEDS_YOU.filter((item) => item.kind === 'slack_grant_needed')}
+        handlers={handlers}
+        botNames={new Map([[BOT, 'Payments bot']])}
+      />
+    </div>
+  )
+})
+
 export const empty = defineFixture({
   width: 560,
   render: () => (

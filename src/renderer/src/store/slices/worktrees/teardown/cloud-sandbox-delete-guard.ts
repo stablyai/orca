@@ -11,10 +11,7 @@ import {
   CLOUD_UNREACHABLE_DELETE_REFUSAL
 } from '../../../../../../shared/worktree/removal/removal'
 import type { RemoveWorktreeOptions } from './worktree-removal-options'
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { ensureHooksConfirmed } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import { formatArchiveHookFailure } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   archiveHookOutputTail,
@@ -74,30 +71,22 @@ export async function cloudSandboxSkipsServer(
 }
 
 /**
- * forget-local touches no remote/archive hooks; otherwise read current trust so concurrent
- * same-repo deletes share one approval. An asleep Orca Cloud sandbox can't run archive hooks, and
- * asking it would only wait out request timeouts (31 s measured), so its archive is skipped.
+ * Upstream's archive-hook removal prep, with an asleep or gone Orca Cloud sandbox treated as
+ * forget-local: its archive hooks can't run, and asking it would only wait out request timeouts
+ * (31 s measured), so there is no hook and no skipped-hook warning.
  */
-export async function shouldSkipArchiveHooks(
-  get: WorktreeSliceGet,
-  forgetLocalOnly: boolean,
-  target: {
-    worktreeId: string
-    hostId: ExecutionHostId | undefined
-    runtimeEnvironmentId: string | null | undefined
-  }
-): Promise<boolean> {
-  if (forgetLocalOnly || (await cloudSandboxSkipsServer(target.runtimeEnvironmentId))) {
-    return true
-  }
-  const answer = await ensureHooksConfirmed(
+export async function prepareCloudAwareArchiveHookRemoval(
+  ...args: Parameters<typeof prepareWorktreeArchiveHookRemoval>
+): ReturnType<typeof prepareWorktreeArchiveHookRemoval> {
+  const [get, repoId, hostId, forgetLocalOnly, runtimeEnvironmentId] = args
+  const skipsServer = !forgetLocalOnly && (await cloudSandboxSkipsServer(runtimeEnvironmentId))
+  return prepareWorktreeArchiveHookRemoval(
     get,
-    getRepoIdFromWorktreeId(target.worktreeId),
-    'archive',
-    target.hostId,
-    target.runtimeEnvironmentId ?? undefined
+    repoId,
+    hostId,
+    forgetLocalOnly || skipsServer,
+    runtimeEnvironmentId
   )
-  return answer === 'skip'
 }
 
 /**

@@ -8,6 +8,7 @@
 //   chord (remote-desktop-keyboard.ts), telling the renderer so it can show the hint.
 // - pastes this computer's clipboard into the sandbox only on a paste key in the desktop.
 import { clipboard } from 'electron'
+import { createHeldPasteKeys } from './remote-desktop-held-paste-keys'
 import { translateMain } from '../i18n/main-i18n'
 import { remoteDesktopPauseMessage as pauseMessage } from './remote-desktop-pause-copy'
 import { isAgentInjectingInput } from '../browser/cdp/input/agent-input-injection'
@@ -49,7 +50,7 @@ type RemoteDesktopGuestDeps = {
   platform?: NodeJS.Platform
   /** Renderer notices: hint visibility, and the release chord (the renderer moves focus out). */
   notify: (event: { kind: 'state'; state: RemoteDesktopGuestState } | { kind: 'release' }) => void
-  readClipboard?: () => string
+  readClipboard?: () => string | Promise<string>
   sleep?: (ms: number) => Promise<void>
 }
 
@@ -268,6 +269,7 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
     await run(gen, `window.orcaDesktop.paste(${JSON.stringify(text)}, ${JSON.stringify(chord)})`)
   }
 
+  const heldKeys = createHeldPasteKeys(guest, () => Date.now())
   const onInput = (event: Electron.Event, input: Electron.Input): void => {
     if (!session || isAgentInjectingInput(guest)) {
       return
@@ -277,7 +279,8 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
       return
     }
     const chord = remoteDesktopPasteChord(input, platform)
-    if (!chord) {
+    // A key handed back after an empty async read passes through, not held again.
+    if (!chord || heldKeys.takeReplay()) {
       return
     }
     if (input.isAutoRepeat) {
@@ -287,14 +290,24 @@ export function setupRemoteDesktopGuest(deps: RemoteDesktopGuestDeps): () => voi
       return
     }
     // Read only on a paste key in the desktop: the sandbox never sees the clipboard otherwise.
-    const text = readClipboard()
-    if (!text || text.length > MAX_PASTE_CHARS) {
+    const read = readClipboard()
+    if (typeof read !== 'string') {
+      // Async read: hold the key; push the text, or hand the key back when there's nothing to push.
+      event.preventDefault()
+      const push = (text: string) => text && text.length <= MAX_PASTE_CHARS
+      void read.then(
+        (text) => (push(text) ? void pasteInto(generation, text, chord) : heldKeys.replay(input)),
+        () => heldKeys.replay(input)
+      )
+      return
+    }
+    if (!read || read.length > MAX_PASTE_CHARS) {
       return
     }
     // Always pushed: the sandbox's clipboard may have changed by a route that never reached
     // this computer (an agent's xclip), so "it already has this text" cannot be assumed.
     event.preventDefault()
-    void pasteInto(generation, text, chord)
+    void pasteInto(generation, read, chord)
   }
 
   guest.on('did-finish-load', onLoad)

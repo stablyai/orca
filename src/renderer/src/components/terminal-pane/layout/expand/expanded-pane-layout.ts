@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { PRE_ZOOM_FLEX_ATTRIBUTE } from '@/lib/pane-manager/pane-layout/pane-split-ratio'
 
 type ExpandCollapseState = {
   expandedPaneIdRef: React.MutableRefObject<number | null>
@@ -27,14 +28,24 @@ function rememberPaneStyle(
   snapshots.set(el, { display: el.style.display, flex: el.style.flex })
 }
 
+// Recorded at zoom time: a layout reshape while zoomed can rewrap panes, so no snapshot's parent is the root.
+const zoomedRootBySnapshots = new WeakMap<Map<HTMLElement, unknown>, HTMLElement>()
+
 export function restoreExpandedLayoutFrom(
   snapshots: Map<HTMLElement, { display: string; flex: string }>
 ): void {
   for (const [el, prev] of snapshots.entries()) {
     el.style.display = prev.display
     el.style.flex = prev.flex
+    // An outer zoom layer (expand under activity isolation) still owns a pre-zoom flex that differs.
+    if (el.getAttribute(PRE_ZOOM_FLEX_ATTRIBUTE) === prev.flex) {
+      el.removeAttribute(PRE_ZOOM_FLEX_ATTRIBUTE)
+    }
+    el.removeAttribute('data-pane-zoomed')
   }
   snapshots.clear()
+  zoomedRootBySnapshots.get(snapshots)?.removeAttribute('data-pane-zoomed')
+  zoomedRootBySnapshots.delete(snapshots)
 }
 
 export function applyExpandedLayoutTo(
@@ -70,6 +81,9 @@ export function applyExpandedLayoutTo(
       }
       rememberPaneStyle(snapshots, child)
       if (child === current) {
+        if (!child.hasAttribute(PRE_ZOOM_FLEX_ATTRIBUTE)) {
+          child.setAttribute(PRE_ZOOM_FLEX_ATTRIBUTE, child.style.flex)
+        }
         // Preserve inline display:flex because clearing it collapses split layout and breaks FitAddon measurement.
         child.style.flex = '1 1 auto'
       } else {
@@ -78,6 +92,10 @@ export function applyExpandedLayoutTo(
     }
     current = parent
   }
+  // A zoomed pane reads as a single pane, so it drops the split header reservation and the root its cards.
+  targetPane.container.setAttribute('data-pane-zoomed', '')
+  root.setAttribute('data-pane-zoomed', '')
+  zoomedRootBySnapshots.set(snapshots, root)
   return true
 }
 

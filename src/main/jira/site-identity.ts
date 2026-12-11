@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isJiraCloudHostname } from '../../shared/jira/jira-issue-url'
 import type { JiraAuthType, JiraSite, JiraViewer } from '../../shared/jira/jira-types'
 
 export function normalizeJiraSiteUrl(siteUrl: string): string {
@@ -20,7 +21,7 @@ export function resolveJiraAuthType(siteUrl: string, requested: unknown): JiraAu
     return 'cloud'
   }
   try {
-    return /\.(atlassian\.net|jira\.com)$/.test(new URL(siteUrl).hostname) ? 'cloud' : 'server'
+    return isJiraCloudHostname(new URL(siteUrl).hostname) ? 'cloud' : 'server'
   } catch {
     return 'server'
   }

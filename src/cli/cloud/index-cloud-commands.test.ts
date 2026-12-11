@@ -257,8 +257,15 @@ describe('orca cloud via main()', () => {
     })
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     try {
-      const done = main(['cloud', 'routine', 'run', 'Triage', '--wait'], home)
-      await vi.runAllTimersAsync()
+      let settled = false
+      const done = main(['cloud', 'routine', 'run', 'Triage', '--wait'], home).finally(() => {
+        settled = true
+      })
+      // main() reaches its first poll sleep only after async setup, which can outlast one timer drain.
+      while (!settled) {
+        await vi.runAllTimersAsync()
+        await new Promise((resolve) => setImmediate(resolve))
+      }
       await done
     } finally {
       vi.useRealTimers()

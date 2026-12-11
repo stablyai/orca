@@ -7,6 +7,7 @@ import { OpenExternalSplitButton } from '../open-external/OpenExternalSplitButto
 import { mintFirstClickLink, signInLinkHint } from '../orca-sign-in-link'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../store/index'
 
@@ -31,17 +32,28 @@ async function copySignInLink(link: string): Promise<void> {
  */
 export function OrcaSignInButton({
   children,
+  onConnected,
   ...props
-}: Omit<React.ComponentProps<typeof Button>, 'onClick' | 'type'>): React.JSX.Element {
+}: Omit<React.ComponentProps<typeof Button>, 'onClick' | 'type'> & {
+  onConnected?: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const connect = useAppStore((state) => state.connectCurrentOrcaProfile)
+  const mountedRef = useMountedRef()
   const link = useAppStore((state) => state.orcaProfileSignInProgress?.link ?? null)
+  const connectAndReport = (args?: { openBrowser?: boolean }): void => {
+    void connect(args).then((result) => {
+      if (mountedRef.current && result?.status === 'connected') {
+        onConnected?.()
+      }
+    })
+  }
   const onClick = (): void => {
     if (!link) {
-      void connect()
+      connectAndReport()
       return
     }
-    void window.api.shell.openUrl(link).catch(() => void connect())
+    void window.api.shell.openUrl(link).catch(() => connectAndReport())
   }
   if (link) {
     // The pending sign-in's link, for an incognito window or another browser profile.
@@ -67,7 +79,7 @@ export function OrcaSignInButton({
       {...props}
       groupClassName={props.className}
       className="flex-1"
-      link={() => mintFirstClickLink(() => void connect({ openBrowser: false }))}
+      link={() => mintFirstClickLink(() => connectAndReport({ openBrowser: false }))}
       copyHint={signInLinkHint()}
       onClick={onClick}
     >

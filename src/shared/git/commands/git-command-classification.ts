@@ -109,6 +109,23 @@ export function findGitSubcommandIndex(args: readonly string[]): number {
   return -1
 }
 
+/** Whether a `-c` before the subcommand already sets a config key matching `key`. */
+export function hasLeadingGitConfig(
+  args: readonly string[],
+  subcommandIndex: number,
+  key: RegExp
+): boolean {
+  for (let index = 0; index + 1 < subcommandIndex; index += 1) {
+    if (args[index] === '-c') {
+      if (key.test(args[index + 1])) {
+        return true
+      }
+      index += 1
+    }
+  }
+  return false
+}
+
 export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
   const subcommandIndex = findGitSubcommandIndex(args)
   if (subcommandIndex === -1) {

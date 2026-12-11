@@ -1,4 +1,5 @@
-import type { ComposerModalData } from './composer-modal-data'
+import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
+import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -8,11 +9,18 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { DirectWorkItemSetupDialog } from '../setup/DirectWorkItemSetupDialog'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useRef, useState } from 'react'
+import {
+  useManageHostsSettingsAction,
+  useManageProjectsSettingsAction
+} from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import {
+  AgentSettingsDialog,
+  DirectWorkItemSetupDialog,
+  HostedAddRepoDialog
+} from './composer-lazy-dialogs'
 import {
   Dialog,
   DialogContent,
@@ -21,15 +29,17 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
-import AgentSettingsDialog, {
-  restoreAgentSettingsInvoker
-} from '@/components/agent/AgentSettingsDialog'
+import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
-import { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import {
+  composerAgentSetupAvailable,
+  composerFolderTarget,
+  quickWorkspacePickerInputs
+} from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useComposerQuickAgent } from '../use-composer-quick-agent'
-import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,43 +47,27 @@ import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { useComposerSubmitShortcut } from './use-composer-submit-shortcut'
 import { useComposerCloudStart } from '../run-on/use-composer-cloud-start'
-import {
-  activeWorkspaceHostId,
-  withActiveWorkspaceRunOn
-} from '../run-on/active-workspace-run-on'
+import { useComposerOpenData } from './use-composer-open-data'
 import {
   ORCA_CLOUD_PICKER_HOST,
   orcaCloudAgentSelection
 } from '@/lib/orca-cloud/orca-cloud-agent-picker'
 import { HiddenComposer, useCloudAutoStartReveal } from '../composer-cloud-auto-start'
 
-// Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
-const HostedAddRepoDialog = lazyWithRetry(
-  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
-  {
-    reloadKey: 'composer-add-repo'
-  }
-)
-
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
-  const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
-  const openedWith = useAppStore((s) => s.modalData as ComposerModalData | undefined)
+  const modalData = useComposerOpenData()
   const closeModal = useAppStore((s) => s.closeModal)
-  // Read once per open: switching workspaces behind the dialog must not move its Run on.
-  const modalData = useMemo(
-    () => (visible ? withActiveWorkspaceRunOn(openedWith ?? {}, activeWorkspaceHostId()) : null),
-    [visible, openedWith]
-  )
 
   if (!modalData) {
     return null
   }
-
   if (modalData.directSetup) {
     return (
-      <DirectWorkItemSetupDialog key={modalData.directSetup.id} request={modalData.directSetup} />
+      <Suspense fallback={null}>
+        <DirectWorkItemSetupDialog key={modalData.directSetup.id} request={modalData.directSetup} />
+      </Suspense>
     )
   }
 
@@ -111,9 +105,9 @@ function ComposerModalBody({
     <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         ref={dialogRef}
-        className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden sm:max-w-lg"
+        className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
-          if (dialogRef.current?.querySelector('[data-sparse-preset-editor]')) {
+          if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
             event.preventDefault()
           }
         }}
@@ -182,23 +176,35 @@ function QuickTabBody({
   })
   // Layer agent settings over the composer so edits retain the typed workspace/repo selection.
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
+  const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
   // User picks outrank newly detected preferences. Derive from an override so detection stays current without an effect-driven extra commit.
   const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
     modalData.recovery?.agent
   )
-  const { orcaCloud, orcaCloudModel, quickAgent, chipAgentIds, agentNotice, statusLabels } =
-    useComposerQuickAgent(cardProps, settings, quickAgentOverride, setQuickAgentOverride)
+  const observation = useAgentMenuObservation(
+    cardProps.agentRows?.target ?? null,
+    active && Boolean(cardProps.agentRows),
+    cardProps.agentRows?.detectionTarget
+  )
+  // The rows' host list governs picks; until a paired server states it, the hook preselects by
+  // this client's list.
+  const {
+    orcaCloud,
+    orcaCloudModel,
+    launchWorkspace,
+    quickAgent,
+    chipAgentIds,
+    agentNotice,
+    statusLabels
+  } = useComposerQuickAgent(cardProps, settings, quickAgentOverride, setQuickAgentOverride, {
+    disabledTuiAgents: observation.preferences.disabledTuiAgents,
+    inherited: observation.preferencesInherited
+  })
   // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
   const [quickAgentPick, setQuickAgentPick] = useState<
     Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
   >(modalData.recovery ?? { agent: null })
-  const observation = useAgentMenuObservation(
-    cardProps.agentRows?.target ?? null,
-    active && Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget,
-    { wakeOnOpen: true }
-  )
   // A setup picked for Orca Cloud stays with Orca Cloud: switching Run on drops it, like any host.
   const pickerContextKey = orcaCloud ? ORCA_CLOUD_PICKER_HOST : observation.contextKey
   const pickerDraft =
@@ -294,59 +300,37 @@ function QuickTabBody({
     recordCreatedRef,
     onClose
   })
-  const {
-    addProjectOpen,
-    addProjectMounted,
-    nestedDialogCount,
-    addProjectController,
-    handleNestedDialogOpenChange,
-    handleOpenAddProject,
-    handleOpenAddProjectEntryRequest
-  } = useComposerHostedAddProject({
+  const addProject = useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const selectedProjectOption = cardProps.projectOptions.find(
-    (option) => option.id === cardProps.selectedProjectId
-  )
-  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  const isFolderWorkspaceTarget =
+    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
+    'project-group'
   // Run on never changes the button, and it matches the title for every target.
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
-  const nestedDialogOpen = agentSettingsOpen || addProjectOpen || nestedDialogCount > 0
-  useEffect(() => {
-    if (!active || nestedDialogOpen) {
-      // Nested dialogs own input; never submit the underlying composer through this capture handler.
-      return
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      // Creation uses the screen submit chord, outside configurable app commands.
-      if (!isScreenSubmitShortcut(event)) {
-        return
-      }
-      const target = event.target
-      if (!(target instanceof HTMLElement)) {
-        return
-      }
-      if (!shouldAllowComposerEnterSubmitTarget(target, composerRef.current)) {
-        return
-      }
-      if (
-        primaryCreateDisabled ||
-        composerRef.current?.hasAttribute('data-sparse-preset-editing')
-      ) {
-        return
-      }
-      event.preventDefault()
-      onPrimary()
-    }
-    addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [active, composerRef, primaryCreateDisabled, onPrimary, nestedDialogOpen])
+  const nestedDialogOpen =
+    agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
+  useComposerSubmitShortcut({
+    active,
+    nestedDialogOpen,
+    composerRef,
+    disabled: primaryCreateDisabled,
+    onSubmit: onPrimary
+  })
+
+  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
+  const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
+  const composerExecutionHostId =
+    observation.model.state === 'settled'
+      ? observation.model.pickerContext?.executionHostId
+      : launchWorkspace.executionHostId
 
   return (
     <>
@@ -364,8 +348,7 @@ function QuickTabBody({
       </DialogHeader>
       <NewWorkspaceComposerCard
         contextualTourSource={modalData.contextualTourSource}
-        // Keep focus rings and the Advanced hover highlight inside the scroll padding.
-        containerClassName="px-2"
+        // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         composerRef={composerRef}
         onComposerNodeChange={onComposerNodeChange}
@@ -376,7 +359,12 @@ function QuickTabBody({
           // Orca Cloud sets up from the built-in catalog; its VM does not exist yet.
           !orcaCloud &&
           (observation.model.state !== 'settled' ||
-            observation.model.pickerContext?.executionHostId !== 'local')
+            !composerAgentSetupAvailable({
+              executionHostId: composerExecutionHostId,
+              hostCapabilities: observation.hostCapabilities,
+              folderTarget: composerFolderTarget(isFolderWorkspaceTarget, launchWorkspace.kind),
+              hostOnline: observation.hostOnline
+            }))
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
@@ -403,22 +391,29 @@ function QuickTabBody({
           setAgentSettingsOpen(true)
         }}
         onCreate={onPrimary}
-        onAddProjectOverride={handleOpenAddProject}
-        onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}
-        onNestedDialogOpenChange={handleNestedDialogOpenChange}
+        onAddProjectOverride={addProject.handleOpenAddProject}
+        onAddProjectEntryRequest={addProject.handleOpenAddProjectEntryRequest}
+        onNestedDialogOpenChange={addProject.handleNestedDialogOpenChange}
+        onManageProjects={handleManageProjects}
+        onManageHosts={handleManageHosts}
       />
-      <AgentSettingsDialog
-        open={agentSettingsOpen}
-        onOpenChange={setAgentSettingsOpen}
-        onCloseAutoFocus={(event) => {
-          const invoker = agentSettingsInvoker.current
-          agentSettingsInvoker.current = null
-          restoreAgentSettingsInvoker(event, invoker)
-        }}
-      />
-      {addProjectMounted ? (
+      {agentSettingsMounted ? (
         <Suspense fallback={null}>
-          <HostedAddRepoDialog hosted={addProjectController} />
+          <AgentSettingsDialog
+            open={agentSettingsOpen}
+            onOpenChange={setAgentSettingsOpen}
+            hostTarget={structuredAgentSessionTargetForHost(composerExecutionHostId) ?? undefined}
+            onCloseAutoFocus={(event) => {
+              const invoker = agentSettingsInvoker.current
+              agentSettingsInvoker.current = null
+              restoreAgentSettingsInvoker(event, invoker)
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {addProject.addProjectMounted ? (
+        <Suspense fallback={null}>
+          <HostedAddRepoDialog hosted={addProject.addProjectController} />
         </Suspense>
       ) : null}
     </>

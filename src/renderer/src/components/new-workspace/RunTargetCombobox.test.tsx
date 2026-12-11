@@ -315,14 +315,14 @@ describe('RunTargetCombobox', () => {
       const row = [...container.querySelectorAll('[role="option"]')].find((option) =>
         option.textContent?.startsWith(label)
       )
-      const id = row?.getAttribute('aria-describedby')
-      return id ? document.getElementById(id)?.textContent : null
+      // Upstream's row carries its hint as aria-description (no separate hint element).
+      return row?.getAttribute('aria-description') ?? null
     }
     expect(description('devbox')).toBe('devbox, project location not set. Press Enter to set it.')
     expect(description('gpu-box')).toBe('gpu-box, not connected. Press Enter to connect.')
     expect(description('Orca Cloud')).toBe('Orca Cloud, signed out. Press Enter to sign in.')
-    // A ready host needs no hint: Enter just picks it.
-    expect(description('Local Mac')).toBeNull()
+    // A ready host needs no Enter hint: Enter just picks it.
+    expect(description('Local Mac') ?? '').not.toContain('Press Enter')
 
     // Enter on the Connect row connects (it used to fall through to Set location).
     for (let i = 0; i < 8 && !activeText()?.startsWith('gpu-box'); i++) {

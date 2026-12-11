@@ -1,0 +1,131 @@
+import type {
+  BrowserDataImportCategoryResults,
+  BrowserDataImportSelection,
+  BrowserImportCategory
+} from '../../../../../shared/browser/import/browser-data-import-types'
+
+export type BrowserImportDestinationRoute =
+  | { kind: 'local' }
+  | { kind: 'ssh'; sshTargetId: string; hostLabel: string }
+  | { kind: 'remote-runtime'; hostLabel: string }
+
+export type DetectedImportBrowser = {
+  family: string
+  label: string
+  profiles: { name: string; directory: string; account?: string }[]
+  selectedProfile: string
+}
+
+export type BrowserImportSourceOption = {
+  key: string
+  browserFamily: string
+  browserLabel: string
+  profileDirectory: string
+  profileName: string
+  account?: string
+}
+
+const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
+  'chrome',
+  'chromium',
+  'brave',
+  'arc',
+  'edge',
+  'comet',
+  'helium',
+  'vivaldi'
+])
+
+export const BROWSER_IMPORT_CATEGORY_ORDER: readonly BrowserImportCategory[] = [
+  'passwords',
+  'cookies',
+  'history',
+  'extensions'
+]
+
+export const DEFAULT_BROWSER_IMPORT_SELECTION: BrowserDataImportSelection = {
+  passwords: true,
+  cookies: true,
+  history: true,
+  extensions: false
+}
+
+export function supportsChromiumOnlyCategories(browserFamily: string): boolean {
+  return CHROMIUM_DATA_IMPORT_FAMILIES.has(browserFamily)
+}
+
+export function buildBrowserImportSourceOptions(
+  browsers: readonly DetectedImportBrowser[]
+): BrowserImportSourceOption[] {
+  const options: BrowserImportSourceOption[] = []
+  for (const browser of browsers) {
+    const profiles =
+      browser.profiles.length > 0
+        ? browser.profiles
+        : [{ name: browser.selectedProfile, directory: browser.selectedProfile }]
+    for (const profile of profiles) {
+      options.push({
+        key: `${browser.family}\0${profile.directory}`,
+        browserFamily: browser.family,
+        browserLabel: browser.label,
+        profileDirectory: profile.directory,
+        profileName: profile.name,
+        ...(profile.account ? { account: profile.account } : {})
+      })
+    }
+  }
+  return options
+}
+
+export function defaultBrowserImportSourceOption(
+  browsers: readonly DetectedImportBrowser[],
+  options: readonly BrowserImportSourceOption[]
+): BrowserImportSourceOption | null {
+  const first = browsers[0]
+  if (first?.selectedProfile) {
+    const preferred = options.find(
+      (opt) => opt.browserFamily === first.family && opt.profileDirectory === first.selectedProfile
+    )
+    if (preferred) {
+      return preferred
+    }
+  }
+  return options[0] ?? null
+}
+
+export function effectiveImportCategories(
+  selection: BrowserDataImportSelection,
+  browserFamily: string | null,
+  cookiesOnlyRemote = false
+): BrowserDataImportSelection {
+  if (cookiesOnlyRemote) {
+    return {
+      passwords: false,
+      cookies: selection.cookies,
+      history: false,
+      extensions: false
+    }
+  }
+  const supportsChromium = browserFamily ? supportsChromiumOnlyCategories(browserFamily) : false
+  return {
+    passwords: supportsChromium && selection.passwords,
+    cookies: selection.cookies,
+    history: selection.history,
+    extensions: supportsChromium && selection.extensions
+  }
+}
+
+export function failedCategoriesFromResults(
+  results: BrowserDataImportCategoryResults | null
+): BrowserDataImportSelection {
+  return {
+    passwords: results?.passwords?.status === 'error',
+    cookies: results?.cookies?.status === 'error',
+    history: results?.history?.status === 'error',
+    extensions: results?.extensions?.status === 'error'
+  }
+}
+
+export function hasAnyCategorySelected(selection: BrowserDataImportSelection): boolean {
+  return selection.passwords || selection.cookies || selection.history || selection.extensions
+}

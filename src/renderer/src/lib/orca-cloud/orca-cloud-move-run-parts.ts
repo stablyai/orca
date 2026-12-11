@@ -4,7 +4,7 @@ import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/work
 import { getCloudWorkspaceSnapshot } from '@/lib/orca-cloud/orca-cloud-workspace-store'
 import { setCloudWorkspacePending } from '@/lib/orca-cloud/orca-cloud-workspace-actions'
 import { translate } from '@/i18n/i18n'
-import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
+import { showWorkspaceReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import type { CloudMoveStep } from '@/lib/orca-cloud/orca-cloud-move-store'
 import type { CloudTransferProgressEvent } from '../../../../shared/hosted-sandbox/cloud-transfer-api'
 
@@ -87,12 +87,12 @@ export async function createMovedWorktree(
  * workspace" becomes "Open here", the local copy). A partial result keeps the card instead.
  */
 export function showCloudMoveDoneToast(
-  worktree: Parameters<typeof showWorktreeCreationReadyToast>[0],
+  worktree: Parameters<typeof showWorkspaceReadyToast>[0],
   name: string,
   archived: boolean,
   archiveTtlDays: number
 ): void {
-  showWorktreeCreationReadyToast(worktree, undefined, {
+  showWorkspaceReadyToast(worktree, undefined, {
     title: translate('orcaCloudMove.title.movedHere', 'Moved {{name}} here', { name }),
     ...(archived
       ? {

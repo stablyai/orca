@@ -17,7 +17,8 @@ export function NativeChatEmptyState({
   headline,
   agent,
   persona,
-  retrying = false
+  retrying = false,
+  status
 }: {
   kind: 'loading' | 'empty' | 'error' | 'not-agent'
   message?: string
@@ -27,6 +28,8 @@ export function NativeChatEmptyState({
   persona?: NativeChatPersona | null
   /** Structured reads retry automatically; show a loading failure without directing users back to a terminal. */
   retrying?: boolean
+  /** Progress the chat is waiting on before it can start, e.g. its workspace being created. */
+  status?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -85,6 +88,7 @@ export function NativeChatEmptyState({
               {copy.subtitle}
             </p>
           ) : null}
+          {status}
         </div>
       </div>
     </div>

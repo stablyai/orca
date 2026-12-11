@@ -7,6 +7,8 @@ import {
 } from '../../../shared/agent-mcp-sync/mcp-sync-preferences'
 import { createCloudMcpSync, type CloudMcpSync } from './cloud-mcp-sync'
 import { createCloudMcpEgress } from './cloud-mcp-egress'
+import { readOrcaMcpServers } from './orca-mcp-list-read'
+import type { Project } from '../../../shared/project/project-types'
 import type { HostedSandboxControlPlaneClientOptions } from '../../hosted-sandbox/hosted-sandbox-request'
 
 let instance: CloudMcpSync | null = null
@@ -33,12 +35,20 @@ function preferencesOf(value: unknown): Partial<CloudMcpSyncPreferences> {
 }
 
 /** Orca Cloud builds only; other builds answer null so the renderer hides the affordance. */
+let projectsSource: (() => readonly Project[]) | undefined
+
+/** Main's project catalog, for the workspace project's MCP overrides (set where the store is known). */
+export function setCloudMcpSyncProjects(getProjects: () => readonly Project[]): void {
+  projectsSource = getProjects
+}
+
 export function installCloudMcpSync(
   userDataPath: string,
   controlPlane: HostedSandboxControlPlaneClientOptions
 ): CloudMcpSync {
   instance ??= createCloudMcpSync({
     userDataPath,
+    readOrca: (workspace) => readOrcaMcpServers(workspace, projectsSource),
     egress: createCloudMcpEgress({ userDataPath, controlPlane }),
     broadcast: (status: McpSyncStatus) => {
       for (const window of BrowserWindow.getAllWindows()) {

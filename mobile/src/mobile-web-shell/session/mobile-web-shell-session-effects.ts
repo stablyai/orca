@@ -26,6 +26,10 @@ import {
   updateFailureCauseOf,
   type MobileWebShellUpdateFailureCause
 } from '../update-recovery/mobile-web-shell-update-failure'
+import {
+  clearHostBundleRefresh,
+  isHostBundleRefreshPending
+} from '../update-recovery/host-bundle-refresh'
 
 function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatManifest {
   return {
@@ -256,11 +260,21 @@ export async function runShellEffect(
       await store.forgetHostUpdateFailures(hostId)
       return
     case 'open-cache':
-      send({ type: 'cache-read', flow, generation: await openCache(store, hostKey) })
+      send({
+        type: 'cache-read',
+        flow,
+        generation: await openCache(store, hostKey),
+        ...(isHostBundleRefreshPending(hostId) ? { manifestFirst: true } : {})
+      })
       return
     case 'read-manifest':
       await readManifest(client, flow, send, (reply) => {
-        context.manifest.current = { flow, opened: reply }
+        const kept = { flow, opened: reply }
+        context.manifest.current = kept
+        // A superseded read's reply is not kept, so it leaves a pending Reconnect refresh to the read that replaced it.
+        if (context.manifest.current === kept) {
+          clearHostBundleRefresh(hostId)
+        }
       })
       return
     case 'download':

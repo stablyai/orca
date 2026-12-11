@@ -5,8 +5,26 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'
+import type { ProviderChild } from '../../provider-process/provider-child'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import type { CodexAppServerExit } from './codex-app-server-connection-types'
 
 const EXIT_DETAIL_MAX_CHARS = 400
+
+export function codexAppServerExitFacts(
+  child: Pick<ProviderChild, 'exitCode' | 'signalCode'>,
+  expected: boolean,
+  endedBy: CodexAppServerExit['endedBy']
+): CodexAppServerExit {
+  return {
+    expected,
+    ...(endedBy ? { endedBy } : {}),
+    code: child.exitCode,
+    signal: child.signalCode
+  }
+}
 
 /** The transport ended. Protocol failures are Orca refusing what Codex wrote, so not an exit. */
 export class CodexAppServerExitError extends Error {
@@ -21,9 +39,21 @@ export class CodexAppServerExitError extends Error {
 }
 
 export function buildCodexAppServerExitError(
-  stderrTail: string,
+  managed: ManagedProviderProcess,
   cause?: Error,
   protocolFailure = false
+): Error {
+  const error = describeCodexAppServerExit(managed.stderrTail(), cause, protocolFailure)
+  return withLostProviderOutcome(
+    withProviderSpawnAbsence(error, managed.spawnAbsence),
+    managed.child
+  )
+}
+
+function describeCodexAppServerExit(
+  stderrTail: string,
+  cause: Error | undefined,
+  protocolFailure: boolean
 ): Error {
   const tail = stderrTail.trim().slice(0, EXIT_DETAIL_MAX_CHARS)
   // The tail is Codex's own stderr: a log, kept behind Details.

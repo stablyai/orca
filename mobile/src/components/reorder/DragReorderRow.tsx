@@ -14,11 +14,12 @@ import Animated, {
   type DerivedValue,
   type SharedValue
 } from 'react-native-reanimated'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerEdgeBump, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import {
   type DragReorderLayout,
   orderedKeysFromDragReorderPositions,
@@ -56,6 +57,7 @@ export function DragReorderRow({
   disabled,
   presentation,
   liftFromRow = false,
+  separatorInset = spacing.md,
   onMeasure,
   shared,
   scrollOffsetY,
@@ -73,6 +75,8 @@ export function DragReorderRow({
   disabled: boolean
   presentation: 'settings' | 'plain'
   liftFromRow?: boolean
+  /** Where a settings row's hairline starts: at its text. */
+  separatorInset?: number
   onMeasure: (key: string, height: number) => void
   shared: DragSharedState
   scrollOffsetY: SharedValue<number>
@@ -82,7 +86,8 @@ export function DragReorderRow({
   onAccessibilityMove: (key: string, delta: number) => void
   renderContent: (handle: ReactNode) => ReactNode
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const {
     layout,
@@ -99,6 +104,8 @@ export function DragReorderRow({
   const activeBackground = colors.bgRaised
   // Settings rows rest on their ListGroup's surface.
   const restingBackground = colors.sheetGroup
+  // Reduce Motion: no lift scale, and neighbours step into place instead of sliding.
+  const reduceMotion = useReduceMotion()
 
   // 0 rests, 1 is picked up: the lift eases in and out instead of snapping.
   const lift = useSharedValue(0)
@@ -134,6 +141,7 @@ export function DragReorderRow({
       lift.value = liftTo(0)
       if (success) {
         const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
+        runOnJS(triggerEdgeBump)()
         runOnJS(onCommit)(orderedKeys, rowKey, true)
       } else {
         positions.value = initialPositions.value
@@ -152,13 +160,13 @@ export function DragReorderRow({
     (current, previous) => {
       const placement =
         !current.placed || !previous?.placed || current.measurementKey !== previous.measurementKey
-      if (placement || current.active) {
+      if (placement || current.active || reduceMotion) {
         rowTop.value = current.top
       } else if (previous && (current.top !== previous.top || previous.active)) {
         rowTop.value = withSpring(current.top, ROW_SPRING)
       }
     },
-    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop]
+    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion]
   )
   // Rows sit at the top and move by transform, so a drag never lays the list out per frame.
   const rowStyle = useAnimatedStyle(() => {
@@ -177,9 +185,10 @@ export function DragReorderRow({
         presentation === 'settings'
           ? interpolateColor(lift.value, [0, 1], [restingBackground, activeBackground])
           : undefined,
-      transform: [{ translateY: y }, { scale: 1 + 0.02 * raised }]
+      transform: [{ translateY: y }, { scale: reduceMotion ? 1 : 1 + 0.02 * raised }]
     }
   }, [
+    reduceMotion,
     layout,
     activeKey,
     activeTop,
@@ -192,6 +201,14 @@ export function DragReorderRow({
     activeBackground,
     restingBackground
   ])
+  // The last slot's row draws no hairline: the group's edge ends it. The layout's ordered keys
+  // name it in one read, so a drag costs each row O(1).
+  const separatorStyle = useAnimatedStyle(() => {
+    if (presentation === 'plain') {
+      return {}
+    }
+    return { opacity: layout.value.keys.at(-1) === rowKey ? 0 : 1 }
+  }, [layout, rowKey, presentation])
 
   const grip = (
     <Animated.View
@@ -259,14 +276,14 @@ export function DragReorderRow({
         <>
           <View style={styles.rowContent}>{renderContent(handle)}</View>
           {handle}
-          <View style={styles.rowSeparator} />
+          <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
         </>
       )}
     </Animated.View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     position: 'absolute',
     left: 0,
@@ -288,12 +305,12 @@ const styles = themedStyleSheet(() => ({
   queueHandle: {
     paddingHorizontal: spacing.xs
   },
+  // A border, not a filled box: the page drops a sub-pixel box inside a moving row's layer.
   rowSeparator: {
     position: 'absolute',
     bottom: 0,
-    left: spacing.md,
-    right: spacing.md,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
+    right: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator
   }
 }))

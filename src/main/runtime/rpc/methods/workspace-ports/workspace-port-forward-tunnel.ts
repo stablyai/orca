@@ -15,7 +15,7 @@ import {
   WORKSPACE_PORTS_FORWARD_TUNNEL_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { WorkspacePortForwardTunnelParams } from '../../../../../shared/rpc-contract/workspaces/workspace-ports-params'
-import { defineStreamingMethod } from '../../core'
+import { defineStreamingMethod, notShared } from '../../core'
 
 // Each subscription is its own session, so a fixed generation is enough to validate frames.
 const TUNNEL_GENERATION = 1
@@ -76,7 +76,7 @@ export function createWorkspacePortForwardTunnelMethod(
   return defineStreamingMethod({
     name: 'workspacePorts.forwardTunnel',
     // Why host-admin: like the browser tunnel, this reaches arbitrary host loopback ports.
-    permission: 'host-admin',
+    ...notShared('host-admin'),
     params: WorkspacePortForwardTunnelParams,
     handler: async (_params, ctx, emit) => {
       const {

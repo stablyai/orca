@@ -13,6 +13,7 @@ import {
   RUNS,
   installCloudBotsFixtureApi
 } from './cloud-bots-api-fixtures'
+import { BLOCKED_RUN, BLOCKED_RUN_READER, BLOCKERS } from './cloud-bots-run-fixtures'
 import { RUN } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 
 const noop = (): void => {}
@@ -32,10 +33,15 @@ const ACTIONS: CloudBotRunActions = {
   continueInOwnWorkspace: noop
 }
 
-const view = (run: RunDetail, children?: React.ReactNode) => (
+const view = (
+  run: RunDetail,
+  children?: React.ReactNode,
+  blockers?: Parameters<typeof CloudBotRunView>[0]['blockers']
+) => (
   <div className="p-4">
     <CloudBotRunView
       run={run}
+      {...(blockers ? { blockers } : {})}
       meUserId={FIXTURE_ME}
       actions={ACTIONS}
       onBack={noop}
@@ -60,6 +66,30 @@ export const needsYou = defineFixture({
         />
       </section>
     )
+})
+
+/** Blocked, with the server's text for its one blocker under "Blocked". */
+export const blockedOne = defineFixture({
+  width: 640,
+  render: () => view(BLOCKED_RUN, undefined, [BLOCKERS.dispatch])
+})
+
+/** Two blockers, one with a code this build doesn't know: both show their server text. */
+export const blockedTwo = defineFixture({
+  width: 640,
+  render: () => view(BLOCKED_RUN, undefined, [BLOCKERS.dispatch, BLOCKERS.unknownCode])
+})
+
+/** A blocker with no prompt: its title shows. */
+export const blockedNoPrompt = defineFixture({
+  width: 640,
+  render: () => view(BLOCKED_RUN, undefined, [BLOCKERS.noPrompt])
+})
+
+/** A reader the server sends no blocker items (no operate, or someone else's private run). */
+export const blockedNonOperator = defineFixture({
+  width: 640,
+  render: () => view(BLOCKED_RUN_READER, undefined, [])
 })
 
 export const noReviewer = defineFixture({ width: 640, render: () => view(RUNS.noReviewer) })

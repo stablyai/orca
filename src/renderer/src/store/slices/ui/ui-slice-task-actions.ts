@@ -6,9 +6,18 @@ import {
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { presetToQuery } from './ui-slice-hydration-sanitizers'
+import {
+  CROSS_REPO_DISPLAY_LIMIT,
+  getTaskPagePerRepoLimit,
+  PER_REPO_FETCH_LIMIT
+} from '../../../../../shared/work-items/work-item-pagination'
+import {
+  getInitialTaskRepoSelection,
+  getTaskEligibleRepos
+} from '../../../../../shared/work-items/task-repo-selection'
+import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -24,6 +33,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     pendingSkillShareId: null,
     pendingSkillsSharedView: false,
     previousViewBeforeMobile: 'terminal',
+    previousViewBeforePlugins: 'terminal',
     previousViewBeforeArtifacts: 'terminal',
     setActiveView: (view) => set({ activeView: view }),
     taskPageData: {},
@@ -123,38 +133,37 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       )
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'
       if (resolvedSource === 'github' && resolvedMode === 'items') {
-        const eligibleRepos = state.repos.filter((repo) => isGitRepoKind(repo) && repo.path)
-        const selectedRepos = (() => {
-          const preferred = data.preselectedRepoId
-          if (preferred) {
-            const repo = eligibleRepos.find((r) => r.id === preferred)
-            return repo ? [repo] : []
+        const eligibleRepos = getTaskEligibleRepos(state.repos)
+        const selection = getInitialTaskRepoSelection(
+          eligibleRepos,
+          data.preselectedRepoId,
+          state.settings?.defaultRepoSelection
+        )
+        const selectedRepos = eligibleRepos.filter((repo) => selection.has(repo.id))
+        const query = stripRepoQualifiers(
+          getGitHubLandingQuery(state.taskResumeState, state.settings?.defaultTaskViewPreset)
+        )
+        const limit = getTaskPagePerRepoLimit(
+          selectedRepos.length,
+          PER_REPO_FETCH_LIMIT,
+          CROSS_REPO_DISPLAY_LIMIT
+        )
+        const requests = selectedRepos.map((repo) => ({
+          repo,
+          sourceContext: getTaskPageRepoSourceContext(repo, 'github')
+        }))
+        // Why: the page force-probes every repo when any has cached rows, so a plain prefetch would only delay that probe.
+        const pageProbesCache = requests.some(
+          ({ repo, sourceContext }) =>
+            state.getCachedWorkItems(repo.id, limit, query, repo.path, sourceContext) !== null
+        )
+        if (!pageProbesCache) {
+          for (const { repo, sourceContext } of requests) {
+            state.prefetchWorkItems(repo.id, repo.path, limit, query, {
+              sourceContext,
+              wakeWslDistro: selectedRepos.length === 1
+            })
           }
-          const persisted = state.settings?.defaultRepoSelection
-          if (Array.isArray(persisted)) {
-            const selected = eligibleRepos.filter((repo) => persisted.includes(repo.id))
-            if (selected.length > 0) {
-              return selected
-            }
-          }
-          return eligibleRepos
-        })()
-
-        const resume = state.taskResumeState
-        const defaultPreset = state.settings?.defaultTaskViewPreset ?? 'all'
-        // Why: must match the query TaskPage's resume effect mounts with, else the warm cache key misses and prefetch is wasted.
-        const query =
-          resume?.githubItemsPreset === null
-            ? (resume.githubItemsQuery ?? '').trim()
-            : presetToQuery(resume?.githubItemsPreset ?? defaultPreset)
-        for (const repo of selectedRepos) {
-          state.prefetchWorkItems(repo.id, repo.path, PER_REPO_FETCH_LIMIT, query, {
-            sourceContext:
-              data.openGitHubSourceContext?.provider === 'github' &&
-              data.openGitHubSourceContext.repoId === repo.id
-                ? data.openGitHubSourceContext
-                : null
-          })
         }
       }
       if (resolvedSource === 'linear' && typeof state.prefetchLinearIssues === 'function') {

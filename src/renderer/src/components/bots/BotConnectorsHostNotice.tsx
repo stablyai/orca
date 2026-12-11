@@ -16,6 +16,7 @@ import {
   type BotHostSignInView
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
+import { useIsManagedWslExecutionHost } from '@/lib/bot-host-orca-account-browser'
 import { useAppStore } from '@/store'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
@@ -23,6 +24,7 @@ import { botLinkOwners } from '../../../../shared/bot-link-owners'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import { openBotConnectorsTab } from './bot-settings-open'
@@ -123,12 +125,14 @@ function SignInWaiting({
   hostId,
   view,
   firstSignIn,
-  host
+  host,
+  openInSystemBrowser = false
 }: {
   hostId: ExecutionHostId
   view: Extract<BotHostSignInView, { phase: 'waiting' }>
   firstSignIn: boolean
   host: string
+  openInSystemBrowser?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const code = view.prompt.userCode
@@ -137,17 +141,29 @@ function SignInWaiting({
       <p role="status" className="flex items-start gap-1.5 text-muted-foreground">
         <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin" />
         <span>
-          {firstSignIn
-            ? t(
-                'bots.host.signIn.waitingFirst',
-                'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                { host, code }
-              )
-            : t(
-                'bots.host.signIn.waiting',
-                'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                { host, code }
-              )}
+          {openInSystemBrowser
+            ? firstSignIn
+              ? t(
+                  'bots.host.signIn.waitingFirstSystemBrowser',
+                  'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
+                  { host, code }
+                )
+              : t(
+                  'bots.host.signIn.waitingSystemBrowser',
+                  'Approve in your browser. Check the page shows {{code}}.',
+                  { code }
+                )
+            : firstSignIn
+              ? t(
+                  'bots.host.signIn.waitingFirst',
+                  'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
+                  { host, code }
+                )
+              : t(
+                  'bots.host.signIn.waiting',
+                  'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
+                  { host, code }
+                )}
         </span>
       </p>
       <div className="flex items-center gap-1">
@@ -158,6 +174,7 @@ function SignInWaiting({
             void window.api.ui
               .writeClipboardText(view.prompt.verificationUrl)
               .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
+              .catch(() => undefined)
           }
         >
           {t('bots.host.signIn.copyLink', 'Copy link')}
@@ -185,8 +202,17 @@ export function BotHostSignInControl({
   firstSignIn: boolean
 }): React.JSX.Element {
   const signIn = useBotHostSignIn(hostId)
+  const openInSystemBrowser = useIsManagedWslExecutionHost(hostId)
   if (signIn.phase === 'waiting') {
-    return <SignInWaiting hostId={hostId} view={signIn} firstSignIn={firstSignIn} host={host} />
+    return (
+      <SignInWaiting
+        hostId={hostId}
+        view={signIn}
+        firstSignIn={firstSignIn}
+        host={host}
+        openInSystemBrowser={openInSystemBrowser}
+      />
+    )
   }
   return (
     <div className="flex flex-col gap-1">
@@ -197,7 +223,9 @@ export function BotHostSignInControl({
         className="self-start"
         disabled={signIn.phase === 'starting'}
         onClick={() => {
-          showSignInBesidePage(hostId, bot)
+          if (!openInSystemBrowser) {
+            showSignInBesidePage(hostId, bot)
+          }
           void startBotHostSignIn(hostId, bot ?? undefined)
         }}
       >
@@ -268,10 +296,7 @@ function ServerNotice({
         })
       : null
   const line = (text: string): React.JSX.Element => (
-    <p>
-      {lead ? `${lead} ` : ''}
-      {text}
-    </p>
+    <p>{lead ? joinSentences([lead, text]) : text}</p>
   )
   const signInButton = (label: string): React.JSX.Element | null =>
     signInFromHere === null ? null : signInFromHere !== 'start' ? (
@@ -347,24 +372,24 @@ function ServerNotice({
           <>
             {lead
               ? line(
-                  [
-                    t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
-                    state.linkedTo?.email === null
-                      ? t(
-                          'bots.host.notice.linksBelongElsewhere',
-                          '{{name}}’s connectors belong to another Orca account.',
-                          { name }
-                        )
-                      : state.linkedTo?.email
+                  joinSentences(
+                    [
+                      t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
+                      state.linkedTo?.email === null
                         ? t(
-                            'bots.host.notice.linksBelong',
-                            '{{name}}’s connectors belong to {{email}}.',
-                            { name, email: state.linkedTo.email }
+                            'bots.host.notice.linksBelongElsewhere',
+                            '{{name}}’s connectors belong to another Orca account.',
+                            { name }
                           )
-                        : ''
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
+                        : state.linkedTo?.email
+                          ? t(
+                              'bots.host.notice.linksBelong',
+                              '{{name}}’s connectors belong to {{email}}.',
+                              { name, email: state.linkedTo.email }
+                            )
+                          : ''
+                    ].filter(Boolean)
+                  )
                 )
               : line(
                   t(
