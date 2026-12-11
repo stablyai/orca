@@ -66,6 +66,7 @@
     "markdown-it": "^14.3.3",
     "markdown-it-cjk-friendly": "^2.0.3",
     "markdown-it-footnote": "^4.0.0",
+    "mp4box": "2.6.0",
     "pele": "1.13.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

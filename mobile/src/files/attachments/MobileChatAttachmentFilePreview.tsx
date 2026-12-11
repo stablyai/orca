@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileOfflineState } from '../../components/feedback/MobileStateView'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
@@ -16,6 +16,9 @@ import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
+import { MobileProgressiveVideo } from '../media/MobileProgressiveVideo'
+import { canStreamMobileVideo } from '../media/mobile-progressive-video'
+import { openAttachmentVideoSource } from '../media/mobile-video-source'
 import { MobileDocumentPreview } from '../media/MobileDocumentPreview'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
@@ -100,9 +103,16 @@ function MobileChatAttachmentFilePreview({
     [client, connectedAt, generation, clientState]
   )
   const [attempt, setAttempt] = useState(0)
+  const [fallback, setFallback] = useState(false)
+  const onFallback = useCallback(() => setFallback(true), [])
+  const openVideo = useCallback(
+    (signal: AbortSignal) => openAttachmentVideoSource(read, path, signal),
+    [read, path]
+  )
+  const progressive = kind === 'video' && !fallback && canStreamMobileVideo(mimeType)
   const [state, setState] = useState<State>({ status: 'loading', bytes: 0, total: 0 })
   useEffect(() => {
-    if (!viewable) {
+    if (!viewable || progressive) {
       return
     }
     const controller = new AbortController()
@@ -153,7 +163,7 @@ function MobileChatAttachmentFilePreview({
       controller.abort()
       sink.dispose()
     }
-  }, [attempt, kind, mimeType, path, read, viewable])
+  }, [attempt, kind, mimeType, path, progressive, read, viewable])
 
   const size = state.status === 'ready' ? state.size : state.status === 'loading' ? state.total : 0
   const type = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? 'file').toUpperCase()
@@ -175,6 +185,13 @@ function MobileChatAttachmentFilePreview({
         </Text>
       </View>
     )
+  } else if (progressive) {
+    body =
+      clientState === 'connected' ? (
+        <MobileProgressiveVideo title={name} open={openVideo} onFallback={onFallback} />
+      ) : (
+        <MobileOfflineState />
+      )
   } else if (state.status === 'error') {
     body =
       state.error instanceof Error && state.error.message === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ? (

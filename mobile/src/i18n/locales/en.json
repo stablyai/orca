@@ -2516,6 +2516,12 @@
     },
     "fileMediaPreview": {
       "loadFailed": "Unable to load media",
+      "connectionChanged": "Connection changed. Retry to reopen the video.",
+      "invalidMp4": "Unable to read this MP4 video.",
+      "noPlayableBuffer": "Unable to buffer this MP4 video.",
+      "noPlayableMedia": "This file has no playable media",
+      "sourceChanged": "File changed during playback. Retry the preview.",
+      "unsupportedMp4": "This MP4 cannot be streamed on this device.",
       "downloading": "Downloading {{bytes}} of {{total}}",
       "loading": "Loading media...",
       "needsNewerOrca": "Previewing media needs a newer version.",

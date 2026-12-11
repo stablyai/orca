@@ -1,9 +1,14 @@
 import * as z from 'zod'
+import { translate } from '../../i18n/mobile-i18n'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { MobileWorktreeFileMedia } from './mobile-file-media'
-import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import type {
+  MobileTerminalArtifactPreviewSource,
+  TerminalArtifactRefreshRequestOptions
+} from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
@@ -25,7 +30,7 @@ const mediaChunkSchema = z.looseObject({
   eof: z.boolean()
 })
 
-const statRead = bindDeferredRpcOperation(
+export const statRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-stat',
     method: 'files.stat',
@@ -34,7 +39,7 @@ const statRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-stat', mediaStatSchema)
   })
 )
-const chunkRead = bindDeferredRpcOperation(
+export const chunkRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-chunk',
     method: 'files.readChunk',
@@ -43,7 +48,7 @@ const chunkRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-chunk', mediaChunkSchema)
   })
 )
-const terminalArtifactStatRead = bindDeferredRpcOperation(
+export const terminalArtifactStatRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.terminal-artifact-media-stat',
     method: 'files.statTerminalArtifact',
@@ -52,7 +57,7 @@ const terminalArtifactStatRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-stat', mediaStatSchema)
   })
 )
-const terminalArtifactChunkRead = bindDeferredRpcOperation(
+export const terminalArtifactChunkRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.terminal-artifact-media-chunk',
     method: 'files.readTerminalArtifactChunk',
@@ -65,6 +70,28 @@ const terminalArtifactChunkRead = bindDeferredRpcOperation(
 export type MobileMediaDownloadTarget =
   | Pick<MobileWorktreeFileMedia, 'worktreeId' | 'relativePath'>
   | { source: 'terminalArtifact'; artifact: MobileTerminalArtifactPreviewSource }
+
+export type MobileFileMediaRpcSender = MobileFilePreviewRpcSender &
+  Partial<Pick<RpcClient, 'getState' | 'getLastConnectedAt' | 'getGeneration'>>
+
+export function captureFileMediaConnection(client: MobileFileMediaRpcSender): () => void {
+  const connectedAt = client.getLastConnectedAt?.()
+  const generation = client.getGeneration?.()
+  return () => {
+    if (
+      (client.getState && client.getState() !== 'connected') ||
+      client.getLastConnectedAt?.() !== connectedAt ||
+      client.getGeneration?.() !== generation
+    ) {
+      throw new Error(
+        translate(
+          'files.fileMediaPreview.connectionChanged',
+          'Connection changed. Retry to reopen the video.'
+        )
+      )
+    }
+  }
+}
 
 export type MobileMediaSink = {
   append(bytes: Uint8Array): void
@@ -112,30 +139,41 @@ export type MobileMediaDownloadOptions = {
   /** Renew a stale terminal-artifact grant when stat refuses it. */
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
-    refusal: RpcFailure['error']
+    refusal: RpcFailure['error'],
+    signal: AbortSignal,
+    requestOptions?: TerminalArtifactRefreshRequestOptions
   ) => Promise<MobileTerminalArtifactPreviewSource | null>
 }
 
+export function artifactParams(artifact: MobileTerminalArtifactPreviewSource) {
+  return {
+    worktree: `id:${artifact.worktreeId}`,
+    absolutePath: artifact.absolutePath,
+    grantId: artifact.grantId
+  }
+}
+
 export async function downloadMobileFileMedia(
-  client: MobileFilePreviewRpcSender,
+  client: MobileFileMediaRpcSender,
   media: MobileMediaDownloadTarget,
   sink: MobileMediaSink | (() => MobileMediaSink),
   signal: AbortSignal,
   onProgress: (bytes: number, total: number) => void,
   download: MobileMediaDownloadOptions = {}
 ): Promise<string> {
-  const options = { failWhenDisconnected: true, timeoutMs: 30_000, signal }
   let activeArtifact =
     'source' in media && media.source === 'terminalArtifact' ? media.artifact : null
+  const assertCurrent = activeArtifact ? captureFileMediaConnection(client) : undefined
+  const options = {
+    failWhenDisconnected: true,
+    timeoutMs: 30_000,
+    signal,
+    beforeSend: assertCurrent
+  }
   const worktreeParams =
     activeArtifact === null && 'relativePath' in media
       ? { worktree: `id:${media.worktreeId}`, relativePath: media.relativePath }
       : null
-  const artifactParams = (artifact: MobileTerminalArtifactPreviewSource) => ({
-    worktree: `id:${artifact.worktreeId}`,
-    absolutePath: artifact.absolutePath,
-    grantId: artifact.grantId
-  })
   const requestStat = () =>
     activeArtifact
       ? terminalArtifactStatRead.request(client, artifactParams(activeArtifact), options)
@@ -166,10 +204,14 @@ export async function downloadMobileFileMedia(
     checkDownloadActive(signal)
     let statReply = await requestStat()
     if (!statReply.ok && activeArtifact && download.refreshTerminalArtifactSource) {
+      assertCurrent?.()
       const refreshed = await download.refreshTerminalArtifactSource(
         activeArtifact,
-        statReply.error
+        statReply.error,
+        signal,
+        options
       )
+      assertCurrent?.()
       if (refreshed && !signal.aborted) {
         activeArtifact = refreshed
         statReply = await requestStat()
@@ -261,7 +303,7 @@ export async function downloadMobileFileMedia(
   }
 }
 
-function decodeChunkBase64(value: string): Uint8Array {
+export function decodeChunkBase64(value: string): Uint8Array {
   const native = pairedE2EENativeCodec()
   const bytes = native ? native.decodeBase64(value) : decodeCanonicalBase64Bytes(value)
   if (!bytes) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   assertRasterImagePreviewWithinLimits,
@@ -6,8 +6,6 @@ import {
 } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
-import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import {
   isOfficeDocumentMime,
   mobileFileMediaIdentityKey,
@@ -18,11 +16,15 @@ import {
 import {
   downloadMobileFileMedia,
   MobileMediaHostOutdatedError,
+  type MobileMediaDownloadOptions,
   type MobileMediaSink
 } from './mobile-file-media-download'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { createMobileMediaSink } from './mobile-media-preview-cache'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
+import { MobileProgressiveVideo } from './MobileProgressiveVideo'
+import { canStreamMobileVideo } from './mobile-progressive-video'
+import { openFileVideoSource } from './mobile-video-source'
 import { MobileDocumentPreview } from './MobileDocumentPreview'
 import { MobilePanZoomImage } from './presentation/MobilePanZoomImage'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
@@ -44,10 +46,7 @@ type Props = {
   media: MobileFileMedia
   client: MobileFilePreviewRpcSender | null
   title: string
-  refreshTerminalArtifactSource?: (
-    source: MobileTerminalArtifactPreviewSource,
-    refusal: RpcFailure['error']
-  ) => Promise<MobileTerminalArtifactPreviewSource | null>
+  refreshTerminalArtifactSource?: MobileMediaDownloadOptions['refreshTerminalArtifactSource']
 }
 
 export function MobileFileMediaPreview(props: Props) {
@@ -61,10 +60,10 @@ export function MobileFileMediaPreview(props: Props) {
       return <MobileDocumentPreview key={key} media={media} kind="office" />
     }
   }
-  return <MediaDownload key={key} {...props} />
+  return <MediaPreview key={key} {...props} />
 }
 
-function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: Props) {
+function MediaPreview({ media, client, title, refreshTerminalArtifactSource }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -74,10 +73,36 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
   const mediaPath = mobileFileMediaPath(media)
   const mediaRef = useRef(media)
   const refreshRef = useRef(refreshTerminalArtifactSource)
-  useEffect(() => {
+  const [fallback, setFallback] = useState(false)
+  const onFallback = useCallback(() => setFallback(true), [])
+  const refreshArtifact = useCallback<NonNullable<Props['refreshTerminalArtifactSource']>>(
+    async (source, refusal, signal, requestOptions) => {
+      const refreshed = await refreshRef.current?.(source, refusal, signal, requestOptions)
+      signal.throwIfAborted()
+      requestOptions?.beforeSend?.()
+      if (refreshed && mediaRef.current.source === 'terminalArtifact') {
+        mediaRef.current = { ...mediaRef.current, artifact: refreshed }
+      }
+      return refreshed ?? null
+    },
+    []
+  )
+  const openVideo = useCallback(
+    (signal: AbortSignal) => {
+      if (!client) {
+        throw new Error(translate('files.fileMediaPreview.loadFailed', 'Unable to load media'))
+      }
+      return openFileVideoSource(client, mediaRef.current, signal, refreshArtifact)
+    },
+    [client, refreshArtifact]
+  )
+  const progressive = !fallback && canStreamMobileVideo(mimeType)
+  useLayoutEffect(() => {
     mediaRef.current = media
+  }, [media])
+  useEffect(() => {
     refreshRef.current = refreshTerminalArtifactSource
-  })
+  }, [refreshTerminalArtifactSource])
   const mediaKey = mobileFileMediaIdentityKey(media)
   const [state, setState] = useState<State>({ bytes: 0, total: 0 })
   const [attempt, setAttempt] = useState(0)
@@ -85,7 +110,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
     const controller = new AbortController()
     let sink: MobileMediaSink | null = null
     setState({ bytes: 0, total: 0 })
-    if (client) {
+    if (client && !progressive) {
       void (async () => {
         try {
           const activeMedia = mediaRef.current
@@ -127,15 +152,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
                     }
                   }
                 : {}),
-              refreshTerminalArtifactSource: async (source, refusal) => {
-                const refreshed = refreshRef.current
-                  ? await refreshRef.current(source, refusal)
-                  : null
-                if (refreshed && mediaRef.current.source === 'terminalArtifact') {
-                  mediaRef.current = { ...mediaRef.current, artifact: refreshed }
-                }
-                return refreshed
-              }
+              refreshTerminalArtifactSource: refreshArtifact
             }
           )
           if (!controller.signal.aborted) {
@@ -159,13 +176,16 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
       controller.abort()
       sink?.dispose()
     }
-  }, [client, mediaKey, mediaPath, mimeType, isImage, attempt])
+  }, [client, mediaKey, mediaPath, mimeType, isImage, attempt, progressive, refreshArtifact])
   if (!client) {
     return (
       <View style={styles.state}>
         <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
       </View>
     )
+  }
+  if (progressive) {
+    return <MobileProgressiveVideo title={title} open={openVideo} onFallback={onFallback} />
   }
   if ('uri' in state) {
     if (isImage) {

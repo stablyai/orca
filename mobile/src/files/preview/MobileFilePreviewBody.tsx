@@ -90,13 +90,15 @@ export function MobileFilePreviewBody({
         title={options.title}
         refreshTerminalArtifactSource={
           activeClient
-            ? async (source, refusal) => {
+            ? async (source, refusal, signal, requestOptions) => {
                 const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
                   activeClient,
                   source,
                   refusal,
-                  { refreshGrant: true }
+                  { refreshGrant: true, signal, ...requestOptions }
                 )
+                signal.throwIfAborted()
+                requestOptions?.beforeSend?.()
                 if (refreshed) {
                   options.onTerminalArtifactSourceRefreshed?.(refreshed)
                 }
