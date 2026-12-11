@@ -138,7 +138,11 @@ export function createAutomation(
       input.workspaceMode,
       input.setupDecision
     ),
-    reuseSession: input.workspaceMode === 'existing' ? (input.reuseSession ?? false) : false,
+    reuseSession:
+      input.workspaceMode === 'existing' && input.closeTabOnSuccess !== true
+        ? (input.reuseSession ?? false)
+        : false,
+    ...(input.closeTabOnSuccess === true ? { closeTabOnSuccess: true } : {}),
     timezone: input.timezone,
     rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,

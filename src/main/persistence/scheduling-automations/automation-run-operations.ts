@@ -133,6 +133,9 @@ export function createAutomationRun(
     trigger,
     workspaceId: automation.workspaceId,
     workspaceDisplayName: operations.getWorkspaceDisplayName(automation.workspaceId),
+    ...(automation.closeTabOnSuccess === true && !automation.bot
+      ? { closeTabOnSuccess: true }
+      : {}),
     sessionKind: automation.bot ? 'chat' : 'terminal',
     chatSessionId: null,
     terminalSessionId: null,

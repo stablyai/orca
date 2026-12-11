@@ -197,8 +197,10 @@ export function mergeAutomationUpdate(
         ? definedUpdates.setupDecision
         : current.setupDecision
     ),
+    closeTabOnSuccess: updates.closeTabOnSuccess ?? current.closeTabOnSuccess,
     reuseSession:
-      workspaceMode === 'existing'
+      workspaceMode === 'existing' &&
+      (updates.closeTabOnSuccess ?? current.closeTabOnSuccess) !== true
         ? (updates.reuseSession ?? current.reuseSession ?? false)
         : false,
     ...updatedAutomationSchedule(current, definedUpdates, operations.storageAuthority),

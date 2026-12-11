@@ -70,6 +70,7 @@ function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableA
     !!run.workspaceId &&
     windowsDriveSeparatorKey(run.workspaceId) === windowsDriveSeparatorKey(worktreeId) &&
     run.status === 'completed' &&
+    !run.closeTabOnSuccess &&
     Boolean(run.terminalPaneKey) &&
     Boolean(run.terminalPtyId)
   )

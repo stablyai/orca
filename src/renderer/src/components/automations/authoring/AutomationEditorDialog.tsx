@@ -68,6 +68,7 @@ export type AutomationDraft = {
   baseBranch: string
   setupDecision?: Extract<SetupDecision, 'run' | 'skip'>
   reuseSession: boolean
+  closeTabOnSuccess?: boolean
   precheckCommand: string
   precheckTimeoutSeconds: string
   preset: AutomationSchedulePreset

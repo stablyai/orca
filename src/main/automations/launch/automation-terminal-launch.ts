@@ -34,7 +34,7 @@ export async function launchAutomationTerminalAgent(
   runtime: OrcaRuntimeService,
   request: {
     automation: Automation
-    run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'trigger'>
+    run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'trigger' | 'closeTabOnSuccess'>
     target: AutomationRepoRunTarget
     runs: readonly AutomationRun[]
     gate: AutomationLaunchGate
@@ -49,7 +49,12 @@ export async function launchAutomationTerminalAgent(
   const selectedWorkspace = selectedTarget?.managedWorktree
   // The startup plan trims the prompt for every agent; a blank one launches the agent bare.
   const text = automation.prompt?.trim()
-  if (automation.reuseSession && automation.workspaceMode === 'existing' && text) {
+  if (
+    !run.closeTabOnSuccess &&
+    automation.reuseSession &&
+    automation.workspaceMode === 'existing' &&
+    text
+  ) {
     const reused = await sendToReusableSession(
       runtime,
       { ...request, text },

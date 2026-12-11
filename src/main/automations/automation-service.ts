@@ -13,7 +13,7 @@ import {
   resolveAutomationRunTarget,
   type AutomationRunTargetResult
 } from './ownership/run-target-resolution'
-import { writeAutomationRunUsage } from './run-history/run-usage-collection'
+import { finishAutomationRun } from './run-history/finish-automation-run'
 import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
@@ -76,6 +76,7 @@ export class AutomationService {
   onTick: (() => void) | null = null
   private readonly publish: PublishAutomationsChanged | null
   private readonly runs: AutomationRunWriter
+  private readonly closeSuccessfulRunTab: AutomationServiceOptions['closeSuccessfulRunTab']
   private readonly completionWatcher: AutomationRunCompletionWatcher | null
   /** Desktop automation traffic holds this lease to defer queued external probes. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
@@ -93,6 +94,7 @@ export class AutomationService {
     this.onRunNotLaunched = opts.onRunNotLaunched ?? null
     this.chatDispatcher = opts.chatDispatcher ?? null
     this.publish = opts.onAutomationsChanged ?? null
+    this.closeSuccessfulRunTab = opts.closeSuccessfulRunTab
     this.runs = createAutomationRunWriter(store, this.publish)
     this.completionWatcher = opts.terminalObserver
       ? new AutomationRunCompletionWatcher({
@@ -220,11 +222,8 @@ export class AutomationService {
       return run
     }
     this.completionWatcher?.forget(run.id)
-    // Duplicate completion effects must not recalculate usage with a later attribution window.
-    if (run.usage) {
-      return run
-    }
-    return await writeAutomationRunUsage({
+    return await finishAutomationRun({
+      closeSuccessfulRunTab: this.closeSuccessfulRunTab,
       store: this.store,
       runs: this.runs,
       run,

@@ -4,10 +4,9 @@ import {
 } from './automation-recorded-target'
 import { capturedAutomationOwner } from '../hosts/automation-captured-owner'
 import {
-  automationChatSupport,
   automationDraftLaunchSetup,
   automationCopyLaunchSetup,
-  automationLaunchWorkspace
+  automationSaveSurface
 } from './automation-launch-surface'
 import { toast } from 'sonner'
 import type {
@@ -167,16 +166,12 @@ export async function saveOrcaAutomation(
     return
   }
 
-  const surface =
-    time.surface === 'chat' &&
-    draft.surface === undefined &&
-    automationChatSupport(
-      useAppStore.getState(),
-      draft,
-      automationLaunchWorkspace(draft, setupResolution ?? undefined)
-    ) === false
-      ? 'terminal'
-      : time.surface
+  const surface = automationSaveSurface(
+    useAppStore.getState(),
+    draft,
+    time.surface,
+    setupResolution
+  )
   const launchSetup = automationDraftLaunchSetup(
     {
       launchSetupPatch: draft.launchSetupPatch,
@@ -214,6 +209,7 @@ export async function saveOrcaAutomation(
     ...(edited('reuseSession') || edited('workspaceMode')
       ? { reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession }
       : {}),
+    ...(edited('closeTabOnSuccess') ? { closeTabOnSuccess: draft.closeTabOnSuccess } : {}),
     ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {})
   }
   if (!currentAutomation || (scheduleEdited && currentAutomation.rrule !== rrule)) {
@@ -233,6 +229,7 @@ export async function saveOrcaAutomation(
     baseBranch: currentAutomation ? currentAutomation.baseBranch : draft.baseBranch.trim() || null,
     setupDecision: currentAutomation ? currentAutomation.setupDecision : setupDecision,
     setupTrustHash: 'setupDecision' in updates ? setupTrustHash : currentAutomation?.setupTrustHash,
+    closeTabOnSuccess: (currentAutomation ?? draft).closeTabOnSuccess,
     reuseSession: currentAutomation
       ? currentAutomation.reuseSession
       : draft.workspaceMode === 'existing' && draft.reuseSession,

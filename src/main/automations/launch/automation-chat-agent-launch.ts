@@ -24,7 +24,7 @@ export type AutomationChatAgentLaunch = AutomationLaunch & {
 
 export type AutomationChatLaunchRequest = {
   automation: Automation
-  run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'createdAt'>
+  run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'createdAt' | 'closeTabOnSuccess'>
   target: AutomationRepoRunTarget
   runs: readonly AutomationRun[]
   gate: AutomationLaunchGate
@@ -61,7 +61,7 @@ async function launchChat(
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
   let published: AutomationChatAgentLaunch | undefined
-  if (automation.reuseSession && automation.workspaceId) {
+  if (!run.closeTabOnSuccess && automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)
     if (reused) {
       return reused

@@ -27641,6 +27641,8 @@
     }
   },
   "automations": {
+    "closeTabOnSuccess": "成功后关闭标签页",
+    "closeTabOnSuccessHelp": "每次运行都新开标签页。失败时保留标签页。",
     "runFailures": {
       "botProviderErrorNotSaved": "bot 的这一轮失败了，但此次运行没有保存提供商返回的错误。原始聊天中可能有更多详情",
       "noDispatchHost": "没有可用于启动自动化的 Orca 窗口",

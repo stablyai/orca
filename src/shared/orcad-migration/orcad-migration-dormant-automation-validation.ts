@@ -158,6 +158,9 @@ function isMigratedAutomation(value: unknown): value is Automation {
   ) {
     throw new Error('orcad_migration_dormant_automation_setup_decision_invalid')
   }
+  if (record.closeTabOnSuccess !== undefined) {
+    requiredBoolean(record.closeTabOnSuccess, 'orcad_migration_dormant_automation_close_invalid')
+  }
   requiredBoolean(record.reuseSession, 'orcad_migration_dormant_automation_reuse_invalid')
   requiredString(record.timezone, 'orcad_migration_dormant_automation_timezone_invalid')
   requiredString(record.rrule, 'orcad_migration_dormant_automation_rrule_invalid')
@@ -189,6 +192,9 @@ function parseAutomationRun(value: unknown): AutomationRun {
 function isMigratedAutomationRun(value: unknown): value is AutomationRun {
   const record = requiredRecord(value, 'orcad_migration_dormant_automation_run_invalid')
   requiredString(record.id, 'orcad_migration_dormant_automation_run_id_invalid')
+  if (record.closeTabOnSuccess !== undefined && record.closeTabOnSuccess !== true) {
+    throw new Error('orcad_migration_dormant_automation_run_close_invalid')
+  }
   requiredString(record.automationId, 'orcad_migration_dormant_automation_run_owner_invalid')
   AutomationCanonicalLaunchSetup.parse({
     ...(record.launchPreferences !== undefined

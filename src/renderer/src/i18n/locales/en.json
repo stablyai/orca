@@ -29290,6 +29290,8 @@
     "surfaceTerminal": "Terminal"
   },
   "automations": {
+    "closeTabOnSuccess": "Close tab on success",
+    "closeTabOnSuccessHelp": "Starts each run in a fresh tab. Failed runs stay open.",
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
       "noDispatchHost": "No Orca window was available to launch the automation.",

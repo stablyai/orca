@@ -86,6 +86,7 @@ export type Automation = {
   /** Hash of the setup content approved with `run`; a run whose branch content differs skips setup. Older automations omit it. */
   setupTrustHash?: string
   reuseSession: boolean
+  closeTabOnSuccess?: boolean
   timezone: string
   /**
    * The owner named the zone (`--timezone`), so it holds on every host. Otherwise it is the zone
@@ -128,6 +129,7 @@ export type AutomationCreateInput = {
   setupDecision?: SetupDecision
   setupTrustHash?: string
   reuseSession?: boolean
+  closeTabOnSuccess?: boolean
   timezone: string
   timezoneExplicit?: boolean
   rrule: string
@@ -157,6 +159,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'setupDecision'
     | 'setupTrustHash'
     | 'reuseSession'
+    | 'closeTabOnSuccess'
     | 'timezone'
     | 'timezoneExplicit'
     | 'rrule'

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { createRunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { botChatSessions, type BotChatHost } from '../bots/bot-chat-session'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { createRuntimeAutomationService } from './runtime-automation-service'
@@ -221,6 +222,71 @@ function groupRoom(): BotGroupRuntime {
     }
   } as unknown as BotGroupRuntime
 }
+
+describe('successful automation tab retirement', () => {
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automation-retirement-test-'))
+  })
+
+  afterEach(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('retires only a successful opted-in run after recording its output', async () => {
+    const { store, automation } = await storeWith({ closeTabOnSuccess: true, reuseSession: true })
+    expect(automation.reuseSession).toBe(false)
+    const successful = store.createAutomationRun(automation, 1000, 'manual')
+    const failed = store.createAutomationRun(automation, 2000, 'manual')
+    const ordinary = store.createAutomationRun(
+      store.updateAutomation(automation.id, { closeTabOnSuccess: false }),
+      3000,
+      'manual'
+    )
+    const openTabs = new Set([successful.id, failed.id, ordinary.id])
+    const service = new AutomationService(store, {
+      closeSuccessfulRunTab: async (run) => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        if (saved?.outputSnapshot?.content === 'Daily report delivered') {
+          openTabs.delete(run.id)
+        }
+      }
+    })
+    for (const run of [successful, failed, ordinary]) {
+      await service.markDispatchResult({
+        runId: run.id,
+        status: 'dispatched',
+        terminalPaneKey: `${run.id}:5604d8ff-83bb-4e51-93d9-4dbe54351825`,
+        terminalPtyId: run.id
+      })
+      await service.markDispatchResult({
+        runId: run.id,
+        status: run.id === failed.id ? 'dispatch_failed' : 'completed',
+        outputSnapshot: {
+          format: 'plain_text',
+          content: 'Daily report delivered',
+          capturedAt: 4000,
+          truncated: false
+        }
+      })
+    }
+    expect([...openTabs]).toEqual([failed.id, ordinary.id])
+    const retention = createRunTerminalRetention({
+      listRuns: () => store.listAutomationRuns(automation.id),
+      terminalClientUse: () => 'unused',
+      runTerminalAlive: (run) => openTabs.has(run.id),
+      runPaneKept: () => false,
+      shellAloneAtPrompt: async () => true,
+      closeRunTerminal: async (run) => openTabs.delete(run.id),
+      runOwnsWorkspace: () => false,
+      sleepRunWorkspace: async () => false,
+      forgetRunTerminal: async () => {},
+      inAutomationLane: (id, operation) => service.runInAutomationLane(id, operation)
+    })
+    await retention.drain()
+    expect([...openTabs]).toEqual([failed.id])
+  })
+})
 
 describe('a launch counts as taken once its agent has the prompt', () => {
   beforeEach(() => {

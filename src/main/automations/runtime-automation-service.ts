@@ -4,7 +4,10 @@ import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
-import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
+import {
+  closeSuccessfulAutomationRunTab,
+  createRuntimeRunTerminalRetention
+} from './terminal-retention/runtime-run-terminal-retention'
 import {
   getTuiAgentDetectCommands,
   isTuiAgent,
@@ -141,6 +144,7 @@ export function createRuntimeAutomationService(input: {
   const service = new AutomationService(store, {
     claudeUsage,
     codexUsage,
+    closeSuccessfulRunTab: (run) => closeSuccessfulAutomationRunTab(runtime, run),
     terminalObserver: {
       ...observer,
       resolveRunTerminal: (run) => {
