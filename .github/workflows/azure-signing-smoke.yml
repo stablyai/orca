@@ -1509,7 +1509,7 @@ jobs:
               const trademarks = execFileSync(
                 'powershell.exe',
                 ['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:CHK_ORCA).VersionInfo.LegalTrademarks'],
-                { encoding: 'utf8', env: { ...process.env, CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
+                { encoding: 'utf8', env: { ...process.env, PSModulePath: '', CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
               ).trim();
               if (!trademarks.includes('E2E TEST BUILD')) {
                 throw new Error(`${rel}: extracted Orca.exe missing E2E TEST BUILD LegalTrademarks (got '${trademarks}')`);
