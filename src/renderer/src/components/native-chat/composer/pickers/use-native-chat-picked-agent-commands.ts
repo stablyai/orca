@@ -20,7 +20,8 @@ type PickedScope = {
 export function useNativeChatPickedAgentCommands(
   target: RuntimeClientTarget | undefined,
   sessionId: string | undefined,
-  pick: StructuredAgentSessionTargetSelection | undefined
+  pick: StructuredAgentSessionTargetSelection | undefined,
+  commandDrafted: boolean
 ) {
   const [open, setOpen] = useState(false)
   const agent = pick?.agent
@@ -56,13 +57,18 @@ export function useNativeChatPickedAgentCommands(
     }
     return result
   }, [])
-  // One read per pick, so a pasted command sends against the pick's list without opening the menu.
   useEffect(() => {
     live.current = scope
-    if (scope) {
+  }, [scope])
+  // One read per pick once a command is drafted, so a pasted one sends against the pick's list
+  // without the menu opening; a pick on an idle or hidden chat reads nothing.
+  const asked = useRef<PickedScope | undefined>(undefined)
+  useEffect(() => {
+    if (scope && commandDrafted && asked.current !== scope) {
+      asked.current = scope
       read(scope).catch(() => {})
     }
-  }, [read, scope])
+  }, [commandDrafted, read, scope])
   useEffect(() => {
     if (!scope || !open) {
       return
