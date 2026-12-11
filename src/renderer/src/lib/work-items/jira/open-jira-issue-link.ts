@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
 import {
   getPreferredSite,
@@ -15,14 +16,17 @@ const PENDING_TOAST_DELAY_MS = 300
 
 /** Opens a clicked Jira issue address in Tasks; when it is not a connected site's issue or the read
  *  fails, `fallback` opens it where the click would have gone anyway. `isCurrentRequest` says whether
- *  this click is still the latest one; a click that a newer one replaced while the issue was being
- *  read opens nothing, as the same click would not open a browser tab either. */
+ *  this click is still the latest one. A caller that already tracks its click passes it; every other
+ *  entry point starts a link-open request here, so a newer click on any link surface supersedes this
+ *  one. A click that a newer one replaced while the issue was being read opens nothing, neither in
+ *  Tasks nor through `fallback`, as the same click would not open a browser tab either. */
 export async function openJiraIssueLinkInTasks(
   url: string,
   fallback: () => void,
-  isCurrentRequest: () => boolean = () => true
+  isCurrentRequest?: () => boolean
 ): Promise<void> {
-  if (!(await openInTasks(url, isCurrentRequest))) {
+  const isCurrent = isCurrentRequest ?? beginLinkOpenRequest()
+  if (!(await openInTasks(url, isCurrent)) && isCurrent()) {
     fallback()
   }
 }
