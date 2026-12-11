@@ -29,12 +29,14 @@ export function verifyMemoizedView(worktreeId: string, json: string, build: () =
 
 function routingKeysOf(state: HostRoutingState): string[] {
   return [
-    ...Object.values(selectWorktreesByRepo(state)).flatMap((worktrees) =>
-      worktrees.map((w) => w.id)
-    ),
-    ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}),
-    ...Object.keys(state.contestedPrimaryHostBySessionKey ?? {}),
-    ...(selectFolderWorkspaces(state) ?? []).map((folder) => folderWorkspaceKey(folder.id))
+    ...new Set([
+      ...Object.values(selectWorktreesByRepo(state)).flatMap((worktrees) =>
+        worktrees.map((w) => w.id)
+      ),
+      ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}),
+      ...Object.keys(state.contestedPrimaryHostBySessionKey ?? {}),
+      ...(selectFolderWorkspaces(state) ?? []).map((folder) => folderWorkspaceKey(folder.id))
+    ])
   ]
 }
 

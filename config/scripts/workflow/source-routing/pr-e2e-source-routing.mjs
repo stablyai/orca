@@ -58,7 +58,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers user, CLI, paired-client, and restart workspace-layout invariants; sharded in e2e.yml.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/workspace-layout\/(?:workspace-layout-(?:commands|model|command-types|tab-placement)\.ts$|commands\/|invariants\/|terminal-topology\/|terminal-surfaces\/)|src\/main\/runtime\/rpc\/methods\/workspace-layout\/|src\/main\/runtime\/terminal\/surface\/(?:main-terminal-surfaces|main-surfaces-runtime|main-terminal-surface-|incremental-main-surface-|workspace-layout-|saved-partition-layout-cache|projected-layout-partition|terminal-surface-)|src\/renderer\/src\/runtime\/workspace-layout\/(?:commands|frames|intents)\/|src\/renderer\/src\/store\/workspace-layout\/|tests\/layout-owner-e2e\/helpers\/(?:workspace-layout-oracle|host-created-terminal-retention-oracle|main-started-pane-spawn-oracle|host-split-and-sleep-journeys))/.test(
+      /^(?:src\/shared\/workspace-layout\/(?:workspace-layout-(?:commands|model|command-types|tab-placement)\.ts$|commands\/|invariants\/|terminal-topology\/|terminal-surfaces\/)|src\/main\/runtime\/rpc\/methods\/workspace-layout\/|src\/main\/runtime\/session-lifecycle\/close\/close-mobile-session-tab\.ts$|src\/main\/runtime\/terminal\/surface\/(?:main-terminal-surfaces|main-surfaces-runtime|main-terminal-surface-|incremental-main-surface-|workspace-layout-|saved-partition-layout-cache|projected-layout-partition|terminal-surface-)|src\/renderer\/src\/runtime\/workspace-layout\/(?:commands|frames|intents|sleep-records)\/|src\/renderer\/src\/store\/workspace-layout\/|tests\/layout-owner-e2e\/helpers\/(?:workspace-layout-oracle|host-created-terminal-retention-oracle|main-started-pane-spawn-oracle|host-split-and-sleep-journeys))/.test(
         file
       )
   },
@@ -91,7 +91,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers released desktop/CLI and older phone compatibility against current serve and orcad.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/workspace-layout\/(?:old-client|published-layout)\/|src\/shared\/rpc-contract\/workspace-layout\/|src\/main\/runtime\/rpc\/methods\/(?:workspace-layout|session-tabs)\/|src\/main\/runtime\/session-tabs\/(?:layout|publication)\/|src\/main\/runtime\/terminal\/surface\/mobile-session-|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|headless-layout-oracle-hosts)\.ts$))/.test(
+      /^(?:src\/shared\/workspace-layout\/(?:old-client|published-layout)\/|src\/shared\/rpc-contract\/workspace-layout\/|src\/main\/runtime\/rpc\/methods\/(?:workspace-layout|session-tabs)\/|src\/main\/runtime\/session-lifecycle\/close\/close-mobile-session-tab\.ts$|src\/main\/runtime\/session-tabs\/(?:layout|publication)\/|src\/main\/runtime\/terminal\/surface\/mobile-session-|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|headless-layout-oracle-hosts)\.ts$))/.test(
         file
       )
   },
@@ -105,7 +105,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers current desktop paired to released or upgrading/rebooting remote servers.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/main\/runtime\/workspace-layout\/|src\/renderer\/src\/runtime\/workspace-layout\/server\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/runtime\/terminal\/surface\/(?:remote-layout-subscription-pool|remote-pane-handles)\.ts$|src\/shared\/workspace-layout\/published-layout\/layout-intents-capability\.ts$|src\/shared\/workspace-session\/pure-client-desktop-overlay\.ts$|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|packaged-old-orca|paired-desktop-server|paired-server-new-path-probes|headless-paired-runtime)))/.test(
+      /^(?:src\/main\/runtime\/workspace-layout\/|src\/renderer\/src\/runtime\/workspace-layout\/server\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/runtime\/terminal\/surface\/(?:remote-layout-subscription-pool|remote-pane-handles)\.ts$|src\/shared\/workspace-layout\/published-layout\/(?:layout-intents-capability|server-layout-ids)\.ts$|src\/shared\/workspace-session\/pure-client-desktop-overlay\.ts$|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|packaged-old-orca|paired-desktop-server|paired-server-new-path-probes|headless-paired-runtime)))/.test(
         file
       )
   }

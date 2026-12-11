@@ -478,7 +478,7 @@ function isPackageInput(file, prefixes) {
 
 // Fixtures, harnesses, and test-support modules consumed only by unit tests or component galleries.
 const UNIT_TEST_SUPPORT_RE =
-  /(?:^|\/)(?:test-support\/|[^/]+[.-](?:test-fixtures?|test-fixture-contract|test-harness|test-helpers?|test-support|test-utils)\.[cm]?[jt]sx?$|[^/]+\.fixture\.[cm]?[jt]sx?$)/
+  /(?:^|\/)(?:test-support\/|testing\/[^/]+-fixtures?\.[cm]?[jt]sx?$|[^/]+[.-](?:test-fixtures?|test-fixture-contract|test-harness|test-helpers?|test-support|test-utils)\.[cm]?[jt]sx?$|[^/]+\.fixture\.[cm]?[jt]sx?$)/
 
 export function isUnitTestSupportSource(file) {
   return UNIT_TEST_SUPPORT_RE.test(file)

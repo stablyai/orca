@@ -58,7 +58,8 @@ describe('pr-e2e-source-routing', () => {
       'src/renderer/src/runtime/workspace-layout/frames/switchon-one-commit.test-fixture.ts',
       'src/shared/workspace-layout/persistence/workspace-layout-profile.test-fixture.ts',
       'src/shared/workspace-layout/wire-samples/wire-sample-scenario.test-fixture.ts',
-      'src/main/runtime/window-ownership/window-ownership.test.ts'
+      'src/main/runtime/window-ownership/window-ownership.test.ts',
+      'src/main/persistence/terminal-topology/testing/terminal-leaf-move-fixture.ts'
     ]
     for (const file of unitOnly) {
       expect(existsSync(resolve(REPO_ROOT, file)), `missing fixture ${file}`).toBe(true)
@@ -106,6 +107,27 @@ describe('pr-e2e-source-routing', () => {
     ).toEqual([
       'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
       'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts'
+    ])
+    expect(
+      selectPrE2eSpecs(['src/main/runtime/session-lifecycle/close/close-mobile-session-tab.ts'])
+    ).toEqual([
+      'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/workspace-layout-oracle.spec.ts'
+    ])
+    expect(
+      selectPrE2eSpecs([
+        'src/renderer/src/runtime/workspace-layout/sleep-records/sleeping-records-to-layout-owner.ts'
+      ])
+    ).toEqual(['tests/layout-owner-e2e/workspace-layout-oracle.spec.ts'])
+    expect(
+      selectPrE2eSpecs(['src/shared/workspace-layout/published-layout/server-layout-ids.ts'])
+    ).toEqual([
+      'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
+      'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
     ])
     expect(
       selectPrE2eSpecs([

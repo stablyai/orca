@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { toRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -36,6 +37,9 @@ import {
   type RemoteLayoutUpstreamCallbacks,
   type RemoteServerLayoutTransport
 } from './remote-server-layout-client'
+
+beforeEach(() => vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1'))
+afterEach(() => vi.unstubAllEnvs())
 
 const ENV = 'env-remote-1'
 const HOST_ID = toRuntimeExecutionHostId(ENV)
