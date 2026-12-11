@@ -1979,7 +1979,7 @@ jobs:
               verify_draft_arm64="false"
             else
               # Validate the full existing triple (manifest, blockmap, streamed exe SHA-512) before reusing it;
-              # if only stable-arm64.yml is absent on a valid fresh/carried triple, repair it without overwriting the exe.
+              # if only stable-arm64.yml is absent or mismatched on a valid fresh/carried triple, repair it without overwriting the exe.
               carry_forward="false"
               verify_draft_arm64="true"
             fi
