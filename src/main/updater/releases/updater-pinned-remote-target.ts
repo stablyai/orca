@@ -1,3 +1,4 @@
+import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import {
   getVersionChannel,
   hasDedicatedReleaseRepo,
@@ -64,7 +65,7 @@ export function validatePinnedInstallPolicy(
   if (
     !channel ||
     hasDedicatedReleaseRepo(channel) ||
-    isPerfPrereleaseTag(expected) ||
+    isPerfPrereleaseAppVersion(expected) ||
     (effectiveTeam?.updateChannel === 'stable' && channel !== 'stable')
   ) {
     return 'policy-blocked'
