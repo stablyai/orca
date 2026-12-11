@@ -6,9 +6,9 @@ import {
 } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
-  refuseRemovalFromOwnTerminal,
+  findCallerInRemovalTarget,
   type CallerTerminalLookupClient
-} from './worktree-removal-caller-terminal-refusal'
+} from './worktree-removal-caller-in-target'
 
 const target = { id: 'repo-1::/work/probe', path: '/work/probe', hostId: 'local' as const }
 
@@ -113,74 +113,52 @@ function makeHost(
   }
 }
 
-describe('refuseRemovalFromOwnTerminal', () => {
+describe('findCallerInRemovalTarget', () => {
   const host = makeHost()
+  const find = findCallerInRemovalTarget
 
-  it('refuses when the calling terminal belongs to the target worktree or folder workspace', async () => {
-    await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_TERMINAL_HANDLE: 'term_self' })
-    ).rejects.toMatchObject({
-      code: 'caller_terminal_in_target_workspace',
-      message: expect.stringContaining('term_self'),
-      data: { callerTerminal: 'term_self', worktreeId: target.id }
+  it('names the calling terminal when it belongs to the target worktree or folder workspace', async () => {
+    await expect(find(host, target, { ORCA_TERMINAL_HANDLE: 'term_self' })).resolves.toEqual({
+      kind: 'terminal',
+      handle: 'term_self'
     })
-
     await expect(
-      refuseRemovalFromOwnTerminal(
+      find(
         host,
         { id: 'repo-1::C:\\work\\probe', path: 'C:\\work\\probe', hostId: 'local' },
         { ORCA_TERMINAL_HANDLE: 'term_win' }
       )
-    ).rejects.toMatchObject({ code: 'caller_terminal_in_target_workspace' })
-
+    ).resolves.toEqual({ kind: 'terminal', handle: 'term_win' })
     await expect(
-      refuseRemovalFromOwnTerminal(
-        host,
-        { id: 'folder:f1' },
-        { ORCA_TERMINAL_HANDLE: 'term_folder' }
-      )
-    ).rejects.toMatchObject({ code: 'caller_terminal_in_target_workspace' })
+      find(host, { id: 'folder:f1' }, { ORCA_TERMINAL_HANDLE: 'term_folder' })
+    ).resolves.toEqual({ kind: 'terminal', handle: 'term_folder' })
   })
 
   it('recovers via ORCA_PANE_KEY when ORCA_TERMINAL_HANDLE is stale after a restart', async () => {
     await expect(
-      refuseRemovalFromOwnTerminal(host, target, {
+      find(host, target, {
         ORCA_TERMINAL_HANDLE: 'term_stale_after_restart',
         ORCA_PANE_KEY: 'tab-1:leaf-1'
       })
-    ).rejects.toMatchObject({
-      code: 'caller_terminal_in_target_workspace',
-      message: expect.stringContaining('term_reminted'),
-      data: { callerTerminal: 'term_reminted', worktreeId: target.id }
-    })
-
+    ).resolves.toEqual({ kind: 'terminal', handle: 'term_reminted' })
     await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_PANE_KEY: 'tab-dead:leaf-dead' })
+      find(host, target, { ORCA_PANE_KEY: 'tab-dead:leaf-dead' })
     ).resolves.toBeUndefined()
   })
 
-  it('refuses when a structured chat session belongs to the target workspace on the same host', async () => {
+  it('names a structured chat session that belongs to the target workspace on the same host', async () => {
+    const self = { kind: 'session', address: 'orca_session_id:sess-self' }
     await expect(
-      refuseRemovalFromOwnTerminal(host, target, {
+      find(host, target, {
         ORCA_TERMINAL_HANDLE: 'structworker_1',
         ORCA_AGENT_SESSION_ID: 'sess-self'
       })
-    ).rejects.toMatchObject({
-      code: 'caller_session_in_target_workspace',
-      message: expect.stringContaining('orca_session_id:sess-self'),
-      data: { callerSession: 'orca_session_id:sess-self', worktreeId: target.id }
-    })
-
+    ).resolves.toEqual(self)
     await expect(
-      refuseRemovalFromOwnTerminal(
-        host,
-        { id: 'folder:f1' },
-        { ORCA_AGENT_SESSION_ID: 'sess-folder' }
-      )
-    ).rejects.toMatchObject({ code: 'caller_session_in_target_workspace' })
-
+      find(host, { id: 'folder:f1' }, { ORCA_AGENT_SESSION_ID: 'sess-folder' })
+    ).resolves.toEqual({ kind: 'session', address: 'orca_session_id:sess-folder' })
     await expect(
-      refuseRemovalFromOwnTerminal(
+      find(
         host,
         { id: 'repo-1::/work/probe', hostId: 'ssh:box' },
         { ORCA_AGENT_SESSION_ID: 'sess-self' }
@@ -188,18 +166,14 @@ describe('refuseRemovalFromOwnTerminal', () => {
     ).resolves.toBeUndefined()
   })
 
-  it('lets removal proceed for another host, another Orca profile, remote targets, or no caller env', async () => {
+  it('finds no caller for another host, another Orca profile, remote targets, or no caller env', async () => {
+    await expect(find(host, target, { ORCA_TERMINAL_HANDLE: 'term_twin' })).resolves.toBeUndefined()
+    await expect(find(host, target, {})).resolves.toBeUndefined()
     await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_TERMINAL_HANDLE: 'term_twin' })
-    ).resolves.toBeUndefined()
-    await expect(refuseRemovalFromOwnTerminal(host, target, {})).resolves.toBeUndefined()
-    await expect(
-      refuseRemovalFromOwnTerminal(makeHost({ isRemote: true }), target, {
-        ORCA_TERMINAL_HANDLE: 'term_self'
-      })
+      find(makeHost({ isRemote: true }), target, { ORCA_TERMINAL_HANDLE: 'term_self' })
     ).resolves.toBeUndefined()
     await expect(
-      refuseRemovalFromOwnTerminal(host, target, {
+      find(host, target, {
         ORCA_PANE_KEY: 'tab-1:leaf-1',
         ORCA_AGENT_SESSION_ID: 'sess-self',
         [RUNTIME_SOURCE_ID_ENV]: 'other-install',
@@ -211,16 +185,14 @@ describe('refuseRemovalFromOwnTerminal', () => {
 
   it('skips only missing-terminal/session errors and surfaces runtime_unavailable', async () => {
     await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_TERMINAL_HANDLE: 'structworker_1' })
+      find(host, target, { ORCA_TERMINAL_HANDLE: 'structworker_1' })
     ).resolves.toBeUndefined()
-    await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_TERMINAL_HANDLE: 'term_unreachable' })
-    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
-    await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_PANE_KEY: 'pane-unreachable' })
-    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
-    await expect(
-      refuseRemovalFromOwnTerminal(host, target, { ORCA_AGENT_SESSION_ID: 'sess-unreachable' })
-    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
+    for (const env of [
+      { ORCA_TERMINAL_HANDLE: 'term_unreachable' },
+      { ORCA_PANE_KEY: 'pane-unreachable' },
+      { ORCA_AGENT_SESSION_ID: 'sess-unreachable' }
+    ]) {
+      await expect(find(host, target, env)).rejects.toMatchObject({ code: 'runtime_unavailable' })
+    }
   })
 })
