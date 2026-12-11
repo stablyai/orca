@@ -57,10 +57,7 @@ import type {
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-types'
 
-export type {
-  ClaudeStructuredLaunch,
-  ClaudeStructuredSdkOptions
-} from './claude-structured-launch-types'
+export type { ClaudeStructuredLaunch, ClaudeStructuredSdkOptions }
 
 export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 
@@ -180,7 +177,8 @@ export function claudeStructuredLaunchPart(
       probeLaunch
     )
     const launchArgs = external ? [] : await deps.resolveLaunchArgs()
-    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = await launchFlags
+    const flags = await launchFlags
+    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
