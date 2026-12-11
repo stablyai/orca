@@ -23,6 +23,12 @@ Orca fetches your Claude usage from Anthropic with your existing Claude Code log
 
 Orca supports multiple Claude accounts and can swap between them in one click, matching the Codex flow. Switching accounts works even with live Claude sessions running — Orca holds the in-progress switch behind a guard so you don't trigger overlapping auth refreshes. A swap keeps your shared MCP server sign-ins, so you don't have to re-authenticate MCP servers after switching. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap) — the Claude flow is identical in shape.
 
+### Move one terminal to another account
+
+To move a single Claude terminal without changing the account other terminals use, right-click its tab, the terminal itself, or its row in the workspace's agent list, and open **Claude account**. The submenu shows the account the terminal runs on now. Pick another account, or **System default**, and Orca restarts that terminal and resumes the same conversation there. On the mobile app, the same choice is in the terminal's **⋯** menu.
+
+While the terminal stays open, Claude keeps using that account there, even when you select another account for new terminals. If Claude is in the middle of a turn, Orca asks before it stops the work. SSH, WSL and Claude Agent Teams terminals keep their own login and can't be moved this way.
+
 ## Subagents and teams
 
 Background subagents and Agent Teams teammates can show as expandable child rows under the lead agent in the worktree agent list and [Agent Dashboard](/docs/model/agents-sessions#agent-dashboard). Select a child to view its transcript in the lead terminal, then select the parent to return; an eye marks the transcript currently shown. This navigation is on by default when Claude status hooks are available. Turn it off under **Settings → Agents → Claude subagent navigation** if you prefer the lead terminal to stay in view. Start a fresh Claude session after changing this setting.
