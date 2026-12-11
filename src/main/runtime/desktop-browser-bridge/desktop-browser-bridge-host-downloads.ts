@@ -13,6 +13,7 @@ import type {
   DesktopBrowserBridgeDownloadAbortParams,
   DesktopBrowserBridgeDownloadWriteParams
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import { DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 // Bounds concurrent in-flight temporary download files per attachment.
 const MAX_DOWNLOADS_PER_ATTACHMENT = 4
@@ -75,8 +76,12 @@ export class DesktopBrowserBridgeHostDownloads {
           `The download is still in progress and will be saved to ${savePath}.`
         )
       }
-      // Do not block a timeout or user cancellation behind a stalled disk write.
-      if (code === 'browser_timeout' || code === 'browser_aborted') {
+      // Do not block a timeout, user cancellation, or disconnect behind a stalled disk write.
+      if (
+        code === 'browser_timeout' ||
+        code === 'browser_aborted' ||
+        code === DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
+      ) {
         void this.cancel(transferId, download)
         throw error
       }
