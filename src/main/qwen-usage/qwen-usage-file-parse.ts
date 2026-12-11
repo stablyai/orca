@@ -1,5 +1,6 @@
 import type { BigIntStats } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { open, type FileHandle } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { jsonlPhysicalFileId } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
@@ -38,9 +39,33 @@ function sameShardStat(left: QwenShardStat, right: QwenShardStat): boolean {
   )
 }
 
+/** A readable shard that kept being rewritten; the scan must fail rather than omit it. */
+export class QwenShardUnstableError extends Error {}
+
+const PREFIX_HASH_CHUNK_BYTES = 64 * 1024
+
+async function hashPrefix(handle: FileHandle, size: number): Promise<string | null> {
+  const hash = createHash('sha256')
+  const buffer = Buffer.allocUnsafe(Math.min(PREFIX_HASH_CHUNK_BYTES, Math.max(size, 1)))
+  for (let offset = 0; offset < size;) {
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      Math.min(buffer.length, size - offset),
+      offset
+    )
+    if (bytesRead === 0) {
+      return null
+    }
+    hash.update(buffer.subarray(0, bytesRead))
+    offset += bytesRead
+  }
+  return hash.digest('hex')
+}
+
 /**
- * Stream one shard from byte zero through a single descriptor, so the saved stat describes the
- * bytes folded. Reads stop at the opening size; a later append shows up as growth next scan.
+ * Stream one shard from byte zero through a single descriptor, up to its opening size, so the saved
+ * stat describes exactly the bytes folded. Bytes appended meanwhile show up as growth next scan.
  */
 export async function parseQwenUsageFile(
   input: QwenUsageFileParseInput
@@ -50,19 +75,34 @@ export async function parseQwenUsageFile(
     try {
       const opened = await handle.stat({ bigint: true })
       const stat = qwenShardStat(opened)
+      const folded = createHash('sha256')
+      let foldedBytes = 0
       const projection = await foldShard(input, stat, {
         handle,
-        stats: normalizeJsonlFileSnapshot(opened)
+        stats: normalizeJsonlFileSnapshot(opened),
+        onChunk: (chunk) => {
+          folded.update(chunk)
+          foldedBytes += chunk.length
+        }
       })
-      // A write during the read may have mixed old and new rows; never publish that.
-      if (sameShardStat(stat, qwenShardStat(await handle.stat({ bigint: true })))) {
+      const after = qwenShardStat(await handle.stat({ bigint: true }))
+      if (sameShardStat(stat, after)) {
+        return projection
+      }
+      // Pure growth (the active month) is fine once the folded prefix is proven unchanged.
+      if (
+        after.fileId === stat.fileId &&
+        after.size > stat.size &&
+        foldedBytes === stat.size &&
+        (await hashPrefix(handle, stat.size)) === folded.digest('hex')
+      ) {
         return projection
       }
     } finally {
       await handle.close()
     }
   }
-  throw new Error(`Qwen usage shard kept changing while being read: ${input.path}`)
+  throw new QwenShardUnstableError(`Qwen usage shard kept changing while being read: ${input.path}`)
 }
 
 async function foldShard(

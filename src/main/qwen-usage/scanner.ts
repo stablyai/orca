@@ -6,6 +6,7 @@ import { resolveQwenScanRoots } from '../../shared/agent-usage/analytics/qwen-us
 import { listQwenTokenUsageFiles } from './qwen-token-usage-discovery'
 import {
   parseQwenUsageFile,
+  QwenShardUnstableError,
   qwenShardStat,
   type QwenUsageFileParseInput
 } from './qwen-usage-file-parse'
@@ -75,6 +76,10 @@ async function scanShard(
   } catch (error) {
     if (isMissingPathError(error)) {
       return null
+    }
+    // Readable but never stable: fail the scan (keeping the last report) instead of omitting it.
+    if (error instanceof QwenShardUnstableError) {
+      throw error
     }
     if (!previous) {
       console.warn('[qwen-usage] Skipping unreadable shard with no prior projection:', path, error)
