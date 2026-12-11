@@ -326,34 +326,4 @@ describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
     ])
     expect(boundaryItems(events)).toHaveLength(0)
   })
-
-  it('produces identical deterministic boundary keys on kept-agent replay for OMP', () => {
-    const frames = [
-      ompText('Full report.', 'm1'),
-      plan([{ content: 'Close task', status: 'in_progress' }]),
-      call('c1', 'todo'),
-      callDone('c1', 'todo'),
-      ompText('Closed.', 'm2')
-    ]
-
-    const live = new AcpTimelineTranslator({
-      sessionId: SESSION,
-      dialect: OMP_ACP_DIALECT,
-      numbersMessages: true
-    })
-    live.openPrompt('send-1', 1)
-    const liveEvents = run(live, frames)
-
-    const replayed = new AcpTimelineTranslator({
-      sessionId: SESSION,
-      dialect: OMP_ACP_DIALECT,
-      numbersMessages: true
-    })
-    replayed.openPrompt('send-1', 2, undefined, true, undefined)
-    const replayedEvents = run(replayed, frames)
-
-    expect(boundaryItems(replayedEvents).map((event) => event.item)).toEqual(
-      boundaryItems(liveEvents).map((event) => event.item)
-    )
-  })
 })

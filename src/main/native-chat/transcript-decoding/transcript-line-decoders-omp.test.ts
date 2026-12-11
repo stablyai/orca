@@ -29,7 +29,9 @@ describe('decodeOmpTranscriptLine', () => {
       }
     ])
   })
+})
 
+describe('decodeOmpChatTranscriptLine', () => {
   it('decodes developer todo_reminder as a reply boundary so the pre-reminder answer stays visible when settled', () => {
     const lines = [
       JSON.stringify({
