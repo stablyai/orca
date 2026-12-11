@@ -60,8 +60,8 @@ export function registerMainProcessIpcHandlers(): void {
             materializeRenderer: true
           })
         } finally {
-          // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
-          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          // Main adopts unshown terminals once after terminal reconnect; pre-reconnect precedes renderer attach.
+          if (ORCA_LAYOUT_OWNER_IS_MAIN && options?.afterReconnect === true) {
             const { placeUnshownLiveTerminalsBestEffort } =
               await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
             await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
