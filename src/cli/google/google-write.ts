@@ -16,6 +16,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
@@ -76,6 +77,12 @@ function optional(flags: Flags, names: string[]): Record<string, string> {
   )
 }
 
+/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
+function calendarTarget(flags: Flags): { calendar?: string } {
+  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
+  return calendar === undefined ? {} : { calendar }
+}
+
 const on = (flags: Flags, name: string) => flags.get(name) === true
 
 /** The flags every event write shares. */
@@ -83,7 +90,8 @@ async function eventFields(flags: Flags, cwd: string) {
   const body = await readTextOrFileFlag(flags, cwd, 'body', false)
   return {
     ...googleCallParams(flags),
-    ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
+    ...calendarTarget(flags),
+    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
     with: addressList(flags, 'with'),
     ...(on(flags, 'all-day') ? { allDay: true } : {}),
@@ -184,7 +192,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar delete': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.delete', {
       ...googleCallParams(flags),
-      ...optional(flags, ['calendar']),
+      ...calendarTarget(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       ...(on(flags, 'series') ? { series: true } : {}),
       notify: !on(flags, 'no-notify')
@@ -194,7 +202,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar respond': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.respond', {
       ...googleCallParams(flags),
-      ...optional(flags, ['calendar']),
+      ...calendarTarget(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       answer: getRequiredStringFlag(flags, 'answer').toLowerCase(),
       ...(on(flags, 'series') ? { series: true } : {})
