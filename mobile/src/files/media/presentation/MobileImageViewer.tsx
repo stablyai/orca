@@ -43,6 +43,7 @@ export function MobileImageViewer({
   uri,
   label,
   failed = false,
+  occurrence,
   size,
   upscale,
   actions: Actions,
@@ -57,6 +58,8 @@ export function MobileImageViewer({
   label: string
   /** The image will not arrive; one that fails to decode is noticed here. */
   failed?: boolean
+  /** Which drawing of `uri` is shown: another one loads afresh, so a failure never carries over to the same uri drawn elsewhere. */
+  occurrence?: unknown
   /** A drawing's own size; raster images measure themselves. */
   size?: PanZoomSize | null
   /** Let fit enlarge a vector past its natural size. */
@@ -89,6 +92,11 @@ export function MobileImageViewer({
   const { style, stageStyle, close } = useViewerPresence(onClose)
   const stepping = onPrevious !== undefined || onNext !== undefined
   const [settled, setSettled] = useState<{ uri: string; loaded: boolean } | null>(null)
+  const [attempt, setAttempt] = useState({ of: occurrence, count: 0 })
+  if (attempt.of !== occurrence) {
+    setAttempt({ of: occurrence, count: attempt.count + 1 })
+    setSettled(null)
+  }
   const loaded = uri !== null && settled?.uri === uri ? settled.loaded : null
   const state = failed || loaded === false ? 'failed' : loaded ? 'loaded' : 'loading'
   const shownUri = state === 'failed' ? null : uri
@@ -102,7 +110,7 @@ export function MobileImageViewer({
       <Animated.View style={[styles.backdrop, style]}>
         <Animated.View style={[styles.stage, stageStyle]}>
           <MobilePanZoomImage
-            key={shownUri}
+            key={`${attempt.count}:${shownUri}`}
             uri={shownUri}
             label={label}
             size={size}
@@ -123,7 +131,7 @@ export function MobileImageViewer({
             }}
           />
           {state === 'loading' ? (
-            <ViewerLoading key={uri} />
+            <ViewerLoading key={`${attempt.count}:${uri}`} />
           ) : state === 'failed' ? (
             <View style={styles.status} pointerEvents="none">
               <ImageOff size={28} color={colors.textSecondary} strokeWidth={1.75} />

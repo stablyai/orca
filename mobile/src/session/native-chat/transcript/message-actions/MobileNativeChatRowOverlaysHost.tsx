@@ -164,6 +164,7 @@ function TranscriptImageViewer({
       label={current.label}
       // A row the list dropped mid-read will never deliver its image.
       failed={current.failed || (!place && !current.uri)}
+      occurrence={image}
       onLoad={() => images.recover(current)}
       onError={() => images.fail(current)}
       actions={MobileImageViewerActions}
