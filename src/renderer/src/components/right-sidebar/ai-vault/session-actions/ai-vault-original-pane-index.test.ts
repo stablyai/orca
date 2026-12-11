@@ -159,6 +159,21 @@ describe('findResumableAiVaultSessionPaneInIndex', () => {
     ).not.toBeNull()
   })
 
+  it('ignores a sleeping live status and lets the sleep record decide', () => {
+    const live = liveEntry({ paneSleep: { ptyId: 'pty-1' } })
+    const state = stateWith({ live: [live] })
+    expect(findResumable(state, sessionFor())).toBeNull()
+    expect(
+      findOriginalAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), sessionFor())
+    ).not.toBeNull()
+    expect(
+      findResumable(
+        stateWith({ live: [live], sleeping: [sleepingRecord({ origin: 'quit' })] }),
+        sessionFor()
+      )
+    ).not.toBeNull()
+  })
+
   it('matches a remote pane by its tab stamp, not an ambiguous workspace owner', () => {
     const state = stateWith({ live: [liveEntry()], tabExecutionHostId: 'ssh:box' })
     const remoteSession = { ...sessionFor(), executionHostId: 'ssh:box' as const }

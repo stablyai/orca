@@ -20,6 +20,7 @@ import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
@@ -130,7 +131,7 @@ export function useAiVaultOriginalPaneActions(): {
         return false
       }
 
-      return focusOriginalPaneTarget(target)
+      return focusOriginalPaneTarget(target, session.executionHostId)
     },
     [getOriginalPaneIndex, isStructuredSessionOpen]
   )
@@ -141,7 +142,7 @@ export function useAiVaultOriginalPaneActions(): {
       if (!target) {
         return false
       }
-      focusOriginalPaneTarget(target)
+      focusOriginalPaneTarget(target, session.executionHostId)
       return true
     },
     [getOriginalPaneIndex]
@@ -161,8 +162,11 @@ export function useAiVaultOriginalPaneActions(): {
   }
 }
 
-function focusOriginalPaneTarget(target: AiVaultOriginalPaneTarget): boolean {
-  if (!revealSessionWorkspace(target.worktreeId)) {
+function focusOriginalPaneTarget(
+  target: AiVaultOriginalPaneTarget,
+  executionHostId: ExecutionHostId
+): boolean {
+  if (!revealSessionWorkspace(target.worktreeId, executionHostId)) {
     return false
   }
   const state = useAppStore.getState()
@@ -174,15 +178,19 @@ function focusOriginalPaneTarget(target: AiVaultOriginalPaneTarget): boolean {
   return true
 }
 
-function revealSessionWorkspace(workspaceId: string): boolean {
-  if (activateAndRevealWorkspace(workspaceId) !== false) {
+function revealSessionWorkspace(workspaceId: string, executionHostId?: ExecutionHostId): boolean {
+  if (
+    activateAndRevealWorkspace(workspaceId, executionHostId ? { executionHostId } : undefined) !==
+    false
+  ) {
     return true
   }
   // Folder activation explains a refusal itself once it resolves the folder; anything else is gone.
   const scope = parseWorkspaceKey(workspaceId)
   const reported =
     scope?.type === 'folder' &&
-    findFolderWorkspaceOwner(useAppStore.getState(), scope.folderWorkspaceId) !== null
+    findFolderWorkspaceOwner(useAppStore.getState(), scope.folderWorkspaceId, executionHostId) !==
+      null
   if (!reported) {
     toast.error(
       scope?.type === 'folder'
