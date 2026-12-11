@@ -13,10 +13,10 @@ const zhHant: Record<string, string> = {
   'auto.components.sidebar.hostSection.host': '主機'
 }
 
-const t = ((key: string, fallback: string, values?: Record<string, unknown>) =>
+const t: Translate = (key, fallback, options) =>
   (zhHant[key] ?? fallback).replace(/\{\{(\w+)\}\}/g, (_slot, name: string) =>
-    String(values?.[name])
-  )) as Translate
+    String(options?.[name])
+  )
 
 afterEach(() => {
   setRelayedWslHosts([])
