@@ -1,6 +1,6 @@
 # Feishu (飞书) & Lark Connector — Beta Testing Guide
 
-> **Scope:** Local-only connector running directly on your computer or paired `orca serve` / `orcad` host. Credentials stay encrypted on the host and are never sent to Orca Cloud. No VPN is required for Feishu traffic (`open.feishu.cn`).
+> **Scope:** Local-only connector running directly on your computer or paired `orca serve` / `orcad` host. Credentials stay on the host and are never sent to Orca Cloud. They are encrypted when the host has a secret store; an `orcad` host running a disposable profile, or with plaintext storage explicitly enabled, stores them unencrypted. No VPN is required for Feishu traffic (`open.feishu.cn`).
 
 ---
 
