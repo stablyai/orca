@@ -7116,7 +7116,6 @@
             "runsOut": "Runs out {{when}}",
             "lastsUntilReset": "Lasts until reset",
             "tooEarly": "Too early to estimate",
-            "noReading": "No reading",
             "limitReached": "Limit reached",
             "resetsAt": "Resets {{when}}",
             "theWeek": "the week",

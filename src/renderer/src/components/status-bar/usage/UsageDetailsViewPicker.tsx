@@ -165,7 +165,11 @@ export function UsageDetailsWindowCell({
       now={now}
     />
   ) : wp.pool === null ? (
-    t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
+    section.anyLoading ? (
+      t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+    ) : (
+      t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
+    )
   ) : null
   const ringSvg = (
     <PooledUsageRing
@@ -231,8 +235,8 @@ export function UsageDetailsWindowCell({
           />
         )}
       </div>
-      <UsageDetailsCaption loading={section.anyLoading}>
-        <RunOutCaption wp={wp} anyLoading={false} now={now} />
+      <UsageDetailsCaption loading={section.anyLoading && wp.pool !== null}>
+        <RunOutCaption wp={wp} reading={section.anyLoading} now={now} />
         {nextRefill && wp.estimate.kind !== 'limit' ? (
           <span className="text-2xs tabular-nums text-muted-foreground">
             {t(
