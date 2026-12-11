@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -111,6 +111,7 @@ function SwitchSection({
   title,
   footer,
   value,
+  disabled,
   onChange,
   testID
 }: {
@@ -118,6 +119,7 @@ function SwitchSection({
   title: string
   footer: string
   value: boolean
+  disabled: boolean
   onChange: (next: boolean) => void
   testID: string
 }) {
@@ -130,6 +132,7 @@ function SwitchSection({
           <MobileSwitch
             accessibilityLabel={title}
             value={value}
+            disabled={disabled}
             onValueChange={onChange}
             testID={testID}
           />
@@ -143,11 +146,17 @@ function SwitchSection({
 export function useHostWorkspaceSettingsSections({
   settings,
   write,
+  connected,
+  saving,
   hostName,
   t
 }: {
   settings: HostChatSettings | null
   write: Write
+  /** Overlays close when the computer disconnects, so a pick can't go nowhere. */
+  connected: boolean
+  /** Rows stay disabled while a write is pending. */
+  saving: boolean
   hostName: string | undefined
   t: Translate
 }): { hasRows: boolean; sections: ReactNode; overlays: ReactNode } {
@@ -155,6 +164,13 @@ export function useHostWorkspaceSettingsSections({
   const [customPrefixOpen, setCustomPrefixOpen] = useState(false)
   const [invalidPrefix, setInvalidPrefix] = useState(false)
   const [confirming, setConfirming] = useState<DeletionKey | null>(null)
+  useEffect(() => {
+    if (!connected) {
+      setPrefixPickerOpen(false)
+      setCustomPrefixOpen(false)
+      setConfirming(null)
+    }
+  }, [connected])
 
   const nest = settings?.nestWorkspaces
   const refreshBase = settings?.refreshLocalBaseRefOnWorktreeCreate
@@ -181,6 +197,7 @@ export function useHostWorkspaceSettingsSections({
             'Create workspaces inside a repo-named subfolder.'
           )}
           value={nest}
+          disabled={saving}
           onChange={(next) => write('nestWorkspaces', next)}
           testID="host-workspace-nestWorkspaces"
         />
@@ -198,6 +215,7 @@ export function useHostWorkspaceSettingsSections({
             'When you create a workspace, Orca refreshes the remote base and safely fast-forwards your matching local branch, such as main or master. Orca skips the update if that branch has uncommitted changes or local-only commits.'
           )}
           value={refreshBase}
+          disabled={saving}
           onChange={(next) => write('refreshLocalBaseRefOnWorktreeCreate', next)}
           testID="host-workspace-refreshLocalBaseRefOnWorktreeCreate"
         />
@@ -233,6 +251,7 @@ export function useHostWorkspaceSettingsSections({
             title={prefixTitle}
             value={branchPrefixLabel(prefix, t)}
             picker
+            disabled={saving}
             onPress={() => setPrefixPickerOpen(true)}
             testID="host-workspace-branch-prefix"
           />
@@ -241,6 +260,7 @@ export function useHostWorkspaceSettingsSections({
               title={customTitle}
               value={customPrefix}
               navigates
+              disabled={saving}
               onPress={() => setCustomPrefixOpen(true)}
               testID="host-workspace-branch-prefix-custom"
             />
@@ -260,6 +280,7 @@ export function useHostWorkspaceSettingsSections({
             title={copy.title}
             footer={copy.footer}
             value={settings?.[key] === true}
+            disabled={saving}
             // Turning it on deletes history from workspaces deleted before now, so it asks first.
             onChange={(next) => (next ? setConfirming(key) : write(key, false))}
             testID={`host-workspace-${key}`}
@@ -272,7 +293,7 @@ export function useHostWorkspaceSettingsSections({
   const overlays = (
     <>
       <PickerModal<BranchPrefix>
-        visible={prefixPickerOpen && prefixEditable}
+        visible={connected && prefixPickerOpen && prefixEditable}
         title={prefixTitle}
         subtitle={hostName}
         options={BRANCH_PREFIXES.map((value): PickerOption<BranchPrefix> => ({
@@ -290,7 +311,7 @@ export function useHostWorkspaceSettingsSections({
         onClose={() => setPrefixPickerOpen(false)}
       />
       <TextInputModal
-        visible={customPrefixOpen}
+        visible={connected && customPrefixOpen}
         title={customTitle}
         subtitle={hostName}
         message={t(
@@ -311,7 +332,7 @@ export function useHostWorkspaceSettingsSections({
         onCancel={() => setCustomPrefixOpen(false)}
       />
       <ConfirmModal
-        visible={confirmCopy !== null}
+        visible={connected && confirmCopy !== null}
         title={confirmCopy?.confirmTitle ?? ''}
         message={confirmCopy?.confirmMessage}
         confirmLabel={t('settings.hostWorkspaceSettings.turnOn', 'Turn on')}

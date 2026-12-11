@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
@@ -7,6 +8,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
 import {
   NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES,
@@ -95,7 +97,10 @@ export default function HostChatSettingsScreen({
     peekHosts()?.find((candidate) => candidate.id === hostId)
   )
   useEffect(() => {
-    void loadHosts().then((hosts) => setHost(hosts.find((candidate) => candidate.id === hostId)))
+    void loadHosts()
+      .then((hosts) => setHost(hosts.find((candidate) => candidate.id === hostId)))
+      // The title falls back to "this computer"; the settings don't depend on the name.
+      .catch(() => {})
   }, [hostId])
   const hostIds = useMemo(() => [hostId], [hostId])
   const { clients } = useFocusedSettingsHostClients(hostIds)
@@ -110,50 +115,90 @@ export default function HostChatSettingsScreen({
   const queueFollowUps = useHostChatQueueFollowUps(client, hostCapabilities)
 
   const [settings, setSettings] = useState<HostChatSettings | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [readAttempt, setReadAttempt] = useState(0)
+  const [readFailed, setReadFailed] = useState(false)
+  const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | null>(null)
+  const [pendingWrites, setPendingWrites] = useState(0)
+  const writeQueue = useRef<Promise<void>>(Promise.resolve())
+  const writesStarted = useRef(0)
+  // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
+  const settingsRef = useRef<HostChatSettings | null>(null)
+  const showSettings = (next: HostChatSettings) => {
+    settingsRef.current = next
+    setSettings(next)
+  }
   const [idlePickerOpen, setIdlePickerOpen] = useState(false)
 
   useEffect(() => {
     if (!client) {
+      setIdlePickerOpen(false)
       return
     }
     let cancelled = false
+    const writesAtStart = writesStarted.current
+    setReadFailed(false)
     void hostChatSettingsRead
       .request(client)
       .then((reply) => {
         const verdict = hostChatSettingsRead.interpret(reply)
-        if (!cancelled) {
-          setSettings(verdict.accepted ? (verdict.value ?? {}) : {})
+        // A write that started after this read already replied with newer settings.
+        if (!cancelled && writesAtStart === writesStarted.current) {
+          showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setSettings((current) => current ?? {})
+          setReadFailed(true)
         }
       })
     return () => {
       cancelled = true
     }
-  }, [client])
+  }, [client, readAttempt])
 
-  async function write<K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) {
+  // One change at a time, so a rollback snapshot never holds another pending change.
+  function mutate(run: () => Promise<void>): Promise<void> {
+    setPendingWrites((count) => count + 1)
+    setWriteNotice(null)
+    writeQueue.current = writeQueue.current
+      .then(run)
+      .catch(() => {})
+      .finally(() => setPendingWrites((count) => count - 1))
+    return writeQueue.current
+  }
+  const saving = pendingWrites > 0
+
+  function write<K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]): Promise<void> {
     if (!client || !settings) {
-      return
+      return Promise.resolve()
     }
-    const previous = settings
-    setFailed(false)
-    setSettings({ ...settings, [key]: value })
-    try {
-      const reply = await hostChatSettingWrite.request(client, { [key]: value })
-      const verdict = hostChatSettingWrite.interpret(reply)
-      if (!verdict.accepted || !verdict.value) {
-        throw new Error('refused')
+    return mutate(async () => {
+      const previous = settingsRef.current
+      if (!previous) {
+        return
       }
-      setSettings(verdict.value)
-    } catch {
-      setSettings(previous)
-      setFailed(true)
-    }
+      // Only writes that reply with full settings make an earlier read stale.
+      writesStarted.current += 1
+      showSettings({ ...previous, [key]: value })
+      try {
+        const reply = await hostChatSettingWrite.request(client, { [key]: value })
+        const verdict = hostChatSettingWrite.interpret(reply)
+        if (!verdict.accepted || !verdict.value) {
+          throw new Error('refused')
+        }
+        showSettings(verdict.value)
+      } catch (error) {
+        if (isRpcDeliveryUnknown(error)) {
+          // The host may have saved it; show what it kept rather than guessing.
+          setWriteNotice('unconfirmed')
+          setReadAttempt((attempt) => attempt + 1)
+          return
+        }
+        // Revert only this key; a read may have landed since the snapshot.
+        showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
+        setWriteNotice('failed')
+      }
+    })
   }
 
   const title = t('settings.hostChatSettings.title', 'Settings on {{name}}', {
@@ -162,6 +207,8 @@ export default function HostChatSettingsScreen({
   const workspace = useHostWorkspaceSettingsSections({
     settings,
     write: (key, value) => void write(key, value),
+    connected: client !== null,
+    saving,
     hostName: host?.name,
     t
   })
@@ -180,10 +227,10 @@ export default function HostChatSettingsScreen({
       title={title}
       onBack={onBack}
       overlays={
-        <>
+        <BottomDrawerModalHost>
           {workspace.overlays}
           <PickerModal<string>
-            visible={idlePickerOpen && idleStop !== undefined}
+            visible={idlePickerOpen && client !== null && idleStop !== undefined}
             title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
             subtitle={host?.name}
             options={idleStopOptions(idleStop, t)}
@@ -191,10 +238,22 @@ export default function HostChatSettingsScreen({
             onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
             onClose={() => setIdlePickerOpen(false)}
           />
-        </>
+        </BottomDrawerModalHost>
       }
     >
-      {!client || settings === null ? (
+      {client && settings === null && readFailed ? (
+        <SettingsSection first>
+          <SettingsEmptyRow>
+            {t('settings.hostChatSettings.loadFailed', 'Couldn’t load this computer’s settings.')}
+          </SettingsEmptyRow>
+          <ListRow
+            title={t('common.retry', 'Retry')}
+            accent
+            onPress={() => setReadAttempt((attempt) => attempt + 1)}
+            testID="host-chat-settings-retry"
+          />
+        </SettingsSection>
+      ) : !client || settings === null ? (
         <SettingsSection first>
           <SettingsEmptyRow>
             {client
@@ -226,6 +285,7 @@ export default function HostChatSettingsScreen({
                     <MobileSwitch
                       accessibilityLabel={copy.title}
                       value={settings[key] === true}
+                      disabled={saving}
                       onValueChange={(next) => void write(key, next)}
                       testID={`host-chat-${key}`}
                     />
@@ -248,10 +308,14 @@ export default function HostChatSettingsScreen({
                   <MobileSwitch
                     accessibilityLabel={queueTitle}
                     value={queueFollowUps.value}
-                    onValueChange={(next) => {
-                      setFailed(false)
-                      void queueFollowUps.write(next).then((saved) => setFailed(!saved))
-                    }}
+                    disabled={saving}
+                    onValueChange={(next) =>
+                      void mutate(async () => {
+                        if (!(await queueFollowUps.write(next))) {
+                          setWriteNotice('failed')
+                        }
+                      })
+                    }
                     testID="host-chat-nativeChatQueueFollowUps"
                   />
                 }
@@ -270,18 +334,31 @@ export default function HostChatSettingsScreen({
                 title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
                 value={idleStopLabel(idleStop, t)}
                 picker
+                disabled={saving}
                 onPress={() => setIdlePickerOpen(true)}
                 testID="host-chat-idle-stop"
               />
             </SettingsSection>
           ) : null}
           {workspace.sections}
-          {failed ? (
+          {writeNotice === 'failed' ? (
             <SettingsNote error>
               {t(
                 'settings.hostChatSettings.writeFailed',
                 'This computer didn’t save the change. Try again.'
               )}
+            </SettingsNote>
+          ) : writeNotice === 'unconfirmed' ? (
+            <SettingsNote error>
+              {readFailed
+                ? t(
+                    'settings.hostChatSettings.writeUnconfirmedStale',
+                    'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
+                  )
+                : t(
+                    'settings.hostChatSettings.writeUnconfirmed',
+                    'This computer didn’t confirm the change. Showing the settings it reports now.'
+                  )}
             </SettingsNote>
           ) : null}
         </>
