@@ -1,6 +1,8 @@
-import { useCallback, type ReactElement, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type ReactElement, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
+import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type {
   Section,
   WorkspaceListItem,
@@ -14,6 +16,7 @@ import {
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
+import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
@@ -39,7 +42,41 @@ export function useMobileBotsListParts(
   controller: HostScreenController,
   groupEditor: MobileBotGroupEditor
 ) {
-  const { newBot, hostId } = controller
+  const {
+    newBot,
+    hostId,
+    client,
+    hostCapabilities,
+    actions: { openWorktreeSession }
+  } = controller
+  const chatOpenSeq = useRef(0)
+  useEffect(
+    () => () => {
+      chatOpenSeq.current += 1
+    },
+    []
+  )
+  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat. */
+  const openBotChat = useCallback(
+    (home: Worktree, paneKey?: string, botId?: string) => {
+      const seq = ++chatOpenSeq.current
+      if (paneKey || !botId || !client) {
+        openWorktreeSession(home, paneKey)
+        return
+      }
+      const rowClient = rpcClientForExecutionHost(client, hostCapabilities, home.hostId)
+      if (!rowClient) {
+        openWorktreeSession(home)
+        return
+      }
+      void ensureBotHomeChat(rowClient, botId).then(({ sessionId }) => {
+        if (chatOpenSeq.current === seq) {
+          openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
+        }
+      })
+    },
+    [openWorktreeSession, client, hostCapabilities]
+  )
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
     ({ view }: WorkspaceListItem) => {
@@ -100,7 +137,7 @@ export function useMobileBotsListParts(
           facts={view.botChat}
           dimmed={view.dimmed === true}
           isReadOnly={isReadOnly}
-          onOpen={controller.actions.openWorktreeSession}
+          onOpen={openBotChat}
         />
       )
     }
