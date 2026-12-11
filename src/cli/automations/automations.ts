@@ -63,6 +63,7 @@ import {
   getBotTargetFlags
 } from './automation-bot-create'
 import { findBot } from '../bots/bot'
+import { getBotEdit } from './automation-bot-switch'
 import { writeStdoutLine } from '../output/stdout-line'
 import { printSavedAutomation } from '../webhooks/webhooks'
 import {
@@ -233,11 +234,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
     )
     // The host takes the whole target, so the saved bot and the unchanged field go with the edit.
-    const liveBot =
-      current.bot && editNeedsBot(current, agentEdit)
-        ? await findBot(client, current.bot.botId)
-        : undefined
-    const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    const edit = await getBotEdit(client, flags, current, botEdits, agentEdit, on, once)
+    const { liveBot } = edit
+    const bot = editedBotTarget(current, edit.edits, agentEdit, liveBot)
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
@@ -246,6 +245,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.
       ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
+      // Resending the read target (a switch, or --results-to) would write that bot back over one saved since.
+      ...(bot && current.bot ? { unchangedSince: { on: current.on, bot: current.bot } } : {}),
       updates: {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
@@ -256,7 +257,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printSavedAutomation(result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
-    if (liveBot && pinned?.agent === liveBot.agent && !json) {
+    if (editNeedsBot(current, agentEdit) && liveBot && pinned?.agent === liveBot.agent && !json) {
       writeStdoutLine(
         `Pinned to ${liveBot.name}'s current agent (${pinned.agent}): this automation keeps it when ${liveBot.name} switches agents; --agent bot follows ${liveBot.name} again.`
       )
