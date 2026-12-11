@@ -11,7 +11,10 @@ const CATALOG = {
 }
 
 function keepFor(literals, dynamicPrefixes = []) {
-  return catalogKeyFilter({ literals: new Set(literals), dynamicPrefixes: new Set(dynamicPrefixes) })
+  return catalogKeyFilter({
+    literals: new Set(literals),
+    dynamicPrefixes: new Set(dynamicPrefixes)
+  })
 }
 
 describe('scopeLocaleCatalog', () => {
