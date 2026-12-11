@@ -156,6 +156,9 @@ export class RuntimeBrowserScreencasts {
         ...budget,
         ...viewport,
         holdPaint: () => browserManager.holdPaintForCapture(guest.id),
+        setHostViewport: (size, opts) =>
+          browserManager.setScreencastViewportInPane?.(browserPageId, guest.id, size, opts) ??
+          Promise.resolve(false),
         ...screencastLaneViewers(pendingRecord, firstLaneViewers),
         onEvent: (event) => {
           for (const subscriber of pendingRecord.subscribers.values()) {
