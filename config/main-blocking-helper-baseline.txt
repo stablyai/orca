@@ -567,8 +567,6 @@
 6 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
-1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
-1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 7 src/main/ipc/notebook.ts

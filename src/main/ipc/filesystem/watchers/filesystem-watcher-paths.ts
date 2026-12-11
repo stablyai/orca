@@ -31,3 +31,27 @@ export function normalizeWatcherEventPath(eventPath: string): string {
   }
   return resolved
 }
+
+/**
+ * Events from a watcher subscribed at `watchPath`, re-spelled under `rootPath`: a distro's drive
+ * mount is watched through its drive (`C:\x`) but renderers know it as `\\wsl.localhost\<d>\mnt\c\x`.
+ * Windows paths compare case-insensitively.
+ */
+export function rebaseWatcherEvents<T extends { path: string }>(
+  events: T[],
+  watchPath: string,
+  rootPath: string
+): T[] {
+  if (watchPath === rootPath) {
+    return events
+  }
+  const from = watchPath.replace(/[\\/]+$/, '')
+  const to = rootPath.replace(/[\\/]+$/, '')
+  const fromKey = from.toLowerCase()
+  return events.map((event) => {
+    const key = event.path.toLowerCase()
+    const inside =
+      key === fromKey || (key.startsWith(fromKey) && /[\\/]/.test(event.path[from.length] ?? ''))
+    return inside ? { ...event, path: to + event.path.slice(from.length) } : event
+  })
+}
