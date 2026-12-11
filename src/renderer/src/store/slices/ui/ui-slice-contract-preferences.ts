@@ -210,6 +210,9 @@ export type UISliceSurfaces = {
   floatingWorkspaceEnabledForWindow: boolean
   openFloatingWorkspaceForWindow: () => void
   hideFloatingWorkspaceForWindow: () => void
+  /** Per worktree: whether its floating tab group's panel is open on this client. */
+  worktreeFloatingPanelOpenByWorktree: Record<string, boolean>
+  setWorktreeFloatingPanelOpen: (worktreeId: string, open: boolean) => void
 }
 
 export type UISlicePersistence = {

@@ -1,5 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { NativeChatCodeBlock } from './NativeChatCodeBlock'
+import { NativeChatCodeBlock, NativeChatRunnableCodeBlock } from './NativeChatCodeBlock'
+import { NativeChatCodeRunTargetContext } from './native-chat-code-run-target'
+import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
 
 const page = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Demo</title>
@@ -59,4 +61,20 @@ export const unlabeledWrapped = defineFixture({
     frame.querySelector<HTMLButtonElement>('[data-native-chat-code-block] button')?.click()
     revealActions(frame)
   }
+})
+
+const runTarget = { worktreeId: 'fixture-worktree', draftScopeKey: 'fixture', composerTabId: 'tab' }
+export const runnableShell = defineFixture({
+  width: 560,
+  render: () => (
+    <NativeChatCodeRunTargetContext value={runTarget}>
+      <NativeChatMarkdownCodeBlockContext value={{ rowKey: 'reply', growing: false }}>
+        <div className="native-chat-appearance bg-background p-4">
+          <NativeChatRunnableCodeBlock language="bash" sourceLine={1} fenceClosed>
+            {'pnpm install\npnpm test'}
+          </NativeChatRunnableCodeBlock>
+        </div>
+      </NativeChatMarkdownCodeBlockContext>
+    </NativeChatCodeRunTargetContext>
+  )
 })

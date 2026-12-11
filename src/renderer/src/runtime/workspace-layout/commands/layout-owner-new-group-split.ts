@@ -7,6 +7,7 @@ import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
 import { removeGroupLayoutLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { mainHoldsEmptyGroups } from '../server/empty-group-holders'
+import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
 
 /** Describe the sole tab’s new group beside its sibling. None for the workspace’s only group. state may predate tab creation, as editor opens do. */
 export function newGroupSplitOf(
@@ -23,6 +24,21 @@ export function newGroupSplitOf(
     groupId,
     tabId
   )
+}
+
+/** `newGroupSplitOf` for a terminal: the floating panel's new group says so, which main needs a split for. */
+export function newTerminalGroupSplitOf(
+  state: Parameters<typeof newGroupSplitOf>[0],
+  worktreeId: string,
+  groupId: string,
+  tabId: string
+): { split: NewGroupSplit; floating?: true } | null {
+  const made = newGroupSplitOf(state, worktreeId, groupId, tabId)
+  if (!made) {
+    return null
+  }
+  const floating = floatingGroupIdOf(state.groupsByWorktree[worktreeId]) === groupId
+  return floating ? { ...made, floating } : made
 }
 
 /** As `newGroupSplitOf`, against a candidate group list and layout tree without mutating the store. */

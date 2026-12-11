@@ -20,6 +20,7 @@ import {
   sendEmptyGroupCreated
 } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
+import { firstMainGroupId, floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -60,10 +61,11 @@ export function splitGroupEntries(
     splitDirection === 'left' || splitDirection === 'right' ? 'horizontal' : 'vertical',
     splitDirection === 'left' || splitDirection === 'up' ? 'first' : 'second'
   )
+  const placedGroup: TabGroup = target.floating ? { ...newGroup, floating: true } : newGroup
   return {
-    groups: [...(state.groupsByWorktree[worktreeId] ?? []), newGroup],
+    groups: [...(state.groupsByWorktree[worktreeId] ?? []), placedGroup],
     layout: replaceLeaf(currentLayout, sourceGroupId, replacement),
-    activeGroupId: target.activate === false ? null : newGroup.id
+    activeGroupId: target.activate === false || target.floating ? null : newGroup.id
   }
 }
 
@@ -82,7 +84,11 @@ export function createTabsGroupActions(
     ensureWorktreeRootGroup: (worktreeId, orderSlot) => {
       const existingGroups = get().groupsByWorktree[worktreeId] ?? []
       if (!orderSlot && existingGroups.length > 0) {
-        return get().activeGroupIdByWorktree[worktreeId] ?? existingGroups[0].id
+        return (
+          get().activeGroupIdByWorktree[worktreeId] ??
+          firstMainGroupId(existingGroups) ??
+          existingGroups[0].id
+        )
       }
 
       let groupId = workspaceRootGroupId(worktreeId)
@@ -152,6 +158,9 @@ export function createTabsGroupActions(
     focusGroup: (worktreeId, groupId) => {
       let changed = false
       set((state) => {
+        if (floatingGroupIdOf(state.groupsByWorktree[worktreeId]) === groupId) {
+          return state
+        }
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
         const nextActiveGroupIdByWorktree = groupAlreadyFocused
           ? state.activeGroupIdByWorktree
@@ -232,6 +241,13 @@ export function createTabsGroupActions(
       if (!group || ownsTab) {
         return false
       }
+      const remaining = (state.groupsByWorktree[worktreeId] ?? []).filter(
+        (candidate) => candidate.id !== groupId
+      )
+      // The main layout keeps one group while the floating one lives; it is the active group.
+      if (floatingGroupIdOf(remaining) !== null && firstMainGroupId(remaining) === null) {
+        return false
+      }
       set((current) => {
         const remainingGroups = (current.groupsByWorktree[worktreeId] ?? []).filter(
           (candidate) => candidate.id !== groupId
@@ -241,8 +257,9 @@ export function createTabsGroupActions(
           current.activeGroupIdByWorktree,
           worktreeId,
           groupId,
-          remainingGroups[0]?.id ?? null,
-          replaceRecordEntries
+          firstMainGroupId(remainingGroups),
+          replaceRecordEntries,
+          floatingGroupIdOf(current.groupsByWorktree[worktreeId])
         )
         const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
           [worktreeId, remainingGroups]
@@ -279,7 +296,12 @@ export function createTabsGroupActions(
         ...insertSplitGroup(
           state,
           worktreeId,
-          { sourceGroupId, splitDirection: direction, activate: opts?.activate },
+          {
+            sourceGroupId,
+            splitDirection: direction,
+            activate: opts?.activate,
+            floating: opts?.floating
+          },
           emptySplitGroup(worktreeId, newGroupId)
         ),
         ...(opts?.landing

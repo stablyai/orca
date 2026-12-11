@@ -22,10 +22,14 @@ function withPreviewOnActivation(tab: Tab, preservePreview: boolean, endsHere: b
 
 type ActivationState = Pick<
   AppState,
-  'unifiedTabsByWorktree' | 'groupsByWorktree' | 'activeGroupIdByWorktree'
+  | 'unifiedTabsByWorktree'
+  | 'groupsByWorktree'
+  | 'activeGroupIdByWorktree'
+  | 'worktreeFloatingPanelOpenByWorktree'
 >
 
 /** The store update that makes `tab` its group's active tab and its group the active one;
+ *  a floating group is never the active group, so activating its tab opens its panel instead.
  *  `endsPreview` is `endsPreviewHere` for the tab's workspace. */
 export function tabActivationPatch(
   state: ActivationState,
@@ -35,6 +39,9 @@ export function tabActivationPatch(
   endsPreview: boolean
 ): ActivationState {
   const tabId = tab.id
+  const floating = (state.groupsByWorktree[worktreeId] ?? []).some(
+    (group) => group.id === tab.groupId && group.floating === true
+  )
   return {
     unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
       [
@@ -67,9 +74,12 @@ export function tabActivationPatch(
         )
       ]
     ]),
-    activeGroupIdByWorktree: replaceRecordEntries(state.activeGroupIdByWorktree, [
-      [worktreeId, tab.groupId]
-    ])
+    activeGroupIdByWorktree: floating
+      ? state.activeGroupIdByWorktree
+      : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, tab.groupId]]),
+    worktreeFloatingPanelOpenByWorktree: floating
+      ? replaceRecordEntries(state.worktreeFloatingPanelOpenByWorktree, [[worktreeId, true]])
+      : state.worktreeFloatingPanelOpenByWorktree
   }
 }
 

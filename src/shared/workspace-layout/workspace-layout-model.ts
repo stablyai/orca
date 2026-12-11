@@ -56,7 +56,7 @@ export type TabContentReplacement = {
   newPageId: string
 }
 
-export type LayoutGroup = { id: string; tabOrder: string[] }
+export type LayoutGroup = { id: string; tabOrder: string[]; floating?: true }
 
 /** An open editor file minus its unsaved draft (the view's), what its tab and workspace hold, and the untitled flags no layout command clears. */
 export type LayoutEditorFile = Omit<

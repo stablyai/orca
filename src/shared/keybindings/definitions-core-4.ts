@@ -49,6 +49,15 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'worktreeFloatingPanel.toggle',
+    title: 'Toggle Workspace Floating Panel',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'floating', 'panel', 'workspace', 'terminal'],
+    defaultBindings: platformBindings(['Mod+Alt+J']),
+    allowInTerminal: true
+  },
+  {
     id: 'chat.find',
     title: 'Find in chat',
     group: 'Chat',

@@ -14,6 +14,10 @@ export function browserOverlayOwnsShortcutTarget(
   )
 }
 
+function isEventTargetInsideWorktreeFloatingPanel(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-worktree-floating-panel]') !== null
+}
+
 /** Whether a pane in this shortcut scope should answer a chrome-focus chord. */
 export function browserChromeShortcutOwnsEvent(
   chromeShortcutScope: BrowserChromeShortcutScope,
@@ -21,9 +25,10 @@ export function browserChromeShortcutOwnsEvent(
   workspaceId: string
 ): boolean {
   return (
-    // Why: the floating panel sits over the focused split, so its chords belong to its own browser.
+    // Why: both floating panels sit over the focused split, so their chords belong to their own browsers.
     (chromeShortcutScope === 'focused' &&
-      !isEventTargetInsideFloatingWorkspacePanel(event.target)) ||
+      !isEventTargetInsideFloatingWorkspacePanel(event.target) &&
+      !isEventTargetInsideWorktreeFloatingPanel(event.target)) ||
     ((chromeShortcutScope === 'owned-target' || chromeShortcutScope === 'owned-target-focused') &&
       browserOverlayOwnsShortcutTarget(event.target, workspaceId))
   )

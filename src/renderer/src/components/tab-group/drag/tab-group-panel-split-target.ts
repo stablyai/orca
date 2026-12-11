@@ -19,6 +19,11 @@ import {
   isDesktopCreatedTabInFrameDrawnServerWorkspace,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
+import { floatingGroupIdOf } from '../../../../../shared/floating-tab-group'
+import {
+  escapeCssAttrValue,
+  isPointerOverOpenWorktreeFloatingPanel
+} from './tab-drag-floating-scope'
 
 export type TabGroupPanelGeometryEntry = {
   groupId: string
@@ -33,13 +38,6 @@ export type TabGroupPanelGeometrySnapshot = {
 
 export type ActivePaneColumnSplitTarget = PaneColumnSplitTarget & {
   panelRect?: DOMRect
-}
-
-function escapeCssAttrValue(value: string): string {
-  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-    return CSS.escape(value)
-  }
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
 function getTabGroupBodyElement(groupId: string, worktreeId: string): HTMLElement | null {
@@ -138,11 +136,14 @@ export function findTabGroupPanelUnderPointer(
   options: {
     geometry?: TabGroupPanelGeometrySnapshot | null
     getPanelRect?: (groupId: string, worktreeId: string) => DOMRect | null
+    skipGroupId?: string | null
   } = {}
 ): { groupId: string; panelRect: DOMRect } | null {
-  const panels = options.geometry
-    ? options.geometry.entries
-    : [...domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect)]
+  const panels = (
+    options.geometry
+      ? options.geometry.entries
+      : [...domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect)]
+  ).filter((panel) => panel.groupId !== options.skipGroupId)
   return nearestPanel(panels, pointer, panels.length > 1 ? GUTTER_DROP_REACH_PX : 0)
 }
 
@@ -256,8 +257,21 @@ export function resolveActivePaneColumnSplitTarget({
     return null
   }
 
+  const floatingGroupId = floatingGroupIdOf(groupsByWorktree[worktreeId])
+  // The floating panel holds one unsplit group, and no tab crosses into or out of it.
+  if (
+    floatingGroupId &&
+    (activeData.groupId === floatingGroupId ||
+      isPointerOverOpenWorktreeFloatingPanel(worktreeId, rawPointer))
+  ) {
+    return null
+  }
+
   const overData = event.over?.data.current
-  const panelHit = findTabGroupPanelUnderPointer(worktreeId, rawPointer, { geometry })
+  const panelHit = findTabGroupPanelUnderPointer(worktreeId, rawPointer, {
+    geometry,
+    skipGroupId: floatingGroupId
+  })
   const pointer = panelHit ? clampToPanel(rawPointer, panelHit.panelRect) : rawPointer
 
   if (isTabDragData(overData)) {
@@ -272,7 +286,7 @@ export function resolveActivePaneColumnSplitTarget({
     (isTabDragData(overData) ? overData.groupId : null) ??
     (isPaneDropData(overData) ? overData.groupId : null)
 
-  if (!targetGroupId) {
+  if (!targetGroupId || targetGroupId === floatingGroupId) {
     return null
   }
 

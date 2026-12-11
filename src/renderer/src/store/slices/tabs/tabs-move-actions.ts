@@ -1,5 +1,5 @@
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { collapseWorktreeGroupLayoutAmong } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
@@ -8,6 +8,7 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import { removesEmptiedGroup } from '../../../../../shared/floating-tab-group'
 
 export function createTabsMoveActions(
   set: TabsSliceSet,
@@ -28,9 +29,13 @@ export function createTabsMoveActions(
         }
         const sourceGroup = findGroupForTab(state.groupsByWorktree, worktreeId, tab.groupId)
         const targetGroup = foundTarget.group
-        if (!sourceGroup) {
+        // Only the floating panel's own move actions carry a tab across its boundary.
+        const crossesPanel = Boolean(sourceGroup?.floating) !== Boolean(targetGroup.floating)
+        if (!sourceGroup || (crossesPanel && !opts?.acrossFloatingPanel)) {
           return state
         }
+        // The floating group is never the active one; activating its tab is the panel's job.
+        const activate = opts?.activate === true && !targetGroup.floating
         moved = true
 
         const dedupedSourceGroupOrder = dedupeTabOrder(sourceGroup.tabOrder)
@@ -42,9 +47,7 @@ export function createTabsMoveActions(
           Math.min(opts?.index ?? targetOrder.length, targetOrder.length)
         )
         targetOrder.splice(targetIndex, 0, tabId)
-        let nextActiveGroupId = opts?.activate
-          ? targetGroupId
-          : state.activeGroupIdByWorktree[worktreeId]
+        let nextActiveGroupId = activate ? targetGroupId : state.activeGroupIdByWorktree[worktreeId]
         const sourceRecentTabIds = sanitizeRecentTabIds(
           (sourceGroup.recentTabIds ?? []).filter((id) => id !== tabId),
           sourceOrder
@@ -71,9 +74,9 @@ export function createTabsMoveActions(
             const sanitizedTargetRecent = sanitizeRecentTabIds(group.recentTabIds, targetOrder)
             return {
               ...group,
-              activeTabId: opts?.activate ? tabId : group.activeTabId,
+              activeTabId: activate ? tabId : group.activeTabId,
               tabOrder: targetOrder,
-              recentTabIds: opts?.activate
+              recentTabIds: activate
                 ? pushRecentTabId(sanitizedTargetRecent, tabId)
                 : sanitizedTargetRecent
             }
@@ -83,13 +86,14 @@ export function createTabsMoveActions(
         let nextLayoutByWorktree = state.layoutByWorktree
         let filteredGroups = nextGroups
         const currentLayout = state.layoutByWorktree[worktreeId]
-        if (sourceOrder.length === 0) {
+        if (sourceOrder.length === 0 && removesEmptiedGroup(sourceGroup, nextGroups)) {
           filteredGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
           if (currentLayout) {
-            const collapsed = collapseWorktreeGroupLayout(
+            const collapsed = collapseWorktreeGroupLayoutAmong(
               currentLayout,
               nextActiveGroupId,
               sourceGroup.id,
+              nextGroups,
               targetGroupId
             )
             nextLayoutByWorktree = replaceRecordEntries(state.layoutByWorktree, [

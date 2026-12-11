@@ -3,6 +3,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { firstMainGroupId } from '../../../../../shared/floating-tab-group'
 
 export class MountedTerminalWorktrees extends Set<string> {
   private readonly changedIds = new Set<string>()
@@ -68,7 +69,7 @@ const layoutPresenceByMounts = new WeakMap<ReadonlySet<string>, LayoutPresence>(
 export function getEffectiveLayoutForWorktree(
   worktreeId: string,
   layoutByWorktree: Record<string, TabGroupLayoutNode | undefined>,
-  groupsByWorktree: Record<string, readonly Pick<TabGroup, 'id'>[]>,
+  groupsByWorktree: Record<string, readonly Pick<TabGroup, 'id' | 'floating'>[]>,
   activeGroupIdByWorktree: Record<string, string | undefined>
 ): TabGroupLayoutNode | undefined {
   const layout = layoutByWorktree[worktreeId]
@@ -76,7 +77,7 @@ export function getEffectiveLayoutForWorktree(
     return layout
   }
   const groups = groupsByWorktree[worktreeId] ?? []
-  const fallbackGroupId = activeGroupIdByWorktree[worktreeId] ?? groups[0]?.id ?? null
+  const fallbackGroupId = activeGroupIdByWorktree[worktreeId] ?? firstMainGroupId(groups)
   if (!fallbackGroupId) {
     return undefined
   }

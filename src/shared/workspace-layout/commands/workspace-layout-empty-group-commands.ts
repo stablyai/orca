@@ -16,13 +16,15 @@ export function withNewGroup(
   model: WorkspaceLayoutModel,
   key: string,
   groupId: string,
-  split: NewGroupSplit
+  split: NewGroupSplit,
+  floating?: true
 ): Applied {
   const workspaces = Object.values(model.workspaces)
   if (workspaces.some((entry) => entry.groups.some((group) => group.id === groupId))) {
     return refuse('group_exists')
   }
-  const placed = withGroupBeside(workspaceOrEmpty(model, key), { id: groupId, tabOrder: [] }, split)
+  const group = { id: groupId, tabOrder: [], ...(floating ? { floating } : {}) }
+  const placed = withGroupBeside(workspaceOrEmpty(model, key), group, split)
   return typeof placed === 'string' ? refuse(placed) : applied(withWorkspace(model, key, placed))
 }
 

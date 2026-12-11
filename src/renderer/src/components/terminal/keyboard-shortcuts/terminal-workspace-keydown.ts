@@ -26,6 +26,7 @@ import {
 } from './agent-tab-shortcut-launch'
 import { handleTerminalWorkspaceEditorShortcut } from './terminal-workspace-editor-shortcuts'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
+import { handleWorktreeFloatingPanelShortcut } from '../../worktree-floating-panel/worktree-floating-panel-shortcuts'
 
 export function handleTerminalWorkspaceKeyDown(
   event: KeyboardEvent,
@@ -69,6 +70,11 @@ export function handleTerminalWorkspaceKeyDown(
       platform: shortcutPlatform,
       keybindings
     })
+  }
+  if (
+    handleWorktreeFloatingPanelShortcut({ event, context, matchShortcut, notifyTerminalCapture })
+  ) {
+    return
   }
   if (activeWorktreeId && !event.repeat) {
     const agentShortcut = resolveTerminalAgentTabShortcut({

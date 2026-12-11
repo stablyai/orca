@@ -100,8 +100,8 @@ export function isModalBackdropShown(): boolean {
 }
 
 // These don't own Escape, but still paint above pages: popper surfaces (tooltips, hover cards),
-// toasts, modal backdrops, the floating workspace and opted-in page notes.
-export const OVERLAY_LAYER_SELECTOR = `${OVERLAY_SELECTOR}, [data-radix-popper-content-wrapper], [data-sonner-toast], [data-slot$="-overlay"], [data-floating-terminal-panel], [data-paints-over-native-views]`
+// toasts, modal backdrops, the floating panels and opted-in page notes.
+export const OVERLAY_LAYER_SELECTOR = `${OVERLAY_SELECTOR}, [data-radix-popper-content-wrapper], [data-sonner-toast], [data-slot$="-overlay"], [data-floating-terminal-panel], [data-worktree-floating-panel], [data-paints-over-native-views]`
 
 /** Whether any overlay paints over `owner`'s `rect`; a native view there would hide it. Layers
  *  holding `owner`, like a floating workspace showing the page, are under it, not over it. */

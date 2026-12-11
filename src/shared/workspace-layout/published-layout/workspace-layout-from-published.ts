@@ -67,7 +67,11 @@ export function workspaceLayoutFromPublished(published: PublishedWorkspaceLayout
   return {
     worktreeId: published.worktreeId,
     tabs: published.tabs.map(layoutTab),
-    groups: published.groups.map((group) => ({ id: group.id, tabOrder: [...group.tabIds] })),
+    groups: published.groups.map((group) => ({
+      id: group.id,
+      tabOrder: [...group.tabIds],
+      ...(group.floating ? { floating: group.floating } : {})
+    })),
     ...(published.groupLayout ? { groupLayout: published.groupLayout } : {}),
     editorFiles: published.editorFiles.map((file) => ({ ...file })),
     ...(Object.keys(editorViews).length > 0 ? { editorViews } : {}),

@@ -98,4 +98,6 @@ export type TabGroup = {
   /** Per-group MRU, newest last, restores the previous tab on close instead of a visual neighbor.
    * Legacy sessions omit it; hydration seeds from activeTabId so split groups keep independent histories. */
   recentTabIds?: string[]
+  /** The workspace's floating group: a layout leaf the main split hides and its floating panel draws. */
+  floating?: true
 }

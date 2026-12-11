@@ -11,6 +11,8 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { removeGroupLayoutLeaf } from '../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { childNodePath, resolveVisibleSplitNode } from './tab-group-visible-split'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
@@ -30,7 +32,8 @@ function SplitNode({
   touchesTopRight,
   markdownAnnotationsEnabled,
   isTabDragActive,
-  hoveredTabInsertion
+  hoveredTabInsertion,
+  hiddenGroupId
 }: {
   node: TabGroupLayoutNode
   nodePath: string
@@ -44,6 +47,8 @@ function SplitNode({
   markdownAnnotationsEnabled: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
+  /** The floating group's leaf, drawn by its own panel instead of this tree. */
+  hiddenGroupId?: string
 }): React.JSX.Element {
   const setTabGroupSplitRatio = useAppStore((state) => state.setTabGroupSplitRatio)
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
@@ -83,6 +88,13 @@ function SplitNode({
     isHorizontal && touchesTopRight && reservedTopRightWidth !== undefined
       ? reservedTopRightWidth + STRIP_FLOOR_WIDTH
       : undefined
+  // A split never holds the hidden leaf directly: whoever passed it this node collapsed that.
+  const first = resolveVisibleSplitNode(node.first, hiddenGroupId, childNodePath(nodePath, 'first'))
+  const second = resolveVisibleSplitNode(
+    node.second,
+    hiddenGroupId,
+    childNodePath(nodePath, 'second')
+  )
 
   return (
     <div
@@ -91,8 +103,9 @@ function SplitNode({
     >
       <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${ratio} 1 0%` }}>
         <SplitNode
-          node={node.first}
-          nodePath={nodePath.length > 0 ? `${nodePath}.first` : 'first'}
+          node={first?.node ?? node.first}
+          nodePath={first?.nodePath ?? childNodePath(nodePath, 'first')}
+          hiddenGroupId={hiddenGroupId}
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
@@ -132,8 +145,9 @@ function SplitNode({
         }}
       >
         <SplitNode
-          node={node.second}
-          nodePath={nodePath.length > 0 ? `${nodePath}.second` : 'second'}
+          node={second?.node ?? node.second}
+          nodePath={second?.nodePath ?? childNodePath(nodePath, 'second')}
+          hiddenGroupId={hiddenGroupId}
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
@@ -159,7 +173,8 @@ export function TabGroupSplitNodeTree({
   isTabDragActive,
   hoveredTabInsertion,
   reservedTopRightWidth,
-  markdownAnnotationsEnabled = true
+  markdownAnnotationsEnabled = true,
+  hiddenGroupId
 }: {
   layout: TabGroupLayoutNode
   worktreeId: string
@@ -171,13 +186,23 @@ export function TabGroupSplitNodeTree({
   reservedTopRightWidth?: number
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
-}): React.JSX.Element {
-  const hasSplitGroups = layout.type === 'split'
-  const edgesByGroupId = resolveTabGroupEdgesById(layout)
+  /** The floating group's leaf, drawn by its own panel instead of this tree. */
+  hiddenGroupId?: string
+}): React.JSX.Element | null {
+  const root = resolveVisibleSplitNode(layout, hiddenGroupId, '')
+  if (!root) {
+    return null
+  }
+  const hasSplitGroups = root.node.type === 'split'
+  // Edges come from the tree as drawn, without the hidden leaf.
+  const edgesByGroupId = resolveTabGroupEdgesById(
+    hiddenGroupId ? (removeGroupLayoutLeaf(layout, hiddenGroupId) ?? undefined) : layout
+  )
   return (
     <SplitNode
-      node={layout}
-      nodePath=""
+      node={root.node}
+      nodePath={root.nodePath}
+      hiddenGroupId={hiddenGroupId}
       worktreeId={worktreeId}
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}

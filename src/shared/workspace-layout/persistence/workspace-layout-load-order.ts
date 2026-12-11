@@ -1,7 +1,10 @@
 // Legacy order precedence: owning group tab order, tab-bar sortOrder, row sortOrder, then creation time. Do not merge disagreeing orders.
 
-import type { TabGroup } from '../tab-groups/tab-types'
+import type { TabGroup, TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { LayoutGroup } from '../workspace-layout-model'
+import { floatingGroupIdOf } from '../../floating-tab-group'
+import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
+import { holdsGroup, moveGroupLeafBeside } from '../tab-groups/tab-group-layout-tree'
 import { rootGroupSeed } from './workspace-layout-minted-ids'
 import { resolveTabGroupOwners } from '../tab-groups/tab-group-owners'
 
@@ -41,13 +44,16 @@ export function resolveGroupOrder(args: {
         tabOrder.push(tabId)
       }
     }
-    const group = { id: stored.id, tabOrder }
+    // One floating group per workspace: a later duplicate loads as a main group.
+    const floating = stored.floating === true && !groups.some((entry) => entry.floating)
+    const group: LayoutGroup = { id: stored.id, tabOrder, ...(floating ? { floating } : {}) }
     groups.push(group)
     firstGroup.set(stored.id, group)
   }
   const unplaced = args.candidates.filter((candidate) => !placed.has(candidate.id))
   for (const candidate of [...unplaced].sort(compareUnplaced)) {
-    let group = firstGroup.get(candidate.groupId) ?? groups[0]
+    // A tab with no owner never joins the floating group: it gets a main group of its own.
+    let group = firstGroup.get(candidate.groupId) ?? groups.find((entry) => !entry.floating)
     if (!group) {
       group = { id: args.mintId(rootGroupSeed(args.workspaceKey)), tabOrder: [] }
       groups.push(group)
@@ -56,4 +62,20 @@ export function resolveGroupOrder(args: {
     group.tabOrder.push(candidate.id)
   }
   return groups.filter((group) => group.tabOrder.length > 0)
+}
+
+/** The stored group tree, pruned to `groups`, with a main group minted for ownerless tabs placed beside the panel. */
+export function resolveGroupLayout(
+  stored: TabGroupLayoutNode | undefined,
+  groups: readonly LayoutGroup[]
+): TabGroupLayoutNode | undefined {
+  const layout = pruneGroupLayout(stored, new Set(groups.map((group) => group.id)))
+  const floatingId = floatingGroupIdOf(groups)
+  const root: TabGroupLayoutNode | undefined =
+    layout ?? (floatingId ? { type: 'leaf', groupId: floatingId } : undefined)
+  if (!root || !floatingId || !holdsGroup(root, floatingId)) {
+    return layout
+  }
+  const unplaced = groups.find((group) => !holdsGroup(root, group.id))
+  return unplaced ? moveGroupLeafBeside(root, unplaced.id, floatingId, 'left') : layout
 }

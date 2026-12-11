@@ -23,7 +23,12 @@ export function deriveActiveSurfaceForWorktree(
   state: ActiveSurfaceSourceState,
   worktreeId: string,
   preferredGroupId?: string | null,
-  options?: { preferredTabId?: string; legacySelection?: 'remembered-type' }
+  options?: {
+    preferredTabId?: string
+    legacySelection?: 'remembered-type'
+    /** Entities that cannot hold the selection, such as a hidden floating panel's tabs. */
+    ignoredEntityIds?: ReadonlySet<string>
+  }
 ): {
   activeBrowserTabId: string | null
   activeFileId: string | null
@@ -42,11 +47,18 @@ export function deriveActiveSurfaceForWorktree(
             tab.id === activeUnifiedTabId && activeGroup != null && tab.groupId === activeGroup.id
         ) ?? null)
       : null
-  const restoredFileId = state.activeFileIdByWorktree[worktreeId] ?? null
-  const restoredBrowserTabId = state.activeBrowserTabIdByWorktree[worktreeId] ?? null
-  const restoredTerminalTabId = state.activeTabIdByWorktree[worktreeId] ?? null
-  const browserTabs = state.browserTabsByWorktree[worktreeId] ?? []
-  const terminalTabs = state.tabsByWorktree[worktreeId] ?? []
+  const ignored = options?.ignoredEntityIds
+  const selectable = (id: string | null | undefined): string | null =>
+    id == null || ignored?.has(id) ? null : id
+  const restoredFileId = selectable(state.activeFileIdByWorktree[worktreeId])
+  const restoredBrowserTabId = selectable(state.activeBrowserTabIdByWorktree[worktreeId])
+  const restoredTerminalTabId = selectable(state.activeTabIdByWorktree[worktreeId])
+  const browserTabs = (state.browserTabsByWorktree[worktreeId] ?? []).filter(
+    (tab) => !ignored?.has(tab.id)
+  )
+  const terminalTabs = (state.tabsByWorktree[worktreeId] ?? []).filter(
+    (tab) => !ignored?.has(tab.id)
+  )
   const fileStillOpen = restoredFileId
     ? workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId]).some(
         (file) => file.id === restoredFileId
@@ -107,7 +119,9 @@ export function deriveActiveSurfaceForWorktree(
     activeTabType = 'editor'
   } else {
     const fallbackFile =
-      workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId])[0] ?? null
+      workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId]).find(
+        (file) => !ignored?.has(file.id)
+      ) ?? null
     const fallbackBrowserTab = browserTabs[0] ?? null
     activeFileId = fallbackFile?.id ?? null
     activeBrowserTabId = fallbackBrowserTab?.id ?? null
@@ -130,7 +144,8 @@ export function deriveActiveSurfaceForWorktree(
 export function buildActiveSurfacePatch(
   state: ActiveSurfaceSourceState,
   worktreeId: string,
-  preferredGroupId?: string | null
+  preferredGroupId?: string | null,
+  options?: { ignoredEntityIds?: ReadonlySet<string> }
 ): Pick<
   AppState,
   | 'activeBrowserTabId'
@@ -142,7 +157,7 @@ export function buildActiveSurfacePatch(
   | 'activeTabType'
   | 'activeTabTypeByWorktree'
 > {
-  const derived = deriveActiveSurfaceForWorktree(state, worktreeId, preferredGroupId)
+  const derived = deriveActiveSurfaceForWorktree(state, worktreeId, preferredGroupId, options)
   return {
     activeBrowserTabId: derived.activeBrowserTabId,
     activeBrowserTabIdByWorktree: {

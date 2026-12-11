@@ -22626,6 +22626,7 @@
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
       },
+      "toggleWorkspaceTerminal": "顯示或隱藏工作區終端機",
       "composer": {
         "planMode": "計畫",
         "send": "傳送",
@@ -23257,6 +23258,12 @@
       "copyCode": "複製程式碼",
       "wrapLines": "自動換行",
       "disableLineWrap": "停用自動換行",
+      "codeRun": "在浮動面板中執行",
+      "codeRunAgain": "在浮動面板中重新執行",
+      "codeRunRunning": "正在浮動面板中執行",
+      "codeRunStopWaiting": "停止等待輸出",
+      "codeRunAddOutput": "將輸出加入聊天",
+      "codeRunExit": "結束代碼 {{code}}",
       "htmlPreview": "HTML 預覽",
       "htmlView": "HTML 檢視",
       "htmlViewCode": "程式碼",
@@ -24983,6 +24990,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "將分頁移至浮動面板",
       "TerminalContextMenu": {
         "copySessionId": "複製工作階段 ID",
         "copySessionIdSuccess": "已複製工作階段 ID",
@@ -26128,6 +26136,9 @@
       "web": {
         "pairFromTerminal": "若要將手機與此伺服器配對，請開啟終端機並執行 `orca pair --mobile`。"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作區浮動面板"
     }
   },
   "dashboardPopout": {
@@ -28410,6 +28421,7 @@
       "voiceDictation": "聽寫",
       "sidebarExplorerToggle": "顯示檔案總管",
       "sidebarFocusWorktreeList": "將焦點移至工作樹清單",
+      "worktreeFloatingPanelToggle": "顯示或隱藏工作區浮動面板",
       "tabNewTerminal": "新增終端機分頁",
       "tabNewAgent": "新增代理程式分頁（預設代理程式）",
       "tabNewBrowser": "新增瀏覽器分頁",

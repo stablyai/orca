@@ -115,7 +115,10 @@ export function ensureWorktreeGroup(
   worktreeId: string,
   preferredGroupId?: string
 ): { group: TabGroup; created: boolean } {
-  const existing = groups?.find((group) => group.id === preferredGroupId) ?? groups?.[0]
+  const existing =
+    groups?.find((group) => group.id === preferredGroupId) ??
+    groups?.find((group) => group.floating !== true) ??
+    groups?.[0]
   if (existing) {
     return { group: existing, created: false }
   }

@@ -22626,6 +22626,7 @@
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
       },
+      "toggleWorkspaceTerminal": "Çalışma alanı terminalini göster/gizle",
       "composer": {
         "planMode": "Planla",
         "send": "Gönder",
@@ -23255,6 +23256,12 @@
       "copyCode": "Kodu kopyala",
       "wrapLines": "Satırları kaydır",
       "disableLineWrap": "Satır kaydırmayı kapat",
+      "codeRun": "Kayan panelde çalıştır",
+      "codeRunAgain": "Kayan panelde yeniden çalıştır",
+      "codeRunRunning": "Kayan panelde çalışıyor",
+      "codeRunStopWaiting": "Çıktıyı beklemeyi bırak",
+      "codeRunAddOutput": "Çıktıyı sohbete ekle",
+      "codeRunExit": "Çıkış kodu {{code}}",
       "htmlPreview": "HTML önizlemesi",
       "htmlView": "HTML görünümü",
       "htmlViewCode": "Kod",
@@ -24983,6 +24990,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Sekmeyi Yüzen Panele Taşı",
       "TerminalContextMenu": {
         "copySessionId": "Oturum Kimliğini Kopyala",
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
@@ -26128,6 +26136,9 @@
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Çalışma alanı yüzen paneli"
     }
   },
   "dashboardPopout": {
@@ -28410,6 +28421,7 @@
       "voiceDictation": "Dikte",
       "sidebarExplorerToggle": "Gezgin bölümünü göster",
       "sidebarFocusWorktreeList": "Worktree listesine odaklan",
+      "worktreeFloatingPanelToggle": "Çalışma alanı yüzen panelini göster/gizle",
       "tabNewTerminal": "Yeni terminal sekmesi",
       "tabNewAgent": "Yeni ajan sekmesi (varsayılan ajan)",
       "tabNewBrowser": "Yeni tarayıcı sekmesi",

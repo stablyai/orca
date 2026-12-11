@@ -21891,6 +21891,7 @@
         "pickDropsApprovals": "Ese agente no puede pedir aprobación antes de actuar, y este chat pide aprobación, así que el chat sigue con su agente actual.",
         "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente."
       },
+      "toggleWorkspaceTerminal": "Mostrar u ocultar la terminal del workspace",
       "composer": {
         "planMode": "Planificar",
         "imageUnavailable": "Vista previa no disponible",
@@ -22704,6 +22705,12 @@
       "copyCode": "Copiar código",
       "wrapLines": "Ajustar líneas",
       "disableLineWrap": "Desactivar ajuste de línea",
+      "codeRun": "Ejecutar en el panel flotante",
+      "codeRunAgain": "Volver a ejecutar en el panel flotante",
+      "codeRunRunning": "Ejecutando en el panel flotante",
+      "codeRunStopWaiting": "Dejar de esperar la salida",
+      "codeRunAddOutput": "Añadir salida al chat",
+      "codeRunExit": "Código de salida {{code}}",
       "htmlPreview": "Vista previa HTML",
       "htmlView": "Vista HTML",
       "htmlViewCode": "Código",
@@ -24396,6 +24403,7 @@
       "startSessionSentence": "Iniciar sesión"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Mover pestaña al panel flotante",
       "TerminalContextMenu": {
         "copySessionId": "Copiar ID de sesión",
         "copySessionIdSuccess": "ID de sesión copiado",
@@ -25710,6 +25718,9 @@
       "web": {
         "pairFromTerminal": "Para emparejar un teléfono con este servidor, abre una terminal y ejecuta `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Panel flotante del workspace"
     }
   },
   "dashboardPopout": {
@@ -28853,6 +28864,7 @@
       "voiceDictation": "Dictado",
       "sidebarExplorerToggle": "Mostrar explorador",
       "sidebarFocusWorktreeList": "Enfocar la lista de worktrees",
+      "worktreeFloatingPanelToggle": "Alternar panel flotante del workspace",
       "tabNewTerminal": "Nueva pestaña de terminal",
       "tabNewAgent": "Nueva pestaña de agente (agente predeterminado)",
       "tabNewBrowser": "Nueva pestaña del navegador",

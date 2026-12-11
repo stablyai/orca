@@ -18,13 +18,14 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import { removesEmptiedGroup } from '../../../../../shared/floating-tab-group'
 
 export function createTabsDropActions(
   set: TabsSliceSet,
   get: TabsSliceGet
 ): Pick<TabsSlice, 'dropUnifiedTab'> {
   return {
-    dropUnifiedTab: (tabId, target) => {
+    dropUnifiedTab: (tabId, target, opts) => {
       let moved = false
       set((state) => {
         const foundTab = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
@@ -41,12 +42,21 @@ export function createTabsDropActions(
         }
 
         const isSplitDrop = Boolean(target.splitDirection)
+        // The floating panel holds one unsplit group. Only its own dock action drops a tab out of it;
+        // tabs enter it through moveUnifiedTabToGroup, which never activates the floating group.
+        const crossesPanel = Boolean(sourceGroup.floating) !== Boolean(targetGroup.floating)
+        const leavesPanel = opts?.acrossFloatingPanel === true && sourceGroup.floating === true
+        if ((crossesPanel && !leavesPanel) || (isSplitDrop && targetGroup.floating)) {
+          return state
+        }
         if (!isSplitDrop && tab.groupId === target.groupId) {
           return state
         }
         const layout = state.layoutByWorktree[worktreeId]
         if (
           isSplitDrop &&
+          // A floating source has no leaf on screen, so its split never collapses back.
+          !sourceGroup.floating &&
           isPaneColumnSplitDropNoOp({
             sourceGroupId: sourceGroup.id,
             targetGroupId: target.groupId,
@@ -139,7 +149,7 @@ export function createTabsDropActions(
           return group
         })
 
-        if (sourceOrder.length === 0) {
+        if (sourceOrder.length === 0 && removesEmptiedGroup(sourceGroup, nextGroups)) {
           nextGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
           const currentLayout =
             nextLayout === undefined ? state.layoutByWorktree[worktreeId] : nextLayout

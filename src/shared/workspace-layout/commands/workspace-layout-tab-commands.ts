@@ -262,7 +262,8 @@ export function placeContentTab(
   const workspace = workspaceOrEmpty(model, key)
   // A host's open names no group; a window's names one from main's own frame.
   const group =
-    workspace.groups.find((entry) => entry.id === placement.groupId) ?? workspace.groups[0]
+    workspace.groups.find((entry) => entry.id === placement.groupId) ??
+    workspace.groups.find((entry) => entry.floating !== true)
   const preview = tab.isPreview
     ? workspace.tabs.find(
         (entry) =>

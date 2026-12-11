@@ -65,6 +65,8 @@ export function useTerminalTabColdParking(args: {
   activityTerminalPortals: ActivityTerminalPortalTarget[]
   /** Tabs with no pane in this mount, so parked watchers observe them at once. */
   parkedEquivalentMountTabIds?: ReadonlySet<string> | null
+  /** Every live terminal tab of the worktree when `terminalTabs` is one group-scoped layer's share. */
+  liveTabIds?: ReadonlySet<string> | null
 }): ReadonlySet<string> {
   const {
     worktreeId,

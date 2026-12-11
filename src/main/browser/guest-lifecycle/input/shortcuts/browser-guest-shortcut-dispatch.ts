@@ -131,6 +131,12 @@ export function forwardGuestShortcutInput(
     return true
   }
 
+  if (action?.type === 'toggleWorktreeFloatingPanel') {
+    event.preventDefault()
+    resolveRenderer(browserTabId)?.send('ui:toggleWorktreeFloatingPanel')
+    return true
+  }
+
   if (keybindingMatchesAction('tab.previousRecent', input, process.platform, keybindings)) {
     event.preventDefault()
     const renderer = resolveRenderer(browserTabId)

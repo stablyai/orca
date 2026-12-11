@@ -100,7 +100,8 @@ export const tabGroupSchema = lazyZodSchema(() =>
     worktreeId: z.string(),
     activeTabId: z.string().nullable(),
     tabOrder: z.array(z.string()),
-    recentTabIds: z.array(z.string()).optional()
+    recentTabIds: z.array(z.string()).optional(),
+    floating: z.literal(true).optional()
   })
 )
 

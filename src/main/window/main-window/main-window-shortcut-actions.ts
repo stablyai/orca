@@ -40,6 +40,9 @@ export function sendResolvedWindowShortcutAction(
     case 'toggleFloatingTerminal':
       mainWindow.webContents.send('ui:toggleFloatingTerminal')
       return
+    case 'toggleWorktreeFloatingPanel':
+      mainWindow.webContents.send('ui:toggleWorktreeFloatingPanel')
+      return
     case 'openQuickOpen':
       mainWindow.webContents.send('ui:openQuickOpen')
       return

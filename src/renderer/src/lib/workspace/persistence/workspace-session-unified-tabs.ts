@@ -135,11 +135,13 @@ function buildWorktreeTabSession(
     return null
   }
   const prunedLayout = layout ? prunePersistedLayoutForGroups(layout, groupIds) : null
+  // The floating group never stands in as the workspace's layout or active group.
+  const fallbackGroupId = (groups.find((group) => group.floating !== true) ?? groups[0]).id
   return {
     tabs: keptTabs,
     groups,
-    layout: prunedLayout ?? { type: 'leaf', groupId: groups[0].id },
-    activeGroupId: activeGroupId && groupIds.has(activeGroupId) ? activeGroupId : groups[0].id
+    layout: prunedLayout ?? { type: 'leaf', groupId: fallbackGroupId },
+    activeGroupId: activeGroupId && groupIds.has(activeGroupId) ? activeGroupId : fallbackGroupId
   }
 }
 

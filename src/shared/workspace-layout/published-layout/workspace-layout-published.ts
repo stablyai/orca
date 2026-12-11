@@ -103,7 +103,7 @@ export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { create
 export type PublishedWorkspaceLayout = {
   worktreeId: string
   /** In canonical tab order. */
-  groups: { id: string; tabIds: string[] }[]
+  groups: { id: string; tabIds: string[]; floating?: true }[]
   groupLayout?: TabGroupLayoutNode
   /** In canonical tab order. */
   tabs: PublishedTab[]
@@ -201,7 +201,11 @@ export function publishWorkspaceLayout(
   const hostId = executionHostOfPartition(partition)
   return {
     worktreeId: workspace.worktreeId,
-    groups: workspace.groups.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
+    groups: workspace.groups.map((group) => ({
+      id: group.id,
+      tabIds: [...group.tabOrder],
+      ...(group.floating ? { floating: group.floating } : {})
+    })),
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, hostId)),
     editorFiles: (workspace.editorFiles ?? []).map(publishEditorFile),

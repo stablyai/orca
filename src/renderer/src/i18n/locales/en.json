@@ -22640,6 +22640,7 @@
         "compactionTokensBefore": "from {{before}} tokens",
         "compactionTokensAfter": "now {{after}} tokens"
       },
+      "toggleWorkspaceTerminal": "Toggle workspace terminal",
       "composer": {
         "send": "Send",
         "planMode": "Plan",
@@ -23271,6 +23272,12 @@
       "copyCode": "Copy code",
       "wrapLines": "Wrap lines",
       "disableLineWrap": "Disable line wrap",
+      "codeRun": "Run in floating panel",
+      "codeRunAgain": "Run again in floating panel",
+      "codeRunRunning": "Running in floating panel",
+      "codeRunStopWaiting": "Stop waiting for output",
+      "codeRunAddOutput": "Add output to chat",
+      "codeRunExit": "Exit {{code}}",
       "htmlPreview": "HTML preview",
       "htmlView": "HTML view",
       "htmlViewCode": "Code",
@@ -24997,6 +25004,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Move Tab to Floating Panel",
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
         "copySessionIdSuccess": "Session ID copied",
@@ -26142,6 +26150,9 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Workspace floating panel"
     }
   },
   "dashboardPopout": {
@@ -28675,6 +28686,7 @@
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",
       "sidebarFocusWorktreeList": "Focus worktree list",
+      "worktreeFloatingPanelToggle": "Toggle workspace floating panel",
       "tabNewTerminal": "New terminal tab",
       "tabNewAgent": "New agent tab (default agent)",
       "tabNewBrowser": "New browser tab",

@@ -22387,6 +22387,7 @@
         "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
         "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent."
       },
+      "toggleWorkspaceTerminal": "Afficher/masquer le terminal de l’espace de travail",
       "composer": {
         "planMode": "Planifier",
         "imageUnavailable": "Aperçu indisponible",
@@ -23127,6 +23128,12 @@
       "copyCode": "Copier le code",
       "wrapLines": "Retour à la ligne",
       "disableLineWrap": "Désactiver le retour à la ligne",
+      "codeRun": "Exécuter dans le panneau flottant",
+      "codeRunAgain": "Réexécuter dans le panneau flottant",
+      "codeRunRunning": "Exécution dans le panneau flottant",
+      "codeRunStopWaiting": "Ne plus attendre la sortie",
+      "codeRunAddOutput": "Ajouter la sortie au chat",
+      "codeRunExit": "Code de sortie {{code}}",
       "htmlPreview": "Aperçu HTML",
       "htmlView": "Vue HTML",
       "htmlViewCode": "Code",
@@ -25036,6 +25043,7 @@
       "useKnownId": "Utiliser l’identifiant utilisateur connu « {{value0}} »"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Déplacer l'onglet vers le panneau flottant",
       "TerminalContextMenu": {
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
@@ -26206,6 +26214,9 @@
       "web": {
         "pairFromTerminal": "Pour appairer un téléphone avec ce serveur, ouvrez un terminal et exécutez `orca pair --mobile`."
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Panneau flottant de l’espace de travail"
     }
   },
   "dashboardPopout": {
@@ -28853,6 +28864,7 @@
       "voiceDictation": "Dictée",
       "sidebarExplorerToggle": "Afficher l'explorateur",
       "sidebarFocusWorktreeList": "Placer le focus sur la liste des worktrees",
+      "worktreeFloatingPanelToggle": "Afficher/masquer le panneau flottant de l’espace de travail",
       "tabNewTerminal": "Nouvel onglet de terminal",
       "tabNewAgent": "Nouvel onglet d'agent (agent par défaut)",
       "tabNewBrowser": "Nouvel onglet de navigateur",

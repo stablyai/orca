@@ -3,6 +3,7 @@ import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assem
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { requestWorktreeFloatingPanelFocus } from '@/components/worktree-floating-panel/worktree-floating-panel-focus-request'
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '../../components/mobile/pairing/desktop-pairing-notification-subscription'
 import { showDesktopPairingNotificationToast } from '../../components/mobile/pairing/DesktopPairingNotificationToast'
@@ -218,6 +219,16 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   unsubs.push(
     window.api.ui.onToggleFloatingTerminal(() => {
       window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
+    })
+  )
+
+  unsubs.push(
+    window.api.ui.onToggleWorktreeFloatingPanel(() => {
+      const store = useAppStore.getState()
+      if (store.activeWorktreeId) {
+        requestWorktreeFloatingPanelFocus(store.activeWorktreeId)
+        store.toggleWorktreeFloatingPanel(store.activeWorktreeId)
+      }
     })
   )
 

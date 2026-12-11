@@ -51,6 +51,8 @@ export type LayoutCommand =
       /** A live terminal no pane shows: its pane when main holds one, else this tab, bound to it. */
       adopt?: LiveTerminalAdoption
       split?: NewGroupSplit
+      /** With `split`: the new group is the workspace's floating group. Older hosts drop it. */
+      floating?: true
     })
   | (On & {
       type: 'splitPane'

@@ -83,6 +83,7 @@ function saveWorkspace(
         worktreeId,
         activeTabId: activeTabId && group.tabOrder.includes(activeTabId) ? activeTabId : null,
         tabOrder: group.tabOrder,
+        ...pickStoredFields(group, ['floating']),
         ...(selection?.recentTabIds
           ? {
               recentTabIds: selection.recentTabIds.filter((tabId) => group.tabOrder.includes(tabId))

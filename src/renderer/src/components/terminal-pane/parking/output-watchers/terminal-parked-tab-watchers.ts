@@ -174,6 +174,8 @@ export type ParkedTerminalTabWatcherSyncEntry = {
   parkedTabIds: ReadonlySet<string>
   /** Parked-equivalent tabs whose pane has not restored the current title. */
   restoreTitleOnStartTabIds?: ReadonlySet<string>
+  /** Every live terminal tab of the worktree, when `tabs` is only one group-scoped layer's share. */
+  liveTabIds?: ReadonlySet<string>
 }
 
 function startOrReconcileParkedTabWatchers(
@@ -203,7 +205,9 @@ export function syncParkedTerminalTabWatchersForWorkspaces(
   entriesByWorktreeId: ReadonlyMap<string, ParkedTerminalTabWatcherSyncEntry>
 ): void {
   for (const [worktreeId, entry] of entriesByWorktreeId) {
-    const liveTabIds = new Set(entry.tabs.map((tab) => tab.id))
+    const syncedTabIds = new Set(entry.tabs.map((tab) => tab.id))
+    // Why: a group-scoped layer syncs only its share, so "closed" must read every live tab.
+    const liveTabIds = entry.liveTabIds ?? syncedTabIds
     for (const tabId of Array.from(parkedWatchersByTabId.workspaceTabIds(worktreeId))) {
       const watcherEntry = parkedWatchersByTabId.get(tabId)
       if (!watcherEntry) {
@@ -211,7 +215,11 @@ export function syncParkedTerminalTabWatchersForWorkspaces(
       }
       if (!liveTabIds.has(tabId)) {
         disposeClosedParkedTabWatchers(tabId, watcherEntry)
-      } else if (!entry.parkedTabIds.has(tabId) && watcherEntry.disposersByPtyId.size > 0) {
+      } else if (
+        syncedTabIds.has(tabId) &&
+        !entry.parkedTabIds.has(tabId) &&
+        watcherEntry.disposersByPtyId.size > 0
+      ) {
         disposeParkedTabWatchers(tabId)
       }
     }
@@ -231,6 +239,7 @@ export function syncParkedTerminalTabWatchers(args: {
   parkedTabIds: ReadonlySet<string>
   /** Parked-equivalent tabs whose pane has not restored the current title. */
   restoreTitleOnStartTabIds?: ReadonlySet<string>
+  liveTabIds?: ReadonlySet<string>
 }): void {
   syncParkedTerminalTabWatchersForWorkspaces(
     new Map([
@@ -241,7 +250,8 @@ export function syncParkedTerminalTabWatchers(args: {
           parkedTabIds: args.parkedTabIds,
           ...(args.restoreTitleOnStartTabIds
             ? { restoreTitleOnStartTabIds: args.restoreTitleOnStartTabIds }
-            : {})
+            : {}),
+          ...(args.liveTabIds ? { liveTabIds: args.liveTabIds } : {})
         }
       ]
     ])

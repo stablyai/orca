@@ -1,6 +1,7 @@
 import type { AppState } from '../../types'
 import type { RecordDraft } from '../../record-transitions/keyed-record-transitions'
-import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { collapseWorktreeGroupLayoutAmong } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { removesEmptiedGroup } from '../../../../../shared/floating-tab-group'
 
 export type GroupLayoutDrafts = {
   groups: RecordDraft<AppState['groupsByWorktree'][string]>
@@ -28,14 +29,13 @@ export function collapseEmptiedKeptGroups(
       if (groups.length <= 1 || !layout) {
         break
       }
-      groups = groups.filter((candidate) => candidate.id !== group.id)
+      // The last main group stays, emptied, while the floating group lives beside it.
+      if (!removesEmptiedGroup(group, groups)) {
+        continue
+      }
       const activeGroupId = drafts.activeGroups.get(worktreeId)
-      const collapsed = collapseWorktreeGroupLayout(
-        layout,
-        activeGroupId,
-        group.id,
-        groups[0]?.id ?? null
-      )
+      const collapsed = collapseWorktreeGroupLayoutAmong(layout, activeGroupId, group.id, groups)
+      groups = groups.filter((candidate) => candidate.id !== group.id)
       if (collapsed.layout) {
         drafts.layout.set(worktreeId, collapsed.layout)
       } else {

@@ -21548,6 +21548,7 @@
         "pickDropsApprovals": "该智能体无法在操作前请求批准，而此聊天要求批准，因此将继续使用当前智能体。",
         "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。"
       },
+      "toggleWorkspaceTerminal": "切换工作区终端",
       "composer": {
         "planMode": "规划",
         "send": "发送",
@@ -22253,6 +22254,12 @@
       "copyCode": "复制代码",
       "wrapLines": "自动换行",
       "disableLineWrap": "关闭自动换行",
+      "codeRun": "在浮动面板中运行",
+      "codeRunAgain": "在浮动面板中重新运行",
+      "codeRunRunning": "正在浮动面板中运行",
+      "codeRunStopWaiting": "停止等待输出",
+      "codeRunAddOutput": "将输出添加到聊天",
+      "codeRunExit": "退出码 {{code}}",
       "context": {
         "unavailable": "上下文用量暂时未知，将在智能体下次响应后提供",
         "summary": "上下文：{{used}}/{{window}} token（{{percent}}%），根据上一次响应的估算值",
@@ -23980,6 +23987,7 @@
       "startSessionSentence": "开始会话"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "将标签页移至浮动面板",
       "TerminalContextMenu": {
         "copySessionId": "复制会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
@@ -25274,6 +25282,9 @@
       "web": {
         "pairFromTerminal": "要将手机与此服务器配对，请打开终端并运行 `orca pair --mobile`。"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作区浮动面板"
     }
   },
   "dashboardPopout": {
@@ -28410,6 +28421,7 @@
       "voiceDictation": "听写",
       "sidebarExplorerToggle": "显示资源管理器",
       "sidebarFocusWorktreeList": "聚焦工作树列表",
+      "worktreeFloatingPanelToggle": "切换工作区浮动面板",
       "tabNewTerminal": "新建终端标签页",
       "tabNewAgent": "新建智能体标签页（默认智能体）",
       "tabNewBrowser": "新建浏览器标签页",

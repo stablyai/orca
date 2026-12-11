@@ -735,6 +735,7 @@
 .pane-title-close[data-state='instant-open'],
 .pane-title-split-trigger:hover,
 .pane-title-split-trigger:active,
+.pane-title-split-trigger[aria-pressed='true'],
 .pane-title-split-trigger[data-state='delayed-open'],
 .pane-title-split-trigger[data-state='instant-open'] {
   background: transparent;

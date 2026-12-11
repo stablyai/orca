@@ -21671,6 +21671,7 @@
         "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
         "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。"
       },
+      "toggleWorkspaceTerminal": "ワークスペースのターミナルの切り替え",
       "composer": {
         "planMode": "計画",
         "send": "送信",
@@ -22362,6 +22363,12 @@
       "copyCode": "コードをコピーする",
       "wrapLines": "行を折り返す",
       "disableLineWrap": "行の折り返しを無効にする",
+      "codeRun": "フローティングパネルで実行",
+      "codeRunAgain": "フローティングパネルで再実行",
+      "codeRunRunning": "フローティングパネルで実行中",
+      "codeRunStopWaiting": "出力の待機をやめる",
+      "codeRunAddOutput": "出力をチャットに追加",
+      "codeRunExit": "終了コード {{code}}",
       "htmlPreview": "HTML プレビュー",
       "htmlView": "HTML 表示",
       "htmlViewCode": "コード",
@@ -24103,6 +24110,7 @@
       "startSessionSentence": "セッションを開始"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "タブをフローティングパネルへ移動",
       "TerminalContextMenu": {
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",
@@ -25274,6 +25282,9 @@
       "web": {
         "pairFromTerminal": "スマートフォンをこのサーバーとペアリングするには、ターミナルを開いて `orca pair --mobile` を実行してください。"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "ワークスペースのフローティングパネル"
     }
   },
   "dashboardPopout": {
@@ -28339,6 +28350,7 @@
       "voiceDictation": "ディクテーション",
       "sidebarExplorerToggle": "エクスプローラを表示",
       "sidebarFocusWorktreeList": "ワークツリーリストにフォーカス",
+      "worktreeFloatingPanelToggle": "ワークスペースのフローティングパネルの切り替え",
       "tabNewTerminal": "新規ターミナルタブ",
       "tabNewAgent": "新規 Agent タブ（デフォルト Agent）",
       "tabNewBrowser": "新規ブラウザタブ",

@@ -21,6 +21,7 @@ import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { useAppStore } from '@/store/index'
 import { resolveDropZone } from './tab-drop-zone'
+import { isPointerOverOpenWorktreeFloatingPanel } from './tab-drag-floating-scope'
 import { translate } from '@/i18n/i18n'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import type { TabDropZone } from './tab-drag-data'
@@ -60,11 +61,18 @@ function resolvePaneDropTarget(
   layerRect: DOMRect,
   point: { x: number; y: number }
 ): PaneDropTarget | null {
+  // Sessions resume in the main layout only: the floating panel offers no agents.
+  if (isPointerOverOpenWorktreeFloatingPanel(worktreeId, point)) {
+    return null
+  }
   const elements = Array.from(
     document.querySelectorAll<HTMLElement>('[data-tab-group-body-id][data-worktree-id]')
   )
   for (const element of elements) {
-    if (element.dataset.worktreeId !== worktreeId) {
+    if (
+      element.dataset.worktreeId !== worktreeId ||
+      element.closest('[data-worktree-floating-panel]')
+    ) {
       continue
     }
     const groupId = element.dataset.tabGroupBodyId

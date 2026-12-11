@@ -74,7 +74,7 @@ export function adoptGrouplessTabs(
       }
     }
     const orphanIds = tabs.filter((tab) => !owningGroupIdByTabId.has(tab.id)).map((tab) => tab.id)
-    const host: TabGroup = groups[0] ?? {
+    const host: TabGroup = groups.find((group) => group.floating !== true) ?? {
       id: createBrowserUuid(),
       worktreeId,
       activeTabId: null,
@@ -97,10 +97,14 @@ export function adoptGrouplessTabs(
         ? { ...tab, groupId: owningGroupId }
         : tab
     })
-    if (orphanIds.length) {
-      groupsByWorktree[worktreeId] = [adopted, ...groups.slice(1)]
+    // A workspace whose only group floats also gets a main group, so the panel is never its active group.
+    if (orphanIds.length || (groups.length > 0 && !groups.includes(host))) {
+      const nextGroups = groups.includes(host)
+        ? groups.map((group) => (group === host ? adopted : group))
+        : [adopted, ...groups]
+      groupsByWorktree[worktreeId] = nextGroups
       activeGroupIdByWorktree[worktreeId] ??= adopted.id
-      layoutByWorktree[worktreeId] ??= { type: 'leaf', groupId: adopted.id }
+      layoutByWorktree[worktreeId] = layoutSpanningGroups(nextGroups, layoutByWorktree[worktreeId])
     }
   }
 }
