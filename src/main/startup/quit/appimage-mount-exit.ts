@@ -2,7 +2,7 @@
 // still exiting after main SIGBUS. Kill Crashpad; lend the pipe to an off-mount watcher that waits.
 // Main-process crashes bypass exit hooks, so the handler may still fault after writing the dump.
 
-import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { readdir, readFile, readlink, realpath, stat } from 'node:fs/promises'
 // posix: /proc paths are Linux-only, and tests run this matcher on every host.
 import { posix } from 'node:path'
@@ -169,20 +169,35 @@ async function isRunningFromOwnMount(runtimeRoot: string): Promise<boolean> {
   }
 }
 
-/** Use Node's final exit phase because Electron can defer will-quit. */
-export async function installAppImageMountExit(): Promise<void> {
+/** Register Node's exit hook synchronously (before preflight can exit) while discovering /proc state async. */
+export function installAppImageMountExit(): Promise<void> {
   const runtimeRoot = posix.dirname(process.execPath)
   // Validate now because the AppImage may be moved, replaced or deleted before exit.
   const identity = resolveAppImageRuntimeIdentity()
-  if (!identity || !(await isRunningFromOwnMount(runtimeRoot))) {
-    return
+  if (!identity) {
+    return Promise.resolve()
   }
-  const [keepaliveFd, sessionId] = await Promise.all([
-    findKeepaliveFd(identity.appImagePath).catch(() => null),
-    readSelfSessionId()
-  ])
   const handlerPath = posix.join(runtimeRoot, 'chrome_crashpad_handler')
-  process.once('exit', () => {
+  let ownMount: boolean | null = null
+  let keepaliveFd: number | null = null
+  let sessionId: string | null = null
+
+  const onExit = (): void => {
+    if (ownMount === false) {
+      return
+    }
+    if (ownMount === null) {
+      try {
+        const [rootDev, parentDev] = [runtimeRoot, posix.dirname(runtimeRoot)].map(
+          (dir) => statSync(dir).dev
+        )
+        if (rootDev === parentDev) {
+          return
+        }
+      } catch {
+        return
+      }
+    }
     const helpers: string[] = []
     for (const pid of listPidsSync()) {
       const executable = readLinkSync(`/proc/${pid}/exe`)
@@ -228,5 +243,19 @@ export async function installAppImageMountExit(): Promise<void> {
     } catch {
       // Without a watcher the runtime unmounts when main exits, as before.
     }
-  })
+  }
+
+  process.once('exit', onExit)
+
+  return (async () => {
+    ownMount = await isRunningFromOwnMount(runtimeRoot)
+    if (!ownMount) {
+      process.off('exit', onExit)
+      return
+    }
+    ;[keepaliveFd, sessionId] = await Promise.all([
+      findKeepaliveFd(identity.appImagePath).catch(() => null),
+      readSelfSessionId()
+    ])
+  })()
 }

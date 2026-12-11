@@ -112,7 +112,8 @@ vi.mock('node:fs', async (importOriginal) => {
     ...actual,
     readdirSync: vi.fn((dir: string) => readProcDir(dir)),
     readlinkSync: vi.fn((path: string) => readProcLink(path)),
-    readFileSync: vi.fn((path: string) => readProcFile(path))
+    readFileSync: vi.fn((path: string) => readProcFile(path)),
+    statSync: vi.fn((path: string) => ({ dev: path === MOUNT ? 2 : 1 }))
   }
 })
 
@@ -145,8 +146,13 @@ describe('installAppImageMountExit', () => {
       isAppImage ? { appImagePath: APPIMAGE } : null
     )
     const once = vi.spyOn(process, 'once').mockReturnValue(process)
+    const off = vi.spyOn(process, 'off').mockReturnValue(process)
     await installAppImageMountExit()
-    return once.mock.calls.find(([event]) => event === 'exit')?.[1]
+    const handler = once.mock.calls.find(([event]) => event === 'exit')?.[1]
+    if (handler && off.mock.calls.some(([event, fn]) => event === 'exit' && fn === handler)) {
+      return undefined
+    }
+    return handler
   }
 
   it('SIGKILLs only this launch Crashpad handler', async () => {
@@ -155,6 +161,39 @@ describe('installAppImageMountExit', () => {
     ;(await installExitHook(true))?.()
 
     expect(kill.mock.calls).toEqual([[40, 'SIGKILL']])
+  })
+
+  it('SIGKILLs Crashpad even if preflight exits synchronously before async discovery finishes', async () => {
+    procs = defaultProcs()
+    process.execPath = `${MOUNT}/orca-ide`
+    vi.mocked(resolveAppImageRuntimeIdentity).mockReturnValue({ appImagePath: APPIMAGE })
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    const once = vi.spyOn(process, 'once').mockReturnValue(process)
+    const pending = installAppImageMountExit()
+    const handler = once.mock.calls.find(([event]) => event === 'exit')?.[1]
+    expect(handler).toBeDefined()
+
+    // Invoke synchronously before awaiting the async discovery promise.
+    handler?.()
+    await pending
+
+    expect(kill.mock.calls).toEqual([[40, 'SIGKILL']])
+  })
+
+  it('does not SIGKILL Crashpad on early synchronous exit under extract-and-run', async () => {
+    procs = defaultProcs()
+    process.execPath = '/tmp/appimage_extracted_0123abcd/orca-ide'
+    vi.mocked(resolveAppImageRuntimeIdentity).mockReturnValue({ appImagePath: APPIMAGE })
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    const once = vi.spyOn(process, 'once').mockReturnValue(process)
+    vi.spyOn(process, 'off').mockReturnValue(process)
+    const pending = installAppImageMountExit()
+    const handler = once.mock.calls.find(([event]) => event === 'exit')?.[1]
+
+    handler?.()
+    await pending
+
+    expect(kill.mock.calls).toEqual([])
   })
 
   it("lends the FUSE server's write-paired pipe to a watcher of main-session helpers only", async () => {
