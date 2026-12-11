@@ -1,4 +1,6 @@
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
+import { getWorkspaceStatus } from '../workspace/status/workspace-statuses'
+import type { WorkspaceStatus, WorkspaceStatusDefinition } from '../worktree/types'
 import { DONE_WORKSPACE_STATUS_ID } from '../workspace/status/workspace-status-defaults'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import {
@@ -90,6 +92,18 @@ export function isHiddenByWorkspaceStatus<Row>(
     filters.hideWorkspacesByStatus &&
     filters.hiddenWorkspaceStatusIds.includes(read.workspaceStatus(row))
   )
+}
+
+/** A row's status as its own host files it. A paired runtime's row keeps its id: the listing host's columns
+ *  may lack that runtime's own, and their default would misfile it. */
+export function getWorkspaceStatusOnHost(
+  row: { workspaceStatus?: WorkspaceStatus },
+  hostId: string | null | undefined,
+  statuses: readonly WorkspaceStatusDefinition[]
+): string {
+  return parseExecutionHostId(hostId)?.kind === 'runtime' && row.workspaceStatus
+    ? row.workspaceStatus
+    : getWorkspaceStatus(row, statuses)
 }
 
 /** Exempt the main checkout from sleeping sweeps, including detached/offline mains that may be a project’s only entry point (#8873). */
