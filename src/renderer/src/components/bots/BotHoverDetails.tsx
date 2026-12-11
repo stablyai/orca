@@ -1,4 +1,6 @@
+import { Suspense } from 'react'
 import { Circle, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -24,12 +26,16 @@ import {
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
-import { BotHoverNeedsYou } from './BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+
+const LazyBotHoverNeedsYou = lazyWithRetry(
+  () => import('./BotHoverNeedsYou').then((module) => ({ default: module.BotHoverNeedsYou })),
+  { reloadKey: 'bot-hover-needs-you' }
+)
 
 /** Shared row facts. The collapsed preview reads them only while the card is open. */
 export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
@@ -157,7 +163,11 @@ export function BotHoverDetails({
       {line?.kind === 'needYouElsewhere' ? null : (
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
       )}
-      {down || bot.paused ? null : <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />}
+      {down || bot.paused ? null : (
+        <Suspense fallback={null}>
+          <LazyBotHoverNeedsYou bot={bot} onReview={onOpenHome} />
+        </Suspense>
+      )}
     </div>
   )
 }

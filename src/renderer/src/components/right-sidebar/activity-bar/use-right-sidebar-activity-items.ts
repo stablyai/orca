@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -31,10 +32,8 @@ import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
-import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
-import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
-import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import { useBotRightSidebarBadgeStore } from './bot-right-sidebar-badge-store'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -74,18 +73,15 @@ export function useRightSidebarActivityItems({
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
-  const groupMembers = useBotGroupMembers(group)
-  const now = useBotNow(bot)
-  const { needs } = now
-  // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts
-  // its members' as their own tabs do, published by its open panel.
-  const botNeedsYou = useBotNeedsYouCount(bot, now)
-  const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
-  const needsYou = isGroupHome ? groupNeedsYou : botNeedsYou
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
-  // The same read as Activity's count, so connector reads aren't repeated for the tab.
-  const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
+  const { needsYou, connectorsNeedingOwner } = useBotRightSidebarBadgeStore(
+    useShallow((s) =>
+      showsHomeTab && s.workspaceKey === physicalActiveWorktreeId
+        ? { needsYou: s.needsYou, connectorsNeedingOwner: s.connectorsNeedingOwner }
+        : { needsYou: 0, connectorsNeedingOwner: 0 }
+    )
+  )
   const hasChatWorkers = useFocusedChatWorkers(rightSidebarOpen && !isBot).workers.length > 0
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const hasRemoteHost = useAppStore((s) =>

@@ -45,6 +45,7 @@ import {
 } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { ActivityBarPositionMenuHost } from './activity-bar/lazy-activity-bar-position-menu'
+import { BotRightSidebarBadgeSyncHost } from './activity-bar/lazy-bot-right-sidebar-badge-sync'
 import { useActivityBarContextPlugin } from './activity-bar/use-activity-bar-context-plugin'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
 import { RightSidebarPanelCard } from './layout/right-sidebar-panel-card'
@@ -327,6 +328,7 @@ function RightSidebarInner(): React.JSX.Element {
         }
       }}
     >
+      <BotRightSidebarBadgeSyncHost workspaceKey={activeFolderWorkspaceKey} />
       <div
         ref={containerRef}
         // main.css [data-shell-card] lets the open panel reach the window's right edge.
