@@ -106,10 +106,11 @@ const TIFF_TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4]
 const TIFF_COMPRESSION = 259
 
 /** The first directory of a TIFF: its compression and whether another page follows; null when a
- *  directory entry claims more data than the file holds, which a decoder would try to allocate. */
+ *  directory entry claims more data than the file holds, which a decoder would try to allocate.
+ *  `nextOffset` is where the 4-byte pointer to the following directory sits. */
 export function tiffFirstPage(
   view: DataView
-): { compression: number; severalPages: boolean } | null {
+): { compression: number; severalPages: boolean; nextOffset: number } | null {
   if (view.byteLength < 8) {
     return null
   }
@@ -136,5 +137,5 @@ export function tiffFirstPage(
         type === 3 ? view.getUint16(entry + 8, little) : view.getUint32(entry + 8, little)
     }
   }
-  return { compression, severalPages: view.getUint32(next, little) !== 0 }
+  return { compression, severalPages: view.getUint32(next, little) !== 0, nextOffset: next }
 }
