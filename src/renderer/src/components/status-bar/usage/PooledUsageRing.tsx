@@ -160,7 +160,8 @@ export function PooledUsageRing({
               : singleStrokeClass
             const baseOpacity = segment.stale ? 0.35 : 1
             const emphasized = highlightedAccountId === segment.id
-            const opacity = highlightedAccountId === null || emphasized ? baseOpacity : 0.2
+            // Why: hover shows the account's full color even when its reading is stale.
+            const opacity = emphasized ? 1 : highlightedAccountId === null ? baseOpacity : 0.15
             // Why: the ring keeps 2px of slack outside the stroke, so +4 widens it without clipping.
             const segmentStyle = emphasized
               ? { opacity, strokeWidth: strokeWidth + 4 }
