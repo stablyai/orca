@@ -96,6 +96,9 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       cause,
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
+      ...('evictionReason' in ending && ending.evictionReason
+        ? { evictionReason: ending.evictionReason }
+        : {}),
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
       recorded,
       requestedAt: session.journal.cursor()
@@ -265,6 +268,7 @@ export async function evictOwnedStructuredAgentSessions(
           if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
+              evictionReason: `host-${trigger}`,
               quit: trigger
             })
           }

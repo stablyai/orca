@@ -33,7 +33,7 @@ export type StructuredAgentSessionIdleSweepDeps = {
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
   store: StructuredAgentSessionCurrentWorkHost['store']
   /** Already inside nonreentrant session serialization. */
-  stopAgent: (sessionId: string) => Promise<void>
+  stopAgent: (sessionId: string, releasing: boolean) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -232,7 +232,7 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(sessionId)
+      await this.deps.stopAgent(sessionId, releasing)
     }
     await this.deps.closeConversation(sessionId)
     return null
