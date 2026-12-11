@@ -1,6 +1,7 @@
 // Usage: node config/scripts/runtime-verification/bots/check-bot-automation-row-actions-tab.mjs [--out dir]
 // In a bot's Activity panel, Tab from an automation row's title reaches its Pause, then its "…"; Enter on
-// "…" opens its menu. Hover-hidden actions must stay focusable, so Tab never drops focus to the page.
+// "…" opens its menu. Hover-hidden actions must stay focusable, so Tab never drops focus to the page. A
+// mouse-clicked action hides again once the pointer leaves.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -35,6 +36,12 @@ try {
       ['ready', 'error'].includes(document.documentElement.dataset.fixtureState)
     )
     assert.equal(await page.getAttribute('html', 'data-fixture-state'), 'ready')
+    const sweepPause = page.getByRole('button', { name: 'Pause: GitHub P0 issue sweep' })
+    const sweepActions = await sweepPause.evaluateHandle((button) => button.parentElement)
+    await page.locator('[data-bot-panel-row]').filter({ hasText: 'GitHub P0 issue sweep' }).hover()
+    await sweepPause.click()
+    await page.mouse.move(790, 590)
+    assert.equal(await sweepActions.evaluate((element) => getComputedStyle(element).opacity), '0')
     // A key press first, so the title holds keyboard focus as it would when tabbed to.
     await page.keyboard.press('Shift')
     const title = page.getByRole('button', { name: /^Morning standup digest/ })
