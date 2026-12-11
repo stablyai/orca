@@ -8,8 +8,8 @@ import type {
 } from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -99,7 +99,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'cookie import': async ({ flags, client, cwd, json }) => {
     const browserFamily = getRequiredStringFlag(flags, 'from')
     const browserProfile = getPresentStringFlag(flags, 'browser-profile')
-    const domains = getRepeatedStringFlag(flags, 'domain')
+    const domains = getPresentNonBlankRepeatedStringFlag(flags, 'domain')
     if (domains.length === 0) {
       throw new RuntimeClientError(
         'invalid_argument',
