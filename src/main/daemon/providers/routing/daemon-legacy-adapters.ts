@@ -109,13 +109,29 @@ export async function createLegacyDaemonAdapters(
   const endpoints = await discoverLegacyDaemonEndpoints(runtimeDir)
   const remaining: DiscoveredLegacyDaemonEndpoint[] = []
   for (const endpoint of endpoints) {
-    if (
-      currentEndpoint &&
-      endpoint.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION &&
-      (await tryCrossProtocolDaemonHandover({ legacy: endpoint, current: currentEndpoint })) ===
-        'retired'
-    ) {
-      continue
+    if (currentEndpoint && endpoint.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION) {
+      const handover = await tryCrossProtocolDaemonHandover({
+        legacy: endpoint,
+        current: currentEndpoint
+      })
+      if (handover === 'retired') {
+        continue
+      }
+      // If the legacy daemon exited while disconnecting or before its retirement reply arrived,
+      // skip mounting a dead adapter whose missing PID would permanently block exit proof.
+      if (
+        !(await probeSocket(endpoint.socketPath)) &&
+        !(await legacyDaemonMayStillRun(runtimeDir, endpoint.protocolVersion))
+      ) {
+        for (const stalePath of [endpoint.pidPath, endpoint.tokenPath]) {
+          try {
+            await unlink(stalePath)
+          } catch {
+            // Stale-record cleanup must not block discovery.
+          }
+        }
+        continue
+      }
     }
     remaining.push(endpoint)
   }

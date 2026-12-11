@@ -148,13 +148,16 @@ export class DaemonHandoverController {
     ctx: DaemonHandoverContext
   ): Promise<CompleteHandoverRetirementResult> {
     this.retired = true
-    this.exporting = false
     ctx.log().log('handover-retirement-begin')
-    detachTerminalHostSessionsForHandover(ctx.hostHandover())
-    const exportedClient = this.exportedRustClient
-    this.exportedRustClient = null
-    if (!exportedClient || getActiveRustPtyHostClient() === exportedClient) {
-      await detachSharedRustPtyHostClient()
+    try {
+      detachTerminalHostSessionsForHandover(ctx.hostHandover())
+      const exportedClient = this.exportedRustClient
+      this.exportedRustClient = null
+      if (!exportedClient || getActiveRustPtyHostClient() === exportedClient) {
+        await detachSharedRustPtyHostClient()
+      }
+    } finally {
+      this.exporting = false
     }
     if (!ctx.relays().idle()) {
       ctx.log().log('handover-retirement-kept-for-chats')

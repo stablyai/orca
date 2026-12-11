@@ -465,6 +465,18 @@ describe.skipIf(process.platform === 'win32')(
         )
         expect(secondExport).toEqual({ ok: false, reason: 'handover_already_retired' })
 
+        const refusedRelay = await oldClient.request<{ refused?: string }>('relaySpawn', {
+          spec: {
+            command: process.execPath,
+            args: ['-e', 'process.exit(0)'],
+            cwd: dir,
+            ownerExecutable,
+            env: { PATH: '/usr/bin:/bin' }
+          },
+          chatKey: 'chat-refused-after-export'
+        })
+        expect(refusedRelay).toEqual({ refused: 'unavailable' })
+
         await access(sockOld)
         await access(tokOld)
         await access(pidOld)
