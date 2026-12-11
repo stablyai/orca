@@ -8663,7 +8663,13 @@
           "attachWhileSending": "Wait for the current feedback to finish sending before attaching more images.",
           "imagesNotDelivered": "Feedback sent, but image delivery could not be confirmed.",
           "imagesRejected": "Feedback sent. Your screenshots were too large to upload and were not included.",
-          "imagesNotIncluded": "Feedback sent. Your screenshots could not be uploaded and were not included."
+          "imagesNotIncluded": "Feedback sent. Your screenshots could not be uploaded and were not included.",
+          "updateFirstTitle": "Update Orca first?",
+          "updateFirstDescription": "New version {{version}} is out and may already fix this.",
+          "updateFirstScreenshotsLost": "Screenshots won't be kept after the restart.",
+          "sendAnyway": "Send anyway",
+          "updateFirstStopped": "The update didn't finish.",
+          "updateFirstTextKept": "Your text will be back the next time you send feedback."
         },
         "SidebarFilter": {
           "e3b3898218": "Add project",
