@@ -1,6 +1,7 @@
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
@@ -11,6 +12,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { AppState } from '@/store/types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
@@ -115,6 +117,14 @@ export function createActivityThreadActions({
     const activated = useAppStore.getState()
     const liveTabs = activated.tabsByWorktree[thread.worktree.id] ?? []
     if (!liveTabs.some((tab) => tab.id === thread.tab.id)) {
+      // A chat with no tab here (a bot's background run, a closed chat) opens as its history row does.
+      const sessionId = chatPaneKeySessionId(thread.paneKey)
+      if (sessionId && !isFloatingTerminal) {
+        void activateAiVaultStructuredSession({
+          structuredSession: { workspaceId: thread.worktree.id, sessionId },
+          executionHostId
+        })
+      }
       // Retained threads may outlive their tab; keep the workspace activated without focusing an unrelated sibling.
       return
     }
