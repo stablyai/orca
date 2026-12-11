@@ -1,8 +1,3 @@
-import { ensureSimulatorTab } from '@/lib/simulator/tabs/ensure-simulator-tab'
-import {
-  isManualSimulatorLaunchPending,
-  rememberPrelaunchedSimulatorSession
-} from '@/lib/simulator/launch/simulator-launch-coordination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 export function registerContentCreationIpcBridge(
@@ -24,17 +19,27 @@ export function registerContentCreationIpcBridge(
         publish()
         return
       }
-      if (isManualSimulatorLaunchPending(worktreeId)) {
-        // Why: manual launches pre-attach so the ready pane opens in the right split, not as a hidden tab in this group.
-        rememberPrelaunchedSimulatorSession(worktreeId, info)
-        return
-      }
-      ensureSimulatorTab(worktreeId, {
-        surfacePane: false,
-        executionHostId: LOCAL_EXECUTION_HOST_ID
-      })
-      // A watcher can find an already-mounted simulator; publish stream info without reattaching it.
-      window.setTimeout(publish, 0)
+      void Promise.all([
+        import('@/lib/simulator/tabs/ensure-simulator-tab'),
+        import('@/lib/simulator/launch/simulator-launch-coordination')
+      ]).then(
+        ([
+          { ensureSimulatorTab },
+          { isManualSimulatorLaunchPending, rememberPrelaunchedSimulatorSession }
+        ]) => {
+          if (isManualSimulatorLaunchPending(worktreeId)) {
+            // Why: manual launches pre-attach so the ready pane opens in the right split, not as a hidden tab in this group.
+            rememberPrelaunchedSimulatorSession(worktreeId, info)
+            return
+          }
+          ensureSimulatorTab(worktreeId, {
+            surfacePane: false,
+            executionHostId: LOCAL_EXECUTION_HOST_ID
+          })
+          // A watcher can find an already-mounted simulator; publish stream info without reattaching it.
+          window.setTimeout(publish, 0)
+        }
+      )
     }
   )
   if (unsubscribeEmulatorAutoAttach) {
@@ -45,14 +50,14 @@ export function registerContentCreationIpcBridge(
     if (isRuntimeEnvironmentActive()) {
       return
     }
-    ensureSimulatorTab(worktreeId, {
-      surfacePane: true,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
+    void import('@/lib/simulator/tabs/ensure-simulator-tab').then(({ ensureSimulatorTab }) => {
+      ensureSimulatorTab(worktreeId, {
+        surfacePane: true,
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
     })
   })
   if (unsubscribeEmulatorPaneFocus) {
     unsubs.push(unsubscribeEmulatorPaneFocus)
   }
-
-  // Why: reply with the page ID so main can await registerGuest before returning to the CLI.
 }

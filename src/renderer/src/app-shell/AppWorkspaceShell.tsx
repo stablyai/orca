@@ -5,15 +5,11 @@ import { useAppStore } from '@/store/index'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
-import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
-import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
-import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import Sidebar from '../components/sidebar/index'
 import { AppRail } from '../components/app-rail/AppRail'
 import RightSidebar from '../components/right-sidebar/RightSidebar'
-import { SharedBotPendingPage } from '../components/bots/SharedBotPendingPage'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
 import { TerminalWorkbenchContainer } from '../components/terminal/workbench/TerminalWorkbenchContainer'
@@ -59,6 +55,26 @@ const BotShareReceiveFlow = lazy(() =>
 const GitHubInstallMount = lazy(() =>
   import('../components/bots/github/GitHubInstallMount').then((module) => ({
     default: module.GitHubInstallMount
+  }))
+)
+const DiscordSetupMount = lazy(() =>
+  import('@/components/bots/discord/DiscordSetupMount').then((module) => ({
+    default: module.DiscordSetupMount
+  }))
+)
+const SlackSetupMount = lazy(() =>
+  import('@/components/bots/slack/SlackSetupMount').then((module) => ({
+    default: module.SlackSetupMount
+  }))
+)
+const TelegramSetupMount = lazy(() =>
+  import('@/components/bots/telegram/TelegramSetupMount').then((module) => ({
+    default: module.TelegramSetupMount
+  }))
+)
+const SharedBotPendingPage = lazy(() =>
+  import('../components/bots/SharedBotPendingPage').then((module) => ({
+    default: module.SharedBotPendingPage
   }))
 )
 const Terminal = lazy(() => import('../components/terminal/workbench/Terminal'))
@@ -157,10 +173,10 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
-      <SlackSetupMount />
-      <DiscordSetupMount />
-      <TelegramSetupMount />
       <Suspense fallback={null}>
+        <SlackSetupMount />
+        <DiscordSetupMount />
+        <TelegramSetupMount />
         <GitHubInstallMount />
       </Suspense>
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
@@ -335,7 +351,9 @@ export function AppWorkspaceShell(props: {
                       <ActivePage layout={layout} />
                     </RecoverableRenderErrorBoundary>
                   </Suspense>
-                  <SharedBotPendingPage />
+                  <Suspense fallback={null}>
+                    <SharedBotPendingPage />
+                  </Suspense>
                 </div>
               </div>
             </div>

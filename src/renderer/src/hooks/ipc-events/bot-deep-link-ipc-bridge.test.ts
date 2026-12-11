@@ -46,7 +46,7 @@ async function openConnectorLink(source: string, sharing: boolean | null = true)
   await Promise.resolve()
   registerBotDeepLinkIpcBridge([])
   if (sharing === true || source !== 'slack') {
-    await vi.waitFor(() => expect(mocks.redeem).toHaveBeenCalled())
+    await vi.waitFor(() => expect(mocks.redeem).toHaveBeenCalled(), { timeout: 5_000 })
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
