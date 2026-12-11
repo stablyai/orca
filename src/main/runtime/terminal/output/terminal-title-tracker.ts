@@ -16,6 +16,7 @@ import {
   createTerminalTitleTracker
 } from '../../../../shared/terminal/output/terminal-output-side-effects'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { jcodePaneTitleStatus } from '../../../../shared/agent-status/title/providers/jcode-terminal-title'
 import type { TerminalGitHubPRLink } from '../../../../shared/terminal/links/terminal-github-pr-link-detector'
 
 export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends OrcaRuntimeWithEmitDaemonPtyTransientFact {
@@ -139,7 +140,8 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
             !live.programActivity &&
             !meta?.staleWorkingTitleClear &&
             !identityOnlyTitle &&
-            ptyTitleProvesAgentPresence(trackedPty, rawTitle, classifyAgentTitle(rawTitle))
+            (ptyTitleProvesAgentPresence(trackedPty, rawTitle, classifyAgentTitle(rawTitle)) ||
+              jcodePaneTitleStatus(rawTitle, this.getPaneTerminalAgent(ptyId)) === currentStatus)
           ) {
             this.onLiveTitleAgentStatusChanged(trackedPty, currentStatus, nowMs)
           }

@@ -130,3 +130,66 @@ it('streams live title transitions, not terminal text, from a connected owner PT
     rmSync(profile, { recursive: true, force: true })
   }
 })
+
+it('streams contextual Jcode title transitions without treating shell or replay titles as agent activity', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'orca-jcode-title-event-test-'))
+  setAppEnvironment({
+    getPath: () => profile,
+    getAppPath: () => profile,
+    getVersion: () => '0.0.0',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  const runtime = new OrcaRuntimeService()
+  const workspaceId = 'repo::/workspace'
+  const jcodeWorkspaceId = 'repo::/jcode-workspace'
+  const jcode = 'fixture-jcode'
+  const replayed = 'fixture-replayed'
+  const plain = 'fixture-shell'
+  const program = 'fixture-program'
+  const marker = mintServePtySessionId(workspaceId, 'jcode-control-fixture')
+  const registerJcode = (ptyId: string, leafId: string) =>
+    runtime.registerPty(ptyId, jcodeWorkspaceId, null, {
+      tabId: 'fixture-tab',
+      leafId,
+      incarnationId: `${ptyId}-incarnation`,
+      agentLaunchAuthority: { launchToken: 'fixture-jcode-token', launchAgent: 'jcode' }
+    })
+  const oscTitle = (title: string) => `\x1b]0;${title}\x07`
+  const work = oscTitle('Fixture review · work ~2m05s')
+  const idle = oscTitle('Fixture review · last ~2m05s')
+  registerJcode(jcode, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+  registerJcode(replayed, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+  runtime.registerPty(plain, workspaceId)
+  runtime.registerPty(program, workspaceId)
+  runtime.onPtySpawned(marker, 'jcode-control-incarnation')
+  const id = runtime.agentStatusEvents.start('local-cli', {})
+  try {
+    expect(runtime.getPaneTerminalAgent(jcode)).toBe('jcode')
+    expect(runtime.getPaneTerminalAgent(plain)).toBeNull()
+    runtime.seedHeadlessTerminal(replayed, work + idle)
+    await runtime.serializeHiddenOutputRecoveryBuffer(replayed)
+    runtime.onPtyData(plain, work + idle, 101)
+    runtime.onPtyData(program, '\x1b]7501;state=working:app=pi\x07', 102)
+    runtime.onPtyData(jcode, work + oscTitle('Fixture review · work ~2m06s') + idle, 103)
+    // The generic live marker also ensures the red case reads a batch without waiting for a timeout.
+    runtime.onPtyData(marker, oscTitle('✦ Gemini CLI'), 104)
+    const result = await runtime.agentStatusEvents.read('local-cli', id)
+    expect(result).toEqual({
+      kind: 'events',
+      events: [
+        { workspaceId: jcodeWorkspaceId, state: 'working' },
+        { workspaceId: jcodeWorkspaceId, state: 'waiting' },
+        { workspaceId, state: 'working' }
+      ].map((payload) => ({
+        type: 'agent.status.changed',
+        payload: { ...payload, receivedAt: expect.any(Number) }
+      }))
+    })
+  } finally {
+    runtime.agentStatusEvents.clear()
+    rmSync(profile, { recursive: true, force: true })
+  }
+})
