@@ -306,7 +306,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     response: AgentSessionPromptResponse
     fence: number
     commit: () => Promise<void>
-    /** Called once the provider's transport took a reply, with the items whose answers it carried. */
+    /** Called once Orca handed a reply to the agent's input, with the items whose answers it
+     *  carried; a write that fails after that is not seen here. */
     handedOff?: (itemIds: readonly string[]) => void
   }): Promise<void>
   setOption(
