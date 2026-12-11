@@ -1,6 +1,6 @@
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-array-items-schema'
+import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
 import {
   cancelledRequestId,
   createHttpTransport,
@@ -57,7 +57,7 @@ export class HttpBridge {
       connection: HttpConnection
     ) => UpstreamTransport = createHttpTransport,
     private readonly terminateSessionTimeoutMs = TERMINATE_SESSION_TIMEOUT_MS,
-    private readonly normalizeArrayItems = false
+    private readonly normalizeForAntigravity = false
   ) {}
 
   async run(ended: Promise<void> = waitForShutdown()): Promise<void> {
@@ -152,6 +152,10 @@ export class HttpBridge {
         return
       }
       this.pending.delete(id!)
+    } else if (upstream !== this.upstream && upstream !== this.reopeningUpstream) {
+      // Only the live or reopening session reaches the agent; shutdown clears both. A reopening
+      // session's server requests are fine: the agent's answer waits on `reopening`.
+      return
     }
     const version =
       'result' in message && id === this.initialize?.id ? message.result.protocolVersion : undefined
@@ -172,7 +176,7 @@ export class HttpBridge {
     }
     this.pending.set(message.id, {
       upstream,
-      normalize: this.normalizeArrayItems && message.method === 'tools/list'
+      normalize: this.normalizeForAntigravity && message.method === 'tools/list'
     })
     this.sending.add(message.id)
     try {

@@ -215,6 +215,12 @@ import {
   BotGitHubDefaultBot,
   BotGitHubUnlink,
   BotGitHubUsers,
+  BotLarkAppId,
+  BotLarkConnectManual,
+  BotLarkDisconnect,
+  BotLarkPeople,
+  BotLarkQrSession,
+  BotLarkStartQr,
   BotLinearDefaultBot,
   BotLinearMembers,
   BotLinearWorkspace,
@@ -226,6 +232,7 @@ import {
   BotSlackSetUp,
   BotSlackSetUpForAccount,
   BotSlackTeam,
+  BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
   BotTelegramPairingId,
@@ -281,6 +288,7 @@ import {
 } from './bots-look-around-params'
 import {
   BotActivityRead,
+  BotAsks,
   BotChat,
   BotChatAdoptContinuedHome,
   BotChatOpen,
@@ -1062,6 +1070,11 @@ import {
   SetOptionParams
 } from './structured-agent-session/structured-agent-session-core-params'
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
+import {
+  AgentSessionMcpAppCallToolParams,
+  AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppReadResourceParams
+} from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
 import {
   AcknowledgeAttentionParams,
@@ -1166,6 +1179,7 @@ import {
 } from './webhooks-params'
 import {
   WorkspaceCleanupCodexHistoryDiskUsageParams,
+  WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
@@ -1343,6 +1357,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
+  'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,
+  'agentSession.mcpAppDocument': AgentSessionMcpAppDocumentParams,
+  'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
@@ -1429,6 +1446,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
   'bots.agentChoices': BotAgentChoices,
+  'bots.asks': BotAsks,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
@@ -1521,6 +1539,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
   'bots.kickoff.retry': BotChat,
+  'bots.lark.cancelQr': BotLarkQrSession,
+  'bots.lark.checkApproval': BotLarkAppId,
+  'bots.lark.completePairing': BotLarkAppId,
+  'bots.lark.connectManual': BotLarkConnectManual,
+  'bots.lark.disconnect': BotLarkDisconnect,
+  'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.people': BotLarkPeople,
+  'bots.lark.pollQr': BotLarkQrSession,
+  'bots.lark.startQr': BotLarkStartQr,
+  'bots.lark.state': null,
   'bots.linear.members': BotLinearMembers,
   'bots.linear.setDefaultBot': BotLinearDefaultBot,
   'bots.linear.state': null,
@@ -1571,7 +1599,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.resend': BotTeamSharesRemove,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
+  'bots.telegram.claimState': BotTelegramId,
   'bots.telegram.clearWebhookAndConnect': BotTelegramPairingId,
+  'bots.telegram.connectToken': BotTelegramConnectToken,
   'bots.telegram.disconnect': BotTelegramDisconnect,
   'bots.telegram.exportDiagnostics': BotTelegramId,
   'bots.telegram.people': BotTelegramPeople,
@@ -2518,7 +2548,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
+  'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.oldOrcaChats': null,
   'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':

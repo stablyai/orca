@@ -133,7 +133,7 @@ function decryptLogins(
   for (const login of logins) {
     const version = cookieEncryptionVersion(login.encryptedPassword)
     const decrypted =
-      key && (version === 'v10' || version === 'v11')
+      key && (version === 'v10' || version === 'v11' || version === 'v12')
         ? decryptChromiumEncryptedValue(login.encryptedPassword, key)
         : null
     if (!decrypted) {
@@ -160,7 +160,7 @@ function decryptLogins(
 function needsKey(logins: readonly RawLogin[]): boolean {
   return logins.some((login) => {
     const version = cookieEncryptionVersion(login.encryptedPassword)
-    return version === 'v10' || version === 'v11'
+    return version === 'v10' || version === 'v11' || version === 'v12'
   })
 }
 
@@ -168,10 +168,12 @@ function needsKey(logins: readonly RawLogin[]): boolean {
 export async function readChromiumBrowserPasswords(input: {
   browserFamily: ChromiumBrowserDef['family']
   profileDirectory: string
+  // The install root an import already chose, so every category reads the same install.
+  rootPath?: string
   getKey?: () => Promise<EncryptionKeyResult | null>
 }): Promise<ChromiumBrowserPasswordsResult> {
   const def = CHROMIUM_BROWSERS.find((browser) => browser.family === input.browserFamily)
-  const root = def ? browserRootPath(def) : null
+  const root = def ? (input.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root) {
     return {
       ok: false,

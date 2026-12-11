@@ -287,6 +287,7 @@ export type StructuredAgentSessionHostDeps = {
   /** The launch at `fence` is over: its start or attach failed, or its provider ended in any way
    *  (while starting, at rest or mid-request, closed or stopped). Can repeat; must not throw. */
   onLaunchEnded?: (ended: { sessionId: string; fence: number }) => void
+  onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,
