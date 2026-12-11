@@ -3762,6 +3762,12 @@
       "runtimeIncompatible": "Open the chat in a native workspace on its host and try again.",
       "runtimeRepairRequired": "Review Project Runtime settings on the host and restore native Windows execution for this chat, then try again.",
       "sourceUnavailable": "Check that the chat has a saved conversation and review the agent's command and settings on the host, then try again."
+    },
+    "terminalSelection": {
+      "selectAll": "Select all"
+    },
+    "terminal": {
+      "inputLabel": "Terminal input"
     }
   },
   "chat": {
@@ -4900,7 +4906,9 @@
     },
     "fileAttachment": {
       "attachFailed": "Couldn't attach that file",
-      "uploadFailed": "Couldn't upload {{name}}"
+      "uploadFailed": "Couldn't upload {{name}}",
+      "overLimit": "{{fileName}} is over {{max}} MB",
+      "thatFile": "That file"
     },
     "promptSend": {
       "answerInTerminalView": "Answer this question in terminal view",
@@ -4915,6 +4923,12 @@
       "responseNotSent": "Response not sent",
       "responseNotSentDisconnected": "Response not sent (disconnected)",
       "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Earlier messages can't be loaded.",
+      "loadEarlierFailed": "Couldn't load earlier messages",
+      "tryAgain": "Try Again",
+      "loadingEarlier": "Loading earlier messages"
     }
   },
   "sourceControl": {
