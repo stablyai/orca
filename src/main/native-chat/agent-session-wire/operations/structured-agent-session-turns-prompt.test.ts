@@ -21,9 +21,13 @@ const card: AgentJournalRenderItem = {
   }
 }
 
-function answering(answerPrompt: StructuredAgentSessionAdapter['answerPrompt']) {
+function answering(
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'],
+  markFailure?: Error
+) {
   const marks: JournalPromptDeliveredInput[] = []
   const statuses: string[] = []
+  const warnings: string[] = []
   const live = { activeTurn: { turnId: 't', item: { itemId: 'turn-item' } }, working: true }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answering reads only these fields; the rest of the context is never touched here.
   const ctx = {
@@ -31,6 +35,10 @@ function answering(answerPrompt: StructuredAgentSessionAdapter['answerPrompt']) 
     fence: 1,
     resolvedBy: 'client',
     now: () => 2,
+    logger: {
+      warn: (message: string) => warnings.push(message),
+      error: (message: string) => warnings.push(message)
+    },
     readWork: async (read: { kind: string }) => (read.kind === 'item' ? { current: true } : live),
     adapter: { answerPrompt },
     journal: {
@@ -40,6 +48,9 @@ function answering(answerPrompt: StructuredAgentSessionAdapter['answerPrompt']) 
         statuses.push(identity.clientMessageId)
       },
       markPromptsDelivered: async (input: JournalPromptDeliveredInput) => {
+        if (markFailure) {
+          throw markFailure
+        }
         marks.push(input)
       }
     }
@@ -47,6 +58,7 @@ function answering(answerPrompt: StructuredAgentSessionAdapter['answerPrompt']) 
   return {
     marks,
     statuses,
+    warnings,
     answer: () =>
       performPrompt(ctx, { itemId, expectedRevision: 1, kind: 'question', optionId: 'main' })
   }
@@ -77,4 +89,18 @@ it('reports a handoff that failed after the save as unconfirmed, never delivered
   expect((await answer()).ok).toBe(true)
   expect(marks).toEqual([])
   expect(statuses).toEqual([`${itemId}#delivery`])
+})
+
+it('keeps a saved, handed-off answer when its delivered mark cannot be written', async () => {
+  const { marks, statuses, warnings, answer } = answering(async (input) => {
+    await input.commit()
+    input.handedOff?.([itemId])
+  }, new Error('journal_stale_fence'))
+  expect(await answer()).toEqual({
+    ok: true,
+    value: { itemId, revision: 2, resolution: expect.objectContaining({ state: 'resolved' }) }
+  })
+  expect(marks).toEqual([])
+  expect(statuses).toEqual([])
+  expect(warnings).toEqual(['marking answers delivered failed'])
 })
