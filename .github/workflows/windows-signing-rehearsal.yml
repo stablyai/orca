@@ -23,6 +23,16 @@ on:
         description: SignPath artifact configuration for the inner-binaries zip
         type: string
         default: windows-inner-binaries-zip
+      ref:
+        description: Optional git ref or commit SHA in stablyai/orca to build and sign (defaults to dispatched ref)
+        required: false
+        type: string
+        default: ''
+      version-override:
+        description: Optional e2etest version override (e.g. 1.4.306+e2etest); must carry -e2etest or +e2etest suffix
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: windows-signing-rehearsal
@@ -36,10 +46,17 @@ jobs:
       - name: Require explicit SignPath quota confirmation
         env:
           CONFIRM: ${{ inputs.confirm-quota-spend }}
+          VERSION_OVERRIDE: ${{ inputs.version-override }}
         run: |
           if [ "$CONFIRM" != "spend-signpath-quota" ]; then
             echo "::error::windows-signing-rehearsal.yml is paused to preserve remaining SignPath artifact-byte quota (~383 MB per rehearsal). Pass confirm-quota-spend=spend-signpath-quota only when explicitly authorized."
             exit 1
+          fi
+          if [ -n "$VERSION_OVERRIDE" ]; then
+            if ! [[ "$VERSION_OVERRIDE" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(-|\+)e2etest(\.[0-9A-Za-z-]+)*$ ]]; then
+              echo "::error::version-override '$VERSION_OVERRIDE' must be a valid semver carrying an -e2etest or +e2etest suffix so rehearsal builds cannot be confused with releases."
+              exit 1
+            fi
           fi
 
   # Ship the same qualified template as release-cut so the reseal over SignPath-rewritten binaries is rehearsed too.
@@ -50,7 +67,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
-      ref: ${{ github.sha }}
+      ref: ${{ inputs.ref || github.sha }}
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   rehearse:
@@ -71,8 +88,38 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.ref || github.sha }}
           # Why: nothing here pushes; keep the token out of .git/config.
           persist-credentials: false
+
+      - name: Resolve source metadata and preflight Slack webhook
+        id: resolved-source
+        shell: pwsh
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          DEFAULT_REF: ${{ github.ref_name }}
+          SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          VERSION_OVERRIDE: ${{ inputs.version-override }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SIGNING_POLICY -eq 'release-signing' -and [string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+            throw 'SLACK_WEBHOOK_URL secret is missing; aborting before SignPath release-signing submission.'
+          }
+          $sourceSha = (git rev-parse HEAD).Trim()
+          $sourceShortSha = (git rev-parse --short=12 HEAD).Trim()
+          $sourceRef = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_REF)) { $env:INPUT_REF } else { $env:DEFAULT_REF }
+          $label = if (-not [string]::IsNullOrWhiteSpace($env:VERSION_OVERRIDE)) {
+            "rehearsal-$($env:VERSION_OVERRIDE)"
+          } else {
+            "rehearsal-$sourceShortSha"
+          }
+          @(
+            "source_ref=$sourceRef"
+            "source_sha=$sourceSha"
+            "source_short_sha=$sourceShortSha"
+            "label=$label"
+          ) | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -141,6 +188,7 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # Keep capture under runner.temp; all-negation files would include checkout leftovers in app.asar.
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.version-override }}
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -235,6 +283,65 @@ jobs:
           github-artifact-id: ${{ steps.upload-unsigned-inner.outputs.artifact-id }}
           wait-for-completion: false
 
+      - name: Notify Slack that inner-binaries signing is waiting for approval
+        if: inputs.signing-policy-slug == 'release-signing' && steps.submit-inner-signing.outcome == 'success'
+        shell: pwsh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SIGNPATH_ORGANIZATION_ID: c37aa192-a27a-4377-9c90-5d6c95912dc0
+          SIGNPATH_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
+          SIGNPATH_REQUEST_URL: ${{ steps.submit-inner-signing.outputs.signing-request-web-url }}
+          TAG: ${{ steps.resolved-source.outputs.label }}
+          SOURCE_REF: ${{ steps.resolved-source.outputs.source_ref }}
+          SOURCE_SHA: ${{ steps.resolved-source.outputs.source_sha }}
+          SOURCE_SHORT_SHA: ${{ steps.resolved-source.outputs.source_short_sha }}
+          CUT_BY: ${{ github.triggering_actor || github.actor }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+            throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
+          }
+
+          $requestUrl = $env:SIGNPATH_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($requestUrl)) {
+            $requestUrl = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          }
+
+          $sourceRef = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_REF)) { $env:SOURCE_REF } else { 'unknown' }
+          $shortSha = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHORT_SHA)) {
+            $env:SOURCE_SHORT_SHA
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHA)) {
+            $env:SOURCE_SHA.Substring(0, [Math]::Min(12, $env:SOURCE_SHA.Length))
+          } else {
+            'unknown'
+          }
+          $commitLink = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHA)) {
+            "<$($env:REPO_URL)/commit/$($env:SOURCE_SHA)|``$shortSha``>"
+          } else {
+            "``$shortSha``"
+          }
+          $cutBy = if (-not [string]::IsNullOrWhiteSpace($env:CUT_BY)) {
+            "<https://github.com/$($env:CUT_BY)|@$($env:CUT_BY)>"
+          } else {
+            'unknown'
+          }
+          $message = "Orca Windows (x64 rehearsal) ``$($env:TAG)`` inner-binaries signing request (1 of 2) is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open SignPath signing request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
+          $payload = @{
+            text = $message
+            blocks = @(
+              @{
+                type = 'section'
+                text = @{
+                  type = 'mrkdwn'
+                  text = $message
+                }
+              }
+            )
+          } | ConvertTo-Json -Depth 5
+
+          Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
+
       - name: Download signed inner binaries from SignPath
         shell: pwsh
         env:
@@ -314,6 +421,7 @@ jobs:
         shell: pwsh
         env:
           ORCA_WIN_UNINSTALLER_SIGNED_PATH: ${{ runner.temp }}\uninstaller-signing\signed\orca-uninstaller.exe
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.version-override }}
         run: |
           pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never --prepackaged "$env:GITHUB_WORKSPACE\dist\win-unpacked"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -346,6 +454,65 @@ jobs:
           artifact-configuration-slug: github-actions-windows-installer
           github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
           wait-for-completion: false
+
+      - name: Notify Slack that Windows installer signing is waiting for approval
+        if: inputs.signing-policy-slug == 'release-signing' && steps.submit-installer-signing.outcome == 'success'
+        shell: pwsh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SIGNPATH_ORGANIZATION_ID: c37aa192-a27a-4377-9c90-5d6c95912dc0
+          SIGNPATH_REQUEST_ID: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
+          SIGNPATH_REQUEST_URL: ${{ steps.submit-installer-signing.outputs.signing-request-web-url }}
+          TAG: ${{ steps.resolved-source.outputs.label }}
+          SOURCE_REF: ${{ steps.resolved-source.outputs.source_ref }}
+          SOURCE_SHA: ${{ steps.resolved-source.outputs.source_sha }}
+          SOURCE_SHORT_SHA: ${{ steps.resolved-source.outputs.source_short_sha }}
+          CUT_BY: ${{ github.triggering_actor || github.actor }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+            throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
+          }
+
+          $requestUrl = $env:SIGNPATH_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($requestUrl)) {
+            $requestUrl = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          }
+
+          $sourceRef = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_REF)) { $env:SOURCE_REF } else { 'unknown' }
+          $shortSha = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHORT_SHA)) {
+            $env:SOURCE_SHORT_SHA
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHA)) {
+            $env:SOURCE_SHA.Substring(0, [Math]::Min(12, $env:SOURCE_SHA.Length))
+          } else {
+            'unknown'
+          }
+          $commitLink = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHA)) {
+            "<$($env:REPO_URL)/commit/$($env:SOURCE_SHA)|``$shortSha``>"
+          } else {
+            "``$shortSha``"
+          }
+          $cutBy = if (-not [string]::IsNullOrWhiteSpace($env:CUT_BY)) {
+            "<https://github.com/$($env:CUT_BY)|@$($env:CUT_BY)>"
+          } else {
+            'unknown'
+          }
+          $message = "Orca Windows rehearsal ``$($env:TAG)`` installer signing request (x64, 2 of 2) is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open x64 installer SignPath request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
+          $payload = @{
+            text = $message
+            blocks = @(
+              @{
+                type = 'section'
+                text = @{
+                  type = 'mrkdwn'
+                  text = $message
+                }
+              }
+            )
+          } | ConvertTo-Json -Depth 5
+
+          Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Download signed Windows installer from SignPath
         shell: pwsh
@@ -394,6 +561,7 @@ jobs:
           $latestYml = $latestYml -replace '(?m)^    size: \d+$', "    size: $($installer.Length)"
           $latestYml = $latestYml -replace '(?m)^    blockMapSize: \d+$', "    blockMapSize: $($blockmap.Length)"
           Set-Content -Path 'dist/latest.yml' -Value $latestYml -NoNewline
+          Copy-Item -LiteralPath 'dist/latest.yml' -Destination 'dist/stable.yml' -Force
 
       # Use production evidence gate (#7170); require trusted Status=Valid only for release signing, signature presence for test certs.
       - name: Verify signatures end to end
@@ -553,6 +721,32 @@ jobs:
           }
           Write-Host "All checked binaries are signed, including the uninstaller the installer writes to disk ($($advisories.Count) advisory)."
 
+      - name: Notify Slack on Windows signing rehearsal failure
+        if: failure() && inputs.signing-policy-slug == 'release-signing'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ steps.resolved-source.outputs.label }}
+          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          INNER_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
+          INSTALLER_REQUEST_ID: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+            throw 'SLACK_WEBHOOK_URL is missing; cannot notify release approvers of the signing rehearsal failure.'
+          }
+          $message = "Orca Windows signing rehearsal ``$($env:TAG)`` failed.`n<$($env:GITHUB_RUN_URL)|Open failed GitHub Actions run>"
+          foreach ($request in @(
+            @{ Id = $env:INNER_REQUEST_ID; Label = 'Inner-binary signing request' },
+            @{ Id = $env:INSTALLER_REQUEST_ID; Label = 'x64 installer signing request' }
+          )) {
+            if (-not [string]::IsNullOrWhiteSpace($request.Id)) {
+              $message += "`n<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/$($request.Id)|$($request.Label)>"
+            }
+          }
+          $payload = @{ text = $message } | ConvertTo-Json
+          Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
+
       - name: Upload rehearsal evidence and installer
         if: always()
         uses: actions/upload-artifact@v7
@@ -564,4 +758,5 @@ jobs:
             dist/orca-windows-setup.exe
             dist/orca-windows-setup.exe.blockmap
             dist/latest.yml
+            dist/stable.yml
           retention-days: 7

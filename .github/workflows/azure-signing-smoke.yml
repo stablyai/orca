@@ -3,6 +3,25 @@ name: Azure Artifact Signing smoke
 # Manual-only smoke test proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'smoke = throwaway C# exe; sign-artifact = sign e2etest Windows installers from a stablyai/orca workflow run'
+        required: false
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - sign-artifact
+      source_run_id:
+        description: 'sign-artifact only: numeric GitHub Actions workflow run ID in stablyai/orca'
+        required: false
+        type: string
+        default: ''
+      source_artifact_name:
+        description: 'sign-artifact only: artifact name containing unsigned e2etest Windows installers'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -13,7 +32,7 @@ concurrency:
 
 jobs:
   smoke-sign:
-    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main'
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && (inputs.mode == '' || inputs.mode == 'smoke')
     runs-on: windows-latest
     environment: windows-signing
     timeout-minutes: 15
@@ -423,5 +442,458 @@ jobs:
           name: azure-signing-smoke-${{ github.run_id }}
           path: ${{ steps.build-exe.outputs.exe_path }}
           retention-days: 5
+          if-no-files-found: error
+          overwrite: true
+
+  sign-artifact:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.mode == 'sign-artifact'
+    runs-on: windows-latest
+    environment: windows-signing
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - name: Validate source run provenance
+        id: validate-run
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SOURCE_RUN_ID -notmatch '^[0-9]+$') {
+            throw "Invalid source_run_id '$($env:SOURCE_RUN_ID)'; expected a numeric GitHub Actions run ID."
+          }
+          if ($env:SOURCE_ARTIFACT_NAME -notmatch '^[A-Za-z0-9._-]+$') {
+            throw "Invalid source_artifact_name '$($env:SOURCE_ARTIFACT_NAME)'; expected only [A-Za-z0-9._-]."
+          }
+
+          $runJson = gh api "repos/stablyai/orca/actions/runs/$($env:SOURCE_RUN_ID)"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to fetch workflow run $($env:SOURCE_RUN_ID) from stablyai/orca."
+          }
+          $run = $runJson | ConvertFrom-Json
+
+          if ($run.repository.full_name -ne 'stablyai/orca') {
+            throw "Refusing run from unexpected repository: $($run.repository.full_name)"
+          }
+          if ($null -eq $run.head_repository -or $run.head_repository.full_name -ne 'stablyai/orca') {
+            throw "Refusing run from fork or external head_repository: $($run.head_repository.full_name)"
+          }
+          if ($run.event -notin @('workflow_dispatch', 'push')) {
+            throw "Refusing run with disallowed event '$($run.event)'; only workflow_dispatch and push runs on stablyai/orca are permitted."
+          }
+          if ($run.status -ne 'completed' -or $run.conclusion -ne 'success') {
+            throw "Refusing incomplete or unsuccessful run: status=$($run.status), conclusion=$($run.conclusion)"
+          }
+
+          Write-Host "Validated source run $($run.id):"
+          Write-Host "  Workflow: $($run.name)"
+          Write-Host "  Event:    $($run.event)"
+          Write-Host "  Branch:   $($run.head_branch)"
+          Write-Host "  Head SHA: $($run.head_sha)"
+          Write-Host "  Actor:    $($run.actor.login)"
+          Write-Host "  URL:      $($run.html_url)"
+
+          @(
+            "head_sha=$($run.head_sha)"
+            "head_branch=$($run.head_branch)"
+            "workflow_name=$($run.name)"
+            "event=$($run.event)"
+            "actor=$($run.actor.login)"
+            "run_url=$($run.html_url)"
+          ) | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Download unsigned test build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          repository: stablyai/orca
+          run-id: ${{ inputs.source_run_id }}
+          name: ${{ inputs.source_artifact_name }}
+          github-token: ${{ github.token }}
+          path: unsigned-artifact
+
+      - name: Audit unsigned e2etest installers before signing
+        id: audit-unsigned
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Resolve-Path 'unsigned-artifact').Path
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) {
+            throw "7-Zip not found at $sevenZip"
+          }
+
+          $allowedExt = @('.exe', '.yml', '.json', '.txt', '.blockmap')
+          $allowedInstallers = @('orca-windows-setup.exe', 'orca-windows-setup-arm64.exe')
+          $allowedManifests = @('latest.yml', 'stable.yml', 'latest-arm64.yml', 'stable-arm64.yml')
+          $e2eVersionPattern = '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:-|\+)e2etest(?:\.[0-9A-Za-z-]+)*$'
+
+          $allEntries = Get-ChildItem -LiteralPath $root -Recurse -Force
+          foreach ($entry in $allEntries) {
+            if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+              throw "Refusing symlink/reparse point in artifact: $($entry.FullName)"
+            }
+            if (-not $entry.PSIsContainer) {
+              if ($entry.Extension.ToLowerInvariant() -notin $allowedExt) {
+                throw "Refusing unexpected file extension in artifact: $($entry.FullName)"
+              }
+            }
+          }
+
+          $installers = @(
+            Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.exe' |
+              Sort-Object FullName
+          )
+          if ($installers.Count -lt 1 -or $installers.Count -gt 20) {
+            throw "Expected between 1 and 20 .exe installers in artifact, found $($installers.Count)."
+          }
+
+          $auditEntries = New-Object System.Collections.Generic.List[object]
+          $signPaths = New-Object System.Collections.Generic.List[string]
+
+          foreach ($exe in $installers) {
+            if ($exe.Name -notin $allowedInstallers) {
+              throw "Refusing unexpected executable name '$($exe.Name)' at $($exe.FullName)"
+            }
+            if ($exe.FullName.Contains(',')) {
+              throw "Refusing installer path containing comma: $($exe.FullName)"
+            }
+
+            $dir = $exe.Directory.FullName
+            $siblingManifests = @(
+              Get-ChildItem -LiteralPath $dir -File -Filter '*.yml' |
+                Where-Object { $_.Name -in $allowedManifests } |
+                Sort-Object Name
+            )
+            if ($siblingManifests.Count -lt 1) {
+              throw "Missing sibling updater manifest (.yml) beside $($exe.FullName)"
+            }
+
+            $manifestVersion = $null
+            foreach ($mf in $siblingManifests) {
+              $raw = Get-Content -LiteralPath $mf.FullName -Raw
+              $m = [regex]::Match($raw, '(?m)^version:\s*(.+?)\s*$')
+              if (-not $m.Success) {
+                throw "Manifest $($mf.FullName) is missing a version line."
+              }
+              $ver = $m.Groups[1].Value.Trim().Trim("'").Trim('"')
+              if ($ver -notmatch $e2eVersionPattern) {
+                throw "Refusing non-e2etest version '$ver' in $($mf.FullName); test builds must carry an -e2etest or +e2etest suffix."
+              }
+              if ($null -eq $manifestVersion) {
+                $manifestVersion = $ver
+              } elseif ($ver -ne $manifestVersion) {
+                throw "Mismatched versions across sibling manifests in ${dir}: '$manifestVersion' vs '$ver'"
+              }
+            }
+
+            $pkgRaw = & $sevenZip e -t7z -sccUTF-8 -so $exe.FullName 'resources/app.asar.unpacked/out/package.json' 2>$null
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($pkgRaw -join ''))) {
+              throw "Failed to extract resources/app.asar.unpacked/out/package.json from $($exe.FullName)"
+            }
+            $pkg = ($pkgRaw -join "`n") | ConvertFrom-Json
+            if ($pkg.version -ne $manifestVersion) {
+              throw "Packaged package.json version '$($pkg.version)' does not match manifest version '$manifestVersion' in $($exe.FullName)"
+            }
+            if ($pkg.version -notmatch $e2eVersionPattern) {
+              throw "Refusing non-e2etest packaged version '$($pkg.version)' in $($exe.FullName)"
+            }
+
+            $appUpdateRaw = & $sevenZip e -t7z -sccUTF-8 -so $exe.FullName 'resources/app-update.yml' 2>$null
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($appUpdateRaw -join ''))) {
+              throw "Failed to extract resources/app-update.yml from $($exe.FullName)"
+            }
+
+            $preSig = Get-AuthenticodeSignature -LiteralPath $exe.FullName
+            if ($preSig.Status -ne 'NotSigned') {
+              throw "Expected unsigned installer before signing, got Status=$($preSig.Status) for $($exe.FullName)"
+            }
+
+            # Remove any stale unsigned .blockmap; downstream tests regenerate blockmaps from the signed bytes.
+            Get-ChildItem -LiteralPath $dir -File -Filter '*.blockmap' | Remove-Item -Force
+
+            $preSha256 = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $relPath = [System.IO.Path]::GetRelativePath($root, $exe.FullName)
+            Write-Host "Audited test installer: $relPath | version=$($pkg.version) | size=$($exe.Length) | pre-sign sha256=$preSha256"
+            Write-Host "  app-update.yml: $((($appUpdateRaw -join ' ') -replace '\s+', ' ').Trim())"
+
+            $signPaths.Add($exe.FullName)
+            $auditEntries.Add([PSCustomObject]@{
+              relativePath   = $relPath
+              fullPath       = $exe.FullName
+              version        = $pkg.version
+              preSignSize    = $exe.Length
+              preSignSha256  = $preSha256
+              manifests      = @($siblingManifests | ForEach-Object { $_.FullName })
+              appUpdateYml   = ($appUpdateRaw -join "`n").Trim()
+            })
+          }
+
+          $auditDir = Join-Path $env:RUNNER_TEMP 'azure-sign-artifact'
+          New-Item -ItemType Directory -Force -Path $auditDir | Out-Null
+          $auditPath = Join-Path $auditDir 'pre-sign-audit.json'
+          $auditEntries | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $auditPath -Encoding utf8
+
+          "files=$($signPaths -join ',')" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "audit_path=$auditPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign validated e2etest installers with Azure Artifact Signing
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ steps.audit-unsigned.outputs.files }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Verify signatures, update manifests, and record audit log
+        shell: pwsh
+        env:
+          AUDIT_PATH: ${{ steps.audit-unsigned.outputs.audit_path }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name }}
+          SOURCE_HEAD_SHA: ${{ steps.validate-run.outputs.head_sha }}
+          SOURCE_HEAD_BRANCH: ${{ steps.validate-run.outputs.head_branch }}
+          SOURCE_WORKFLOW: ${{ steps.validate-run.outputs.workflow_name }}
+          SOURCE_EVENT: ${{ steps.validate-run.outputs.event }}
+          SOURCE_ACTOR: ${{ steps.validate-run.outputs.actor }}
+          SOURCE_RUN_URL: ${{ steps.validate-run.outputs.run_url }}
+          EXPECTED_CN: 'CN=Lovecast Inc. d/b/a Stably AI'
+          EXPECTED_PUBLISHER: 'Lovecast Inc. d/b/a Stably AI'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $entries = @(Get-Content -LiteralPath $env:AUDIT_PATH -Raw | ConvertFrom-Json)
+
+          $signtool = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if ($null -eq $signtool) {
+            $signtool = Get-ChildItem -Path "$env:LOCALAPPDATA\ArtifactSigning\Microsoft.Windows.SDK.BuildTools\*\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+          }
+          if ($null -eq $signtool) {
+            throw 'Could not locate signtool.exe in Windows Kits or ArtifactSigning BuildTools'
+          }
+
+          $verifierScript = @'
+          const { execFile } = require("child_process");
+          const path = require("path");
+          const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+          function utf8SequenceLength(leadByte) {
+            if (leadByte < 0x80) return 1;
+            if (leadByte >= 0xc2 && leadByte <= 0xdf) return 2;
+            if (leadByte >= 0xe0 && leadByte <= 0xef) return 3;
+            if (leadByte >= 0xf0 && leadByte <= 0xf4) return 4;
+            return 0;
+          }
+          function tryDecodeUtf8(bytes) {
+            try { return strictUtf8Decoder.decode(bytes); } catch { return null; }
+          }
+          function decodeEscapedBytes(bytes) {
+            let result = "";
+            let i = 0;
+            while (i < bytes.length) {
+              const length = utf8SequenceLength(bytes[i]);
+              const decoded = length === 0 || i + length > bytes.length ? null : tryDecodeUtf8(bytes.subarray(i, i + length));
+              if (decoded == null) { result += String.fromCharCode(bytes[i]); i++; }
+              else { result += decoded; i += length; }
+            }
+            return result;
+          }
+          function parseDn(seq) {
+            let quoted = false, key = null, token = "", nextNonSpace = 0;
+            seq = seq.trim();
+            const result = new Map();
+            for (let i = 0; i <= seq.length; i++) {
+              if (i === seq.length) { if (key !== null) result.set(key, token); break; }
+              const ch = seq[i];
+              if (quoted) { if (ch === '"') { quoted = false; continue; } }
+              else {
+                if (ch === '"') { quoted = true; continue; }
+                if (ch === "\\") {
+                  const hexPairs = /^(?:\\[0-9a-fA-F]{2})+/.exec(seq.slice(i));
+                  if (hexPairs == null) { i++; token += seq[i]; }
+                  else { i += hexPairs[0].length - 1; token += decodeEscapedBytes(Buffer.from(hexPairs[0].replace(/\\/g, ""), "hex")); }
+                  continue;
+                }
+                if (key === null && ch === "=") { key = token; token = ""; continue; }
+                if (ch === "," || ch === ";" || ch === "+") { if (key !== null) result.set(key, token); key = null; token = ""; continue; }
+              }
+              if (ch === " " && !quoted) {
+                if (token.length === 0) continue;
+                if (i > nextNonSpace) { let j = i; while (seq[j] === " ") j++; nextNonSpace = j; }
+                if (nextNonSpace >= seq.length || seq[nextNonSpace] === "," || seq[nextNonSpace] === ";" || (key === null && seq[nextNonSpace] === "=") || (key !== null && seq[nextNonSpace] === "+")) {
+                  i = nextNonSpace - 1; continue;
+                }
+              }
+              token += ch;
+            }
+            return result;
+          }
+          const unescapedTempUpdateFile = process.argv[2];
+          const expectedPublisher = process.argv[3];
+          const tempUpdateFile = unescapedTempUpdateFile.replace(/'/g, "''");
+          execFile(
+            'set "PSModulePath=" & chcp 65001 >NUL & powershell.exe',
+            ["-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", `"Get-AuthenticodeSignature -LiteralPath '${tempUpdateFile}' | ConvertTo-Json -Compress"`],
+            { shell: true, timeout: 20 * 1000, windowsHide: true },
+            (error, stdout, stderr) => {
+              if (error != null || stderr) { console.error(error || stderr); process.exit(1); }
+              const data = JSON.parse(stdout);
+              if (data.Status !== 0) { console.error(`Status=${data.Status}`); process.exit(1); }
+              if (path.normalize(data.Path) !== path.normalize(unescapedTempUpdateFile)) { console.error("Path mismatch"); process.exit(1); }
+              const subject = parseDn(data.SignerCertificate.Subject);
+              const cn = subject.get("CN");
+              if (cn !== expectedPublisher) { console.error(`CN mismatch: expected ${expectedPublisher}, got ${cn}`); process.exit(1); }
+              console.log(`electron-updater accepted: true (CN=${cn})`);
+            }
+          );
+          '@
+          $verifierPath = Join-Path $env:RUNNER_TEMP 'azure-sign-artifact\verify-electron-updater.cjs'
+          Set-Content -LiteralPath $verifierPath -Value $verifierScript -Encoding utf8
+
+          $finalRecords = New-Object System.Collections.Generic.List[object]
+          $summaryRows = New-Object System.Collections.Generic.List[string]
+          $failures = New-Object System.Collections.Generic.List[string]
+
+          foreach ($item in $entries) {
+            $exePath = $item.fullPath
+            $sig = Get-AuthenticodeSignature -LiteralPath $exePath
+            $signer = $sig.SignerCertificate
+            $tsCert = $sig.TimeStamperCertificate
+
+            if ($sig.Status -ne 'Valid') {
+              $failures.Add("$($item.relativePath): Authenticode Status=$($sig.Status) ($($sig.StatusMessage))")
+              continue
+            }
+            if ($null -eq $signer -or -not $signer.Subject.Contains($env:EXPECTED_CN)) {
+              $failures.Add("$($item.relativePath): unexpected Subject '$($signer.Subject)'")
+              continue
+            }
+            if ($null -eq $tsCert) {
+              $failures.Add("$($item.relativePath): missing TimeStamperCertificate")
+              continue
+            }
+
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            $verifyOut = & $signtool.FullName verify /pa /v $exePath 2>&1
+            $verifyExit = $LASTEXITCODE
+            $ErrorActionPreference = $prevEap
+            if ($verifyExit -ne 0) {
+              $failures.Add("$($item.relativePath): signtool verify /pa /v exited $verifyExit")
+              continue
+            }
+            $timestampLine = ($verifyOut | Where-Object { "$_" -match 'The signature is timestamped:' } | Select-Object -First 1)
+            $timestampText = if ($null -ne $timestampLine) { "$timestampLine".Trim() } else { '<missing>' }
+
+            node $verifierPath $exePath $env:EXPECTED_PUBLISHER
+            if ($LASTEXITCODE -ne 0) {
+              $failures.Add("$($item.relativePath): electron-updater 6.8.12 verifier rejected signature")
+              continue
+            }
+
+            $fileInfo = Get-Item -LiteralPath $exePath
+            $postSha256 = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $stream = [System.IO.File]::OpenRead($exePath)
+            try {
+              $sha512 = [System.Security.Cryptography.SHA512]::Create()
+              $sha512Base64 = [Convert]::ToBase64String($sha512.ComputeHash($stream))
+            } finally {
+              if ($null -ne $sha512) { $sha512.Dispose() }
+              $stream.Dispose()
+            }
+
+            foreach ($mfPath in $item.manifests) {
+              $yml = Get-Content -LiteralPath $mfPath -Raw
+              $yml = [regex]::Replace($yml, '(?m)^(\s*)sha512: .+$', {
+                param($match)
+                "$($match.Groups[1].Value)sha512: $sha512Base64"
+              })
+              $yml = [regex]::Replace($yml, '(?m)^    size: \d+$', "    size: $($fileInfo.Length)")
+              # Drop any pre-signing blockMapSize; downstream tests regenerate .blockmap from signed bytes.
+              $yml = [regex]::Replace($yml, '(?m)^    blockMapSize: \d+\r?\n', '')
+              Set-Content -LiteralPath $mfPath -Value $yml -NoNewline
+            }
+
+            Write-Host "Verified signed installer: $($item.relativePath)"
+            Write-Host "  Version:       $($item.version)"
+            Write-Host "  Pre SHA-256:   $($item.preSignSha256)"
+            Write-Host "  Post SHA-256:  $postSha256"
+            Write-Host "  Post Size:     $($fileInfo.Length)"
+            Write-Host "  Signer:        $($signer.Subject) ($($signer.Thumbprint))"
+            Write-Host "  Timestamp:     $timestampText"
+
+            $finalRecords.Add([PSCustomObject]@{
+              relativePath       = $item.relativePath
+              version            = $item.version
+              preSignSize        = $item.preSignSize
+              preSignSha256      = $item.preSignSha256
+              postSignSize       = $fileInfo.Length
+              postSignSha256     = $postSha256
+              postSignSha512B64  = $sha512Base64
+              signerSubject      = $signer.Subject
+              signerThumbprint   = $signer.Thumbprint
+              timestamp          = $timestampText
+              timeStamperSubject = $tsCert.Subject
+            })
+            $summaryRows.Add("| ``$($item.relativePath)`` | ``$($item.version)`` | ``$($item.preSignSha256)`` | ``$postSha256`` | ``$($signer.Thumbprint)`` |")
+          }
+
+          $auditDoc = [PSCustomObject]@{
+            signingRunId       = $env:GITHUB_RUN_ID
+            sourceRunId        = $env:SOURCE_RUN_ID
+            sourceArtifactName = $env:SOURCE_ARTIFACT_NAME
+            sourceWorkflow     = $env:SOURCE_WORKFLOW
+            sourceEvent        = $env:SOURCE_EVENT
+            sourceHeadBranch   = $env:SOURCE_HEAD_BRANCH
+            sourceHeadSha      = $env:SOURCE_HEAD_SHA
+            sourceActor        = $env:SOURCE_ACTOR
+            sourceRunUrl       = $env:SOURCE_RUN_URL
+            signedAtUtc        = (Get-Date).ToUniversalTime().ToString('o')
+            files              = $finalRecords
+          }
+          $auditDoc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath 'unsigned-artifact\signing-audit.json' -Encoding utf8
+
+          @(
+            '### Azure Artifact Signing — e2etest artifact result'
+            ''
+            "- **Source run**: [$($env:SOURCE_RUN_ID)]($($env:SOURCE_RUN_URL)) (``$($env:SOURCE_WORKFLOW)``, event ``$($env:SOURCE_EVENT)``, actor ``$($env:SOURCE_ACTOR)``)"
+            "- **Source branch / SHA**: ``$($env:SOURCE_HEAD_BRANCH)`` @ ``$($env:SOURCE_HEAD_SHA)``"
+            "- **Source artifact**: ``$($env:SOURCE_ARTIFACT_NAME)``"
+            ''
+            '| File | Version | Pre-sign SHA-256 | Post-sign SHA-256 | Thumbprint |'
+            '| --- | --- | --- | --- | --- |'
+            $summaryRows
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+          if ($failures.Count -gt 0) {
+            $failures | ForEach-Object { Write-Host "::error::$_" }
+            throw "Signed e2etest verification failed with $($failures.Count) error(s)."
+          }
+
+      - name: Upload signed e2etest installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-signed-e2etest-${{ inputs.source_run_id }}-${{ github.run_id }}
+          path: unsigned-artifact/**
+          retention-days: 7
           if-no-files-found: error
           overwrite: true
