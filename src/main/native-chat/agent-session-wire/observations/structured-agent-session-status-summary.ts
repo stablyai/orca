@@ -2,6 +2,7 @@ import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/
 import {
   structuredAgentSessionRuntimeFallbackModel,
   structuredAgentSessionRuntimePermission,
+  structuredAgentSessionRuntimeReportedModel,
   structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -67,6 +68,14 @@ export function structuredAgentSessionStatusSummary({
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
   // Acknowledged record options remain authoritative across model switches.
   const model = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
+  // Display-only: a saved selection wins, so the report never shadows it.
+  const reportedModel =
+    !model && session.child
+      ? normalizeOptionalField(
+          structuredAgentSessionRuntimeReportedModel(session.child),
+          AGENT_MODEL_MAX_LENGTH
+        )
+      : undefined
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
@@ -102,6 +111,7 @@ export function structuredAgentSessionStatusSummary({
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
+    ...(reportedModel ? { reportedModel } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
