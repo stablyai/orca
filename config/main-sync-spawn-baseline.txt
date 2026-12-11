@@ -10,7 +10,7 @@
 1 src/main/claude-accounts/runtime-auth-service.ts
 1 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
-1 src/main/codex-accounts/service.ts
+1 src/main/codex-accounts/login/codex-login-process-tree.ts
 1 src/main/daemon/endpoint/identity/daemon-process-identity-query.ts
 1 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
 2 src/main/daemon/process-scopes/daemon-cgroup-scope.ts

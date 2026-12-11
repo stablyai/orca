@@ -146,7 +146,7 @@ export function useCodexSwitcherController(
         await fetchSettings()
       }
       const nextActiveAccountId = getCodexStatusActiveId(next, target)
-      if (!chatAction && previousActiveAccountId !== nextActiveAccountId) {
+      if (previousActiveAccountId !== nextActiveAccountId) {
         await markLiveCodexSessionsForRestart({
           previousAccountLabel: resolveCodexRestartPromptAccountLabel(
             accountState.accounts,
@@ -168,9 +168,10 @@ export function useCodexSwitcherController(
       }
     } catch (error) {
       console.error('Failed to switch Codex account from status bar:', error)
-    }
-    if (mountedRef.current) {
-      setIsSwitching(false)
+    } finally {
+      if (mountedRef.current) {
+        setIsSwitching(false)
+      }
     }
   }
 
@@ -240,7 +241,9 @@ export function useCodexSwitcherController(
       ? getCodexStatusRuntimeKey(authFailureAccount)
       : selectedRuntimeKey
   const selectedGroup =
-    switchGroups.find((group) => group.key === accountRuntimeKey) ?? switchGroups[0]
+    chatAction && wslHostDistro === null
+      ? (switchGroups.find((group) => group.runtimeTarget.runtime === 'host') ?? switchGroups[0])
+      : (switchGroups.find((group) => group.key === accountRuntimeKey) ?? switchGroups[0])
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
   const isHostResetEligible = wslHostDistro === null && codexTarget.runtime !== 'wsl'
   const mayOfferRowReset =

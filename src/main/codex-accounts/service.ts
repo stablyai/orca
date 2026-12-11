@@ -122,7 +122,9 @@ export class CodexAccountService {
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.registration.add(target))
+    return this.serializeMutation(() =>
+      this.selectionTracker.track(() => this.registration.add(target))
+    )
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -133,9 +135,11 @@ export class CodexAccountService {
     this.supersedePendingLogin()
     const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
     return this.serializeMutation(() =>
-      accountId
-        ? this.registration.reauthenticate(accountId, undefined, login)
-        : this.registration.add({ runtime: 'host' }, login)
+      this.selectionTracker.track(() =>
+        accountId
+          ? this.registration.reauthenticate(accountId, undefined, login)
+          : this.registration.add({ runtime: 'host' }, login)
+      )
     )
   }
 
@@ -182,7 +186,9 @@ export class CodexAccountService {
     sourceHome: string,
     target?: CodexAccountAddTarget
   ): Promise<CodexRateLimitAccountsState> {
-    return this.serializeMutation(() => this.registration.addFromHome(sourceHome, target))
+    return this.serializeMutation(() =>
+      this.selectionTracker.track(() => this.registration.addFromHome(sourceHome, target))
+    )
   }
 
   async reauthenticateAccount(
@@ -190,7 +196,9 @@ export class CodexAccountService {
     options?: CodexAccountReauthenticateOptions
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
+    return this.serializeMutation(() =>
+      this.selectionTracker.track(() => this.registration.reauthenticate(accountId, options))
+    )
   }
 
   async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {

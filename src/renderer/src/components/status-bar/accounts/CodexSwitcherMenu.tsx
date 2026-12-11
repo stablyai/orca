@@ -285,11 +285,8 @@ function CodexSwitcherForOwner({
       provider={displayedCodex}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={
-        renderTriggerContent
-          ? renderTriggerContent(rowResetAction)
-          : (accountControl?.button ?? triggerContent)
-      }
+      trigger={accountControl?.button}
+      triggerContent={renderTriggerContent ? renderTriggerContent(rowResetAction) : triggerContent}
       dialog={
         <CodexResetConfirmation
           open={resetConfirmOpen}
@@ -353,7 +350,7 @@ function CodexSwitcherForOwner({
         ) : undefined
       }
       topContent={
-        !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
+        !chatAction && !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
           <AccountRuntimeToggle
             groups={switchGroups}
             value={selectedRuntimeKey}
