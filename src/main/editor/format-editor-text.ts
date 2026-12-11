@@ -8,7 +8,6 @@ import {
 } from '../../shared/editor/formatting/editor-formatter'
 import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
-import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { pathEnvRelativeTo } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
@@ -16,6 +15,7 @@ import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containmen
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 const WINDOWS_FORMATTER_EXTENSIONS = ['.cmd', '.exe', '.bat', '.com'] as const
+const WINDOWS_FORMATTER_EXT_RE = /\.(?:cmd|exe|bat|com)$/i
 
 async function isExistingFile(filePath: string): Promise<boolean> {
   try {
@@ -25,29 +25,45 @@ async function isExistingFile(filePath: string): Promise<boolean> {
   }
 }
 
+async function resolveWindowsCandidate(basePath: string): Promise<string | null> {
+  if (WINDOWS_FORMATTER_EXT_RE.test(basePath)) {
+    return (await isExistingFile(basePath)) ? basePath : null
+  }
+  for (const ext of WINDOWS_FORMATTER_EXTENSIONS) {
+    const candidate = `${basePath}${ext}`
+    if (await isExistingFile(candidate)) {
+      return candidate
+    }
+  }
+  return null
+}
+
 async function resolveFormatterProgram(program: string, cwd: string): Promise<string> {
   if (process.platform !== 'win32') {
     return program
   }
   if (/[\\/]/.test(program)) {
     const resolvedPath = isAbsolute(program) ? program : resolve(cwd, program)
-    if (/\.(?:cmd|exe|bat|com)$/i.test(resolvedPath)) {
+    if (WINDOWS_FORMATTER_EXT_RE.test(resolvedPath)) {
       return resolvedPath
     }
-    for (const ext of WINDOWS_FORMATTER_EXTENSIONS) {
-      const candidate = `${resolvedPath}${ext}`
-      if (await isExistingFile(candidate)) {
-        return candidate
-      }
-    }
-    return resolvedPath
+    return (await resolveWindowsCandidate(resolvedPath)) ?? resolvedPath
   }
   const rawPath = Object.entries(process.env).find(
     ([key, value]) => key.toLowerCase() === 'path' && value !== undefined
   )?.[1]
-  return resolveCliCommandAsync(program, {
-    pathEnv: pathEnvRelativeTo(rawPath, cwd, 'win32')
-  })
+  const pathEnv = pathEnvRelativeTo(rawPath, cwd, 'win32') ?? ''
+  for (const rawDir of pathEnv.split(';')) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1')
+    if (!dir) {
+      continue
+    }
+    const found = await resolveWindowsCandidate(join(dir, program))
+    if (found) {
+      return found
+    }
+  }
+  return program
 }
 
 async function formatterFilePath(filePath: string): Promise<string> {
