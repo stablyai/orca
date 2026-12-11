@@ -5688,6 +5688,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "お使いのコンピューター",
+      "distroHost": "WSL ディストリビューション {{distro}}",
+      "stopped": "ディストリビューションが停止しているため、{{host}} のプロジェクトを利用できません。{{computer}}で Orca を開いて起動してください。",
+      "updateNeeded": "Orca サーバーの更新が必要なため、{{host}} のプロジェクトを利用できません。{{computer}}で Orca を開いてサーバーを更新してください。",
+      "notConnected": "{{computer}}がホストに接続されていないため、{{host}} のプロジェクトを利用できません。{{computer}}で Orca を開いて接続してください。"
+    },
     "agentRowDisplay": {
       "blocked": "ブロック中",
       "days_one": "{{count}}日",
