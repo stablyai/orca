@@ -229,7 +229,13 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     servedOrcaProfileId: native.servedOrcaProfileId(),
     desktopHost: native.desktopHost,
-    registerCleanup: deps.registerCleanup
+    registerCleanup: deps.registerCleanup,
+    ...(native.isServeMode()
+      ? {}
+      : {
+          scheduleAfterFirstWindowShown: (task: () => void) =>
+            native.afterFirstWindowShown(task, 5_000)
+        })
   })
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.

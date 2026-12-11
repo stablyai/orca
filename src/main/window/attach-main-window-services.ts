@@ -47,9 +47,8 @@ import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
+import { registerAppReloadHandler } from './register-app-reload-handler'
 
-let appReloadHandlerTokenCounter = 0
-let activeAppReloadHandlerToken: number | null = null
 let tccPromptHandlerTokenCounter = 0
 let activeTccPromptHandlerToken: number | null = null
 
@@ -95,9 +94,6 @@ export async function attachMainWindowServices(
         Promise.all([...paths].map(rewatchLocalRootAfterRemount))
     )
   })
-  scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
-  // Folder projects have no watcher target; poll for external git init so they upgrade without restart (#11477).
-  startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
   registerWorkspaceCleanupHandlers(store, () => runtime.getExistingOrchestrationDb(), runtime)
   registerPtyHandlers(
     mainWindow,
@@ -118,26 +114,6 @@ export async function attachMainWindowServices(
   )
   // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
   registerLazyDaemonManagementHandlers()
-  // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
-  void Promise.all([
-    import('../pty/history/terminal-history-gc'),
-    import('../pty/history/history-gc-worktree-ids')
-  ]).then(([{ scheduleHistoryGc }, { getKnownWorktreeIdsForHistoryGc }]) => {
-    scheduleHistoryGc(async () => {
-      // An unknown daemon inventory keeps every session folder but still runs the rest of the GC.
-      const liveSessionIds = await listLiveDaemonPtyIds().catch(() => null)
-      return {
-        ...getKnownWorktreeIdsForHistoryGc(store),
-        liveSessionIds: liveSessionIds && new Set(liveSessionIds)
-      }
-    })
-  })
-  void import('../opencode/status-hooks/hook-service').then(
-    ({ openCodeHookService, openCode2HookService }) => {
-      openCodeHookService.configDirGc.schedule(listLiveDaemonPtyIds)
-      openCode2HookService.configDirGc.schedule(listLiveDaemonPtyIds)
-    }
-  )
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
   const hydrateLocalPty = (): Promise<void> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
@@ -178,10 +154,43 @@ export async function attachMainWindowServices(
     return getAgentSessionAttachmentStore()
   })
   registerTccPromptNoticeHandlers(mainWindow)
-  scheduleMainWindowAutoUpdaterSetup(mainWindow, nativeSettings, {
-    ...options,
-    hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
-  })
+  const startBackgroundServices = (): void => {
+    if (mainWindow.isDestroyed()) {
+      return
+    }
+    scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
+    startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
+    void Promise.all([
+      import('../pty/history/terminal-history-gc'),
+      import('../pty/history/history-gc-worktree-ids'),
+      import('../opencode/status-hooks/hook-service')
+    ]).then(
+      ([
+        { scheduleHistoryGc },
+        { getKnownWorktreeIdsForHistoryGc },
+        { openCodeHookService, openCode2HookService }
+      ]) => {
+        scheduleHistoryGc(async () => {
+          const liveSessionIds = await listLiveDaemonPtyIds().catch(() => null)
+          return {
+            ...getKnownWorktreeIdsForHistoryGc(store),
+            liveSessionIds: liveSessionIds && new Set(liveSessionIds)
+          }
+        })
+        openCodeHookService.configDirGc.schedule(listLiveDaemonPtyIds)
+        openCode2HookService.configDirGc.schedule(listLiveDaemonPtyIds)
+      }
+    )
+    scheduleMainWindowAutoUpdaterSetup(mainWindow, nativeSettings, {
+      ...options,
+      hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+    })
+  }
+  if (options?.hostInitialization) {
+    void options.hostInitialization.then(startBackgroundServices)
+  } else {
+    startBackgroundServices()
+  }
   registerRuntimeWindowLifecycle(mainWindow, runtime)
 
   installPluginDesktopFrameServices(mainWindow, store)
@@ -232,14 +241,18 @@ function registerTccPromptNoticeHandlers(mainWindow: BrowserWindow): void {
     releasePendingTccPromptNotice(activeTccPromptHandlerToken)
   }
   activeTccPromptHandlerToken = handlerToken
-  const consumeChannel = 'macosTccPrompts:consumePending'
-  const acknowledgeChannel = 'macosTccPrompts:acknowledgePending'
-  const releaseChannel = 'macosTccPrompts:releasePending'
-  const dismissChannel = 'macosTccPrompts:dismiss'
-  ipcMain.removeHandler(consumeChannel)
-  ipcMain.removeHandler(acknowledgeChannel)
-  ipcMain.removeHandler(releaseChannel)
-  ipcMain.removeHandler(dismissChannel)
+  const [consumeChannel, acknowledgeChannel, releaseChannel, dismissChannel] = [
+    'macosTccPrompts:consumePending',
+    'macosTccPrompts:acknowledgePending',
+    'macosTccPrompts:releasePending',
+    'macosTccPrompts:dismiss'
+  ] as const
+  const clearTccHandlers = (): void => {
+    for (const ch of [consumeChannel, acknowledgeChannel, releaseChannel, dismissChannel]) {
+      ipcMain.removeHandler(ch)
+    }
+  }
+  clearTccHandlers()
   const mainWebContents = mainWindow.webContents
   const releaseOwnerClaim = (): void => releasePendingTccPromptNotice(handlerToken)
   // Reload/crash destroys renderer claim callbacks without closing the window.
@@ -275,41 +288,7 @@ function registerTccPromptNoticeHandlers(mainWindow: BrowserWindow): void {
       return
     }
     releaseOwnerClaim()
-    ipcMain.removeHandler(consumeChannel)
-    ipcMain.removeHandler(acknowledgeChannel)
-    ipcMain.removeHandler(releaseChannel)
-    ipcMain.removeHandler(dismissChannel)
+    clearTccHandlers()
     activeTccPromptHandlerToken = null
-  })
-}
-
-function registerAppReloadHandler(
-  mainWindow: BrowserWindow,
-  onBeforeRendererReload?: (args: { webContentsId: number; ignoreCache: boolean }) => void
-): void {
-  // Process-global IPC outlives windows; guard both window and WebContents lifetimes.
-  const handlerToken = ++appReloadHandlerTokenCounter
-  activeAppReloadHandlerToken = handlerToken
-  const mainWebContents = mainWindow.webContents
-  ipcMain.removeHandler('app:reload')
-  ipcMain.handle('app:reload', async (event) => {
-    if (
-      mainWindow.isDestroyed() ||
-      mainWebContents.isDestroyed() ||
-      event.sender !== mainWebContents
-    ) {
-      return
-    }
-    const { reloadWithRendererCheckpoint } =
-      await import('./renderer-relays/native-unload-coordinator')
-    return reloadWithRendererCheckpoint(mainWebContents, false, onBeforeRendererReload)
-  })
-  mainWindow.on('closed', () => {
-    if (activeAppReloadHandlerToken !== handlerToken) {
-      return
-    }
-    // Remove the process-global handler so windowless macOS does not retain a closed window.
-    ipcMain.removeHandler('app:reload')
-    activeAppReloadHandlerToken = null
   })
 }

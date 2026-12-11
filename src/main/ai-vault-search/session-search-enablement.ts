@@ -21,6 +21,8 @@ export function installChildSessionSearchService(args: {
   getSettings: () => Pick<GlobalSettings, 'aiVaultSearch'>
   /** How a Workspace or Project scope becomes this host's own paths. */
   getScopeCatalog?: SessionSearchScopeCatalogSource
+  /** Defer initial child-process policy push past first window paint on desktop. */
+  scheduleInitialPolicyPush?: (task: () => void) => void
 }): { dispose(): void } | null {
   if (!isSqliteAvailable()) {
     return null
@@ -30,7 +32,16 @@ export function installChildSessionSearchService(args: {
   installSessionSearchPolicySource(args.getSettings)
   installSessionSearchScopeCatalogSource(args.getScopeCatalog ?? null)
   setSessionSearchService(createChildSessionSearchService())
-  pushSessionSearchPolicy()
+  const runInitialPush = (): void => {
+    if (installed) {
+      pushSessionSearchPolicy()
+    }
+  }
+  if (args.scheduleInitialPolicyPush) {
+    args.scheduleInitialPolicyPush(runInitialPush)
+  } else {
+    runInitialPush()
+  }
   return {
     dispose: () => {
       installed = false

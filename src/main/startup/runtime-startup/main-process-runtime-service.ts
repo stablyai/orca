@@ -55,6 +55,7 @@ export type DesktopRuntimeServiceDeps = {
   servedOrcaProfileId: string | undefined
   desktopHost: RuntimeDesktopHostPorts
   registerCleanup: (cleanup: () => void) => void
+  scheduleAfterFirstWindowShown?: (task: () => void) => void
 }
 
 export function initializeMainProcessRuntime(
@@ -132,7 +133,8 @@ export function initializeMainProcessRuntime(
     dataRoot: getCanonicalUserDataPath(),
     getSettings: () => store.getSettings(),
     // Read the host catalog per search so added repos/renamed workspaces are immediately in scope.
-    getScopeCatalog: () => sessionSearchScopeCatalogFromStore(store, LOCAL_EXECUTION_HOST_ID)
+    getScopeCatalog: () => sessionSearchScopeCatalogFromStore(store, LOCAL_EXECUTION_HOST_ID),
+    scheduleInitialPolicyPush: deps.scheduleAfterFirstWindowShown
   })
   deps.registerCleanup(() => sessionSearch?.dispose())
   // Desktop and headless hosts each evaluate their own panes' rules.

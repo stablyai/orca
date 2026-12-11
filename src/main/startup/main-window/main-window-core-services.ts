@@ -147,7 +147,11 @@ async function installMainWindowCoreServices(
   if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
-  automations.start()
+  void deps.hostInitialization.then(() => {
+    if (!window.isDestroyed() && state.mainWindow === window && !state.isQuitting) {
+      automations.start()
+    }
+  })
   await attachMainWindowServices(
     window,
     store,

@@ -8,36 +8,9 @@ const PROBE_TIMEOUT_MS = 1_500
 const DBUS_CALL_TIMEOUT_SECONDS = '1'
 
 export function probeSecretServiceCollection(): SecretServiceCollectionState {
-  const locked = readDefaultCollectionLocked()
-  if (locked !== 'locked') {
-    return locked
-  }
-  // Why: a password-less keyring (Omarchy's default) reports Locked until a client asks to open it.
-  // Unlock answers prompt "/" only when it opened the collection without asking; otherwise it
-  // returns a prompt object, which shows nothing until someone calls Prompt(), so this never blocks.
-  return unlockWithoutPrompt() ? 'unlocked' : 'locked'
-}
-
-function readDefaultCollectionLocked(): SecretServiceCollectionState {
-  const stdout = callSecretService([
-    '--object-path',
-    '/org/freedesktop/secrets/aliases/default',
-    '--method',
-    'org.freedesktop.DBus.Properties.Get',
-    'org.freedesktop.Secret.Collection',
-    'Locked'
-  ])
-  if (stdout === null) {
-    return 'unavailable'
-  }
-  // gdbus prints the variant-wrapped property: "(<true>,)" or "(<false>,)".
-  if (stdout.includes('<false>')) {
-    return 'unlocked'
-  }
-  return stdout.includes('<true>') ? 'locked' : 'unavailable'
-}
-
-function unlockWithoutPrompt(): boolean {
+  // Single Unlock call handles all three states without prompting: already unlocked or password-less
+  // locked (Omarchy default) returns prompt "/"; passphrase-locked returns a prompt object without
+  // calling Prompt(); missing service/alias/gdbus or timeout returns null.
   const stdout = callSecretService([
     '--object-path',
     '/org/freedesktop/secrets',
@@ -45,9 +18,16 @@ function unlockWithoutPrompt(): boolean {
     'org.freedesktop.Secret.Service.Unlock',
     "['/org/freedesktop/secrets/aliases/default']"
   ])
-  // gdbus prints "([objectpath '/org/freedesktop/secrets/aliases/default'], objectpath '/')" when
-  // it opened, and "([], objectpath '/org/freedesktop/secrets/prompt/u1')" when it needs a prompt.
-  return stdout !== null && /^\(\[objectpath '[^']+'\], objectpath '\/'\)\s*$/.test(stdout)
+  if (stdout === null) {
+    return 'unavailable'
+  }
+  if (/^\(\[objectpath '[^']+'\], objectpath '\/'\)\s*$/.test(stdout)) {
+    return 'unlocked'
+  }
+  if (/^\(\[\], objectpath '\/[^']+'\)\s*$/.test(stdout)) {
+    return 'locked'
+  }
+  return 'unavailable'
 }
 
 function callSecretService(args: string[]): string | null {
