@@ -19,6 +19,9 @@ export type AcpAccountBinding = {
     stateDirectory: string
     /** The agent's configured Arguments, for an agent whose flags select its home. */
     launchArgs?: () => readonly string[]
+    /** The saved account this chat keeps whatever is selected (its bot's own); a binding without
+     *  saved accounts ignores it. */
+    accountId?: string
   }): Promise<AgentSessionAccountHome>
   /** Throws if the pinned account belongs to another kind. */
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>

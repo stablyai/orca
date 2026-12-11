@@ -116,7 +116,7 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     // New chats and their model catalog prefer a compatible host program, which a chat's account
     // home then pins; reads such as Orca's own sign-in keep the agent's account.
     resolveAccountHome: async (
-      { launchEnv, purpose, permissionMode },
+      { launchEnv, purpose, permissionMode, accountId },
       { stateDirectory, hostLaunchEnvironment, hostSettings, launchArgs }
     ) => {
       // A host program without the chat's permission mode never takes it; `own` sets none.
@@ -142,6 +142,7 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
         spec.account.resolve({
           launchEnv,
           stateDirectory,
+          ...(accountId ? { accountId } : {}),
           launchArgs: () => launchArgs(spec.agent)
         })
       )
@@ -156,9 +157,10 @@ async function resolveCodexAccountHomePath(
   request: StructuredAgentAccountHomeRequest,
   services: StructuredAgentAccountHomeServices
 ): Promise<string> {
-  const { launchEnv, purpose, workspacePath, location } = request
+  const { launchEnv, purpose, workspacePath, location, accountId } = request
   const codexHome = await resolveStructuredCodexAccountHomePath({
     launchEnv,
+    ...(accountId ? { accountId } : {}),
     resolveLaunchHome:
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
@@ -203,12 +205,13 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       supportsLocation: supportsClaudeStructuredLocation,
       // Without a router a launch keeps the record's home (resolveClaudeStructuredLaunchHome).
       launchFollowsSelection: () => getClaudeProfileRouter() !== undefined,
-      resolveAccountHome: async ({ launchEnv, location, purpose }, services) =>
+      resolveAccountHome: async ({ launchEnv, location, purpose, accountId }, services) =>
         agentSessionAccountHome(
           CLAUDE_STRUCTURED_AGENT,
           await resolveStructuredClaudeAccountHomePath({
             launchEnv,
             wslDistro: location?.wslDistro ?? null,
+            ...(accountId ? { accountId } : {}),
             ...(purpose === 'launch' || purpose === 'identity' ? { purpose: 'identity' } : {}),
             getClaudeConfigDirectory: services.getClaudeConfigDirectory
           })

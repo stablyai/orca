@@ -19,6 +19,11 @@ import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
+import { botSessionAccountId, type BotAccountSettings } from '../bots/bot-session-account'
+import { getManagedDataAccountService } from '../managed-data-accounts/service'
+import type { BotAccountProvider } from '../../shared/bots/bot-accounts'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
@@ -46,6 +51,40 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     return this.store?.getBots?.() ?? []
   }
 
+  /** The saved accounts on this computer a bot may be given. */
+  savedBotAccounts(): BotAccountSettings {
+    let openCodeAccountIds: string[] = []
+    try {
+      openCodeAccountIds = getManagedDataAccountService()
+        .list('opencode')
+        .accounts.map((account) => account.id)
+    } catch {
+      // An unreadable store offers no account; its bots follow the computer's selection.
+    }
+    return { ...this.store?.getSettings(), openCodeAccountIds }
+  }
+
+  /** The saved `provider` account a session in `workspaceId` keeps because it works for a bot with
+   *  its own; null follows this computer's selection. */
+  botSessionAccountId(
+    provider: BotAccountProvider,
+    workspaceId: string | null | undefined
+  ): string | null {
+    const store = this.store
+    if (!store) {
+      return null
+    }
+    return botSessionAccountId(
+      {
+        bots: () => this.wiredBots(),
+        lineage: () => store.getAllWorkspaceLineage?.() ?? {},
+        settings: () => this.savedBotAccounts()
+      },
+      provider,
+      workspaceId
+    )
+  }
+
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
     return {
@@ -68,6 +107,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
       }),
+      resolveSessionAccountId: (record: AgentSessionRecord, provider: BotAccountProvider) =>
+        // A bot's own account is the host's to use: a WSL chat keeps its distro's selection.
+        record.location.wslDistro
+          ? null
+          : this.botSessionAccountId(provider, record.location.workspaceId),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),

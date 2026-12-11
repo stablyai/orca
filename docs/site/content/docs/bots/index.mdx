@@ -30,6 +30,8 @@ Each bot has a name, a purpose, a memory and automations, and lives in a folder 
 
 Open a bot's **Settings** and use the **Agent** picker to change the agent, model, or reasoning option used for its conversations and automations. Changes to a model or option reach an existing Home Chat on its next message; a new run uses the updated choice.
 
+A bot can also keep an account of its own for its agent, so a work bot and a personal bot on the same computer each use their own subscription. This works for Claude, Codex and OpenCode. When the computer has saved accounts for the bot's agent (**Settings → AI Provider Accounts**), the bot's **Agent** settings show an account picker: choose an account, or leave **This computer's selected account** to follow the status-bar switcher as before. The bot's chats, automation runs and the workers in its home and the worktrees under it start on that account. A Claude or Codex chat that is already running moves to it on its next message; an OpenCode chat keeps the account it started on. If that account is later removed, the bot keeps working on the computer's selected account and its settings say so until you pick another. From the CLI: `orca bot set --bot <name> --claude-account <id|email|label|default>`, with `--codex-account` and `--opencode-account` for the other two.
+
 <Callout title="Don't see Bots?">
   Bots are on by default. If the sidebar has no **Bots** section, turn on **Settings → Bots → Enable
   bots**. Turning bots off hides them and stops new messages and automation runs. Their folders,

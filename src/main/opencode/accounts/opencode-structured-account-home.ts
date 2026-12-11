@@ -40,8 +40,13 @@ function definedEnvironment(
 
 export function resolveStructuredOpenCodeAccountHome(input: {
   managedAccounts: AccountReader
+  /** The chat's own saved account (its bot's); one removed since follows the selection. */
+  accountId?: string
 }): OpenCodeAgentSessionAccountHome {
-  const selected = input.managedAccounts.list('opencode').activeAccountId
+  const state = input.managedAccounts.list('opencode')
+  const own = input.accountId?.toLowerCase()
+  const selected =
+    state.accounts.find((account) => account.id.toLowerCase() === own)?.id ?? state.activeAccountId
   if (selected) {
     input.managedAccounts.environmentForAccount('opencode', selected)
     return { kind: 'opencode', locator: { kind: 'managed', managedProfileId: selected } }
@@ -77,8 +82,11 @@ export function openCodeAcpAccountBinding(
 ): AcpAccountBinding {
   return {
     pin: { accountLocatorKind: 'opencode' },
-    resolve: async () =>
-      resolveStructuredOpenCodeAccountHome({ managedAccounts: managedAccounts() }),
+    resolve: async ({ accountId }) =>
+      resolveStructuredOpenCodeAccountHome({
+        managedAccounts: managedAccounts(),
+        ...(accountId ? { accountId } : {})
+      }),
     environment: (home, env) => {
       if (isLegacyAgentSessionAccountHome(home)) {
         throw new Error('OpenCode chat requires a pinned data account')
