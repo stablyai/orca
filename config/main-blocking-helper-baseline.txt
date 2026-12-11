@@ -72,7 +72,6 @@
 8 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
-1 src/main/automations/launch/automation-run-setup-skip.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 5 src/main/backend/backend-entry.ts
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime + acquireProfileStateRuntimeAdmission
@@ -492,7 +491,7 @@
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
+2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
@@ -539,10 +538,10 @@
 2 src/main/ipc/custom-app-icon.ts
 22 src/main/ipc/diagnostics.ts
 1 src/main/ipc/emulator/emulator-video-stream.ts
-5 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
-6 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
+4 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
+1 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
-7 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
+4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
 15 src/main/ipc/filesystem/access/filesystem-auth.ts
 20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
@@ -559,10 +558,10 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts
-8 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
+7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
-6 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
+5 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 2 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
@@ -572,7 +571,7 @@
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
-2 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
+1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 7 src/main/ipc/notebook.ts
 4 src/main/ipc/orca-uninstall.ts
@@ -624,29 +623,24 @@
 1 src/main/ipc/settings/lazy-settings-import-and-app-icon-ipc.ts # app-icon charge moved from settings.ts; the module imports on first invoke, so existsSync never runs at boot
 2 src/main/ipc/settings/settings.ts
 3 src/main/ipc/shell/shell.ts
-4 src/main/ipc/source-control/hosted-review.ts
+2 src/main/ipc/source-control/hosted-review.ts
 2 src/main/ipc/ssh/ssh-connection-handlers.ts
 2 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
 2 src/main/ipc/ssh/ssh-target-crud-handlers.ts
 1 src/main/ipc/ssh/ssh.ts
-1 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence.ts
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 1 src/main/ipc/worktrees.ts
-3 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
+2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 3 src/main/ipc/worktrees/floating-workspace-directory.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
 11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-2 src/main/ipc/worktrees/removal/execute-worktree-removal.ts
-1 src/main/ipc/worktrees/removal/register-worktree-removal-handlers.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-match.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 3 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
-1 src/main/ipc/worktrees/removal/remove-folder-workspace.ts
-1 src/main/ipc/worktrees/removal/remove-registered-local-worktree.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-5 src/main/ipc/worktrees/worktree-remote.ts
+2 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -1166,11 +1160,9 @@
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 2 src/main/runtime/push/push-unregister-outbox.ts
-1 src/main/runtime/repositories/folder-workspace-deletion.ts
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
-3 src/main/runtime/repositories/runtime-repository-hooks-commands.ts
-2 src/main/runtime/repositories/runtime-repository-issue-command.ts
+1 src/main/runtime/repositories/runtime-repository-issue-command.ts
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
@@ -1193,7 +1185,6 @@
 1 src/main/runtime/rpc/methods/orchestration/messaging/reply-method.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 1 src/main/runtime/rpc/methods/orchestration/runs/runs.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
-1 src/main/runtime/rpc/methods/workspaces/worktree.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 11 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
@@ -1227,14 +1218,8 @@
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
-2 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
-1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
-1 src/main/runtime/workspaces/creation/runtime-group-folder-setup.ts
-2 src/main/runtime/workspaces/creation/runtime-local-worktree-create.ts
-1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts
-3 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
-4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
-1 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
+1 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
+1 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
@@ -1393,8 +1378,8 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
-5 src/main/workspace-hooks/hooks.ts
-5 src/main/workspace-hooks/issue-command-file.ts
+4 src/main/workspace-hooks/hooks.ts
+4 src/main/workspace-hooks/issue-command-file.ts
 1 src/main/workspace-hooks/worktree-runner-script.ts
 8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
@@ -1408,7 +1393,6 @@
 1 src/main/workspaces/execution-host/local-project-runtime-pty-options.ts
 1 src/main/workspaces/execution-host/local-project-runtime-resolution.ts
 4 src/main/workspaces/execution-host/project-runtime-git-router.ts
-2 src/main/workspaces/removal/folder-workspace-archive-hook.ts
 1 src/main/workspaces/removal/retirement/worktree-retirement-discovery.ts
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts
