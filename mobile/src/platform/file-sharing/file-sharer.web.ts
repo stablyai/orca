@@ -42,6 +42,14 @@ export function useFileSharer(): FileSharer | null {
               )
             )
           }
+          if (error instanceof NativeVerbError && error.reason === 'native_file_changed') {
+            throw new Error(
+              translate(
+                'files.fileMediaDownload.fileChanged',
+                'File changed during download. Retry the preview'
+              )
+            )
+          }
           throw error
         }
       },

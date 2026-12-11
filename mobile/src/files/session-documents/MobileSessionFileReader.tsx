@@ -32,12 +32,15 @@ import { sendableMobileDiffComments } from '../../source-control/review/review-n
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { MobileUnpreviewableFileCard } from '../preview/MobileUnpreviewableFileCard'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
   client?: MobileFilePreviewRpcSender | null
   title: string
   relativePath: string
+  /** Lets a file the reader can't show offer its file card. */
+  worktreeId?: string
   documentId?: string
   language?: string
   diffCommentActions?: DiffCommentActions
@@ -56,6 +59,7 @@ function FileReaderDocument({
   client = null,
   title,
   relativePath,
+  worktreeId,
   language,
   diffCommentActions,
   noteDraftKey
@@ -178,6 +182,16 @@ function FileReaderDocument({
 
   if (!doc || doc.status === 'loading') {
     return <MobileStateView loading title={t('session.fileReader.loading', 'Loading file…')} />
+  }
+  if (doc.status === 'error' && doc.reason && worktreeId) {
+    return (
+      <MobileUnpreviewableFileCard
+        file={{ source: 'worktree', worktreeId, relativePath }}
+        reason={doc.reason}
+        client={client}
+        title={title}
+      />
+    )
   }
   if (doc.status === 'error') {
     return <MobileLoadErrorState error={doc.message} />

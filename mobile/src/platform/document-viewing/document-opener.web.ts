@@ -12,6 +12,7 @@ import {
   DocumentHostOutdatedError,
   DocumentOpenRefusedError,
   type DocumentKind,
+  type DocumentOpenFile,
   type DocumentOpener
 } from './document-opener-contract'
 
@@ -52,6 +53,33 @@ const VIEWERS: Record<
   }
 }
 
+// The bridge carries what re-resolves the grant, not the preview's own fields.
+function openParams(file: DocumentOpenFile): OpenParams {
+  if (!('terminalArtifact' in file)) {
+    return file
+  }
+  const { worktreeId, absolutePath, grantId, terminalHandle, pathText, cwd, nativeChatContext } =
+    file.terminalArtifact
+  return {
+    terminalArtifact: {
+      worktreeId,
+      absolutePath,
+      grantId,
+      ...(terminalHandle ? { terminalHandle } : {}),
+      ...(pathText ? { pathText } : {}),
+      ...(cwd ? { cwd } : {}),
+      ...(nativeChatContext
+        ? {
+            nativeChatContext: {
+              tabId: nativeChatContext.tabId,
+              sessionId: nativeChatContext.sessionId
+            }
+          }
+        : {})
+    }
+  }
+}
+
 // Older shells lack the verb, so callers get null and ask for an app update instead.
 export function useDocumentOpener(kind: DocumentKind): DocumentOpener | null {
   const verbs = useNativeVerbs()
@@ -65,8 +93,24 @@ export function useDocumentOpener(kind: DocumentKind): DocumentOpener | null {
     return {
       open: async (file) => {
         try {
-          await viewer.open(verbs, { ...file, ...(executionHost ? { executionHost } : {}) })
+          await viewer.open(verbs, {
+            ...openParams(file),
+            ...(executionHost ? { executionHost } : {})
+          })
         } catch (error) {
+          // A shell from before files outside the workspace refuses their params; only an app update helps.
+          if (
+            'terminalArtifact' in file &&
+            error instanceof NativeVerbError &&
+            error.reason === 'native_verb_params'
+          ) {
+            throw new DocumentOpenRefusedError(
+              translate(
+                'files.documentPreview.outsideWorkspaceNeedsUpdate',
+                'Update Orca Mobile to open this file on your phone'
+              )
+            )
+          }
           // A shell from before chat attachments refuses their params; only an app update helps.
           if (
             'attachmentPath' in file &&
@@ -92,6 +136,27 @@ export function useDocumentOpener(kind: DocumentKind): DocumentOpener | null {
               translate(
                 'files.documentPreview.tooLarge',
                 'Files larger than 256 MB can’t be opened on the phone'
+              )
+            )
+          }
+          if (error instanceof NativeVerbError && error.reason === 'native_file_link_expired') {
+            throw new DocumentOpenRefusedError(
+              translate(
+                'files.fileMediaDownload.linkExpired',
+                'This link expired. Tap it again in the conversation'
+              )
+            )
+          }
+          if (error instanceof NativeVerbError && error.reason === 'native_file_empty') {
+            throw new DocumentOpenRefusedError(
+              translate('files.documentPreview.emptyFile', 'This file is empty')
+            )
+          }
+          if (error instanceof NativeVerbError && error.reason === 'native_file_changed') {
+            throw new Error(
+              translate(
+                'files.fileMediaDownload.fileChanged',
+                'File changed during download. Retry the preview'
               )
             )
           }
