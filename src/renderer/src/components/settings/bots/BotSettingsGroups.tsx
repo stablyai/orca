@@ -134,7 +134,7 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'discord' || id === 'telegram') {
+  if (id === 'discord' || id === 'telegram' || id === 'lark') {
     return botsLinkSummary(bots, id)
   }
   const connected =
@@ -148,13 +148,12 @@ function connectorSummary(
   if (connected) {
     return translate('settings.bots.slackConnected', 'Connected')
   }
-  return id === 'linear'
-    ? translate('settings.bots.noLinearBots', 'No bots on Linear yet')
-    : id === 'github'
-      ? translate('settings.bots.noGitHubBots', 'No bots on GitHub yet')
-      : id === 'google'
-        ? translate('settings.bots.googleNotConnected', 'Not connected yet')
-        : translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
+  const empty: Partial<Record<BotConnector['id'], string>> = {
+    linear: translate('settings.bots.noLinearBots', 'No bots on Linear yet'),
+    github: translate('settings.bots.noGitHubBots', 'No bots on GitHub yet'),
+    google: translate('settings.bots.googleNotConnected', 'Not connected yet')
+  }
+  return empty[id] ?? translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
 }
 
 /** Where people can reach one computer's bots, and why not when its server isn't signed in. */
@@ -180,7 +179,9 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
       <ul className="divide-y divide-border rounded-md border border-border">
-        {ACCOUNT_CONNECTORS.filter((c) => c.id !== 'telegram' || available(c)).map((connector) => (
+        {ACCOUNT_CONNECTORS.filter(
+          (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
+        ).map((connector) => (
           <li
             key={connector.id}
             aria-disabled={!available(connector)}

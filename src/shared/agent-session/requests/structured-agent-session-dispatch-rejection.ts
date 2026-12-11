@@ -214,6 +214,7 @@ const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = ne
   'startFailed',
   'accountSwitchInProgress',
   'launchPreparationFailed',
+  'conversationOpenElsewhere',
   'restartFailed',
   'agentSwitchFailed',
   'queueFull',
@@ -244,13 +245,18 @@ export function refusalIsTransientStartFailure(rejection: unknown): boolean {
 
 /** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
 export function dispatchRejectedByTransientStartFailure(
-  submission: Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'> | undefined
+  submission:
+    | Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection' | 'handedOverAt'>
+    | undefined
 ): boolean {
   if (submission?.dispatchState !== 'rejected') {
     return false
   }
   const { kind } = classifyDispatchRejection(submission)
-  return kind !== undefined && RETRYABLE_START_REJECTION_KINDS.has(kind)
+  if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
+    return false
+  }
+  return kind !== 'conversationOpenElsewhere' || submission.handedOverAt === undefined
 }
 
 /** Read write failure even on legacy journals that kept this marker under dispatchState unknown. */

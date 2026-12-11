@@ -39,8 +39,13 @@ import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rat
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { UsageHistoryRecorder } from '../usage-history/usage-history-recorder'
 import type { AccountStreamUsage } from './service-publication'
+import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
+  /** A person's Codex refresh: a held Codex login it checks may send once more. */
+  refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
+    withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
+
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
   private usageLastGood: UsageLastGoodStore | null = null
 

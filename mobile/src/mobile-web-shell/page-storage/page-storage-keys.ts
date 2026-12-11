@@ -42,7 +42,12 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Green and yellow over-pace cutoffs, so an open chat follows Settings. */
   'orca:usagePaceColorThresholds',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
-  'orca:terminal-input-history'
+  'orca:terminal-input-history',
+  /** Predictive local echo mode and style, so an open terminal follows Settings. */
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
+  'orca:browserViewModes'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -79,7 +84,12 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
-  'orca:terminal-direction-pad'
+  'orca:terminal-direction-pad',
+  /** Predictive local echo mode and predicted text style. */
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
+  'orca:browserViewModes'
 ] as const
 
 /**
@@ -99,6 +109,9 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:usagePercentageDisplay',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  'orca:browserViewModes',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
