@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 
 const NodeTextDecoder = TextDecoder
 
@@ -56,4 +56,57 @@ it('keeps a character that straddles a 256 KB decode window intact', async () =>
   await expect(
     decodeLegacyGitDiffText(bytes, { fileEncoding: 'gbk', guessFileEncoding: false })
   ).resolves.toBe(new NodeTextDecoder('gbk').decode(bytes))
+})
+
+// U+FFFD is a real character an author may write; fatal decoding alone decides corruption.
+const AUTHORED_LINE = '// literal \uFFFD stays\n'
+
+function utf16LeBytes(text: string): Buffer {
+  return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])
+}
+
+function utf16BeBytes(text: string): Buffer {
+  const le = Buffer.from(text, 'utf16le')
+  for (let index = 0; index + 1 < le.length; index += 2) {
+    const first = le[index]!
+    le[index] = le[index + 1]!
+    le[index + 1] = first
+  }
+  return Buffer.concat([Buffer.from([0xfe, 0xff]), le])
+}
+
+it.each([
+  ['a UTF-16 LE BOM', utf16LeBytes(AUTHORED_LINE)],
+  ['a UTF-16 BE BOM', utf16BeBytes(AUTHORED_LINE)]
+])('keeps an authored U+FFFD in %s diff text', async (_name, bytes) => {
+  await expect(decodeGitDiffUtf16Text(bytes, undefined, false)).resolves.toBe(AUTHORED_LINE)
+})
+
+it('keeps an authored U+FFFD decoded from GB18030, streamed or whole', async () => {
+  const sequence = Buffer.from([0x84, 0x31, 0xa4, 0x37])
+  const whole = Buffer.concat([Buffer.from('before '), sequence, Buffer.from(' after\n')])
+  await expect(
+    decodeLegacyGitDiffText(whole, { fileEncoding: 'gb18030', guessFileEncoding: false })
+  ).resolves.toBe('before \uFFFD after\n')
+
+  const streamed = Buffer.concat([Buffer.alloc(300_000, 'A'), sequence])
+  await expect(
+    decodeLegacyGitDiffText(streamed, { fileEncoding: 'gb18030', guessFileEncoding: false })
+  ).resolves.toBe(`${'A'.repeat(300_000)}\uFFFD`)
+})
+
+it.each([
+  ['a lone UTF-16 surrogate', utf16LeBytes('\uFFFD\ud800')],
+  ['NUL-bearing UTF-16 text', utf16LeBytes('a\0b')]
+])('still refuses %s', async (_name, bytes) => {
+  await expect(decodeGitDiffUtf16Text(bytes, undefined, false)).resolves.toBeUndefined()
+})
+
+it('still refuses an incomplete GB18030 sequence', async () => {
+  await expect(
+    decodeLegacyGitDiffText(Buffer.concat([Buffer.from('x'), Buffer.from([0x84, 0x31])]), {
+      fileEncoding: 'gb18030',
+      guessFileEncoding: false
+    })
+  ).resolves.toBeUndefined()
 })

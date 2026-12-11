@@ -165,7 +165,8 @@ async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<stri
   } catch {
     return undefined
   }
-  return decoded.includes('\uFFFD') || decoded.includes('\0') ? undefined : decoded
+  // Fatal decoding already refused every invalid sequence, so any remaining U+FFFD is authored content.
+  return decoded.includes('\0') ? undefined : decoded
 }
 
 // Electron's ICU rejects the lone 0x80 that CP936 and WHATWG read as €, so respell it as GB18030's A2 E3.
