@@ -1,8 +1,12 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkAgentCliVersion, readAgentCliVersion } from './agent-cli-version-probe'
+import {
+  checkAgentCliVersion,
+  clearAgentCliVersionCache,
+  readAgentCliVersion
+} from './agent-cli-version-probe'
 import { parseCliVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { OPENCODE_MINIMUM_VERSIONS } from '../../acp/launch/acp-minimum-versions'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
@@ -168,5 +172,72 @@ describe('checkAgentCliVersion release-line policies', () => {
       warn.mockRestore()
       info.mockRestore()
     }
+  })
+})
+
+describe.runIf(modeBitsEnforced)('readAgentCliVersion stat-keyed cache', () => {
+  let root: string
+
+  beforeEach(async () => {
+    clearAgentCliVersionCache()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root = await mkdtemp(join(tmpdir(), 'orca-cli-version-cache-'))
+  })
+
+  afterEach(async () => {
+    clearAgentCliVersionCache()
+    vi.restoreAllMocks()
+    await chmod(join(root, 'locked'), 0o755).catch(() => {})
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('reuses cached version for an unchanged binary, invalidates on file edit/clear/revision, and preserves cwdAccessDenied', async () => {
+    const counterFile = join(root, 'runs.txt')
+    const bin = join(root, 'counting-agent')
+    await writeFile(bin, `#!/bin/sh\necho x >> "${counterFile}"\necho counting-agent 1.2.3\n`, {
+      mode: 0o755
+    })
+    const env = { ...process.env, PATH: root }
+
+    expect(await readAgentCliVersion({ program: bin, cwd: root, env, useCache: true })).toEqual({
+      version: '1.2.3'
+    })
+    expect(await readAgentCliVersion({ program: bin, cwd: root, env, useCache: true })).toEqual({
+      version: '1.2.3'
+    })
+    expect((await readFile(counterFile, 'utf8')).trim().split('\n')).toHaveLength(1)
+
+    // Locked cwd must still report cwdAccessDenied instead of returning the cached version.
+    const locked = join(root, 'locked')
+    await mkdir(locked, 0o000)
+    expect(await readAgentCliVersion({ program: bin, cwd: locked, env, useCache: true })).toEqual({
+      version: null,
+      started: false,
+      cwdAccessDenied: true
+    })
+
+    // Changing cacheRevision re-probes.
+    expect(
+      await readAgentCliVersion({ program: bin, cwd: root, env, useCache: true, cacheRevision: 2 })
+    ).toEqual({ version: '1.2.3' })
+    expect((await readFile(counterFile, 'utf8')).trim().split('\n')).toHaveLength(2)
+
+    // Updating the binary on disk invalidates the stat key and reads the new version.
+    await writeFile(bin, `#!/bin/sh\necho x >> "${counterFile}"\necho counting-agent 2.0.0\n`, {
+      mode: 0o755
+    })
+    const updatedAt = new Date('2030-01-01T00:00:00.000Z')
+    await utimes(bin, updatedAt, updatedAt)
+    expect(
+      await readAgentCliVersion({ program: bin, cwd: root, env, useCache: true, cacheRevision: 2 })
+    ).toEqual({ version: '2.0.0' })
+    expect((await readFile(counterFile, 'utf8')).trim().split('\n')).toHaveLength(3)
+
+    // Explicit clearAgentCliVersionCache forces a fresh spawn.
+    clearAgentCliVersionCache()
+    expect(
+      await readAgentCliVersion({ program: bin, cwd: root, env, useCache: true, cacheRevision: 2 })
+    ).toEqual({ version: '2.0.0' })
+    expect((await readFile(counterFile, 'utf8')).trim().split('\n')).toHaveLength(4)
   })
 })

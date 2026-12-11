@@ -1,25 +1,11 @@
-import type { ChildProcess } from 'node:child_process'
 import { delimiter, win32 as pathWin32 } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
-import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
-import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
+import { spawnShellAndReadPath, type HydrationResult } from './shell-path-probe'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
-import { bindShellProbeLifetime } from './shell-probe-lifetime'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
-// Loaded profiles measured 6-7s, exceeding 5s. Ten seconds extends Windows terminal/Git gating only for already-slow profiles; POSIX startup remains fire-and-forget.
-const SPAWN_TIMEOUT_MS = 10_000
-
-// Share the telemetry failure taxonomy so resolve sites and schema cannot drift.
-export type HydrationResult =
-  | { ok: true; segments: string[]; failureReason: 'none' }
-  | {
-      ok: false
-      segments: []
-      failureReason: Exclude<ShellHydrationFailureReason, 'none'>
-    }
+export type { HydrationResult }
 
 let cached: { result: Promise<HydrationResult>; pending: boolean } | null = null
 let probeQueue = Promise.resolve()
@@ -122,78 +108,6 @@ export function runWithLaunchPath<T>(action: () => T): T {
   }
 }
 
-function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
-  return new Promise((resolve) => {
-    const probe = shellPathProbe(shell)
-    let finished = false
-    let stdout = ''
-    let timer: ReturnType<typeof setTimeout> | null = null
-
-    let child: ChildProcess
-    try {
-      child = spawnProcess({
-        program: shell,
-        args: probe.args,
-        // Preserve environment for rc setup while suppressing noisy shell stderr and ignoring stdin.
-        env: shellProbeEnv(),
-        stdio: ['ignore', 'pipe', 'ignore'],
-        detached: probe.detached
-      })
-    } catch {
-      // Synchronous spawn failure (for example Store pwsh EPERM) must reach fallback selection.
-      resolve({ segments: [], ok: false, failureReason: 'spawn_error' })
-      return
-    }
-    const lifetime = bindShellProbeLifetime(child)
-
-    const cleanup = (): void => {
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
-      child.stdout?.off('data', onStdoutData)
-      child.off('error', onError)
-      child.off('close', onClose)
-      lifetime.release()
-    }
-    const finish = (result: HydrationResult): void => {
-      if (finished) {
-        return
-      }
-      finished = true
-      cleanup()
-      resolve(result)
-    }
-
-    timer = setTimeout(() => {
-      // Bound slow rc setup so agent discovery can fall back rather than wait forever.
-      lifetime.kill()
-      finish({ segments: [], ok: false, failureReason: 'timeout' })
-    }, SPAWN_TIMEOUT_MS)
-
-    const onStdoutData = (chunk: Buffer): void => {
-      stdout += chunk.toString('utf8')
-    }
-
-    const onError = (): void => {
-      finish({ segments: [], ok: false, failureReason: 'spawn_error' })
-    }
-
-    const onClose = (): void => {
-      const segments = parseCapturedPath(stdout, probe.pathDelimiter)
-      if (segments.length === 0) {
-        finish({ segments: [], ok: false, failureReason: 'empty_path' })
-        return
-      }
-      finish({ segments, ok: true, failureReason: 'none' })
-    }
-
-    child.stdout?.on('data', onStdoutData)
-    child.on('error', onError)
-    child.on('close', onClose)
-  })
-}
-
 type HydrateOptions = {
   /** An automatic refresh can join a probe already in progress. */
   force?: boolean | 'if-idle'
@@ -201,6 +115,32 @@ type HydrateOptions = {
   spawner?: (shell: string) => Promise<HydrationResult>
   /** Override for tests — defaults to `pickShell()`. */
   shellOverride?: string | null
+}
+
+/** Seed the default shell PATH cache from a unified login-shell env capture so boot avoids spawning a second shell. */
+export function seedHydratedShellPath(result: Promise<HydrationResult>): boolean {
+  if (cached !== null) {
+    return false
+  }
+  const entry = { result, pending: true }
+  cached = entry
+  void result.then(
+    (resolved) => {
+      if (cached !== entry) {
+        return
+      }
+      entry.pending = false
+      if (!resolved.ok) {
+        cached = null
+      }
+    },
+    () => {
+      if (cached === entry) {
+        cached = null
+      }
+    }
+  )
+  return true
 }
 
 /** Cache the profile-loading shell probe for this process; force re-probe after tool installation. */
@@ -221,7 +161,9 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     cached = { result, pending: false }
     return result
   }
-  const spawner = options.spawner ?? spawnShellAndReadPath
+  const spawner =
+    options.spawner ??
+    ((targetShell: string) => spawnShellAndReadPath(targetShell, shellProbeEnv()))
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
   const probe = probeQueue.then(async () => {
     if (platform === 'win32') {
