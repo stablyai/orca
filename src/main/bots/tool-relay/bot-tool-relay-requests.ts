@@ -19,31 +19,50 @@ export function header(req: IncomingMessage, name: string): string | undefined {
 }
 
 export function readBody(req: IncomingMessage): Promise<Buffer> {
+  if (req.destroyed && !req.complete) {
+    return Promise.reject(new Error('The request closed before completing.'))
+  }
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
+    let settled = false
+    const finish = (cb: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      cb()
+    }
     const timer = setTimeout(() => {
-      req.destroy()
-      reject(new RelayRefusal(408, 'The request took too long to arrive.'))
+      finish(() => {
+        req.destroy()
+        reject(new RelayRefusal(408, 'The request took too long to arrive.'))
+      })
     }, BODY_DEADLINE_MS)
+    timer.unref?.()
     req.on('data', (chunk: Buffer) => {
       size += chunk.length
       if (size > MAX_BODY_BYTES) {
-        clearTimeout(timer)
-        req.removeAllListeners('data')
-        req.resume()
-        reject(new RelayRefusal(413, 'The request is too large.'))
+        finish(() => {
+          req.removeAllListeners('data')
+          req.resume()
+          reject(new RelayRefusal(413, 'The request is too large.'))
+        })
         return
       }
       chunks.push(chunk)
     })
-    req.on('end', () => {
-      clearTimeout(timer)
-      resolve(Buffer.concat(chunks))
+    req.once('end', () => {
+      finish(() => resolve(Buffer.concat(chunks)))
     })
-    req.on('error', (error) => {
-      clearTimeout(timer)
-      reject(error)
+    req.once('error', (error) => {
+      finish(() => reject(error))
+    })
+    req.once('close', () => {
+      if (!req.complete) {
+        finish(() => reject(new Error('The request closed before completing.')))
+      }
     })
   })
 }
