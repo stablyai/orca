@@ -152,11 +152,12 @@ export function initializeMainProcessRuntime(
       }
     )
   }
-  if (store.getRepos().length > 0) {
+  const hasGitRepo = (): boolean => store.getRepos().some((repo) => repo.kind !== 'folder')
+  if (hasGitRepo()) {
     attachIssueLinkTitleFill()
   } else {
     const unsub = store.onStateWritten(() => {
-      if (store.getRepos().length === 0) {
+      if (!hasGitRepo()) {
         return
       }
       unsub()
