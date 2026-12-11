@@ -58,15 +58,7 @@ function groupSweepFor(proc: pty.IPty): PendingPtyGroupSweep {
   return sweep
 }
 
-function killLocalPtyProcess(id: string, proc: pty.IPty, immediate: boolean): Promise<void> | void {
-  if (process.platform === 'win32') {
-    proc.kill()
-    return
-  }
-  if (!immediate) {
-    proc.kill('SIGTERM')
-    return
-  }
+function forceKillPosixGroup(id: string, proc: pty.IPty): Promise<void> {
   return groupSweepFor(proc).track(
     forceKillPosixPtyProcessGroups(proc.pid, () => proc.kill('SIGKILL'), {
       ownsRoot: () => ptyProcesses.get(id) === proc
@@ -74,10 +66,23 @@ function killLocalPtyProcess(id: string, proc: pty.IPty, immediate: boolean): Pr
   )
 }
 
+const isRustPtyHost = (proc: pty.IPty): boolean =>
+  'isRustPtyHost' in proc && proc.isRustPtyHost === true
+
+function killLocalPtyProcess(id: string, proc: pty.IPty, immediate: boolean): Promise<void> | void {
+  if (process.platform === 'win32') {
+    proc.kill()
+  } else if (!immediate) {
+    proc.kill('SIGTERM')
+  } else {
+    return forceKillPosixGroup(id, proc)
+  }
+}
+
 function releasePtyHandleAfterKill(proc: pty.IPty): void {
   // Shutdown/orphan cleanup can overlap; retain onExit and tracking until physical exit.
   // RustPtyHandle.destroy() clears exit listeners immediately, so wait for physical onExit instead.
-  if (!('isRustPtyHost' in proc && proc.isRustPtyHost === true)) {
+  if (!isRustPtyHost(proc)) {
     destroyPtyProcess(proc, { alreadyKilled: true })
   }
 }
@@ -98,23 +103,17 @@ function armLocalPtyForceKill(
     }
     ptyTerminationMode.set(id, 'force')
     // Graceful mode is POSIX-only, so this deadline never reaches the ConPTY kill path.
-    groupSweepFor(proc)
-      .track(
-        forceKillPosixPtyProcessGroups(proc.pid, () => proc.kill('SIGKILL'), {
-          ownsRoot: () => ptyProcesses.get(id) === proc
+    forceKillPosixGroup(id, proc).catch((error: unknown) => {
+      ptyTerminationMode.set(id, 'graceful')
+      console.error('[pty] failed to force-kill PTY after graceful deadline', { id, error })
+      // Why: a transient native rejection must not consume the only SIGKILL owner while shutdown still awaits physical exit.
+      if (attemptsRemaining > 1) {
+        armLocalPtyForceKill(id, proc, {
+          delayMs: LOCAL_PTY_FORCE_KILL_RETRY_MS,
+          attemptsRemaining: attemptsRemaining - 1
         })
-      )
-      .catch((error: unknown) => {
-        ptyTerminationMode.set(id, 'graceful')
-        console.error('[pty] failed to force-kill PTY after graceful deadline', { id, error })
-        // Why: a transient native rejection must not consume the only SIGKILL owner while shutdown still awaits physical exit.
-        if (attemptsRemaining > 1) {
-          armLocalPtyForceKill(id, proc, {
-            delayMs: LOCAL_PTY_FORCE_KILL_RETRY_MS,
-            attemptsRemaining: attemptsRemaining - 1
-          })
-        }
-      })
+      }
+    })
   }, options.delayMs ?? LOCAL_PTY_GRACEFUL_FORCE_TIMEOUT_MS)
   timer.unref?.()
   ptyForceKillTimers.set(id, timer)
@@ -122,11 +121,7 @@ function armLocalPtyForceKill(
 
 export function destroyPtyProcess(proc: pty.IPty, options: { alreadyKilled?: boolean } = {}): void {
   // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd (docs/fix-pty-fd-leak.md); on Windows destroy() is itself kill().
-  if (
-    process.platform === 'win32' &&
-    options.alreadyKilled &&
-    !('isRustPtyHost' in proc && proc.isRustPtyHost === true)
-  ) {
+  if (process.platform === 'win32' && options.alreadyKilled && !isRustPtyHost(proc)) {
     return
   }
   if (process.platform !== 'win32') {
@@ -209,7 +204,13 @@ function requestTrackedPtyShutdown(
   }
   ptyTerminationMode.set(id, requestedMode)
   const revert = (error: unknown): never => {
-    restoreTerminationMode(id, proc, requestedMode, previousMode)
+    if (
+      restoreTerminationMode(id, proc, requestedMode, previousMode) &&
+      previousMode === 'graceful' &&
+      !ptyForceKillTimers.has(id)
+    ) {
+      armLocalPtyForceKill(id, proc)
+    }
     throw error
   }
   try {
