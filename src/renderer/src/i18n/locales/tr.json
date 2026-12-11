@@ -1901,7 +1901,7 @@
       "agent": "Ajan",
       "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Model ve seçenek değişiklikleri mevcut Ana sohbetlere bir sonraki mesajda uygulanır.",
       "permissions": "İzinler",
-      "permissionsDescription": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
+      "permissionsDescription": "Yeni sohbetlere ve mevcut Ana sohbetlere uygulanır.",
       "active": "Etkin",
       "memoryFact": "Hafıza",
       "cancel": "İptal",

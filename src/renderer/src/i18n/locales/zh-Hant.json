@@ -1522,7 +1522,7 @@
       "agent": "代理程式",
       "agentModelDescription": "用於機器人對話與自動化。模型與選項變更會在現有 Home Chat 的下一則訊息時生效。",
       "permissions": "權限",
-      "permissionsDescription": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
+      "permissionsDescription": "適用於新聊天與現有的 Home Chat。",
       "active": "使用中",
       "memoryFact": "記憶",
       "cancel": "取消",

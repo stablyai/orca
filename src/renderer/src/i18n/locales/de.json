@@ -1814,7 +1814,7 @@
       "agent": "Agent",
       "agentModelDescription": "Wird für Bot-Unterhaltungen und Automatisierungen verwendet. Modell- und Optionsänderungen gelten ab der nächsten Nachricht für bestehende Home-Chats.",
       "permissions": "Berechtigungen",
-      "permissionsDescription": "Diese Berechtigung gilt zu Beginn neuer Sitzungen. Für alles Weitere wird in der Sitzung um Genehmigung gebeten.",
+      "permissionsDescription": "Gilt für neue Chats und bestehende Home-Chats.",
       "active": "Aktiv",
       "memoryFact": "Gedächtniseintrag",
       "cancel": "Abbrechen",

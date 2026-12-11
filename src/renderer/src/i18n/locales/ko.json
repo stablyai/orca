@@ -898,7 +898,7 @@
       "agent": "에이전트",
       "agentModelDescription": "봇 대화와 자동화에 사용됩니다. 모델 및 옵션 변경 사항은 기존 홈 채팅의 다음 메시지부터 적용됩니다.",
       "permissions": "권한",
-      "permissionsDescription": "새 세션의 시작 권한입니다. 그 이상은 세션에서 묻습니다.",
+      "permissionsDescription": "새 채팅과 기존 홈 채팅에 적용됩니다.",
       "active": "활성",
       "memoryFact": "메모리",
       "cancel": "취소",

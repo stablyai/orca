@@ -2925,7 +2925,7 @@
       "agent": "Agente",
       "agentModelDescription": "Usado para conversas e automações de bots. As alterações de modelo e opções são aplicadas aos Home Chats existentes na próxima mensagem.",
       "permissions": "Permissões",
-      "permissionsDescription": "A permissão inicial para novas sessões. O que for além disso pergunta na sessão.",
+      "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
       "memoryFact": "Memória",
       "cancel": "Cancelar",
