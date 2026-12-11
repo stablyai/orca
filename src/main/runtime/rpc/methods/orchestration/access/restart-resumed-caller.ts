@@ -3,20 +3,24 @@ import { readWorkerResumeSession } from '../../../../orchestration/db/dispatch-c
 import { paneConversation } from '../../../../orchestration/workers/restart-resume/pane-runs-conversation'
 import { isTerminalHandle } from '../../../../../../shared/terminal/terminal-handle-prefix'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import {
-  WORKER_RESTART_OFFERED_STAGE,
-  WORKER_RESTART_RESUMED_STAGE
-} from '../../../../orchestration/db/worker-dispatch/worker-restart-resume'
 
 /**
- * The handle a worker resumed after a restart reports as. Its conversation still names the terminal
- * its brief gave it, which is gone; its own pane names the Dispatch it runs now. Null keeps `from`.
+ * The handle a worker relaunched after a restart reports as. Its conversation still names the terminal
+ * its brief gave it, which is gone; its env names the terminal it runs in now. Null keeps `from`.
+ *
+ * The caller's env decides which restart this is, so one call gets one answer: an env that still names
+ * the stale handle is a surviving PTY whose handle was reissued, which only exact-incarnation recovery
+ * (resolveWorkerReporterIdentity) speaks for. Here the env names a live terminal, and the Dispatch
+ * bound to it must have started as `from`: a started Dispatch changes terminal only through a rebind,
+ * so that is the rebind's receipt. The result is the call `--from $ORCA_TERMINAL_HANDLE` would make,
+ * held to every check a live caller is.
  */
 export function restartResumedCallerHandle(
   runtime: Pick<
     OrcaRuntimeService,
     | 'getLiveTerminalPaneKey'
     | 'getTerminalHandleForPaneKey'
+    | 'getTerminalProcessIncarnation'
     | 'getExistingOrchestrationDb'
     | 'getAgentStatusRowsForPane'
   >,
@@ -34,16 +38,19 @@ export function restartResumedCallerHandle(
   const handle = runtime.getTerminalHandleForPaneKey(evidence.paneKey)
   const paneKey = handle ? runtime.getLiveTerminalPaneKey(handle) : null
   const db = runtime.getExistingOrchestrationDb()
-  if (!handle || handle === from || !paneKey || !db) {
+  if (!handle || handle === from || evidence.terminalHandle !== handle || !paneKey || !db) {
     return null
   }
   const dispatch = db.getActiveDispatchForIdentity(handle, paneKey)
-  const stage = dispatch?.assignee_handle === handle && db.getWorkerDispatch(dispatch.id)?.stage
   const rebound =
     dispatch?.assignee_handle === handle &&
-    (dispatch.consumer_generation > 1 ||
-      stage === WORKER_RESTART_RESUMED_STAGE ||
-      stage === WORKER_RESTART_OFFERED_STAGE)
+    startedInTerminal(db.getWorkerDispatch(dispatch.id)?.effects, from) &&
+    // A replacement process in the pane is not the one the rebind recorded.
+    db.isDispatchProcessCurrent({
+      dispatchId: dispatch.id,
+      paneKey,
+      processIncarnation: runtime.getTerminalProcessIncarnation(handle)
+    })
   const session =
     dispatch && readWorkerResumeSession(db.getWorkerTerminalResourceByOwner(dispatch.id))
   // Only the worker's own conversation in that pane speaks for it, never another agent started there.
@@ -52,4 +59,29 @@ export function restartResumedCallerHandle(
     paneConversation(runtime, paneKey, session.providerSession.id) !== 'other'
     ? handle
     : null
+}
+
+/** Whether a worker start's recorded effects name this handle as its agent terminal, the one its
+ *  brief was given. A rebind moves the Dispatch to another terminal and leaves this record alone. */
+function startedInTerminal(effectsJson: string | undefined, handle: string): boolean {
+  let effects: unknown
+  try {
+    effects = JSON.parse(effectsJson ?? '[]')
+  } catch {
+    return false
+  }
+  return (
+    Array.isArray(effects) &&
+    effects.some(
+      (effect: unknown) =>
+        typeof effect === 'object' &&
+        effect !== null &&
+        'kind' in effect &&
+        'role' in effect &&
+        'id' in effect &&
+        effect.kind === 'terminal' &&
+        effect.role === 'agent' &&
+        effect.id === handle
+    )
+  )
 }
