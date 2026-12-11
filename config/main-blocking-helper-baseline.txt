@@ -251,7 +251,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-22 src/main/codex/configuration/homes/codex-home-paths.ts
+23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
 1 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 12 src/main/codex/configuration/homes/codex-pane-account-registry.ts
