@@ -158,12 +158,9 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       this.userInitiatedCheck = true
       this.sendStatus({ state: 'checking', userInitiated: true })
 
-      const updater = this.getAutoUpdater()
-      // Explicit older-tag jumps must bypass newer-only filtering.
-      updater.allowDowngrade = true
-      updater.disableDifferentialDownload = true
-      updater.allowPrerelease = true
-      console.info(`[updater] pinned to ${channel} build ${target.tag} → ${target.feedUrl}`)
+      // Begin the pinned attempt before any async probe so a failing background preflight
+      // cannot clear isPinnedBuildActive / allowDowngrade while we await HEAD.
+      const attemptId = this.beginUpdateCheckAttempt()
       let useLegacyWindowsChannel = false
       if (process.platform === 'win32' && !hasDedicatedReleaseRepo(channel)) {
         // Pre-bridge historical tags only published latest*.yml; only fall back on a confirmed 404
@@ -172,8 +169,17 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
           `${target.feedUrl}/${getPlatformManifestName()}`,
           'manual'
         )
+        if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+          return
+        }
         useLegacyWindowsChannel = bridgeHead?.statusCode === 404
       }
+      const updater = this.getAutoUpdater()
+      // Explicit older-tag jumps must bypass newer-only filtering.
+      updater.allowDowngrade = true
+      updater.disableDifferentialDownload = true
+      updater.allowPrerelease = true
+      console.info(`[updater] pinned to ${channel} build ${target.tag} → ${target.feedUrl}`)
       updater.setFeedURL(
         getGenericUpdateFeedOptions(target.feedUrl, {
           releaseChannel: channel,
@@ -181,7 +187,6 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
         })
       )
       this.availableReleaseUrl = target.feedUrl
-      const attemptId = this.beginUpdateCheckAttempt()
       this.markUpdateCheckLaunched(attemptId)
       await updater.checkForUpdates()
       this.handleSettledUpdateCheckPromise(attemptId)
