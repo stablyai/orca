@@ -55,25 +55,6 @@ function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: nu
     : formatCompactResetDuration(resetsAt - now, t)
 }
 
-/** The spent stacked window that frees up last; one with no reset or length can't be placed. */
-function getBlockingWindow(
-  stacked: readonly RateLimitWindow[],
-  now: number
-): RateLimitWindow | null {
-  let blocking: RateLimitWindow | null = null
-  let blockedUntil = now
-  for (const window of stacked) {
-    const until =
-      validResetAt(window.resetsAt) ??
-      (window.windowMinutes > 0 ? now + window.windowMinutes * 60_000 : null)
-    if (until !== null && until > blockedUntil && clampUsedPercent(window.usedPercent) >= 100) {
-      blocking = window
-      blockedUntil = until
-    }
-  }
-  return blocking
-}
-
 // By length when either reset is unknown: an unstarted 5h window can't start inside a spent week.
 function lapsesBy(window: RateLimitWindow, blocking: RateLimitWindow): boolean {
   const at = validResetAt(window.resetsAt)
@@ -81,6 +62,26 @@ function lapsesBy(window: RateLimitWindow, blocking: RateLimitWindow): boolean {
   return at !== null && until !== null
     ? at <= until
     : window.windowMinutes > 0 && window.windowMinutes <= blocking.windowMinutes
+}
+
+/** The spent stacked window that frees up last; one with no reset or length can't be placed. */
+function getBlockingWindow(
+  stacked: readonly RateLimitWindow[],
+  now: number
+): RateLimitWindow | null {
+  let blocking: RateLimitWindow | null = null
+  for (const window of stacked) {
+    const at = validResetAt(window.resetsAt)
+    const stillBlocks = at === null ? window.windowMinutes > 0 : at > now
+    if (
+      stillBlocks &&
+      clampUsedPercent(window.usedPercent) >= 100 &&
+      (!blocking || !lapsesBy(window, blocking))
+    ) {
+      blocking = window
+    }
+  }
+  return blocking
 }
 
 // Stacked windows all block once one is spent, so readings that lapse before it frees are moot (#63790).
@@ -116,12 +117,15 @@ function dropBlockedPoolWindows(buckets: RateLimitBucket[], now: number): RateLi
   return hidden.size > 0 ? buckets.filter((bucket) => !hidden.has(bucket)) : buckets
 }
 
-function isSpentStackedMonthly(p: ProviderRateLimits): boolean {
-  return (
-    p.monthly != null &&
-    !isScopedUsageWindow(p, p.monthly) &&
-    clampUsedPercent(p.monthly.usedPercent) >= 100
+function getStackedWindows(p: ProviderRateLimits): RateLimitWindow[] {
+  return [p.session, p.weekly, p.monthly].filter(
+    (window): window is RateLimitWindow => window != null && !isScopedUsageWindow(p, window)
   )
+}
+
+// Time-free for the memoized clock input: a monthly that outlasts the others blocks until it resets.
+function canMonthlyBlock(p: ProviderRateLimits): boolean {
+  return p.monthly != null && getBlockingWindow(getStackedWindows(p), -Infinity) === p.monthly
 }
 
 function getRenderedStatusBarBuckets(
@@ -165,7 +169,7 @@ export function getStatusBarCountdownResetTimestamps(
   return [
     p.session?.resetsAt,
     p.weekly?.resetsAt,
-    (!p.session && !p.weekly) || isSpentStackedMonthly(p) ? p.monthly?.resetsAt : null
+    (!p.session && !p.weekly) || canMonthlyBlock(p) ? p.monthly?.resetsAt : null
   ]
 }
 
@@ -200,10 +204,7 @@ export function getStatusBarUsageSections(
       ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t, now) }]
       : getHeadlineSections(p, t)
   }
-  const stacked = [p.session, p.weekly, p.monthly].filter(
-    (window): window is RateLimitWindow => window != null && !isScopedUsageWindow(p, window)
-  )
-  const blocking = getBlockingWindow(stacked, now)
+  const blocking = getBlockingWindow(getStackedWindows(p), now)
   const sections = [
     p.session
       ? { key: 'session', window: p.session, label: formatSectionWindowLabel(p.session, t, now) }
