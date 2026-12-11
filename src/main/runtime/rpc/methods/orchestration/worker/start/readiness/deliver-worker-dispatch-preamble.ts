@@ -142,7 +142,6 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   const beforeWrite = async (ptyId: string): Promise<void> => {
     assertStarting()
-    assertSameRetainedTerminalProcess(runtime, terminalHandle, args.retainedIncarnation)
     await briefGuard?.beforeWrite(ptyId)
     // The foreground read awaits, and a stop can land meanwhile.
     assertStarting()

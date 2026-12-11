@@ -28,14 +28,13 @@ import {
 } from './retained-terminal-readiness'
 import {
   deadlineText,
+  RETAINED_WORKING_EXTRA_DEADLINES,
   readyClock,
   workerStartReadyDeadlineMs,
   type ReadyClock
 } from './worker-start-readiness-clock'
 
 const QUIET_READ_MARGIN_MS = 500
-/** Fresh deadlines a reused pane's agent still mid-turn may earn: two hours in all at the default. */
-const RETAINED_WORKING_EXTRA_DEADLINES = 11
 
 export type WorkerReadinessWaitArgs = Omit<
   Parameters<typeof waitForWorkerAgentReady>[2],
@@ -137,28 +136,29 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     return
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
+  let extraDeadlines = 0
   // The clock ran out, or Setup failed and no agent will start: either way the start ends here.
   const expire = async () => {
     await (clock.setupFailed()
       ? start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
-      : failNeverReady(start))
+      : failNeverReady(start, extraDeadlines))
   }
   const failReplaced = () =>
     start.fail(new Error(RETAINED_PROCESS_CHANGED_ERROR), 'agent_readiness')
-  let extraDeadlines = 0
   // A reused pane's agent may still be mid-turn: the same process verifiably working earns a fresh
   // deadline, a bounded number of times. A replaced process fails without its terminal being bound.
   const expireUnlessWorking = async (blockedNow: boolean): Promise<boolean> => {
     const verdict = await retainedDeadlineVerdict(
       runtime,
       terminalHandle,
-      start.retainedIncarnation,
-      !blockedNow && !clock.setupFailed() && extraDeadlines < RETAINED_WORKING_EXTRA_DEADLINES
+      start.retainedIncarnation
     )
     if (!awaiting()) {
       return false
     }
-    if (verdict === 'extend') {
+    const extendable =
+      !blockedNow && !clock.setupFailed() && extraDeadlines < RETAINED_WORKING_EXTRA_DEADLINES
+    if (verdict === 'working' && extendable) {
       extraDeadlines += 1
       clock.dispose()
       clock = readyClock(null, Date.now())
@@ -280,8 +280,9 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
   }
 }
 
-/** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
-async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
+/** Once the deadline, and any fresh ones a reused pane's mid-turn agent earned, has passed, the start
+ *  fails once with what its screen shows; the terminal stays for a look. */
+async function failNeverReady(start: AwaitingWorkerStart, extraDeadlines: number): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime, terminalHandle)
   const worker = db.getWorkerDispatch(dispatchId)
@@ -297,7 +298,7 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const failed = db.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    `Its agent wasn't ready within ${deadlineText(1 + extraDeadlines)}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)

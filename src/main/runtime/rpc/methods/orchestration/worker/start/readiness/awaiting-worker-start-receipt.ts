@@ -7,7 +7,7 @@ import {
   awaitWorkerAgentInBackground,
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
-import { deadlineText } from './worker-start-readiness-clock'
+import { deadlineText, RETAINED_WORKING_EXTRA_DEADLINES } from './worker-start-readiness-clock'
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
@@ -38,6 +38,10 @@ export async function continueWorkerStartInBackground(
       ? null
       : new Date(awaited.readyBy).toISOString()
   const by = readyBy ? `by ${readyBy}` : `within ${deadlineText()} of Setup ending`
+  // A reused pane's same process still mid-turn is waited on past that, up to a cap.
+  const ifNotReady = args.retainedIncarnation
+    ? `if it isn't ready ${by}, Orca keeps waiting while this same process is still mid-turn, up to ${deadlineText(1 + RETAINED_WORKING_EXTRA_DEADLINES)} in all; otherwise the start fails and you're told then`
+    : `if it isn't ready ${by}, the start fails and you're told then`
   return {
     runId: args.runId,
     taskId: args.taskId,
@@ -63,7 +67,7 @@ export async function continueWorkerStartInBackground(
       ? `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its Setup is still running. Orca sends the task once Setup finishes, waiting up to ${durationText(SETUP_WAIT_GATE_MAX_MS)} for Setup and then up to ${agentStartCeilingText()} for its agent to start, and you're told when it reports; if Setup fails or runs past that, the start fails and you're told then. Carry on with other work or end your turn; starting this task again would run it twice.`
       : blockedReason
         ? `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent is waiting on a screen only a person can answer (${blockedReason}); you'll get a separate message with that screen. Orca types the task in once the agent is ready, and fails the start if it isn't ready ${by}. Carry on with other work or end your turn; a new start would stop at the same screen.`
-        : `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent isn't ready yet. Orca types the task in once it is, and you're told when it reports; if it isn't ready ${by}, the start fails and you're told then. Carry on with other work or end your turn; starting this task again would run it twice. If you think this launch has hung, because its screen (\`orca terminal read --terminal ${terminalHandle} --screen\`) shows something a fresh start would fix, stop it with \`orca orchestration worker-stop --dispatch ${dispatchId}\` and retry it with \`orca orchestration worker-start --task ${args.taskId} --retry-of ${dispatchId}\`.`
+        : `Worker ${terminalHandle} (Dispatch ${dispatchId}) is live, but its agent isn't ready yet. Orca types the task in once it is, and you're told when it reports; ${ifNotReady}. Carry on with other work or end your turn; starting this task again would run it twice. If you think this launch has hung, because its screen (\`orca terminal read --terminal ${terminalHandle} --screen\`) shows something a fresh start would fix, stop it with \`orca orchestration worker-stop --dispatch ${dispatchId}\` and retry it with \`orca orchestration worker-start --task ${args.taskId} --retry-of ${dispatchId}\`.`
   }
 }
 

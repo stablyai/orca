@@ -8,26 +8,18 @@ type RetainedTerminalIdentityRuntime = Pick<OrcaRuntimeService, 'getTerminalProc
 type RetainedTerminalWorkingRuntime = RetainedTerminalIdentityRuntime &
   Pick<OrcaRuntimeService, 'getTerminalLivenessVerdict' | 'getTerminalAgentStatus'>
 
-/** The process behind a reused terminal handle: a pane move keeps it, a respawned PTY replaces it.
- *  Null when the handle no longer resolves to a process. */
-export function readRetainedTerminalIncarnation(
-  runtime: RetainedTerminalIdentityRuntime,
-  handle: string
-): string | null {
-  try {
-    return runtime.getTerminalProcessIncarnation(handle)
-  } catch {
-    return null
-  }
-}
-
-/** Whether a reused terminal's process was replaced since placement; false when none was pinned. */
+/** Whether a different process now backs a reused terminal than at placement. False when none was
+ *  pinned or none can be read now: an unreadable identity is unverifiable, not proof of a respawn. */
 export function retainedTerminalReplaced(
   runtime: RetainedTerminalIdentityRuntime,
   handle: string,
   expected: string | null | undefined
 ): boolean {
-  return Boolean(expected) && readRetainedTerminalIncarnation(runtime, handle) !== expected
+  if (!expected) {
+    return false
+  }
+  const current = runtime.getTerminalProcessIncarnation(handle)
+  return current !== null && current !== expected
 }
 
 /** Refuses delivery if a reused terminal's process was replaced since placement. */
@@ -41,31 +33,25 @@ export function assertSameRetainedTerminalProcess(
   }
 }
 
-/** At a readiness deadline: 'extend' only while the exact retained process is live and running an
- *  agent turn; 'replaced' once a different process backs the handle. */
+/** At a readiness deadline: 'replaced' once a different process backs the handle, 'working' while
+ *  the exact retained process is live and running an agent turn, else null (unverifiable included). */
 export async function retainedDeadlineVerdict(
   runtime: RetainedTerminalWorkingRuntime,
   handle: string,
-  expected: string | null | undefined,
-  extendable: boolean
-): Promise<'extend' | 'replaced' | 'expire'> {
+  expected: string | null | undefined
+): Promise<'replaced' | 'working' | null> {
   if (!expected) {
-    return 'expire'
-  }
-  const replaced = () => retainedTerminalReplaced(runtime, handle, expected)
-  const live = () => {
-    const verdict = runtime.getTerminalLivenessVerdict(handle)
-    return !verdict || verdict.status === 'live'
-  }
-  if (replaced()) {
-    return 'replaced'
-  }
-  if (!extendable || !live()) {
-    return 'expire'
+    return null
   }
   const status = await runtime.getTerminalAgentStatus(handle).catch(() => null)
-  if (replaced()) {
+  const current = runtime.getTerminalProcessIncarnation(handle)
+  if (current === null) {
+    return null
+  }
+  if (current !== expected) {
     return 'replaced'
   }
-  return status?.isRunningAgent && status.status === 'working' && live() ? 'extend' : 'expire'
+  const liveness = runtime.getTerminalLivenessVerdict(handle)
+  const live = !liveness || liveness.status === 'live'
+  return live && status?.isRunningAgent && status.status === 'working' ? 'working' : null
 }

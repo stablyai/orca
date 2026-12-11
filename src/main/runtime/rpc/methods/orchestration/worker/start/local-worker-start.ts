@@ -236,6 +236,11 @@ export async function startLocalWorker(args: {
       requestId: orchestrationMutation?.requestId ?? started.dispatch.id
     })
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+    // Read after a slept agent's wake, so the brief goes to the woken process; only a PTY write and
+    // the background wait on a PTY agent consult it.
+    const retainedIncarnation = params.terminal
+      ? runtime.getTerminalProcessIncarnation(terminalHandle)
+      : null
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
@@ -251,10 +256,7 @@ export async function startLocalWorker(args: {
     if (placement.startupPromptCarried) {
       bindTerminal()
     }
-    const handOver = async (
-      deliveryDeadline = readinessDeadline,
-      retainedIncarnation?: string | null
-    ): Promise<unknown> => {
+    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
@@ -296,7 +298,7 @@ export async function startLocalWorker(args: {
       timeoutMs,
       readinessDeadline,
       launchedAt,
-      receipt: awaitingReceipt,
+      receipt: { ...awaitingReceipt, retainedIncarnation },
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,

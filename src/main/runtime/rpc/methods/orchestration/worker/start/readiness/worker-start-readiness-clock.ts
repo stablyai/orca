@@ -9,9 +9,15 @@ export function workerStartReadyDeadlineMs(): number {
   return Number.isFinite(override) && override > 0 ? override : READY_DEADLINE_MS
 }
 
-/** The deadline as a person reads it. */
-export function deadlineText(): string {
-  const ms = workerStartReadyDeadlineMs()
+/** Fresh deadlines a reused pane's agent still mid-turn may earn: two hours in all at the default. */
+export const RETAINED_WORKING_EXTRA_DEADLINES = 11
+
+/** A number of back-to-back deadlines, as a person reads it. */
+export function deadlineText(deadlines = 1): string {
+  const ms = deadlines * workerStartReadyDeadlineMs()
+  if (ms % 3_600_000 === 0) {
+    return `${ms / 3_600_000} h`
+  }
   return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
 }
 
