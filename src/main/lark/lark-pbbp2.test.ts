@@ -137,7 +137,7 @@ describe('lark-pbbp2 codec', () => {
     const cfg = defaultLarkWsConfig()
     cfg.pingMs = 50
     const fragments: LarkFragmentMap = new Map([
-      ['stale_msg', { chunks: [Buffer.from('{'), undefined], at: Date.now() - 20_000 }]
+      ['stale_msg', { chunks: [Buffer.from('{'), undefined], at: 0 }]
     ])
     const pongFrame = encodePbbp2Frame({
       seqId: 0n,
