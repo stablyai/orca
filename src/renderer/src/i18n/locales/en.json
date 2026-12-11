@@ -3078,7 +3078,8 @@
         "docsLink": "Docs",
         "targetHost": "Bindings on host",
         "checkShort": "Check",
-        "emptyState": "No secrets yet"
+        "emptyState": "No secrets yet",
+        "hostUnsupported": "Update Orca on {{host}} to manage secrets there."
       },
       "hub": {
         "general": "General",
