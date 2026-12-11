@@ -1,21 +1,38 @@
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import {
+  isGitStatusEntry,
+  type CombinedDiffFileTreeEntry
+} from '../resolve-changes/combined-diff-section-identity'
 
-// A commit or unstage can retire the index oid a status-triggered reload targeted; HEAD-vs-index
-// would then replace the reviewed body with an empty diff. Unknown status cannot prove that.
+// A status-triggered reload targets one index oid. A staged section whose row lost it (commit,
+// unstage) would refetch HEAD-vs-index as an empty diff over the review; an unstaged section is
+// retired only when its own row no longer carries the pin. Unknown status cannot prove either.
 export function isRetiredIndexPin(
   section: Pick<DiffSection, 'diffResult' | 'error'> | undefined,
   liveStatus: readonly GitStatusEntry[] | undefined,
-  path: string,
+  entry: CombinedDiffFileTreeEntry,
   indexPin: string | undefined
 ): boolean {
   return (
     indexPin !== undefined &&
+    isGitStatusEntry(entry) &&
     Boolean(section?.diffResult) &&
     !section?.error &&
     liveStatus !== undefined &&
     !liveStatus.some(
-      (row) => row.area === 'staged' && row.path === path && row.indexOid === indexPin
+      (row) => row.area === entry.area && row.path === entry.path && row.indexOid === indexPin
     )
   )
+}
+
+// A load consumes its status-triggered pin; encoding reloads carry none.
+export function takeIndexPin(
+  pins: Map<number, string>,
+  index: number,
+  encodingChanged: boolean
+): string | undefined {
+  const pin = pins.get(index)
+  pins.delete(index)
+  return encodingChanged ? undefined : pin
 }

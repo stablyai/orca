@@ -14,7 +14,7 @@ import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
-import { isRetiredIndexPin } from './combined-diff-index-pin'
+import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -90,12 +90,10 @@ export function useCombinedDiffSectionLoader({
         return
       }
       loadingIndicesRef.current.add(index)
-      // Consume the status-triggered pin; encoding reloads carry none.
-      const indexPin = encodingChanged ? undefined : pendingIndexOidReloadsRef.current.get(index)
-      pendingIndexOidReloadsRef.current.delete(index)
+      const indexPins = pendingIndexOidReloadsRef.current
+      const indexPin = takeIndexPin(indexPins, index, encodingChanged)
       // Continuations keep a pin left by a mid-flight status request; explicit requests cleared it.
-      const reloadAgain = (): void =>
-        requestSectionReloadRef.current(index, pendingIndexOidReloadsRef.current.get(index))
+      const reloadAgain = (): void => requestSectionReloadRef.current(index, indexPins.get(index))
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
@@ -150,7 +148,9 @@ export function useCombinedDiffSectionLoader({
         return
       }
       const invalidatedMidFlight = (sectionLoadTokensRef.current.get(index) ?? 0) !== loadToken
-      if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
+      // A pinned refetch may be discarded at settle, so a first load keeps its body as the fallback.
+      const keepsFirstBody = !sectionsRef.current[index]?.diffResult && indexPins.has(index)
+      if (invalidatedMidFlight && !keepsFirstBody && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
         reloadAgain()
@@ -166,7 +166,8 @@ export function useCombinedDiffSectionLoader({
       const liveStatus = useAppStore.getState().gitStatusByWorktree[file.worktreeId]
       if (invalidatedMidFlight) {
         queueMicrotask(reloadAgain)
-      } else if (isRetiredIndexPin(sectionsRef.current[index], liveStatus, entry.path, indexPin)) {
+      }
+      if (isRetiredIndexPin(sectionsRef.current[index], liveStatus, entry, indexPin)) {
         loadedIndicesRef.current.add(index)
         return
       }
