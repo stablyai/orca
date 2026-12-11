@@ -17,7 +17,7 @@ export function useCloudProjectNames(): Map<string, string> {
   const projects = useAppStore((state) => state.projects)
   return new Map(
     (projects ?? []).flatMap((project) =>
-      project.cloudTarget?.projectId ? [[project.cloudTarget.projectId, project.name] as const] : []
+      project.cloudTarget?.projectId ? [[project.cloudTarget.projectId, project.displayName] as const] : []
     )
   )
 }
