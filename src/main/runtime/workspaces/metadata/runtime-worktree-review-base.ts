@@ -1,4 +1,4 @@
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '../../../../shared/worktree/types'
 import type { RuntimeGitHubWorktreeBaseArgs } from '../../integrations/github/runtime-github-worktree-base'
 import type { RuntimeGitLabWorktreeBaseArgs } from '../../integrations/gitlab/runtime-gitlab-worktree-base'
 import { RuntimeRemoteFetchOperations } from '../../repositories/runtime-remote-fetch-operations'
@@ -17,9 +17,7 @@ export abstract class RuntimeWorktreeReviewBase extends RuntimeRemoteFetchOperat
 
   async resolveManagedMrBase(
     args: RuntimeGitLabWorktreeBaseArgs
-  ): Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  > {
+  ): Promise<GitLabMrStartPoint | { error: string }> {
     const { resolveRuntimeGitLabWorktreeBase } =
       await import('../../integrations/gitlab/runtime-gitlab-worktree-base')
     return resolveRuntimeGitLabWorktreeBase(args, {
