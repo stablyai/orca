@@ -186,13 +186,15 @@ function PRFilesCombinedDiffSections({
     [loadSection]
   )
 
+  const getVisibleIndicesRef = useRef<() => number[]>(() => [])
   const setAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
       setAllPRFilesCombinedDiffSectionsCollapsed({
         collapsed,
         setSections,
         sectionsRef,
-        loadSection
+        loadSection,
+        getVisibleIndices: () => getVisibleIndicesRef.current()
       })
     },
     [loadSection]
@@ -300,11 +302,17 @@ function PRFilesCombinedDiffSections({
     [fileByPath, onViewedChange, pendingViewedPaths]
   )
 
+  const imageUploadAddress = useCallback(
+    () => githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo }),
+    [prRepo, repoId, repoPath, sourceContext]
+  )
+  useLayoutEffect(() => {
+    getVisibleIndicesRef.current = () => virtualizer.getVirtualItems().map((item) => item.index)
+  }, [virtualizer])
+
   return (
     <PRFilesCombinedDiffBody
-      imageUploadAddress={() =>
-        githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo })
-      }
+      imageUploadAddress={imageUploadAddress}
       files={files}
       repoPath={repoPath}
       repoId={repoId}
