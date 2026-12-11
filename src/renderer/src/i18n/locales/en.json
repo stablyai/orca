@@ -28732,6 +28732,8 @@
       "editorFind": "Find in editor",
       "editorReplace": "Replace in editor",
       "editorToggleChangesView": "Toggle changes view",
+      "editorNextChangedFile": "Go to next changed file",
+      "editorPreviousChangedFile": "Go to previous changed file",
       "fileExplorerUndo": "Undo file operation",
       "fileExplorerRedo": "Redo file operation",
       "fileExplorerCopyPath": "Copy file path",
