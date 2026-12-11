@@ -93,4 +93,19 @@ describe('re-reading the host list after a person’s call woke an idle host', (
     expect(relistRelayedWslHostAfterWake(view.environmentId)).toBeNull()
     expect(list).toHaveBeenCalledTimes(1)
   })
+
+  it('still re-reads after a wake when a refused automatic call already re-read the same listing', async () => {
+    // Asleep at startup: an automatic call was refused and re-read the list, which still says idle.
+    const asleep = { ...view, idle: true as const }
+    let hosts: RelayedWslHostView[] = [asleep]
+    const list = vi.fn(async () => [{ pairedEnvironmentId: 'windows', hosts }])
+    vi.stubGlobal('window', { api: { runtimeEnvironments: { listRelayedWslHosts: list } } })
+    setRelayedWslHosts([asleep])
+    await relistRelayedWslHostAfterRefusal(view.environmentId)
+    expect(list).toHaveBeenCalledTimes(1)
+    // A person's Wake answered: the host runs now, and only a fresh list read says so.
+    hosts = [view]
+    await relistRelayedWslHostAfterWake(view.environmentId)
+    expect(list).toHaveBeenCalledTimes(2)
+  })
 })

@@ -114,13 +114,18 @@ export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]>
 // The listing each host was last re-read for. Every read publishes a new list, so the key is what
 // the machine says of the host: one still listing a down host as ready costs one re-read, not one
 // per refused call. A different listing (stopped, then ready again) re-arms it.
+// Kept per reason: an automatic call refused while the host slept must not use up the re-read a
+// person's wake needs once it answers.
+type RelistReason = 'refusal' | 'wake'
 const relistedListing = new Map<string, string>()
+const relistKey = (reason: RelistReason, environmentId: string): string =>
+  `${reason}|${environmentId}`
 
 function forgetChangedListings(views: readonly RelayedWslHostView[]): void {
   const byId = new Map(views.map((view) => [view.environmentId, JSON.stringify(view)]))
-  for (const [environmentId, listing] of relistedListing) {
-    if (byId.get(environmentId) !== listing) {
-      relistedListing.delete(environmentId)
+  for (const [key, listing] of relistedListing) {
+    if (byId.get(key.slice(key.indexOf('|') + 1)) !== listing) {
+      relistedListing.delete(key)
     }
   }
 }
@@ -131,7 +136,7 @@ export function relistRelayedWslHostAfterRefusal(
   environmentId: string
 ): Promise<readonly RelayedWslHostView[]> | null {
   const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
-  return view && loadableRelayedWslHostIds([view]).length > 0 ? relistOnce(view) : null
+  return view && loadableRelayedWslHostIds([view]).length > 0 ? relistOnce(view, 'refusal') : null
 }
 
 /** A person's call just answered on a host its machine listed as stopped idle, so the call woke
@@ -140,19 +145,23 @@ export function relistRelayedWslHostAfterWake(
   environmentId: string
 ): Promise<readonly RelayedWslHostView[]> | null {
   const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
-  return view?.idle ? relistOnce(view) : null
+  return view?.idle ? relistOnce(view, 'wake') : null
 }
 
-function relistOnce(view: RelayedWslHostView): Promise<readonly RelayedWslHostView[]> | null {
+function relistOnce(
+  view: RelayedWslHostView,
+  reason: RelistReason
+): Promise<readonly RelayedWslHostView[]> | null {
   const { environmentId } = view
   // Why: a list read while the machine is offline omits it, dropping the host's label and status.
   if (!statusStore?.machineConnected(view.pairedEnvironmentId)) {
     return null
   }
   const listing = JSON.stringify(view)
-  if (relistedListing.get(environmentId) === listing) {
+  const key = relistKey(reason, environmentId)
+  if (relistedListing.get(key) === listing) {
     return null
   }
-  relistedListing.set(environmentId, listing)
+  relistedListing.set(key, listing)
   return catalog.refreshFresh()
 }
