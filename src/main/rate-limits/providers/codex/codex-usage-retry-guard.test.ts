@@ -129,7 +129,7 @@ describe('direct usage GETs', () => {
     await withCodexUsageRetry(() =>
       sendGuardedCodexGet(USAGE_URL, init, { ...options, withoutRefreshRetry: true }, refused)
     )
-    expect(refused).toHaveBeenCalledTimes(4)
+    expect(refused).toHaveBeenCalledTimes(5)
   })
 })
 
@@ -200,6 +200,18 @@ describe('app-server probes', () => {
       await runGuardedCodexProbe(key, options, refusedAgain)
       expect(refusedAgain).toHaveBeenCalledTimes(1)
       // The probe reached the provider, so this Refresh sends nothing more.
+      await sendGuardedCodexGet(USAGE_URL, init, options, refused)
+    })
+    expect(refused).toHaveBeenCalledTimes(4)
+
+    await withCodexUsageRetry(async () => {
+      const outage = vi.fn(async (onContact: (contact: CodexProbeContact) => void) => {
+        onContact('unavailable')
+        return failure(0)
+      })
+      await runGuardedCodexProbe(key, options, outage)
+      expect(outage).toHaveBeenCalledTimes(1)
+      // A provider 429 or 5xx is a reply, so it spends the Refresh too.
       await sendGuardedCodexGet(USAGE_URL, init, options, refused)
     })
     expect(refused).toHaveBeenCalledTimes(4)
