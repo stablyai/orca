@@ -1,5 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { FlatList, Platform, Text, View, type ViewStyle } from 'react-native'
+import {
+  FlatList,
+  Platform,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ViewStyle
+} from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileNativeChatRowProps } from '../projection/use-mobile-native-chat-row-props'
@@ -93,6 +102,7 @@ function useWebNewestEndAnchor(
     let anchor: SubagentSheetAnchor | null = null
     // Growth booked since the anchor was picked, written in the same pass.
     let owed = 0
+    let lastHeight = scroller.clientHeight
     const remember = (offset: number): void => {
       anchor = offset > NEAR_TAIL_PX ? pickSubagentSheetAnchor(drawnCells(scroller), offset) : null
       if (!anchor) {
@@ -121,6 +131,10 @@ function useWebNewestEndAnchor(
         row ? edgeWithin(row, scroller) : undefined,
         NEAR_TAIL_PX
       )
+      // The viewport shrinks from the newest end (prompt card, keyboard), so keep its older edge, as the main chat does.
+      const height = scroller.clientHeight
+      owed += anchor ? lastHeight - height : 0
+      lastHeight = height
       remember(scroller.scrollTop)
       pay()
     }
@@ -135,6 +149,7 @@ function useWebNewestEndAnchor(
     // Runs after layout and before paint, so the reader never sees the shifted frame.
     const observer = new ResizeObserver(reconcile)
     observer.observe(content)
+    observer.observe(scroller)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       observer.disconnect()
@@ -142,6 +157,40 @@ function useWebNewestEndAnchor(
       scroller.removeEventListener('scroll', onScroll)
     }
   }, [list])
+}
+
+const NO_VIEWPORT_HOLD = {}
+
+// Native lists keep their offset when the frame resizes, so the newest end stays put and the older edge slides; shift by the height change to hold the older edge instead.
+function useNativeViewportHold(list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>): {
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onLayout?: (event: LayoutChangeEvent) => void
+  scrollEventThrottle?: number
+} {
+  const offset = useRef(0)
+  const height = useRef<number | null>(null)
+  return useMemo(
+    () =>
+      IS_WEB
+        ? NO_VIEWPORT_HOLD
+        : {
+            scrollEventThrottle: 32,
+            onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+              offset.current = event.nativeEvent.contentOffset.y
+            },
+            onLayout: (event: LayoutChangeEvent) => {
+              const next = event.nativeEvent.layout.height
+              const prev = height.current
+              height.current = next
+              if (prev === null || offset.current <= NEAR_TAIL_PX) {
+                return
+              }
+              offset.current = Math.max(0, offset.current + prev - next)
+              list.current?.scrollToOffset({ offset: offset.current, animated: false })
+            }
+          },
+    [list]
+  )
 }
 
 export function MobileNativeChatSubagentSheetList({
@@ -166,6 +215,7 @@ export function MobileNativeChatSubagentSheetList({
   const newestFirst = useMemo(() => rows.toReversed(), [rows])
   const listRef = useRef<FlatList<MobileNativeChatRowProps>>(null)
   useWebNewestEndAnchor(listRef)
+  const viewportHold = useNativeViewportHold(listRef)
   const [pausedAtRows, setPausedAtRows] = useState<number | null>(null)
   // New rows for this child lift the pause by changing the count.
   const paused = pausedAtRows === rows.length
@@ -221,6 +271,7 @@ export function MobileNativeChatSubagentSheetList({
         ref={listRef}
         testID="subagent-sheet-list"
         inverted
+        {...viewportHold}
         data={newestFirst}
         extraData={fontScale}
         renderItem={renderItem}
