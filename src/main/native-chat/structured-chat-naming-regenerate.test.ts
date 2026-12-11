@@ -1,9 +1,16 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   applyCompareAndSetAgentSessionRecordName,
   setAgentSessionRecordUserName,
   type CompareAndSetConversationNameOptions
 } from '../runtime/agent-session/records/agent-session-record-conversation-name'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionRecordStore
+} from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from './testing/agent-session-record-test-fixture'
 import { createStructuredChatNamingHandler } from './structured-chat-naming'
@@ -31,49 +38,74 @@ function harness(args: {
     name: string | null,
     expected: string | null
   ) => AgentSessionRecord | null
+  beforeFirstUserWrite?: () => Promise<void>
 }) {
   let record = args.record ?? namedRecord()
+  let userNameRev = 0
+  let queue: Promise<unknown> = Promise.resolve()
+  let blockedFirstWrite = false
   const writes: ('rename' | 'legacy-alias' | 'release')[] = []
   const prompts: string[] = []
+  const enqueue = <T>(fn: () => Promise<T> | T): Promise<T> => {
+    const run = queue.then(fn)
+    queue = run.catch(() => {})
+    return run
+  }
   const store = {
     getRecord: () => record,
-    setUserConversationName: async (
+    userNameRevision: () => userNameRev,
+    setUserConversationName: (
       _id: string,
       name: string,
       write: 'rename' | 'legacy-alias' | 'release'
-    ) => {
-      writes.push(write)
-      const result = setAgentSessionRecordUserName(record, name, write, 1)
-      record = result.record
-      return result
-    },
-    compareAndSetConversationName: async (
+    ) =>
+      enqueue(async () => {
+        if (!blockedFirstWrite && args.beforeFirstUserWrite) {
+          blockedFirstWrite = true
+          await args.beforeFirstUserWrite()
+        }
+        writes.push(write)
+        const result = setAgentSessionRecordUserName(record, name, write, 1)
+        record = result.record
+        if (result.applied) {
+          userNameRev += 1
+        }
+        return result
+      }),
+    compareAndSetConversationName: (
       _id: string,
       name: string | null,
       expected?: string | null,
       contextId?: string | null,
       options?: CompareAndSetConversationNameOptions
-    ) => {
-      if (args.compareAndSet) {
-        const next = args.compareAndSet(record, name, expected ?? null)
+    ) =>
+      enqueue(() => {
+        if (
+          options?.expectedUserNameRevision !== undefined &&
+          userNameRev !== options.expectedUserNameRevision
+        ) {
+          return null
+        }
+        if (args.compareAndSet) {
+          const next = args.compareAndSet(record, name, expected ?? null)
+          if (next) {
+            record = next
+          }
+          return next
+        }
+        const next = applyCompareAndSetAgentSessionRecordName(
+          record,
+          name,
+          expected,
+          contextId ?? null,
+          2,
+          options
+        )
         if (next) {
           record = next
         }
         return next
-      }
-      const next = applyCompareAndSetAgentSessionRecordName(
-        record,
-        name,
-        expected,
-        contextId ?? null,
-        2,
-        options
-      )
-      if (next) {
-        record = next
-      }
-      return next
-    }
+      })
   }
   const handler = createStructuredChatNamingHandler({
     getStore: () => store,
@@ -531,5 +563,102 @@ describe('createStructuredChatNamingHandler regenerate', () => {
     await vi.waitFor(() => {
       expect(run.current().conversationName).toBe('Fresh topic title')
     })
+  })
+
+  it('rejects a queued generated write after two queued user edits A -> B -> A commit first', async () => {
+    const generated = Promise.withResolvers<{ name: string }>()
+    const started = Promise.withResolvers<void>()
+    const userWritesGate = Promise.withResolvers<void>()
+    const firstUserWriteWaiting = Promise.withResolvers<void>()
+    const run = harness({
+      beforeFirstUserWrite: () => {
+        firstUserWriteWaiting.resolve()
+        return userWritesGate.promise
+      },
+      generate: async () => {
+        started.resolve()
+        return generated.promise
+      }
+    })
+    expect(run.handler.regenerate('s1')).toBe(true)
+    await started.promise
+    const editB = run.handler.setUserName('s1', 'Temporary B', 'rename')
+    await firstUserWriteWaiting.promise
+    const editA = run.handler.setUserName('s1', 'My title', 'rename')
+    generated.resolve({ name: 'Stale generated title' })
+    await Promise.resolve()
+    await Promise.resolve()
+    userWritesGate.resolve()
+    await Promise.all([editB, editA])
+    await vi.waitFor(() => {
+      expect(run.handler.activeSessionIds()).toEqual([])
+    })
+    expect(run.current().conversationName).toBe('My title')
+    expect(run.current().conversationNameSource).toBe('user')
+  })
+
+  it('checks expectedUserNameRevision inside AgentSessionRecordStore queued compare-and-set', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'chat-naming-rev-'))
+    try {
+      const now = Date.now()
+      const sessionId = 'session-rev-1'
+      const store = await openTestAgentSessionRecordStore(dir)
+      await store.reserveOwner({
+        sessionId,
+        location: {
+          executionHostId: 'local',
+          wslDistro: null,
+          workspaceId: 'workspace-1',
+          workspaceKind: 'git-worktree'
+        },
+        provider: 'claude',
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude-work' },
+        expectedFence: null,
+        spawnToken: 'spawn-1',
+        claimKeyId: 'key-1',
+        handoffOperationId: null,
+        probe: { outcome: 'indeterminate', reason: 'test' },
+        operation: {
+          callerKey: 'client-1',
+          operationId: `${now}-00000000000000000000000000000001`,
+          fingerprint: 'fp-1'
+        },
+        now
+      })
+      await store.setUserConversationName(sessionId, 'My title', 'rename')
+      const capturedRevision = store.userNameRevision(sessionId)
+      const editB = store.setUserConversationName(sessionId, 'Temporary B', 'rename')
+      const editA = store.setUserConversationName(sessionId, 'My title', 'rename')
+      const staleCas = store.compareAndSetConversationName(
+        sessionId,
+        'Stale AI title',
+        'My title',
+        null,
+        {
+          replaceUserSource: true,
+          expectedUserNameRevision: capturedRevision
+        }
+      )
+      const [, , staleResult] = await Promise.all([editB, editA, staleCas])
+      expect(staleResult).toBeNull()
+      expect(store.getRecord(sessionId)?.conversationName).toBe('My title')
+      expect(store.getRecord(sessionId)?.conversationNameSource).toBe('user')
+
+      const freshResult = await store.compareAndSetConversationName(
+        sessionId,
+        'Fresh AI title',
+        'My title',
+        null,
+        {
+          replaceUserSource: true,
+          expectedUserNameRevision: store.userNameRevision(sessionId)
+        }
+      )
+      expect(freshResult?.conversationName).toBe('Fresh AI title')
+      expect(freshResult?.conversationNameSource).toBeUndefined()
+    } finally {
+      await closeTestAgentSessionDatabase(dir)
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

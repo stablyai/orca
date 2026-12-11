@@ -158,6 +158,7 @@ export async function setAgentSessionRecordUserNameThrough(
 
 export type CompareAndSetConversationNameOptions = {
   replaceUserSource?: boolean
+  expectedUserNameRevision?: number
 }
 
 export function createNameIfCurrentCommand(
