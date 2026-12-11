@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -40,37 +44,42 @@ afterEach(() => {
   setCloudProjectStartSupport(null)
 })
 
+/** The create bodies the step sends for `projectId`, with the store holding `projects`. */
+async function createBodies(projects: Project[], repoPath: string, projectId: string) {
+  const store = { getProjects: () => projects, getRepos: () => repos }
+  setCloudProjectLinkSource(store)
+  setCloudProjectStartSupport({
+    ...store,
+    multiRepoAvailable: async () => true,
+    link: async () => undefined
+  })
+  const plane = createFakeHostedControlPlane()
+  const bodies: unknown[] = []
+  const driver = createHostedSandboxDriver(
+    createHostedSandboxControlPlaneClient({
+      baseUrl: 'https://sandbox.cloud.test',
+      getAccessToken: async () => plane.token,
+      fetch: async (input, init) => {
+        if (init?.method === 'POST' && String(input).endsWith('/v1/sandboxes')) {
+          bodies.push(JSON.parse(String(init.body)))
+        }
+        return plane.fetch(input, init)
+      }
+    })
+  )
+  const created = await createHostedSandboxStepProvider(driver)({
+    mode: 'create',
+    repoPath,
+    context: { recipeId: 'orca-cloud', repoPath, projectId, instanceId: 'i1' }
+  })
+  // The fake control plane parses each body with the desktop's create schema.
+  expect(created.exitCode).toBe(0)
+  return bodies
+}
+
 describe('Orca Cloud create from a multi-repo project', () => {
   it('names the Cloud project and every repository’s folder, and no single repo', async () => {
-    const store = { getProjects: () => [project], getRepos: () => repos }
-    setCloudProjectLinkSource(store)
-    setCloudProjectStartSupport({
-      ...store,
-      multiRepoAvailable: async () => true,
-      link: async () => undefined
-    })
-    const plane = createFakeHostedControlPlane()
-    const bodies: unknown[] = []
-    const driver = createHostedSandboxDriver(
-      createHostedSandboxControlPlaneClient({
-        baseUrl: 'https://sandbox.cloud.test',
-        getAccessToken: async () => plane.token,
-        fetch: async (input, init) => {
-          if (init?.method === 'POST' && String(input).endsWith('/v1/sandboxes')) {
-            bodies.push(JSON.parse(String(init.body)))
-          }
-          return plane.fetch(input, init)
-        }
-      })
-    )
-    const step = createHostedSandboxStepProvider(driver)
-    const created = await step({
-      mode: 'create',
-      repoPath: '/work/shop',
-      context: { recipeId: 'orca-cloud', repoPath: '/work/shop', projectId: 'p1', instanceId: 'i1' }
-    })
-    // The fake control plane parses it with the desktop's create schema: `repos` is accepted there.
-    expect(created.exitCode).toBe(0)
+    const bodies = await createBodies([project], '/work/shop', 'p1')
     expect(bodies).toEqual([
       expect.objectContaining({
         cloudProjectId: 'env_00000001',
@@ -81,5 +90,28 @@ describe('Orca Cloud create from a multi-repo project', () => {
       })
     ])
     expect(bodies[0]).not.toHaveProperty('repo')
+  })
+
+  it('leaves a single-repo project’s create as it was: one repo, no `repos`', async () => {
+    const checkout = mkdtempSync(join(tmpdir(), 'orca-cloud-single-'))
+    execFileSync('git', ['init', '-q', checkout])
+    execFileSync('git', [
+      '-C',
+      checkout,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/acme/api.git'
+    ])
+    const single: Project = { ...project, members: [project.members![0]!] }
+    const bodies = await createBodies([single], checkout, 'p1')
+    expect(bodies).toEqual([
+      {
+        workspaceId: 'i1',
+        machineSize: 'standard',
+        cloudProjectId: 'env_00000001',
+        repo: { url: 'https://github.com/acme/api.git' }
+      }
+    ])
   })
 })
