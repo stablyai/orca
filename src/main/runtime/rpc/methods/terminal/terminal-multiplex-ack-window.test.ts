@@ -2,10 +2,13 @@ import { expect, it } from 'vitest'
 import {
   ackLinkHasRoomForHistory,
   ackPendingOutputBudgetBytes,
+  ackRecoveryAwaited,
   ackWindowAdmits,
   chargeAckWindow,
   creditAckWindow,
-  releaseAckPendingHoldbackIfDrained
+  fenceAckRecovery,
+  releaseAckPendingHoldbackIfDrained,
+  releaseAckWindow
 } from './terminal-multiplex-ack-window'
 import { TerminalMultiplexLinkEstimate } from './terminal-multiplex-link-estimate'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
@@ -22,7 +25,7 @@ function stream(): TerminalMultiplexStream {
     ackOutput: true,
     ackWindowBytes: 2097152,
     ackInFlightBytes: 0,
-    ackRecoveryAwaitedBytes: 0,
+    ackRecoveryFenceBytes: 0,
     ackPendingOutputBytes: 0,
     ackPendingHoldbackBytes: 0,
     ackAdmittedPacedWindowBytes: null
@@ -46,6 +49,7 @@ function slowConnection() {
   return {
     ...pacing,
     ackTotalInFlightBytes: 0,
+    ackTotalSettledBytes: 0,
     ackTotalWindowBytes: 8388608,
     ackTotalHoldbackBytes: 0,
     linkEstimate,
@@ -134,4 +138,20 @@ it('bounds retained normal-screen output by the connection budget and returns dr
   expect(connection.ackTotalHoldbackBytes).toBe(65536)
   releaseAckPendingHoldbackIfDrained(connection, second)
   expect(connection.ackTotalHoldbackBytes).toBe(0)
+})
+
+it('fences a blocked pane recovery image on sibling output ahead of it, until settled or released', () => {
+  const connection = slowConnection()
+  const sender = stream()
+  const blocked = stream()
+  const other = stream()
+  chargeAckWindow(connection, sender, 49152)
+  chargeAckWindow(connection, other, 16384)
+  fenceAckRecovery(connection, blocked)
+  expect(ackRecoveryAwaited(connection, blocked)).toBe(true)
+  creditAckWindow(connection, sender, 49152)
+  chargeAckWindow(connection, sender, 49152)
+  expect(ackRecoveryAwaited(connection, blocked)).toBe(true)
+  releaseAckWindow(connection, other)
+  expect(ackRecoveryAwaited(connection, blocked)).toBe(false)
 })

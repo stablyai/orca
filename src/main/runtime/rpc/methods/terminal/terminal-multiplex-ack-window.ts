@@ -11,6 +11,7 @@ import { PACED_WINDOW_MIN_BYTES } from './terminal-multiplex-link-estimate'
 type AckWindowConnection = Pick<
   TerminalMultiplexConnectionBase,
   | 'ackTotalInFlightBytes'
+  | 'ackTotalSettledBytes'
   | 'ackTotalWindowBytes'
   | 'ackTotalHoldbackBytes'
   | 'ackPacedTurn'
@@ -157,7 +158,7 @@ export function creditAckWindow(
     connection.ackTotalWindowBytes + acknowledged
   )
   stream.ackInFlightBytes -= acknowledged
-  stream.ackRecoveryAwaitedBytes = Math.max(0, stream.ackRecoveryAwaitedBytes - acknowledged)
+  connection.ackTotalSettledBytes += acknowledged
   connection.ackTotalInFlightBytes = Math.max(0, connection.ackTotalInFlightBytes - acknowledged)
   return acknowledged
 }
@@ -173,8 +174,25 @@ export function releaseAckWindow(
     0,
     connection.ackTotalInFlightBytes - stream.ackInFlightBytes
   )
+  // Released bytes will never be acknowledged; settling them keeps sibling fences reachable.
+  connection.ackTotalSettledBytes += stream.ackInFlightBytes
   stream.ackInFlightBytes = 0
-  stream.ackRecoveryAwaitedBytes = 0
+  stream.ackRecoveryFenceBytes = 0
+}
+
+/** Images bypass ACK windows; the next one waits until all output ahead of the last image settles, siblings' included. */
+export function fenceAckRecovery(
+  connection: AckWindowConnection,
+  stream: TerminalMultiplexStream
+): void {
+  stream.ackRecoveryFenceBytes = connection.ackTotalSettledBytes + connection.ackTotalInFlightBytes
+}
+
+export function ackRecoveryAwaited(
+  connection: AckWindowConnection,
+  stream: TerminalMultiplexStream
+): boolean {
+  return connection.ackTotalSettledBytes < stream.ackRecoveryFenceBytes
 }
 
 // Snapshots bypass ACK windows; restore history only after link drain so sustained floods cannot outrun intake.

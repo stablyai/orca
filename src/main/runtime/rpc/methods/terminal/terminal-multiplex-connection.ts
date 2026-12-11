@@ -36,6 +36,8 @@ export type TerminalMultiplexConnectionBase = {
   pendingPtyWaitControllers: Map<number, Set<AbortController>>
   ptyWaitAdmission: MultiplexPtyWaitAdmission
   ackTotalInFlightBytes: number
+  // Monotonic bytes acknowledged or released; recovery fences compare against it.
+  ackTotalSettledBytes: number
   ackTotalWindowBytes: number
   linkEstimate: TerminalMultiplexLinkEstimate
   // Sum of streams' paced pending headroom, bounded by the connection window legacy would have used.
