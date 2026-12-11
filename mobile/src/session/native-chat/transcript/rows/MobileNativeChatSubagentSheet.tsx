@@ -1,6 +1,5 @@
-import { Modal, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useBackClaim } from '../../../../navigation/use-back-claim'
+import { useWindowDimensions, View } from 'react-native'
+import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   NativeChatMessage,
@@ -28,7 +27,9 @@ export function MobileNativeChatSubagentSheet({
   receipts,
   actionablePromptIds,
   waitingPrompt,
+  visible,
   onClose,
+  onAfterClose,
   onOpen,
   history
 }: {
@@ -44,7 +45,10 @@ export function MobileNativeChatSubagentSheet({
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
   waitingPrompt: { kind: 'permission' | 'question' } | null
+  /** False slides the drawer away; it keeps showing this child until onAfterClose. */
+  visible: boolean
   onClose: () => void
+  onAfterClose: () => void
   onOpen: (agentId: string | null) => void
   history?: MobileNativeChatSubagentSheetHistory
 }): React.JSX.Element {
@@ -57,27 +61,22 @@ export function MobileNativeChatSubagentSheet({
     { working, disclosures }
   )
   const styles = useThemedStyles(stylesSheet)
-  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
   const parentId = chain.length > 1 ? chain[chain.length - 2]! : null
   const parentEntry = parentId ? entries.get(parentId) : undefined
-  // The sheet mounts only while open, so the claim is released when it closes.
-  useBackClaim(() => {
-    onClose()
-    return true
-  })
+  // The drawer claims Back, swipe-down and the dimmed chat behind it; each closes the sheet.
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <View
-        style={[
-          styles.sheet,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
-      >
+    <BottomDrawer
+      visible={visible}
+      onClose={onClose}
+      onAfterClose={onAfterClose}
+      fillAvailable
+      fillRatio={height < DRAWER_FULL_BELOW ? 1 : DRAWER_SHARE}
+      surface="chat"
+      contentScrollable={false}
+      dragContentToDismiss={false}
+    >
+      <View style={styles.sheet}>
         <MobileNativeChatSubagentSheetHeader
           title={title}
           subtitle={subtitle}
@@ -101,13 +100,18 @@ export function MobileNativeChatSubagentSheet({
           onOpen={onOpen}
         />
       </View>
-    </Modal>
+    </BottomDrawer>
   )
 }
+
+// As desktop: the drawer takes 80% of the screen, and all of a screen under 400 pt tall.
+const DRAWER_SHARE = 0.8
+const DRAWER_FULL_BELOW = 400
 
 const stylesSheet = themedStyleSheet((colors) => ({
   sheet: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: colors.chatCanvas
   }
 }))
