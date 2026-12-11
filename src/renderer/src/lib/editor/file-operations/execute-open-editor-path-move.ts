@@ -21,6 +21,7 @@ import {
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { translate } from '@/i18n/i18n'
 
 let moveOperationCounter = 0
 
@@ -118,12 +119,26 @@ export async function executeOpenEditorPathMove(args: {
       } catch (err) {
         rollbackError = err
       }
-      const base = `Could not retarget open editors for the move (${rekeyResult.reason}).`
+      const localizedReason =
+        rekeyResult.reason === 'collision'
+          ? translate('auto.lib.editor.fileOperations.retargetReasonCollision', 'collision')
+          : translate('auto.lib.editor.fileOperations.retargetReasonStale', 'stale')
+      const base = translate(
+        'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
+        'Could not retarget open editors for the move ({{reason}}).',
+        { reason: localizedReason }
+      )
       throw new Error(
         rollbackError
-          ? `${base} The on-disk move could not be undone and the file may remain at the new path: ${
-              rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
-            }`
+          ? translate(
+              'auto.lib.editor.fileOperations.retargetOpenEditorsRollbackFailed',
+              '{{base}} The on-disk move could not be undone and the file may remain at the new path: {{error}}',
+              {
+                base,
+                error:
+                  rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+              }
+            )
           : base
       )
     }

@@ -28,6 +28,7 @@ import {
 import { useActiveSkillDiscoveryRuntimeTarget } from './use-active-skill-discovery-runtime-target'
 import { useMountedRef } from '../../useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 
 /** Placeholder key while the owning runtime is unknown; nothing is cached under it. */
 const UNRESOLVED_RUNTIME_DISCOVERY_KEY = 'runtime:unresolved'
@@ -237,7 +238,10 @@ export function useInstalledAgentSkillNames(
           setError(
             refreshError instanceof Error
               ? refreshError.message
-              : 'Could not scan installed skills.'
+              : translate(
+                  'auto.hooks.skills.scanInstalledFailed',
+                  'Could not scan installed skills.'
+                )
           )
         })
       } finally {
@@ -269,13 +273,9 @@ export function useInstalledAgentSkillNames(
       return
     }
     // Installs occur outside React; mutation events force past every cache.
-    const refreshFromInstall = (): void => {
-      void refresh(true)
-    }
+    const refreshFromInstall = (): void => void refresh(true)
     // Focus/other-surface refresh are freshness hints, not mutations; forcing them would disk-scan every window/client on each app switch.
-    const refreshQuietly = (): void => {
-      void refresh(false, false)
-    }
+    const refreshQuietly = (): void => void refresh(false, false)
     window.addEventListener('focus', refreshQuietly)
     window.addEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refreshFromInstall)
     window.addEventListener(INSTALLED_AGENT_SKILLS_REFRESHED_EVENT, refreshQuietly)

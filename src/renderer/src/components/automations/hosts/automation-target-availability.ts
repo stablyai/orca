@@ -97,13 +97,16 @@ export function getAutomationTargetAvailability(
       }
       return unavailable(
         'missing-project-host-setup',
-        'Project is not set up on the selected automation host anymore.'
+        t(
+          'automations.runFailures.projectSetupMissing',
+          'Project is not set up on the selected automation host anymore.'
+        )
       )
     }
     if (setup.setupState !== 'ready') {
       return unavailable(
         'project-host-setup-not-ready',
-        `Project setup on the selected automation host is ${setup.setupState}.`
+        formatProjectSetupNotReadyMessage(setup.setupState, t)
       )
     }
     // Derived project IDs upgrade repo→git→github; preserve saved targets by stable repoId/path/host instead.
@@ -205,6 +208,37 @@ function getAutomationSshTargetId(automation: Automation, repo: Repo): string | 
     return automation.executionTargetId
   }
   return repo.connectionId?.trim() || null
+}
+
+function formatProjectSetupNotReadyMessage(setupState: string, t: Translate): string {
+  switch (setupState) {
+    case 'not-set-up':
+      return t(
+        'automations.runFailures.projectSetupState.notSetUp',
+        'The project is not set up on the selected automation host.'
+      )
+    case 'setting-up':
+      return t(
+        'automations.runFailures.projectSetupState.settingUp',
+        'The project is still being set up on the selected automation host.'
+      )
+    case 'error':
+      return t(
+        'automations.runFailures.projectSetupState.error',
+        'Project setup failed on the selected automation host.'
+      )
+    case 'unsupported':
+      return t(
+        'automations.runFailures.projectSetupState.unsupported',
+        'The selected automation host does not support this project.'
+      )
+    default:
+      return t(
+        'auto.components.automations.automationTargetAvailability.projectSetupNotReady',
+        'Project setup on the selected automation host is {{setupState}}.',
+        { setupState }
+      )
+  }
 }
 
 function unavailable(

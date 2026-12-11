@@ -1,4 +1,6 @@
 import type { LoadedMcpConfigInspection } from '../../../../runtime/mcp/configuration/mcp-config-inspection'
+import { formatMcpConfigError } from '../../../../../../shared/mcp/configuration/mcp-config'
+import { formatMcpServerIssue } from '../../../../../../shared/mcp/configuration/mcp-server-inspection'
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
 
 import { Button } from '../../../ui/button'
@@ -43,8 +45,9 @@ function serverDetailLabel(
   server: LoadedMcpConfigInspection['servers'][number],
   t: Translate = translate
 ): string {
-  if (server.issue) {
-    return server.issue
+  const issue = formatMcpServerIssue(server, t)
+  if (issue) {
+    return issue
   }
   if (server.transport === 'http') {
     return server.url ?? t('settings.mcp.httpServer', 'HTTP server')
@@ -92,7 +95,9 @@ export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): Rea
       </div>
 
       {config.error || config.readError ? (
-        <p className="pl-5 text-xs text-destructive">{config.readError ?? config.error}</p>
+        <p className="pl-5 text-xs text-destructive">
+          {config.readError ?? formatMcpConfigError(config, t)}
+        </p>
       ) : null}
 
       {config.servers.length > 0 ? (

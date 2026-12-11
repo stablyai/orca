@@ -6,6 +6,7 @@ import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
+import { formatOrcaManagedPolicyError } from '../../../../shared/orca-profiles/orca-managed-policy-error-copy'
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
 import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
@@ -138,7 +139,9 @@ export function ManagedSignInGate({
     gate.suggestedOrgId &&
     authStatus.organizations?.find((org) => org.orgId === gate.suggestedOrgId)?.name
   const inlineError =
-    isInvalidPolicy && gate.error ? gate.error : (authStatus.credentialError ?? undefined)
+    isInvalidPolicy && (gate.error || gate.errorCode)
+      ? formatOrcaManagedPolicyError(gate, t)
+      : (authStatus.credentialError ?? undefined)
 
   const handleRefresh = (): void => {
     setRefreshing(true)

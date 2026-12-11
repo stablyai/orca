@@ -26,19 +26,57 @@ export function botMemoryReceiptValue(value: string): string {
     : value
 }
 
-export function botMemoryUpdatedSummary(note: BotMemoryUpdatedNote): string {
-  const counts = [
-    [note.added.length, 'added'],
-    [note.removed.length, 'removed'],
-    [note.topics.length, note.topics.length === 1 ? 'note changed' : 'notes changed']
-  ] as const
-  const parts = counts.filter(([count]) => count > 0)
-  const count = counts.reduce((total, [n]) => total + n, note.otherChanges)
+type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
+
+export function botMemoryUpdatedSummary(note: BotMemoryUpdatedNote, t?: Translate): string {
+  const count = note.added.length + note.removed.length + note.topics.length + note.otherChanges
+  if (!t) {
+    const counts = [
+      [note.added.length, 'added'],
+      [note.removed.length, 'removed'],
+      [note.topics.length, note.topics.length === 1 ? 'note changed' : 'notes changed']
+    ] as const
+    const parts = counts.filter(([n]) => n > 0)
+    const summary =
+      note.otherChanges > 0 || parts.length > 2
+        ? `${count} ${count === 1 ? 'change' : 'changes'}`
+        : parts.map(([n, word]) => `${n} ${word}`).join(', ')
+    return summary ? `${BOT_MEMORY_UPDATED_NOTE} · ${summary}` : BOT_MEMORY_UPDATED_NOTE
+  }
+  const title = t('components.native-chat.memoryUpdated.title', 'Memory updated')
+  const parts: string[] = []
+  if (note.added.length > 0) {
+    parts.push(
+      t('components.native-chat.memoryUpdated.summaryAdded', '{{count}} added', {
+        count: note.added.length,
+        defaultValue_one: '{{count}} added'
+      })
+    )
+  }
+  if (note.removed.length > 0) {
+    parts.push(
+      t('components.native-chat.memoryUpdated.summaryRemoved', '{{count}} removed', {
+        count: note.removed.length,
+        defaultValue_one: '{{count}} removed'
+      })
+    )
+  }
+  if (note.topics.length > 0) {
+    parts.push(
+      t('components.native-chat.memoryUpdated.summaryNotesChanged', '{{count}} notes changed', {
+        count: note.topics.length,
+        defaultValue_one: '{{count}} note changed'
+      })
+    )
+  }
   const summary =
     note.otherChanges > 0 || parts.length > 2
-      ? `${count} ${count === 1 ? 'change' : 'changes'}`
-      : parts.map(([n, word]) => `${n} ${word}`).join(', ')
-  return summary ? `${BOT_MEMORY_UPDATED_NOTE} · ${summary}` : BOT_MEMORY_UPDATED_NOTE
+      ? t('components.native-chat.memoryUpdated.summaryChanges', '{{count}} changes', {
+          count,
+          defaultValue_one: '{{count}} change'
+        })
+      : parts.join(t('components.native-chat.memoryUpdated.summarySeparator', ', '))
+  return summary ? `${title} · ${summary}` : title
 }
 
 export function botMemoryUpdatedNoteBody(

@@ -6,6 +6,9 @@ import { Switch } from '@/components/ui/switch'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { translateClaudeBuiltinModelDescription } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import { translateGrokBuiltinModelDescription } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
   isReadOnlySessionOptionValue,
@@ -64,16 +67,28 @@ const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
   ((descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode') ||
     speedButtonTiers(descriptor) !== null)
 
+function translateModelDescription(
+  description: string | undefined,
+  t: Translate
+): string | undefined {
+  return translateGrokBuiltinModelDescription(
+    translateClaudeBuiltinModelDescription(description, t),
+    t
+  )
+}
+
 function LevelSegment(props: {
   optionId: string
   choice: SessionOptionSelectChoice
 }): React.JSX.Element {
   const { optionId, choice } = props
+  const t = useTranslate()
   const detailId = useId()
   const label = nativeChatSessionChoiceLabel(choice, say, optionId)
   const shortLabel = nativeChatSessionChoiceShortLabel(choice, say, optionId)
+  const description = translateModelDescription(choice.description, t)
   // What the segment's text leaves out: the full name behind an abbreviation, and the description.
-  const detail = [label === shortLabel ? null : label, choice.description].filter(Boolean).join(' ')
+  const detail = [label === shortLabel ? null : label, description].filter(Boolean).join(' ')
   // A choice with its own short text keeps its full label as the name, not only as a description.
   const name = choice.shortLabel ? label : undefined
   if (!detail) {
@@ -95,7 +110,7 @@ function LevelSegment(props: {
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         <div>{label}</div>
-        {choice.description ? <div>{choice.description}</div> : null}
+        {description ? <div>{description}</div> : null}
       </TooltipContent>
     </Tooltip>
   )

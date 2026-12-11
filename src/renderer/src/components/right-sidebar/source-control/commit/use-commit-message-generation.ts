@@ -35,6 +35,7 @@ import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { translate } from '@/i18n/i18n'
 
 /** Persist generation records so results completed after unmount hydrate the textarea once on return. */
 export function useSourceControlCommitMessageGeneration({
@@ -156,24 +157,14 @@ export function useSourceControlCommitMessageGeneration({
 
             if (!result.success) {
               // Cancellation is an intentional action and must not surface as failure.
-              if (result.canceled) {
-                operationStore.setState({ generateError: null })
-                updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-                  resolveCommitMessageGenerationFailure({
-                    record,
-                    requestId,
-                    canceled: true,
-                    error: null
-                  })
-                )
-                return
-              }
-              operationStore.setState({ generateError: result.error })
+              const error = result.canceled ? null : result.error
+              operationStore.setState({ generateError: error })
               updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
                 resolveCommitMessageGenerationFailure({
                   record,
                   requestId,
-                  error: result.error
+                  ...(result.canceled ? { canceled: true } : {}),
+                  error
                 })
               )
               return
@@ -198,7 +189,12 @@ export function useSourceControlCommitMessageGeneration({
             operationStore.setState({ generateError: null })
           } catch (error) {
             const message =
-              error instanceof Error ? error.message : 'Failed to generate commit message'
+              error instanceof Error
+                ? error.message
+                : translate(
+                    'auto.components.right.sidebar.SourceControl.generateCommitFailed',
+                    'Failed to generate commit message'
+                  )
             operationStore.setState({ generateError: message })
             updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
               resolveCommitMessageGenerationFailure({
@@ -251,8 +247,9 @@ export function useSourceControlCommitMessageGeneration({
     if (!operationStore.getState().generateInFlight) {
       return
     }
-    updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-      resolveCommitMessageGenerationCancel(record)
+    updateCommitMessageGenerationRecord(
+      activeCommitMessageGenerationKey,
+      resolveCommitMessageGenerationCancel
     )
     const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
     if (!activeRepoTarget) {
@@ -291,8 +288,9 @@ export function useSourceControlCommitMessageGeneration({
     updateCommitDraft((current) =>
       current.trim().length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
     )
-    updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-      markCommitMessageGenerationHydrated(record)
+    updateCommitMessageGenerationRecord(
+      activeCommitMessageGenerationKey,
+      markCommitMessageGenerationHydrated
     )
   }, [
     activeCommitMessageGenerationKey,

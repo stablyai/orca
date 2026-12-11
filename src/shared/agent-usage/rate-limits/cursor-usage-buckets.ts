@@ -12,3 +12,12 @@ export const CURSOR_USAGE_BUCKET_NAMES = [
 export function isCursorUsageBucket(name: string): boolean {
   return CURSOR_USAGE_BUCKET_NAMES.some((bucket) => bucket === name)
 }
+
+type Translate = (key: string, fallback: string) => string
+
+export function formatCursorUsageBucketLabel(name: string, t?: Translate): string {
+  if (name === CURSOR_MODELS_BUCKET_NAME) {
+    return t ? t('statusBar.usage.cursorModelsPool', 'Cursor Models') : CURSOR_MODELS_BUCKET_NAME
+  }
+  return name
+}

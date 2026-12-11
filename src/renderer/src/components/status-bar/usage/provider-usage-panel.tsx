@@ -7,6 +7,7 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -186,7 +187,9 @@ function ProviderRateLimitWindowSection({
     <div className="space-y-1.5" data-usage-window={label}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
-          <span className={`font-semibold ${textClass}`}>{label}</span>
+          <span className={`font-semibold ${textClass}`}>
+            {formatCursorUsageBucketLabel(label, t)}
+          </span>
           {caption ? <span className={mutedClass}>{` · ${caption}`}</span> : null}
         </span>
         <UsageValue

@@ -91,3 +91,22 @@ export const GROK_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   defaultModelIsCliDefault: true,
   listModels: { command: 'grok models', parse: parseGrokCatalogModels }
 }
+
+type Translate = (key: string, fallback: string) => string
+
+export function translateGrokBuiltinModelDescription(
+  description: string | undefined,
+  t: Translate
+): string | undefined {
+  switch (description) {
+    case "xAI's latest frontier model":
+      return t('agentOptions.modelDescription.grok47', "xAI's latest frontier model")
+    case "xAI's previous frontier model":
+      return t('agentOptions.modelDescription.grok46', "xAI's previous frontier model")
+    case 'An earlier xAI frontier model':
+      return t('agentOptions.modelDescription.grok45', 'An earlier xAI frontier model')
+    case undefined:
+    default:
+      return description
+  }
+}
