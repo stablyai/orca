@@ -236,7 +236,7 @@ function encodePowerShell(script: string): string {
 }
 
 function getWindowsPowerShellPath(systemRoot?: string): string {
-  return windowsPowerShellPath(systemRoot !== undefined ? { SystemRoot: systemRoot } : process.env)
+  return windowsPowerShellPath(systemRoot?.trim() ? { SystemRoot: systemRoot } : process.env)
 }
 
 function getRunner(environment: WindowsMobileFirewallEnvironment): PowerShellRunner {
