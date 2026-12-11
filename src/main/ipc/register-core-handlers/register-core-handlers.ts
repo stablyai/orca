@@ -6,7 +6,6 @@ import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
 import type { Store } from '../../persistence/loading-store/store'
-import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { StatsCollector } from '../../stats/collector'
 import { registerFilesystemHandlers } from '../filesystem/filesystem'
@@ -202,21 +201,28 @@ export async function registerCoreHandlers(
     })
     registerLazyNativeChatHandlers()
     registerLazyNativeChatFrameCaptureHandler()
-    registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
-      localChatAttachmentStore: async () => {
-        const [
-          { ensureStructuredAgentSessionHostUnlessRefused },
-          { getAgentSessionAttachmentStore }
-        ] = await Promise.all([
-          import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
-          import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
-        ])
-        await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
-        )
-        return getAgentSessionAttachmentStore()
+    registerLazyClipboardHandlers(
+      async (path) => {
+        const { resolveDesktopAuthorizedPath } =
+          await import('../filesystem/access/local-file-access-resolution')
+        return resolveDesktopAuthorizedPath(path, store)
+      },
+      {
+        localChatAttachmentStore: async () => {
+          const [
+            { ensureStructuredAgentSessionHostUnlessRefused },
+            { getAgentSessionAttachmentStore }
+          ] = await Promise.all([
+            import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+            import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+          ])
+          await ensureStructuredAgentSessionHostUnlessRefused(() =>
+            runtime.ensureStructuredAgentSessionHost()
+          )
+          return getAgentSessionAttachmentStore()
+        }
       }
-    })
+    )
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
     void hostsReady.catch((error: unknown) =>

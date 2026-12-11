@@ -30,7 +30,8 @@ const historyFileSchema = lazyZodSchema(() =>
 export class UsageWorktreeHistory implements UsageWorktreeSource {
   private readonly displayNames = new Map<string, string>()
   private readonly writer: UsageCacheSnapshotWriter
-  private readonly loaded: Promise<void>
+  private readonly file: string
+  private loaded: Promise<void> | null = null
   private readonly unsubscribe: () => void
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private dirty = false
@@ -41,6 +42,7 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     private readonly store: HistoryStore,
     file: string
   ) {
+    this.file = file
     this.writer = new UsageCacheSnapshotWriter('[usage-worktree-history]', () => file)
     const allMeta = store.getAllWorktreeMeta()
     for (const worktreeId in allMeta) {
@@ -59,7 +61,10 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
         this.schedulePersist()
       }
     })
-    this.loaded = readHistoryFile(file).then((saved) => {
+  }
+
+  private ensureLoaded(): Promise<void> {
+    this.loaded ??= readHistoryFile(this.file).then((saved) => {
       if (!saved) {
         this.writable = false
         return
@@ -77,6 +82,7 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
         }
       }
     })
+    return this.loaded
   }
 
   getRepos(): Repo[] {
@@ -100,12 +106,15 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
   }
 
   whenLoaded(): Promise<void> {
-    return this.loaded
+    return this.ensureLoaded()
   }
 
   async flush(): Promise<void> {
     this.clearPersistTimer()
-    await this.loaded
+    if (!this.loaded && !this.dirty) {
+      return
+    }
+    await this.ensureLoaded()
     while (this.dirty) {
       this.dirty = false
       this.writeNow()
@@ -152,7 +161,7 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   private persist(): void {
     // Wait for the saved file, or this write would drop the worktrees only it remembers.
-    void this.loaded.then(() => {
+    void this.ensureLoaded().then(() => {
       if (!this.dirty || this.disposed) {
         return
       }

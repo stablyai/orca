@@ -1,7 +1,6 @@
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
-import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 
 /** Main's native effects of settings changes: the pre-ready HTTP/1 marker, extensions and menu-bar icon. */
 export function followNativeSettingChanges(
@@ -29,9 +28,14 @@ export function followNativeSettingChanges(
         )
     }
     if ('showMenuBarIcon' in updates) {
-      options.hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)
+      const enabled = settings.showMenuBarIcon !== false
+      options.hangWatchdog?.setMenuBarIconSetting(enabled)
       // Store owns settings mutations; sync every menu-bar toggle through this listener.
-      syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
+      void import('./main-window/main-window-actions')
+        .then(({ syncMacMenuBarIcon }) => syncMacMenuBarIcon(enabled))
+        .catch((error: unknown) =>
+          console.warn('[menu-bar] Could not sync macOS menu-bar icon:', error)
+        )
     }
   })
 }
