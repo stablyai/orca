@@ -18,6 +18,7 @@ const FALLBACK_FONTS = [
   'MesloLGS Nerd Font',
   'JetBrainsMono Nerd Font',
   'Hack Nerd Font',
+  'Vazirmatn',
   'monospace'
 ] as const
 

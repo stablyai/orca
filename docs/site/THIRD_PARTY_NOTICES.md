@@ -103,6 +103,13 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
+## Vazirmatn
+
+The Vazirmatn font in `src/renderer/src/assets/fonts/` is Copyright 2015 The Vazirmatn
+Project Authors. It is distributed under the SIL Open Font License, Version 1.1. Source:
+<https://github.com/rastikerdar/vazirmatn>. The full license text is in
+`licenses/Vazirmatn-OFL.txt` in the installed app resources.
+
 ## heic-to, libheif and libde265
 
 Orca's desktop app converts HEIC/HEIF chat attachments to JPEG with
