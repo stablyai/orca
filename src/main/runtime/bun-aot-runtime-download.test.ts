@@ -160,6 +160,8 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
       onVerifying: () => {}
     })
     expect(result.downloadedBytes).toBe(PAYLOAD.byteLength)
-    expect(await readFile(installPath)).toEqual(PAYLOAD)
+    const installed = await readFile(installPath)
+    expect(installed.byteLength).toBe(PAYLOAD.byteLength)
+    expect(installed.equals(PAYLOAD)).toBe(true)
   })
 })
