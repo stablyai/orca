@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   agentSessionFailureFact,
+  type AgentSessionFailureFact,
   type AgentSessionFailureKind
 } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -235,6 +236,9 @@ async function autoContinueChat() {
     failedCompact: async ({
       opener = structuredAgentSessionCompactBody(),
       failure = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } })
+    }: {
+      opener?: ReturnType<typeof structuredAgentSessionCompactBody>
+      failure?: AgentSessionFailureFact
     } = {}) => {
       await journal.appendItem({ provider: 'orca', clientMessageId: 'compact' }, opener, {
         fence: fence(),
