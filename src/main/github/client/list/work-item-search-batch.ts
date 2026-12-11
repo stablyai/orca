@@ -55,6 +55,7 @@ const inFlight: CoalescedProbes<SearchResponse<unknown>> = new Map()
 const responses = new BoundedMap<string, { at: number; value: unknown }>({
   maxEntries: 512,
   maxBytes: 16 * 1024 * 1024,
+  idleEvictMs: WORK_ITEM_SEARCH_CACHE_MS,
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value))
 })
 

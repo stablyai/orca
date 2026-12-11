@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
@@ -33,13 +34,12 @@ type CachedScan = DecodedScan & {
   decodeLifecycle: unknown
   maxRecordBytes: number
 }
-const tailCache = new Map<string, CachedScan>()
+const tailCache = new BoundedMap<string, CachedScan>({
+  maxEntries: 2,
+  idleEvictMs: 3 * 60_000
+})
 const setCache = (key: string, value: CachedScan) => {
-  tailCache.delete(key)
   tailCache.set(key, value)
-  if (tailCache.size > 2) {
-    tailCache.delete(tailCache.keys().next().value!)
-  }
 }
 
 function slicePage<L>(

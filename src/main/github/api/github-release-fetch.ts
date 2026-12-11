@@ -30,6 +30,7 @@ const releaseJsonByUrl = new BoundedMap<string, CachedReleaseJson>({
   maxEntries: 64,
   maxBytes: 4 * 1024 * 1024,
   maxEntryBytes: 512 * 1024,
+  idleEvictMs: 10 * 60_000,
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(value.etag) + value.bytes
 })
 
