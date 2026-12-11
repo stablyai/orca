@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
@@ -584,11 +583,7 @@ describe('layout command effects', () => {
       { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
       ctx
     )
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      expect(again.ok && again.model).toBe(cleared.model)
-    } else {
-      expect(again.ok && again.model).toEqual(cleared.model)
-    }
+    expect(again.ok && again.model).toBe(cleared.model)
 
     expect(
       applyLayoutCommand(

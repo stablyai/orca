@@ -37,10 +37,6 @@ import {
   type RemoteServerLayoutTransport
 } from './remote-server-layout-client'
 
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const ENV = 'env-remote-1'
 const HOST_ID = toRuntimeExecutionHostId(ENV)
 const WS_A = 'repo::/ws-a'

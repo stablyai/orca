@@ -11,7 +11,6 @@ import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-page
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import {
@@ -49,8 +48,7 @@ it('ends a removed teammate’s terminals and pages and drops their own workspac
   expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
   expect(pages.getPage(page)?.workspaceId).toBe(K)
   expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(2)
-  // Switch-on persists client-hosted browser tabs in unifiedTabs alongside the terminal tab.
-  expect(saved()?.unifiedTabs?.[K]).toHaveLength(ORCA_LAYOUT_OWNER_IS_MAIN ? 2 : 1)
+  expect(saved()?.unifiedTabs?.[K]).toHaveLength(2)
   const before = await ownersSide(r)
   const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace, {
     ownerPtyIds: [ownersTerminal.ptyId]

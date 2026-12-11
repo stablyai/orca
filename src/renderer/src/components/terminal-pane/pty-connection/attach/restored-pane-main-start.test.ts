@@ -193,10 +193,6 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
   awaitAgentStatusStartupSnapshot: () => Promise.resolve()
 }))
 
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 import { runDeferredSessionAttach } from '../deferred-session-attach'
 import { restartMainStartedPane, ROUTED_RESTART_BIND_TIMEOUT_MS } from './main-pane-attach'
 import { ROUTED_START_WAIT_TIMEOUT_MS } from '../spawn/main-pane-start-request'

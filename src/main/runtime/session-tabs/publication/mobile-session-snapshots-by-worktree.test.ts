@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   isVersionOnlySnapshotBump,
@@ -62,21 +61,18 @@ describe('isVersionOnlySnapshotBump exhaustive field table (H6)', () => {
     }
   })
 
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'publishes content-field changes to contentChanges while skipping version-only bumps',
-    () => {
-      const map = new MobileSessionSnapshotsByWorktree()
-      const first = baseSnapshot()
-      map.set(first.worktree, first)
-      const cursor = map.contentChangeCursor
+  it('publishes content-field changes to contentChanges while skipping version-only bumps', () => {
+    const map = new MobileSessionSnapshotsByWorktree()
+    const first = baseSnapshot()
+    map.set(first.worktree, first)
+    const cursor = map.contentChangeCursor
 
-      // Version-only bump does not advance contentChanges.
-      map.set(first.worktree, { ...first, snapshotVersion: 2 })
-      expect(map.changedContentWorktreesSince(cursor)).toEqual(new Set())
+    // Version-only bump does not advance contentChanges.
+    map.set(first.worktree, { ...first, snapshotVersion: 2 })
+    expect(map.changedContentWorktreesSince(cursor)).toEqual(new Set())
 
-      // Changing browserPageInventory reference advances contentChanges.
-      map.set(first.worktree, { ...first, snapshotVersion: 3, browserPageInventory: [] })
-      expect(map.changedContentWorktreesSince(cursor)).toEqual(new Set([first.worktree]))
-    }
-  )
+    // Changing browserPageInventory reference advances contentChanges.
+    map.set(first.worktree, { ...first, snapshotVersion: 3, browserPageInventory: [] })
+    expect(map.changedContentWorktreesSince(cursor)).toEqual(new Set([first.worktree]))
+  })
 })
