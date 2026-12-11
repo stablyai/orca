@@ -29626,7 +29626,9 @@
       "botItemBack": "Назад к элементам",
       "botItemPrevious": "Предыдущий элемент",
       "botItemNext": "Следующий элемент",
-      "pageSearch": "Поиск по этой странице"
+      "pageSearch": "Поиск по этой странице",
+      "editorNavigateBack": "Перейти назад",
+      "editorNavigateForward": "Перейти вперёд"
     },
     "group": {
       "browser": "Браузер",
