@@ -3,8 +3,13 @@ import {
   prepareLocalCommitMessageAgentEnv,
   type CommitMessageAgentEnvironmentResolvers
 } from '../../text-generation/execution/commit-message-agent-environment'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
+
+export type GenerationTargetDeps = {
+  getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
+  /** The project runtime's distro for this workspace, null for the host; see firstWorkGenerationWslDistro. */
+  getGenerationWslDistro: (worktreeId: string) => string | null
+}
 
 export type GenerationTargetPreparation =
   | { kind: 'ready'; target: CommitMessageGenerationTarget }
@@ -13,12 +18,13 @@ export type GenerationTargetPreparation =
   | { kind: 'env-failed' }
 
 export async function prepareGenerationTarget(
-  worktreePath: string,
+  workspace: { worktreeId: string; cwd: string },
   agentId: string,
-  deps: { getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined }
+  deps: GenerationTargetDeps
 ): Promise<GenerationTargetPreparation> {
-  // A WSL worktree runs the agent in its distro with that distro's account, like commit messages.
-  const wslDistro = wslDistroForCommand(worktreePath)
+  // Route by the project runtime, as commit-message generation does: a WSL runtime runs the agent
+  // in its distro with that distro's account, a Windows runtime on the host with the host's.
+  const wslDistro = deps.getGenerationWslDistro(workspace.worktreeId)
   if (wslDistro) {
     const blocked = await blockedWslDistroForExec(wslDistro)
     if (blocked) {
@@ -37,7 +43,7 @@ export async function prepareGenerationTarget(
     kind: 'ready',
     target: {
       kind: 'local',
-      cwd: worktreePath,
+      cwd: workspace.cwd,
       ...(wslDistro ? { wslDistro } : {}),
       ...(localEnv.env ? { env: localEnv.env } : {})
     }
@@ -45,10 +51,10 @@ export async function prepareGenerationTarget(
 }
 
 export async function resolveGenerationTarget(
-  worktreePath: string,
+  workspace: { worktreeId: string; cwd: string },
   agentId: string,
-  deps: { getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined }
+  deps: GenerationTargetDeps
 ): Promise<CommitMessageGenerationTarget | null> {
-  const prepared = await prepareGenerationTarget(worktreePath, agentId, deps)
+  const prepared = await prepareGenerationTarget(workspace, agentId, deps)
   return prepared.kind === 'ready' ? prepared.target : null
 }

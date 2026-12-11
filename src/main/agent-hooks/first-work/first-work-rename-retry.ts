@@ -18,7 +18,6 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { probeBranchUpstream, type GitExec } from '../../git/worktrees/checkout/branch-rename'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { guardWslUncPathAccess, runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readBranchChangesForNaming } from './first-work-branch-changes'
 import { runFirstWorkRename, type FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { clearFirstWorkAutomaticPause } from './first-work-generation-backoff'
@@ -99,11 +98,12 @@ export async function retryFirstWorkRename(
 }
 
 function retryWslDistro(worktreeId: string, deps: FirstWorkRetryDeps): string | null {
-  const path =
-    parseWorkspaceKey(worktreeId)?.type === 'folder'
-      ? deps.getFolderWorkspacePath?.(worktreeId)
-      : splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  return path ? wslDistroForCommand(path) : null
+  try {
+    return deps.getGenerationWslDistro(worktreeId)
+  } catch {
+    // A runtime needing repair fails inside the attempt, which reports it; no distro to start.
+    return null
+  }
 }
 
 function lookupSource(

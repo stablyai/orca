@@ -28,6 +28,7 @@ const deps: FirstWorkRetryDeps = {
   getSettings: () => ({ autoRenameBranchFromWork: true, branchPrefix: 'none' }),
   getRepo: () => undefined,
   getAgentEnvResolvers: () => undefined,
+  getGenerationWslDistro: () => 'Ubuntu',
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},

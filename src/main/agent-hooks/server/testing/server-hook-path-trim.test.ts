@@ -48,6 +48,7 @@ function stubFirstWorkDeps(onReadSettings: () => void): FirstWorkBranchRenameDep
     },
     getRepo: () => undefined,
     getAgentEnvResolvers: () => undefined,
+    getGenerationWslDistro: () => null,
     getCurrentDisplayName: () => undefined,
     canRenameOrcaCreatedBranch: () => false,
     setDisplayName: () => {},

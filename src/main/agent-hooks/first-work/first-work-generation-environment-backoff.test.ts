@@ -66,6 +66,7 @@ const deps: FirstWorkRetryDeps = {
     connectionId: null
   }),
   getAgentEnvResolvers: () => undefined,
+  getGenerationWslDistro: () => null,
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},

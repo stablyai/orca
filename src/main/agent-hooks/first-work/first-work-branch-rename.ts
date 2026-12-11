@@ -33,7 +33,7 @@ import {
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../text-generation/commit-message-text-generation'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
-import { prepareGenerationTarget } from './first-work-generation-target'
+import { prepareGenerationTarget, type GenerationTargetDeps } from './first-work-generation-target'
 import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-rename'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isFirstWorkGenerationBackingOff } from './first-work-generation-backoff'
@@ -70,6 +70,7 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps & {
     Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
   getRepo: (repoId: string) => Repo | undefined
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
+  getGenerationWslDistro: GenerationTargetDeps['getGenerationWslDistro']
   getCurrentDisplayName: (worktreeId: string) => string | undefined
   getFolderWorkspacePath?: (worktreeId: string) => string | undefined
   isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
@@ -221,7 +222,11 @@ async function runAutoRename(
     return { outcome: resolved.outcome, settles: false }
   }
 
-  const prepared = await prepareGenerationTarget(worktreePath, params.agentId, deps)
+  const prepared = await prepareGenerationTarget(
+    { worktreeId, cwd: worktreePath },
+    params.agentId,
+    deps
+  )
   if (prepared.kind === 'wsl-stopped') {
     return defer('interrupted', `WSL distro ${prepared.distro} is not running`)
   }

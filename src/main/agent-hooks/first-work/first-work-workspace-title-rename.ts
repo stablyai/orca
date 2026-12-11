@@ -44,7 +44,11 @@ export async function runFolderWorkspaceTitleAutoRename(
   if (resolved.kind === 'outcome') {
     return { outcome: resolved.outcome, settles: false }
   }
-  const prepared = await prepareGenerationTarget(folderPath, resolvedParams.params.agentId, deps)
+  const prepared = await prepareGenerationTarget(
+    { worktreeId, cwd: folderPath },
+    resolvedParams.params.agentId,
+    deps
+  )
   if (prepared.kind === 'wsl-stopped') {
     return defer('interrupted', `WSL distro ${prepared.distro} is not running`)
   }
