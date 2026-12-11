@@ -11332,7 +11332,14 @@
             "54c541fc6e": "Codex Hesapları",
             "4518496456": "Etkin Codex Hesabı",
             "be3a748ebb": "Claude Hesapları",
-            "9b6ce52c36": "MiniMax Kullanımı"
+            "9b6ce52c36": "MiniMax Kullanımı",
+            "copilot": {
+              "description": "Yapay zekâ kredileri bu bilgisayarda Copilot CLI’da oturum açtığınız hesaptan okunur.",
+              "kw": {
+                "credits": "Yapay zekâ kredileri"
+              },
+              "title": "GitHub Copilot kullanımı"
+            }
           }
         },
         "advanced": {
@@ -11616,7 +11623,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "Durum çubuğunda Gemini token ve maliyet kullanımını gösterin."
+            "9660c5b2f1": "Durum çubuğunda Gemini token ve maliyet kullanımını gösterin.",
+            "copilot": {
+              "description": "GitHub Copilot CLI yapay zekâ kredilerini durum çubuğunda göster.",
+              "title": "GitHub Copilot kullanımı"
+            }
           }
         },
         "auto": {
@@ -14318,7 +14329,9 @@
           "signedOut": "Bu bilgisayarda açık bir GitHub Copilot CLI oturumu bulunamadı",
           "source": {
             "cliCache": "Copilot CLI önbelleği"
-          }
+          },
+          "loading": "Yükleniyor…",
+          "settingsLink": "Copilot ayarları"
         },
         "CursorAccountsSection": {
           "source": {

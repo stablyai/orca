@@ -10358,7 +10358,14 @@
             "54c541fc6e": "Codex アカウント",
             "4518496456": "アクティブな Codex アカウント",
             "be3a748ebb": "Claude アカウント",
-            "9b6ce52c36": "MiniMax 使用量"
+            "9b6ce52c36": "MiniMax 使用量",
+            "copilot": {
+              "description": "このコンピューターで Copilot CLI にサインインしているアカウントの AI クレジットです。",
+              "kw": {
+                "credits": "AI クレジット"
+              },
+              "title": "GitHub Copilot の使用量"
+            }
           }
         },
         "advanced": {
@@ -10642,7 +10649,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "Gemini トークンとコストの使用状況をステータスバーに表示します。"
+            "9660c5b2f1": "Gemini トークンとコストの使用状況をステータスバーに表示します。",
+            "copilot": {
+              "description": "GitHub Copilot CLI の AI クレジットをステータスバーに表示します。",
+              "title": "GitHub Copilot の使用量"
+            }
           }
         },
         "auto": {
@@ -13422,7 +13433,8 @@
           "signedOut": "このコンピューターで GitHub Copilot CLI のサインインが見つかりませんでした",
           "source": {
             "cliCache": "Copilot CLI のキャッシュ"
-          }
+          },
+          "settingsLink": "Copilot の設定"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",

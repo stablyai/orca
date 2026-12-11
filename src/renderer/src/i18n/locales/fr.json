@@ -11137,7 +11137,14 @@
             "54c541fc6e": "Comptes Codex",
             "4518496456": "Compte Codex actif",
             "be3a748ebb": "Comptes Claude",
-            "9b6ce52c36": "Utilisation MiniMax"
+            "9b6ce52c36": "Utilisation MiniMax",
+            "copilot": {
+              "description": "Crédits IA relevés à partir de votre session Copilot CLI sur cet ordinateur.",
+              "kw": {
+                "credits": "Crédits IA"
+              },
+              "title": "Utilisation de GitHub Copilot"
+            }
           }
         },
         "advanced": {
@@ -11421,7 +11428,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "Afficher l'utilisation des tokens et des coûts de Gemini dans la barre d'état."
+            "9660c5b2f1": "Afficher l'utilisation des tokens et des coûts de Gemini dans la barre d'état.",
+            "copilot": {
+              "description": "Afficher les crédits IA de GitHub Copilot CLI dans la barre d’état.",
+              "title": "Utilisation de GitHub Copilot"
+            }
           }
         },
         "auto": {
@@ -14182,7 +14193,9 @@
           "signedOut": "Aucune session GitHub Copilot CLI trouvée sur cet ordinateur",
           "source": {
             "cliCache": "Cache de Copilot CLI"
-          }
+          },
+          "loading": "Chargement…",
+          "settingsLink": "Paramètres de Copilot"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",

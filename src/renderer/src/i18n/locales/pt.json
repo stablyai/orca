@@ -6294,7 +6294,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "Mostra o uso de tokens e custo do Gemini na barra de status."
+            "9660c5b2f1": "Mostra o uso de tokens e custo do Gemini na barra de status.",
+            "copilot": {
+              "description": "Mostrar os créditos de IA do GitHub Copilot CLI na barra de status.",
+              "title": "Uso do GitHub Copilot"
+            }
           }
         },
         "repository": {
@@ -7390,7 +7394,14 @@
             "54c541fc6e": "Contas do Codex",
             "4518496456": "Conta Ativa do Codex",
             "be3a748ebb": "Contas do Claude",
-            "9b6ce52c36": "Uso do MiniMax"
+            "9b6ce52c36": "Uso do MiniMax",
+            "copilot": {
+              "description": "Créditos de IA consultados na sessão do Copilot CLI neste computador.",
+              "kw": {
+                "credits": "Créditos de IA"
+              },
+              "title": "Uso do GitHub Copilot"
+            }
           }
         },
         "AppearancePane": {
@@ -10672,7 +10683,9 @@
           "signedOut": "Nenhuma sessão do GitHub Copilot CLI foi encontrada neste computador",
           "source": {
             "cliCache": "Cache do Copilot CLI"
-          }
+          },
+          "loading": "Carregando…",
+          "settingsLink": "Configurações do Copilot"
         },
         "CursorAccountsSection": {
           "source": {

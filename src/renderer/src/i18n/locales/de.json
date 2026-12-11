@@ -11320,7 +11320,14 @@
             "54c541fc6e": "Codex-Konten",
             "4518496456": "Aktives Codex-Konto",
             "be3a748ebb": "Claude-Konten",
-            "9b6ce52c36": "MiniMax-Nutzung"
+            "9b6ce52c36": "MiniMax-Nutzung",
+            "copilot": {
+              "description": "Das KI-Guthaben wird aus der Anmeldung in Copilot CLI auf diesem Computer ausgelesen.",
+              "kw": {
+                "credits": "KI-Guthaben"
+              },
+              "title": "Nutzung von GitHub Copilot"
+            }
           }
         },
         "advanced": {
@@ -11604,7 +11611,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "Token-Nutzung und Kosten von Gemini in der Statusleiste anzeigen."
+            "9660c5b2f1": "Token-Nutzung und Kosten von Gemini in der Statusleiste anzeigen.",
+            "copilot": {
+              "description": "KI-Guthaben von GitHub Copilot CLI in der Statusleiste anzeigen.",
+              "title": "Nutzung von GitHub Copilot"
+            }
           }
         },
         "auto": {
@@ -14306,7 +14317,9 @@
           "signedOut": "Auf diesem Computer wurde keine Anmeldung bei GitHub Copilot CLI gefunden",
           "source": {
             "cliCache": "Copilot-CLI-Cache"
-          }
+          },
+          "loading": "Wird geladen…",
+          "settingsLink": "Copilot-Einstellungen"
         },
         "CursorAccountsSection": {
           "source": {
