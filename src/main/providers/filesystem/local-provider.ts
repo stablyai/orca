@@ -60,10 +60,12 @@ export type LocalFilesystemProvider = Required<
     | 'copy'
     | 'search'
   > & {
+    /** `beforeWrite` runs once the path is authorized and is not a directory, with that path. */
     writeFileWithDiskPrecondition(
       filePath: string,
       content: string,
-      precondition: FileWriteDiskPrecondition | undefined
+      precondition: FileWriteDiskPrecondition | undefined,
+      beforeWrite?: (authorizedPath: string) => Promise<void>
     ): Promise<FileWriteResult>
   }
 
@@ -102,7 +104,8 @@ export function createLocalFilesystemProvider(
   const writeTextFile = async (
     filePath: string,
     content: string,
-    precondition: FileWriteDiskPrecondition | undefined
+    precondition: FileWriteDiskPrecondition | undefined,
+    beforeWrite?: (authorizedPath: string) => Promise<void>
   ): Promise<FileWriteResult> => {
     const authorizedPath = await authorize(filePath)
     try {
@@ -114,6 +117,7 @@ export function createLocalFilesystemProvider(
         throw error
       }
     }
+    await beforeWrite?.(authorizedPath)
     return writeLocalTextFileWithDiskPrecondition(authorizedPath, content, precondition)
   }
   return {
