@@ -58,8 +58,10 @@ export function catchUpHostAfterGap(
   useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
 }
 
-/** A followed stream's first `ready`, and its close, which ends it (as its error does). */
+/** A followed stream's first `ready`, and its close, which ends it. An error does not: a stream
+ *  outlives its errors (preload's runtime-environment-subscriptions.ts). */
 export type FollowedStream = { onReady: () => void; onClose: () => void }
+type StreamHandle = { unsubscribe: () => void }
 
 /**
  * Opens each host's client-event stream and reads its workspace columns. A relayed stream ends
@@ -71,8 +73,8 @@ export type FollowedStream = { onReady: () => void; onClose: () => void }
  * since it was listed: the list is read again, once per listing, so the stream is dropped instead of
  * retried. `afterAdmission` holds any other read of a relayed host (a newly listed host's project
  * refresh) until its current stream is admitted: before that, the read is untagged and may wake the
- * host. Admission lasts only as long as that stream: a host that idled while its machine was away
- * is not awake just because an earlier stream was admitted.
+ * host. Admission lasts only as long as that stream (until it closes, is unsubscribed or replaced): a
+ * host that idled while its machine was away is not awake just because an earlier stream was.
  */
 export function createRelayedStreamFollower(
   catchUp: (environmentId: string) => void,
@@ -84,11 +86,11 @@ export function createRelayedStreamFollower(
   /** Each relayed host's current stream, and whether that stream is admitted. */
   const current = new Map<string, { admitted: boolean }>()
   const held = new Map<string, () => void>()
-  const follow = <T>(
+  const follow = (
     environmentId: string,
     { onError, onClose }: { onError: (error: unknown) => void; onClose: () => void },
-    open: (stream: FollowedStream, onError: (error: unknown) => void) => Promise<T>
-  ): Promise<T> => {
+    open: (stream: FollowedStream, onError: (error: unknown) => void) => Promise<StreamHandle>
+  ): Promise<StreamHandle> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
       readStatuses(environmentId)
       return open({ onReady: () => {}, onClose }, onError)
@@ -115,7 +117,6 @@ export function createRelayedStreamFollower(
       held.delete(environmentId)
       read?.()
     }
-    const relistOnError = withRelayedStreamErrorRelist(environmentId, onError)
     const followed: FollowedStream = {
       onReady,
       onClose: () => {
@@ -123,15 +124,20 @@ export function createRelayedStreamFollower(
         onClose()
       }
     }
-    const onStreamError = (error: unknown): void => {
-      end()
-      relistOnError(error)
-    }
-    return open(followed, onStreamError).catch((error: unknown) => {
-      end()
-      void relistRelayedWslHostAfterRefusal(environmentId)
-      throw error
-    })
+    return open(followed, withRelayedStreamErrorRelist(environmentId, onError)).then(
+      // Retiring a stream drops its callbacks without a close, so unsubscribing ends it too.
+      (handle) => ({
+        unsubscribe: () => {
+          end()
+          handle.unsubscribe()
+        }
+      }),
+      (error: unknown) => {
+        end()
+        void relistRelayedWslHostAfterRefusal(environmentId)
+        throw error
+      }
+    )
   }
   /** Runs `read` now, or for a relayed host whose current stream is not admitted, once it is
    *  (latest wins). */
