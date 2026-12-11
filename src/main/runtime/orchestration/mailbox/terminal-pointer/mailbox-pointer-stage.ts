@@ -1,4 +1,5 @@
 import { formatMessagePointer } from '../formatting/message-formatting'
+import { hasUnreadDeliveredMessages } from '../../db/messages/message-read-mailboxes'
 import type {
   OrchestrationMailboxPointerMessage,
   PointerDeliveryDependencies
@@ -62,6 +63,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   }
   if (
     !db ||
+    (args.terminal.lastAgentStatus === 'working' &&
+      hasUnreadDeliveredMessages(db, args.mailboxHandle)) ||
     shouldReleaseOrchestrationPointer(
       db,
       args.mailboxHandle,

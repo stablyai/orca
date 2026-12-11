@@ -2,6 +2,20 @@ import type { OrchestrationDb } from '../orchestration-db'
 
 export const MESSAGE_ID_UPDATE_BATCH_SIZE = 500
 
+/** Mail a terminal already received but has not read is covered by its queued `check`. */
+export function hasUnreadDeliveredMessages(db: OrchestrationDb, toHandle: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM messages
+         WHERE to_handle = ? AND read = 0 AND delivered_at IS NOT NULL
+           AND delivery_contract = 'current_delivery'
+         LIMIT 1`
+      )
+      .get(toHandle) !== undefined
+  )
+}
+
 /** The mailboxes whose unread mail these ids are, read before a consuming mutation marks them read. */
 export function unreadMailboxesOf(db: OrchestrationDb, ids: string[]): string[] {
   const mailboxes = new Set<string>()
