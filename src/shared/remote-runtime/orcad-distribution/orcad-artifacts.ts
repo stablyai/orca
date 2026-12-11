@@ -15,21 +15,22 @@ export const ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/orca.exe'
 export const ORCAD_PROVIDER_EXEC_FILENAME = 'bin/orca-provider-exec'
 /** Its path in a POSIX prebuild slot, compiled by the slot's own toolchain at its libc floor. */
 export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
+export const ORCAD_TERMINAL_HOST_FILENAME = 'bin/orca-terminal-host'
+export const ORCAD_TERMINAL_HOST_SLOT_FILE = 'terminal-host/orca-terminal-host'
+export const orcadTargetShipsTerminalHost = (target: string): boolean =>
+  target.startsWith('linux-') && target.endsWith('-glibc')
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
-export function isOrcadExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
+export const isOrcadExecutableArtifact = (filename: string): boolean =>
+  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
     filename
   )
-}
 
-export function orcadBunRuntimeFilename(target: string): string {
-  return isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
-}
+const isWindowsTarget = (target: string): boolean =>
+  target === 'win32' || target.startsWith('win32-')
 
-function isWindowsTarget(target: string): boolean {
-  return target === 'win32' || target.startsWith('win32-')
-}
+export const orcadBunRuntimeFilename = (target: string): string =>
+  isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
 
 /** A Node slot's server target (e.g. linux-x64-musl); `.build-target` would mark it as Bun. */
 export const ORCAD_SERVER_TARGET_FILENAME = '.server-target'
@@ -44,11 +45,10 @@ export const ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE = 'bin/node'
 // Upstream's own name and layout: renaming node.exe is the masquerading pattern EDR scores.
 export const ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE = 'node.exe'
 
-export function orcadNodeRuntimeExecutable(target: string): string {
-  return isWindowsTarget(target)
+export const orcadNodeRuntimeExecutable = (target: string): string =>
+  isWindowsTarget(target)
     ? ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE
     : ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE
-}
 
 /** Slot-relative path segments of the runtime a slot's marker names. */
 export function orcadNodeRuntimeRelativePath(target: string, executableSha256: string): string[] {
@@ -104,9 +104,8 @@ export function orcadNodePtySlotFiles(target: string): string[] {
     : ['journal-file-lock', 'pty.node']
 }
 
-export function orcadNodePtyNativeArtifacts(target: string): string[] {
-  return orcadNodePtySlotFiles(target).map((file) => `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`)
-}
+export const orcadNodePtyNativeArtifacts = (target: string): string[] =>
+  orcadNodePtySlotFiles(target).map((file) => `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`)
 
 export const ORCAD_PARCEL_WATCHER_ENTRY = 'node_modules/@parcel/watcher/index.js'
 export const ORCAD_PARCEL_WATCHER_NATIVE = 'node_modules/@parcel/watcher/watcher.node'
@@ -237,9 +236,8 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
 }
 
 /** Code-unit order: page asset lists feed the install hash, so they must not depend on locale. */
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
-}
+export const compareCodeUnits = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0
 
 export type OrcadArtifact = {
   filename: string
@@ -369,6 +367,9 @@ export function orcadArtifactFilenames(
     )
   } else {
     filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
+    if (orcadTargetShipsTerminalHost(target)) {
+      filenames.push(ORCAD_TERMINAL_HOST_FILENAME)
+    }
   }
   filenames.push(...mobileWebAssets)
   return filenames
