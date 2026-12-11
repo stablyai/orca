@@ -1,5 +1,4 @@
 import { ipcMain } from 'electron'
-import { setGitHubWorkItemMutationPort } from '../../github/work-items/github-work-item-mutation-port'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -8,6 +7,18 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { registerGitHubPRRefreshHandlers } from './github-pr-refresh-handlers'
 import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
 import { registerLazyGitHubSecondaryHandlers } from './lazy-github-secondary-handlers'
+
+let mutationPortInstalled = false
+
+export async function ensureDesktopGitHubWorkItemMutationPort(): Promise<void> {
+  if (mutationPortInstalled) {
+    return
+  }
+  const { setGitHubWorkItemMutationPort } =
+    await import('../../github/work-items/github-work-item-mutation-port')
+  setGitHubWorkItemMutationPort(broadcastGitHubWorkItemMutation)
+  mutationPortInstalled = true
+}
 
 const GITHUB_WORK_ITEM_CHANNELS = [
   'gh:issue',
@@ -43,12 +54,14 @@ export function registerGitHubHandlers(
   stats: StatsCollector,
   runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>
 ): void {
-  setGitHubWorkItemMutationPort(broadcastGitHubWorkItemMutation)
   registerGitHubPRRefreshHandlers(store, stats, runtime, ipcMain, electronPRRefreshRenderer)
 
   clearChannels(GITHUB_WORK_ITEM_CHANNELS)
   registerLazyIpcHandleGroup(GITHUB_WORK_ITEM_CHANNELS, async (ipc) => {
-    const { registerGitHubWorkItemHandlers } = await import('./github-work-item-handlers')
+    const [, { registerGitHubWorkItemHandlers }] = await Promise.all([
+      ensureDesktopGitHubWorkItemMutationPort(),
+      import('./github-work-item-handlers')
+    ])
     registerGitHubWorkItemHandlers(store, ipc)
   })
 
@@ -58,5 +71,5 @@ export function registerGitHubHandlers(
     registerGitHubPRReadHandlers(store, ipc)
   })
 
-  registerLazyGitHubSecondaryHandlers(store)
+  registerLazyGitHubSecondaryHandlers(store, ensureDesktopGitHubWorkItemMutationPort)
 }

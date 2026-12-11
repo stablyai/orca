@@ -8,7 +8,6 @@ import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { installConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
@@ -38,11 +37,20 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     isFenced: isMainProcessCloudFenced
   })
   // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
-  installGoogleSetupHostWatch(runtime, {
-    setStandingDownloadClaim: (resolver) => browserManager.setStandingDownloadClaim(resolver),
-    getWorktreeIdForTab: (id) => browserManager.getWorktreeIdForTab(id),
-    keyStagingDir: join(userDataPath, 'google-setup-keys')
-  })
+  void import('../../google/google-setup-host-watch')
+    .then(({ installGoogleSetupHostWatch }) => {
+      if (isMainProcessCloudFenced()) {
+        return
+      }
+      installGoogleSetupHostWatch(runtime, {
+        setStandingDownloadClaim: (resolver) => browserManager.setStandingDownloadClaim(resolver),
+        getWorktreeIdForTab: (id) => browserManager.getWorktreeIdForTab(id),
+        keyStagingDir: join(userDataPath, 'google-setup-keys')
+      })
+    })
+    .catch((error: unknown) => {
+      console.warn('[google-setup] Failed to install setup host watch:', error)
+    })
   if (serve) {
     // Its profile's kept shares, read only, so their mail is never taken for a share that ended.
     const kept = new SharedBotHostStore(userDataPath)

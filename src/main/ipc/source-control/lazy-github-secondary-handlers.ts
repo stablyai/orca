@@ -61,7 +61,10 @@ function clearChannels(channels: readonly string[]): void {
   }
 }
 
-export function registerLazyGitHubSecondaryHandlers(store: Store): void {
+export function registerLazyGitHubSecondaryHandlers(
+  store: Store,
+  ensureMutationPort: () => Promise<void>
+): void {
   clearChannels(GITHUB_PROJECT_VIEW_CHANNELS)
   registerLazyIpcHandleGroup(GITHUB_PROJECT_VIEW_CHANNELS, async (ipc) => {
     const { registerGitHubProjectViewHandlers } = await import('./github-project-view-handlers')
@@ -70,19 +73,28 @@ export function registerLazyGitHubSecondaryHandlers(store: Store): void {
 
   clearChannels(GITHUB_PR_REVIEW_CHANNELS)
   registerLazyIpcHandleGroup(GITHUB_PR_REVIEW_CHANNELS, async (ipc) => {
-    const { registerGitHubPRReviewHandlers } = await import('./github-pr-review-handlers')
+    const [, { registerGitHubPRReviewHandlers }] = await Promise.all([
+      ensureMutationPort(),
+      import('./github-pr-review-handlers')
+    ])
     registerGitHubPRReviewHandlers(store, ipc)
   })
 
   clearChannels(GITHUB_PR_MUTATION_CHANNELS)
   registerLazyIpcHandleGroup(GITHUB_PR_MUTATION_CHANNELS, async (ipc) => {
-    const { registerGitHubPRMutationHandlers } = await import('./github-pr-mutation-handlers')
+    const [, { registerGitHubPRMutationHandlers }] = await Promise.all([
+      ensureMutationPort(),
+      import('./github-pr-mutation-handlers')
+    ])
     registerGitHubPRMutationHandlers(store, ipc)
   })
 
   clearChannels(GITHUB_ISSUE_MUTATION_CHANNELS)
   registerLazyIpcHandleGroup(GITHUB_ISSUE_MUTATION_CHANNELS, async (ipc) => {
-    const { registerGitHubIssueMutationHandlers } = await import('./github-issue-mutation-handlers')
+    const [, { registerGitHubIssueMutationHandlers }] = await Promise.all([
+      ensureMutationPort(),
+      import('./github-issue-mutation-handlers')
+    ])
     registerGitHubIssueMutationHandlers(store, ipc)
   })
 
