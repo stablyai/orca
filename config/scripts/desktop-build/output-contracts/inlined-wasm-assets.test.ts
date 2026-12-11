@@ -88,7 +88,7 @@ describe('inlined-wasm-assets', () => {
       },
       {
         id: `${pierreHighlightsDistPath('highlights.wasm.mjs')}?v=123`,
-        assetName: 'pierre-highlights.wasm',
+        assetName: 'highlights.wasm',
         forbidden: ['atob(', BASE64_WASM_MAGIC]
       },
       {
@@ -154,7 +154,8 @@ describe('inlined-wasm-assets', () => {
               return null
             }
             return `import { codeToTokens, createHighlighter } from '@pierre/highlights'
-export { codeToTokens, createHighlighter }
+import highlightsWasmUrl from '@pierre/highlights/highlights.wasm?url'
+export { codeToTokens, createHighlighter, highlightsWasmUrl }
 `
           }
         }
@@ -176,13 +177,22 @@ export { codeToTokens, createHighlighter }
     const assets = outputs.filter((item) => item.type === 'asset')
     const chunks = outputs.filter((item) => item.type === 'chunk')
 
-    const highlightsAsset = assets.find(
-      (asset) => asset.fileName.includes('pierre-highlights-') && asset.fileName.endsWith('.wasm')
+    const highlightsAssets = assets.filter((asset) =>
+      /(?:^|\/)highlights-[^/]+\.wasm$/.test(asset.fileName)
+    )
+    const duplicatePierreHighlightsAssets = assets.filter(
+      (asset) =>
+        asset.fileName.includes('pierre-highlights-') &&
+        !asset.fileName.includes('pierre-highlights-emitter-') &&
+        asset.fileName.endsWith('.wasm')
     )
     const emitterAsset = assets.find(
       (asset) =>
         asset.fileName.includes('pierre-highlights-emitter-') && asset.fileName.endsWith('.wasm')
     )
+    expect(highlightsAssets).toHaveLength(1)
+    expect(duplicatePierreHighlightsAssets).toHaveLength(0)
+    const highlightsAsset = highlightsAssets[0]
     expect(highlightsAsset).toBeDefined()
     expect(emitterAsset).toBeDefined()
 
