@@ -17,6 +17,24 @@ export type CallerStopAccepted =
 /** Called by every removal path right before it stops the workspace's terminals and sessions. */
 export type BeforeCallerStop = (accepted?: CallerStopAcceptedFields) => Promise<void>
 
+/** One removal's PTY stop: target, PTY-stop waiver, and what an early reply would report. */
+export type RemovalPtyStop = (
+  worktreeId?: string,
+  allow?: boolean,
+  accepted?: CallerStopAccepted
+) => Promise<void>
+
+/** The hook a PTY stop runs, with this stop's accepted fields resolved only if a caller waits. */
+export function bindCallerStop(
+  beforeCallerStop: BeforeCallerStop | undefined,
+  accepted: CallerStopAccepted | undefined
+): (() => Promise<void>) | undefined {
+  return (
+    beforeCallerStop &&
+    (async () => beforeCallerStop(typeof accepted === 'function' ? await accepted() : accepted))
+  )
+}
+
 export type CallerStopRemovalOutcome<T> =
   | { kind: 'finished'; result: T }
   | { kind: 'accepted'; fields: CallerStopAcceptedFields }

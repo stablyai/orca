@@ -41,8 +41,8 @@ import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/na
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { RemoveManagedWorktreeOptions } from '../workspaces/catalog/runtime-worktree-selection'
-import type { CallerStopAccepted } from '../workspaces/removal/reply-before-caller-stop'
+import type { RemovalPtyStopOptions } from '../workspaces/catalog/runtime-worktree-selection'
+import { bindCallerStop, type RemovalPtyStop } from '../workspaces/removal/reply-before-caller-stop'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
@@ -181,20 +181,13 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   }
 
   /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the teardown. */
-  protected removalPtyStop(
-    targetId: string,
-    options: Pick<RemoveManagedWorktreeOptions, 'allowUnverifiedPtyStop' | 'beforePtyStop'> &
-      Pick<RemoveManagedWorktreeOptions, 'beforeCallerStop'>
-  ) {
+  protected removalPtyStop(targetId: string, options: RemovalPtyStopOptions): RemovalPtyStop {
     const { allowUnverifiedPtyStop = false, beforePtyStop, beforeCallerStop } = options
-    return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted?: CallerStopAccepted) =>
+    return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted) =>
       this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
         allowUnverifiedStop: allow,
         beforePtyStop,
-        beforeCallerStop:
-          beforeCallerStop &&
-          (async () =>
-            beforeCallerStop(typeof accepted === 'function' ? await accepted() : accepted))
+        beforeCallerStop: bindCallerStop(beforeCallerStop, accepted)
       })
   }
 
@@ -215,8 +208,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     }
     // Last before the teardown, so the veto reads what the teardown would stop.
     await beforePtyStop?.()
-    // After the veto: a caller inside the target hears the accepted removal before it is stopped.
-    await beforeCallerStop?.()
+    await beforeCallerStop?.() // after the veto, so the caller hears only an accepted removal
     const teardownResult = await killAllProcessesForWorktree(worktreeId, {
       runtime: this,
       // Host-fence path-derived ids so same-id workspaces on other connections survive.

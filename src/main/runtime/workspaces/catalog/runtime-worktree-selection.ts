@@ -64,6 +64,11 @@ export type RemoveManagedWorktreeOptions = {
   beforeCallerStop?: BeforeCallerStop
 }
 
+export type RemovalPtyStopOptions = Pick<
+  RemoveManagedWorktreeOptions,
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
+>
+
 export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
     RemoveManagedWorktreeOptions,
