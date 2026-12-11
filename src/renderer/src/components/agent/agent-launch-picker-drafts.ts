@@ -168,11 +168,8 @@ export function useAgentPickerSetup({
         if (mode === 'launch') {
           writeLaunchSetupOptions(launchKey, record.draft, slot, record)
         } else {
-          let drafts = sessionDrafts.get(draftScope)
-          if (!drafts) {
-            drafts = new Map()
-            sessionDrafts.set(draftScope, drafts)
-          }
+          const drafts = sessionDrafts.get(draftScope) ?? new Map<string, RetainedSetup>()
+          sessionDrafts.set(draftScope, drafts)
           drafts.set(key, record)
         }
       }
@@ -225,10 +222,13 @@ export function useAgentPickerSetup({
   useLayoutEffect(() => {
     release.current = () => {
       const current = read()
-      if (current && !pickedSetups.delete(current) && discardOnUnmount && mode === 'select') {
-        const drafts = sessionDrafts.get(draftScope)
-        if (drafts?.get(key) === current) {
-          drafts.delete(key)
+      if (current) {
+        pickedSetups.delete(current)
+        if (discardOnUnmount && mode === 'select') {
+          const drafts = sessionDrafts.get(draftScope)
+          if (drafts?.get(key) === current) {
+            drafts.delete(key)
+          }
         }
       }
     }

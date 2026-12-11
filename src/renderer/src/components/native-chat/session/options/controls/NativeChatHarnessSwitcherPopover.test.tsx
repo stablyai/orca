@@ -145,7 +145,8 @@ function Harness({
   snapshot = LIVE,
   initialPick = null,
   unavailable,
-  defaultOpen = true
+  defaultOpen = true,
+  refuseSwitch = false
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSwitchWithLabel?: (
@@ -159,6 +160,7 @@ function Harness({
   initialPick?: NativeChatHarnessSwitchControl['pendingSwitch']
   unavailable?: NativeChatHarnessSwitchUnavailable
   defaultOpen?: boolean
+  refuseSwitch?: boolean
 }) {
   const [pick, setPick] = useState(initialPick)
   const [targetModelLabel, setTargetModelLabel] = useState<string | undefined>(undefined)
@@ -186,6 +188,9 @@ function Harness({
     switchTo: async (agent, options, modelLabel) => {
       onSwitch(agent, options)
       onSwitchWithLabel?.(agent, options, modelLabel)
+      if (refuseSwitch) {
+        return false
+      }
       setTargetModelLabel(agent === 'claude' ? undefined : modelLabel)
       setPick(
         agent === 'claude'
@@ -596,6 +601,32 @@ it('discards staged browsed effort when switching back to the active tab without
   )
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
   expect(onSet).not.toHaveBeenCalled()
+})
+
+it('discards staged browsed effort on tab switch even after a refused model pick', async () => {
+  const onSwitchWithLabel = vi.fn()
+  render(
+    <Harness
+      onSwitchWithLabel={onSwitchWithLabel}
+      refuseSwitch
+      entries={[entry('claude', 'Claude'), codexSettledEntry()]}
+    />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'GPT-6.1-Sol' })))
+  expect(onSwitchWithLabel).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
+
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
+  await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
+
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
+    'Extra high'
+  )
 })
 
 it('discards staged browsed effort when closing and reopening without picking a model', async () => {
