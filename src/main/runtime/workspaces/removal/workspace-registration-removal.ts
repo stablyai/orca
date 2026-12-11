@@ -52,7 +52,8 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId,
   repo,
   force = false,
-  archive
+  archive,
+  beforePtyStop
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
   store: RuntimeStore
@@ -63,6 +64,8 @@ export async function removeOrphanOrFolderWorktree({
   force?: boolean
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
+  /** Runs after every refusal, just before the PTY teardown, as on the Git removal paths. */
+  beforePtyStop?: () => Promise<void>
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
     await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
@@ -72,6 +75,7 @@ export async function removeOrphanOrFolderWorktree({
         `Workspace identity for ${removalTarget.id} no longer belongs to ${cleanupHostId}. Refresh projects and try again.`
       )
     }
+    await beforePtyStop?.()
     const ptyProvider = runtime.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
     if (ptyProvider) {
@@ -160,6 +164,7 @@ export async function removeOrphanOrFolderWorktree({
   // Use the resolved SSH owner, including executionHostId-only rows; runtime-nested targets belong to that environment's namespace.
   const folderHost = parseExecutionHostId(removalHostId)
   const folderConnectionId = folderHost?.kind === 'ssh' ? folderHost.targetId : null
+  await beforePtyStop?.()
   const gate = await runtime.acquireFileWatcherRemoval(repo.path, folderConnectionId ?? undefined)
   try {
     await teardownFolderWorkspacePtys(

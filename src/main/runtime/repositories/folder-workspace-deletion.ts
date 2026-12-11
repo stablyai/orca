@@ -28,6 +28,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
   assertNoLiveChildWorker?: (targetId: string) => void
+  /** Runs after every refusal, just before the PTY teardown; see replyBeforeCallerStop. */
+  beforePtyStop?: () => Promise<void>
 }
 
 function hasUnsavedDraft(
@@ -147,6 +149,7 @@ export async function deleteFolderWorkspaceRow(
         console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
       }
       if (connectionId !== undefined) {
+        await options.beforePtyStop?.()
         gate = await deps.acquireFileWatcherRemoval(workspace.folderPath, connectionId ?? undefined)
         await deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }

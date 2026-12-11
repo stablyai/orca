@@ -54,7 +54,8 @@ export type RemoveManagedWorktreeOptions = {
   requireMissingCheckout?: boolean
   /** Verified merged review head from automatic cleanup; branch deleted only if live ref matches. */
   verifiedMergedBranch?: VerifiedMergedBranchHead
-  /** Unattended cleanup's idle proof, run just before PTY teardown; a throw keeps the checkout.
+  /** Runs after every refusal, just before PTY teardown: unattended cleanup's idle proof (a throw
+   * keeps the checkout) and the CLI's reply before its own terminal stops (replyBeforeCallerStop).
    * Skipped where Git prunes a missing checkout's stale registration before teardown, and by
    * failed-removal retries, which finish a deletion already started. */
   beforePtyStop?: () => Promise<void>

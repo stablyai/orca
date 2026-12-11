@@ -37,6 +37,7 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import { replyBeforeCallerStop } from '../../../workspaces/removal/reply-before-caller-stop'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
@@ -229,27 +230,42 @@ export const WORKTREE_METHODS = [
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const result = await queueWorkspaceDelete(
-        runtime,
-        params.worktree,
-        resolvedHostId,
-        params,
-        () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
-        (target, removal) => {
-          const options = {
-            ...removal,
-            resolvedTarget: target,
-            waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
+      const remove = (beforePtyStop?: () => Promise<void>) =>
+        queueWorkspaceDelete(
+          runtime,
+          params.worktree,
+          resolvedHostId,
+          params,
+          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          (target, removal) => {
+            const options = {
+              ...removal,
+              resolvedTarget: target,
+              waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
+              ...(beforePtyStop ? { beforePtyStop } : {})
+            }
+            return params.approvedNestedWorktrees
+              ? runtime.removeManagedWorktreeWithNested(
+                  `id:${target.id}`,
+                  params.approvedNestedWorktrees,
+                  options
+                )
+              : runtime.removeManagedWorktree(`id:${target.id}`, options)
           }
-          return params.approvedNestedWorktrees
-            ? runtime.removeManagedWorktreeWithNested(
-                `id:${target.id}`,
-                params.approvedNestedWorktrees,
-                options
-              )
-            : runtime.removeManagedWorktree(`id:${target.id}`, options)
+        )
+      let result: Awaited<ReturnType<typeof remove>>
+      if (params.replyBeforeCallerStop) {
+        const outcome = await replyBeforeCallerStop(remove, {
+          onLateFailure: (error) =>
+            console.warn(`[worktree-removal] ${params.worktree} failed after replying:`, error)
+        })
+        if (outcome.kind === 'accepted') {
+          return { removed: false, removing: true, stopsCaller: true as const }
         }
-      )
+        result = outcome.result
+      } else {
+        result = await remove()
+      }
       return {
         removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,
