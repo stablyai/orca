@@ -9,6 +9,7 @@ import { appApi } from './api/app-bridge'
 import { orcaProfilesApi } from './api/profiles/orca-profiles-bridge'
 import { orcaCloudEnvironmentsApi } from './api/orca-cloud-environments-bridge'
 import { orcaCloudProjectsApi } from './api/orca-cloud-projects-bridge'
+import { orcaCloudMcpApi } from './api/orca-cloud-mcp-bridge'
 import { platformApi } from './api/platform-bridge'
 import { wslApi } from './api/wsl/wsl-bridge'
 import { wslMoveApi } from './api/wsl/wsl-move-bridge'
@@ -139,6 +140,7 @@ const api = {
   orcaProfiles: orcaProfilesApi,
   orcaCloudEnvironments: orcaCloudEnvironmentsApi,
   orcaCloudProjects: orcaCloudProjectsApi,
+  orcaCloudMcp: orcaCloudMcpApi,
   platform: platformApi,
   wsl: wslApi,
   wslMove: wslMoveApi,
