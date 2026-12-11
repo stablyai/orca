@@ -60,13 +60,12 @@ export const PR_E2E_SOURCE_ROUTES = [
 ]
 
 const ORCAD_E2E_SPEC_PATTERN =
-  /^tests\/layout-owner-e2e\/(?:.*orcad.*|workspace-layout-oracle-headless|server-layout-owner-isolation|layout-compat-(?:new-desktop-on-old-server|old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
+  /^tests\/layout-owner-e2e\/(?:.*orcad.*|workspace-layout-oracle-headless|layout-compat-(?:old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
 
 const OLD_RELEASE_E2E_SPECS = new Set([
   'tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts',
   'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
   'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
-  'tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts',
   'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
   'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
 ])
