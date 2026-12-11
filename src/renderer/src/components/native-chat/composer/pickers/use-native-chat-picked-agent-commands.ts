@@ -60,15 +60,16 @@ export function useNativeChatPickedAgentCommands(
   useEffect(() => {
     live.current = scope
   }, [scope])
-  // One read per pick once a command is drafted, so a pasted one sends against the pick's list
-  // without the menu opening; a pick on an idle or hidden chat reads nothing.
+  // One read per pick, so a pasted command sends against the pick's list without the menu
+  // opening. A pick restored with the chat waits for a drafted command, so hidden chats read nothing.
   const asked = useRef<PickedScope | undefined>(undefined)
+  const restoredAgent = useRef(agent)
   useEffect(() => {
-    if (scope && commandDrafted && asked.current !== scope) {
+    if (scope && asked.current !== scope && (commandDrafted || agent !== restoredAgent.current)) {
       asked.current = scope
       read(scope).catch(() => {})
     }
-  }, [commandDrafted, read, scope])
+  }, [agent, commandDrafted, read, scope])
   useEffect(() => {
     if (!scope || !open) {
       return
