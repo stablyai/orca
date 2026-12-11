@@ -1,4 +1,8 @@
 import { useEffect } from 'react'
+import {
+  autoFitFontSizeFor,
+  setTerminalAutoFitPaused
+} from '@/lib/pane-manager/terminal-fit/terminal-auto-fit-font'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
 import '@/lib/pane-manager/pane-layout/pane-tree-ops'
@@ -47,21 +51,27 @@ export function useTerminalFontZoom({
       }
 
       const globalSize = settingsRef.current?.terminalFontSize ?? 14
-      const currentSize = getTerminalFontSizeOverride(pane.leafId) ?? globalSize
+      // Step from the size on screen, which auto-fit may have shrunk below the user's size.
+      const currentSize =
+        getTerminalFontSizeOverride(pane.leafId) ?? pane.terminal.options.fontSize ?? globalSize
 
       let nextSize: number
       if (direction === 'reset') {
         nextSize = globalSize
         clearTerminalFontSizeOverride(pane.leafId)
+        setTerminalAutoFitPaused(pane.terminal, false)
       } else {
         nextSize =
           direction === 'in'
             ? Math.min(MAX_FONT_SIZE, currentSize + FONT_SIZE_STEP)
-            : Math.max(MIN_FONT_SIZE, currentSize - FONT_SIZE_STEP)
+            : // An auto-fitted size may already be below the zoom floor; zooming out never enlarges it.
+              Math.max(Math.min(MIN_FONT_SIZE, currentSize), currentSize - FONT_SIZE_STEP)
         setTerminalFontSizeOverride(pane.leafId, nextSize)
+        // A size the user picked for this pane stays as picked: auto-fit waits until Cmd+0.
+        setTerminalAutoFitPaused(pane.terminal, true)
       }
 
-      pane.terminal.options.fontSize = nextSize
+      pane.terminal.options.fontSize = autoFitFontSizeFor(pane.terminal, nextSize)
       // Fold zoom into parked metrics before safeFit flushes them, or the captured font size overwrites it.
       overridePendingPaneMetricOptions(pane, { fontSize: nextSize })
       safeFit(pane)

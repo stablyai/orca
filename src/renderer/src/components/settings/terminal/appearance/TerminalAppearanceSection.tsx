@@ -11,6 +11,7 @@ import {
 import { useAppStore } from '../../../../store/index'
 import {
   getTerminalAdvancedTypographySearchEntries,
+  getTerminalAutoFitSearchEntry,
   getTerminalCursorSearchEntries,
   getTerminalTypographySearchEntries
 } from './terminal-typography-search'
@@ -30,6 +31,7 @@ import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { FontAutocomplete } from '../../appearance/fonts/FontAutocomplete'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { TerminalFontSizeSetting } from './TerminalFontSizeSetting'
+import { TerminalAutoFitFontSetting } from './TerminalAutoFitFontSetting'
 import { TerminalAdvancedTypographyControls } from './TerminalAdvancedTypographyControls'
 import { TerminalThemeCatalogSection } from '../themes/TerminalThemeSections'
 import { ServerTerminalThemeSection } from '../themes/ServerTerminalThemeSection'
@@ -126,10 +128,10 @@ export function TerminalAppearanceSection({
   const onServer = hostScope.target.kind === 'environment'
   const showThemeCatalog =
     !isSearching || themeCatalogMatches || (!onServer && previewAdvancedMatches)
-  const primaryTypographyMatches = matchesSettingsSearch(
-    searchQuery,
-    terminalTypographyEntries.slice(0, 2)
-  )
+  const primaryTypographyMatches = matchesSettingsSearch(searchQuery, [
+    ...terminalTypographyEntries.slice(0, 2),
+    getTerminalAutoFitSearchEntry()
+  ])
   const configImportMatches =
     showDesktopThemeImports && matchesSettingsSearch(searchQuery, configImportEntries)
   const showPrimaryTypography =
@@ -227,6 +229,12 @@ export function TerminalAppearanceSection({
           }
         >
           <TerminalFontSizeSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            forceVisible={forceVisiblePrimary}
+          />
+
+          <TerminalAutoFitFontSetting
             settings={settings}
             updateSettings={updateSettings}
             forceVisible={forceVisiblePrimary}

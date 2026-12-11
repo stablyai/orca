@@ -1,6 +1,7 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { applyTerminalAutoFitFont } from '@/lib/pane-manager/terminal-fit/terminal-auto-fit-font'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
@@ -82,14 +83,20 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
           documentFocused: document.hasFocus()
         })
       ) {
+        // Auto-fit first: safeFit skips it while the remote holds the grid, so the claim would otherwise send
+        // the old font's grid and the next desktop fit would resize the PTY a second time.
+        const claimed = applyTerminalAutoFitFont(session.pane)
+          ? (readVisibleProposedTerminalGrid(session) ?? proposed)
+          : proposed
+        session.lastObservedDesktopGrid = claimed
         // A focused visible layout change releases parking; update xterm before claiming to avoid rendering the previous owner’s grid.
         session.suppressViewportClaimTerminalResize = true
         try {
-          session.pane.terminal.resize(proposed.cols, proposed.rows)
+          session.pane.terminal.resize(claimed.cols, claimed.rows)
         } finally {
           session.suppressViewportClaimTerminalResize = false
         }
-        session.transport.resize(proposed.cols, proposed.rows, { claim: true })
+        session.transport.resize(claimed.cols, claimed.rows, { claim: true })
       }
       return
     }

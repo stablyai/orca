@@ -40,6 +40,12 @@ import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/termin
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { contrastRatio, hexToRgb, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
+import {
+  autoFitFontSizeFor,
+  setTerminalAutoFitPaused,
+  resolveTerminalAutoFitConfig,
+  setTerminalAutoFitConfig
+} from '@/lib/pane-manager/terminal-fit/terminal-auto-fit-font'
 
 export function hexToRgba(hex: string, alpha: number): string {
   const [r, g, b] = hexToRgb(hex)
@@ -199,6 +205,7 @@ export function applyTerminalAppearance(
     paddingY: settings.terminalPaddingY
   })
 
+  setTerminalAutoFitConfig(resolveTerminalAutoFitConfig(settings))
   for (const pane of manager.getPanes()) {
     // Why value-gated: writing options.theme rebuilds the palette, discarding TUI OSC 4/10/11/12 mutations; skip on no-op change.
     if (xtermTheme && !composedTerminalThemesEqual(pane.terminal.options.theme, xtermTheme)) {
@@ -223,8 +230,9 @@ export function applyTerminalAppearance(
     // Hidden panes defer cursor blink so settings changes cannot restart their blink timer.
     setTerminalCursorBlinkOption(pane.terminal, settings.terminalCursorBlink)
     const paneSize = getTerminalFontSizeOverride(pane.leafId)
+    setTerminalAutoFitPaused(pane.terminal, paneSize !== undefined)
     const metricOptions = {
-      fontSize: paneSize ?? settings.terminalFontSize,
+      fontSize: autoFitFontSizeFor(pane.terminal, paneSize ?? settings.terminalFontSize),
       fontFamily: buildFontFamily(pluginFontFamilyWhenLoaded(settings.terminalFontFamily)),
       fontWeight: terminalFontWeights.fontWeight,
       fontWeightBold: terminalFontWeights.fontWeightBold,

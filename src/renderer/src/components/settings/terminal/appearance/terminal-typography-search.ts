@@ -100,8 +100,27 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
   }
 ])
 
+export const getTerminalAutoFitSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.terminal.autoFit.title', 'Shrink text in narrow panes'),
+  description: translate(
+    'settings.terminal.autoFit.description',
+    'A pane narrower than the minimum columns uses a smaller font instead of wrapping, and returns to the font size above when it is wide enough again.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+    ...translateSearchKeyword('auto.components.settings.terminal.search.b0bb76ae6b', 'font'),
+    ...translateSearchKeyword('settings.terminal.autoFit.keywords.terminalFont', 'terminal font'),
+    ...translateSearchKeyword('settings.terminal.autoFit.keywords.autoFit', 'auto-fit'),
+    ...translateSearchKeyword('settings.terminal.autoFit.keywords.autofit', 'autofit'),
+    ...translateSearchKeyword('settings.terminal.autoFit.keywords.narrow', 'narrow'),
+    ...translateSearchKeyword('settings.terminal.autoFit.keywords.columns', 'columns'),
+    ...translateSearchKeyword('settings.terminal.autoFit.keywords.shrink', 'shrink')
+  ]
+}))
+
 export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
-  ...getTerminalTypographySearchEntryCatalog()
+  ...getTerminalTypographySearchEntryCatalog(),
+  getTerminalAutoFitSearchEntry()
 ])
 
 export const getTerminalAdvancedTypographySearchEntries = createLocalizedCatalog(() =>
