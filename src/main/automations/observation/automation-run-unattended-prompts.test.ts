@@ -85,6 +85,7 @@ type PromptCall = {
 function makeHost(
   prompts: readonly AgentJournalRenderItem[],
   options: {
+    currentPrompts?: () => readonly AgentJournalRenderItem[]
     reread?: (itemId: string) => AgentJournalRenderItem | null
     respond?: (call: PromptCall) =>
       | {
@@ -101,7 +102,7 @@ function makeHost(
   const host: UnattendedRunPromptHost = {
     deps: { store: { getConversation: () => ({ currentFence: 7 }) } },
     currentWork: async () => ({
-      actionablePrompts: () => prompts
+      actionablePrompts: () => (options.currentPrompts ? options.currentPrompts() : prompts)
     }),
     approvalPrompt: async (_sessionId, itemId) =>
       options.reread ? options.reread(itemId) : (prompts.find((p) => p.itemId === itemId) ?? null),
@@ -232,5 +233,54 @@ describe('settleUnattendedRunPrompts', () => {
 
     expect(result).toEqual({ blocked: null })
     expect(calls).toHaveLength(1)
+  })
+
+  it('does not report blocked when the owning agent ended while refusing, even if the journal row stays pending', async () => {
+    const prompt = makeApprovalItem('approval-ended', 6)
+    let activePrompts: readonly AgentJournalRenderItem[] = [prompt]
+    const { host } = makeHost([prompt], {
+      currentPrompts: () => activePrompts,
+      respond: () => {
+        activePrompts = []
+        return { ok: false, message: 'Item approval-ended was raised by an agent that has ended.' }
+      },
+      reread: () => prompt
+    })
+
+    const result = await settleUnattendedRunPrompts(host, SESSION_ID, RUN_ID, TURN_ID)
+
+    expect(result).toEqual({ blocked: null })
+  })
+
+  it('returns blocked instead of throwing when respondToPrompt rejects and the prompt stays pending', async () => {
+    const prompt = makeApprovalItem('approval-throw', 6)
+    const { host } = makeHost([prompt], {
+      respond: () => {
+        throw new Error('provider transport disconnected')
+      },
+      reread: () => prompt
+    })
+
+    const result = await settleUnattendedRunPrompts(host, SESSION_ID, RUN_ID, TURN_ID)
+
+    expect(result.blocked?.kind).toBe('permission')
+    expect(result.blocked?.prompt.itemId).toBe('approval-throw')
+  })
+
+  it('re-checks later prompts after an await so a concurrently answered question does not fail the run', async () => {
+    const approval = makeApprovalItem('approval-first', 3)
+    const question = makeQuestionItem('q-second', 'Continue?')
+    let activePrompts: readonly AgentJournalRenderItem[] = [approval, question]
+    const { host } = makeHost([approval, question], {
+      currentPrompts: () => activePrompts,
+      respond: () => {
+        activePrompts = []
+        return { ok: true, resolvedBy: CALLER_KEY }
+      }
+    })
+
+    const result = await settleUnattendedRunPrompts(host, SESSION_ID, RUN_ID, TURN_ID)
+
+    expect(result).toEqual({ blocked: null })
   })
 })

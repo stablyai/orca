@@ -48,6 +48,35 @@ function fullChatApprovalHost(host: UnattendedRunPromptHost): ChatApprovalHost |
     : undefined
 }
 
+async function pendingTurnPrompts(
+  host: UnattendedRunPromptHost,
+  sessionId: string,
+  turnItemId: string
+): Promise<readonly AgentJournalRenderItem[]> {
+  const work = await host.currentWork(sessionId)
+  if (!work) {
+    return []
+  }
+  const isPendingInRunTurn = pendingStructuredAgentSessionPrompt(work.scope)
+  return (work.actionablePrompts?.() ?? []).filter(
+    (item) =>
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === turnItemId &&
+      isPendingInRunTurn(item)
+  )
+}
+
+async function isStillPendingInTurn(
+  host: UnattendedRunPromptHost,
+  sessionId: string,
+  turnItemId: string,
+  itemId: string
+): Promise<boolean> {
+  const current = await pendingTurnPrompts(host, sessionId, turnItemId).catch(() => null)
+  // If we cannot re-read work state, keep treating the prompt as pending rather than silently stalling.
+  return current === null || current.some((item) => item.itemId === itemId)
+}
+
 /** Auto-refuses tool permission prompts in an unattended chat automation run's own turn; returns
  *  the first prompt Orca cannot refuse (question, plan approval, non-tool subject, ambiguous/missing
  *  refuse option, or a refused write whose prompt stayed pending). */
@@ -58,38 +87,46 @@ export async function settleUnattendedRunPrompts(
   turnItemId: string,
   pendingPrompts?: readonly AgentJournalRenderItem[]
 ): Promise<SettleUnattendedRunPromptsResult> {
-  let prompts: readonly AgentJournalRenderItem[]
-  if (pendingPrompts !== undefined) {
-    prompts = pendingPrompts
-  } else {
-    const work = await host.currentWork(sessionId)
-    if (!work) {
-      return { blocked: null }
-    }
-    const isPendingInRunTurn = pendingStructuredAgentSessionPrompt(work.scope)
-    prompts = (work.actionablePrompts?.() ?? []).filter(
-      (item) =>
-        item.turnScope?.kind === 'turn' &&
-        item.turnScope.turnItemId === turnItemId &&
-        isPendingInRunTurn(item)
-    )
-  }
+  const prompts =
+    pendingPrompts !== undefined
+      ? pendingPrompts
+      : await pendingTurnPrompts(host, sessionId, turnItemId)
   const callerKey = automationRunApprovalCallerKey(runId)
   const approvalHost = fullChatApprovalHost(host)
+  let awaitedAnswer = false
   for (const prompt of prompts) {
     const { body } = prompt
     if (body.kind === 'question') {
+      if (
+        awaitedAnswer &&
+        !(await isStillPendingInTurn(host, sessionId, turnItemId, prompt.itemId))
+      ) {
+        continue
+      }
       return { blocked: blockedPrompt(prompt, 'question') }
     }
     if (body.kind !== 'approval') {
       continue
     }
     if (body.subject?.kind === 'plan') {
+      if (
+        awaitedAnswer &&
+        !(await isStillPendingInTurn(host, sessionId, turnItemId, prompt.itemId))
+      ) {
+        continue
+      }
       return { blocked: blockedPrompt(prompt, 'plan') }
     }
     if (body.subject || !workerApprovalOption(body.options, 'deny')) {
+      if (
+        awaitedAnswer &&
+        !(await isStillPendingInTurn(host, sessionId, turnItemId, prompt.itemId))
+      ) {
+        continue
+      }
       return { blocked: blockedPrompt(prompt, 'permission') }
     }
+    awaitedAnswer = true
     const answered = await answerChatApproval({
       sessionId,
       approvalId: prompt.itemId,
@@ -100,6 +137,9 @@ export async function settleUnattendedRunPrompts(
       ...(approvalHost ? { host: approvalHost } : {})
     })
     if (!answered.ok && answered.code !== 'approval_not_open') {
+      if (!(await isStillPendingInTurn(host, sessionId, turnItemId, prompt.itemId))) {
+        continue
+      }
       return { blocked: blockedPrompt(prompt, 'permission') }
     }
   }

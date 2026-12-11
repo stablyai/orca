@@ -159,27 +159,41 @@ export async function answerChatApproval(input: {
     optionId: option.id,
     ...(feedback ? { feedback } : {})
   }
-  const result = await host.respondToPrompt(
-    { callerKey },
-    {
-      envelope: {
-        sessionId,
-        clientOperationId: mintAgentSessionOperationId(Date.now()),
-        expectedRuntimeFence: fence,
-        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-          method: 'agentSession.respondTo:approval',
+  let result: Awaited<ReturnType<ChatApprovalHost['respondToPrompt']>>
+  try {
+    result = await host.respondToPrompt(
+      { callerKey },
+      {
+        envelope: {
           sessionId,
-          fields
-        })
-      },
-      kind: 'approval',
-      ...fields
+          clientOperationId: mintAgentSessionOperationId(Date.now()),
+          expectedRuntimeFence: fence,
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: 'agentSession.respondTo:approval',
+            sessionId,
+            fields
+          })
+        },
+        kind: 'approval',
+        ...fields
+      }
+    )
+  } catch (error) {
+    const now = await read(sessionId, approvalId).catch(() => undefined)
+    if (now === null || (now !== undefined && now.body.resolution.state !== 'pending')) {
+      return notOpen
     }
-  )
+    const reason = error instanceof Error ? error.message : String(error)
+    return {
+      ok: false,
+      code: 'approval_refused',
+      message: `The worker's chat did not take the answer to ${approvalId}: ${reason}`
+    }
+  }
   if (!result.ok) {
-    // Answered meanwhile, in the chat or by another call: not this call's refusal.
-    const now = await read(sessionId, approvalId).catch(() => null)
-    return now && now.body.resolution.state !== 'pending'
+    // Answered or removed meanwhile, in the chat or by another call: not this call's refusal.
+    const now = await read(sessionId, approvalId).catch(() => undefined)
+    return now === null || (now !== undefined && now.body.resolution.state !== 'pending')
       ? notOpen
       : {
           ok: false,
