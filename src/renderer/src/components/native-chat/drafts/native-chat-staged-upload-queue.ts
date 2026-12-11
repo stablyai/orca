@@ -12,7 +12,10 @@ const envQueues = new Map<
 >()
 export type RestoredDraftPaths = { images: Set<string>; staged: Set<string> }
 const restoredDraftPaths = new Map<string, RestoredDraftPaths>()
-const activeRestoredCaptures = new Map<string, Set<{ scope: string; paths: Set<string> }>>()
+const activeRestoredCaptures = new Map<
+  string,
+  Set<{ scope: string; images: Set<string>; staged: Set<string> }>
+>()
 const stagedPathCounts = new Map<string, number>()
 
 let stagedPathListener: ((scope: string, path: string) => void) | null = null
@@ -113,29 +116,26 @@ export function pruneRestoredNativeChatDraftPaths(
   scope: string,
   draft?: NativeChatComposerDraft
 ): void {
-  const entry = restoredDraftPaths.get(scope)
-  if (!entry) {
-    return
-  }
   if (!draft) {
     restoredDraftPaths.delete(scope)
     return
   }
-  const keptImages = new Set(pickImages(draft.images, () => true))
-  const keptStaged = new Set(draft.stagedPaths ?? [])
-  for (const p of entry.images) {
-    if (!keptImages.has(p)) {
-      entry.images.delete(p)
-    }
+  const entry = restoredDraftPaths.get(scope)
+  const captures = activeRestoredCaptures.get(scope)
+  if (!entry && !captures?.size) {
+    return
   }
-  for (const p of entry.staged) {
-    if (!keptStaged.has(p)) {
-      entry.staged.delete(p)
-    }
-  }
-  if (!entry.images.size && !entry.staged.size) {
-    restoredDraftPaths.delete(scope)
-  }
+  const allowedImages = new Set(entry?.images)
+  const allowedStaged = new Set(entry?.staged)
+  captures?.forEach((capture) => {
+    capture.images.forEach((p) => allowedImages.add(p))
+    capture.staged.forEach((p) => allowedStaged.add(p))
+  })
+  const images = new Set(pickImages(draft.images, (p) => allowedImages.has(p)))
+  const staged = new Set((draft.stagedPaths ?? []).filter((p) => allowedStaged.has(p)))
+  void (images.size || staged.size
+    ? restoredDraftPaths.set(scope, { images, staged })
+    : restoredDraftPaths.delete(scope))
 }
 
 export const hasRestoredNativeChatDraftPaths = (scope: string): boolean => {
@@ -177,7 +177,10 @@ export function captureRestoredNativeChatDraftPaths(scope: string): {
   const restored = entry
     ? { images: new Set(entry.images), staged: new Set(entry.staged) }
     : undefined
-  const active = restored?.staged.size ? { scope, paths: restored.staged } : undefined
+  const active =
+    restored && (restored.images.size || restored.staged.size)
+      ? { scope, images: restored.images, staged: restored.staged }
+      : undefined
   if (active) {
     const set = activeRestoredCaptures.get(scope) ?? new Set()
     set.add(active)
@@ -199,7 +202,7 @@ export function captureRestoredNativeChatDraftPaths(scope: string): {
 }
 
 export const getCapturedRestoredNativeChatDraftPaths = (scope: string): string[] =>
-  [...(activeRestoredCaptures.get(scope) ?? [])].flatMap((entry) => [...entry.paths])
+  [...(activeRestoredCaptures.get(scope) ?? [])].flatMap((entry) => [...entry.staged])
 
 const norm = (p: string): string => {
   const s = p.replace(/\\/g, '/').replace(/\/+$/, '')
