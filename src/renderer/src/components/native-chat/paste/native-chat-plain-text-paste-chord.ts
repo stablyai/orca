@@ -17,10 +17,8 @@ export function pasteNativeChatPlainTextOnMacChord(
 ): void {
   if (
     event.defaultPrevented ||
-    !event.metaKey ||
-    !event.shiftKey ||
-    getShortcutPlatform() !== 'darwin' ||
     !keybindingMatchesInput('Mod+Shift+V', event, 'darwin') ||
+    getShortcutPlatform() !== 'darwin' ||
     isWebClientLocation() ||
     !pastesIntoTarget(event.target)
   ) {
