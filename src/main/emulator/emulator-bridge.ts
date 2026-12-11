@@ -1,4 +1,8 @@
 import { platform } from 'node:os'
+import {
+  normalizeEmulatorKeyName,
+  unknownEmulatorKeyMessage
+} from '../../shared/emulator/emulator-key-name'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
 import type { SimulatorDevice } from './simctl-simulator-devices'
@@ -10,7 +14,6 @@ import {
   type EmulatorStartLease
 } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
-import { deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 import { IosEmulatorBackend } from './backends/ios-emulator-backend'
 import { AndroidEmulatorBackend } from './backends/android-emulator-backend'
 import type {
@@ -176,6 +179,15 @@ export class EmulatorBridge {
     await backend.type(device, text, paste)
   }
 
+  async key(key: string, opts?: EmulatorTargetOpts): Promise<void> {
+    const canonical = normalizeEmulatorKeyName(key)
+    if (!canonical) {
+      throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(key))
+    }
+    const { backend, device } = await this.resolveTarget(opts)
+    await backend.key(device, canonical)
+  }
+
   async syncKeyboardLayout(opts?: EmulatorTargetOpts): Promise<boolean> {
     const { backend, device } = await this.resolveTarget(opts)
     return (!this.tearingDown && (await backend.syncHardwareKeyboardLayout?.(device))) || false
@@ -202,20 +214,10 @@ export class EmulatorBridge {
         return backend.accessibilityTree!(device)
       }
       const udid = await backend.resolveDeviceId(device)
-      const worktreeId = opts?.worktreeId
-      // Explicit device reads must work without an active workspace attachment.
-      const session =
-        (worktreeId ? this.getActiveForWorktree(worktreeId) : null) ??
-        this.sessionRegistry.getSession(udid)
-      if (worktreeId && session && session.deviceUdid !== udid) {
-        throw new EmulatorError(
-          'emulator_no_active',
-          `iOS simulator ${udid} is not active for this worktree (active: ${session.deviceUdid}); attach the requested simulator first.`
-        )
-      }
-      // Older registered sessions may lack the AX URL derived for fresh sessions.
-      const axUrl = session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
-      return backend.accessibilityTree!(udid, axUrl)
+      return backend.accessibilityTree!(
+        udid,
+        this.sessionRegistry.resolveIosAxUrl(udid, opts?.worktreeId)
+      )
     })
   }
 
@@ -273,22 +275,7 @@ export class EmulatorBridge {
 
   async destroyAllSessions(): Promise<void> {
     this.tearingDown = true
-    await Promise.allSettled(
-      this.sessionRegistry.listSessions().map(async (session) => {
-        const backend = this.backendForKind(session.backend)
-        if (!session.managed) {
-          await backend?.restoreHardwareKeyboardLayout?.(session.deviceUdid)
-          return
-        }
-        await backend
-          ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
-          .catch(() => {})
-        await backend
-          ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
-          .catch(() => {})
-      })
-    )
-    this.sessionRegistry.clear()
+    await this.sessionRegistry.destroyAll((kind) => this.backendForKind(kind))
   }
 
   private async resolveTarget(

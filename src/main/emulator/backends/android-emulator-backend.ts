@@ -1,4 +1,5 @@
 import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import {
   emulatorCodedMessage,
   emulatorFailureText
@@ -14,6 +15,7 @@ import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
 import { emuKillArgs } from '../android/avd-manager'
 import { androidExec, androidRotate } from '../android/android-input-commands'
+import { androidButtonNameForKey } from '../android/android-input-mapping'
 import { AndroidDeviceInput } from '../android/android-device-input'
 import {
   execFileAndroidCommandRunner,
@@ -212,6 +214,10 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async type(deviceId: string, text: string, paste = false): Promise<void> {
     await this.input.type(deviceId, text, paste)
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    await this.input.button(deviceId, androidButtonNameForKey(key))
   }
 
   async button(deviceId: string, name: string): Promise<void> {

@@ -1,10 +1,12 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import {
   listSimulatorDevices,
   resolveSimulatorUdid,
+  toIosEmulatorDevice,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
@@ -23,12 +25,15 @@ import {
 } from '../serve-sim-helper-processes'
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
-import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
+import {
+  isMissingFramebufferError,
+  parseServeSimDetachedSession
+} from '../serve-sim-detached-session'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
-import { typeSimulatorText } from '../simulator-text-input'
+import { pressSimulatorKey, typeSimulatorText } from '../simulator-text-input'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -90,7 +95,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async listDevices(): Promise<EmulatorDevice[]> {
     const devices = await listSimulatorDevices()
-    return devices.map((device) => toEmulatorDevice(device))
+    return devices.map((device) => toIosEmulatorDevice(device))
   }
 
   async listSimulators(): Promise<SimulatorDevice[]> {
@@ -167,6 +172,16 @@ export class IosEmulatorBackend implements EmulatorBackend {
       usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
       typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
+    })
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    const udid = await this.resolveDeviceId(deviceId)
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    await pressSimulatorKey({
+      udid,
+      key,
+      wsUrl: this.helperWsUrl(udid)
     })
   }
 
@@ -312,29 +327,5 @@ export class IosEmulatorBackend implements EmulatorBackend {
     options?: { json?: boolean; timeoutMs?: number }
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
-  }
-}
-
-const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
-
-function isMissingFramebufferError(error: unknown): error is EmulatorError {
-  return (
-    error instanceof EmulatorError &&
-    error.code === 'emulator_error' &&
-    MISSING_FRAMEBUFFER_RE.test(error.message)
-  )
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
   }
 }
