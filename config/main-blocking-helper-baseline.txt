@@ -123,13 +123,14 @@
 1 src/main/browser/cookies/chromium/scan-source-rows.ts
 1 src/main/browser/cookies/imports/import-cookie-file.ts
 4 src/main/browser/cookies/imports/import-validated-cookies.ts
-2 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
+1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
 3 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
+1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # source profile lookup moved here from browser-route-partition-cookie-import.ts, shared with the site-list worker
 6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
 16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -148,7 +149,6 @@
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/import/browser-data-import-categories.ts # user-initiated import orchestrates existing cookie importer and off-main-thread history worker
 1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
-1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
@@ -222,7 +222,6 @@
 2 src/main/codex-accounts/account-management/codex-account-registration.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 5 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
-1 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-script-harness.ts
 4 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain.ts
 10 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
@@ -253,7 +252,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-22 src/main/codex/configuration/homes/codex-home-paths.ts
+23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
 1 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 12 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -787,7 +786,6 @@
 19 src/main/orca-profiles/cloud-auth/profile-cloud-index.ts
 30 src/main/orca-profiles/cloud-auth/profile-cloud-service.ts
 1 src/main/orca-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
-5 src/main/orca-profiles/cloud-org/profile-cloud-org-members-service.ts
 2 src/main/orca-profiles/cloud-org/profile-cloud-org-selection.ts
 9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts
 21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
@@ -1025,7 +1023,6 @@
 10 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/powershell-profile-env.ts
 10 src/main/pty/shell-startup/shell-startup-env.ts
-3 src/main/pty/shell-startup/zsh-startup-hook-pty-harness.ts
 3 src/main/pty/shell-startup/zsh-wrapper-dir-ownership.ts
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
@@ -1062,7 +1059,7 @@
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 1 src/main/runtime/agent-session/records/local-agent-session-record-store-startup-open.ts
-2 src/main/runtime/browser/commands/browser-profiles.ts
+1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
 2 src/main/runtime/files/chat-scratch-file-root.ts
@@ -1464,7 +1461,6 @@
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 10 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
-2 src/shared/file-content/node-source-copy-content-equality.ts
 4 src/shared/plugins/declarative/testing/orca-testing.ts
 7 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts
@@ -1487,7 +1483,6 @@
 1 src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts
 3 src/shared/remote-runtime/host-store/runtime-environment-wsl-host-operations.ts
 2 src/shared/remote-runtime/host-store/wsl-host-deployment-store.ts
-1 src/shared/remote-runtime/relay/relay-version-marker.ts
 6 src/shared/remote-runtime/remote-runtime-client-framing.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-own-socket.ts # moved unchanged from remote-runtime-request-socket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-websocket.ts

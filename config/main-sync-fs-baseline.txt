@@ -54,10 +54,8 @@
 1 src/main/browser/extensions/profile-storage/browser-extension-profile-document-store.ts
 1 src/main/browser/extensions/profile-storage/browser-extension-profile-state-store.ts
 3 src/main/browser/extensions/profile-storage/browser-extension-retired-profile-storage.ts
-1 src/main/browser/guest-lifecycle/popups/compatibility/browser-popup-background-cdp-probe.ts
 1 src/main/browser/identity/mode/browser-identity-mode-record.ts
 2 src/main/browser/identity/mode/browser-identity-mode-store.ts
-2 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 5 src/main/browser/routing/partitions/browser-route-partition-binding-file.ts
 3 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 4 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
@@ -98,8 +96,6 @@
 2 src/main/codex-accounts/credentials/codex-account-identity.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 1 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
-36 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-script-harness.ts
-6 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-script-interference-shims.ts
 1 src/main/codex-accounts/login/codex-login-auth-snapshot.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
 5 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
@@ -116,7 +112,7 @@
 14 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-21 src/main/codex/configuration/homes/codex-home-paths.ts
+22 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
 6 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 8 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 5 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -354,7 +350,6 @@
 9 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts
 6 src/main/persistence/profile-state/recovery/profile-state-recovery-command.ts
 8 src/main/persistence/profile-state/recovery/profile-state-recovery-copy.ts
-2 src/main/persistence/profile-state/recovery/profile-state-recovery-crash-process.ts
 1 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
 2 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 5 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
@@ -401,7 +396,6 @@
 1 src/main/pty/shell-startup/powershell-profile-env.ts
 3 src/main/pty/shell-startup/shell-startup-env.ts
 5 src/main/pty/shell-startup/shell-wrapper-file-writer.ts
-6 src/main/pty/shell-startup/zsh-startup-hook-pty-harness.ts
 2 src/main/pty/shell-startup/zsh-wrapper-dir-ownership.ts
 1 src/main/qoder/workspace-trust.ts
 1 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
@@ -527,7 +521,6 @@
 2 src/shared/file-access/real-path-sync.ts
 6 src/shared/file-content/node-bounded-file-reader.ts
 5 src/shared/file-content/node-file-content-equality.ts
-6 src/shared/file-content/node-source-copy-content-equality.ts
 3 src/shared/file-write/windows-retry-file-operations.ts # removeFileWithWindowsRetry: the rmSync moved here from rolling-file-backup.ts, which dropped one
 1 src/shared/file-write/windows-transient-lock-removal.ts
 2 src/shared/open-directory.ts # opendirSync/readdirSync moved from history-reader.ts and agent-hook-endpoint-temp-cleanup.ts (each dropped by 1); Windows lists with readdir (#50997)
