@@ -18,6 +18,7 @@ export function GitHostWebSchemesField(): React.JSX.Element {
   const dirtyRef = useRef(false)
   const draftRef = useRef(draft)
   const saveSeqRef = useRef(0)
+  const pendingSavesRef = useRef(0)
 
   // A completed save returns a fresh object; never clobber text typed after that save started.
   useEffect(() => {
@@ -36,8 +37,8 @@ export function GitHostWebSchemesField(): React.JSX.Element {
     }
     const next = parseGitHostWebSchemesText(submitted)
     const seq = ++saveSeqRef.current
-    // Focus and blur without edits must not write; normalization-only edits just adopt the text.
-    if (formatGitHostWebSchemesText(next) === persistedText) {
+    // Focus and blur without edits must not write; a pending save means persistedText is stale.
+    if (pendingSavesRef.current === 0 && formatGitHostWebSchemesText(next) === persistedText) {
       dirtyRef.current = false
       setSaveFailed(false)
       draftRef.current = persistedText
@@ -45,20 +46,24 @@ export function GitHostWebSchemesField(): React.JSX.Element {
       return
     }
     dirtyRef.current = true
+    setSaveFailed(false)
+    pendingSavesRef.current += 1
     void updateSettingsOrThrow({ gitHostWebSchemes: next })
       .then(() => {
-        setSaveFailed(false)
-        // Only the newest save may reconcile; a draft that still differs stays dirty so edits survive.
+        pendingSavesRef.current -= 1
+        // Only the newest save may reconcile; any edit since submit (even an unfinished line) stays dirty.
         const savedText = formatGitHostWebSchemesText(next)
-        const current = formatGitHostWebSchemesText(parseGitHostWebSchemesText(draftRef.current))
-        if (saveSeqRef.current === seq && current === savedText) {
+        if (saveSeqRef.current === seq && draftRef.current === submitted) {
           dirtyRef.current = false
           setDraft(savedText)
           draftRef.current = savedText
         }
       })
       .catch(() => {
-        setSaveFailed(true)
+        pendingSavesRef.current -= 1
+        if (saveSeqRef.current === seq) {
+          setSaveFailed(true)
+        }
       })
   }
 
@@ -89,6 +94,7 @@ export function GitHostWebSchemesField(): React.JSX.Element {
         )}
         onChange={(event) => {
           dirtyRef.current = true
+          setSaveFailed(false)
           draftRef.current = event.target.value
           setDraft(event.target.value)
         }}

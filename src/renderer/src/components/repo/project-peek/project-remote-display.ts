@@ -32,6 +32,18 @@ function githubIdentityFromAvatar(
   return owner && name && rest.length === 0 ? { owner, repo: name } : null
 }
 
+// parseRemoteRepo decodes percent-escapes but the stored identity may not.
+function samePath(a: string, b: string): boolean {
+  const norm = (value: string): string => {
+    try {
+      return decodeURIComponent(value).toLowerCase()
+    } catch {
+      return value.toLowerCase()
+    }
+  }
+  return norm(a) === norm(b)
+}
+
 // Explicit http(s) remotes keep their own scheme and port; ssh/scp/git remotes consult the override map.
 function githubWebUrl(
   github: { owner: string; repo: string; host?: string },
@@ -40,7 +52,7 @@ function githubWebUrl(
 ): string | null {
   if (remoteUrl) {
     const parsed = parseRemoteRepo(remoteUrl, null, { webSchemeByHost: schemes })
-    if (parsed?.path.toLowerCase() === `${github.owner}/${github.repo}`.toLowerCase()) {
+    if (parsed && samePath(parsed.path, `${github.owner}/${github.repo}`)) {
       return parsed.webBaseUrl
     }
   }
