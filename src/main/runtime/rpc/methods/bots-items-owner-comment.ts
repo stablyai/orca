@@ -32,15 +32,20 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
-    if (eventId !== null && item.status === 'needs_you') {
+    if (eventId !== null) {
       const origin = runtimeBotItemQuestionOrigin(context.runtime)
-      if (origin.posted.has(item.uid)) {
+      const tracked = origin.posted.get(item.uid)
+      if (tracked) {
         const after = await store.get(item.uid)
-        if (after && (after.status !== 'needs_you' || after.questionEvent !== item.questionEvent)) {
+        if (
+          after &&
+          (after.status !== 'needs_you' ||
+            (after.questionEvent !== null && after.questionEvent !== tracked.askEventId))
+        ) {
           void settleBotItemQuestionOrigin(
             origin,
             item.uid,
-            item.questionEvent,
+            tracked.askEventId,
             'answered',
             after.title
           )

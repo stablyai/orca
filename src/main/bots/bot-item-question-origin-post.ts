@@ -88,7 +88,11 @@ export const BOT_ITEM_QUESTION_ORIGIN_COPY = {
   failed: "Orca Cloud couldn't post it"
 }
 
-function rememberPosted(map: Map<string, PostedOriginAsk>, entry: PostedOriginAsk): void {
+function rememberPosted(map: Map<string, PostedOriginAsk>, entry: PostedOriginAsk): boolean {
+  const existing = map.get(entry.uid)
+  if (existing && existing.askEventId > entry.askEventId) {
+    return false
+  }
   map.delete(entry.uid)
   map.set(entry.uid, entry)
   if (map.size > MAX_TRACKED_POSTS) {
@@ -97,6 +101,7 @@ function rememberPosted(map: Map<string, PostedOriginAsk>, entry: PostedOriginAs
       map.delete(oldest)
     }
   }
+  return true
 }
 
 function failureReason(sent: { status: number | null; error?: string | null }): string {
@@ -302,5 +307,7 @@ async function post(
     await editPostedOriginAsk(deps, entry, resolution)
     return
   }
-  rememberPosted(deps.posted, entry)
+  if (!rememberPosted(deps.posted, entry)) {
+    await editPostedOriginAsk(deps, entry, 'moved_on')
+  }
 }

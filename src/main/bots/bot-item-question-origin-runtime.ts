@@ -97,10 +97,7 @@ export function settleOriginAsksForStatusMove(
   const origin = runtimeBotItemQuestionOrigin(runtime)
   const resolution = botItemStatusResolution(to)
   const pending = items.filter(
-    (item, index) =>
-      item.status === 'needs_you' &&
-      outcomes[index]?.eventId !== null &&
-      origin.posted.has(item.uid)
+    (item, index) => outcomes[index]?.eventId !== null && origin.posted.has(item.uid)
   )
   if (pending.length === 0) {
     return
@@ -111,13 +108,7 @@ export function settleOriginAsksForStatusMove(
     void (async () => {
       while (cursor < pending.length) {
         const item = pending[cursor++]!
-        await settleBotItemQuestionOrigin(
-          origin,
-          item.uid,
-          item.questionEvent,
-          resolution,
-          item.title
-        )
+        await settleBotItemQuestionOrigin(origin, item.uid, null, resolution, item.title)
       }
     })()
   }

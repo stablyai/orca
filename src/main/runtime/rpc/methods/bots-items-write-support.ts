@@ -21,9 +21,9 @@ import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import {
+  botItemStatusResolution,
   postBotItemQuestionToOrigin,
-  settleBotItemQuestionOrigin,
-  type BotItemQuestionOriginResolution
+  settleBotItemQuestionOrigin
 } from '../../../bots/bot-item-question-origin-post'
 import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
@@ -80,8 +80,7 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter,
-  previous?: Pick<BotItemRecord, 'status' | 'questionEvent'>
+  writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -104,20 +103,29 @@ export async function writeResult(
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
     notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
     const origin = runtimeBotItemQuestionOrigin(runtime)
-    const reasked =
-      record.status === 'needs_you' &&
-      (record.questionEvent !== previous?.questionEvent ||
-        write.some((event) => event.kind === 'status' && event.data.to === 'needs_you'))
-    if (previous?.status === 'needs_you' && (record.status !== 'needs_you' || reasked)) {
-      const resolution: BotItemQuestionOriginResolution =
-        record.status === 'done' ? 'done' : record.status === 'canceled' ? 'canceled' : 'moved_on'
-      void settleBotItemQuestionOrigin(
-        origin,
-        record.uid,
-        previous.questionEvent,
-        resolution,
-        record.title
+    const tracked = origin.posted.get(record.uid)
+    if (tracked) {
+      const asked = write.findLast(
+        (event) => event.kind === 'status' && event.data.to === 'needs_you'
       )
+      const currentAskId = record.questionEvent ?? asked?.id ?? null
+      if (record.status !== 'needs_you') {
+        void settleBotItemQuestionOrigin(
+          origin,
+          record.uid,
+          tracked.askEventId,
+          botItemStatusResolution(record.status),
+          record.title
+        )
+      } else if (currentAskId !== null && currentAskId !== tracked.askEventId) {
+        void settleBotItemQuestionOrigin(
+          origin,
+          record.uid,
+          tracked.askEventId,
+          'moved_on',
+          record.title
+        )
+      }
     }
     // Off the write's path: the CLI answers before the thread hears.
     void postBotItemQuestionToOrigin(origin, owner, item!, record, write)
