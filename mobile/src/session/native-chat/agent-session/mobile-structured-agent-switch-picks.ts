@@ -11,7 +11,9 @@ export type MobileStructuredSendSelection = Pick<
   'options' | 'selection' | 'optionsAgent' | 'targetSelection'
 >
 
-// Per chat, the agent its next sends target; kept until another pick, as the desktop composer keeps it.
+// Per chat, the agent the next composed message targets. The accepted send that carries it retires
+// it (a queued card keeps its own target), so a pick never outlives its message to undo a later
+// switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
 const picks = new Map<string, string>()
 const listeners = new Map<string, Set<() => void>>()
 
@@ -27,9 +29,9 @@ export function setMobileStructuredAgentSwitchPick(sessionId: string, agent: str
   listeners.get(sessionId)?.forEach((listener) => listener())
 }
 
-/** Drops the pick once the host runs the picked agent, so a later switch elsewhere is not undone. */
-export function clearMobileStructuredAgentSwitchPick(sessionId: string): void {
-  if (picks.delete(sessionId)) {
+/** Retires the pick an accepted send carried, unless the user picked again meanwhile. */
+export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
+  if (picks.get(sessionId) === agent && picks.delete(sessionId)) {
     listeners.get(sessionId)?.forEach((listener) => listener())
   }
 }
@@ -56,27 +58,20 @@ export function useMobileStructuredAgentSwitchPick(sessionId: string | null): st
   )
 }
 
-/** A send names a target only for a pick of another agent; naming the running one could undo a
- *  switch made elsewhere that this phone has not heard of yet. */
+/** The target a composed message carries: the chat's explicit pick, if any. */
 export function mobileStructuredSendTargetSelection(
-  sessionId: string,
-  activeAgent: string
+  sessionId: string
 ): StructuredAgentSessionTargetSelection | undefined {
   const picked = readMobileStructuredAgentSwitchPick(sessionId)
-  return picked && picked !== activeAgent ? { agent: picked } : undefined
+  return picked ? { agent: picked } : undefined
 }
 
-/** As desktop: only a composed message switches; an approval's words and Continue keep the agent. */
+/** As desktop: only a message typed in the composer switches; answers, goal buttons, Continue and
+ *  drained offline messages keep the running agent. */
 export function composedSendSelection<
   T extends { targetSelection?: StructuredAgentSessionTargetSelection }
->(
-  selected: T,
-  intent: { message?: true; usageLimitContinuationOfTurnItemId?: string } | undefined
-): Omit<T, 'targetSelection'> | T {
-  if (
-    !selected.targetSelection ||
-    (!intent?.message && !intent?.usageLimitContinuationOfTurnItemId)
-  ) {
+>(selected: T, intent: { composed?: true } | undefined): Omit<T, 'targetSelection'> | T {
+  if (!selected.targetSelection || intent?.composed) {
     return selected
   }
   const { targetSelection: _dropped, ...kept } = selected

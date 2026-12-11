@@ -98,8 +98,10 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               intent
             })
             const created: { clientMessageId?: string } = {}
+            const composed = !queued && !intent?.message && !intent?.goal
             const outcome = await sendStructured(text, images, deadline, attachments, skills, {
               ...intent,
+              ...(composed ? { composed: true as const } : {}),
               clientMessageId,
               onCreated: (id) => {
                 created.clientMessageId = id

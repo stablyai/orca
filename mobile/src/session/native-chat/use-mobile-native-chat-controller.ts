@@ -257,7 +257,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     toggleTabChatView,
     showNativeChat,
     showNativeChatRef,
-    nativeChatAgent: activeChatResolution?.agent ?? null,
+    nativeChatAgent:
+      (activeChatStructured ? structuredNativeChat.liveAgent : null) ??
+      activeChatResolution?.agent ??
+      null,
     nativeChatSessionLive: activeChatResolution?.sessionLive === true,
     chatDraftKey,
     setChatComposerText,

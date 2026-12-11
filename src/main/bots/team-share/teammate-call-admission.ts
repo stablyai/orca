@@ -22,6 +22,7 @@ import {
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -98,15 +99,28 @@ function namesAnotherAgent(
   return named.hookId !== undefined && webhookAgentOf(context.runtime, named.hookId) !== scope.botId
 }
 
-const SwitchTarget = lazyZodSchema(() => z.looseObject({ targetSelection: z.unknown().optional() }))
+const SwitchTarget = lazyZodSchema(() =>
+  z.looseObject({
+    envelope: z.looseObject({ sessionId: z.string() }).optional().catch(undefined),
+    targetSelection: z.looseObject({ agent: z.string() }).optional().catch(undefined)
+  })
+)
 
 /** A teammate's message never moves a chat onto another of the owner's agents, which would run on
- *  the owner's other accounts; only the owner switches. */
+ *  the owner's other accounts; only the owner switches. Naming the agent the chat already runs, as
+ *  every released client's send does, is no switch. */
 function switchesAgent(methodName: string, params: unknown): boolean {
-  return (
-    methodName === 'agentSession.send' &&
-    SwitchTarget.safeParse(params).data?.targetSelection !== undefined
-  )
+  if (methodName !== 'agentSession.send') {
+    return false
+  }
+  const parsed = SwitchTarget.safeParse(params).data
+  const target = parsed?.targetSelection?.agent
+  const sessionId = parsed?.envelope?.sessionId
+  if (target === undefined) {
+    return false
+  }
+  const running = sessionId ? getStructuredAgentSessionHost()?.sessionAgent(sessionId) : undefined
+  return target !== running
 }
 
 /** Rule 4: in their own Home a teammate's tab writes land in their own workspace; the host's list
@@ -133,7 +147,7 @@ async function writesHostTabsInOwnHome(
 }
 
 /** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
- *  and a shared-agent-only one that names another agent. */
+ *  a shared-agent-only one that names another agent, and a message that switches the chat's agent. */
 export function teammateAgentRefusal(
   context: RpcContext,
   scope: BotShareCallerScope,

@@ -43,6 +43,14 @@ export function useMobileRegisteredAgents(
   client: RpcClient | null,
   offered: boolean
 ): readonly AgentSessionRegisteredAgent[] | undefined {
+  return useMobileRegisteredAgentsRead(client, offered).rows
+}
+
+/** The read itself, and whether it gave up for this connection after its retries. */
+export function useMobileRegisteredAgentsRead(
+  client: RpcClient | null,
+  offered: boolean
+): { rows: readonly AgentSessionRegisteredAgent[] | undefined; failed: boolean } {
   const [agents, setAgents] = useState<{
     client: RpcClient
     generation: number | undefined
@@ -114,5 +122,8 @@ export function useMobileRegisteredAgents(
       }
     })
   }, [client, wanted, update])
-  return learned ? agents.rows : undefined
+  return {
+    rows: learned ? agents.rows : undefined,
+    failed: wanted && discovery.failures > AGENTS_READ_RETRIES_MS.length
+  }
 }

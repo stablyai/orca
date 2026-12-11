@@ -1,9 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
-import { useMobileNewTabAgentOptions } from '../../../agent-launch/use-mobile-new-tab-agent-options'
+import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
+import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { SessionOptionCaption, SessionOptionSummaryRow } from './MobileNativeChatSessionOptionRows'
@@ -18,6 +20,8 @@ export type MobileNativeChatAgentSwitch = {
   pick: (agent: string) => void
   /** Agents the host runs as a chat for this phone; undefined until read. */
   chatAgents: readonly string[] | undefined
+  /** The read of `chatAgents` gave up for this connection. */
+  chatAgentsFailed: boolean
   loadAgents: () => void
   client: RpcClient | null
   connected: boolean
@@ -41,9 +45,27 @@ export function agentSwitchPillPrimary(
   agentSwitch: MobileNativeChatAgentSwitch | null,
   primary: string
 ): string {
-  return agentSwitch && agentSwitchPending(agentSwitch)
+  return agentSwitch && (agentSwitchPending(agentSwitch) || primary === '')
     ? mobileAgentSwitchLabel(agentSwitch.selectedAgent)
     : primary
+}
+
+/** The pill's spoken name when it is about the agent: a pending switch, or a chat whose only
+ *  control is the agent. Undefined leaves the model or permission name. */
+export function agentSwitchPillLabel(
+  agentSwitch: MobileNativeChatAgentSwitch | null,
+  agentOnly: boolean,
+  primary: string,
+  t: Translate
+): string | undefined {
+  if (agentSwitchPending(agentSwitch)) {
+    return t('chat.agentSwitch.pillLabel', 'Agent, switching to {{agent}} on your next message', {
+      agent: primary
+    })
+  }
+  return agentSwitch && agentOnly
+    ? t('chat.agentSwitch.pillLabelIdle', 'Agent, {{agent}}', { agent: primary })
+    : undefined
 }
 
 /** Leaves the Agent page if switching goes away while it is open, as a vanished option page does. */
@@ -134,16 +156,39 @@ function MobileNativeChatAgentSwitchList({
   const gates = useOptionalHostProtocolGates()
   const { loadAgents, chatAgents } = agentSwitch
   useEffect(() => loadAgents(), [loadAgents])
-  // Prefetch reads the cached list without the login-shell refresh an open "+" sheet runs.
-  const { loadState, options } = useMobileNewTabAgentOptions({
-    client: agentSwitch.client,
-    connState: agentSwitch.connected ? 'connected' : 'disconnected',
+  // The cached lists, without the login-shell refresh an open "+" sheet runs.
+  const { detection, settings } = useMobileAgentLaunchQueries({
     hostId: agentSwitch.hostId,
-    hostCapabilities: gates?.hostCapabilities,
+    client: agentSwitch.client,
     worktreeId: agentSwitch.worktreeId,
-    open: false,
-    prefetch: true
+    hostCapabilities: gates?.hostCapabilities,
+    enabled: agentSwitch.connected
   })
+  const detected = detection.data
+  // A failed or empty cached detection is read again on each visit, as the "+" sheet does.
+  const rereads =
+    detection.isError || (detected?.kind === 'detected' && detected.detectedAgents.length === 0)
+  const { refetch } = detection
+  // Once per visit: a reread that fails again shows its notice instead of looping.
+  const reread = useRef(false)
+  useEffect(() => {
+    if (agentSwitch.connected && rereads && !reread.current) {
+      reread.current = true
+      void refetch()
+    }
+  }, [agentSwitch.connected, rereads, refetch])
+  const loadState =
+    detected?.kind === 'other-runtime'
+      ? 'other-runtime'
+      : detected && settings.data
+        ? 'loaded'
+        : detection.isError || settings.isError
+          ? 'error'
+          : 'loading'
+  const options =
+    loadState === 'loaded' && detected?.kind === 'detected'
+      ? newTabAgentOptionsFrom(settings.data?.settings, detected.detectedAgents)
+      : []
   // Only agents the host confirms it runs as a chat: anything else would refuse every later send.
   const runnable = new Set(chatAgents ?? [])
   const listed = options
@@ -153,7 +198,10 @@ function MobileNativeChatAgentSwitchList({
   const rows = listed.includes(agentSwitch.activeAgent)
     ? listed
     : [agentSwitch.activeAgent, ...listed]
-  const loading = agentSwitch.connected && (loadState === 'loading' || chatAgents === undefined)
+  const loading =
+    agentSwitch.connected &&
+    (loadState === 'loading' ||
+      (loadState === 'loaded' && chatAgents === undefined && !agentSwitch.chatAgentsFailed))
   const notice =
     loadState === 'other-runtime'
       ? t(
@@ -162,7 +210,7 @@ function MobileNativeChatAgentSwitchList({
         )
       : !agentSwitch.connected
         ? t('chat.agentSwitch.offline', 'Connect to this computer to list its agents.')
-        : loadState === 'error'
+        : loadState === 'error' || agentSwitch.chatAgentsFailed
           ? t('chat.agentSwitch.loadFailed', 'Could not list the other agents on this computer.')
           : !loading && rows.length === 1
             ? t('chat.agentSwitch.noOthers', 'No other agent on this computer can run this chat.')

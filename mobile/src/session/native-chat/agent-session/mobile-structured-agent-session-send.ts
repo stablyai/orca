@@ -18,6 +18,7 @@ import {
 import { mobileStructuredSendDelivery } from '../composer/delivery/mobile-structured-send-delivery'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
 import { translate } from '../../../i18n/mobile-i18n'
+import { retireMobileStructuredAgentSwitchPick } from './mobile-structured-agent-switch-picks'
 
 export async function sendMobileStructuredAgentSessionMessage(input: {
   client: RpcClient
@@ -87,6 +88,10 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   }
   if (outcome.outcome === 'accepted' && result.status === 'accepted') {
     input.onAccepted?.(result.cursor)
+    // An unconfirmed send keeps the pick: resent or not, a repeat of the same target is harmless.
+    if (input.targetSelection) {
+      retireMobileStructuredAgentSwitchPick(input.sessionId, input.targetSelection.agent)
+    }
   }
   return outcome.outcome
 }

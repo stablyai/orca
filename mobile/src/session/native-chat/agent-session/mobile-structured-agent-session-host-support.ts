@@ -172,6 +172,9 @@ export function structuredAgentSessionHostSupport(
     phoneProviderAccountSwitch: capabilities.includes(
       PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
     ),
-    switchProvider: capabilities.includes(AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY)
+    // Without the status feed the phone could not tell which agent a switched chat runs.
+    switchProvider:
+      capabilities.includes(AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY) &&
+      capabilities.includes(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY)
   }
 }

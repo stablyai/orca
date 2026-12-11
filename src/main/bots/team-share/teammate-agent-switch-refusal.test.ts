@@ -1,24 +1,38 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { teammateAgentRefusal } from './teammate-call-admission'
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the send rule reads neither.
-const context = {} as RpcContext
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the send rule reads neither.
-const scope = { botId: 'bot-1' } as BotShareCallerScope
-const envelope = { sessionId: 's1', clientOperationId: 'op1', expectedRuntimeFence: 1 }
+/** A partial fake: only the fields the code under test reads. */
+function fake<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fake carries only the fields the code under test reads.
+  return value as T
+}
 
-describe('a teammate message naming another agent', () => {
-  it('is refused, while the same message without a target is admitted', () => {
-    const body = { type: 'message', blocks: [{ type: 'text', text: 'hi' }] }
-    expect(
-      teammateAgentRefusal(context, scope, 'agentSession.send', {
-        envelope,
-        body,
-        targetSelection: { agent: 'codex' }
+const context = fake<RpcContext>({})
+const scope = fake<BotShareCallerScope>({ botId: 'bot-1' })
+const envelope = { sessionId: 's1', clientOperationId: 'op1', expectedRuntimeFence: 1 }
+const body = { type: 'message', blocks: [{ type: 'text', text: 'hi' }] }
+const send = (targetSelection?: { agent: string }) =>
+  teammateAgentRefusal(context, scope, 'agentSession.send', {
+    envelope,
+    body,
+    ...(targetSelection ? { targetSelection } : {})
+  })
+
+afterEach(() => setStructuredAgentSessionHost(null))
+
+describe('a teammate message and the chat agent', () => {
+  it('admits a message naming the running agent and refuses one naming another', () => {
+    setStructuredAgentSessionHost(
+      fake<StructuredAgentSessionHost>({
+        sessionAgent: (sessionId: string) => (sessionId === 's1' ? 'claude' : undefined)
       })
-    ).toBe('method_not_found')
-    expect(teammateAgentRefusal(context, scope, 'agentSession.send', { envelope, body })).toBeNull()
+    )
+    expect(send()).toBeNull()
+    expect(send({ agent: 'claude' })).toBeNull()
+    expect(send({ agent: 'codex' })).toBe('method_not_found')
   })
 })

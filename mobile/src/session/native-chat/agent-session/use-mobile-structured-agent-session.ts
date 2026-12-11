@@ -1,7 +1,6 @@
 import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async-questions'
 import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
-import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
@@ -48,13 +47,14 @@ import {
 import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobile-structured-transcript'
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
+import { useMobileStructuredChatAgents } from './use-mobile-structured-live-agent'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
 ): StructuredMobileSession {
   const {
-    agent,
+    agent: tabAgent,
     client,
     pairedHostClient: paired,
     connected,
@@ -68,7 +68,7 @@ export function useMobileStructuredAgentSession(
   // Gate queueing by capability while accepting published cards from every host.
   const queueCapable = hostSupport?.queuedMessages === true
   const queueFollowUps = useQueueFollowUps(client, connected && enabled, sessionId, paired, enabled)
-  const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, agent, sessionId)
+  const { agent, sessionKey } = useMobileStructuredChatAgents(args, sourceIdentity)
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
   const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
@@ -119,7 +119,7 @@ export function useMobileStructuredAgentSession(
     onSendError,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
+  const transcript = useMobileStructuredTranscript(tabAgent, state, sends.optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
