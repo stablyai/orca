@@ -9,7 +9,7 @@ import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-po
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
-import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
   LOCAL_CLI_RPC_CALLER
@@ -19,7 +19,6 @@ import { BrowserClientPageCommandError } from '../browser/client-pages/execution
 import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -41,7 +40,6 @@ import {
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
-import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
@@ -181,8 +179,15 @@ function startBrowserAutomation(
   void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
     runtime.ensureAgentBrowserBridge()
   )
-  const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  let dispatcherPromise: Promise<RpcDispatcher> | null = null
   native.configureBrowserAutomation(async (method, params, agent, signal) => {
+    const dispatcher = await (dispatcherPromise ??= Promise.all([
+      import('../runtime/rpc/dispatcher'),
+      import('../runtime/rpc/methods/eager-rpc-method-registry')
+    ]).then(
+      ([{ RpcDispatcher: Dispatcher }, { DEFAULT_RPC_DISPATCH_CONFIG }]) =>
+        new Dispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+    ))
     const response = await dispatcher.dispatch(
       { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
       // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
@@ -300,11 +305,15 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      isQuitting: native.isQuitting,
-      shouldHydrateShellPath: paths.isPackaged
-    })
+    void import('../agent-hooks/installation/managed-agent-hook-startup').then(
+      ({ reconcileStartupManagedAgentHooks }) => {
+        reconcileStartupManagedAgentHooks({
+          getSettings: () => store.getSettings(),
+          isQuitting: native.isQuitting,
+          shouldHydrateShellPath: paths.isPackaged
+        })
+      }
+    )
   }
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.

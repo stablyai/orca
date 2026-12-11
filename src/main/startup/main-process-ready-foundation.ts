@@ -28,7 +28,6 @@ import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-
 import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-terminal-shim-dir'
 import { configureWindowsHostGitEnvironmentReadiness } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { setDefaultWslDistroOverride } from '../git/command-runner/host-routing/wsl-command-resolution'
-import * as LazyWslHookRelay from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { applyAppIcon } from '../window/desktop-integration/app-icon'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
@@ -48,7 +47,6 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
-import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -159,9 +157,12 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(
-    getAppEnvironment().getPath('userData')
-  )
+  const classifyProjectDrives =
+    process.platform === 'win32'
+      ? await import('../wsl/filesystem/wsl-mapped-drive-startup').then((m) =>
+          m.loadWslMappedDriveStartup(getAppEnvironment().getPath('userData'))
+        )
+      : null
   await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
@@ -186,7 +187,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   const nativeSettings = createStoreNativeSettingsProjection(store)
   state.nativeSettings = nativeSettings
   // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
-  await classifyProjectDrives(store)
+  await classifyProjectDrives?.(store)
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
   // SSH users keep ssh2 loaded before interactive use, as before #35731; others load it on first connect.
   if (store.getSshTargets().length > 0) {
@@ -240,24 +241,23 @@ export async function initializeReadyFoundation(): Promise<void> {
       return
     }
     const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
-    if (app.isPackaged) {
-      void hydration.hydrate(shell, ps)
-    } else {
-      hydration.configure(shell, ps)
-    }
+    void (app.isPackaged ? hydration.hydrate(shell, ps) : hydration.configure(shell, ps))
   }
+  const lazyWslHookRelay =
+    process.platform === 'win32'
+      ? await import('../agent-hooks/wsl-relay/lazy-wsl-hook-relay')
+      : null
   if (process.platform === 'win32') {
     const { createWindowsShellPathHydration } =
       await import('./shell-environment/windows-shell-path-hydration')
-    const windowsShellPathHydration = createWindowsShellPathHydration()
-    state.windowsShellPathHydration = windowsShellPathHydration
-    configureWindowsHostGitEnvironmentReadiness(windowsShellPathHydration.whenReady)
+    state.windowsShellPathHydration = createWindowsShellPathHydration()
+    configureWindowsHostGitEnvironmentReadiness(state.windowsShellPathHydration.whenReady)
     applyWindowsShellPath(store.getSettings())
+    lazyWslHookRelay?.setWslHookRelaySettingsResolver(() => state.store?.getSettings() ?? null)
   } else {
     state.windowsShellPathHydration = null
     configureWindowsHostGitEnvironmentReadiness(null)
   }
-  LazyWslHookRelay.setWslHookRelaySettingsResolver(() => state.store?.getSettings() ?? null)
   logStartupMilestone('store-loaded')
   // Refresh the tiny pre-ready marker so next launch avoids reparsing settings.
   writeHttp1CompatibilityMarker(
@@ -285,9 +285,9 @@ export async function initializeReadyFoundation(): Promise<void> {
       agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
       // The ensure gate blocks only new relays; stop live guests/timers on disable and resume on enable for existing panes.
       if (isAgentStatusHooksEnabled(settings)) {
-        LazyWslHookRelay.resumeLoadedWslHookRelays()
+        lazyWslHookRelay?.resumeLoadedWslHookRelays()
       } else {
-        LazyWslHookRelay.disposeLoadedWslHookRelays({ permanent: false })
+        lazyWslHookRelay?.disposeLoadedWslHookRelays({ permanent: false })
       }
     }
   })
