@@ -237,6 +237,8 @@ export type TerminalActions = {
     startup: {
       command?: string
       delivery?: 'terminal-paste'
+      /** Whether a `terminal-paste` startup submits with Enter after pasting; false inserts only. */
+      appendEnter?: boolean
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
       envToDelete?: string[]
@@ -265,6 +267,7 @@ export type TerminalActions = {
   ) => {
     command?: string
     delivery?: 'terminal-paste'
+    appendEnter?: boolean
     startupCommandDelivery?: StartupCommandDelivery
     env?: Record<string, string>
     envToDelete?: string[]

@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot'
+import type { ConnectPanePtySession } from './connect-pane-pty-session'
+
+function createStartupPasteSession(appendEnter?: boolean) {
+  const pastedTexts: string[] = []
+  const sentInputs: { data: string; kind: string | undefined }[] = []
+  const terminalOptions: { ignoreBracketedPasteMode: boolean | undefined } = {
+    ignoreBracketedPasteMode: false
+  }
+  const terminal = {
+    modes: {
+      bracketedPasteMode: false
+    },
+    options: terminalOptions,
+    write: (_data: string, callback?: () => void) => {
+      callback?.()
+    },
+    input: vi.fn((text: string) => {
+      pastedTexts.push(text)
+    }),
+    paste: vi.fn((text: string) => {
+      pastedTexts.push(text)
+    })
+  }
+  const transport = {
+    getPtyId: () => 'pty-1',
+    isHoldingInput: () => false,
+    sendInput: vi.fn((data: string, kind?: string) => {
+      sentInputs.push({ data, kind })
+      return true
+    })
+  }
+  const pane = {
+    id: 1,
+    leafId: 'leaf-1',
+    terminal
+  }
+  const paneTransportsRef = { current: new Map([[pane.id, transport]]) }
+  const armStartupDraftReadinessObservation = vi.fn()
+  const releaseUnattemptedStartupDraftPasteDelivery = vi.fn()
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests startup terminal-paste delivery on the bound session bag.
+  const session = {
+    pane,
+    cacheKey: 'tab-1:leaf-1',
+    disposed: false,
+    transport,
+    transportStreamGeneration: 1,
+    isNativeWindowsConpty: true,
+    shouldDeliverStartupViaTerminalPaste: true,
+    paneStartup: {
+      command: 'echo hello',
+      delivery: 'terminal-paste' as const,
+      ...(appendEnter !== undefined ? { appendEnter } : {})
+    },
+    pendingStartupCommand: { command: 'echo hello' },
+    startupInjectTimer: null,
+    replayPayloadGeneration: 0,
+    deps: {
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      paneTransportsRef
+    },
+    armStartupDraftReadinessObservation,
+    releaseUnattemptedStartupDraftPasteDelivery
+  } as unknown as ConnectPanePtySession
+
+  bindDeferredColdRestoreAndSnapshot(session)
+  return {
+    session,
+    pastedTexts,
+    sentInputs,
+    armStartupDraftReadinessObservation,
+    releaseUnattemptedStartupDraftPasteDelivery
+  }
+}
+
+describe('startup terminal-paste Append Enter behavior', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('pastes the command without sending Enter when appendEnter is false', async () => {
+    const { session, pastedTexts, sentInputs, armStartupDraftReadinessObservation } =
+      createStartupPasteSession(false)
+
+    session.schedulePendingStartupCommandDelivery()
+    await vi.advanceTimersByTimeAsync(100)
+
+    expect(pastedTexts).toEqual(['echo hello'])
+    expect(sentInputs).toEqual([])
+    expect(session.pendingStartupCommand).toBeNull()
+    expect(armStartupDraftReadinessObservation).toHaveBeenCalledTimes(1)
+  })
+
+  it('pastes the command and submits with CR when appendEnter is omitted or true', async () => {
+    for (const appendEnter of [undefined, true]) {
+      const { session, pastedTexts, sentInputs } = createStartupPasteSession(appendEnter)
+
+      session.schedulePendingStartupCommandDelivery()
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(pastedTexts).toEqual(['echo hello'])
+      expect(sentInputs).toEqual([{ data: '\r', kind: 'launch' }])
+      expect(session.pendingStartupCommand).toBeNull()
+    }
+  })
+})

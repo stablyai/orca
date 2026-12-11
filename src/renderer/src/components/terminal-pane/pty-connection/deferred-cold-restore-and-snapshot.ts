@@ -163,6 +163,10 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     if (result.status !== 'pasted' || !current() || !isStartupPasteTargetCurrent(ptyId)) {
       return false
     }
+    // Append Enter off leaves the pasted text editable at the prompt instead of submitting it.
+    if (session.paneStartup?.appendEnter === false) {
+      return true
+    }
     return session.transport.sendInput('\r', 'launch')
   }
   session.schedulePendingStartupCommandDelivery = (): void => {
