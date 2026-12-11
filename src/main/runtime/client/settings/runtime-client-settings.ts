@@ -1,3 +1,4 @@
+import { isBotsEnabled } from '../../../../shared/bots-switch'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -86,6 +87,7 @@ export class RuntimeClientSettingsController {
           : []),
         ...(this.sharingServices?.skills() === false ? (['agentSkillSharingEnabled'] as const) : [])
       ]),
+      botsEnabled: isBotsEnabled(settings),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
       defaultWorktreeHostId: normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId),
       newWorkspaceSetupOnly: false,

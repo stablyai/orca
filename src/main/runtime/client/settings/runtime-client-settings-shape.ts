@@ -23,6 +23,7 @@ import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
+  | 'botsEnabled'
   | 'defaultTuiAgent'
   | 'defaultWorktreeHostId'
   | 'newWorkspaceSetupOnly'
@@ -91,27 +92,30 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes. */
-export type RuntimeClientSettingsUpdateReply = Omit<
-  RuntimeClientSettings,
-  HostTerminalThemeSettingKey
-> &
-  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
+type HostOnlyUpdateReplyKey = HostTerminalThemeSettingKey | 'botsEnabled'
+
+export type RuntimeClientSettingsUpdateReply = Omit<RuntimeClientSettings, HostOnlyUpdateReplyKey> &
+  Partial<Pick<RuntimeClientSettings, HostOnlyUpdateReplyKey>>
 
 export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
   updates: RuntimeClientSettingsUpdate
 ): RuntimeClientSettingsUpdateReply {
-  if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return reply
-  }
   const {
-    terminalThemeDark: _terminalThemeDark,
-    terminalThemeLight: _terminalThemeLight,
-    terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
-    ...replyWithoutTerminalThemes
+    botsEnabled,
+    terminalThemeDark,
+    terminalThemeLight,
+    terminalUseSeparateLightTheme,
+    ...rest
   } = reply
-  return replyWithoutTerminalThemes
+  return {
+    ...rest,
+    // Paired web tabs merge generic write replies into their own settings.
+    ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
+    ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)
+      ? { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }
+      : {})
+  }
 }
 
 /** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
