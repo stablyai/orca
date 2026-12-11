@@ -25,6 +25,7 @@ export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessio
 export type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
 
 export type JournalSqlDatabaseRead =
+  | { kind: 'conversation-activity'; sessionIds: string[] }
   | { kind: 'pr-watch'; operation: PRWatchRead }
   | { kind: 'rewind-checkpoints'; operation: RewindCheckpointRead }
   | { kind: 'records'; unreconciled?: true }
@@ -60,6 +61,14 @@ export type JournalSqlDatabaseRead =
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
 
 export type JournalSqlDatabaseReadResult =
+  | {
+      kind: 'conversation-activity'
+      rows: {
+        sessionId: string
+        lastMessageAt: number | null
+        latestReplyRevision: string | null
+      }[]
+    }
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
   | RewindCheckpointReadResult
   | { kind: 'records'; records: JournalSqlStoredRecords }

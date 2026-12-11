@@ -249,15 +249,18 @@ export class StructuredAgentSessionClientDelivery {
 
   /** Observe every journal publication, including row-free wakes, without opening a client stream.
    *  `seed` reads the journal as it is now, so an observer comparing publications has a baseline. */
-  observeJournalPublications = (
-    sessionId: string,
-    observer: (journal: AgentSessionJournal) => void,
-    seed?: (journal: AgentSessionJournal | undefined) => void
-  ): (() => void) => {
-    const unsubscribe = this.journalObservers.add(sessionId, observer)
-    seed?.(this.sessions.get(sessionId)?.journal)
-    return unsubscribe
-  }
+  observeJournalPublications = Object.assign(
+    (
+      sessionId: string,
+      observer: (journal: AgentSessionJournal) => void,
+      seed?: (journal: AgentSessionJournal | undefined) => void
+    ): (() => void) => {
+      const unsubscribe = this.journalObservers.add(sessionId, observer)
+      seed?.(this.sessions.get(sessionId)?.journal)
+      return unsubscribe
+    },
+    { onAnySession: (notify: (id: string) => void) => this.journalObservers.onPublished(notify) }
+  )
 
   subscribeStatus = (subscriber: StatusSubscriber) => this.statusFeed.subscribe(subscriber)
   forgetStatus = (sessionId: string): void => this.statusFeed.forget(sessionId)

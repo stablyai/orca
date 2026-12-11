@@ -1,3 +1,5 @@
+import { installPluginConversationActivityEvents } from './plugin-conversation-activity-events'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -124,7 +126,13 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
+  delegate.ownsConversation = (id) => runtime.chatTabPersonOf(id) === 'owner'
+  delegate.readConversationUnread = (id) => {
+    const verdict = runtime.readAgentListPublication()?.verdicts[chatPaneKey(id)]
+    return typeof verdict?.unread === 'boolean' ? verdict.unread : null
+  }
   service.setRuntimeDelegate(delegate)
+  installPluginConversationActivityEvents(service, runtime)
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)
   installPluginAutomationOwnershipEnd(service, runtime)

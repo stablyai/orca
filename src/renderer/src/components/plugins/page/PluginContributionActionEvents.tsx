@@ -25,6 +25,11 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
         'auto.components.settings.PluginContributionActionEvents.worktreeRemoved',
         'When a workspace is removed'
       )
+    case 'agent.conversationActivity.changed':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.conversationActivityChanged',
+        'When local chat activity changes'
+      )
     case 'agent.status.changed':
       return t(
         'auto.components.settings.PluginContributionActionEvents.agentStatusChanged',

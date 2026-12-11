@@ -1,3 +1,4 @@
+import { isAgentSessionId } from '../../agent-session/identity/agent-session-id'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
@@ -97,6 +98,9 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
 )
 
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
+  'agent.conversationActivity.changed': lazyZodSchema(() =>
+    z.object({ sessionIds: z.array(z.string().refine(isAgentSessionId)).max(32).nullable() })
+  ),
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
@@ -106,6 +110,8 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
 
 /** One line per event for the generated reference and author typings. */
 export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
+  'agent.conversationActivity.changed':
+    'Activity may have changed for these local Orca conversation IDs; null invalidates the entire snapshot. Reread the IDs of interest.',
   'workspace.created':
     'A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
   'workspace.removed':
