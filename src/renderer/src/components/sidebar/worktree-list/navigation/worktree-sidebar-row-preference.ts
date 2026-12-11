@@ -2,7 +2,6 @@ import {
   getFolderWorkspaceHostIdentity,
   getFolderWorkspaceWorktree
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -122,22 +121,4 @@ export function getRenderedWorkspaceRowsInSidebarOrder(
     }
   )
   return renderedRows
-}
-
-export function getRenderedWorktreesInSidebarOrder(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): Worktree[] {
-  const renderedWorktrees: Worktree[] = []
-  forEachRenderedWorkspaceRow(
-    rows,
-    pinnedDisplayPolicy,
-    (row) => {
-      renderedWorktrees.push(row.worktree)
-    },
-    (row) => {
-      renderedWorktrees.push(getFolderWorkspaceWorktree(row.folderWorkspace))
-    }
-  )
-  return renderedWorktrees
 }

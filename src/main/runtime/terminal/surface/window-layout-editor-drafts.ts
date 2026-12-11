@@ -201,11 +201,10 @@ export function resolveOwnerChangeEntries(
 /** Per-desktop-window draft state: attaches drafts on full layouts and emits per-file diffs on non-self writes (H6). */
 export function createWindowDraftSync(params: {
   readonly windowKey: string
-  readonly epoch: string | undefined
+  readonly epoch: string
   readonly drawn: ReadonlySet<string>
   readonly wanted: (key: string) => boolean
   readonly shows: (key: string) => boolean
-  readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
   readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
   readonly getWorkspaceBrowserHydration?: (key: string) => WorkspaceBrowserHydration | undefined
   /** Narrows a workspace's drafts and browser state to the part this window draws. */
@@ -265,21 +264,9 @@ export function createWindowDraftSync(params: {
         if (writerOf(key) === params.windowKey) {
           continue
         }
-        if (!params.epoch) {
-          const full = params.getShownLayout(key)
-          if (full) {
-            params.onEvent({
-              type: 'workspace',
-              key,
-              layout: attachEditorDrafts(full, nextDrafts),
-              seq: params.nextSeq()
-            })
-          }
-        } else {
-          changes.push({ key, change: 'records', editorDrafts: diff })
-        }
+        changes.push({ key, change: 'records', editorDrafts: diff })
       }
-      if (changes.length > 0 && params.epoch) {
+      if (changes.length > 0) {
         params.onEvent({
           type: 'records',
           epoch: params.epoch,

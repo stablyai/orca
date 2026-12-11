@@ -47,7 +47,7 @@ type WindowSubscriptionRecord = {
 type BaseSubscription = {
   readonly snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
   readonly seq: number
-  readonly epoch?: string
+  readonly epoch: string
   readonly unsubscribe: () => void
 }
 
@@ -65,7 +65,7 @@ export class WindowLayoutSubscriptionPool {
 
   constructor(
     private readonly deps: {
-      readonly epoch: string | undefined
+      readonly epoch: string
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
       readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
       readonly browserHydrationSource?: StreamBrowserHydrationSource
@@ -92,7 +92,7 @@ export class WindowLayoutSubscriptionPool {
   ): {
     snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
     seq: number
-    epoch?: string
+    epoch: string
     unsubscribe: () => void
   } {
     const wanted = options.wanted ?? (() => true)
@@ -106,7 +106,6 @@ export class WindowLayoutSubscriptionPool {
       drawn,
       wanted,
       shows: (key) => shareOf(key).kind !== 'none',
-      getShownLayout: this.deps.getShownLayout,
       getWorkspaceEditorDrafts: this.deps.getWorkspaceEditorDrafts,
       getWorkspaceBrowserHydration: createStreamBrowserHydrationReader(
         this.deps.browserHydrationSource,
@@ -145,16 +144,6 @@ export class WindowLayoutSubscriptionPool {
 
     const edgeListener: LayoutListener = (event) => {
       if (event.type !== 'records') {
-        const share = shareOf(event.key)
-        if (event.type === 'workspace' && share.kind !== 'none') {
-          options.onEvent({
-            ...event,
-            layout: whole(event.key, share, event.layout),
-            seq: ++localSeq
-          })
-        } else if (drop(event.key)) {
-          options.onEvent({ type: 'removed', key: event.key, seq: ++localSeq })
-        }
         return
       }
       const filtered: WorkspaceLayoutRecordChange[] = []
@@ -189,24 +178,6 @@ export class WindowLayoutSubscriptionPool {
       windowKey: options.windowKey,
       readSeq: () => localSeq,
       onOwnerChange: (entries) => {
-        if (!this.deps.epoch) {
-          for (const { key, layout } of entries) {
-            const share = shareOf(key)
-            if (share.kind !== 'none') {
-              if (layout) {
-                options.onEvent({
-                  type: 'workspace',
-                  key,
-                  layout: whole(key, share, layout),
-                  seq: ++localSeq
-                })
-              }
-            } else if (drop(key)) {
-              options.onEvent({ type: 'removed', key, seq: ++localSeq })
-            }
-          }
-          return
-        }
         const filtered: WorkspaceLayoutRecordChange[] = []
         for (const { key, layout } of entries) {
           const share = shareOf(key)
@@ -239,7 +210,7 @@ export class WindowLayoutSubscriptionPool {
     return {
       snapshot: filteredSnapshot,
       seq: localSeq,
-      ...(base.epoch ? { epoch: base.epoch } : {}),
+      epoch: base.epoch,
       unsubscribe: () => {
         this.edgeListeners.delete(edgeListener)
         this.subscriptions.delete(record)
@@ -296,7 +267,7 @@ export class WindowLayoutSubscriptionPool {
     // Non-window subscribers (paired desktops) receive an empty frame so their global sequence stays gapless.
     const hasNonWindowListeners =
       allListeners.size > this.subscriptions.size || (extraListeners?.size ?? 0) > 0
-    if (this.deps.epoch && hasNonWindowListeners) {
+    if (hasNonWindowListeners) {
       const emptyFrame: WorkspaceLayoutStreamEvent = {
         type: 'records',
         epoch: this.deps.epoch,
