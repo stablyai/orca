@@ -1,5 +1,6 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
+import { BotMoveHome } from '../BotMoveHome'
 import {
   Activity,
   BookOpen,
@@ -373,6 +374,7 @@ export function BotSettingsRoot({
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
       <div>
+        <BotMoveHome bot={bot} disabled={controlsOff} />
         <Button
           variant="ghost-destructive"
           size="sm"

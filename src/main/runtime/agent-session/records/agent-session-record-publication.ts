@@ -6,6 +6,8 @@ export abstract class AgentSessionRecordPublication {
   constructor(protected readonly transactions: AgentSessionStoreTransactions) {}
   abstract holdsRecords(): boolean
 
+  waitForPendingMutations = (): Promise<unknown> => this.transactions.drain()
+
   /** Notify committed death evidence from every transition; listeners must not throw. */
   onDeathEvidence(listener: (sessionId: string) => void): () => void {
     this.transactions.deathEvidenceListeners.add(listener)

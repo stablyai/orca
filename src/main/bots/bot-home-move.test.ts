@@ -1,0 +1,378 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import { _resetSecretStoreForTests } from '../../shared/secure-storage/secret-store'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { newBotRecord } from './bot-new-record'
+import { localBotHomeFilesystem, writeBotHome } from './bot-home'
+import { moveBotHome } from './bot-home-move'
+import { botHomeMoveJournalPath, readBotHomeMoveJournal } from './bot-home-move-journal'
+import {
+  changeBotToolCredentials,
+  prepareBotToolCredentialsMove,
+  readBotToolCredential,
+  useBotToolCredentialsRoot
+} from './bot-tool-credentials'
+import {
+  call,
+  closeUpstreams,
+  installFakeSealingStore,
+  upstream,
+  writeToolsFile
+} from './tool-relay/bot-tool-relay.test-fixtures'
+import { botToolCredentialSource } from './tool-oauth/bot-tool-credential-source'
+import { linkBotOwnSkills } from './bot-own-skills'
+import { botToolsPath } from './bot-tools-path'
+import { changeBotToolServers, readBotToolsSnapshot } from './bot-tools-file'
+
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-home-move-'))
+  useBotToolCredentialsRoot(join(testState.dir, 'sealed-tools'))
+  installFakeSealingStore()
+})
+afterEach(async () => {
+  closeUpstreams()
+  await closeTestStores()
+  useBotToolCredentialsRoot(null)
+  _resetSecretStoreForTests()
+  rmSync(testState.dir, { recursive: true, force: true })
+})
+
+async function fixture() {
+  const store = createStore()
+  const physicalRoot = join(testState.dir, 'bot-storage')
+  mkdirSync(physicalRoot)
+  const root = join(testState.dir, 'bots')
+  symlinkSync(physicalRoot, root, process.platform === 'win32' ? 'junction' : 'dir')
+  const home = join(root, 'before')
+  const group = store.createProjectGroup({ name: 'Bots', parentPath: root, createdFrom: 'manual' })
+  const workspace = store.createFolderWorkspace({
+    projectGroupId: group.id,
+    name: 'Synthetic keeper',
+    folderPath: home
+  })
+  const bot = {
+    ...newBotRecord({ name: 'Synthetic keeper' }, 1),
+    paused: true,
+    folder: 'before',
+    folderWorkspaceId: workspace.id,
+    chatSessionId: 'history-reference'
+  }
+  await writeBotHome(
+    localBotHomeFilesystem,
+    home,
+    bot,
+    '# Owner instructions\nKeep this exact text.\n'
+  )
+  mkdirSync(join(home, 'skills', 'keeper'), { recursive: true })
+  writeFileSync(
+    join(home, 'skills', 'keeper', 'SKILL.md'),
+    '---\nname: keeper\ndescription: Keep the synthetic fixture.\n---\n# Keeper\n'
+  )
+  await linkBotOwnSkills(home)
+  store.saveBot(bot)
+  await store.flushPendingOrThrowAsync()
+  return {
+    root,
+    home,
+    store,
+    bot,
+    quiesce: async () => ({ release: () => {}, rebaseLaunchDirectories: async () => {} }),
+    changed: () => {}
+  }
+}
+
+it('keeps identity, instructions and usable sealed tools through move, store reopen and move back', async () => {
+  const fixtureHome = await fixture()
+  const { bot, root, home } = fixtureHome
+  const server = await upstream((seen, res) => {
+    res.writeHead(seen.headers.authorization === 'Bearer SYNTHETIC_ONLY' ? 200 : 401)
+    res.end('synthetic-tool-ok')
+  })
+  writeToolsFile(home, { 'synthetic-cred': server.url })
+  const config = JSON.parse(readFileSync(botToolsPath(home), 'utf8'))
+  config.servers.push({ name: 'local', command: join(home, 'tool'), args: [join(home, 'data')] })
+  writeFileSync(botToolsPath(home), `${JSON.stringify(config, null, 2)}\n`)
+  changeBotToolCredentials(
+    home,
+    new Map([
+      ['synthetic-cred', { url: server.url, headers: { authorization: 'Bearer SYNTHETIC_ONLY' } }]
+    ])
+  )
+  const oldEditorVersion = (await readBotToolsSnapshot(home)).version
+  await moveBotHome(fixtureHome, { botId: bot.id, folder: 'after' })
+  await closeTestStores()
+  const reopened = createStore()
+  const stored = reopened.getBots().find((row) => row.id === bot.id)
+  expect(stored).toEqual({ ...bot, folder: 'after', updatedAt: expect.any(Number) })
+  expect(
+    reopened.getFolderWorkspaces().find((row) => row.id === bot.folderWorkspaceId)?.folderPath
+  ).toBe(join(root, 'after'))
+  expect(readFileSync(join(root, 'after', 'SOUL.md'), 'utf8')).toBe(
+    '# Owner instructions\nKeep this exact text.\n'
+  )
+  expect(realpathSync(join(root, 'after', '.agents', 'skills', 'keeper'))).toBe(
+    realpathSync(join(root, 'after', 'skills', 'keeper'))
+  )
+  expect(JSON.parse(readFileSync(botToolsPath(join(root, 'after')), 'utf8')).servers[1]).toEqual({
+    name: 'local',
+    command: join(root, 'after', 'tool'),
+    args: [join(root, 'after', 'data')]
+  })
+  const credential = await botToolCredentialSource()({
+    host: 'local',
+    folder: join(root, 'after'),
+    credentialId: 'synthetic-cred',
+    signal: new AbortController().signal
+  })
+  expect(credential.kind).toBe('ready')
+  const saved = readBotToolCredential(join(root, 'after'), 'synthetic-cred')
+  expect(saved).not.toBeNull()
+  expect((await call(saved!.url, { headers: saved!.headers })).status).toBe(200)
+  await moveBotHome({ ...fixtureHome, store: reopened }, { botId: bot.id, folder: 'third' })
+  const interrupted = {
+    version: 1,
+    botId: bot.id,
+    workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+    from: 'third',
+    to: 'before',
+    phase: 'prepared',
+    rollback: false
+  }
+  writeFileSync(botHomeMoveJournalPath(root), JSON.stringify(interrupted))
+  await moveBotHome({ ...fixtureHome, store: reopened }, { botId: bot.id, rollback: true })
+  expect(await readBotHomeMoveJournal(root)).toBeNull()
+  expect(reopened.getBots().find((row) => row.id === bot.id)?.folder).toBe('third')
+
+  writeFileSync(botHomeMoveJournalPath(root), JSON.stringify(interrupted))
+  await prepareBotToolCredentialsMove(join(root, 'third'), home, true)
+  writeFileSync(
+    botHomeMoveJournalPath(root),
+    JSON.stringify({ ...interrupted, phase: 'credentials' })
+  )
+  await closeTestStores()
+  const recovering = createStore()
+  await moveBotHome({ ...fixtureHome, store: recovering }, { botId: bot.id, rollback: true })
+  expect(await readBotHomeMoveJournal(root)).toBeNull()
+  expect(readBotToolCredential(join(root, 'third'), 'synthetic-cred')?.headers.authorization).toBe(
+    'Bearer SYNTHETIC_ONLY'
+  )
+  expect(() => readBotToolCredential(home, 'synthetic-cred')).toThrow('This bot home moved')
+
+  await moveBotHome({ ...fixtureHome, store: recovering }, { botId: bot.id, folder: 'before' })
+  expect(readBotToolCredential(home, 'synthetic-cred')?.headers.authorization).toBe(
+    'Bearer SYNTHETIC_ONLY'
+  )
+  expect(readFileSync(join(home, 'SOUL.md'), 'utf8')).toBe(
+    '# Owner instructions\nKeep this exact text.\n'
+  )
+  const returned = readBotToolCredential(home, 'synthetic-cred')
+  expect((await call(returned!.url, { headers: returned!.headers })).status).toBe(200)
+  changeBotToolCredentials(home, new Map([['synthetic-cred', returned!]]))
+  await expect(changeBotToolServers(home, (entries) => entries, oldEditorVersion)).rejects.toThrow(
+    'Tools changed'
+  )
+  writeFileSync(
+    botHomeMoveJournalPath(root),
+    JSON.stringify({ ...interrupted, phase: 'committed', rollback: true })
+  )
+  await prepareBotToolCredentialsMove(home, join(root, 'third'), true)
+  await closeTestStores()
+  const reverseRecovery = createStore()
+  await moveBotHome({ ...fixtureHome, store: reverseRecovery }, { botId: bot.id, rollback: true })
+  expect(await readBotHomeMoveJournal(root)).toBeNull()
+  expect(reverseRecovery.getBots().find((row) => row.id === bot.id)?.folder).toBe('third')
+  const restored = readBotToolCredential(join(root, 'third'), 'synthetic-cred')
+  expect((await call(restored!.url, { headers: restored!.headers })).status).toBe(200)
+})
+
+it('rebases legacy per-skill links while preserving an externally managed skills directory', async () => {
+  const host = await fixture()
+  const legacy = join(host.home, '.agents', 'skills')
+  const externalLink = join(host.home, '.claude', 'skills')
+  const external = join(testState.dir, 'external-skills')
+  const source = join(host.home, 'skills', 'keeper')
+  const directoryLink = process.platform === 'win32' ? 'junction' : 'dir'
+  rmSync(legacy)
+  mkdirSync(legacy)
+  writeFileSync(join(legacy, 'owner-file'), 'keep this layout')
+  symlinkSync(source, join(legacy, 'keeper'), directoryLink)
+  mkdirSync(external)
+  symlinkSync(source, join(external, 'keeper'), directoryLink)
+  const originalTarget = readlinkSync(join(external, 'keeper'))
+  rmSync(externalLink)
+  symlinkSync(external, externalLink, directoryLink)
+
+  await moveBotHome(host, { botId: host.bot.id, folder: 'after' })
+  const moved = join(host.root, 'after')
+  expect(realpathSync(join(moved, '.agents', 'skills', 'keeper'))).toBe(
+    realpathSync(join(moved, 'skills', 'keeper'))
+  )
+  expect(readFileSync(join(moved, '.agents', 'skills', 'owner-file'), 'utf8')).toBe(
+    'keep this layout'
+  )
+  expect(realpathSync(join(moved, '.claude', 'skills'))).toBe(realpathSync(external))
+  expect(readlinkSync(join(external, 'keeper'))).toBe(originalTarget)
+})
+
+it('recovers an interrupted rename by explicit rollback and refuses collisions and path traversal', async () => {
+  const host = await fixture()
+  for (const folder of ['../escape', 'CON', 'after/name']) {
+    await expect(moveBotHome(host, { botId: host.bot.id, folder })).rejects.toThrow()
+  }
+  mkdirSync(join(host.root, 'taken'))
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'taken' })).rejects.toThrow(
+    'already in use'
+  )
+  for (const folder of ['middle', 'third', 'before']) {
+    await moveBotHome(host, { botId: host.bot.id, folder })
+  }
+  writeFileSync(
+    botHomeMoveJournalPath(host.root),
+    JSON.stringify({
+      version: 1,
+      botId: host.bot.id,
+      workspaceId: folderWorkspaceKey(host.bot.folderWorkspaceId),
+      from: 'before',
+      to: 'after',
+      phase: 'renamed',
+      rollback: false
+    })
+  )
+  renameSync(host.home, join(host.root, 'after'))
+  await closeTestStores()
+  const reopened = createStore()
+  await moveBotHome({ ...host, store: reopened }, { botId: host.bot.id, rollback: true })
+  expect(reopened.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('before')
+  expect(readFileSync(join(host.home, 'SOUL.md'), 'utf8')).toBe(
+    '# Owner instructions\nKeep this exact text.\n'
+  )
+})
+
+it('rejects a linked tools directory before starting a move', async () => {
+  const host = await fixture()
+  const toolsDirectory = join(host.home, '.orca')
+  const separate = join(testState.dir, 'user-managed-tools')
+  mkdirSync(separate)
+  rmSync(toolsDirectory, { recursive: true, force: true })
+  symlinkSync(separate, toolsDirectory, process.platform === 'win32' ? 'junction' : 'dir')
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+    'local tools file'
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  expect(host.store.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('before')
+})
+
+it('releases a refused new admission with reused credentials but preserves interrupted recovery', async () => {
+  const host = await fixture()
+  const destination = join(host.root, 'after')
+  const saved = { url: 'https://synthetic.invalid', headers: { authorization: 'SYNTHETIC_ONLY' } }
+  changeBotToolCredentials(destination, new Map([['keeper', saved]]))
+  const refusingHost = {
+    ...host,
+    quiesce: async () => {
+      throw new Error('Home is active')
+    }
+  }
+  await expect(moveBotHome(refusingHost, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+    'Home is active'
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  expect(readBotToolCredential(destination, 'keeper')).toEqual(saved)
+  await moveBotHome(host, { botId: host.bot.id, folder: 'another' })
+  expect(readBotToolCredential(destination, 'keeper')).toEqual(saved)
+
+  const interrupted = {
+    version: 1,
+    botId: host.bot.id,
+    workspaceId: folderWorkspaceKey(host.bot.folderWorkspaceId),
+    from: 'another',
+    to: 'final',
+    phase: 'prepared',
+    rollback: false
+  }
+  writeFileSync(botHomeMoveJournalPath(host.root), JSON.stringify(interrupted))
+  await expect(moveBotHome(refusingHost, { botId: host.bot.id, folder: 'final' })).rejects.toThrow(
+    'Home is active'
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toEqual(interrupted)
+})
+
+it.each(['retry', 'rollback'])(
+  'recovers a partial chat pin write by %s without losing sealed credentials',
+  async (recovery) => {
+    const host = await fixture()
+    const after = join(host.root, 'after')
+    const chatPinsPath = join(testState.dir, 'chat-launch-directories.json')
+    writeFileSync(chatPinsPath, JSON.stringify([host.home, host.home]))
+    const credential = {
+      url: 'https://synthetic.invalid',
+      headers: { authorization: 'SYNTHETIC_ONLY' }
+    }
+    changeBotToolCredentials(host.home, new Map([['keeper', credential]]))
+    let interrupt = true
+    const migratingHost = {
+      ...host,
+      quiesce: async (_bot: unknown, homes: readonly string[] = []) => {
+        const pins: string[] = JSON.parse(readFileSync(chatPinsPath, 'utf8'))
+        expect(pins.every((pin) => homes.includes(pin))).toBe(true)
+        return {
+          release: () => {},
+          rebaseLaunchDirectories: async (to: string) => {
+            for (let index = 0; index < pins.length; index += 1) {
+              pins[index] = to
+              writeFileSync(chatPinsPath, JSON.stringify(pins))
+              if (interrupt) {
+                interrupt = false
+                throw new Error('Synthetic transient chat pin write failure')
+              }
+            }
+          }
+        }
+      }
+    }
+    await expect(
+      moveBotHome(migratingHost, { botId: host.bot.id, folder: 'after' })
+    ).rejects.toThrow('Synthetic transient chat pin write failure')
+    expect((await readBotHomeMoveJournal(host.root))?.phase).toBe('renamed')
+    expect(host.store.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('after')
+    expect(JSON.parse(readFileSync(chatPinsPath, 'utf8'))).toEqual([after, host.home])
+    expect(readBotToolCredential(after, 'keeper')).toEqual(credential)
+
+    await closeTestStores()
+    const reopened = createStore()
+    await moveBotHome(
+      { ...migratingHost, store: reopened },
+      {
+        botId: host.bot.id,
+        ...(recovery === 'rollback' ? { rollback: true } : { folder: 'after' })
+      }
+    )
+    const goal = recovery === 'rollback' ? host.home : after
+    expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+    expect(JSON.parse(readFileSync(chatPinsPath, 'utf8'))).toEqual([goal, goal])
+    expect(reopened.getBots().find((row) => row.id === host.bot.id)?.folder).toBe(
+      recovery === 'rollback' ? 'before' : 'after'
+    )
+    expect(
+      reopened.getFolderWorkspaces().find((row) => row.id === host.bot.folderWorkspaceId)
+        ?.folderPath
+    ).toBe(goal)
+    expect(readFileSync(join(goal, 'SOUL.md'), 'utf8')).toBe(
+      '# Owner instructions\nKeep this exact text.\n'
+    )
+    expect(readBotToolCredential(goal, 'keeper')).toEqual(credential)
+  }
+)

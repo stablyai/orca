@@ -33360,6 +33360,25 @@
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
     },
+    "moveHome": {
+      "sleepHelp": "Wait for the current reply to finish, then put this bot’s chats to sleep. This includes Home and keeps your chat history. Close any open terminals or editor files.",
+      "sleepChats": "Sleep this bot’s chats",
+      "inventory": "Chat inventory",
+      "sleepFailed": "Could not confirm these chats stopped: {{remaining}}. Retry sleep before moving.",
+      "slept": "Chats stopped: {{total}}. Orca will check again when you move the folder.",
+      "open": "Move bot home…",
+      "title": "Move bot home",
+      "description": "Choose a folder name inside this computer’s registered bots root. The bot keeps its name, chats, instructions and saved tools.",
+      "pause": "Pause this bot in Bot settings first. Sleep its chats and close its terminals and editor files before moving.",
+      "interrupted": "A move from {{from}} to {{to}} needs recovery. Finish it or roll back to the original home.",
+      "folder": "New folder name",
+      "help": "Use lowercase letters, numbers, hyphens or underscores. The folder must be unused. To undo a completed move, move back to the original name.",
+      "rollback": "Roll back",
+      "working": "Working…",
+      "continueRollback": "Continue rollback",
+      "finish": "Finish move",
+      "confirm": "Move home"
+    },
     "telegram": {
       "setup": {
         "title": "Connect {{name}} to Telegram",

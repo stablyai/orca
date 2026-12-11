@@ -4,6 +4,7 @@ import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../../../../shared/workspace/
 import type { PtyList } from '../records/runtime-terminal-state-records'
 import { hostSleepKey, listSleepWorkspaceId } from './worktree-terminal-sleep-key'
 import { OrcaRuntimeWithSleepResolvedWorktreeTerminals } from './worktree-terminal-sleep'
+import { assertBotHomeWorkspaceNotMoving } from '../../../bots/bot-home-move-journal'
 
 export abstract class OrcaRuntimeWithTerminalSleepSnapshot extends OrcaRuntimeWithSleepResolvedWorktreeTerminals {
   getTerminalSleepClientEventSnapshot(): RuntimeClientEvent[] {
@@ -58,6 +59,12 @@ export abstract class OrcaRuntimeWithTerminalSleepSnapshot extends OrcaRuntimeWi
     }
     const worktreeId = target.id
     const release = await this.acquireWorktreeTerminalMutation(worktreeId, 'shared')
+    try {
+      await assertBotHomeWorkspaceNotMoving(worktreeId)
+    } catch (error) {
+      release()
+      throw error
+    }
     const key = hostSleepKey(target.hostId, listSleepWorkspaceId(worktreeId, opts.list))
     const sleepState = this.terminalSleepStateByHostWorktree.get(key)
     // Why: re-checked under the lock, since a sleep can commit while an automatic spawn waits for it.

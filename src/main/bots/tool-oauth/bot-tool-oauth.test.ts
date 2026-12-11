@@ -13,6 +13,7 @@ import {
   botToolCredentialsFingerprint,
   botToolCredentialsPath,
   readBotToolOAuth,
+  prepareBotToolCredentialsMove,
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
@@ -441,6 +442,40 @@ describe('Orca signing in to a bot’s app', () => {
     expect(revoked()).toEqual(
       expect.arrayContaining(['refresh-1', 'access-1', 'late-refresh', 'late-access'])
     )
+  })
+
+  it('refuses a late refresh after the credential home leaves and returns through another home', async () => {
+    await signIn()
+    const before = stored()!
+    const begun = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    app.tokenAnswer = async () => {
+      begun.resolve()
+      await held.promise
+      return [
+        200,
+        { access_token: 'late-access', token_type: 'Bearer', refresh_token: 'late-refresh' }
+      ]
+    }
+    const refreshing = refreshBotToolAccessToken(key, 'access-1')
+    await begun.promise
+    try {
+      const second = tempDir('bot-home-second-')
+      const third = tempDir('bot-home-third-')
+      for (const [from, to] of [
+        [key.folder, second],
+        [second, third],
+        [third, key.folder]
+      ]) {
+        await (await prepareBotToolCredentialsMove(from!, to!, true)).commit()
+      }
+    } finally {
+      held.resolve()
+      await refreshing
+    }
+    expect(stored()?.record.tokens?.access_token).toBe('access-1')
+    expect(stored()?.grant).toBeGreaterThan(before.grant)
+    expect(stored()?.revision).toBeGreaterThan(before.revision)
   })
 
   it('revokes nothing a late refresh earned while a newer sign-in holds the same client', async () => {

@@ -1,0 +1,240 @@
+import type { BotHomeMoveRelease } from './bot-home-move-quiescence'
+import type { BotControllerDependencies } from './bot-controller'
+import { lstat, readFile, realpath, unlink } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import type { Bot } from '../../shared/bot-types'
+import { isBotHomeFolderName } from '../../shared/bots/bot-home-folder-name'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { stageCredentialFile } from '../credentials/credential-file-io'
+import { renameLocalPathSerializedByDestination } from '../filesystem/destination-serialized-local-rename'
+import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
+import {
+  assertMovableToolsPath,
+  botHomeMovePathExists,
+  rebaseMovedBotOwnSkills,
+  rebaseMovedBotTools
+} from './bot-home-move-paths'
+import {
+  type BotStore,
+  persistBotStore,
+  requireBotStore,
+  requireStoredBot
+} from './bot-controller-store'
+import {
+  botHomeMoveJournalPath,
+  readBotHomeMoveJournal,
+  type BotHomeMoveJournal
+} from './bot-home-move-journal'
+import {
+  botHomeCredentialsMoveTransaction,
+  botToolCredentialsHomeMoved,
+  botToolCredentialsPath,
+  prepareBotToolCredentialsMove
+} from './bot-tool-credentials'
+import { prepareBotToolCredentialsRollback } from './bot-home-move-credentials'
+
+export type BotHomeMoveResult = { bot: Bot; move: BotHomeMoveJournal | null }
+export type BotHomeMoveInput = { botId: string; folder?: string; rollback?: boolean }
+type MoveHost = {
+  root: string
+  store: BotStore
+  quiesce: (bot: Bot, homes?: readonly string[], recovery?: boolean) => Promise<BotHomeMoveRelease>
+  changed: () => void
+}
+
+async function ownedHome(root: string, folder: string, botId: string): Promise<boolean> {
+  const path = join(root, folder)
+  if (!(await botHomeMovePathExists(path))) {
+    return false
+  }
+  if (
+    !(await lstat(path)).isDirectory() ||
+    dirname(await realpath(path)) !== (await realpath(root))
+  ) {
+    throw new Error('The bot home must be a real folder directly inside the registered bots root.')
+  }
+  let record: unknown
+  try {
+    record = JSON.parse(await readFile(join(path, 'bot.json'), 'utf8'))
+  } catch {
+    throw new Error('The bot home identity file is missing or unreadable. Nothing was moved.')
+  }
+  if (!record || typeof record !== 'object' || !('id' in record) || record.id !== botId) {
+    throw new Error('The folder does not belong to this bot. Nothing was moved.')
+  }
+  return true
+}
+
+export async function moveBotHome(
+  host: MoveHost,
+  input: BotHomeMoveInput
+): Promise<BotHomeMoveResult> {
+  const { root, store } = host
+  const journalPath = botHomeMoveJournalPath(root)
+  const bot = requireStoredBot(store, input.botId)
+  if (input.folder === undefined && !input.rollback) {
+    const move = await readBotHomeMoveJournal(root)
+    return { bot, move: move?.botId === bot.id ? move : null }
+  }
+  return withFileTransactionLock(journalPath, async () => {
+    let move = await readBotHomeMoveJournal(root)
+    let createdMove = false
+    if (move && move.botId !== bot.id) {
+      throw new Error('Finish the other bot home move first.')
+    }
+    const current = requireStoredBot(store, bot.id)
+    const workspace = store.getFolderWorkspaces().find((row) => row.id === bot.folderWorkspaceId)
+    if (!current.paused) {
+      throw new Error('Pause this bot before moving its home.')
+    }
+    if (!workspace || workspace.connectionId) {
+      throw new Error('The registered bot home is unavailable on this host.')
+    }
+    if (!move) {
+      if (input.rollback) {
+        throw new Error('There is no interrupted move to roll back.')
+      }
+      const folder = input.folder ?? ''
+      if (!isBotHomeFolderName(folder) || !isBotHomeFolderName(current.folder)) {
+        throw new Error(
+          'Use 1–80 lowercase letters, numbers, hyphens or underscores, starting with a letter or number; reserved device names are unavailable.'
+        )
+      }
+      if (folder.toLowerCase() === current.folder.toLowerCase()) {
+        throw new Error('Choose a different folder name.')
+      }
+      if (resolve(workspace.folderPath) !== resolve(root, current.folder)) {
+        throw new Error('The bot home registration changed. Reopen Bot settings.')
+      }
+      if (
+        (await botHomeMovePathExists(join(root, folder))) ||
+        store.getBots().some((row) => row.folder.toLowerCase() === folder.toLowerCase())
+      ) {
+        throw new Error('That folder name is already in use. Choose another name.')
+      }
+      if (!(await ownedHome(root, current.folder, current.id))) {
+        throw new Error('The bot home folder is missing.')
+      }
+      await assertMovableToolsPath(join(root, current.folder))
+      createdMove = true
+      move = {
+        version: 1,
+        botId: bot.id,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        from: current.folder,
+        to: folder,
+        phase: 'prepared',
+        rollback: false
+      }
+      await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
+        durable: true,
+        createDirectory: true,
+        requirePrivateWindowsFile: true
+      })
+    }
+    if (
+      move.workspaceId !== folderWorkspaceKey(current.folderWorkspaceId) ||
+      ![move.from, move.to].includes(current.folder)
+    ) {
+      throw new Error('The bot registration changed during the move; recovery needs review.')
+    }
+    if (input.folder !== undefined && input.folder !== move.to) {
+      throw new Error('Finish or roll back the interrupted move first.')
+    }
+    if (input.rollback) {
+      move = { ...move, rollback: true }
+      await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
+        durable: true,
+        createDirectory: true,
+        requirePrivateWindowsFile: true
+      })
+    }
+    let release: BotHomeMoveRelease | undefined
+    try {
+      release = await host.quiesce(
+        current,
+        [join(root, move.from), join(root, move.to)],
+        !createdMove
+      )
+      const lease = release
+      const operation = move
+      return await botHomeCredentialsMoveTransaction(
+        join(root, move.from),
+        join(root, move.to),
+        async () => {
+          const fromExists = await ownedHome(root, operation.from, bot.id)
+          const toExists = await ownedHome(root, operation.to, bot.id)
+          if (fromExists === toExists) {
+            throw new Error('The move found both homes or neither home; recovery needs review.')
+          }
+          const goal = operation.rollback ? operation.from : operation.to
+          const other = operation.rollback ? operation.to : operation.from
+          const goalPath = join(root, goal)
+          const otherPath = join(root, other)
+          let credentials: { commit(): Promise<void> } | undefined
+          const credentialsAlreadyMoved = await botToolCredentialsHomeMoved(otherPath, goalPath)
+          if (operation.rollback) {
+            credentials = await prepareBotToolCredentialsRollback(goalPath, otherPath)
+          } else if (!credentialsAlreadyMoved) {
+            credentials = await prepareBotToolCredentialsMove(otherPath, goalPath, true)
+          }
+          const savePhase = async (phase: BotHomeMoveJournal['phase']) => {
+            operation.phase = phase
+            await stageCredentialFile(journalPath, `${JSON.stringify(operation)}\n`, {
+              durable: true,
+              createDirectory: true,
+              requirePrivateWindowsFile: true
+            })
+          }
+          await savePhase('credentials')
+          if (goal === operation.from ? toExists : fromExists) {
+            await renameLocalPathSerializedByDestination(otherPath, goalPath)
+          }
+          await savePhase('renamed')
+          await rebaseMovedBotTools(goalPath, otherPath, goalPath)
+          await rebaseMovedBotOwnSkills(goalPath, otherPath)
+          const next = { ...requireStoredBot(store, bot.id), folder: goal, updatedAt: Date.now() }
+          store.updateFolderWorkspace(bot.folderWorkspaceId, { folderPath: goalPath })
+          store.saveBot(next)
+          await persistBotStore(store)
+          await lease.rebaseLaunchDirectories(goalPath)
+          await credentials?.commit()
+          await savePhase('committed')
+          await unlink(journalPath)
+          host.changed()
+          return { bot: next, move: null }
+        }
+      )
+    } catch (error) {
+      // Before credentials or files change, a failed admission needs no recovery step.
+      if (
+        createdMove &&
+        (!release ||
+          ((await readBotHomeMoveJournal(root))?.phase === 'prepared' &&
+            !(await botHomeMovePathExists(botToolCredentialsPath(join(root, move.to))))))
+      ) {
+        await unlink(journalPath)
+      }
+      throw error
+    } finally {
+      release?.release()
+    }
+  })
+}
+
+export function moveBotHomeForController(deps: BotControllerDependencies, input: BotHomeMoveInput) {
+  return moveBotHome(
+    {
+      root: deps.botsRoot(),
+      store: requireBotStore(deps.getStore()),
+      quiesce: (bot, homes, recovery) => {
+        if (!deps.quiesceHomeMove) {
+          throw new Error('Home moves are unavailable on this host.')
+        }
+        return deps.quiesceHomeMove(bot, homes, recovery)
+      },
+      changed: () => deps.notifyBotsWritten(true)
+    },
+    input
+  )
+}

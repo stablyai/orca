@@ -7,7 +7,7 @@ import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
 } from '../../../shared/bot-tool-sign-in'
-import { readBotToolOAuth } from '../bot-tool-credentials'
+import { botToolCredentialsTransaction, readBotToolOAuth } from '../bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import {
@@ -119,6 +119,7 @@ export async function startBotToolSignInAttempt(
             pending ? finishPending(pending, query) : Promise.resolve('refused' as const)
           )
         : await beginFlowSignIn(key, flow, entry, pasteUri)
+    await botToolCredentialsTransaction(key.folder, () => undefined)
     // An end that lands while the start answers fires before the listener below exists.
     if (flow.controller.signal.aborted) {
       attempt.cancel()
