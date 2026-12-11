@@ -11,6 +11,7 @@ export async function withCliAgentLaunchRecovery<T>(
   recovery: {
     operationId?: string
     replayed?: boolean
+    callerSuppliedId?: boolean
     rawArgs?: readonly string[]
     params: unknown
   }
@@ -18,12 +19,16 @@ export async function withCliAgentLaunchRecovery<T>(
   try {
     return await launch
   } catch (error) {
-    // A replay method's ordinary refusal proves no effects; legacy errors may follow a spawn.
+    // A replacement without replay cannot settle an earlier launch using the caller's ID.
     if (
       recovery.operationId &&
       error instanceof RuntimeRpcFailureError &&
       error.code !== 'runtime_error' &&
-      classifyAgentLaunchReplayRefusal(error, recovery.replayed === true) !== 'unknown'
+      classifyAgentLaunchReplayRefusal(
+        error,
+        recovery.replayed === true ||
+          (recovery.callerSuppliedId === true && error.code === 'method_not_found')
+      ) !== 'unknown'
     ) {
       throw error
     }
@@ -42,9 +47,9 @@ export async function withCliAgentLaunchRecovery<T>(
     const retryArgs: string[] = []
     for (let index = 0; index < (args?.length ?? 0); index++) {
       const arg = args?.[index]
-      if (arg === '--retry-launch') {
+      if (arg === '--retry-launch' || arg === '--operation-id') {
         index++
-      } else if (arg && !arg.startsWith('--retry-launch=')) {
+      } else if (arg && !arg.startsWith('--retry-launch=') && !arg.startsWith('--operation-id=')) {
         retryArgs.push(arg)
       }
     }
