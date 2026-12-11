@@ -120,8 +120,14 @@ export type AcpLaunchSpec = {
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
-  /** `model` is the chat's saved model, passed only to specs that launch with it. */
-  args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
+  /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
+   *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
+  args(input: {
+    fullAccess: boolean
+    pluginDirs: readonly string[]
+    additionalDirs?: readonly string[]
+    model?: string
+  }): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],
@@ -244,7 +250,7 @@ export type AcpLaunchSpec = {
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
-  /** `instructions` writes into the chat's own folder, so Orca never adds any just for visuals. */
+  /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
   transcriptImport: StructuredAgentTranscriptImport | null
   sessionHistory: StructuredAgentSessionHistory

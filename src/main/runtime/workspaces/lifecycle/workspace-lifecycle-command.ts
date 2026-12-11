@@ -7,9 +7,9 @@ export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
 /** `unverifiable`: the execution host never confirmed the outcome, so the queue pauses. */
 export type LifecycleOutcome = 'settled' | 'unverifiable'
 
-/** Equal pending deletes join; different options are refused. */
+/** Equal non-null keys join; null never coalesces (e.g. per-caller early-reply callbacks). */
 export type LifecycleDeleteOptions = {
-  key: string
+  key: string | null
   /** Force Delete/--force explicitly bypasses a paused queue. */
   force: boolean
   label: string
