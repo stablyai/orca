@@ -11,7 +11,10 @@ import {
   type DaemonProcessHandle
 } from '../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { discoverLegacyDaemonEndpoints } from '../providers/routing/daemon-legacy-adapters'
+import {
+  discoverLegacyDaemonEndpoints,
+  discoverRelayDaemonVersions
+} from '../providers/routing/daemon-legacy-adapters'
 import { createLegacyClientRetirementMonitor } from '../providers/routing/daemon-legacy-idle-retirement'
 import { DaemonClient } from '../transport/client/daemon-client'
 
@@ -161,29 +164,22 @@ export async function adoptExistingLazyRelayClients(
   const adoptPromise = (async (): Promise<DaemonClient[]> => {
     const existing = connectedAdoptedClients(relayRuntimeDir)
     const connectedVersions = new Set(existing.map((client) => client.protocolVersion))
-    const versionsToConnect: number[] = []
-    if (
-      !connectedVersions.has(PROTOCOL_VERSION) &&
-      (await probeDaemonSocket(getDaemonSocketPath(relayRuntimeDir, PROTOCOL_VERSION)))
-    ) {
-      versionsToConnect.push(PROTOCOL_VERSION)
-    }
-    const legacyEndpoints = await discoverLegacyDaemonEndpoints(relayRuntimeDir, {
-      skipVersions: connectedVersions
-    })
-    for (const endpoint of legacyEndpoints) {
-      versionsToConnect.push(endpoint.protocolVersion)
-    }
-    if (epoch !== shutdownEpoch) {
-      return []
-    }
-    const results = await Promise.all(
-      versionsToConnect.map((v) => connectRelayClient(relayRuntimeDir, v, epoch))
+    const { versions, unreachable } = await discoverRelayDaemonVersions(
+      relayRuntimeDir,
+      connectedVersions,
+      PROTOCOL_VERSION,
+      probeDaemonSocket
     )
     if (epoch !== shutdownEpoch) {
       return []
     }
-    lastAdoptIncomplete = results.includes(null)
+    const results = await Promise.all(
+      versions.map((v) => connectRelayClient(relayRuntimeDir, v, epoch))
+    )
+    if (epoch !== shutdownEpoch) {
+      return []
+    }
+    lastAdoptIncomplete = unreachable || results.includes(null)
     return connectedAdoptedClients(relayRuntimeDir)
   })().finally(() => {
     if (inFlightAdopt === adoptPromise) {

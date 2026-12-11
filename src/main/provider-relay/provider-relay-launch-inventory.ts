@@ -71,7 +71,7 @@ const placedAsks = new Map<string, number>()
 let listing: Promise<void> | null = null
 let firstListing: Promise<void> | null = null
 let launchListed = false
-let listedClients = new WeakSet<DaemonClient>()
+let listedClientNonces = new WeakMap<DaemonClient, string>()
 /** After a daemon didn't answer the launch pass, it is asked again no sooner than this. */
 let retryAt = 0
 const RETRY_AFTER_MS = 30_000
@@ -138,7 +138,7 @@ async function listOne(client: DaemonClient): Promise<boolean> {
   // An agent this start keeps carries a tool grant: its front is served from now on.
   serveKeptToolGrants(listing?.values() ?? [])
   if (listing !== null) {
-    listedClients.add(client)
+    listedClientNonces.set(client, identity.launchNonce)
   }
   return listing !== null
 }
@@ -185,7 +185,10 @@ export async function areKeptProviderRelaysListed(
   if (!launchListed) {
     return false
   }
-  const unlisted = clients.filter((client) => !listedClients.has(client))
+  const unlisted = clients.filter((client) => {
+    const nonce = client.getDaemonIdentity()?.launchNonce
+    return !nonce || listedClientNonces.get(client) !== nonce
+  })
   if (unlisted.length > 0) {
     const answered = await Promise.all(unlisted.map(listOne))
     if (answered.includes(false)) {
