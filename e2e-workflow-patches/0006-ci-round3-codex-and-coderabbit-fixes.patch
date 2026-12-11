@@ -1,0 +1,1078 @@
+From b97af45c88eada40ca706edbc1b842eb7e0a72c4 Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 14:22:11 -0800
+Subject: [PATCH] fix(ci): resolve Round 3 Codex and CodeRabbit signing
+ workflow findings
+
+---
+ .github/workflows/azure-signing-smoke.yml     | 168 +++---
+ .../workflows/windows-signing-rehearsal.yml   | 480 +++++++++++-------
+ 2 files changed, 401 insertions(+), 247 deletions(-)
+
+diff --git a/.github/workflows/azure-signing-smoke.yml b/.github/workflows/azure-signing-smoke.yml
+index 34ac5e41228..984e91495ca 100644
+--- a/.github/workflows/azure-signing-smoke.yml
++++ b/.github/workflows/azure-signing-smoke.yml
+@@ -2,8 +2,12 @@ name: Azure Artifact Signing smoke
+ 
+ # Manual-only workflow proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
+ # - smoke: compiles and signs a throwaway C# exe.
+-# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from a validated non-fork stablyai/orca PR commit
+-#   in secretless jobs, publishes an immutable hash-bound approval dossier, and signs only those exact bytes in windows-signing.
++# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from a validated internal (non-fork)
++#   stablyai/orca PR commit (open or merged) in secretless read-only-cache jobs, publishes an immutable
++#   hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing reviewer approval.
++#   NOTE: open internal PR commits are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
++#   windows-signing reviewers MUST review the PR diff, PR merge state, source SHA, and per-file SHA-256 digests in
++#   the Approval Dossier step summary before approving deployment.
+ on:
+   workflow_dispatch:
+     inputs:
+@@ -462,11 +466,12 @@ jobs:
+       source_sha: ${{ steps.validate.outputs.source_sha }}
+       pr_number: ${{ steps.validate.outputs.pr_number }}
+       pr_url: ${{ steps.validate.outputs.pr_url }}
++      pr_title: ${{ steps.validate.outputs.pr_title }}
+       workflow_sha: ${{ steps.validate.outputs.workflow_sha }}
+       arches_json: ${{ steps.validate.outputs.arches_json }}
+       latest_shipped_version: ${{ steps.validate.outputs.latest_shipped_version }}
+     steps:
+-      - name: Validate source SHA, non-fork PR ancestry, run attempt, and version ladder
++      - name: Validate source SHA, exact open non-fork PR head targeting main, run attempt, and version ladder
+         id: validate
+         env:
+           GH_TOKEN: ${{ github.token }}
+@@ -497,86 +502,100 @@ jobs:
+           # Confirm commit exists in stablyai/orca.
+           gh api "repos/stablyai/orca/commits/${SOURCE_SHA}" --jq '.sha' > /dev/null
+ 
+-          # Verify source_sha is head of or ancestor of head of an open or merged non-fork PR in stablyai/orca.
+-          PR_JSON="$(gh api --paginate "repos/stablyai/orca/commits/${SOURCE_SHA}/pulls")"
+-          VERIFIED_PR="$(node -e '
+-            const { execFileSync } = require("node:child_process");
++          # Stream paginated PR arrays with --slurp over stdin (avoiding E2BIG and concatenated-JSON bugs).
++          # Require source_sha to be EXACTLY the current head SHA of an OPEN non-fork PR targeting main.
++          VERIFIED_PR="$(gh api --paginate --slurp "repos/stablyai/orca/commits/${SOURCE_SHA}/pulls" | node -e '
++            const fs = require("node:fs");
+             const sha = process.env.SOURCE_SHA;
+-            const pulls = JSON.parse(process.argv[1]);
+-            const candidates = pulls.filter((pr) =>
++            const pages = JSON.parse(fs.readFileSync(0, "utf8"));
++            const pulls = Array.isArray(pages) ? pages.flat() : [];
++            const match = pulls.find((pr) =>
+               pr &&
++              pr.state === "open" &&
+               pr.base?.repo?.full_name === "stablyai/orca" &&
++              pr.base?.ref === "main" &&
+               pr.head?.repo?.full_name === "stablyai/orca" &&
+-              (pr.state === "open" || pr.merged_at != null)
++              pr.head?.sha === sha
+             );
+-            for (const pr of candidates) {
+-              const headSha = pr.head?.sha;
+-              if (!/^[0-9a-f]{40}$/.test(headSha || "")) continue;
+-              const cmpRaw = execFileSync("gh", ["api", `repos/stablyai/orca/compare/${sha}...${headSha}`], {
+-                encoding: "utf8",
+-                env: process.env,
+-              });
+-              const cmp = JSON.parse(cmpRaw);
+-              if ((cmp.status === "identical" || cmp.status === "ahead") && cmp.merge_base_commit?.sha === sha) {
+-                console.log(JSON.stringify({ number: pr.number, url: pr.html_url, headSha }));
+-                process.exit(0);
+-              }
+-            }
+-            console.error(`Commit ${sha} is not the head or ancestor of any open or merged non-fork PR in stablyai/orca.`);
+-            process.exit(1);
+-          ' "$PR_JSON")"
++            if (!match) {
++              console.error(`Commit ${sha} is not the exact current head SHA of any open non-fork PR targeting main in stablyai/orca.`);
++              process.exit(1);
++            }
++            const safeTitle = String(match.title || "")
++              .replace(/[\r\n\t`]/g, " ")
++              .replace(/\s+/g, " ")
++              .trim()
++              .slice(0, 120);
++            console.log(JSON.stringify({ number: match.number, url: match.html_url, title: safeTitle }));
++          ')"
+ 
+           PR_NUMBER="$(echo "$VERIFIED_PR" | jq -r '.number')"
+           PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
++          PR_TITLE="$(echo "$VERIFIED_PR" | jq -r '.title')"
+           if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+             echo "::error::Invalid verified PR number '$PR_NUMBER'."
+             exit 1
+           fi
+ 
+-          # Preflight: ensure every planned e2etest version is strictly above all recent published releases.
+-          RELEASES_JSON="$(gh api "repos/stablyai/orca/releases?per_page=25")"
+-          LATEST_SHIPPED="$(node -e '
+-            const releases = JSON.parse(process.argv[1]).filter((r) => !r.draft);
+-            const parseCore = (v) => {
+-              const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec((v || "").trim());
++          # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
++          LATEST_SHIPPED="$(gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
++            const fs = require("node:fs");
++            const tags = JSON.parse(fs.readFileSync(0, "utf8"));
++            const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
++            const parseSemver = (v) => {
++              const m = SEMVER_RE.exec((v || "").trim());
+               if (!m) return null;
+-              return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] || "" };
++              return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
+             };
++            const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
+             const cmp = (a, b) => {
+               for (const k of ["major", "minor", "patch"]) {
+                 if (a[k] !== b[k]) return a[k] - b[k];
+               }
+-              if (a.pre === b.pre) return 0;
+-              if (!a.pre) return 1;
+-              if (!b.pre) return -1;
+-              return a.pre.localeCompare(b.pre);
++              if (a.pre.length === 0 && b.pre.length === 0) return 0;
++              if (a.pre.length === 0) return 1;
++              if (b.pre.length === 0) return -1;
++              const len = Math.max(a.pre.length, b.pre.length);
++              for (let i = 0; i < len; i++) {
++                if (i >= a.pre.length) return -1;
++                if (i >= b.pre.length) return 1;
++                const ai = a.pre[i], bi = b.pre[i];
++                if (ai === bi) continue;
++                const an = isNum(ai), bn = isNum(bi);
++                if (an && bn) return Number(ai) - Number(bi);
++                if (an) return -1;
++                if (bn) return 1;
++                return ai < bi ? -1 : 1;
++              }
++              return 0;
+             };
+             const planned = ["1.4.900+e2etest", "1.4.901-rc.1+e2etest", "1.4.901+e2etest", "1.4.903+e2etest"];
+             let highest = null;
+             let highestTag = "0.0.0";
+-            for (const rel of releases) {
+-              const p = parseCore(rel.tag_name);
++            for (const tag of tags) {
++              const p = parseSemver(tag);
+               if (!p) continue;
+               if (!highest || cmp(p, highest) > 0) {
+                 highest = p;
+-                highestTag = rel.tag_name;
++                highestTag = tag;
+               }
+               for (const tv of planned) {
+-                const tp = parseCore(tv);
++                const tp = parseSemver(tv);
+                 if (cmp(tp, p) <= 0) {
+-                  console.error(`Planned test version ${tv} is not strictly greater than shipped release ${rel.tag_name}.`);
++                  console.error(`Planned test version ${tv} is not strictly greater than shipped release ${tag}.`);
+                   process.exit(1);
+                 }
+               }
+             }
+             console.log(highestTag);
+-          ' "$RELEASES_JSON")"
++          ')"
+ 
+-          echo "Verified source_sha=$SOURCE_SHA via stablyai/orca#$PR_NUMBER ($PR_URL); highest shipped release=$LATEST_SHIPPED"
++          echo "Verified source_sha=$SOURCE_SHA via open main-targeted PR stablyai/orca#$PR_NUMBER ($PR_TITLE); highest shipped release=$LATEST_SHIPPED"
+           {
+             echo "source_sha=$SOURCE_SHA"
+             echo "pr_number=$PR_NUMBER"
+             echo "pr_url=$PR_URL"
++            echo "pr_title=$PR_TITLE"
+             echo "workflow_sha=$WORKFLOW_SHA"
+             echo "arches_json=$ARCHES_JSON"
+             echo "latest_shipped_version=$LATEST_SHIPPED"
+@@ -640,21 +659,7 @@ jobs:
+           node-version-file: package.json
+           package-manager-cache: false
+ 
+-      - name: Resolve electron-builder download versions
+-        id: eb-versions
+-        shell: bash
+-        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+-
+-      - name: Cache electron-builder downloads
+-        uses: actions/cache@v5
+-        with:
+-          path: |
+-            ~\AppData\Local\electron\Cache
+-            ~\AppData\Local\electron-builder\Cache
+-          key: electron-builder-${{ matrix.arch == 'arm64' && 'win-arm64' || 'win' }}-${{ steps.eb-versions.outputs.versions }}
+-          restore-keys: |
+-            electron-builder-${{ matrix.arch == 'arm64' && 'win-arm64' || 'win' }}-
+-
++      # No actions/cache restore or save: keep PR builds completely isolated from main release caches.
+       - name: Install dependencies (Windows)
+         uses: nick-fields/retry@v4
+         with:
+@@ -671,11 +676,12 @@ jobs:
+           fi
+           pnpm run --if-present build:packages
+ 
+-      - name: Prepare Windows Electron native runtime
+-        uses: ./.github/actions/prepare-native-runtime
+-        with:
+-          native-runtime: electron
+-          node-version: ${{ steps.setup-node.outputs.node-version }}
++      - name: Prepare Windows Electron native runtime (no shared cache)
++        shell: pwsh
++        run: |
++          $ErrorActionPreference = 'Stop'
++          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+       - name: Install mobile dependencies
+         uses: ./.github/actions/install-mobile-dependencies
+@@ -721,6 +727,9 @@ jobs:
+           }
+           New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+ 
++          # Intentionally do NOT override win.signtoolOptions.publisherName here: source_sha itself
++          # must configure the dual bridge publisherName list (e.g. PR #63803) so the audit proves
++          # the target commit's real config rather than faking it in the wrapper.
+           $wrapperConfig = Join-Path $env:RUNNER_TEMP 'e2etest-builder.config.cjs'
+           @'
+           const base = require(process.env.ORCA_BASE_EB_CONFIG);
+@@ -750,9 +759,11 @@ jobs:
+           @'
+           const crypto = require('node:crypto');
+           const fs = require('node:fs');
++          const { createRequire } = require('node:module');
+           const path = require('node:path');
+           const { execFileSync } = require('node:child_process');
+-          const yaml = require('js-yaml');
++          const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
++          const { parse: parseYaml } = wsRequire('yaml');
+ 
+           const [exePath, manifestPath, expectedArch, expectedVersion, expectedExeName] = process.argv.slice(2);
+           const sevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
+@@ -862,8 +873,8 @@ jobs:
+               throw new Error(`Unpacked package.json version mismatch: got '${unpackedPkg.version}', expected '${expectedVersion}'`);
+             }
+ 
+-            // 3. Inspect app-update.yml with real YAML parser.
+-            const appUpdate = yaml.load(fs.readFileSync(extractFile('resources/app-update.yml'), 'utf8'));
++            // 3. Inspect app-update.yml with declared workspace yaml parser.
++            const appUpdate = parseYaml(fs.readFileSync(extractFile('resources/app-update.yml'), 'utf8'));
+             const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
+             if (appUpdate?.provider !== 'github' || appUpdate?.owner !== 'stablyai' || appUpdate?.repo !== 'orca') {
+               throw new Error(`app-update.yml unexpected publish target: ${JSON.stringify(appUpdate)}`);
+@@ -872,7 +883,7 @@ jobs:
+               throw new Error(`app-update.yml arm64 channel mismatch: got '${appUpdate?.channel}', expected 'latest-arm64'`);
+             }
+             if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
+-              throw new Error(`app-update.yml publisherName mismatch: got ${JSON.stringify(appUpdate?.publisherName)}`);
++              throw new Error(`app-update.yml publisherName mismatch (source_sha must include the bridge dual-publisher config): got ${JSON.stringify(appUpdate?.publisherName)}`);
+             }
+ 
+             // 4. Inspect Orca.exe PE machine architecture.
+@@ -884,7 +895,7 @@ jobs:
+             }
+ 
+             // 5. Validate emitted updater YAML with real YAML semantics.
+-            const mf = yaml.load(fs.readFileSync(manifestPath, 'utf8'));
++            const mf = parseYaml(fs.readFileSync(manifestPath, 'utf8'));
+             if (!mf || typeof mf !== 'object') throw new Error('Manifest is not a YAML object');
+             if ('packages' in mf) throw new Error('Manifest must not contain packages');
+             if (mf.version !== expectedVersion) throw new Error(`Manifest version '${mf.version}' !== '${expectedVersion}'`);
+@@ -1110,7 +1121,8 @@ jobs:
+           name: e2etest-unsigned-bundle-${{ github.run_id }}
+           path: ${{ runner.temp }}/e2etest-bundle
+           compression-level: 0
+-          retention-days: 3
++          # Match the 30-day GitHub Actions environment approval window so valid approvals never hit an expired bundle.
++          retention-days: 30
+           if-no-files-found: error
+           overwrite: false
+ 
+@@ -1120,6 +1132,7 @@ jobs:
+           BUNDLE_ARTIFACT_ID: ${{ steps.upload-bundle.outputs.artifact-id }}
+           DIGESTS_SHA256: ${{ steps.hash-bundle.outputs.digests_sha256 }}
+           PR_URL: ${{ needs.preflight-e2etest.outputs.pr_url }}
++          PR_TITLE: ${{ needs.preflight-e2etest.outputs.pr_title }}
+           LATEST_SHIPPED: ${{ needs.preflight-e2etest.outputs.latest_shipped_version }}
+         run: |
+           node -e '
+@@ -1128,9 +1141,14 @@ jobs:
+             const lines = [
+               "### Azure Artifact Signing — e2etest Approval Dossier",
+               "",
++              "> **Reviewer checklist before approving `windows-signing`:**",
++              "> 1. Verify the open main-targeted PR number, title, and exact `source_sha` diff in `stablyai/orca`.",
++              "> 2. Confirm all versions carry `+e2etest` and are strictly above `" + process.env.LATEST_SHIPPED + "`.",
++              "> 3. Confirm the immutable bundle artifact ID and `manifest-digests.json` SHA-256 below match the run being approved.",
++              "",
+               `- **Workflow SHA (main)**: \`${doc.workflowSha}\``,
+               `- **Source SHA**: \`${doc.sourceSha}\``,
+-              `- **Verified non-fork PR**: [#${doc.prNumber}](${process.env.PR_URL})`,
++              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${process.env.PR_TITLE}`,
+               `- **Run ID / Attempt**: \`${doc.runId}\` / \`${doc.runAttempt}\``,
+               `- **Immutable Bundle Artifact ID**: \`${process.env.BUNDLE_ARTIFACT_ID}\``,
+               `- **manifest-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
+@@ -1485,6 +1503,14 @@ jobs:
+               if (machine !== expectedMachine) {
+                 throw new Error(`${rel}: Orca.exe PE arch 0x${machine.toString(16)} !== 0x${expectedMachine.toString(16)}`);
+               }
++              const trademarks = execFileSync(
++                'powershell.exe',
++                ['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:CHK_ORCA).VersionInfo.LegalTrademarks'],
++                { encoding: 'utf8', env: { ...process.env, CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
++              ).trim();
++              if (!trademarks.includes('E2E TEST BUILD')) {
++                throw new Error(`${rel}: extracted Orca.exe missing E2E TEST BUILD LegalTrademarks (got '${trademarks}')`);
++              }
+             } finally {
+               fs.rmSync(tmpDir, { recursive: true, force: true });
+             }
+diff --git a/.github/workflows/windows-signing-rehearsal.yml b/.github/workflows/windows-signing-rehearsal.yml
+index 88efc4d052f..5064b1948f9 100644
+--- a/.github/workflows/windows-signing-rehearsal.yml
++++ b/.github/workflows/windows-signing-rehearsal.yml
+@@ -51,9 +51,10 @@ jobs:
+       resolved_sha: ${{ steps.resolve-ref.outputs.resolved_sha }}
+       pr_number: ${{ steps.resolve-ref.outputs.pr_number }}
+       pr_url: ${{ steps.resolve-ref.outputs.pr_url }}
++      pr_title: ${{ steps.resolve-ref.outputs.pr_title }}
+       workflow_sha: ${{ steps.resolve-ref.outputs.workflow_sha }}
+     steps:
+-      - name: Validate quota gate, run attempt, source SHA, PR ancestry, and version override
++      - name: Validate quota gate, run attempt, exact open PR head targeting main, and version override
+         id: resolve-ref
+         env:
+           CONFIRM: ${{ inputs.confirm-quota-spend }}
+@@ -79,106 +80,124 @@ jobs:
+             echo "::error::Unsupported signing-policy-slug '$SIGNING_POLICY'."
+             exit 1
+           fi
++          # Apply the same trusted-main dispatch and exact open PR head gate to every credentialed path (both release-signing and test-signing).
++          if [ "$GITHUB_REPO_FULL" != "stablyai/orca" ] || [ "$GITHUB_REF_FULL" != "refs/heads/main" ]; then
++            echo "::error::windows-signing-rehearsal.yml must be dispatched from stablyai/orca refs/heads/main (got $GITHUB_REPO_FULL $GITHUB_REF_FULL)."
++            exit 1
++          fi
+ 
+-          E2E_VER_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(-|\+)e2etest(\.[0-9A-Za-z-]+)*$'
+-          if [ -n "$VERSION_OVERRIDE" ] && ! [[ "$VERSION_OVERRIDE" =~ $E2E_VER_RE ]]; then
+-            echo "::error::version-override '$VERSION_OVERRIDE' must be a valid semver carrying an -e2etest or +e2etest suffix."
++          if [ -n "$VERSION_OVERRIDE" ]; then
++            # Enforce strict SemVer 2.0.0 (no leading zeros) plus an -e2etest or +e2etest marker.
++            node -e '
++              const v = process.argv[1];
++              const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
++              const m = SEMVER_RE.exec(v);
++              const pre = m?.[4] || "";
++              const build = m?.[5] || "";
++              const hasMarker = /(^|\.)e2etest(\.|$)/.test(pre) || /(^|\.)e2etest(\.|$)/.test(build);
++              if (!m || !hasMarker) {
++                console.error(`version-override "${v}" must be strict SemVer 2.0.0 carrying an e2etest prerelease or build-metadata identifier.`);
++                process.exit(1);
++              }
++            ' "$VERSION_OVERRIDE"
++          fi
++
++          if ! [[ "$INPUT_REF" =~ ^[0-9a-f]{40}$ ]]; then
++            echo "::error::ref must be a full 40-char lowercase hex commit SHA of an open non-fork PR targeting main (got '$INPUT_REF')."
+             exit 1
+           fi
++          RESOLVED_SHA="$INPUT_REF"
++          gh api "repos/stablyai/orca/commits/${RESOLVED_SHA}" --jq '.sha' > /dev/null
+ 
+-          PR_NUMBER=""
+-          PR_URL=""
++          # Stream paginated PR arrays with --slurp over stdin (no E2BIG or concatenated-JSON failure).
++          # Require RESOLVED_SHA to be EXACTLY the current head SHA of an OPEN non-fork PR targeting main.
++          VERIFIED_PR="$(gh api --paginate --slurp "repos/stablyai/orca/commits/${RESOLVED_SHA}/pulls" | node -e '
++            const fs = require("node:fs");
++            const sha = process.argv[1];
++            const pages = JSON.parse(fs.readFileSync(0, "utf8"));
++            const pulls = Array.isArray(pages) ? pages.flat() : [];
++            const match = pulls.find((pr) =>
++              pr &&
++              pr.state === "open" &&
++              pr.base?.repo?.full_name === "stablyai/orca" &&
++              pr.base?.ref === "main" &&
++              pr.head?.repo?.full_name === "stablyai/orca" &&
++              pr.head?.sha === sha
++            );
++            if (!match) {
++              console.error(`Commit ${sha} is not the exact current head SHA of any open non-fork PR targeting main in stablyai/orca.`);
++              process.exit(1);
++            }
++            const safeTitle = String(match.title || "")
++              .replace(/[\r\n\t`]/g, " ")
++              .replace(/\s+/g, " ")
++              .trim()
++              .slice(0, 120);
++            console.log(JSON.stringify({ number: match.number, url: match.html_url, title: safeTitle }));
++          ' "$RESOLVED_SHA")"
++          PR_NUMBER="$(echo "$VERIFIED_PR" | jq -r '.number')"
++          PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
++          PR_TITLE="$(echo "$VERIFIED_PR" | jq -r '.title')"
+ 
+           if [ "$SIGNING_POLICY" = "release-signing" ]; then
+-            if [ "$GITHUB_REPO_FULL" != "stablyai/orca" ] || [ "$GITHUB_REF_FULL" != "refs/heads/main" ]; then
+-              echo "::error::release-signing rehearsal must be dispatched from stablyai/orca refs/heads/main (got $GITHUB_REPO_FULL $GITHUB_REF_FULL)."
+-              exit 1
+-            fi
+-            if [ -z "$VERSION_OVERRIDE" ]; then
+-              echo "::error::release-signing rehearsal requires an explicit e2etest version-override (e.g. 1.4.902+e2etest)."
++            if [ "$VERSION_OVERRIDE" != "1.4.902+e2etest" ]; then
++              echo "::error::release-signing bridge rehearsal requires version-override to be exactly '1.4.902+e2etest' (got '$VERSION_OVERRIDE')."
+               exit 1
+             fi
+-            if ! [[ "$INPUT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+-              echo "::error::release-signing rehearsal requires ref to be a full 40-char lowercase hex commit SHA in stablyai/orca (got '$INPUT_REF')."
+-              exit 1
+-            fi
+-            RESOLVED_SHA="$INPUT_REF"
+-            gh api "repos/stablyai/orca/commits/${RESOLVED_SHA}" --jq '.sha' > /dev/null
+-
+-            PR_JSON="$(gh api --paginate "repos/stablyai/orca/commits/${RESOLVED_SHA}/pulls")"
+-            VERIFIED_PR="$(node -e '
+-              const { execFileSync } = require("node:child_process");
+-              const sha = process.argv[1];
+-              const pulls = JSON.parse(process.argv[2]);
+-              const candidates = pulls.filter((pr) =>
+-                pr &&
+-                pr.base?.repo?.full_name === "stablyai/orca" &&
+-                pr.head?.repo?.full_name === "stablyai/orca" &&
+-                (pr.state === "open" || pr.merged_at != null)
+-              );
+-              for (const pr of candidates) {
+-                const headSha = pr.head?.sha;
+-                if (!/^[0-9a-f]{40}$/.test(headSha || "")) continue;
+-                const cmp = JSON.parse(execFileSync("gh", ["api", `repos/stablyai/orca/compare/${sha}...${headSha}`], {
+-                  encoding: "utf8",
+-                  env: process.env,
+-                }));
+-                if ((cmp.status === "identical" || cmp.status === "ahead") && cmp.merge_base_commit?.sha === sha) {
+-                  console.log(JSON.stringify({ number: pr.number, url: pr.html_url }));
+-                  process.exit(0);
+-                }
+-              }
+-              console.error(`Commit ${sha} is not the head or ancestor of any open or merged non-fork PR in stablyai/orca.`);
+-              process.exit(1);
+-            ' "$RESOLVED_SHA" "$PR_JSON")"
+-            PR_NUMBER="$(echo "$VERIFIED_PR" | jq -r '.number')"
+-            PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
+ 
+-            # Preflight: ensure version-override is strictly greater than all recent published releases.
+-            RELEASES_JSON="$(gh api "repos/stablyai/orca/releases?per_page=25")"
+-            node -e '
++            # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
++            gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
++              const fs = require("node:fs");
+               const ver = process.argv[1];
+-              const releases = JSON.parse(process.argv[2]).filter((r) => !r.draft);
+-              const parseCore = (v) => {
+-                const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec((v || "").trim());
++              const tags = JSON.parse(fs.readFileSync(0, "utf8"));
++              const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
++              const parseSemver = (v) => {
++                const m = SEMVER_RE.exec((v || "").trim());
+                 if (!m) return null;
+-                return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] || "" };
++                return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
+               };
++              const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
+               const cmp = (a, b) => {
+                 for (const k of ["major", "minor", "patch"]) {
+                   if (a[k] !== b[k]) return a[k] - b[k];
+                 }
+-                if (a.pre === b.pre) return 0;
+-                if (!a.pre) return 1;
+-                if (!b.pre) return -1;
+-                return a.pre.localeCompare(b.pre);
++                if (a.pre.length === 0 && b.pre.length === 0) return 0;
++                if (a.pre.length === 0) return 1;
++                if (b.pre.length === 0) return -1;
++                const len = Math.max(a.pre.length, b.pre.length);
++                for (let i = 0; i < len; i++) {
++                  if (i >= a.pre.length) return -1;
++                  if (i >= b.pre.length) return 1;
++                  const ai = a.pre[i], bi = b.pre[i];
++                  if (ai === bi) continue;
++                  const an = isNum(ai), bn = isNum(bi);
++                  if (an && bn) return Number(ai) - Number(bi);
++                  if (an) return -1;
++                  if (bn) return 1;
++                  return ai < bi ? -1 : 1;
++                }
++                return 0;
+               };
+-              const target = parseCore(ver);
++              const target = parseSemver(ver);
+               if (!target) { console.error(`Unparseable version-override ${ver}`); process.exit(1); }
+-              for (const rel of releases) {
+-                const p = parseCore(rel.tag_name);
++              for (const tag of tags) {
++                const p = parseSemver(tag);
+                 if (!p) continue;
+                 if (cmp(target, p) <= 0) {
+-                  console.error(`version-override ${ver} is not strictly greater than published release ${rel.tag_name}.`);
++                  console.error(`version-override ${ver} is not strictly greater than published release ${tag}.`);
+                   process.exit(1);
+                 }
+               }
+-              console.log(`Preflight OK: ${ver} is strictly above all ${releases.length} recent published releases.`);
+-            ' "$VERSION_OVERRIDE" "$RELEASES_JSON"
+-          else
+-            TARGET_REF="${INPUT_REF:-$DEFAULT_SHA}"
+-            RESOLVED_SHA="$(gh api "repos/${GITHUB_REPO_FULL}/commits/${TARGET_REF}" --jq '.sha')"
+-            if ! [[ "$RESOLVED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+-              echo "::error::Could not resolve ref '$TARGET_REF' to a 40-char commit SHA (got '$RESOLVED_SHA')."
+-              exit 1
+-            fi
++              console.log(`Preflight OK: ${ver} is strictly above all ${tags.length} recent published releases.`);
++            ' "$VERSION_OVERRIDE"
+           fi
+ 
+-          echo "Resolved SHA=$RESOLVED_SHA policy=$SIGNING_POLICY pr=#${PR_NUMBER:-none}"
++          echo "Resolved SHA=$RESOLVED_SHA policy=$SIGNING_POLICY pr=#$PR_NUMBER ($PR_TITLE)"
+           {
+             echo "resolved_sha=$RESOLVED_SHA"
+             echo "pr_number=$PR_NUMBER"
+             echo "pr_url=$PR_URL"
++            echo "pr_title=$PR_TITLE"
+             echo "workflow_sha=$DEFAULT_SHA"
+           } >> "$GITHUB_OUTPUT"
+ 
+@@ -249,25 +268,7 @@ jobs:
+           node-version-file: package.json
+           package-manager-cache: false
+ 
+-      - name: Resolve electron-builder download versions
+-        id: eb-versions
+-        shell: bash
+-        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+-
+-      - name: Cache electron-builder downloads
+-        uses: actions/cache@v5
+-        with:
+-          path: |
+-            ~\AppData\Local\electron\Cache
+-            ~\AppData\Local\electron-builder\Cache
+-          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+-          restore-keys: |
+-            electron-builder-win-
+-
+-      - name: Prune stale Electron downloads
+-        shell: bash
+-        run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
+-
++      # No actions/cache restore or save: keep PR builds completely isolated from main caches.
+       - name: Install dependencies
+         uses: nick-fields/retry@v4
+         with:
+@@ -300,6 +301,9 @@ jobs:
+           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
++          # Intentionally do NOT override win.signtoolOptions.publisherName here: release-signing
++          # requires resolved_sha itself to configure dual bridge publisherName (e.g. PR #63803) so
++          # the audit proves the target commit's real config rather than faking it in the wrapper.
+           $ebConfig = 'config/electron-builder.config.cjs'
+           if (-not [string]::IsNullOrWhiteSpace($env:ORCA_LOCAL_BUILD_VERSION)) {
+             $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
+@@ -399,8 +403,10 @@ jobs:
+           @'
+           const crypto = require('node:crypto');
+           const fs = require('node:fs');
++          const { createRequire } = require('node:module');
+           const path = require('node:path');
+-          const yaml = require('js-yaml');
++          const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
++          const { parse: parseYaml } = wsRequire('yaml');
+ 
+           const [innerStage, unpackedStage] = process.argv.slice(2);
+           const policy = process.env.SIGNING_POLICY;
+@@ -480,19 +486,22 @@ jobs:
+             }
+           }
+ 
+-          const appUpdate = yaml.load(fs.readFileSync(path.join(winUnpacked, 'resources', 'app-update.yml'), 'utf8'));
++          const appUpdate = parseYaml(fs.readFileSync(path.join(winUnpacked, 'resources', 'app-update.yml'), 'utf8'));
+           if (policy === 'release-signing') {
+             const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
+             if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
+-              throw new Error(`release-signing rehearsal requires bridge publisherName, got ${JSON.stringify(appUpdate?.publisherName)}`);
++              throw new Error(`release-signing rehearsal requires resolved_sha to include bridge dual publisherName, got ${JSON.stringify(appUpdate?.publisherName)}`);
+             }
+           }
+ 
+-          const mf = yaml.load(fs.readFileSync(path.join(unpackedStage, 'latest.yml'), 'utf8'));
++          const mf = parseYaml(fs.readFileSync(path.join(unpackedStage, 'latest.yml'), 'utf8'));
+           const protocol = Number(mf?.vendor?.daemonProtocolVersion || 0);
+           if (!Number.isInteger(protocol) || protocol < 1) {
+             throw new Error(`Missing vendor.daemonProtocolVersion in built latest.yml`);
+           }
++          if (policy === 'release-signing' && protocol !== 74) {
++            throw new Error(`release-signing bridge rehearsal requires daemonProtocolVersion === 74 (compatible with shipped v1.4.306), got ${protocol}`);
++          }
+ 
+           const innerFiles = hashTree(innerStage);
+           fs.writeFileSync(path.join(unpackedStage, 'inner-digests.json'), JSON.stringify({ files: innerFiles }, null, 2) + '\n');
+@@ -517,6 +526,7 @@ jobs:
+         with:
+           name: orca-windows-inner-unsigned-${{ github.run_id }}
+           path: ${{ runner.temp }}/rehearsal-inner-stage/**
++          include-hidden-files: true
+           retention-days: 3
+           if-no-files-found: error
+           overwrite: false
+@@ -527,6 +537,7 @@ jobs:
+         with:
+           name: orca-windows-unpacked-unsigned-${{ github.run_id }}
+           path: ${{ runner.temp }}/rehearsal-unpacked-stage/**
++          include-hidden-files: true
+           compression-level: 1
+           retention-days: 3
+           if-no-files-found: error
+@@ -607,10 +618,15 @@ jobs:
+           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${INNER_ARTIFACT_ID}/zip" > "${WORK}/inner.zip"
+           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${UNPACKED_ARTIFACT_ID}/zip" > "${WORK}/unpacked.zip"
+ 
+-      - name: Extract and verify SHA-256 of every staged file before any signing call
++      - name: Extract, verify digests, dotfiles, source revisions, and inner inventory before any signing call
+         shell: pwsh
+         env:
+           UNPACKED_DIGESTS_SHA256: ${{ needs.build-unsigned.outputs.unpacked_digests_sha256 }}
++          SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
++          BUILT_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
++          EXPECTED_PROTOCOL: ${{ needs.build-unsigned.outputs.daemon_protocol_version }}
++          WORKFLOW_SHA: ${{ needs.quota-gate.outputs.workflow_sha }}
++          SOURCE_SHA: ${{ needs.quota-gate.outputs.resolved_sha }}
+         run: |
+           $ErrorActionPreference = 'Stop'
+           $work = Join-Path $env:RUNNER_TEMP 'rehearsal-download'
+@@ -624,7 +640,7 @@ jobs:
+           & $sevenZip x -y "-o$unpackedDir" (Join-Path $work 'unpacked.zip') | Out-Null
+           if ($LASTEXITCODE -ne 0) { throw "Failed to extract unpacked.zip (exit $LASTEXITCODE)" }
+ 
+-          $verifyScript = Join-Path $work 'verify-digests.cjs'
++          $verifyScript = Join-Path $work 'verify-digests-and-inventory.cjs'
+           @'
+           const crypto = require('node:crypto');
+           const fs = require('node:fs');
+@@ -632,6 +648,9 @@ jobs:
+ 
+           const [innerDir, unpackedDir] = process.argv.slice(2);
+           const expectedRootHash = process.env.UNPACKED_DIGESTS_SHA256;
++          const policy = process.env.SIGNING_POLICY;
++          const builtVersion = process.env.BUILT_VERSION;
++          const expectedProtocol = Number(process.env.EXPECTED_PROTOCOL);
+ 
+           function verifyTree(dir, expectedFiles, ignoreRel = new Set()) {
+             const actual = [];
+@@ -653,31 +672,91 @@ jobs:
+             if (JSON.stringify(actual) !== JSON.stringify(expectedPaths)) {
+               throw new Error(`File set mismatch in ${dir} (expected ${expectedPaths.length}, got ${actual.length})`);
+             }
++            const hashByRel = new Map();
+             for (const rec of expectedFiles) {
+               const data = fs.readFileSync(path.join(dir, rec.relPath));
+               const sha = crypto.createHash('sha256').update(data).digest('hex');
+               if (data.length !== rec.size || sha !== rec.sha256) {
+                 throw new Error(`Digest mismatch for ${rec.relPath}: expected ${rec.sha256}, got ${sha}`);
+               }
++              hashByRel.set(rec.relPath, sha);
+             }
++            return hashByRel;
+           }
+ 
++          // 1. Verify root digest + both full file trees (including hidden dotfiles).
+           const unpackedManifestBytes = fs.readFileSync(path.join(unpackedDir, 'unpacked-digests.json'));
+           const actualRootHash = crypto.createHash('sha256').update(unpackedManifestBytes).digest('hex');
+           if (actualRootHash !== expectedRootHash) {
+             throw new Error(`unpacked-digests.json SHA-256 mismatch: got ${actualRootHash}, expected ${expectedRootHash}`);
+           }
+           const unpackedManifest = JSON.parse(unpackedManifestBytes.toString('utf8'));
+-          verifyTree(unpackedDir, unpackedManifest.files, new Set(['unpacked-digests.json']));
++          const unpackedHashes = verifyTree(unpackedDir, unpackedManifest.files, new Set(['unpacked-digests.json']));
+ 
+           const innerManifest = JSON.parse(fs.readFileSync(path.join(unpackedDir, 'inner-digests.json'), 'utf8'));
+-          verifyTree(innerDir, innerManifest.files);
+-          console.log(`Verified ${innerManifest.files.length} inner files and ${unpackedManifest.files.length} unpacked files against SHA-256 digests.`);
++          const innerHashes = verifyTree(innerDir, innerManifest.files);
++
++          // 2. Verify main checkout compatibility contract matches built daemonProtocolVersion BEFORE spending.
++          const mainContract = JSON.parse(
++            fs.readFileSync(path.join(process.cwd(), 'src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'), 'utf8')
++          );
++          if (mainContract.daemonProtocolVersion !== expectedProtocol) {
++            throw new Error(`Pre-spend protocol mismatch: main contract=${mainContract.daemonProtocolVersion} vs built=${expectedProtocol}`);
++          }
++          if (policy === 'release-signing' && (builtVersion !== '1.4.902+e2etest' || expectedProtocol !== 74)) {
++            throw new Error(`Pre-spend release-signing gate failed: version=${builtVersion}, protocol=${expectedProtocol}`);
++          }
++
++          // 3. Independently verify inner-signing-list.txt safety and byte-for-byte identity against win-unpacked.
++          const listLines = fs.readFileSync(path.join(unpackedDir, 'inner-signing-list.txt'), 'utf8')
++            .split(/\r?\n/)
++            .map((l) => l.trim())
++            .filter(Boolean);
++          const expectedInnerSet = new Set(['uninstaller/orca-uninstaller.exe']);
++          for (const rawRel of listLines) {
++            const norm = rawRel.replaceAll('\\', '/');
++            if (norm.startsWith('/') || /^[A-Za-z]:/.test(norm) || norm.split('/').includes('..')) {
++              throw new Error(`Unsafe relative path in inner-signing-list.txt: ${rawRel}`);
++            }
++            if (!/\.(exe|dll|node)$/i.test(norm)) {
++              throw new Error(`Non-PE path in inner-signing-list.txt: ${rawRel}`);
++            }
++            expectedInnerSet.add(norm);
++            const innerSha = innerHashes.get(norm);
++            const unpackedSha = unpackedHashes.get(`win-unpacked/${norm}`);
++            if (!innerSha || !unpackedSha || innerSha !== unpackedSha) {
++              throw new Error(`Pre-spend byte mismatch between inner and win-unpacked for ${norm}`);
++            }
++          }
++          if (innerHashes.size !== expectedInnerSet.size) {
++            throw new Error(`Unexpected extra files in inner artifact (inner=${innerHashes.size}, expected=${expectedInnerSet.size})`);
++          }
++          for (const req of ['Orca.exe', 'resources/bin/orca.exe', 'resources/bin/orca-agent-hook.exe', 'resources/bin/orca-terminal-host.exe']) {
++            if (!expectedInnerSet.has(req)) throw new Error(`Canonical PE missing from inner inventory: ${req}`);
++          }
++          if (![...expectedInnerSet].some((p) => p.endsWith('conpty_console_list.node'))) {
++            throw new Error('Canonical node-pty conpty_console_list.node missing from inner inventory');
++          }
++          if (!innerHashes.has('uninstaller/orca-uninstaller.exe')) {
++            throw new Error('Missing uninstaller/orca-uninstaller.exe in inner artifact');
++          }
++
++          // 4. Verify hidden dotfiles round-tripped cleanly (e.g. .claude-plugin).
++          const dotfiles = [...unpackedHashes.keys()].filter((k) => k.split('/').some((seg) => seg.startsWith('.')));
++          console.log(`Pre-spend verification OK: workflowSha=${process.env.WORKFLOW_SHA} sourceSha=${process.env.SOURCE_SHA} inner=${innerHashes.size} unpacked=${unpackedHashes.size} dotfiles=${dotfiles.length} version=${builtVersion} protocol=${expectedProtocol}`);
+           '@ | Set-Content -LiteralPath $verifyScript -Encoding utf8
+ 
+           node $verifyScript $innerDir $unpackedDir
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
++          # Verify every staged inner binary and uninstaller is NotSigned before submitting to SignPath.
++          foreach ($f in (Get-ChildItem -LiteralPath $innerDir -Recurse -File)) {
++            $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
++            if ($sig.Status -ne 'NotSigned') {
++              throw "Refusing already-signed file in unsigned inner artifact: $($f.FullName) ($($sig.Status))"
++            }
++          }
++
+           New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+           Copy-Item -Path (Join-Path $unpackedDir 'win-unpacked') -Destination 'dist\win-unpacked' -Recurse -Force
+           Copy-Item -LiteralPath (Join-Path $unpackedDir 'inner-signing-list.txt') -Destination 'inner-signing-list.txt' -Force
+@@ -693,21 +772,8 @@ jobs:
+           node-version-file: package.json
+           package-manager-cache: false
+ 
+-      - name: Resolve electron-builder download versions
+-        id: eb-versions
+-        shell: bash
+-        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+-
+-      - name: Cache electron-builder downloads
+-        uses: actions/cache@v5
+-        with:
+-          path: |
+-            ~\AppData\Local\electron\Cache
+-            ~\AppData\Local\electron-builder\Cache
+-          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+-          restore-keys: |
+-            electron-builder-win-
+-
++      # Intentionally do NOT restore build-owned electron-builder tool caches in the credentialed job;
++      # electron-builder downloads fresh NSIS/7za tools here so no untrusted cache bytes can run.
+       - name: Install trusted main dependencies for prepackaged NSIS rebuild
+         uses: nick-fields/retry@v4
+         with:
+@@ -806,6 +872,13 @@ jobs:
+         env:
+           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+         run: |
++          function Get-ExactSubjectCn([string]$subject) {
++            if ([string]::IsNullOrWhiteSpace($subject)) { return $null }
++            $m = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
++            if (-not $m.Success) { return $null }
++            if ($m.Groups[1].Success) { return $m.Groups[1].Value }
++            return $m.Groups[2].Value.Trim()
++          }
+           $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
+           $root = Resolve-Path 'dist/win-unpacked'
+           $failures = New-Object System.Collections.Generic.List[string]
+@@ -820,12 +893,13 @@ jobs:
+             }
+             $signed = Get-Item -LiteralPath @($candidates)[0]
+             $signature = Get-AuthenticodeSignature -FilePath $signed.FullName
+-            if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*'))) {
+-              $failures.Add("returned without a valid SignPath signature: $relative")
++            $cn = if ($signature.SignerCertificate) { Get-ExactSubjectCn $signature.SignerCertificate.Subject } else { $null }
++            if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
++              $failures.Add("returned without a valid SignPath Foundation exact CN signature: $relative (CN='$cn')")
+               continue
+             }
+             Copy-Item -Path $signed.FullName -Destination (Join-Path $root $relative) -Force
+-            Write-Host ("{0,-14} {1}  <{2}>" -f $signature.Status, $relative, $signature.SignerCertificate.Subject)
++            Write-Host ("{0,-14} {1}  <CN={2}>" -f $signature.Status, $relative, $cn)
+           }
+           if ($failures.Count -gt 0) {
+             $failures | ForEach-Object { Write-Host "::error::$_" }
+@@ -850,8 +924,11 @@ jobs:
+           }
+           $signed = Get-Item -LiteralPath @($candidates)[0]
+           $signature = Get-AuthenticodeSignature -FilePath $signed.FullName
+-          if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*'))) {
+-            throw 'The returned NSIS uninstaller carries no valid SignPath signature.'
++          $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '' }
++          $cnMatch = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
++          $cn = if ($cnMatch.Success) { if ($cnMatch.Groups[1].Success) { $cnMatch.Groups[1].Value } else { $cnMatch.Groups[2].Value.Trim() } } else { $null }
++          if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
++            throw "The returned NSIS uninstaller carries no valid SignPath Foundation exact CN signature (Status=$($signature.Status), CN='$cn')."
+           }
+           $signedDir = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\signed'
+           New-Item -ItemType Directory -Force -Path $signedDir | Out-Null
+@@ -862,11 +939,14 @@ jobs:
+         shell: pwsh
+         env:
+           ORCA_WIN_UNINSTALLER_SIGNED_PATH: ${{ runner.temp }}\uninstaller-signing\signed\orca-uninstaller.exe
+-          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.version-override }}
++          # Always pass built_version so prepackaged rebuild matches the built ref even when version-override is blank;
++          # keep explicit e2etest branding conditional on version-override.
++          ORCA_LOCAL_BUILD_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
++          VERSION_OVERRIDE: ${{ inputs.version-override }}
+         run: |
+           $ErrorActionPreference = 'Stop'
+           $ebConfig = 'config/electron-builder.config.cjs'
+-          if (-not [string]::IsNullOrWhiteSpace($env:ORCA_LOCAL_BUILD_VERSION)) {
++          if (-not [string]::IsNullOrWhiteSpace($env:VERSION_OVERRIDE)) {
+             $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
+             $wrapperConfig = Join-Path $env:RUNNER_TEMP 'rehearsal-e2etest-builder.config.cjs'
+             $wrapperJs = @'
+@@ -1060,13 +1140,12 @@ jobs:
+           }
+ 
+           Set-Content -LiteralPath 'dist/latest.yml' -Value $latestYml -NoNewline
+-          Copy-Item -LiteralPath 'dist/latest.yml' -Destination 'dist/stable.yml' -Force
+ 
+-          # Validate regenerated YAML structurally with js-yaml.
++          # Validate regenerated YAML structurally with workspace yaml BEFORE publishing stable.yml copy.
+           node -e '
+             const fs = require("node:fs");
+-            const yaml = require("js-yaml");
+-            const mf = yaml.load(fs.readFileSync("dist/latest.yml", "utf8"));
++            const { parse: parseYaml } = require("yaml");
++            const mf = parseYaml(fs.readFileSync("dist/latest.yml", "utf8"));
+             if (mf.version !== process.env.BUILT_VERSION) throw new Error(`Manifest version mismatch: ${mf.version} !== ${process.env.BUILT_VERSION}`);
+             if (!Array.isArray(mf.files) || mf.files.length !== 1) throw new Error("Expected 1 files entry");
+             if (mf.files[0].url !== "orca-windows-setup.exe" || mf.path !== "orca-windows-setup.exe") throw new Error("Unexpected url/path");
+@@ -1080,7 +1159,9 @@ jobs:
+           ' $hash $installer.Length $blockmap.Length
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-      - name: Verify signatures and bridge metadata end to end
++          Copy-Item -LiteralPath 'dist/latest.yml' -Destination 'dist/stable.yml' -Force
++
++      - name: Verify signatures and bridge metadata statically (no installer execution in credentialed job)
+         shell: pwsh
+         env:
+           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+@@ -1091,10 +1172,20 @@ jobs:
+           $advisories = New-Object System.Collections.Generic.List[string]
+           $requireValid = $env:SIGNING_POLICY -eq 'release-signing'
+ 
++          # Exact CN extraction (no substring matching) matching X.509 RDN parsing.
++          function Get-ExactSubjectCn([string]$subject) {
++            if ([string]::IsNullOrWhiteSpace($subject)) { return $null }
++            $m = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
++            if (-not $m.Success) { return $null }
++            if ($m.Groups[1].Success) { return $m.Groups[1].Value }
++            return $m.Groups[2].Value.Trim()
++          }
++
+           function Test-Signature([string]$label, [string]$path, [switch]$Advisory) {
+             $signature = Get-AuthenticodeSignature -FilePath $path
+             $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
+-            $line = "{0,-14} {1}  <{2}>" -f $signature.Status, $label, $subject
++            $cn = Get-ExactSubjectCn $subject
++            $line = "{0,-14} {1}  <CN={2}>" -f $signature.Status, $label, $cn
+             $script:report.Add($line)
+             Write-Host $line
+             $problem = $null
+@@ -1102,8 +1193,8 @@ jobs:
+               $problem = "unsigned: $label"
+             } elseif ($script:requireValid -and $signature.Status -ne 'Valid') {
+               $problem = "not Valid under release-signing: $label ($($signature.Status))"
+-            } elseif ($script:requireValid -and $subject -notlike '*CN=SignPath Foundation*') {
+-              $problem = "unexpected signer: $label ($subject)"
++            } elseif ($script:requireValid -and $cn -ne 'SignPath Foundation') {
++              $problem = "unexpected exact CN: $label (CN='$cn', Subject='$subject')"
+             }
+             if ($null -eq $problem) { return }
+             if ($Advisory) {
+@@ -1134,8 +1225,8 @@ jobs:
+           if ($requireValid) {
+             node -e '
+               const fs = require("node:fs");
+-              const yaml = require("js-yaml");
+-              const appUpdate = yaml.load(fs.readFileSync("extracted-app/resources/app-update.yml", "utf8"));
++              const { parse: parseYaml } = require("yaml");
++              const appUpdate = parseYaml(fs.readFileSync("extracted-app/resources/app-update.yml", "utf8"));
+               const expected = ["SignPath Foundation", "Lovecast Inc. d/b/a Stably AI"];
+               if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expected)) {
+                 throw new Error(`Signed installer app-update.yml lost bridge publisherName: ${JSON.stringify(appUpdate?.publisherName)}`);
+@@ -1155,10 +1246,10 @@ jobs:
+             $failures.Add('the sign hook did not embed the signed uninstaller into the rebuilt installer')
+           } else {
+             Test-Signature 'relayed: orca-uninstaller.exe' $signedUninstaller
++            Copy-Item -LiteralPath $receipt -Destination 'uninstaller.embedded-sha256' -Force
+           }
+ 
+-          $installedUninstaller = $null
+-          $installedVia = $null
++          # Static NSIS extraction only inside credentialed job; silent-install verification runs in a separate secretless job.
+           $expectedDigest = if (Test-Path -LiteralPath $receipt) { (Get-Content -LiteralPath $receipt -Raw).Trim() } else { $null }
+           $full7z = 'C:\Program Files\7-Zip\7z.exe'
+           if (Test-Path -LiteralPath $full7z) {
+@@ -1166,51 +1257,14 @@ jobs:
+             & $full7z x -tnsis 'dist/orca-windows-setup.exe' '-onsis-extract' -y 2>&1 | Out-Null
+             $installedUninstaller = Get-ChildItem -Path nsis-extract -Recurse -File -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue |
+               Select-Object -First 1
+-            if ($null -ne $installedUninstaller -and $null -ne $expectedDigest -and
+-                (Get-FileHash -LiteralPath $installedUninstaller.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedDigest) {
+-              Write-Host "7-Zip's NSIS output did not match the relayed digest; falling back to a silent install."
+-              $installedUninstaller = $null
+-            }
+-            if ($null -ne $installedUninstaller) {
+-              $installedVia = "7-Zip's NSIS handler"
+-              Write-Host "Read the embedded uninstaller with 7-Zip's NSIS handler: $($installedUninstaller.FullName)"
+-            } else {
+-              Write-Host "7-Zip's NSIS handler did not yield a usable uninstaller; falling back to a silent install."
+-            }
+-          }
+-
+-          if ($null -eq $installedUninstaller) {
+-            $installerProcess = Start-Process -FilePath (Resolve-Path 'dist/orca-windows-setup.exe') -ArgumentList '/S' -PassThru
+-            if (-not $installerProcess.WaitForExit(300000)) {
+-              $installerProcess | Stop-Process -Force -ErrorAction SilentlyContinue
+-              $failures.Add('the silent install did not exit within 5 minutes; it is likely prompting')
+-            }
+-            for ($attempt = 0; $attempt -lt 20; $attempt++) {
+-              $running = @(Get-Process -Name 'Orca' -ErrorAction SilentlyContinue)
+-              if ($running.Count -gt 0) {
+-                $running | Stop-Process -Force -ErrorAction SilentlyContinue
+-                break
+-              }
+-              Start-Sleep -Milliseconds 500
+-            }
+-            Get-Process -Name 'orca-terminal-daemon' -ErrorAction SilentlyContinue |
+-              Stop-Process -Force -ErrorAction SilentlyContinue
+-            $installedUninstaller = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs" -Recurse -File -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue |
+-              Where-Object { $_.FullName -like '*Orca*' } |
+-              Select-Object -First 1
+-            if ($null -ne $installedUninstaller) { $installedVia = 'a silent install' }
+-          }
+-
+-          if ($null -eq $installedUninstaller) {
+-            $failures.Add('could not obtain the uninstaller the installer ships; neither 7-Zip nor a silent install produced it')
+-          } else {
+-            if ($null -ne $expectedDigest) {
++            if ($null -ne $installedUninstaller -and $null -ne $expectedDigest) {
+               $shippedDigest = (Get-FileHash -LiteralPath $installedUninstaller.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+-              if ($shippedDigest -ne $expectedDigest) {
+-                $failures.Add("the uninstaller the installer ships is not the relayed one (via $installedVia): $shippedDigest vs $expectedDigest")
++              if ($shippedDigest -eq $expectedDigest) {
++                Test-Signature "shipped: Uninstall Orca.exe (via 7-Zip NSIS)" $installedUninstaller.FullName
++              } else {
++                Write-Host "7-Zip NSIS output digest differed ($shippedDigest vs $expectedDigest); deferring ground-truth install check to secretless verify-installed-uninstaller job."
+               }
+             }
+-            Test-Signature "shipped: Uninstall Orca.exe (via $installedVia)" $installedUninstaller.FullName
+           }
+ 
+           $targets = @(Get-Content 'inner-signing-list.txt')
+@@ -1261,6 +1315,7 @@ jobs:
+           foreach ($src in @(
+             'signing-evidence.txt',
+             'inner-signing-list.txt',
++            'uninstaller.embedded-sha256',
+             'dist/orca-windows-setup.exe',
+             'dist/orca-windows-setup.exe.blockmap',
+             'dist/latest.yml',
+@@ -1321,3 +1376,76 @@ jobs:
+           path: ${{ runner.temp }}/rehearsal-output/**
+           retention-days: 7
+           overwrite: false
++
++  # Secretless post-signing verification: silently installs the signed installer on a clean runner
++  # with zero credentials to verify the installed Uninstall Orca.exe digest and signature.
++  verify-installed-uninstaller:
++    needs:
++      - quota-gate
++      - sign-and-verify
++    runs-on: windows-2022
++    timeout-minutes: 20
++    permissions:
++      actions: read
++      contents: read
++    steps:
++      - name: Download signed rehearsal artifact
++        uses: actions/download-artifact@v8
++        with:
++          name: windows-signing-rehearsal-${{ inputs.signing-policy-slug || 'test-signing' }}-${{ github.run_id }}
++          path: ${{ runner.temp }}/verify-rehearsal
++
++      - name: Silently install signed installer and verify shipped uninstaller on secretless runner
++        shell: pwsh
++        env:
++          SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
++          ORCA_BACKGROUND_LAUNCH: '1'
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $dir = Join-Path $env:RUNNER_TEMP 'verify-rehearsal'
++          $installer = Join-Path $dir 'orca-windows-setup.exe'
++          $receipt = Join-Path $dir 'uninstaller.embedded-sha256'
++          if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
++            throw "Missing signed installer $installer"
++          }
++          $expectedDigest = if (Test-Path -LiteralPath $receipt) { (Get-Content -LiteralPath $receipt -Raw).Trim() } else { $null }
++
++          $proc = Start-Process -FilePath $installer -ArgumentList '/S' -PassThru
++          if (-not $proc.WaitForExit(300000)) {
++            $proc | Stop-Process -Force -ErrorAction SilentlyContinue
++            throw 'Silent install timed out after 5 minutes.'
++          }
++          for ($i = 0; $i -lt 20; $i++) {
++            $running = @(Get-Process -Name 'Orca' -ErrorAction SilentlyContinue)
++            if ($running.Count -gt 0) {
++              $running | Stop-Process -Force -ErrorAction SilentlyContinue
++              break
++            }
++            Start-Sleep -Milliseconds 500
++          }
++          Get-Process -Name 'orca-terminal-daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
++
++          $installedUninstaller = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs" -Recurse -File -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue |
++            Where-Object { $_.FullName -like '*Orca*' } |
++            Select-Object -First 1
++          if ($null -eq $installedUninstaller) {
++            throw 'Installed Uninstall Orca.exe not found after silent install.'
++          }
++          if ($null -ne $expectedDigest) {
++            $actualDigest = (Get-FileHash -LiteralPath $installedUninstaller.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
++            if ($actualDigest -ne $expectedDigest) {
++              throw "Installed uninstaller SHA-256 mismatch: $actualDigest vs $expectedDigest"
++            }
++          }
++          $sig = Get-AuthenticodeSignature -LiteralPath $installedUninstaller.FullName
++          $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
++          $m = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
++          $cn = if ($m.Success) { if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value.Trim() } } else { $null }
++          if ($env:SIGNING_POLICY -eq 'release-signing') {
++            if ($sig.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation') {
++              throw "Installed uninstaller signature invalid: Status=$($sig.Status), CN='$cn'"
++            }
++          } elseif ($null -eq $sig.SignerCertificate -or $sig.Status -eq 'NotSigned') {
++            throw "Installed uninstaller is unsigned ($($sig.Status))"
++          }
++          Write-Host "Secretless installed uninstaller verification OK: Status=$($sig.Status) CN='$cn' SHA256=$expectedDigest"
+-- 
+2.55.0.windows.3
+
