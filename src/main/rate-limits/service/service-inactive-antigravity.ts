@@ -13,7 +13,8 @@ import {
   ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION,
   fetchInactiveAntigravityAccountUsage,
   isEligibleInactiveAntigravityCredential,
-  sweepStaleInactiveAntigravityHomes
+  sweepStaleInactiveAntigravityHomes,
+  toInactiveAntigravityRecordInput
 } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { antigravityCommandName } from '../providers/antigravity/antigravity-usage-command'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
@@ -24,12 +25,18 @@ export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 const INACTIVE_FLUSH_BATCH_SIZE = 5
 const INACTIVE_FLUSH_INTERVAL_MS = 10_000
 
+export type InactiveAntigravityProbeOutcome = {
+  outcome: Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>> | null
+  finishedAt: number
+}
+
 export type InactiveAntigravityQueueHost = {
   state: {
     inFlight: Promise<void> | null
     forceQueued: boolean
     signInHolds: Map<string, string>
     lastReadAt: Map<string, number>
+    inFlightProbes: Map<string, Promise<InactiveAntigravityProbeOutcome>>
   }
   target: () => RateLimitRuntimeTarget
   recorder: () => AntigravityAccountUsageRecorder | null
@@ -63,8 +70,7 @@ export const isWithinReadFloor = (
     storedUpdatedAt !== null && storedUpdatedAt <= now ? storedUpdatedAt : Number.NEGATIVE_INFINITY,
     lastReadAt ?? Number.NEGATIVE_INFINITY
   )
-  const elapsed = now - latest
-  return elapsed >= 0 && elapsed < (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
+  return now - latest >= 0 && now - latest < (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
 }
 
 export async function prepareInactiveRunner(
@@ -85,55 +91,46 @@ export async function prepareInactiveRunner(
     : null
 }
 
-export async function probeInactiveAccount(
+export function probeInactiveAccount(
   host: InactiveAntigravityQueueHost,
   account: { id: string; credentials: string },
   runner: NonNullable<Awaited<ReturnType<typeof prepareInactiveRunner>>>,
   signal: AbortSignal
-): Promise<{
-  outcome: Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>> | null
-  finishedAt: number
-}> {
+): Promise<InactiveAntigravityProbeOutcome> {
   const prevReadAt = host.state.lastReadAt.get(account.id)
   host.state.lastReadAt.set(account.id, Date.now())
-  let outcome: Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>>
-  try {
-    outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal })
-  } catch {
+  const run = (async (): Promise<InactiveAntigravityProbeOutcome> => {
+    const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal }).catch(
+      () => null
+    )
     const finishedAt = Date.now()
+    if (!outcome) {
+      host.state.lastReadAt.set(account.id, finishedAt)
+      return { outcome: null, finishedAt }
+    }
+    if (outcome.kind === 'skipped' && !outcome.probed) {
+      if (prevReadAt === undefined) {
+        host.state.lastReadAt.delete(account.id)
+      } else {
+        host.state.lastReadAt.set(account.id, prevReadAt)
+      }
+      return { outcome, finishedAt }
+    }
     host.state.lastReadAt.set(account.id, finishedAt)
-    return { outcome: null, finishedAt }
-  }
-  const finishedAt = Date.now()
-  if (outcome.kind === 'skipped') {
-    if (prevReadAt === undefined) {
-      host.state.lastReadAt.delete(account.id)
-    } else {
-      host.state.lastReadAt.set(account.id, prevReadAt)
+    if (outcome.kind === 'sign-in-hold') {
+      host.state.signInHolds.set(account.id, account.credentials)
+    } else if (outcome.kind === 'ok') {
+      host.state.signInHolds.delete(account.id)
     }
     return { outcome, finishedAt }
-  }
-  host.state.lastReadAt.set(account.id, finishedAt)
-  if (outcome.kind === 'sign-in-hold') {
-    host.state.signInHolds.set(account.id, outcome.refreshedCredentials ?? account.credentials)
-  } else if (outcome.kind === 'ok') {
-    host.state.signInHolds.delete(account.id)
-  }
-  return { outcome, finishedAt }
+  })().finally(() => {
+    if (host.state.inFlightProbes.get(account.id) === run) {
+      host.state.inFlightProbes.delete(account.id)
+    }
+  })
+  host.state.inFlightProbes.set(account.id, run)
+  return run
 }
-
-export const toInactiveRecordInput = (
-  account: { id: string; credentials: string },
-  outcome: Extract<
-    Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>>,
-    { refreshedCredentials: string | null }
-  >
-): InactiveAntigravityUsageRecordInput => ({
-  accountId: account.id,
-  originalCredentials: account.credentials,
-  refreshedCredentials: outcome.refreshedCredentials,
-  limits: outcome.kind === 'ok' ? outcome.limits : null
-})
 
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
@@ -263,10 +260,10 @@ async function runInactiveAntigravityPass(
 
     let staggerNext = false
     for (const account of eligible) {
-      if (isCancelled() || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
-        if (isCancelled()) {
-          break
-        }
+      if (isCancelled()) {
+        break
+      }
+      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         continue
       }
       if (staggerNext) {
@@ -290,8 +287,9 @@ async function runInactiveAntigravityPass(
       if (outcome.kind === 'unsupported-runtime' || isCancelled()) {
         break
       }
-      if (outcome.kind === 'ok' || outcome.refreshedCredentials) {
-        pendingUpdates.push(toInactiveRecordInput(account, outcome))
+      const recordInput = toInactiveAntigravityRecordInput(account, outcome)
+      if (recordInput) {
+        pendingUpdates.push(recordInput)
       }
       if (
         pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||

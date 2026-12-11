@@ -114,7 +114,6 @@ export async function recordInactiveAntigravityUsageReadings(
             fresh.authMethod === orig.authMethod
           ) {
             saved.credentials = input.refreshedCredentials
-            saved.updatedAt = input.now ?? Date.now()
             mutated = true
           }
         } catch {

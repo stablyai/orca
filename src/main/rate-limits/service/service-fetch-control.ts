@@ -133,6 +133,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.inactiveAntigravityQueue.forceQueued = false
     this.inactiveAntigravityQueue.signInHolds.clear()
     this.inactiveAntigravityQueue.lastReadAt.clear()
+    this.inactiveAntigravityQueue.inFlightProbes.clear()
     this.inactiveClaudeQueuedForce?.deferred.resolve()
     this.inactiveClaudeQueuedForce = null
   }

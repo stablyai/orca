@@ -114,24 +114,21 @@ export async function switchAntigravityAfterLimit(
       return undefined
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
-    const rateLimits = deps.runtime.getUsageRateLimits()
-    const markRejected = (id: string, at: number) =>
-      markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
     const pickCandidate = createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,
       hostTarget,
       now,
       STALE_THRESHOLD_MS,
-      {
-        verifyAccount: rateLimits
-          ? (id, at) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
-          : undefined,
-        isCurrent: stillValid
-      }
+      deps.runtime.getUsageRateLimits(),
+      stillValid
     )
-
     const reasons: AutomaticAccountSwitchSkip[] = []
+    const rejected: { id: string; signedOutAt: number }[] = []
+    const persistRejected = () =>
+      persistRejectedSwitchAccounts(rejected, (id, at) =>
+        markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
+      )
     for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
       const { cut, home, onward } = trigger
       if (
@@ -156,8 +153,10 @@ export async function switchAntigravityAfterLimit(
       if (!resolution || !stillValid()) {
         return undefined
       }
+      if ('rejected' in resolution && resolution.rejected?.length) {
+        rejected.push(...resolution.rejected)
+      }
       if ('reason' in resolution) {
-        await persistRejectedSwitchAccounts(resolution.rejected, markRejected)
         if (!onward && (resolution.reason === 'could-not-check' || resolution.couldNotCheck)) {
           deps.saveState(recordHandledSwitchCuts(deps.settings(), 'antigravity', [cutId]))
           settings = deps.settings()
@@ -297,9 +296,10 @@ export async function switchAntigravityAfterLimit(
           console.warn('[runtime] could not persist concurrent Antigravity quota resets', error)
         })
       }
-      await persistRejectedSwitchAccounts(resolution.rejected, markRejected)
+      await persistRejected()
       return outcome
     }
+    await persistRejected()
     return reasons.length && stillValid() ? { reasons } : undefined
   })
 }

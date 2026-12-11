@@ -175,14 +175,18 @@ export function createAgyCandidatePicker(
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
-  options?: {
-    verifyAccount?: (
+  rateLimits: {
+    verifyAccountForSwitch: (
+      provider: 'antigravity',
       accountId: string,
       lastAuthenticatedAt: number
     ) => Promise<SwitchAccountCheckResult>
-    isCurrent?: () => boolean
-  }
+  } | null,
+  isCurrent: () => boolean
 ) {
+  const verifyAccount = rateLimits
+    ? (id: string, at: number) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
+    : undefined
   const byGroup = new Map<AgyQuotaGroup, AgySwitchCandidateResolution>()
   return async (group: AgyQuotaGroup): Promise<AgySwitchCandidateResolution | undefined> => {
     if (!byGroup.has(group)) {
@@ -193,7 +197,7 @@ export function createAgyCandidatePicker(
         target,
         now,
         staleMs,
-        options
+        { verifyAccount, isCurrent }
       )
       if (!picked) {
         return undefined

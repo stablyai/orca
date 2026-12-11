@@ -717,7 +717,7 @@ it.skipIf(process.platform === 'win32')(
     expect(h.vault().selectedAccountId).toBe('d')
     expect(probed).toEqual(['b', 'c', 'd'])
 
-    // With only unchecked c as a backup, report could-not-check and do not re-probe c on a later cut.
+    // With only unchecked c as a backup, report could-not-check, record handled cut, and do not re-probe c.
     const h2 = await createAgyHarness({
       accounts: [storedAccount('a', SOURCE), storedAccount('c', THIRD)],
       withRateLimits: true
@@ -727,11 +727,33 @@ it.skipIf(process.platform === 'win32')(
       reasons: [{ cut: cutOnlyUnchecked, reason: 'could-not-check' }]
     })
     expect(h2.vault().selectedAccountId).toBe('a')
+    expect(h2.settings().automaticAccountSwitchHandledCuts?.antigravity).toEqual([
+      `chat-only-c:${JSON.stringify(['chat-only-c', RESET])}`
+    ])
     expect(probed).toEqual(['b', 'c', 'd', 'c'])
     const repeatCut = await h2.makeCut('chat-only-c-2', 'a', 'gemini-4-neon-high')
     expect(await h2.runSwitch([repeatCut])).toEqual({
       reasons: [{ cut: repeatCut, reason: 'could-not-check' }]
     })
     expect(probed).toEqual(['b', 'c', 'd', 'c'])
+
+    // A sign-in-hold backup is skipped as not-signed-in and persisted as signedOutAt in the vault.
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
+      kind: 'sign-in-hold',
+      refreshedCredentials: null
+    })
+    const h3 = await createAgyHarness({
+      accounts: [
+        storedAccount('a', SOURCE),
+        { ...storedAccount('c', THIRD), updatedAt: Date.now() - 60_000 }
+      ],
+      withRateLimits: true
+    })
+    const cutRejected = await h3.makeCut('chat-rejected-c', 'a', 'gemini-4-neon-high')
+    expect(await h3.runSwitch([cutRejected])).toEqual({
+      reasons: [{ cut: cutRejected, reason: 'not-signed-in' }]
+    })
+    expect(h3.vault().selectedAccountId).toBe('a')
+    expect(h3.vault().accounts.find((a) => a.id === 'c')?.signedOutAt).toBeTypeOf('number')
   }
 )
