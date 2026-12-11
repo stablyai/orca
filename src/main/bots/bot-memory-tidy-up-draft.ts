@@ -144,10 +144,22 @@ export function checkTidyUpDraft(
       copied.filter((line) => line !== undefined)
     )
   }
-  const filedLines = [...topics.values()].flat()
-  if (filedLines.length > TIDY_UP_MAX_FILED) {
-    return { refused: TIDY_UP_FAILURES.tooManyFiled }
+  // Past a night's limit, the first lines are filed and the rest stay in MEMORY.md for the next.
+  const unfiled = new Set<string>()
+  let room = TIDY_UP_MAX_FILED
+  for (const [name, lines] of topics) {
+    const heading = lines[0]?.startsWith('# ') ? lines.slice(0, 1) : []
+    const body = lines.slice(heading.length)
+    keysOf(body.slice(Math.max(room, 0))).forEach((key) => unfiled.add(key))
+    const filing = body.slice(0, Math.max(room, 0))
+    room -= body.length
+    if (filing.length > 0) {
+      topics.set(name, [...heading, ...filing])
+    } else {
+      topics.delete(name)
+    }
   }
+  const filedLines = [...topics.values()].flat()
   const diff = botMemoryChange(before, index)
   const undated = keysOf(
     parseBotMemoryFacts(before)
@@ -156,7 +168,10 @@ export function checkTidyUpDraft(
   )
   const change = {
     added: diff.added,
-    removed: diff.removed.filter(({ line }) => !undated.has(keyOf(line) ?? ''))
+    removed: diff.removed.filter(({ line }) => {
+      const key = keyOf(line) ?? ''
+      return !undated.has(key) && !unfiled.has(key)
+    })
   }
   const filed = keysOf(filedLines)
   const archived = change.removed.filter(({ line }) => !filed.has(keyOf(line) ?? ''))
