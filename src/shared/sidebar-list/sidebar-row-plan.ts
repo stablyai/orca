@@ -1,3 +1,5 @@
+import { groupedBy } from '../collections/grouped-by'
+import type { TagSectionOrder } from './sections/tag-section-order'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -59,7 +61,6 @@ import type {
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
-import type { TagSectionOrder } from './sections/tag-section-order'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */

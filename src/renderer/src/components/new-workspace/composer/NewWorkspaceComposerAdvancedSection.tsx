@@ -269,7 +269,13 @@ export function NewWorkspaceComposerAdvancedSection({
               </div>
             ) : null}
 
-            <ComposerTagsField tags={tags} onTagsChange={onTagsChange} draft={tagDraft} onDraftChange={onTagDraftChange} disabled={!advancedOpen} />
+            <ComposerTagsField
+              tags={tags}
+              onTagsChange={onTagsChange}
+              draft={tagDraft}
+              onDraftChange={onTagDraftChange}
+              disabled={!advancedOpen}
+            />
             {showSetupRow && setupConfig ? (
               <WorkspaceSetupSection
                 layout="compact"
