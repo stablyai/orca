@@ -72,6 +72,7 @@ describe('orca bot create --offer --on', () => {
 
   it.each<[string, [string, string][]]>([
     ['an empty selector', [['on', '']]],
+    ['a whitespace-only selector', [['on', '   ']]],
     [
       'source worktrees with a destination',
       [
@@ -104,12 +105,39 @@ describe('orca bot create --offer --agent', () => {
     expect(failure).toMatchObject({ code: 'incompatible_runtime' })
   })
 
-  it('refuses an agent that is not a bot agent before asking the host', async () => {
-    const { sent, failure } = await offerOn([BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY], 'gpt')
+  it.each([
+    ['an unknown agent', 'gpt'],
+    ['an empty agent', '']
+  ])('refuses %s before asking the host', async (_description, value) => {
+    const { sent, failure } = await offerOn([BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY], value)
     expect(sent).toEqual([])
     expect(failure).toMatchObject({
       code: 'invalid_argument',
       message: expect.stringMatching(/^--agent is one of: claude, codex/)
+    })
+  })
+})
+
+describe('orca bot create --offer --template and --worktree', () => {
+  it('refuses an empty --template instead of dropping it', async () => {
+    const { sent, failure } = await offerOn([], undefined, [['template', '']])
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(/^--template is one of:/)
+    })
+  })
+
+  it.each([
+    ['an empty --worktree', ''],
+    ['a whitespace-only --worktree', '   '],
+    ['a trailing empty --worktree', 'id:source-worktree\u0000']
+  ])('refuses %s before sending', async (_description, value) => {
+    const { sent, failure } = await offerOn([], undefined, [['worktree', value]])
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({
+      code: 'invalid_argument',
+      message: 'Missing value for --worktree'
     })
   })
 })
