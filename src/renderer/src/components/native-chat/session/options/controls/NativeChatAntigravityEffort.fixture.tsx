@@ -48,21 +48,25 @@ function optionState(current: Current, newLaunch: boolean) {
   )
 }
 
-/** A pick as the host answers it. */
+/** A pick as the host answers it: a model-only pick saves no level, and the resume cursor's level
+ *  is shown only while the chat stays on the model it ran. */
 function picked(current: Current, id: string, value: string): Current {
-  const kept = id === 'effort' ? value : current.effort
-  // The host answers a level only under a model that lists it.
   const model = id === 'model' ? value : current.model
+  const cursorLevel = id !== 'effort' && current.defaulted?.includes('effort') === true
+  const kept =
+    id === 'effort' ? value : cursorLevel && model !== current.model ? undefined : current.effort
+  // The host answers a level only under a model that lists it.
   const effort = MODELS.find((row) => row.id === model)?.efforts.some((e) => e.value === kept)
     ? kept
     : undefined
   const { effort: _dropped, ...rest } = current
+  const saved = effort !== undefined && !cursorLevel
   return {
     ...rest,
     [id]: value,
     ...(effort ? { effort } : {}),
-    defaulted: [],
-    acceptedInputSources: { model: 'saved', ...(effort ? { effort: 'saved' } : {}) }
+    defaulted: effort !== undefined && cursorLevel ? ['effort'] : [],
+    acceptedInputSources: { model: 'saved', ...(saved ? { effort: 'saved' } : {}) }
   }
 }
 
