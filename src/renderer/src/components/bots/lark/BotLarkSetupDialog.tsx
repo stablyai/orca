@@ -79,9 +79,11 @@ export function BotLarkSetupDialog({
   const [remainingMs, setRemainingMs] = useState(0)
   const [poll, setPoll] = useState({ seq: 0, delayMs: 5_000, failures: 0 })
   const sessionIdRef = useRef<string | null>(null)
+  const attemptRef = useRef(0)
   const expiresAtRef = useRef(0)
   const calls = botLarkCalls(bot.hostId)
   const cancelActiveQr = useCallback(() => {
+    attemptRef.current += 1
     const id = sessionIdRef.current
     sessionIdRef.current = null
     if (id) {
@@ -98,7 +100,14 @@ export function BotLarkSetupDialog({
   }
   const startQr = async (region: 'feishu' | 'lark') => {
     cancelActiveQr()
+    const attempt = attemptRef.current
     const res = await withBusy(setBusy, () => calls.startQr({ botId: bot.id, region }))
+    if (attemptRef.current !== attempt) {
+      if (res.ok) {
+        void calls.cancelQr({ sessionId: res.value.sessionId })
+      }
+      return
+    }
     if (!res.ok) {
       return dispatch({ type: 'error', error: res.error })
     }
@@ -117,6 +126,12 @@ export function BotLarkSetupDialog({
     if (!qrActive && (!open || !watch)) {
       return undefined
     }
+    const attempt = attemptRef.current
+    const guarded: typeof dispatch = (action) => {
+      if (attemptRef.current === attempt) {
+        dispatch(action)
+      }
+    }
     return installWindowVisibilityInterval({
       intervalMs: qrActive ? 1_000 : watch?.kind === 'manual-finish' ? 2_000 : 10_000,
       run: async () => {
@@ -127,9 +142,9 @@ export function BotLarkSetupDialog({
             dispatch({ type: 'qr_expired' })
           }
         } else if (watch?.kind === 'pending-admin') {
-          await probeApproval(bot.hostId, watch.app, dispatch, false)
+          await probeApproval(bot.hostId, watch.app, guarded, false)
         } else if (watch) {
-          await pollManualFinish(bot.hostId, watch, dispatch)
+          await pollManualFinish(bot.hostId, watch, guarded)
         }
       }
     })
@@ -218,6 +233,7 @@ export function BotLarkSetupDialog({
     if (!ok) {
       return
     }
+    attemptRef.current += 1
     const res = await withBusy(setBusy, () =>
       calls.disconnect({ botId: bot.id, appId: signedApp.appId })
     )
