@@ -32,6 +32,7 @@ import {
   ORCAD_SUPERVISOR_IPC_VERSION
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { SERVE_SPEECH_RECOGNIZER_DIR_ENV } from '../../app-launch/serve-speech-recognizer'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
@@ -138,6 +139,7 @@ export function orcadServeProcessSpec(
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
   // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
   deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  delete env[SERVE_SPEECH_RECOGNIZER_DIR_ENV]
   return {
     program: selection.runtime,
     args: [...(selection.entry ? [selection.entry] : []), ...orcadServeArgs(args, webClientRoot)],
