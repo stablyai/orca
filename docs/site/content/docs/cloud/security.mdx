@@ -25,22 +25,26 @@ A workspace belongs to the person who started it. Other members can't open it. O
 
 ### Model API keys and agent sign-ins: kept out of the sandbox
 
-Your Claude and Codex sign-ins are kept in your Orca account, never in a sandbox. Model API keys such as `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are kept in Cloud secrets.
+- **Claude and Codex sign-ins** set up in **Cloud agent sign-ins** are stored encrypted in Orca Cloud, under your Orca account.
+- **Model API keys** such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY` are stored encrypted in Cloud secrets.
 
-The sandbox only ever holds a stand-in for them. When a request leaves the sandbox for the model provider, Orca's network edge swaps in the real value. Code in the sandbox, including the agent, can't read the real key.
+The sandbox only holds a placeholder for each, in the environment variable or login file the agent reads. When the agent calls the model provider, Orca's network edge matches the placeholder and swaps in the real value for that request. Code in the sandbox, including the agent, can read the placeholder but never the real key.
 
-A few agent credentials can't be swapped this way, such as AWS keys, which are used to sign requests inside the sandbox. Orca marks them **Real value in sandbox** when you add them.
+Two exceptions put a real credential in the sandbox:
+
+- **Agent credentials Orca can't swap**, such as AWS keys, which sign requests inside the sandbox. Orca marks them **Real value in sandbox** when you add them.
+- **Signing in inside a workspace** (the agent's own login, instead of Cloud agent sign-ins). The agent saves that login on the sandbox's disk. See [Agents on Orca Cloud](/docs/cloud/agents#signing-in-inside-a-workspace).
 
 ### Other secrets: real environment variables
 
 Every other Cloud secret, such as a database URL or a registry token, reaches the workspace as a real environment variable. Anything running in the sandbox can read it, including the agent and the commands it runs. Orca tells agents to use secrets by name and never print them, but it doesn't mask output.
 
-Values are encrypted at rest and write-only: no one can read one back in Orca. See [Cloud secrets](/docs/cloud/secrets).
+Values are encrypted at rest with a key held in a cloud key management service, and write-only: no one can read one back in Orca. See [Cloud secrets](/docs/cloud/secrets).
 
 ### GitHub
 
 - Orca Cloud reaches your repositories through the **Orca GitHub App**, installed on the accounts and repositories you choose.
-- The GitHub token a workspace uses covers only that workspace's repository. Like model keys, it's swapped in at the network edge; the sandbox holds a stand-in.
+- The GitHub App token a workspace uses is minted for that workspace's repository only. The sandbox holds a placeholder; the network edge swaps in the real token on requests to GitHub.
 - With **Connect GitHub**, pushes and pull requests go out as you. Without it, they go out as Orca bot.
 - A workspace can't approve pull requests. Approve them on GitHub.
 
@@ -48,7 +52,16 @@ Values are encrypted at rest and write-only: no one can read one back in Orca. S
 
 ## Network
 
-A workspace sandbox can reach the internet, so agents can install packages and call the services your project uses. Requests to model providers and GitHub pass through Orca's network edge, where the real credentials are added.
+Outbound traffic from a workspace sandbox works like this:
+
+| Traffic                                                                                                                                                                    | What happens                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Most of the internet: package registries, your own APIs and databases, docs sites                                                                                          | Allowed.                                                                                                                                 |
+| Requests that carry one of Orca's placeholders, to the host it belongs to (GitHub, or the model provider for a key or sign-in)                                             | The network edge swaps in the real credential.                                                                                           |
+| Other requests to a host where Orca holds a credential for the workspace, such as `github.com` once the Orca GitHub App covers the repository, or the model provider's API | Refused with a 403. A token of your own for that host won't work from the sandbox; use the workspace's GitHub access and agent sign-ins. |
+| A placeholder sent to any other host                                                                                                                                       | Not swapped. The real value never leaves Orca.                                                                                           |
+
+Inbound, nothing reaches a sandbox except through Orca's encrypted connection or a share link you create.
 
 ## Share links
 

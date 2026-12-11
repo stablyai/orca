@@ -50,11 +50,11 @@ The `orca` CLI manages Orca Cloud from a terminal or a script.
 2. Save it:
 
 ```bash
-printf %s "$ORCA_KEY" | orca cloud login --api-url <your Orca Cloud API URL>
+printf %s "$ORCA_KEY" | orca cloud login --api-url https://sandbox.orca.dev
 orca cloud whoami
 ```
 
-Piping the key keeps it out of your shell history; `--token` works too. `--api-url` is needed only the first time; ask the Orca team for your team's API URL. The key is saved to `~/.config/orca-cloud/credentials.json` with mode `0600`. In CI, set `ORCA_CLOUD_TOKEN` and `ORCA_CLOUD_API_URL` instead. `orca cloud logout` deletes the saved file.
+Piping the key keeps it out of your shell history; `--token` works too. `--api-url` is needed only the first time. The key is saved to `~/.config/orca-cloud/credentials.json` with mode `0600`. In CI, set `ORCA_CLOUD_TOKEN` and `ORCA_CLOUD_API_URL` instead. `orca cloud logout` deletes the saved file.
 
 ### Workspaces
 

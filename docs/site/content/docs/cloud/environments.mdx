@@ -85,10 +85,10 @@ A cloud workspace runs one GitHub repository. A [multi-repo project](/docs/model
 
 ## Rolling out
 
-These are built, and are being turned on for teams in stages. If you don't see them yet, they aren't on for your team.
+Not on for every team yet:
 
-- **Orca Cloud in Project Settings.** A project's settings gain an **Orca Cloud** section: **Turn on Orca Cloud** to run its workspaces in Orca Cloud with the same repository, variables and secrets. Owners and admins turn it on and change it; members see it as **View only**. Plain variables you set on the project become visible to your team in Orca Cloud, so keep keys and tokens in secrets.
-- **Multi-repo projects on Orca Cloud.** Every repository in the project is cloned when the sandbox starts, each with its own `orca.yaml` setup, and a change opens one pull request per repository.
+- **Orca Cloud in Project Settings.** **Turn on Orca Cloud** in a project's settings to run its workspaces with the project's repository, variables and secrets. Owners and admins manage it; members see it as **View only**. Plain project variables become visible to your team, so keep keys in secrets.
+- **Multi-repo projects** (every repository cloned, one pull request per changed repository) are still being tested and aren't on for any team.
 
 <Callout title="Who can change environments">
   Owners and admins of your team manage cloud environments. Values the install script needs come

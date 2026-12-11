@@ -24,10 +24,14 @@ Open **Settings → Orca Cloud → Cloud agent sign-ins**.
 
 Once set up, the row reads **you@example.com · from your Orca account**, and the agent picker in **Create workspace** shows **Claude · from your Orca account**.
 
-Your sign-ins are:
+Your sign-ins are used only in your own workspaces. Teammates never use them.
 
-- **Kept in your Orca account, never in a sandbox.**
-- **Used only in your own workspaces. Teammates never use them.**
+### Where the sign-in lives
+
+- **The real credential** (your Claude token, or your ChatGPT sign-in for Codex) is stored encrypted in Orca Cloud, under your Orca account. It never enters a sandbox.
+- **The sandbox holds a stand-in.** For Claude, `CLAUDE_CODE_OAUTH_TOKEN` is set to a placeholder; for Codex, its login file holds a placeholder. When the agent calls Anthropic or OpenAI, Orca's network edge recognizes the placeholder and swaps in your real credential for that request.
+- Because the swap happens per request, renewing a sign-in, removing it, or switching to a key takes effect on the agent's next request, in every workspace, with no restart.
+- Anything in the sandbox, including the agent, can read the placeholder, but it's useless outside that workspace.
 
 When a sign-in expires, the row says so and offers **Renew**. Until you renew, workspaces use a key if one is set, or ask you to sign in.
 
@@ -62,7 +66,16 @@ Agent keys are never written into the sandbox. The sandbox holds a stand-in, and
 
 The agent picker tells you where each one stands: **Not set up**, **Signs in per workspace**, or **Not available in cloud**.
 
-You can also choose **Sign in inside each workspace instead**. Orca then doesn't store that sign-in, and you sign in again in each new cloud workspace.
+### Signing in inside a workspace
+
+You can also choose **Sign in inside each workspace instead**, or simply run the agent's own login (for example `/login` in Claude) in a cloud workspace. This works differently:
+
+- Orca doesn't store the sign-in. The agent saves its own login on that sandbox's disk, as it would on any machine.
+- It stays on that disk through sleep and restarts, and is deleted with the workspace.
+- It covers only that workspace. You sign in again in each new cloud workspace.
+- Unlike an account sign-in, the real token is in the sandbox, where anything running there can read it.
+
+Use **Cloud agent sign-ins** unless you have a reason not to.
 
 ## Next steps
 
