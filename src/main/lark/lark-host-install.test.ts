@@ -47,4 +47,40 @@ describe('installLarkHost (switch OFF dark & free)', () => {
 
     installed.stop()
   })
+
+  it('unpublishes a host whose startup failed so a later call can retry', async () => {
+    let starts = 0
+    const stops: number[] = []
+    const { LarkHostService } = await import('./lark-host-service')
+    class StubService extends LarkHostService {
+      override async start(): Promise<void> {
+        starts += 1
+        if (starts === 1) {
+          throw new Error('credential store unavailable')
+        }
+      }
+      override stop(): void {
+        stops.push(starts)
+      }
+    }
+    const published: unknown[] = []
+    const installed = installLarkHost({
+      deps: {
+        userDataPath: '/unused',
+        credentialStore: undefined,
+        getBots: () => [],
+        seam: () => null,
+        host: () => ({})
+      },
+      onInstance: (service) => published.push(service),
+      isEnabled: () => true,
+      loadService: async () => ({ LarkHostService: StubService })
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await installed.ensureStarted()).toBeNull()
+    expect(stops).toEqual([1])
+    expect(published.at(-1)).toBeNull()
+    expect(await installed.ensureStarted()).toBeInstanceOf(StubService)
+    installed.stop()
+  })
 })

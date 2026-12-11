@@ -41,7 +41,16 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
         const created = new ServiceCtor({ ...options.deps, isEnabled })
         instance = created
         options.onInstance(created)
-        await created.start()
+        try {
+          await created.start()
+        } catch (error) {
+          if (instance === created) {
+            instance = null
+            options.onInstance(null)
+          }
+          created.stop()
+          throw error
+        }
         return created
       })
       .catch((error: unknown) => {

@@ -97,16 +97,14 @@ export class LarkHostService {
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       onAuthorizedMessage: (routed) => this.bridge.dispatchInbound(routed),
       sendUnauthorizedNotice: async (app, event, text) => {
-        const content = JSON.stringify({ text })
-        const reply = {
-          messageId: event.messageId,
-          msgType: 'text' as const,
-          content,
-          replyInThread: false
-        }
         await this.clients
           .get(app.appId)
-          ?.replyMessage(reply)
+          ?.replyMessage({
+            messageId: event.messageId,
+            msgType: 'text',
+            content: JSON.stringify({ text }),
+            replyInThread: false
+          })
           .catch(() => undefined)
       },
       onOwnerPaired: async (app, ownerOpenId, chatId) => {
@@ -116,15 +114,9 @@ export class LarkHostService {
         }
         await this.deps.onOwnerPaired?.(app.botId, app.appId, ownerOpenId)
         const content = JSON.stringify({ text: 'Owner linked. You can message me here anytime.' })
-        const msg = {
-          receiveIdType: 'chat_id' as const,
-          receiveId: chatId,
-          msgType: 'text' as const,
-          content
-        }
         await this.clients
           .get(app.appId)
-          ?.sendMessage(msg)
+          ?.sendMessage({ receiveIdType: 'chat_id', receiveId: chatId, msgType: 'text', content })
           .catch(() => undefined)
       },
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -137,6 +129,11 @@ export class LarkHostService {
       isEnabled: this.isEnabled,
       now: deps.now,
       handlers: {
+        onStateChange: (appId, state) => {
+          if (state === 'connected') {
+            void this.bridge.drainReplies(appId)
+          }
+        },
         onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) => this.router.handleCardAction(event)
       }
@@ -179,7 +176,7 @@ export class LarkHostService {
   }
 
   async syncSavedApps(): Promise<void> {
-    if (!this.isEnabled()) {
+    if (this.closed || !this.isEnabled()) {
       return
     }
     if (!this.stateLoaded) {
@@ -213,7 +210,7 @@ export class LarkHostService {
   }
 
   async connectApp(credential: LarkAppCredential): Promise<boolean> {
-    if (!this.isEnabled()) {
+    if (this.closed || !this.isEnabled()) {
       return false
     }
     const { appId, appSecret, region } = credential
