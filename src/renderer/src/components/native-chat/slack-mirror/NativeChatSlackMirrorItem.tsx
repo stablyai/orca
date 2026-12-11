@@ -1,6 +1,6 @@
 // The composer under-row's Slack item: whether this chat's messages also post to its Slack thread,
 // with the switch, who sees them, and Open in Slack in its menu.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Switch } from '@/components/ui/switch'
+import { SwitchIndicator } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,6 +40,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   const t = useTranslate()
   const say = useSlackMirrorCopy()
   const [status, setStatus] = useState<SlackMirrorStatus | null>(null)
+  const detailId = useId()
   if (!mirror) {
     return null
   }
@@ -95,17 +96,23 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
             <span className="min-w-0 truncate">{say(view.heading)}</span>
           </span>
         </DropdownMenuLabel>
-        <div className="px-2 pb-1.5">
-          <label className="flex items-center justify-between gap-3 py-1 text-sm">
-            <span>{t('components.native-chat.slackMirror.switch', 'Post this chat to Slack')}</span>
-            <Switch
-              checked={view.on}
-              disabled={view.blocked !== null}
-              onCheckedChange={(on) => void mirror.setOn(on)}
-            />
-          </label>
-          <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
-        </div>
+        <DropdownMenuItem
+          role="menuitemcheckbox"
+          aria-checked={view.on}
+          aria-describedby={detailId}
+          disabled={view.blocked !== null}
+          onSelect={(event) => {
+            event.preventDefault()
+            void mirror.setOn(!view.on)
+          }}
+          className="justify-between"
+        >
+          <span>{t('components.native-chat.slackMirror.switch', 'Post this chat to Slack')}</span>
+          <SwitchIndicator checked={view.on} className="ml-1" />
+        </DropdownMenuItem>
+        <p id={detailId} className="px-2.5 pt-0.5 pb-1.5 text-xs leading-4 text-muted-foreground">
+          {say(view.detail)}
+        </p>
         <DropdownMenuSeparator />
         {view.updateNeeded ? (
           <DropdownMenuItem // The bot's Slack card runs the update, as it does from Settings.
