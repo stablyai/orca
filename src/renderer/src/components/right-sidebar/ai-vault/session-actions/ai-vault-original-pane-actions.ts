@@ -19,11 +19,9 @@ import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-ag
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
 import {
-  findOriginalAiVaultSessionPane,
-  type AiVaultOriginalPaneTarget
-} from './ai-vault-original-pane'
-import {
+  buildAiVaultOriginalPaneIndex,
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex,
@@ -37,7 +35,7 @@ export function useAiVaultOriginalPaneActions(): {
     session: AiVaultSession,
     /** Only a pane already holding or waking this session, not finished history or a prompt guess. */
     resumable?: boolean
-  ) => ReturnType<typeof findOriginalAiVaultSessionPane>
+  ) => AiVaultOriginalPaneTarget | null
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
   /** True when a pane already owns the provider session, so Resume must not launch a duplicate even if activating it shows a toast. */
@@ -64,8 +62,8 @@ export function useAiVaultOriginalPaneActions(): {
       settings: s.settings,
       sleepingAgentSessionsByPaneKey: s.sleepingAgentSessionsByPaneKey,
       tabsByWorktree: s.tabsByWorktree,
-      terminalLayoutsByTabId: s.terminalLayoutsByTabId,
-      unifiedTabsByWorktree: s.unifiedTabsByWorktree
+      unifiedTabsByWorktree: s.unifiedTabsByWorktree,
+      terminalLayoutsByTabId: s.terminalLayoutsByTabId
     }))
   )
 
@@ -122,7 +120,11 @@ export function useAiVaultOriginalPaneActions(): {
         flashChatPaneRim(result.tab.id)
         return true
       }
-      const target = findOriginalAiVaultSessionPane(useAppStore.getState(), session)
+      // Jump keeps reading the store at click time: a pane may have closed since this render.
+      const target = findOriginalAiVaultSessionPaneInIndex(
+        buildAiVaultOriginalPaneIndex(useAppStore.getState()),
+        session
+      )
       if (!target) {
         toast.error(
           translate(

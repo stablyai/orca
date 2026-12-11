@@ -126,8 +126,14 @@ export function findOriginalAiVaultSessionPaneInIndex(
   const agentKey = historyAgentKey(session.agent)
   const key = providerKey(agentKey, session.sessionId)
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
+  const matchesSessionHost = (target: AiVaultOriginalPaneTarget): boolean =>
+    aiVaultPaneMatchesSessionHost(index.state, target, session)
 
-  const liveTarget = firstResolvedPaneTarget(index.state, index.liveByProvider.get(key))
+  const liveTarget = firstResolvedPaneTarget(
+    index.state,
+    index.liveByProvider.get(key),
+    matchesSessionHost
+  )
   if (liveTarget) {
     return liveTarget
   }
@@ -141,7 +147,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
       worktreeIdHint: entry.worktreeId,
       tabIdHint: entry.tabId
     })
-    if (target) {
+    if (target && matchesSessionHost(target)) {
       promptMatchedTargets.push(target)
     }
   }
@@ -152,7 +158,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
       worktreeIdHint: conversation.worktreeId,
       tabIdHint: undefined
     })
-    if (target) {
+    if (target && matchesSessionHost(target)) {
       return target
     }
   }
@@ -166,11 +172,15 @@ export function findOriginalAiVaultSessionPaneInIndex(
       worktreeIdHint: conversation.worktreeId,
       tabIdHint: undefined
     })
-    if (target) {
+    if (target && matchesSessionHost(target)) {
       promptMatchedTargets.push(target)
     }
   }
-  const sleepingTarget = firstResolvedPaneTarget(index.state, index.sleepingByProvider.get(key))
+  const sleepingTarget = firstResolvedPaneTarget(
+    index.state,
+    index.sleepingByProvider.get(key),
+    matchesSessionHost
+  )
   if (sleepingTarget) {
     return sleepingTarget
   }
@@ -205,7 +215,12 @@ export function findResumableAiVaultSessionPaneInIndex(
   const matchesSessionHost = (target: AiVaultOriginalPaneTarget): boolean =>
     aiVaultPaneMatchesSessionHost(index.state, target, session)
   return (
-    firstResolvedPaneTarget(index.state, index.liveByProvider.get(key), matchesSessionHost) ??
+    firstResolvedPaneTarget(
+      index.state,
+      // The host retires a session after the user ends its agent; that shell is not a running owner.
+      index.liveByProvider.get(key)?.filter((entry) => !entry.resumeRetired),
+      matchesSessionHost
+    ) ??
     firstResolvedPaneTarget(
       index.state,
       // Finished sleep notes are display history; focusing them would swallow a legitimate resume.

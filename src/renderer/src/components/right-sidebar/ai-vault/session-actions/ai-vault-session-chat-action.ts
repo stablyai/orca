@@ -16,6 +16,8 @@ export type AiVaultSessionRowChatActions = AiVaultSessionSurfaceSwitchTargets & 
   canJumpToOriginalPane: boolean
   /** The row's own resume (▶) is greyed out; it is hidden instead while the chat is open. */
   resumeDisabled: boolean
+  /** Dragging launches a new CLI, so it keeps the original content/launch gate. */
+  dragDisabled: boolean
   /** Where ▶ resumes the session, or null when ▶ is greyed out or hidden. */
   resumeWorktreeId: string | null
 }
@@ -37,13 +39,13 @@ export function resolveAiVaultSessionRowChatActions(args: {
     args.resumeState,
     args.resumeInChat
   )
-  const resumeDisabled =
-    !searchResumeAllowed ||
-    (aiVaultSessionRowResumeGating(args.session, args.resumeState).resumeDisabled &&
-      !paneOwnsSession)
+  const resumeGating = aiVaultSessionRowResumeGating(args.session, args.resumeState)
+  const resumeLaunchDisabled = !searchResumeAllowed || resumeGating.resumeDisabled
+  const resumeDisabled = !searchResumeAllowed || (resumeGating.resumeDisabled && !paneOwnsSession)
   return {
     canJumpToOriginalPane: Boolean(args.originalPaneTarget) || args.structuredSessionOpen,
     resumeDisabled,
+    dragDisabled: resumeLaunchDisabled,
     resumeWorktreeId:
       args.structuredSessionOpen || resumeDisabled
         ? null
