@@ -169,15 +169,24 @@ export function createHostOAuthRefresher<TLogin>(
     return 'offline'
   }
 
-  return {
-    isDue,
-    refresh: (id, deps = defaultHostOAuthRefreshDeps, force = false) => {
-      let refresh = running.get(id)
-      if (!refresh) {
-        refresh = refreshOnce(id, deps, force).finally(() => running.delete(id))
-        running.set(id, refresh)
-      }
-      return refresh
+  const refresh: HostOAuthRefresher['refresh'] = async (
+    id,
+    deps = defaultHostOAuthRefreshDeps,
+    force = false
+  ) => {
+    const current = running.get(id)
+    if (!current) {
+      const started = refreshOnce(id, deps, force).finally(() => running.delete(id))
+      running.set(id, started)
+      return started
     }
+    const outcome = await current
+    // A non-forced check that saw the token as fresh must not satisfy a concurrent forced refresh.
+    if (force && outcome === 'fresh') {
+      return refresh(id, deps, true)
+    }
+    return outcome
   }
+
+  return { isDue, refresh }
 }
