@@ -22,4 +22,14 @@ describe('known secret redaction', () => {
       '[redacted:labeled-kv] and [redacted:TAG_WORD]'
     )
   })
+
+  it('masks a known value inside text shaped like a mask', () => {
+    rememberKnownSecret('CANARY', 'canary-secret-value')
+    expect(redactString('[redacted:canary-secret-value]')).toBe('[redacted:[redacted:CANARY]]')
+  })
+
+  it('keeps assignment coverage when a known value is the credential label', () => {
+    rememberKnownSecret('LABEL', 'token')
+    expect(redactString('token=opaque-canary end')).toBe('[redacted:labeled-kv] end')
+  })
 })

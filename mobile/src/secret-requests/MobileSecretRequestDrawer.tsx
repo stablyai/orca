@@ -23,6 +23,9 @@ export function MobileSecretRequestLayer({ hostId }: { hostId: string | undefine
   // iOS can't present over another drawer's Modal: a new card waits until none is up; a shown one stays.
   if (next && drawersUp === 0 && admitted !== next.id) {
     setAdmitted(next.id)
+  } else if (admitted !== null && next?.id !== admitted) {
+    // Its drawer unmounted, so a later return must wait like a new card.
+    setAdmitted(null)
   }
   const card = next && (drawersUp === 0 || admitted === next.id) ? next : null
   return (

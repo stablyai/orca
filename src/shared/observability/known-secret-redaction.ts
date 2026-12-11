@@ -18,19 +18,27 @@ export function rememberKnownSecret(name: string, value: string): void {
   known = [...known.filter((entry) => entry.value !== value), { value, name }]
 }
 
-const EXISTING_MASK = /\[redacted(?::[^\]\s]*)?\]/g
+const EXISTING_MASK = /\[redacted(?::([^\]\s[]*))?\]/g
 
 function isWordChar(text: string, index: number): boolean {
   return index >= 0 && index < text.length && /[A-Za-z0-9_]/.test(text[index]!)
 }
 
 /** Where each remembered value occurs in `text`; overlapping spans are left for the caller to merge. */
-export function findKnownSecretSpans(text: string): RedactionSpan[] {
+export function findKnownSecretSpans(
+  text: string,
+  builtInTags: ReadonlySet<string>
+): RedactionSpan[] {
   if (known.length === 0) {
     return []
   }
-  // Earlier passes' masks stay whole, so a repeat pass leaves the text unchanged.
-  const masks = [...text.matchAll(EXISTING_MASK)].map((m) => [m.index, m.index + m[0].length])
+  // Earlier passes' masks stay whole, so a repeat pass leaves the text unchanged; look-alikes don't.
+  const masks = [...text.matchAll(EXISTING_MASK)]
+    .filter(
+      ([, tag]) =>
+        tag === undefined || builtInTags.has(tag) || known.some(({ name }) => name === tag)
+    )
+    .map((m) => [m.index, m.index + m[0].length])
   const insideMask = (start: number, end: number): boolean =>
     masks.some(([from, to]) => start < to! && end > from!)
   const spans: RedactionSpan[] = []
