@@ -239,8 +239,6 @@ export function registerBrowserCoreHandlers(
     }
   )
 
-  registerBrowserPromptHandlers()
-
   ipc.handle(
     'browser:proceedCertificate',
     (
