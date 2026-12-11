@@ -113,9 +113,11 @@ export function useStructuredSessionTaskStop(
   )
 
   const stoppingAll = activeStopping?.all ?? false
+  const hasDismiss = Boolean(tasks.dismissBackgroundTask)
   const onDismiss = useCallback(
     (taskId: string) => {
-      const dismiss = latest.current.tasks.dismissBackgroundTask
+      const { sessionId, tasks } = latest.current
+      const dismiss = tasks.dismissBackgroundTask
       if (!dismiss) {
         return
       }
@@ -140,10 +142,10 @@ export function useStructuredSessionTaskStop(
           })
         })
     },
-    [sessionId, setStopping]
+    [setStopping]
   )
   return useMemo(
-    () => ({ stoppingTaskIds, stoppingAll, onStop, onDismiss }),
-    [stoppingTaskIds, stoppingAll, onStop, onDismiss]
+    () => ({ stoppingTaskIds, stoppingAll, onStop, ...(hasDismiss ? { onDismiss } : {}) }),
+    [stoppingTaskIds, stoppingAll, onStop, hasDismiss, onDismiss]
   )
 }

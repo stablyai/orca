@@ -143,6 +143,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     ],
     [liveProps.workerIdentities, countGroups]
   )
+  const hasDismiss = Boolean(props.onDismiss)
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
     return groups.flatMap((group) =>
@@ -180,8 +181,10 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             // A command the host cannot stop can still be settled here: its provider never reports
             // the exit (OpenCode v2), so the person clears the row themselves.
             dismissible:
-              Boolean(props.onDismiss) &&
+              hasDismiss &&
               props.supportsTaskDismiss === true &&
+              !row.settled &&
+              Boolean(row.providerId) &&
               row.kind === 'command' &&
               !stoppable,
             providerId: row.providerId,
@@ -200,7 +203,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     props.sessionId,
     props.supportsTaskStop,
     props.supportsTaskDismiss,
-    props.onDismiss,
+    hasDismiss,
     t
   ])
   const rows = useMemo(
