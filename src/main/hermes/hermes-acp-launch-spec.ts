@@ -21,7 +21,7 @@ import {
   warnHermesProfileOnce
 } from './hermes-arguments-profile'
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
-import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
+import { hermesSessionEnvGap, publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
 // Chats and terminals share the profile's session store; `--resume` also takes a session title.
 const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -114,6 +114,12 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
       await runAgent(['sessions', 'delete', '--yes', sessionId])
     }
   },
+  // It lists config.yaml's providers and the ones .env holds keys for; the account binding always
+  // sets HERMES_HOME to the profile the listing runs.
+  modelConfigFiles: ({ env }) => {
+    const home = env.HERMES_HOME?.trim()
+    return home ? [join(home, 'config.yaml'), join(home, '.env')] : []
+  },
   instructions: deliverHermesInstructions,
   instructionsInWorkspace: true,
   compaction: true,
@@ -122,5 +128,8 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: HERMES_SESSION_HISTORY,
   keepsEverySession: true,
   // Tools run in the profile's gateway, which outlives the chat that started it and serves the rest.
-  sharedToolProcess: { publishSessionEnv: publishHermesSessionToolEnv }
+  sharedToolProcess: {
+    publishSessionEnv: publishHermesSessionToolEnv,
+    sessionEnvGap: hermesSessionEnvGap
+  }
 }

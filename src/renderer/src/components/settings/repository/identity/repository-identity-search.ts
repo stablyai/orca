@@ -1,5 +1,5 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { normalizeSettingsSearchQuery } from '../../search/settings-search'
+import { foldSettingsSearchText, normalizeSettingsSearchQuery } from '../../search/settings-search'
 
 export function matchesRepositoryIdentitySearch(query: string, repo: Repo): boolean {
   const normalizedQuery = normalizeSettingsSearchQuery(query)
@@ -7,6 +7,6 @@ export function matchesRepositoryIdentitySearch(query: string, repo: Repo): bool
     return false
   }
   return [repo.displayName, repo.path].some((value) =>
-    value.toLowerCase().includes(normalizedQuery)
+    foldSettingsSearchText(value).includes(normalizedQuery)
   )
 }

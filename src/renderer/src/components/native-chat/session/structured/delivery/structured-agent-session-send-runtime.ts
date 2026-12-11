@@ -14,6 +14,7 @@ import { nativeChatRewindReasonCopy } from '../../../messages/actions/native-cha
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
   findStructuredAgentSessionPendingSend,
+  getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
@@ -39,10 +40,11 @@ type SendRuntime = {
 }
 
 export type PendingSendReservation = {
-  stop: () => void
+  stop: (reason?: 'dismiss' | 'stop') => void
   drop: () => void
   settlement: Promise<StructuredAgentSessionSendSettlement>
   retry?: () => void
+  cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
 
 export const runtimes = new Map<string, SendRuntime>()
@@ -230,13 +232,21 @@ export function beginSend(
 ): StructuredAgentSessionSent {
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
-  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, {
-    afterSequence: owner.getSnapshot().state.cursor?.sequence
-  })
+  const activity = owner.trackSend(clientMessageId)
+  const afterSequence = getStructuredAgentSessionPendingSends(sessionId).reduce<number | undefined>(
+    (max, item) =>
+      item.recordedCursor !== undefined
+        ? max === undefined
+          ? item.recordedCursor.sequence
+          : Math.max(max, item.recordedCursor.sequence)
+        : max,
+    owner.getSnapshot().state.cursor?.sequence
+  )
+  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, { afterSequence })
   const { promise: settlement, resolve } =
     Promise.withResolvers<StructuredAgentSessionSendSettlement>()
   runtimes.set(clientMessageId, {
-    activity: owner.trackSend(clientMessageId),
+    activity,
     target,
     abort: new AbortController(),
     deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),

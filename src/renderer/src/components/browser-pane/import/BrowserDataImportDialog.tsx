@@ -37,6 +37,7 @@ import {
   effectiveImportCategories,
   failedCategoriesFromResults,
   hasAnyCategorySelected,
+  resolveActiveOrcaProfileAccountEmail,
   supportsChromiumOnlyCategories,
   type BrowserImportDestinationRoute,
   type BrowserImportSourceOption,
@@ -94,6 +95,7 @@ function BrowserDataImportDialogOpen({
 
   const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
   const storeLoaded = useAppStore((s) => (propBrowsers ? true : s.detectedBrowsersLoaded))
+  const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
 
@@ -132,8 +134,10 @@ function BrowserDataImportDialogOpen({
   }, [])
 
   const selectedOption =
-    options.find((opt) => opt.key === selectedKey) ??
-    defaultBrowserImportSourceOption(detectedBrowsers, options)
+    phase === 'importing' && activeSource
+      ? activeSource
+      : (options.find((opt) => opt.key === selectedKey) ??
+        defaultBrowserImportSourceOption(detectedBrowsers, options, activeProfileAccount))
   const supportsChromium = selectedOption
     ? supportsChromiumOnlyCategories(selectedOption.browserFamily)
     : false
@@ -277,74 +281,47 @@ function BrowserDataImportDialogOpen({
 
             <div className="space-y-3">
               {options.length > 0 && selectedOption ? (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-8 shrink-0 text-xs text-muted-foreground">
-                      {t('browser.import.fromLabel', 'From')}
-                    </span>
-                    <Select
-                      value={selectedOption.key}
-                      onValueChange={setSelectedKey}
-                      disabled={phase === 'importing'}
-                    >
-                      <SelectTrigger size="sm" className="h-9 flex-1 justify-between">
-                        <SelectValue>
-                          <span className="flex min-w-0 items-center gap-2">
-                            <BrowserBrandIcon family={selectedOption.browserFamily} />
-                            <span className="truncate text-xs font-medium text-foreground">
-                              {selectedOption.browserLabel}
-                            </span>
-                            <span className="truncate text-xs text-muted-foreground">
-                              {selectedOption.profileName}
-                            </span>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 shrink-0 text-xs text-muted-foreground">
+                    {t('browser.import.fromLabel', 'From')}
+                  </span>
+                  <Select
+                    value={selectedOption.key}
+                    onValueChange={setSelectedKey}
+                    disabled={phase === 'importing'}
+                  >
+                    <SelectTrigger size="sm" className="h-9 flex-1 justify-between">
+                      <SelectValue>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <BrowserBrandIcon family={selectedOption.browserFamily} />
+                          <span className="truncate text-xs font-medium text-foreground">
+                            {selectedOption.browserLabel}
                           </span>
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {options.map((opt) => (
-                          <SelectItem key={opt.key} value={opt.key}>
-                            <span className="flex min-w-0 items-center gap-2">
-                              <BrowserBrandIcon family={opt.browserFamily} />
-                              <span className="truncate font-medium">{opt.browserLabel}</span>
-                              <span className="truncate text-muted-foreground">
-                                {opt.profileName}
-                              </span>
-                              {opt.account ? (
-                                <span className="truncate text-2xs text-muted-foreground/80">
-                                  · {opt.account}
-                                </span>
-                              ) : null}
+                          <span className="truncate text-xs text-muted-foreground">
+                            {selectedOption.profileName}
+                          </span>
+                        </span>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {options.map((opt) => (
+                        <SelectItem key={opt.key} value={opt.key}>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <BrowserBrandIcon family={opt.browserFamily} />
+                            <span className="truncate font-medium">{opt.browserLabel}</span>
+                            <span className="truncate text-muted-foreground">
+                              {opt.profileName}
                             </span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      'browser.import.closeBrowserHint',
-                      'Close {{browser}} completely before importing',
-                      { browser: selectedOption.browserLabel }
-                    )}
-                  </p>
-                  {cookiesOnlyRemote && remoteHostLabel ? (
-                    <p className="text-2xs text-muted-foreground">
-                      {t(
-                        'browser.import.remoteCookiesOnlyHint',
-                        'Cookies import into {{host}}. Passwords, history, and extensions apply to local profiles only.',
-                        { host: remoteHostLabel }
-                      )}
-                    </p>
-                  ) : sshTargetId && remoteHostLabel ? (
-                    <p className="text-2xs text-muted-foreground">
-                      {t(
-                        'browser.import.sshDestinationHint',
-                        'Cookies import into {{host}}; passwords, history, and extensions save on this device.',
-                        { host: remoteHostLabel }
-                      )}
-                    </p>
-                  ) : null}
+                            {opt.account ? (
+                              <span className="truncate text-2xs text-muted-foreground/80">
+                                · {opt.account}
+                              </span>
+                            ) : null}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               ) : (
                 <div className="rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
@@ -364,6 +341,7 @@ function BrowserDataImportDialogOpen({
                 hasSource={Boolean(selectedOption)}
                 supportsChromium={supportsChromium}
                 cookiesOnlyRemote={cookiesOnlyRemote}
+                cookiesHostLabel={remoteHostLabel}
                 importing={phase === 'importing'}
                 effectiveSelection={effectiveSelection}
                 activeCategories={activeCategories}

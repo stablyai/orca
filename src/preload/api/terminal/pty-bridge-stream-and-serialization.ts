@@ -112,6 +112,7 @@ export const ptyStreamAndSerializationApi = {
       hostId?: string
       ptySourceDisowned?: true
       replacedByRestart?: true
+      hostLost?: true
     }) => void
   ): (() => void) => {
     const listener = (
@@ -124,6 +125,7 @@ export const ptyStreamAndSerializationApi = {
         hostId?: string
         ptySourceDisowned?: true
         replacedByRestart?: true
+        hostLost?: true
       }
     ) => callback(data)
     ipcRenderer.on('pty:exit', listener)

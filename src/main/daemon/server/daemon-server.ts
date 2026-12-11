@@ -75,7 +75,7 @@ export class DaemonServer {
       mode: options.spawnAdmission ?? 'observe',
       log: this.log,
       listSessions: () => this.host.listSessions(),
-      ownsEndpoint: () => !this.endpoint.lost
+      ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired
     })
     this.host = new TerminalHost({
       spawnSubprocess: options.spawnSubprocess,
@@ -229,7 +229,10 @@ export class DaemonServer {
       relays: this.relays
     }
     this.requestRouter = createDaemonServerRequestRouter(routerDeps)
-    this.handoverCtx = buildDaemonHandoverContext({ ...routerDeps, endpoint: this.endpoint })
+    this.handoverCtx = buildDaemonHandoverContext(
+      { ...routerDeps, endpoint: this.endpoint, launchEndpoint: options },
+      this.automaticWork
+    )
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
     )
