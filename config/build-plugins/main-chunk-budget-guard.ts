@@ -121,7 +121,10 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
   // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
   'profile-state-writer-worker-entry': 1040 * 1024,
-  'codex-project-trust-worker-entry': 1024 * 1024,
+  // Carries the shared watchdog bucket, which grew ~4.5 KB with known-secret-value redaction
+  // (known-secret-values.ts, redaction-spans.ts); keeping that code out of workers that never
+  // register secret values is the real lever.
+  'codex-project-trust-worker-entry': 1032 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
