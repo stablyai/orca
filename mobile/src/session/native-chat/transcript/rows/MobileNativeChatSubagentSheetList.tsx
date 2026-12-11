@@ -103,7 +103,9 @@ function useWebNewestEndAnchor(
     let anchor: SubagentSheetAnchor | null = null
     // Growth booked since the anchor was picked, written in the same pass.
     let owed = 0
-    let lastHeight = scroller.clientHeight
+    // Layout offsets ignore the drawer's slide transform; only the bottom edge moving shifts an inverted reader.
+    const bottomEdge = (): number => scroller.offsetTop + scroller.clientHeight
+    let lastBottom = bottomEdge()
     const remember = (offset: number): void => {
       anchor = offset > NEAR_TAIL_PX ? pickSubagentSheetAnchor(drawnCells(scroller), offset) : null
       if (!anchor) {
@@ -132,14 +134,14 @@ function useWebNewestEndAnchor(
         row ? edgeWithin(row, scroller) : undefined,
         NEAR_TAIL_PX
       )
-      // The viewport shrinks from the newest end (prompt card, keyboard), so keep its older edge, as the main chat does.
-      const height = scroller.clientHeight
+      // The bottom edge moves for the prompt card and keyboard, so keep the older edge, as the main chat does; a line above the list moves only the top edge and books nothing.
+      const bottom = bottomEdge()
       // Book against the offset the anchor was read at: a grow may already have clamped scrollTop, and the scroll event for that comes later.
       owed +=
-        anchor && height !== lastHeight
-          ? anchor.offset - scroller.scrollTop + lastHeight - height
+        anchor && bottom !== lastBottom
+          ? anchor.offset - scroller.scrollTop + lastBottom - bottom
           : 0
-      lastHeight = height
+      lastBottom = bottom
       remember(scroller.scrollTop)
       pay()
     }
@@ -182,7 +184,7 @@ function useNativeViewportHold(
   list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>
 ): NativeViewportHold {
   const offset = useRef(0)
-  const height = useRef<number | null>(null)
+  const bottomEdge = useRef<number | null>(null)
   const dragging = useRef(false)
   const coasting = useRef(false)
   return useMemo((): NativeViewportHold => {
@@ -213,9 +215,10 @@ function useNativeViewportHold(
         track(event)
       },
       onLayout: (event) => {
-        const next = event.nativeEvent.layout.height
-        const prev = height.current
-        height.current = next
+        const { y, height: h } = event.nativeEvent.layout
+        const next = y + h
+        const prev = bottomEdge.current
+        bottomEdge.current = next
         if (prev === null || next === prev || offset.current <= NEAR_TAIL_PX) {
           return
         }
