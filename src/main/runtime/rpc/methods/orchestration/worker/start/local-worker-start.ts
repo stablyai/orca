@@ -43,7 +43,6 @@ import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
-import type { RetainedTerminalProcessIdentity } from './readiness/retained-terminal-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import {
   prepareWorkerStartCard,
@@ -254,7 +253,7 @@ export async function startLocalWorker(args: {
     }
     const handOver = async (
       deliveryDeadline = readinessDeadline,
-      retainedProcess?: RetainedTerminalProcessIdentity | null
+      retainedIncarnation?: string | null
     ): Promise<unknown> => {
       bindTerminal()
       if (workerChat) {
@@ -276,7 +275,7 @@ export async function startLocalWorker(args: {
         requestId,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
-        retainedProcess,
+        retainedIncarnation,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,

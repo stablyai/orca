@@ -5,9 +5,9 @@ import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-p
 import type { WorkerEffect } from '../placement/worker-placement-topology'
 import {
   awaitWorkerAgentInBackground,
-  deadlineText,
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
+import { deadlineText } from './worker-start-readiness-clock'
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 

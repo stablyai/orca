@@ -1,116 +1,71 @@
-import type { RuntimeTerminalAgentStatus } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
-
-export type RetainedTerminalProcessIdentity = {
-  ptyId: string | null
-  paneKey: string
-  processIncarnation: string
-}
-
-export type RetainedTerminalWorkingState = 'working' | 'identity_changed' | 'not_working'
 
 export const RETAINED_PROCESS_CHANGED_ERROR =
   'Retained worker terminal process changed before it became ready.'
 
-type RetainedTerminalIdentityRuntime = Partial<
-  Pick<
-    OrcaRuntimeService,
-    | 'getOrchestrationDispatchAuthority'
-    | 'getTerminalPaneKey'
-    | 'getTerminalProcessIncarnation'
-    | 'getTerminalPtyIdForHandle'
-  >
->
+type RetainedTerminalIdentityRuntime = Pick<OrcaRuntimeService, 'getTerminalProcessIncarnation'>
 
 type RetainedTerminalWorkingRuntime = RetainedTerminalIdentityRuntime &
-  Partial<Pick<OrcaRuntimeService, 'getTerminalLivenessVerdict' | 'getTerminalAgentStatus'>>
+  Pick<OrcaRuntimeService, 'getTerminalLivenessVerdict' | 'getTerminalAgentStatus'>
 
-/** Snapshots the live pane and PTY process identity backing a reused terminal handle. */
-export function readRetainedTerminalProcessIdentity(
+/** The process behind a reused terminal handle: a pane move keeps it, a respawned PTY replaces it.
+ *  Null when the handle no longer resolves to a process. */
+export function readRetainedTerminalIncarnation(
   runtime: RetainedTerminalIdentityRuntime,
   handle: string
-): RetainedTerminalProcessIdentity | null {
+): string | null {
   try {
-    const authority = runtime.getOrchestrationDispatchAuthority?.(handle)
-    const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey?.(handle) ?? null
-    const processIncarnation =
-      authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation?.(handle) ?? null
-    if (!paneKey || !processIncarnation) {
-      return null
-    }
-    const ptyId = runtime.getTerminalPtyIdForHandle?.(handle) ?? null
-    return { ptyId, paneKey, processIncarnation }
+    return runtime.getTerminalProcessIncarnation(handle)
   } catch {
     return null
   }
 }
 
-export function sameRetainedTerminalProcess(
-  current: RetainedTerminalProcessIdentity | null,
-  expected: RetainedTerminalProcessIdentity
+/** Whether a reused terminal's process was replaced since placement; false when none was pinned. */
+export function retainedTerminalReplaced(
+  runtime: RetainedTerminalIdentityRuntime,
+  handle: string,
+  expected: string | null | undefined
 ): boolean {
-  return (
-    current !== null &&
-    current.paneKey === expected.paneKey &&
-    current.processIncarnation === expected.processIncarnation &&
-    (expected.ptyId === null || current.ptyId === expected.ptyId)
-  )
+  return Boolean(expected) && readRetainedTerminalIncarnation(runtime, handle) !== expected
 }
 
-/** Refuses delivery if a reused terminal's pane or PTY incarnation changed since placement. */
+/** Refuses delivery if a reused terminal's process was replaced since placement. */
 export function assertSameRetainedTerminalProcess(
   runtime: RetainedTerminalIdentityRuntime,
   handle: string,
-  expected: RetainedTerminalProcessIdentity | null | undefined
+  expected: string | null | undefined
 ): void {
-  if (
-    expected &&
-    !sameRetainedTerminalProcess(readRetainedTerminalProcessIdentity(runtime, handle), expected)
-  ) {
+  if (retainedTerminalReplaced(runtime, handle, expected)) {
     throw new Error(RETAINED_PROCESS_CHANGED_ERROR)
   }
 }
 
-/** Verifies that the exact retained terminal process is still live and actively running an agent turn. */
-export async function checkRetainedTerminalWorking(
+/** At a readiness deadline: 'extend' only while the exact retained process is live and running an
+ *  agent turn; 'replaced' once a different process backs the handle. */
+export async function retainedDeadlineVerdict(
   runtime: RetainedTerminalWorkingRuntime,
   handle: string,
-  expected: RetainedTerminalProcessIdentity | null
-): Promise<RetainedTerminalWorkingState> {
+  expected: string | null | undefined,
+  extendable: boolean
+): Promise<'extend' | 'replaced' | 'expire'> {
   if (!expected) {
-    return 'not_working'
+    return 'expire'
   }
-  if (
-    !sameRetainedTerminalProcess(readRetainedTerminalProcessIdentity(runtime, handle), expected)
-  ) {
-    return 'identity_changed'
+  const replaced = () => retainedTerminalReplaced(runtime, handle, expected)
+  const live = () => {
+    const verdict = runtime.getTerminalLivenessVerdict(handle)
+    return !verdict || verdict.status === 'live'
   }
-  const livenessBefore = runtime.getTerminalLivenessVerdict?.(handle)
-  if (livenessBefore && livenessBefore.status !== 'live') {
-    return 'not_working'
+  if (replaced()) {
+    return 'replaced'
   }
-  if (!runtime.getTerminalAgentStatus) {
-    return 'not_working'
+  if (!extendable || !live()) {
+    return 'expire'
   }
-  let status: RuntimeTerminalAgentStatus
-  try {
-    status = await runtime.getTerminalAgentStatus(handle)
-  } catch {
-    return sameRetainedTerminalProcess(
-      readRetainedTerminalProcessIdentity(runtime, handle),
-      expected
-    )
-      ? 'not_working'
-      : 'identity_changed'
+  const status = await runtime.getTerminalAgentStatus(handle).catch(() => null)
+  if (replaced()) {
+    return 'replaced'
   }
-  if (
-    !sameRetainedTerminalProcess(readRetainedTerminalProcessIdentity(runtime, handle), expected)
-  ) {
-    return 'identity_changed'
-  }
-  const livenessAfter = runtime.getTerminalLivenessVerdict?.(handle)
-  if (livenessAfter && livenessAfter.status !== 'live') {
-    return 'not_working'
-  }
-  return status.isRunningAgent && status.status === 'working' ? 'working' : 'not_working'
+  return status?.isRunningAgent && status.status === 'working' && live() ? 'extend' : 'expire'
 }

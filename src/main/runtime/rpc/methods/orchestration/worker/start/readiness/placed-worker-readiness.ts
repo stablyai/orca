@@ -19,8 +19,7 @@ import {
 } from './worker-start-structured-setup-gate'
 import {
   assertSameRetainedTerminalProcess,
-  readRetainedTerminalProcessIdentity,
-  type RetainedTerminalProcessIdentity
+  readRetainedTerminalIncarnation
 } from './retained-terminal-readiness'
 
 type PlacedWorkerReadiness = {
@@ -29,7 +28,6 @@ type PlacedWorkerReadiness = {
   workerChat: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
-  retainedProcess?: RetainedTerminalProcessIdentity | null
   timeoutMs: number
   readinessDeadline: number
   onSetupFailed: () => void
@@ -44,22 +42,18 @@ export async function handOverWhenReady(
       Parameters<typeof continueWorkerStartInBackground>[0],
       'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
     >
-    handOver: (
-      deliveryDeadline?: number,
-      retainedProcess?: RetainedTerminalProcessIdentity | null
-    ) => Promise<unknown>
+    handOver: (deliveryDeadline?: number, retainedIncarnation?: string | null) => Promise<unknown>
     bindTerminal: () => void
     onHandedOver: (outcome: unknown) => void
     fail: (error: unknown, failedStage?: string) => Promise<unknown>
   }
 ): Promise<unknown> {
   const { setupStage } = args
-  const retainedProcess =
-    args.retainedProcess !== undefined
-      ? args.retainedProcess
-      : args.readiness.reusesTerminal && !args.structuredSession && !args.workerChat
-        ? readRetainedTerminalProcessIdentity(args.runtime, setupStage.terminalHandle)
-        : null
+  // Read after a slept agent's wake, so the process the brief is for is the woken one.
+  const retainedIncarnation =
+    args.readiness.reusesTerminal && !args.structuredSession && !args.workerChat
+      ? readRetainedTerminalIncarnation(args.runtime, setupStage.terminalHandle)
+      : null
   const setupEnd = watchLaunchSetupEnd(args)
   // A structured worker's one Setup wait: the background wait takes it over if the budget ends first.
   const setupWatch = args.structuredSession
@@ -80,8 +74,8 @@ export async function handOverWhenReady(
   if (!pending) {
     setupEnd?.dispose()
     setupWatch?.dispose()
-    assertSameRetainedTerminalProcess(args.runtime, setupStage.terminalHandle, retainedProcess)
-    return args.handOver(undefined, retainedProcess)
+    assertSameRetainedTerminalProcess(args.runtime, setupStage.terminalHandle, retainedIncarnation)
+    return args.handOver(undefined, retainedIncarnation)
   }
   return continueWorkerStartInBackground({
     ...args.receipt,
@@ -90,7 +84,7 @@ export async function handOverWhenReady(
     dispatchId: setupStage.dispatchId,
     terminalHandle: setupStage.terminalHandle,
     readiness: args.readiness,
-    retainedProcess,
+    retainedIncarnation,
     setup: setupStage.setup,
     effects: setupStage.effects,
     timeoutMs: args.timeoutMs,
@@ -103,9 +97,13 @@ export async function handOverWhenReady(
         if (ready) {
           await settleReadinessWait(args, ready)
         }
-        assertSameRetainedTerminalProcess(args.runtime, setupStage.terminalHandle, retainedProcess)
+        assertSameRetainedTerminalProcess(
+          args.runtime,
+          setupStage.terminalHandle,
+          retainedIncarnation
+        )
         // A fresh budget; a structured agent only starts now, under its host's own startup ceiling.
-        return args.handOver(Date.now() + args.timeoutMs, retainedProcess)
+        return args.handOver(Date.now() + args.timeoutMs, retainedIncarnation)
       })()
       args.onHandedOver(await handedOver.catch((error: unknown) => args.fail(error)))
     },

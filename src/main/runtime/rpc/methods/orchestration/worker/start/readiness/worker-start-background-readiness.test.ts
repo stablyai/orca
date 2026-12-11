@@ -12,6 +12,8 @@ import {
   awaitWorkerAgentInBackground,
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
+import { reportBlockedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 
 vi.mock('../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report', () => ({
   reportBlockedWorkerStart: vi.fn(async () => {}),
@@ -145,6 +147,31 @@ describe('a worker start waiting on a startup prompt', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(worker.handOver).toHaveBeenCalledTimes(1)
     expect(worker.db.failWorkerStart).not.toHaveBeenCalled()
+  })
+
+  it('reports a startup prompt once, however often one comes back before the agent is ready', async () => {
+    vi.useFakeTimers()
+    vi.mocked(reportBlockedWorkerStart).mockClear()
+    const blockedAgain = { satisfied: false, blockedReason: 'codex-trust-workspace' as const }
+    vi.mocked(waitForWorkerAgentReady)
+      .mockResolvedValueOnce({
+        handle: 'term_1',
+        condition: 'tui-idle',
+        status: 'running',
+        exitCode: null,
+        ...blockedAgain
+      })
+      .mockResolvedValueOnce({
+        handle: 'term_1',
+        condition: 'tui-idle',
+        status: 'running',
+        exitCode: null,
+        ...blockedAgain
+      })
+    const worker = answeredPromptWorker(Date.now())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(worker.handOver).toHaveBeenCalledTimes(1)
+    expect(reportBlockedWorkerStart).toHaveBeenCalledTimes(1)
   })
 
   /** Runs a start whose prompt never clears past its 10-minute deadline. */

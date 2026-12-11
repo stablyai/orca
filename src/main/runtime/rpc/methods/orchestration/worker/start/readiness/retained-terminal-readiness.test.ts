@@ -63,8 +63,6 @@ function createRetainedHarness(
     rmSync(directory, { recursive: true, force: true })
   })
 
-  let paneKey = 'tab-1:leaf-1'
-  let ptyId = 'pty-1'
   let processIncarnation = 'pty-1:inc-1'
   let liveness: 'live' | 'exited' | 'unverifiable' = options.liveness ?? 'live'
   let agentStatus: RuntimeTerminalAgentStatus = options.initialStatus ?? {
@@ -75,8 +73,7 @@ function createRetainedHarness(
   const pendingWaits = new Set<(result: RuntimeTerminalWait) => void>()
 
   const runtime = {
-    getTerminalPaneKey: () => paneKey,
-    getTerminalPtyIdForHandle: () => ptyId,
+    getTerminalPtyIdForHandle: () => 'pty-1',
     getTerminalProcessIncarnation: () => processIncarnation,
     getTerminalLivenessVerdict: () => ({ status: liveness }),
     getTerminalAgentStatus: vi.fn(async () => agentStatus),
@@ -139,6 +136,7 @@ function createRetainedHarness(
     dispatchId: dispatch.id,
     terminalHandle: 'term_1',
     readiness: { agent: 'omp', reusesTerminal: options.reusesTerminal ?? true },
+    retainedIncarnation: options.reusesTerminal === false ? null : processIncarnation,
     setup: SETUP,
     launchedAt: Date.now(),
     handOver,
@@ -164,12 +162,8 @@ function createRetainedHarness(
         })
       }
     },
-    setPaneKey: (next: string) => {
-      paneKey = next
-    },
-    setProcessIncarnation: (next: string, nextPtyId = ptyId) => {
+    setProcessIncarnation: (next: string) => {
       processIncarnation = next
-      ptyId = nextPtyId
     },
     setAgentStatus: (next: RuntimeTerminalAgentStatus) => {
       agentStatus = next
@@ -200,7 +194,7 @@ describe('retained terminal readiness extension', () => {
     await vi.advanceTimersByTimeAsync(11 * 60_000)
     expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
 
-    worker.setProcessIncarnation('pty-2:inc-2', 'pty-2')
+    worker.setProcessIncarnation('pty-2:inc-2')
     worker.becomeReady()
     await vi.waitFor(() => expect(worker.fail).toHaveBeenCalledTimes(1))
     expect(worker.fail).toHaveBeenCalledWith(
@@ -211,11 +205,11 @@ describe('retained terminal readiness extension', () => {
     expect(worker.bindTerminal).not.toHaveBeenCalled()
   })
 
-  it('fails without extending at the deadline when the pane identity changed', async () => {
+  it('fails without extending at the deadline when the process was replaced', async () => {
     vi.useFakeTimers()
     const worker = createRetainedHarness()
 
-    worker.setPaneKey('tab-2:leaf-9')
+    worker.setProcessIncarnation('pty-2:inc-2')
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
     await vi.waitFor(() => expect(worker.fail).toHaveBeenCalledTimes(1))
     expect(worker.fail).toHaveBeenCalledWith(
@@ -224,6 +218,21 @@ describe('retained terminal readiness extension', () => {
     )
     expect(worker.handOver).not.toHaveBeenCalled()
     expect(worker.bindTerminal).not.toHaveBeenCalled()
+  })
+
+  it('stops extending after two hours even while the agent still reads as working', async () => {
+    vi.useFakeTimers()
+    const worker = createRetainedHarness()
+
+    await vi.advanceTimersByTimeAsync(119 * 60_000)
+    expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
+
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    await vi.waitFor(() =>
+      expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
+    )
+    expect(worker.handOver).not.toHaveBeenCalled()
+    expect(worker.runtime.getTerminalAgentStatus).toHaveBeenCalledTimes(11)
   })
 
   it('does not deliver if the dispatch is cancelled while waiting past the deadline', async () => {
