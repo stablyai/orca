@@ -6,7 +6,7 @@ import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
-import { Input } from '@/components/ui/input'
+import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
@@ -21,7 +21,7 @@ import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
@@ -181,8 +181,8 @@ export default function SortableTab({
   const handleActivate = useCallback(() => {
     onActivate(tab.id)
   }, [onActivate, tab.id])
-  // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-pointer-activation).
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-activation).
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate: handleActivate,
     disabled: isEditing
   })
@@ -213,6 +213,7 @@ export default function SortableTab({
         e.stopPropagation()
         handleRenameOpen()
       }}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,
@@ -245,10 +246,8 @@ export default function SortableTab({
       )}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       {isEditing ? (
-        <Input
+        <TabRenameInput
           ref={setRenameInputElement}
-          density="compact"
-          data-tab-rename-input="true"
           value={renameValue}
           aria-label={t('auto.components.tab.bar.SortableTab.ab19f603eb', 'Rename tab {{value0}}', {
             value0: tabTitle
@@ -266,8 +265,6 @@ export default function SortableTab({
           onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onAuxClick={(event) => event.stopPropagation()}
-          className="mr-1 min-w-0 flex-1"
-          spellCheck={false}
         />
       ) : (
         <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`}>

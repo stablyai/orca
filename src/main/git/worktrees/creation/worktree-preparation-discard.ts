@@ -13,7 +13,6 @@ import {
   resolveWorktreeHostPath
 } from '../../../../shared/git/metadata/git-metadata-path'
 import { findLinkedWorktreeGitDirectory } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
@@ -209,7 +208,6 @@ export async function performDiscardPreparedWorktree(
     }
     await gitExecFileAsync(
       [
-        ...windowsLongPathGitArgs(repoPath),
         'worktree',
         'remove',
         '--force',

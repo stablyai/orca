@@ -19,6 +19,7 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
   StructuredAgentSessionHostSession,
@@ -169,29 +170,33 @@ export async function retireOutgrownStructuredAgentSessionChild(
         ? 'usage-limit'
         : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
           ? 'model'
-          : (await launchedWithOtherPermissionMode(
-                session.child,
-                deps.launchPermission,
-                deps.permissionRequiresAcquisition
-              ))
-            ? 'permission-mode'
-            : (await launchedUnderOtherAccount(
+          : childHasResetLaunchOptions(child) &&
+              facts.nextMessage?.from?.orchestration?.message !== 'mail-notice'
+            ? 'options-reset'
+            : (await launchedWithOtherPermissionMode(
                   session.child,
-                  deps.launchAccountHome,
-                  deps.launchAccountKey
+                  deps.launchPermission,
+                  deps.permissionRequiresAcquisition
                 ))
-              ? 'account'
-              : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-                ? 'tools'
-                : null
+              ? 'permission-mode'
+              : (await launchedUnderOtherAccount(
+                    session.child,
+                    deps.launchAccountHome,
+                    deps.launchAccountKey
+                  ))
+                ? 'account'
+                : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                  ? 'tools'
+                  : null
   if (reason === null) {
     return
   }
   const unchanged = unchangedSince(session, child)
   const work = await deps.work.currentWork()
+  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
+    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return
   }

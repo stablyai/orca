@@ -179,6 +179,7 @@ function CodexSwitcherForOwner({
         <AccountUsageGauge
           limits={displayedCodex}
           isFetching={displayedCodex.status === 'fetching'}
+          detailed
         />
       )
     }
@@ -186,7 +187,11 @@ function CodexSwitcherForOwner({
       return <InlineUsageSkeleton />
     }
     return inactiveUsage?.rateLimits ? (
-      <AccountUsageGauge limits={inactiveUsage.rateLimits} isFetching={inactiveUsage.isFetching} />
+      <AccountUsageGauge
+        limits={inactiveUsage.rateLimits}
+        isFetching={inactiveUsage.isFetching}
+        detailed
+      />
     ) : null
   }
 
@@ -245,7 +250,7 @@ function CodexSwitcherForOwner({
           : undefined
       }
       panelFooter={
-        !signInRequired && resetCreditCount !== null ? (
+        !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
           <CodexResetCredits
             unsupportedRuntime={
               owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
@@ -254,7 +259,7 @@ function CodexSwitcherForOwner({
             }
             resetCreditCount={resetCreditCount}
             resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={canRedeemReset}
+            canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
             isRedeemingReset={isRedeemingReset}
             resetFailed={resetFailed}
             disabled={resetBlocked}
