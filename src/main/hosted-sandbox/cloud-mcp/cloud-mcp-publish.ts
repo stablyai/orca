@@ -1,6 +1,7 @@
 // One of this computer's MCP servers (Settings › MCP servers, the local host) as an Orca Cloud server. The
 // address or command always goes; saved header values only when the person agreed to send them, since they
-// leave this computer. A server Orca signs in to (OAuth) can't move yet: Cloud doesn't hold sign-ins.
+// leave this computer. A server Orca signs in to goes as its address only: a sign-in never moves, so Orca
+// Cloud signs in to it itself (Settings › Orca Cloud › MCP servers, Sign in).
 // A command server's environment values never go: its variable names do, for the project to supply.
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { OrcaCloudMcpPublish } from '../../../shared/hosted-sandbox/cloud-mcp-server-api'
@@ -50,7 +51,7 @@ export function cloudMcpCreateInput(
     }
   }
   if (local.signedIn) {
-    refuse('needs_sign_in')
+    return { ...base, transport: 'http', url: server.url }
   }
   const hasValues = Boolean(server.credential) || Object.keys(server.headers ?? {}).length > 0
   if (hasValues && !to.sendValues) {

@@ -31,6 +31,7 @@ export type OrcaCloudMcp = {
     patch: CloudMcpServerUpdateInput
   ) => Promise<OrcaCloudEnvironmentError | null>
   remove: (id: string) => Promise<OrcaCloudEnvironmentError | null>
+  signOut: (id: string) => Promise<OrcaCloudEnvironmentError | null>
 }
 
 export function useOrcaCloudMcp(): OrcaCloudMcp {
@@ -81,6 +82,7 @@ export function useOrcaCloudMcp(): OrcaCloudMcp {
     reload,
     publish: (localServerId, to) => after(api?.publish(localServerId, to)),
     update: (id, patch) => after(api?.update(id, patch)),
-    remove: (id) => after(api?.remove(id))
+    remove: (id) => after(api?.remove(id)),
+    signOut: (id) => after(api?.signOut(id))
   }
 }

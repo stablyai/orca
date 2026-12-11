@@ -29,16 +29,23 @@ describe('cloudMcpCreateInput', () => {
     expect(savedHeaders).not.toHaveBeenCalled()
   })
 
-  it('moves an address with no values, and refuses a server Orca signs in to', () => {
+  it('moves an address with no values, and a server Orca signs in to as its address only', () => {
     const plain = local({ server: { name: 'docs', url: 'https://docs.example.com/mcp' } })
     expect(cloudMcpCreateInput(plain, { ...to, sendValues: false })).toMatchObject({
       transport: 'http',
       url: 'https://docs.example.com/mcp'
     })
     expect(cloudMcpCreateInput(plain, { ...to, sendValues: false })).not.toHaveProperty('headers')
-    expect(() => cloudMcpCreateInput(local({ signedIn: true }), to)).toThrow(
-      expect.objectContaining({ reason: 'needs_sign_in' })
-    )
+    const savedHeaders = vi.fn(() => ({ Authorization: KEY }))
+    const signedIn = cloudMcpCreateInput(local({ signedIn: true, savedHeaders }), to)
+    expect(signedIn).toEqual({
+      name: 'linear',
+      owner: 'org',
+      projectId: null,
+      transport: 'http',
+      url: 'https://mcp.linear.app/mcp'
+    })
+    expect(savedHeaders).not.toHaveBeenCalled()
   })
 
   it("sends a command server's variable names, never their values, with its agents and project", () => {

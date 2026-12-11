@@ -49,6 +49,12 @@ export const CloudMcpServerViewSchema = lazyZodSchema(() =>
     headers: z.array(z.looseObject({ name: z.string(), hasValue: z.boolean() })),
     envNames: z.array(z.string()),
     auth: z.enum(['none', 'headers', 'oauth']).catch('none'),
+    /** Orca Cloud holds a sign-in for it: who and when, never a token. Absent from older control planes. */
+    signIn: z
+      .looseObject({ signedInBy: z.string(), signedInAt: z.number() })
+      .nullable()
+      .catch(null)
+      .optional(),
     agentsOff: z.array(z.string()),
     revision: z.number().int().positive(),
     canWrite: z.boolean(),
@@ -68,4 +74,15 @@ export const CloudMcpServerResponseSchema = lazyZodSchema(() =>
 )
 export const CloudMcpServerDeletedResponseSchema = lazyZodSchema(() =>
   z.looseObject({ deleted: z.literal(true) })
+)
+
+export const CloudMcpSignInStartSchema = lazyZodSchema(() =>
+  z.looseObject({ flowId: z.string(), authorizeUrl: z.string().url(), expiresAt: z.number() })
+)
+export type CloudMcpSignInStart = z.infer<typeof CloudMcpSignInStartSchema>
+export const CloudMcpSignedInSchema = lazyZodSchema(() =>
+  z.looseObject({ signedIn: z.literal(true) })
+)
+export const CloudMcpSignedOutSchema = lazyZodSchema(() =>
+  z.looseObject({ signedOut: z.literal(true) })
 )

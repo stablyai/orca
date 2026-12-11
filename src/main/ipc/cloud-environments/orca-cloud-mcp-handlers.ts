@@ -28,6 +28,10 @@ import { cloudMcpCreateInput } from '../../hosted-sandbox/cloud-mcp/cloud-mcp-pu
 import { readLocalMcpServer } from '../../hosted-sandbox/cloud-mcp/cloud-mcp-local-server'
 
 const ServerId = lazyZodSchema(() => z.string().regex(CLOUD_MCP_SERVER_ID))
+// Only this desktop's own loopback listener (remote-oauth-loopback.ts) may receive the code.
+const Loopback = lazyZodSchema(() => z.string().regex(/^http:\/\/127\.0\.0\.1:\d{4,5}\/callback$/))
+const FlowId = lazyZodSchema(() => z.string().regex(/^mcpf_[0-9a-f]{32}$/))
+const Query = lazyZodSchema(() => z.string().max(8192))
 const LocalId = lazyZodSchema(() => z.string().min(1).max(128))
 const ProjectId = lazyZodSchema(() => z.string().regex(CLOUD_PROJECT_ID).nullable())
 const Publish = lazyZodSchema(() =>
@@ -61,7 +65,10 @@ const CHANNELS = [
   'orcaCloudMcp:list',
   'orcaCloudMcp:publish',
   'orcaCloudMcp:update',
-  'orcaCloudMcp:remove'
+  'orcaCloudMcp:remove',
+  'orcaCloudMcp:signIn',
+  'orcaCloudMcp:finishSignIn',
+  'orcaCloudMcp:signOut'
 ] as const
 
 async function result<T>(work: () => Promise<T>): Promise<OrcaCloudMcpResult<T>> {
@@ -148,5 +155,27 @@ export function registerOrcaCloudMcpHandlers(): void {
   ipcMain.handle('orcaCloudMcp:remove', (_event, serverId: unknown) => {
     const id = ServerId.safeParse(serverId)
     return id.success ? result(() => client().remove(id.data)) : invalid('server_id')
+  })
+  ipcMain.handle('orcaCloudMcp:signIn', (_event, serverId: unknown, redirectUri: unknown) => {
+    const id = ServerId.safeParse(serverId)
+    const redirect = Loopback.safeParse(redirectUri)
+    return id.success && redirect.success
+      ? result(() => client().signIn(id.data, redirect.data))
+      : invalid('sign_in')
+  })
+  ipcMain.handle(
+    'orcaCloudMcp:finishSignIn',
+    (_event, serverId: unknown, flowId: unknown, query: unknown) => {
+      const id = ServerId.safeParse(serverId)
+      const flow = FlowId.safeParse(flowId)
+      const text = Query.safeParse(query)
+      return id.success && flow.success && text.success
+        ? result(() => client().finishSignIn(id.data, flow.data, text.data))
+        : invalid('sign_in')
+    }
+  )
+  ipcMain.handle('orcaCloudMcp:signOut', (_event, serverId: unknown) => {
+    const id = ServerId.safeParse(serverId)
+    return id.success ? result(() => client().signOut(id.data)) : invalid('server_id')
   })
 }

@@ -2,7 +2,7 @@
 // Header values are write-only: a row says whether Cloud holds one, and "Set value" sends a new one straight
 // to main without keeping it. Servers come from this computer's list (a server's page, "Orca Cloud").
 import React, { useState } from 'react'
-import { KeyRound, Trash2 } from 'lucide-react'
+import { KeyRound, LogIn, LogOut, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { useAppStore } from '@/store'
 import type { CloudMcpServerView } from '../../../../../../shared/hosted-sandbox/cloud-mcp-server-wire'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { OrcaCloudMcp } from './use-orca-cloud-mcp'
+import { signInCloudMcpServer } from './cloud-mcp-sign-in'
 
 /** Cloud project id → the desktop project's name, for the "for <project>" line. */
 export function useCloudProjectNames(): Map<string, string> {
@@ -98,7 +99,7 @@ export function OrcaCloudMcpServerList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const projectNames = useCloudProjectNames()
-  const [removing, setRemoving] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
   if (cloud.current.state !== 'ready') {
     return null
   }
@@ -141,17 +142,74 @@ export function OrcaCloudMcpServerList({
               <p className="truncate font-mono text-xs text-muted-foreground">
                 {server.url ?? [server.command, ...server.args].join(' ')}
               </p>
-              <p className="text-xs text-muted-foreground">{scope(server)}</p>
+              <p className="text-xs text-muted-foreground">
+                {scope(server)}
+                {server.signIn
+                  ? ` · ${t('settings.orcaCloud.mcpServers.signedIn', 'Signed in')}`
+                  : ''}
+                {server.auth === 'oauth' && !server.signIn
+                  ? ` · ${t('settings.orcaCloud.mcpServers.needsSignIn', 'Needs sign-in')}`
+                  : ''}
+              </p>
             </div>
+            {server.canWrite && server.transport === 'http' && server.headers.length === 0 ? (
+              server.signIn ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={busy === server.id}
+                  onClick={() => {
+                    setBusy(server.id)
+                    void cloud.signOut(server.id).then((error) => {
+                      setBusy(null)
+                      if (error) {
+                        failed(error.message)
+                      }
+                    })
+                  }}
+                >
+                  <LogOut />
+                  {t('settings.orcaCloud.mcpServers.signOut', 'Sign out')}
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={busy === server.id}
+                  onClick={() => {
+                    setBusy(server.id)
+                    void signInCloudMcpServer(server.id, {
+                      done: t(
+                        'settings.orcaCloud.mcpServers.signInDone',
+                        'Orca Cloud is signed in. You can close this tab.'
+                      ),
+                      failed: t(
+                        'settings.orcaCloud.mcpServers.signInFailed',
+                        'Orca Cloud couldn’t finish the sign-in.'
+                      )
+                    }).then((error) => {
+                      setBusy(null)
+                      cloud.reload()
+                      if (error && error.code !== 'cancelled') {
+                        failed(error.message)
+                      }
+                    })
+                  }}
+                >
+                  <LogIn />
+                  {t('settings.orcaCloud.mcpServers.signIn', 'Sign in')}
+                </Button>
+              )
+            ) : null}
             {server.canWrite ? (
               <Button
                 variant="ghost-destructive"
                 size="xs"
-                disabled={removing === server.id}
+                disabled={busy === server.id}
                 onClick={() => {
-                  setRemoving(server.id)
+                  setBusy(server.id)
                   void cloud.remove(server.id).then((error) => {
-                    setRemoving(null)
+                    setBusy(null)
                     if (error) {
                       failed(error.message)
                     }

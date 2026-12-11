@@ -9,6 +9,7 @@ import type {
   CloudMcpServerListResponse,
   CloudMcpServerOwner,
   CloudMcpServerUpdateInput,
+  CloudMcpSignInStart,
   CloudMcpServerView
 } from './cloud-mcp-server-wire'
 
@@ -42,6 +43,11 @@ export type OrcaCloudMcpApi = {
     patch: CloudMcpServerUpdateInput
   ) => Promise<OrcaCloudMcpResult<CloudMcpServerView>>
   remove: (id: string) => Promise<OrcaCloudMcpResult<void>>
+  /** Starts Orca Cloud's own sign-in; `redirectUri` is this desktop's loopback listener. */
+  signIn: (id: string, redirectUri: string) => Promise<OrcaCloudMcpResult<CloudMcpSignInStart>>
+  /** Relays the redirect's query the loopback caught; the code is traded by Orca Cloud, not here. */
+  finishSignIn: (id: string, flowId: string, query: string) => Promise<OrcaCloudMcpResult<void>>
+  signOut: (id: string) => Promise<OrcaCloudMcpResult<void>>
 }
 
 const REASON_MESSAGES: Record<string, string> = {
@@ -59,7 +65,19 @@ const REASON_MESSAGES: Record<string, string> = {
   server_limit: 'Orca Cloud takes up to 50 servers per owner.',
   secrets_not_configured: 'Orca Cloud can’t store values right now. Try again later.',
   values_not_sent: 'This server sends saved values. Allow sending them to Orca Cloud to add it.',
-  needs_sign_in: 'Servers you sign in to can’t move to Orca Cloud yet.',
+  needs_sign_in: 'Sign in to this server on Orca Cloud to use it there.',
+  invalid_redirect: 'Orca couldn’t open a local address for the sign-in. Try again.',
+  has_headers: 'This server sends saved values. Remove them before Orca Cloud signs in instead.',
+  sign_in_expired: 'The sign-in took too long. Try again.',
+  sign_in_state_mismatch: 'The sign-in didn’t match. Try again.',
+  sign_in_denied: 'The sign-in was cancelled or refused.',
+  sign_in_issuer_mismatch: 'The sign-in came back from a different server. Try again.',
+  sign_in_failed: 'The server didn’t finish the sign-in. Try again.',
+  oauth_not_offered: 'This server doesn’t offer a sign-in. Add its API key as a header instead.',
+  oauth_registration_unsupported: 'This server doesn’t let new apps sign in on their own yet.',
+  oauth_registration_failed: 'The server refused Orca Cloud’s sign-in. Try again later.',
+  oauth_endpoint_refused: 'The server’s sign-in uses an address Orca Cloud won’t contact.',
+  oauth_pkce_unsupported: 'The server’s sign-in isn’t secure enough for Orca Cloud.',
   value_too_large: 'Header values can be up to 8 KB.'
 }
 

@@ -2413,7 +2413,13 @@
         "title": "Servers on Orca Cloud",
         "description": "Cloud workspaces, routines and bots get these. Add one from a server’s page in MCP servers.",
         "empty": "No servers on Orca Cloud yet.",
-        "remove": "Remove"
+        "remove": "Remove",
+        "signedIn": "Signed in",
+        "needsSignIn": "Needs sign-in",
+        "signOut": "Sign out",
+        "signInDone": "Orca Cloud is signed in. You can close this tab.",
+        "signInFailed": "Orca Cloud couldn’t finish the sign-in.",
+        "signIn": "Sign in"
       }
     },
     "groups": {

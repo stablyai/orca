@@ -7,6 +7,10 @@ import {
   CloudMcpServerDeletedResponseSchema,
   CloudMcpServerListResponseSchema,
   CloudMcpServerResponseSchema,
+  CloudMcpSignInStartSchema,
+  CloudMcpSignedInSchema,
+  CloudMcpSignedOutSchema,
+  type CloudMcpSignInStart,
   type CloudMcpServerCreateInput,
   type CloudMcpServerListResponse,
   type CloudMcpServerUpdateInput,
@@ -29,6 +33,11 @@ export type CloudMcpServerClient = {
     signal?: AbortSignal
   ): Promise<CloudMcpServerView>
   remove(id: string, signal?: AbortSignal): Promise<void>
+  /** Orca Cloud's own sign-in, its redirect being this desktop's loopback. */
+  signIn(id: string, redirectUri: string, signal?: AbortSignal): Promise<CloudMcpSignInStart>
+  /** The redirect's query this desktop caught; Orca Cloud trades the code itself. */
+  finishSignIn(id: string, flowId: string, query: string, signal?: AbortSignal): Promise<void>
+  signOut(id: string, signal?: AbortSignal): Promise<void>
 }
 
 type CloudMcpServerClientOptions = {
@@ -98,6 +107,20 @@ export function createCloudMcpServerClient(
         .server,
     remove: async (id, signal) => {
       await call('DELETE', serverPath(id), CloudMcpServerDeletedResponseSchema, { signal })
+    },
+    signIn: (id, redirectUri, signal) =>
+      call('POST', `${serverPath(id)}/sign-in`, CloudMcpSignInStartSchema, {
+        body: { redirectUri },
+        signal
+      }),
+    finishSignIn: async (id, flowId, query, signal) => {
+      await call('POST', `${serverPath(id)}/sign-in/finish`, CloudMcpSignedInSchema, {
+        body: { flowId, query },
+        signal
+      })
+    },
+    signOut: async (id, signal) => {
+      await call('DELETE', `${serverPath(id)}/sign-in`, CloudMcpSignedOutSchema, { signal })
     }
   }
 }
