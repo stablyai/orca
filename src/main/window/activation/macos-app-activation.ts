@@ -6,8 +6,8 @@ export function createMacAppActivationHandler(options: {
 }): () => void {
   return () => {
     const window = options.getWindow()
-    // Refocusing a macOS window can race its scene-backed Space transition.
-    if (!window || window.isDestroyed()) {
+    // Refocusing a visible macOS window can race its scene-backed Space transition; hidden or minimized windows still need reveal on Dock click.
+    if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
       options.requestActivation()
     }
   }

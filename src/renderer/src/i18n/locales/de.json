@@ -1571,7 +1571,12 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
-          "aboutTitle": "Info"
+          "aboutTitle": "Info",
+          "startup": "Autostart",
+          "login": "Anmeldung",
+          "boot": "Systemstart",
+          "autostart": "automatisch starten",
+          "minimized": "minimiert"
         }
       },
       "cli": {
@@ -1643,7 +1648,29 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "startup": {
+        "title": "Systemstart",
+        "launchAtLogin": {
+          "title": "Orca bei der Anmeldung starten",
+          "description": "Orca automatisch öffnen, wenn du dich am Computer anmeldest."
+        },
+        "startMinimized": {
+          "title": "Bei der Anmeldung minimiert starten",
+          "description": "Orca beim Anmeldestart ausgeblendet oder minimiert starten.",
+          "descriptionWindows": "Hauptfenster beim Start nach der Anmeldung im Infobereich ausgeblendet halten.",
+          "descriptionMac": "Hauptfenster beim Start nach der Anmeldung in der Menüleiste und im Dock ausgeblendet halten.",
+          "descriptionLinux": "Orca beim Start nach der Anmeldung minimiert in der Taskleiste starten."
+        },
+        "unavailableUnpackaged": "In der installierten Desktop-App verfügbar.",
+        "unavailableUnsupportedPlatform": "Start bei der Anmeldung wird auf dieser Plattform nicht unterstützt.",
+        "loadError": "Starteinstellungen konnten nicht gelesen werden.",
+        "saveError": "Starteinstellungen konnten nicht aktualisiert werden.",
+        "retry": "Erneut versuchen",
+        "requiresApproval": "Genehmigen Sie Orca unter Systemeinstellungen > Allgemein > Anmeldeobjekte, um den Start bei der Anmeldung zu aktivieren.",
+        "managedBySystem": "Ein Administrator steuert diesen Starteintrag. Bitten Sie Ihren Administrator, es zu ändern.",
+        "conflictingEntries": "Ein anderer Start-up startet Orca ganz normal, sodass ein minimalisierter Start nicht garantiert ist."
+      }
     },
     "openInApp": {
       "preset": {

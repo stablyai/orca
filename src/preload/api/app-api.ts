@@ -17,6 +17,10 @@ import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-l
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
+import type {
+  AppLaunchAtLoginState,
+  AppLaunchAtLoginUpdate
+} from '../../shared/app-lifecycle/launch/launch-at-login-types'
 
 export type AppApi = {
   getSystemLanguageDetection?: (
@@ -96,6 +100,10 @@ export type AppApi = {
   pickFloatingMarkdownDocument: () => Promise<MarkdownDocument | null>
   /** Picks a directory and authorizes Floating Workspace markdown creation. */
   pickFloatingWorkspaceDirectory: () => Promise<string | null>
+  /** Reads authoritative OS login-item state for the desktop app. */
+  getLaunchAtLogin: () => Promise<AppLaunchAtLoginState>
+  /** Updates OS login-item registration and returns the resulting authoritative state. */
+  setLaunchAtLogin: (update: AppLaunchAtLoginUpdate) => Promise<AppLaunchAtLoginState>
   /** Persists flag-gated terminal render evidence under app-owned userData. */
   writeTerminalRenderDesyncEvidence: (
     args: WriteTerminalRenderDesyncEvidenceArgs

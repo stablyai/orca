@@ -13,6 +13,10 @@ import {
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
 } from '../../shared/runtime/bun-aot-runtime-contract'
+import type {
+  AppLaunchAtLoginState,
+  AppLaunchAtLoginUpdate
+} from '../../shared/app-lifecycle/launch/launch-at-login-types'
 import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart-wiring'
 import {
   awaitBeforeUnloadCheckpoint,
@@ -136,6 +140,10 @@ export const appApi = {
     ipcRenderer.invoke('app:pickFloatingMarkdownDocument'),
   pickFloatingWorkspaceDirectory: (): Promise<string | null> =>
     ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory'),
+  getLaunchAtLogin: (): Promise<AppLaunchAtLoginState> =>
+    ipcRenderer.invoke('app:getLaunchAtLogin'),
+  setLaunchAtLogin: (update: AppLaunchAtLoginUpdate): Promise<AppLaunchAtLoginState> =>
+    ipcRenderer.invoke('app:setLaunchAtLogin', update),
   writeTerminalRenderDesyncEvidence: (args: WriteTerminalRenderDesyncEvidenceArgs) =>
     ipcRenderer.invoke('terminal:writeRenderDesyncEvidence', args)
 } satisfies PreloadApi['app']

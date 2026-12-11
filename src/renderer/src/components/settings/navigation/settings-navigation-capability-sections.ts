@@ -203,7 +203,8 @@ export function buildSetupSettingsSections(
       icon: SlidersHorizontal,
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
-        includeDefaultWorktreeHost: defaultWorktreeHostAvailable
+        includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
+        includeStartup: !isWebClient
       }),
       group: 'setup'
     },

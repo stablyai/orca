@@ -12,6 +12,7 @@ import {
   structuredAgentSessionsHeld
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { isTrustedUIRendererMainFrame } from '../ipc/ui'
 
 export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
@@ -153,4 +154,20 @@ export function registerMainProcessIpcHandlers(): void {
       logStartupMilestone(event, details && typeof details === 'object' ? details : {})
     }
   )
+  ipcMain.handle('app:getLaunchAtLogin', async (event) => {
+    if (!isTrustedUIRendererMainFrame(event)) {
+      throw new Error('Launch at login is only accessible from the trusted Orca window.')
+    }
+    const { getLaunchAtLoginState } =
+      await import('../window/desktop-integration/app-launch-at-login')
+    return getLaunchAtLoginState()
+  })
+  ipcMain.handle('app:setLaunchAtLogin', async (event, update: unknown) => {
+    if (!isTrustedUIRendererMainFrame(event)) {
+      throw new Error('Launch at login is only accessible from the trusted Orca window.')
+    }
+    const { setLaunchAtLoginState, validateLaunchAtLoginUpdate } =
+      await import('../window/desktop-integration/app-launch-at-login')
+    return setLaunchAtLoginState(validateLaunchAtLoginUpdate(update))
+  })
 }

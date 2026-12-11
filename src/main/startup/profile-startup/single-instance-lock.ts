@@ -1,5 +1,6 @@
 import type { App } from 'electron'
 import { argvRequestsServeMode } from '../serve-launch/serve-mode-argv'
+import { argvRequestsStartMinimized } from '../../../shared/app-lifecycle/launch/start-minimized-argv'
 import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
@@ -12,9 +13,9 @@ export const SINGLE_INSTANCE_LOCK_E2E_ENFORCE_ENV = 'ORCA_E2E_ENFORCE_SINGLE_INS
 export const SINGLE_INSTANCE_LOCK_BYPASS_MESSAGE =
   '[single-instance] ORCA_BYPASS_SINGLE_INSTANCE_LOCK=1 is set; bypassing the packaged macOS single-instance lock for diagnostics. Do not use this with another Orca instance running for the same profile.'
 
-// Supervisor duplicate serve launches must not activate desktop; recognize CLI-form argv too (#12677, #11935). Missing argv preserves activation.
+// Supervisor duplicate serve launches and login-minimized autostart retries must not steal focus (#12677, #11935).
 export function shouldActivateDesktopForSecondInstance(argv: readonly string[] = []): boolean {
-  return !argvRequestsServeMode(argv)
+  return !argvRequestsServeMode(argv) && !argvRequestsStartMinimized(argv)
 }
 
 /** Duplicate mains clobber runtime/hook discovery files and leave stale_bootstrap after exit. Acquire after userData overrides so dev/packaged instances lock distinct profile namespaces. */

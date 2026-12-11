@@ -1004,7 +1004,12 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
-          "aboutTitle": "关于"
+          "aboutTitle": "关于",
+          "startup": "开机启动",
+          "login": "登录",
+          "boot": "开机",
+          "autostart": "自启动",
+          "minimized": "最小化"
         }
       },
       "cli": {
@@ -1080,7 +1085,29 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "startup": {
+        "title": "启动",
+        "launchAtLogin": {
+          "title": "登录时启动 Orca",
+          "description": "登录电脑时自动打开 Orca。"
+        },
+        "startMinimized": {
+          "title": "登录时最小化启动",
+          "description": "登录启动时隐藏或最小化主窗口。",
+          "descriptionWindows": "登录启动时将主窗口隐藏在系统托盘中。",
+          "descriptionMac": "登录启动时将主窗口隐藏在菜单栏和程序坞中。",
+          "descriptionLinux": "登录启动时将 Orca 最小化到任务栏。"
+        },
+        "unavailableUnpackaged": "仅在已安装的桌面应用中可用。",
+        "unavailableUnsupportedPlatform": "当前平台不支持登录时启动。",
+        "loadError": "无法读取登录启动设置。",
+        "saveError": "无法更新登录启动设置。",
+        "retry": "重试",
+        "requiresApproval": "请在系统设置的“通用”页面中打开“登录项”，批准 Orca 自动启动。",
+        "managedBySystem": "此启动项由管理员管理，需要由管理员修改。",
+        "conflictingEntries": "另一个启动项会显示 Orca 窗口，无法保证最小化启动。"
+      }
     },
     "openInApp": {
       "preset": {

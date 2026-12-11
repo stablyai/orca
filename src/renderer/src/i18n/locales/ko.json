@@ -1407,7 +1407,12 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
-          "aboutTitle": "정보"
+          "aboutTitle": "정보",
+          "startup": "시작 프로그램",
+          "login": "로그인",
+          "boot": "부팅",
+          "autostart": "자동 시작",
+          "minimized": "최소화"
         }
       },
       "cli": {
@@ -1483,7 +1488,29 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "startup": {
+        "title": "시작",
+        "launchAtLogin": {
+          "title": "로그인 시 Orca 실행",
+          "description": "컴퓨터에 로그인할 때 Orca를 자동으로 엽니다."
+        },
+        "startMinimized": {
+          "title": "로그인 시 최소화하여 시작",
+          "description": "로그인 시 Orca가 숨겨지거나 최소화된 상태로 시작됩니다.",
+          "descriptionWindows": "로그인 시 Orca가 실행될 때 기본 창을 시스템 트레이에 숨깁니다.",
+          "descriptionMac": "로그인 시 Orca가 실행될 때 기본 창을 메뉴 막대와 Dock에 숨깁니다.",
+          "descriptionLinux": "로그인 시 Orca를 작업 표시줄로 최소화하여 시작합니다."
+        },
+        "unavailableUnpackaged": "설치된 데스크톱 앱에서 사용할 수 있습니다.",
+        "unavailableUnsupportedPlatform": "이 플랫폼에서는 로그인 시 실행을 지원하지 않습니다.",
+        "loadError": "로그인 시작 설정을 읽을 수 없습니다.",
+        "saveError": "로그인 시작 설정을 업데이트할 수 없습니다.",
+        "retry": "다시 시도",
+        "requiresApproval": "시스템 설정 > 일반 > 로그인 항목에서 Orca를 승인하여 로그인 시 실행 활성화를 완료합니다.",
+        "managedBySystem": "관리자가 이 시작 항목을 제어합니다. 관리자에게 변경을 요청하세요.",
+        "conflictingEntries": "다른 시작 항목이 Orca를 정상적으로 실행하므로 최소 시작 속도가 보장되는 것은 아닙니다."
+      }
     },
     "openInApp": {
       "preset": {

@@ -1846,7 +1846,12 @@
           "wrap": "kaydırma",
           "markdown": "Markdown",
           "long_lines": "uzun satırlar",
-          "auto_save": "otomatik kaydetme"
+          "auto_save": "otomatik kaydetme",
+          "startup": "başlangıç",
+          "login": "oturum açma",
+          "boot": "açılış",
+          "autostart": "otomatik başlat",
+          "minimized": "küçültülmüş"
         }
       },
       "folder": {
@@ -1944,7 +1949,29 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "startup": {
+        "title": "Başlangıç",
+        "launchAtLogin": {
+          "title": "Oturum açıldığında Orca’yı başlat",
+          "description": "Bilgisayarınızda oturum açtığınızda Orca’yı otomatik olarak aç."
+        },
+        "startMinimized": {
+          "title": "Oturum açıldığında simge durumunda başlat",
+          "description": "Oturum açıldığında Orca’yı gizli veya simge durumunda başlat.",
+          "descriptionWindows": "Orca oturum açıldığında başladığında ana pencereyi sistem tepsisinde gizli tut.",
+          "descriptionMac": "Orca oturum açıldığında başladığında ana pencereyi menü çubuğunda ve Dock’ta gizli tut.",
+          "descriptionLinux": "Oturum açıldığında Orca’yı görev çubuğuna küçültülmüş olarak başlat."
+        },
+        "unavailableUnpackaged": "Yüklü masaüstü uygulamasında kullanılabilir.",
+        "unavailableUnsupportedPlatform": "Oturum açıldığında başlatma bu platformda desteklenmiyor.",
+        "loadError": "Oturum açma başlangıç ayarları okunamadı.",
+        "saveError": "Oturum açma başlangıç ayarları güncellenemedi.",
+        "retry": "Yeniden dene",
+        "requiresApproval": "Sistem Ayarları > Genel > Giriş Öğeleri'nde Orca'yı onaylayarak girişte başlatmayı etkinleştirmeyi tamamlayın.",
+        "managedBySystem": "Bir yönetici bu başlangıç girişini kontrol eder. Yöneticinizden bunu değiştirmesini isteyin.",
+        "conflictingEntries": "Başka bir girişim Orca'yı normal şekilde başlatır, bu yüzden en aza indirilmiş başlangıç garantisi yoktur."
+      }
     },
     "updateDelay": {
       "keywordDelay": "gecikme",

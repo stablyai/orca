@@ -2717,7 +2717,12 @@
           "indentation": "indentação",
           "long_lines": "linhas longas",
           "about": "sobre",
-          "aboutTitle": "Sobre"
+          "aboutTitle": "Sobre",
+          "startup": "inicialização",
+          "login": "login",
+          "boot": "inicializar",
+          "autostart": "início automático",
+          "minimized": "minimizado"
         }
       },
       "cli": {
@@ -2789,7 +2794,29 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "startup": {
+        "title": "Inicialização",
+        "launchAtLogin": {
+          "title": "Iniciar o Orca ao fazer login",
+          "description": "Abrir o Orca automaticamente quando você entrar no computador."
+        },
+        "startMinimized": {
+          "title": "Iniciar minimizado ao fazer login",
+          "description": "Iniciar o Orca oculto ou minimizado ao abrir no login.",
+          "descriptionWindows": "Manter a janela principal oculta na bandeja do sistema quando o Orca iniciar no login.",
+          "descriptionMac": "Manter a janela principal oculta na barra de menus e no Dock quando o Orca iniciar no login.",
+          "descriptionLinux": "Iniciar o Orca minimizado na barra de tarefas ao abrir no login."
+        },
+        "unavailableUnpackaged": "Disponível no aplicativo desktop instalado.",
+        "unavailableUnsupportedPlatform": "A inicialização no login não é suportada nesta plataforma.",
+        "loadError": "Não foi possível ler as configurações de inicialização no login.",
+        "saveError": "Não foi possível atualizar as configurações de inicialização no login.",
+        "retry": "Tentar novamente",
+        "requiresApproval": "Aprove o Orca nas Configurações do Sistema > Itens de Login Gerais > para finalizar a habilitação do lançamento ao fazer login.",
+        "managedBySystem": "Um administrador controla esta entrada de inicialização. Peça ao seu administrador que altere isso.",
+        "conflictingEntries": "Outra entrada de startup lança o Orca normalmente, então a inicialização minimizada não é garantida."
+      }
     },
     "openInApp": {
       "preset": {

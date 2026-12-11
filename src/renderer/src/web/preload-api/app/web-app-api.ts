@@ -63,6 +63,16 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getFloatingMarkdownDirectory: () => Promise.resolve(''),
       pickFloatingMarkdownDocument: () => Promise.resolve(null),
       pickFloatingWorkspaceDirectory: () => Promise.resolve(null),
+      getLaunchAtLogin: () =>
+        Promise.resolve({
+          supported: false,
+          canModify: false,
+          unavailableReason: 'web-client',
+          openAtLogin: false,
+          startMinimized: false
+        }),
+      setLaunchAtLogin: () =>
+        Promise.reject(new Error('Launch at login is only available in the desktop app.')),
       // Browser fallback has no app-owned userData dir; reject so the sentinel can't claim sensitive evidence was persisted.
       writeTerminalRenderDesyncEvidence: () =>
         Promise.reject(

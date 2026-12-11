@@ -2482,7 +2482,12 @@
           "indentation": "縮排",
           "long_lines": "長行",
           "about": "關於",
-          "aboutTitle": "關於"
+          "aboutTitle": "關於",
+          "startup": "開機啟動",
+          "login": "登入",
+          "boot": "開機",
+          "autostart": "自動啟動",
+          "minimized": "最小化"
         }
       },
       "cli": {
@@ -2558,7 +2563,29 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "startup": {
+        "title": "啟動",
+        "launchAtLogin": {
+          "title": "登入時啟動 Orca",
+          "description": "登入電腦時自動開啟 Orca。"
+        },
+        "startMinimized": {
+          "title": "登入時最小化啟動",
+          "description": "登入啟動時隱藏或最小化主視窗。",
+          "descriptionWindows": "登入啟動時將主視窗隱藏在系統匣中。",
+          "descriptionMac": "登入啟動時將主視窗隱藏在選單列與 Dock 中。",
+          "descriptionLinux": "登入啟動時將 Orca 最小化到工作列。"
+        },
+        "unavailableUnpackaged": "僅在已安裝的桌面應用程式中可用。",
+        "unavailableUnsupportedPlatform": "此平台不支援登入時啟動。",
+        "loadError": "無法讀取登入啟動設定。",
+        "saveError": "無法更新登入啟動設定。",
+        "retry": "重試",
+        "requiresApproval": "請在系統設定的“一般”頁面中開啟“登入項目”，核准 Orca 自動啟動。",
+        "managedBySystem": "此啟動項目由管理員管理，需要由管理員修改。",
+        "conflictingEntries": "另一個啟動項目會顯示 Orca 視窗，無法保證最小化啟動。"
+      }
     },
     "openInApp": {
       "preset": {
