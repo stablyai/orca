@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { AdvancedPane } from '../advanced/AdvancedPane'
 import { ExperimentalPane } from '../advanced/ExperimentalPane'
 import { PluginsSettingsSection } from '../../plugins/list/PluginsSettingsSection'
@@ -8,8 +9,9 @@ import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 const DevToolsPane = import.meta.env.DEV
-  ? lazy(() =>
-      import('../advanced/DevToolsPane').then((module) => ({ default: module.DevToolsPane }))
+  ? lazyWithRetry(
+      () => import('../advanced/DevToolsPane').then((module) => ({ default: module.DevToolsPane })),
+      { reloadKey: 'settings-dev-tools-pane' }
     )
   : null
 
