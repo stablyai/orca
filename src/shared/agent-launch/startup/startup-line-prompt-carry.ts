@@ -26,6 +26,10 @@ function typedLineBytes(line: string): number {
 export function startupLineCarriesPrompt(args: {
   agent: TuiAgent
   withPrompt: AgentStartupPlan | null
+  /** Raw prompt text when known, to detect PowerShell backtick-escaped newlines that .cmd shims truncate (#61004, #36035). */
+  prompt?: string
+  /** Target platform when known. */
+  platform?: NodeJS.Platform
   /** The shell the line is typed into, when the host can name it before the spawn. */
   shellName?: string
   /** Whether the host can prove the launched agent holds its terminal before it pastes. */
@@ -42,6 +46,11 @@ export function startupLineCarriesPrompt(args: {
   // Hermes reads prompt env, so line length stays fixed; its env budget already rejected oversized input above.
   if (TUI_AGENT_CONFIG[args.agent].promptInjectionMode === 'hermes-query') {
     return true
+  }
+  // PowerShell expands `r/`n back into literal newlines before invoking npm .cmd shims, where cmd.exe
+  // truncates %* at the first LF (#61004, #36035); deliver multiline prompts post-start instead.
+  if (args.platform === 'win32' && args.prompt && /[\r\n]/.test(args.prompt)) {
+    return false
   }
   const line = withPrompt.launchCommand
   if (!hasControlByte(line)) {
@@ -77,6 +86,8 @@ export function planStartupWithPromptCandidate(
       startupLineCarriesPrompt({
         agent: inputs.agent,
         withPrompt,
+        prompt,
+        platform: inputs.platform,
         ...(host.shellName ? { shellName: host.shellName } : {}),
         hostProvesAgentInFront: host.provesAgentInFront
       })
