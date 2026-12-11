@@ -1692,7 +1692,7 @@
       "agentInWorkspace": "Bu çalışma alanındaki {{agent}}",
       "anAgentInWorkspace": "Bu çalışma alanındaki ajan",
       "gitHubOnPr": "GitHub, PR #{{number}} üzerinde",
-      "mergeRequest": "Merge Request"
+      "mergeRequest": "Birleştirme isteği"
     },
     "diffReviewFileSummary": {
       "changed": "Değişti",
@@ -4969,7 +4969,7 @@
     "hubTab": {
       "changes": "Değişiklikler",
       "pullRequest": "Pull request",
-      "mergeRequest": "Merge request"
+      "mergeRequest": "Birleştirme isteği"
     },
     "loaders": {
       "loadFailed": "Kaynak kontrolü yüklenemedi",
