@@ -938,7 +938,7 @@
       "agent": "Agente",
       "agentModelDescription": "Se usa para las conversaciones de los bots y las automatizaciones. Los cambios de modelo y opciones se aplican a los Home Chats existentes a partir del siguiente mensaje.",
       "permissions": "Permisos",
-      "permissionsDescription": "Permiso inicial de las sesiones nuevas. Si una acción requiere permisos adicionales, el bot pedirá aprobación en esa sesión.",
+      "permissionsDescription": "Se aplica a chats nuevos y a los Home Chats existentes.",
       "active": "Activo",
       "memoryFact": "Memoria",
       "cancel": "Cancelar",

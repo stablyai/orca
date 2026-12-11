@@ -1354,7 +1354,7 @@
       "agent": "Agent",
       "agentModelDescription": "Utilisé pour les conversations du bot et les automatisations. Les changements de modèle et d'options s'appliquent aux Home Chats existants dès le message suivant.",
       "permissions": "Autorisations",
-      "permissionsDescription": "L’autorisation de départ des nouvelles sessions. Tout ce qui la dépasse est demandé dans la session.",
+      "permissionsDescription": "S’applique aux nouveaux chats et aux Home Chats existants.",
       "active": "Actif",
       "memoryFact": "Mémoire",
       "cancel": "Annuler",

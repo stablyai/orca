@@ -1145,7 +1145,7 @@
       "agent": "智能体",
       "agentModelDescription": "用于 bot 的对话和自动化。模型和选项更改会在现有主聊天的下一条消息时生效。",
       "permissions": "权限",
-      "permissionsDescription": "新会话的初始权限。超出此权限的操作会在会话中请求批准",
+      "permissionsDescription": "适用于新聊天和现有主聊天。",
       "active": "已启用",
       "memoryFact": "记忆",
       "cancel": "取消",
