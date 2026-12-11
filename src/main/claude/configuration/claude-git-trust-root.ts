@@ -33,6 +33,42 @@ function isSameOrAncestorPath(ancestor: string, descendant: string): boolean {
   return a === d || d.startsWith(a.endsWith('/') ? a : `${a}/`)
 }
 
+async function isSameDirectory(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([
+    stat(a, { bigint: true }).catch(() => null),
+    stat(b, { bigint: true }).catch(() => null)
+  ])
+  if (!left?.isDirectory() || !right?.isDirectory()) {
+    return false
+  }
+  if (left.dev !== 0n && right.dev !== 0n && left.ino !== 0n && right.ino !== 0n) {
+    return left.dev === right.dev && left.ino === right.ino
+  }
+  return normalizeRuntimePathForComparison(a) === normalizeRuntimePathForComparison(b)
+}
+
+async function isSameOrAncestorDirectory(ancestor: string, descendant: string): Promise<boolean> {
+  if (isSameOrAncestorPath(ancestor, descendant)) {
+    return true
+  }
+  const target = await stat(ancestor, { bigint: true }).catch(() => null)
+  if (!target?.isDirectory() || target.dev === 0n || target.ino === 0n) {
+    return false
+  }
+  let current = descendant
+  for (;;) {
+    const info = await stat(current, { bigint: true }).catch(() => null)
+    if (info?.isDirectory() && info.dev === target.dev && info.ino === target.ino) {
+      return true
+    }
+    const parent = dirname(current)
+    if (parent === current) {
+      return false
+    }
+    current = parent
+  }
+}
+
 /** Claude Code 2.1.63+ keys workspace trust on the main git checkout root (or bare common git dir)
  *  for linked worktrees and subdirectories, and on the submodule root for submodules. */
 export async function resolveClaudeGitTrustRoot(workspacePath: string): Promise<string | null> {
@@ -81,7 +117,8 @@ export async function resolveClaudeGitTrustRoot(workspacePath: string): Promise<
         if (!rawLinkedDotGit || !isDotGitBasename(rawLinkedDotGit)) {
           return dir
         }
-        const [linkedDir, expectedWorktreesDir, validCommonDir] = await Promise.all([
+        const [canonicalDir, linkedDir, expectedWorktreesDir, validCommonDir] = await Promise.all([
+          realpath(dir).catch(() => dir),
           realpath(dirname(rawLinkedDotGit)).catch(() => null),
           realpath(join(commonDir, 'worktrees')).catch(() => null),
           isGitDirectory(commonDir)
@@ -90,10 +127,9 @@ export async function resolveClaudeGitTrustRoot(workspacePath: string): Promise<
           !validCommonDir ||
           !linkedDir ||
           !expectedWorktreesDir ||
-          isSameOrAncestorPath(gitDir, dir) ||
-          normalizeRuntimePathForComparison(dirname(gitDir)) !==
-            normalizeRuntimePathForComparison(expectedWorktreesDir) ||
-          normalizeRuntimePathForComparison(linkedDir) !== normalizeRuntimePathForComparison(dir)
+          (await isSameOrAncestorDirectory(gitDir, canonicalDir)) ||
+          !(await isSameDirectory(dirname(gitDir), expectedWorktreesDir)) ||
+          !(await isSameDirectory(linkedDir, canonicalDir))
         ) {
           return dir
         }

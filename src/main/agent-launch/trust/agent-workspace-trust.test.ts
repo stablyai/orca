@@ -141,7 +141,7 @@ describe('applyAgentWorkspaceTrust', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'rejects symlinked .git files and symlink/.. commondir traversal',
+    'rejects symlinked .git files and symlinked commondir pointers',
     async () => {
       const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-claude-trust-sym-')))
       tempDirs.push(dir)
@@ -149,18 +149,18 @@ describe('applyAgentWorkspaceTrust', () => {
       const victimRepo = join(dir, 'victim-repo')
       const victimWt = join(dir, 'victim-wt')
       const symGitWorkspace = join(dir, 'sym-git-ws')
-      const traversalWorkspace = join(dir, 'traversal-ws')
+      const symlinkedCommonDirWorkspace = join(dir, 'symlink-commondir-ws')
       mkdirSync(childHome)
       makeLinkedWorktree(victimRepo, victimWt)
       mkdirSync(symGitWorkspace)
       symlinkSync(join(victimWt, '.git'), join(symGitWorkspace, '.git'))
 
-      const fakeAdmin = join(traversalWorkspace, 'worktrees', 'wt')
+      const fakeAdmin = join(symlinkedCommonDirWorkspace, 'worktrees', 'wt')
       mkdirSync(fakeAdmin, { recursive: true })
-      symlinkSync(join(victimRepo, '.git'), join(traversalWorkspace, 'sym'))
-      writeFileSync(join(traversalWorkspace, '.git'), `gitdir: ${fakeAdmin}\n`)
-      writeFileSync(join(fakeAdmin, 'commondir'), `${join(traversalWorkspace, 'sym')}/..\n`)
-      writeFileSync(join(fakeAdmin, 'gitdir'), `${join(traversalWorkspace, '.git')}\n`)
+      symlinkSync(join(victimRepo, '.git'), join(symlinkedCommonDirWorkspace, 'sym'))
+      writeFileSync(join(symlinkedCommonDirWorkspace, '.git'), `gitdir: ${fakeAdmin}\n`)
+      writeFileSync(join(fakeAdmin, 'commondir'), `${join(symlinkedCommonDirWorkspace, 'sym')}\n`)
+      writeFileSync(join(fakeAdmin, 'gitdir'), `${join(symlinkedCommonDirWorkspace, '.git')}\n`)
 
       const ctx = {
         env: { HOME: childHome, USERPROFILE: childHome },
@@ -171,7 +171,22 @@ describe('applyAgentWorkspaceTrust', () => {
       } as const
 
       await applyAgentWorkspaceTrust('claude', symGitWorkspace, ctx)
-      await applyAgentWorkspaceTrust('claude', traversalWorkspace, ctx)
+      await applyAgentWorkspaceTrust('claude', symlinkedCommonDirWorkspace, ctx)
+
+      if (process.platform === 'linux') {
+        const nfcWt = join(dir, 'caf\u00e9')
+        const nfdAttacker = join(dir, 'cafe\u0301')
+        const nfcRepo = join(dir, 'nfc-victim-repo')
+        makeLinkedWorktree(nfcRepo, nfcWt)
+        mkdirSync(nfdAttacker)
+        writeFileSync(
+          join(nfdAttacker, '.git'),
+          `gitdir: ${join(nfcRepo, '.git', 'worktrees', 'wt')}\n`
+        )
+        await applyAgentWorkspaceTrust('claude', nfdAttacker, ctx)
+        const projects = JSON.parse(readFileSync(join(childHome, '.claude.json'), 'utf-8')).projects
+        expect(projects[toClaudeTrustKey(nfcRepo, keyStyle)]).toBeUndefined()
+      }
 
       const projects = JSON.parse(readFileSync(join(childHome, '.claude.json'), 'utf-8')).projects
       expect(projects[toClaudeTrustKey(victimRepo, keyStyle)]).toBeUndefined()
