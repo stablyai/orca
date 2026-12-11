@@ -56,6 +56,15 @@ export function getNextAccountUsageResetAt(
       earliest = window.resetsAt
     }
   }
+  const retryAtMs = reading.status === 'error' ? reading.usageMetadata?.retryAtMs : undefined
+  if (
+    typeof retryAtMs === 'number' &&
+    Number.isFinite(retryAtMs) &&
+    retryAtMs > now &&
+    (earliest === null || retryAtMs < earliest)
+  ) {
+    earliest = retryAtMs
+  }
   return earliest
 }
 

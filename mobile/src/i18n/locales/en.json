@@ -444,7 +444,20 @@
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
-      "doneReordering": "Done reordering"
+      "doneReordering": "Done reordering",
+      "predictiveEchoOff": "Off",
+      "predictiveEchoOffDetail": "Wait for the host to echo every keystroke.",
+      "predictiveEchoAuto": "Auto",
+      "predictiveEchoAutoDetail": "Predict typing automatically on high-latency links.",
+      "predictiveEchoAlways": "Always",
+      "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
+      "predictiveEchoStyleUnderline": "Underline",
+      "predictiveEchoStyleDim": "Dim",
+      "predictiveEchoStyleNone": "None",
+      "typingHeading": "Typing",
+      "predictiveEchoFooter": "Predictive local echo shows typed characters immediately on slow connections. Passwords and hidden-cursor screens stay hidden.",
+      "predictiveEcho": "Predictive local echo",
+      "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
@@ -1112,7 +1125,8 @@
       "showOtherDevicesWorkspaces": "Other devices",
       "showNoBranch": "No branch",
       "saving": "Saving…",
-      "stillSaving": "Still saving…"
+      "stillSaving": "Still saving…",
+      "clearProjectFilter": "Clear project filter"
     },
     "hostBottomBar": {
       "workspaceOptions": "Workspace options",
@@ -1477,7 +1491,8 @@
       "sendTo": "Send to",
       "agentInWorkspace": "{{agent}} in this workspace",
       "anAgentInWorkspace": "Agent in this workspace",
-      "gitHubOnPr": "GitHub, on PR #{{number}}"
+      "gitHubOnPr": "GitHub, on PR #{{number}}",
+      "mergeRequest": "Merge Request"
     },
     "diffReviewFileSummary": {
       "changed": "Changed",
@@ -1525,7 +1540,8 @@
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
       "offlineSameWifiOnly": "Offline · same Wi-Fi only",
-      "tapToPairAgain": "Tap to pair again"
+      "tapToPairAgain": "Tap to pair again",
+      "serverTooLarge": "{{name}}: too many workspaces to list"
     },
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
@@ -1535,7 +1551,10 @@
     "prSidebar": {
       "loading": "Loading pull request…",
       "notPermitted": "Not permitted — your GitHub account is not connected.",
-      "retryLoading": "Retry loading pull request"
+      "retryLoading": "Retry loading pull request",
+      "notPermittedGitLab": "Not permitted — your GitLab account is not connected.",
+      "loadingMr": "Loading merge request…",
+      "retryLoadingMr": "Retry loading merge request"
     },
     "richMarkdownEditor": {
       "linkUrl": "Link URL",
@@ -1936,6 +1955,8 @@
         "planSwitch": "Switch to Plan mode"
       },
       "steer": {
+        "notAnswered": "Not answered",
+        "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
       }
     },
@@ -1981,8 +2002,9 @@
       "linkButton": "Link pull request"
     },
     "prViewPanel": {
-      "githubRemoteRequired": "This tab needs a GitHub remote to show pull request details. For other supported hosts, create a review from Changes and open it in your browser.",
-      "branchUnavailable": "Current branch unavailable."
+      "branchUnavailable": "Current branch unavailable.",
+      "hostUnsupportedPanel": "In-app review details are currently supported for GitHub and GitLab remotes. Create a review from Changes and open it in your browser.",
+      "supportedRemoteRequired": "This tab needs a GitHub or GitLab remote to show review details. For other supported hosts, create a review from Changes and open it in your browser."
     },
     "prActionsSection": {
       "unlinkFailed": "Failed to unlink pull request.",
@@ -1995,7 +2017,12 @@
       "reopenButton": "Reopen",
       "markReadyButton": "Ready for review",
       "reopenAccessibilityLabel": "Reopen pull request",
-      "unlinkButton": "Unlink"
+      "unlinkButton": "Unlink",
+      "mergeMrConfirmTitle": "Merge merge request?",
+      "closeMrConfirmTitle": "Close merge request?",
+      "closeMrConfirmMessage": "!{{number}} will be closed without merging.",
+      "reopenMrConfirmTitle": "Reopen merge request?",
+      "reopenMrConfirmMessage": "!{{number}} will be reopened."
     },
     "prCheckDetail": {
       "noDetails": "No details available.",
@@ -2008,7 +2035,8 @@
       "failing": "{{count}} failing",
       "passed": "{{count}} passed",
       "title": "Checks",
-      "openOnWeb": "Open {{name}} on the web"
+      "openOnWeb": "Open {{name}} on the web",
+      "emptyJobLog": "No job log available yet."
     },
     "commentCard": {
       "justNow": "just now",
@@ -2059,7 +2087,12 @@
       "refreshOrCreate": "Refresh to check again, or create a new PR for this branch.",
       "branchNotLinked": "{{branch}} is not linked to an open PR.",
       "currentBranchNotLinked": "The current branch is not linked to an open PR.",
-      "linkExistingPullRequest": "Link pull request"
+      "linkExistingPullRequest": "Link pull request",
+      "refreshOrCreateMr": "Refresh to check again, or create a new MR for this branch.",
+      "branchNotLinkedMr": "{{branch}} is not linked to an open MR.",
+      "currentBranchNotLinkedMr": "The current branch is not linked to an open MR.",
+      "linkedMrUnavailable": "Linked MR !{{number}} unavailable",
+      "linkExistingMergeRequest": "Link merge request"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Failed to load people",
@@ -2162,7 +2195,11 @@
       "editDescription": "Edit description",
       "edit": "Edit",
       "showLess": "Show less",
-      "showMore": "Show more"
+      "showMore": "Show more",
+      "moreActionsMr": "More merge request actions",
+      "unlinkMrConfirmTitle": "Unlink merge request?",
+      "unlinkMrConfirmMessage": "!{{number}} stays open on GitLab; this workspace stops tracking it.",
+      "createMergeRequest": "Create merge request"
     },
     "menu": {
       "refresh": "Refresh",
@@ -2173,14 +2210,18 @@
       "autoMerge": "Auto-merge",
       "markDraft": "Mark as draft",
       "unlink": "Unlink from workspace",
-      "close": "Close pull request"
+      "close": "Close pull request",
+      "openOnGitLab": "Open on GitLab",
+      "closeMr": "Close merge request",
+      "reopenMr": "Reopen merge request"
     },
     "mergeSheet": {
       "squashDetail": "One commit on {{base}}",
       "mergeDetail": "Keeps every commit",
       "rebaseDetail": "Replays each commit onto {{base}}",
       "title": "Merge #{{number}}",
-      "subtitle": "Into {{base}}"
+      "subtitle": "Into {{base}}",
+      "titleMr": "Merge !{{number}}"
     },
     "editSheet": {
       "title": "Edit title",
@@ -2251,7 +2292,10 @@
       "live": "Live",
       "askToFix": "Ask {{agent}} to fix",
       "askAiToFix": "Ask AI to fix",
-      "rerunFailed": "Rerun failed checks"
+      "rerunFailed": "Rerun failed checks",
+      "commentsSubtitleUnresolvedMr": "!{{number}} · {{count}} unresolved",
+      "commentsSubtitleAllMr": "!{{number}} · {{count}} in all",
+      "commentOnMr": "Comment on !{{number}}…"
     },
     "reviewersSheet": {
       "approvals_one": "{{count}} approval",
@@ -2261,7 +2305,8 @@
     "emptyState": {
       "commitsReady_one": "{{count}} commit on {{branch}} is ready to go into {{base}}.",
       "commitsReady_other": "{{count}} commits on {{branch}} are ready to go into {{base}}.",
-      "title": "No pull request yet"
+      "title": "No pull request yet",
+      "titleMr": "No merge request yet"
     },
     "gates": {
       "checksUnavailable": "Checks unavailable",
@@ -2302,6 +2347,40 @@
     },
     "checkStatus": {
       "cancelled": "Cancelled"
+    },
+    "gitlabMergeState": {
+      "mergedHint": "This merge request is already merged",
+      "closedHint": "This merge request is closed",
+      "draftHint": "This merge request is still a draft",
+      "conflictsHint": "GitLab reports merge conflicts",
+      "approvalRequiredHint": "GitLab requires approval before this MR can merge",
+      "changesRequestedHint": "A reviewer requested changes on this merge request",
+      "unresolvedThreadsLabel": "Unresolved threads",
+      "unresolvedThreadsHint": "GitLab requires unresolved discussions to be resolved before merge",
+      "checksMustPassLabel": "Checks must pass",
+      "checksMustPassHint": "GitLab requires the pipeline to succeed before this MR can merge",
+      "checksRunningHint": "The pipeline is still running",
+      "checkingHint": "GitLab is still computing this merge request status",
+      "blockedHint": "GitLab reports this merge request is blocked",
+      "unreportedHint": "GitLab has not reported a final merge status",
+      "mergeableChecksFailedHint": "GitLab says this MR can merge, but some pipeline jobs failed",
+      "mergeableChecksPendingHint": "GitLab says this MR can merge, but the pipeline is still pending",
+      "mergeableHint": "GitLab says this MR can merge",
+      "mergeConfirmMessage": "This will merge !{{number}} into its base branch."
+    },
+    "gitlabActions": {
+      "reviewerIdMissing": "Unable to resolve GitLab reviewer user ID.",
+      "autoMergeUnsupported": "Auto-merge is not available for GitLab merge requests.",
+      "markDraftUnsupported": "Marking as draft is not supported for GitLab merge requests.",
+      "noRetryableJobs": "No retryable failed GitLab jobs found.",
+      "commentActionUnsupported": "This comment action is not supported on GitLab merge requests."
+    },
+    "linkMrForm": {
+      "title": "Link existing merge request",
+      "referencePlaceholder": "!123 or https://gitlab.com/group/project/-/merge_requests/123",
+      "referenceLabel": "MR number or GitLab URL",
+      "linkNumber": "Link !{{number}}",
+      "linkButton": "Link merge request"
     }
   },
   "workspace": {
@@ -3049,7 +3128,8 @@
     },
     "prActionsEngine": {
       "mergeFailed": "Failed to merge pull request.",
-      "refreshFailed": "Failed to refresh pull request."
+      "refreshFailed": "Failed to refresh pull request.",
+      "refreshFailedMr": "Failed to refresh merge request."
     },
     "prAiTriageLaunch": {
       "promptNotSent": "The agent started, but the prompt wasn't sent.",
@@ -3304,6 +3384,8 @@
       "antigravitySystemNotSignedIn": "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
       "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
       "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
+      "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
+      "antigravityApiKeyMissing": "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity.",
       "agentCommandNotSignedIn": "Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.",
       "interactiveAgentNotSignedIn": "Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.",
       "agentNotSignedIn": "Sign in to {{agent}}.",
@@ -3708,6 +3790,7 @@
       "terminalExplanation": "Answer this OMP question in the terminal.",
       "answerInTerminal": "Answer in terminal",
       "asks": "{{name}} asks",
+      "collapse": "Collapse",
       "queue": "{{position}} of {{total}}",
       "queueLabel": "{{position}} of {{total}} waiting",
       "stop": "Stop"
@@ -3870,6 +3953,8 @@
       "compaction": "Context compacted",
       "idleCompaction": "Context compacted while idle",
       "contextCleared": "Context cleared",
+      "automaticSwitchMoved": "Moved to {{account}}",
+      "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
       "plan": "Plan",
       "botCreated": "Bot created",
       "permissionDenied": "{{agent}} denied permission. View details.",
@@ -5102,7 +5187,8 @@
     },
     "hubTab": {
       "changes": "Changes",
-      "pullRequest": "Pull request"
+      "pullRequest": "Pull request",
+      "mergeRequest": "Merge request"
     },
     "screenState": {
       "noBranch": "No branch"
@@ -6739,9 +6825,7 @@
       "showMoreBots_one": "Show {{count}} more bot",
       "showMoreBots_other": "Show {{count}} more bots",
       "paused": "Paused",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
-      "chatCount_one": "{{count}} chat",
-      "chatCount_other": "{{count}} chats"
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you"
     },
     "chats": {
       "replying": "Replying…",
@@ -6912,6 +6996,9 @@
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
         "noComments": "No comments yet.",
+        "answeredSummary": "{{summary}} · {{count}} questions",
+        "expandAnsweredAsk": "Show answered question: {{summary}}",
+        "expandPreviousAsk": "Show previous question: {{summary}}",
         "snoozed": "snoozed this until {{when}}",
         "snoozedBare": "snoozed this",
         "unsnoozed": "unsnoozed this",
@@ -6967,6 +7054,7 @@
         "links": "Links",
         "activity": "Activity",
         "showEarlier": "Show earlier",
+        "showEarlierCount": "Show {{count}} earlier",
         "showLess": "Show less",
         "showMore": "Show more",
         "placeOf": "{{index}} of {{total}}",
@@ -7061,7 +7149,8 @@
         "skipped": "Skipped",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
-        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
+        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again.",
+        "sending": "Sending…"
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
@@ -7078,6 +7167,7 @@
       "pairedAsk": "{{from}} wants to message {{name}}",
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
+      "questionWithCount": "{{question}} · {{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
       "listSeparator": ", ",
       "sent": "Sent “{{answer}}”",
@@ -7553,7 +7643,7 @@
       "hide": "Hide",
       "nameTaken": "A tool named {{name}} already exists. Choose another name.",
       "useName": "Use {{name}}",
-      "checkUnfinished": "The native check did not finish. Check again to retry.",
+      "checkUnfinished": "The check did not finish. Check again to retry.",
       "input": {
         "invalid": "Enter a valid server name and URL or executable.",
         "namesRepeat": "Each header or environment name must be unique.",
@@ -8235,7 +8325,8 @@
         "notInstalled": "The Orca app is not on any of your repositories yet.",
         "handoffPick": "Sign in and choose the repositories.",
         "signIn": "Sign in to GitHub",
-        "pickSubtitle": "Choose the repositories it can work in"
+        "pickSubtitle": "Choose the repositories it can work in",
+        "ipAllowList": "Your organization's IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\"."
       },
       "allRepositoriesShort": "All repositories",
       "ghSignedOut": {
@@ -8467,7 +8558,8 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
-    }
+    },
+    "newAgentChatUnavailable": "Unavailable"
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
@@ -8583,6 +8675,7 @@
       "keepEditing": "Keep editing",
       "on": "On",
       "repeats": "Repeats",
+      "once": "Once",
       "moreActions": "More actions",
       "noRunsYet": "No runs yet",
       "nextRunToday": "Next run today at {{time}}",
@@ -8675,6 +8768,7 @@
         "unsupported": "The selected automation host does not support this project."
       },
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
@@ -8725,7 +8819,8 @@
       "label": "Events",
       "editInChat": "Edit in chat",
       "editDraft": "Change the automation “{{name}}”: ",
-      "addDraft": "Change the automation “{{name}}” so it also runs when "
+      "addDraft": "Change the automation “{{name}}” so it also runs when ",
+      "nextRun": "Runs on events"
     },
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
     "wontFire": "Won’t run: needs the {{connectors}} connector"

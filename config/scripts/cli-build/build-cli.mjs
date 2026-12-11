@@ -41,7 +41,7 @@ export async function buildCli({
     const manifest = createRequire(join(root, 'package.json')).resolve('tsrs/package.json')
     const result = await execute({
       program: process.execPath,
-      args: [join(dirname(manifest), 'bin', 'tsrs'), ...emitArguments, '--noEmitOnError'],
+      args: [join(dirname(manifest), 'bin', 'tsrs'), '--fast', ...emitArguments, '--noEmitOnError'],
       cwd: root,
       stdio: 'inherit',
       timeoutMs: null

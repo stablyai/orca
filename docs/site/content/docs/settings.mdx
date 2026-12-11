@@ -20,6 +20,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 - **Open in menu** — choose apps on the worktree **Open in** menu. VS Code / Insiders, Cursor, and Zed enable **Remote SSH** open for SSH worktrees; other editors remain local-path only.
 - **UI zoom** — per-install UI scale.
 - **Default new-worktree name** — custom prefix or marine creatures.
+- **Default host for new worktrees** — choose **Automatic** or a saved local, SSH, WSL, or Remote Orca Server host. Orca preselects it in **Run on** when that project is set up on the host; choose **Automatic** to keep selecting the host for each workspace.
 - **Format on Save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
 - **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
 - **Editor Word Wrap** — default wrap for file editors (on by default). Toggle from a file tab's **⋯** menu or `Alt+Z`. Separate from **Diff Word Wrap**.
@@ -80,7 +81,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - **Check for agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
 - **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
-- **Folder trust** — the first time you start an agent in a new repository, choose whether Orca trusts the repository for agents or lets each agent ask for itself. Repositories you already use keep their previous behavior. You can change the choice in the repository settings. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
+- **Folder trust** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
 - **Share Codex history across accounts** — on by default. History from Orca-managed accounts also appears in `~/.codex` when you switch back to system default. Accounts migrate to a shared conversation store before their next launch, which can delay the first launch; busy accounts migrate later. Turning sharing off leaves shared history in place, and long conversations started while sharing was on need it enabled to resume. Older SSH or WSL hosts need an update before this setting is available there.
 - **Run each Codex terminal on its own server** — **on by default**. Keeps Orca's status and tab-closing correct for Codex tabs; turn it off to use Codex's shared server and its agents overview. Applies to new terminals. A companion **Warn when a Codex tab shares a server** notice appears when a Codex you started yourself shares a server. See [Codex in Orca](/docs/agents/codex).
 - Startup hooks per agent.
@@ -97,7 +98,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Optional saved accounts per provider (Claude, Codex, OpenCode, Devin, Antigravity, and the GLM Coding Plan). Without any, Orca uses your existing logins. Search provider account lists and look for the active badge to find the current account. On Linux, a saved credential that could not be encrypted is flagged here with a warning.
 - **Claude** and **Codex** — **Add Account** signs in a separate, isolated account; switching applies to new sessions. Each Claude account keeps its own config folder, and adding one offers **Copy sign-in link instead** when your default browser is already signed in to another Claude email. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
 - **Antigravity** — **Save current account** remembers the current `agy` login and **Select** switches the machine's shared `agy` login back to it. This is switching, not parallel accounts. Antigravity chats use their own sign-in; the Antigravity row also shows its chat runtime's install status and lets you install or remove it for that host. See [Antigravity accounts](/docs/agents/antigravity-accounts).
-- **Automatic account switching** — turn on **Switch accounts automatically** under **Accounts** and accept the confirmation. When an agent hits a confirmed usage limit, Orca selects the next eligible saved account on that host. See [Usage tracking](/docs/agents/usage-tracking).
+- **Automatic account switching** — turn on **Switch accounts automatically** under **Accounts** and accept the confirmation. When an agent hits a confirmed usage limit, Orca selects the next eligible saved account on that host and can restart eligible Codex terminals and workers on it. See [Usage tracking](/docs/agents/usage-tracking).
 - **OpenCode Go session cookie** — paste the full `opencode.ai` Cookie header, including `__Host-console_session`, to show Go rate limits. An `auth` cookie alone is insufficient.
 
 ## Browser
@@ -175,6 +176,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Pair and connect to remote Orca runtimes in one server list. Use **Add server** to paste an access link, install on an SSH host, or set up a Cloud VM; each row shows its status and puts less-common actions in its **⋯** menu.
 - Advertise this desktop app as a server under **Share this computer** and create revocable access links.
 - Set this desktop's **Machine name** for paired mobile hosts; leave it blank to use the detected computer name. See [Mobile companion](/docs/mobile#pairing).
+- Select a paired server in the Settings host picker, then open **Mobile** to generate a phone pairing QR code for that server and revoke its paired phones. Relay pairing requires the server to be signed in to Orca; local-only pairing uses the server's network or Tailscale path.
 - Advanced default runtime selection (**New projects open on**) for server-routed projects, terminals, and provider checks.
 
 ## Shortcuts
@@ -207,7 +209,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 
 ## Plugins
 
-- Open **Settings → Plugins**, use the status bar's right-click menu, or press `Cmd-Shift-X` / `Ctrl-Shift-X` outside text fields. Browse the catalog, filter by category or install state, and enable or disable installed plugins.
+- Open **Settings → Plugins**, use the status bar's right-click menu, or press `Cmd-Option-X` (macOS) / `Ctrl-Shift-Y` (Windows / Linux) outside text fields. Browse the catalog, filter by category or install state, and enable or disable installed plugins.
 - Plugins can add themes, icon themes, syntax highlighting, custom editors, panels, commands, language packs, VM recipes, and other capabilities. You can also add a git marketplace source and manage, update, or roll back installed versions.
 - The plugin system is on by default. Installing a plugin, including through an `orca://plugins` link, opens a review screen. Plugins that run code require your consent before installation and, once approved, have full access to your computer. Install only plugins you trust. Plugin workers run on this computer; SSH workspace actions still route through Orca.
 
