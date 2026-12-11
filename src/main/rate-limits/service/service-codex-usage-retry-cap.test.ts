@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { SwitchAccountCheckResult } from './service-types'
 
 const { httpFetch, spawn } = vi.hoisted(() => ({ httpFetch: vi.fn(), spawn: vi.fn() }))
 vi.mock('../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
@@ -55,7 +57,7 @@ it('stops probing a rejected login after three checks and replays the last refus
   const home = newHome()
   spawn.mockImplementation(() => failingUsageRpcChild(SIGN_IN_AGAIN))
 
-  const readings = []
+  const readings: ProviderRateLimits[] = []
   for (let i = 0; i < 5; i++) {
     vi.setSystemTime((NOW_SECONDS + i * 60) * 1000)
     readings.push(await fetchCodexRateLimits({ codexHomePath: home }))
@@ -152,7 +154,7 @@ it('still reports a held signed-out account as rejected to automatic switching',
     { id: 'acct-1', resolveHome: () => ({ kind: 'ready', managedHomePath: home }) }
   ])
   try {
-    const results = []
+    const results: SwitchAccountCheckResult[] = []
     for (let i = 0; i < 4; i++) {
       vi.setSystemTime((NOW_SECONDS + i * 60) * 1000)
       // A new sign-in time each round makes every switch check read the account again.

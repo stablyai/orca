@@ -116,7 +116,7 @@ describe('direct usage GETs', () => {
 })
 
 describe('app-server probes', () => {
-  async function probeWith(key: string, contact: CodexProbeContact, at = Date.now()) {
+  async function probeWith(key: string, contact: CodexProbeContact, at = 0) {
     const probe = vi.fn(async (onContact: (contact: CodexProbeContact) => void) => {
       onContact(contact)
       return failure(at)
@@ -165,7 +165,7 @@ describe('app-server probes', () => {
       expect(heldCodexProbeReplay(key, options)).toBeUndefined()
       const launchFailed = vi.fn(async (onContact: (contact: CodexProbeContact) => void) => {
         onContact('none')
-        return failure(Date.now())
+        return failure(0)
       })
       await runGuardedCodexProbe(key, options, launchFailed)
       expect(launchFailed).toHaveBeenCalledTimes(1)
@@ -176,7 +176,7 @@ describe('app-server probes', () => {
     await withCodexUsageRetry(async () => {
       const refusedAgain = vi.fn(async (onContact: (contact: CodexProbeContact) => void) => {
         onContact('refused')
-        return failure(Date.now())
+        return failure(0)
       })
       await runGuardedCodexProbe(key, options, refusedAgain)
       expect(refusedAgain).toHaveBeenCalledTimes(1)

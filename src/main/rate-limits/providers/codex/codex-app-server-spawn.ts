@@ -11,16 +11,21 @@ import {
   hasCodexStateDbBackfillRecoveryGivenUp,
   startCodexStateDbBackfillRecoveryInBackground
 } from '../../../codex/history/index/codex-state-db-backfill-recovery'
-import { getHiddenProbeWslCwdSetupCommands } from '../../../lib/hidden-probe-cwd'
+import {
+  getHiddenProbeWslCwdSetupCommands,
+  recoverHiddenProbeCwdBounded,
+  resolveHiddenProbeCwd
+} from '../../../lib/hidden-probe-cwd'
 import { getMainHttpClient } from '../../../network/http-client'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
+import {
+  buildConfiguredProxyEnv,
+  type NetworkProxySettings
+} from '../../../../shared/network/network-proxy'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
-import { recoverHiddenProbeCwdBounded, resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { isManagedHostCodexHome } from './codex-rpc-proxy-env'
