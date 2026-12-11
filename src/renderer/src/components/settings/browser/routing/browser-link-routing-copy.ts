@@ -122,10 +122,10 @@ export function getLinkRoutingBackgroundSearchEntry(t?: Translate): SettingsSear
 
 export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsSearchEntry {
   return {
-    title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Where links open'),
+    title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Open links as'),
     description: t(
       'auto.components.settings.BrowserLinkPlacementSetting.description',
-      'Beside source keeps the pane you clicked visible. Current group opens the link as a tab in that pane.'
+      'Split opens a link beside the pane you clicked. Tab opens it as a tab in that pane.'
     ),
     keywords: [
       ...translateSearchKeyword(

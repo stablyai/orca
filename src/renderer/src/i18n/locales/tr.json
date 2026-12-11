@@ -14423,10 +14423,10 @@
           "description": "Terminal, sohbet ve markdown bağlantıları, tıkladığınız yerdeki odağı değiştirmeden tarayıcıda açılır."
         },
         "BrowserLinkPlacementSetting": {
-          "title": "Bağlantıların açılacağı yer",
-          "description": "“Kaynağın yanında”, tıkladığınız bölmeyi görünür tutar. “Geçerli grup”, bağlantıyı o bölmede bir sekme olarak açar.",
-          "besideSource": "Kaynağın yanında",
-          "currentGroup": "Geçerli grup"
+          "title": "Bağlantıları şöyle aç",
+          "description": "“Bölünmüş”, bağlantıyı tıkladığınız bölmenin yanında açar. “Sekme”, onu o bölmede bir sekme olarak açar.",
+          "split": "Bölünmüş",
+          "tab": "Sekme"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Terminal URL tıklamaları",

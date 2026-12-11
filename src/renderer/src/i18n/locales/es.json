@@ -13780,10 +13780,10 @@
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
         },
         "BrowserLinkPlacementSetting": {
-          "title": "Dónde se abren los enlaces",
-          "description": "«Junto al origen» mantiene visible el panel donde hiciste clic. «Grupo actual» abre el enlace como una pestaña en ese panel.",
-          "besideSource": "Junto al origen",
-          "currentGroup": "Grupo actual"
+          "title": "Abrir enlaces como",
+          "description": "«Dividir» abre el enlace junto al panel donde hiciste clic. «Pestaña» lo abre como una pestaña en ese panel.",
+          "split": "Dividir",
+          "tab": "Pestaña"
         },
         "PluginConsentDialog": {
           "reconsent": "Cambió desde que lo aprobaste",

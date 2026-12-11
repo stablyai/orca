@@ -13568,10 +13568,10 @@
           "description": "터미널, 채팅, 마크다운의 링크를 클릭한 위치에서 포커스를 옮기지 않고 브라우저에서 엽니다."
         },
         "BrowserLinkPlacementSetting": {
-          "title": "링크를 여는 위치",
-          "description": "'소스 옆'은 클릭한 창을 계속 표시합니다. '현재 그룹'은 해당 창에서 링크를 탭으로 엽니다.",
-          "besideSource": "소스 옆",
-          "currentGroup": "현재 그룹"
+          "title": "링크 열기 방식",
+          "description": "'분할'은 클릭한 창 옆에 링크를 엽니다. '탭'은 해당 창에서 탭으로 엽니다.",
+          "split": "분할",
+          "tab": "탭"
         },
         "PluginConsentDialog": {
           "reconsent": "승인 이후 변경됨",

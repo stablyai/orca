@@ -14417,10 +14417,10 @@
           "description": "Links aus dem Terminal, Chat und Markdown werden im Browser geöffnet, ohne den Fokus von der angeklickten Stelle zu nehmen."
         },
         "BrowserLinkPlacementSetting": {
-          "title": "Wo Links geöffnet werden",
-          "description": "„Neben der Quelle“ lässt den angeklickten Bereich sichtbar. „Aktuelle Gruppe“ öffnet den Link als Tab in diesem Bereich.",
-          "besideSource": "Neben der Quelle",
-          "currentGroup": "Aktuelle Gruppe"
+          "title": "Links öffnen als",
+          "description": "„Geteilt“ öffnet einen Link neben dem angeklickten Bereich. „Tab“ öffnet ihn als Tab in diesem Bereich.",
+          "split": "Geteilt",
+          "tab": "Tab"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Klicks auf Terminal-URLs",

@@ -7,7 +7,7 @@ import { isLiveLinkOpenGroup, liveLinkOpenGroupIds } from '../../links/placement
 import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
-import { opensLinksInCurrentGroup } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
+import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
 import type {
@@ -258,7 +258,7 @@ export function selectBrowserLinkDestination(
   }
   let groupId = intent?.targetGroupId
   const focusedGroupId = state.activeGroupIdByWorktree[worktreeId]
-  const inSourceGroup = !groupId && opensLinksInCurrentGroup(state.settings)
+  const inSourceGroup = !groupId && opensLinksAsTab(state.settings)
   if (!groupId && matchesByTab.size > 0 && (reusePage || !inSourceGroup)) {
     groupId =
       findVisibleBrowserLinkTarget(state, worktreeId, (tab) => matchesByTab.has(tab.id))

@@ -13568,10 +13568,10 @@
           "description": "ターミナル、チャット、Markdown のリンクを、クリックした場所からフォーカスを移さずにブラウザーで開きます。"
         },
         "BrowserLinkPlacementSetting": {
-          "title": "リンクを開く場所",
-          "description": "「ソースの横」はクリックしたペインを表示したままにします。「現在のグループ」はそのペインのタブとしてリンクを開きます。",
-          "besideSource": "ソースの横",
-          "currentGroup": "現在のグループ"
+          "title": "リンクを開く形式",
+          "description": "「分割」はクリックしたペインの横にリンクを開きます。「タブ」はそのペインのタブとして開きます。",
+          "split": "分割",
+          "tab": "タブ"
         },
         "PluginConsentDialog": {
           "reconsent": "承認後に変更されました",

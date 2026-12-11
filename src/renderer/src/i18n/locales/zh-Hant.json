@@ -14420,10 +14420,10 @@
           "description": "終端機、聊天和 Markdown 中的連結會在瀏覽器中開啟，焦點仍保留在點選的位置。"
         },
         "BrowserLinkPlacementSetting": {
-          "title": "連結開啟位置",
-          "description": "「來源旁邊」會讓你點擊的窗格保持可見。「目前群組」會在該窗格中以分頁開啟連結。",
-          "besideSource": "來源旁邊",
-          "currentGroup": "目前群組"
+          "title": "連結開啟方式",
+          "description": "「分割」會在你點擊的窗格旁邊開啟連結。「分頁」會在該窗格中以分頁開啟。",
+          "split": "分割",
+          "tab": "分頁"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "終端機 URL 點選行為",

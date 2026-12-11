@@ -9,7 +9,7 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import type { OpenWorkspaceBrowserTabRequest } from '../workspace/workspace-browser-tab-open'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { opensLinksInCurrentGroup } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
+import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
 
 export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
@@ -41,7 +41,7 @@ export function resolveHttpLinkBrowserPlacement(
   state: Omit<HttpLinkBrowserTabState, 'createBrowserTab'>,
   worktreeId: string
 ): HttpLinkBrowserPlacement | null {
-  const inSourceGroup = opensLinksInCurrentGroup(state.settings)
+  const inSourceGroup = opensLinksAsTab(state.settings)
   const visibleBrowser = inSourceGroup ? undefined : findVisibleBrowserLinkTarget(state, worktreeId)
   if (visibleBrowser) {
     return visibleBrowser

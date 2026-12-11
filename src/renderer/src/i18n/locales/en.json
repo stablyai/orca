@@ -14434,10 +14434,10 @@
           "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
         },
         "BrowserLinkPlacementSetting": {
-          "title": "Where links open",
-          "description": "Beside source keeps the pane you clicked visible. Current group opens the link as a tab in that pane.",
-          "besideSource": "Beside source",
-          "currentGroup": "Current group"
+          "title": "Open links as",
+          "description": "Split opens a link beside the pane you clicked. Tab opens it as a tab in that pane.",
+          "split": "Split",
+          "tab": "Tab"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Terminal URL clicks",

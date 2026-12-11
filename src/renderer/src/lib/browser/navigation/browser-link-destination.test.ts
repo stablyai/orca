@@ -18,8 +18,9 @@ const destination: BrowserLinkDestination = {
 const intent = { sourceTabId: 'term', workspaceId: 'wt', hostId: null, initialGroupId: 'src' }
 const terminal = { id: 'term', entityId: 'pty', groupId: 'src', contentType: 'terminal' }
 
-function stateFor(placement: 'beside-source' | 'current-group', withBrowser: boolean): AppState {
+function stateFor(placement: 'split' | 'tab', withBrowser: boolean): AppState {
   const browser = { id: 'web', entityId: 'bw', groupId: 'side', contentType: 'browser' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only these fields.
   return {
     repos: [],
     worktreesByRepo: {},
@@ -53,30 +54,26 @@ function stateFor(placement: 'beside-source' | 'current-group', withBrowser: boo
 }
 
 describe('selectBrowserLinkDestination placement setting', () => {
-  it('splits beside a lone pane by default, and opens a tab in it with current-group', () => {
-    expect(
-      selectBrowserLinkDestination(stateFor('beside-source', false), destination, intent)
-    ).toEqual({
+  it('Split splits beside a lone pane; Tab opens a tab in it', () => {
+    expect(selectBrowserLinkDestination(stateFor('split', false), destination, intent)).toEqual({
       status: 'ready',
       split: { sourceGroupId: 'src', splitDirection: 'right', activate: false },
       match: null
     })
-    expect(
-      selectBrowserLinkDestination(stateFor('current-group', false), destination, intent)
-    ).toEqual({ status: 'ready', groupId: 'src', match: null })
+    expect(selectBrowserLinkDestination(stateFor('tab', false), destination, intent)).toEqual({
+      status: 'ready',
+      groupId: 'src',
+      match: null
+    })
   })
 
-  it('current-group keeps the link in the source group even when a browser is visible beside it', () => {
-    expect(
-      selectBrowserLinkDestination(stateFor('beside-source', true), destination, intent)
-    ).toEqual({
+  it('Tab keeps the link in the source group even when a browser is visible beside it', () => {
+    expect(selectBrowserLinkDestination(stateFor('split', true), destination, intent)).toEqual({
       status: 'ready',
       groupId: 'side',
       match: null
     })
-    expect(
-      selectBrowserLinkDestination(stateFor('current-group', true), destination, intent)
-    ).toEqual({
+    expect(selectBrowserLinkDestination(stateFor('tab', true), destination, intent)).toEqual({
       status: 'ready',
       groupId: 'src',
       match: null

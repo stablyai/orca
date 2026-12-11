@@ -1,5 +1,5 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { BrowserLinkPlacement } from '../../../../../../shared/browser/navigation/browser-link-opening-settings'
+import type { BrowserLinkOpenAs } from '../../../../../../shared/browser/navigation/browser-link-opening-settings'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { getLinkPlacementSearchEntry } from './browser-link-routing-copy'
@@ -28,25 +28,19 @@ export function BrowserLinkPlacementSetting({
           label={entry.title}
           description={entry.description}
           control={
-            <SettingsSegmentedControl<BrowserLinkPlacement>
-              value={settings.openLinksInAppPlacement ?? 'beside-source'}
+            <SettingsSegmentedControl<BrowserLinkOpenAs>
+              value={settings.openLinksInAppPlacement ?? 'split'}
               onChange={(value) => updateSettings({ openLinksInAppPlacement: value })}
               ariaLabel={entry.title}
               size="sm"
               options={[
                 {
-                  value: 'beside-source',
-                  label: t(
-                    'auto.components.settings.BrowserLinkPlacementSetting.besideSource',
-                    'Beside source'
-                  )
+                  value: 'split',
+                  label: t('auto.components.settings.BrowserLinkPlacementSetting.split', 'Split')
                 },
                 {
-                  value: 'current-group',
-                  label: t(
-                    'auto.components.settings.BrowserLinkPlacementSetting.currentGroup',
-                    'Current group'
-                  )
+                  value: 'tab',
+                  label: t('auto.components.settings.BrowserLinkPlacementSetting.tab', 'Tab')
                 }
               ]}
             />
