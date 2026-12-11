@@ -77,7 +77,6 @@ export class MacOSNativeProviderClient {
     this.socket = null
     this.socketStartPromise = null
     this.socketStartGeneration++
-    this.providerCapabilities = null
     this.socketBuffer.clear()
     this.cleanupActiveSocketListeners()
     if (socket && !socket.destroyed) {
@@ -253,7 +252,6 @@ export class MacOSNativeProviderClient {
     }
     this.cleanupActiveSocketListeners()
     this.socket = null
-    this.providerCapabilities = null
     this.socketBuffer.clear()
     this.releaseHelperGeneration()
     this.rejectPending(
@@ -273,7 +271,6 @@ export class MacOSNativeProviderClient {
     }
     this.cleanupActiveSocketListeners()
     this.socket = null
-    this.providerCapabilities = null
     this.socketBuffer.clear()
     if (!socket.destroyed) {
       socket.destroy()
@@ -282,6 +279,7 @@ export class MacOSNativeProviderClient {
     this.rejectPending(error)
   }
   private releaseHelperGeneration(): void {
+    this.providerCapabilities = null
     // A wedged helper may never read terminate; also reap its process.
     this.providerProcess.reap()
     if (!this.socketDirectory) {
