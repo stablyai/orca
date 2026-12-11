@@ -54,7 +54,7 @@ const EMPTY: CloudBotNewBotValues = {
  * Cloud project is an environment with the same id), else the first built one without secrets.
  */
 export function defaultEnvironment(
-  repo: RepoOption,
+  repo: Pick<RepoOption, 'environments'>,
   linkedCloudProjectIds: ReadonlySet<string> = new Set()
 ): RepoOptionEnvironment | null {
   return (

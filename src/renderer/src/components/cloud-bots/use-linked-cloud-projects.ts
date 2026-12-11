@@ -5,8 +5,10 @@ import { useAppStore } from '@/store'
 import { orcaCloudProjectIdOf } from '../../../../shared/project/cloud/project-cloud-link'
 import type { Project } from '../../../../shared/project/project-types'
 
-export function linkedCloudProjects(projects: readonly Project[]): Map<string, Project> {
-  const byCloudId = new Map<string, Project>()
+export function linkedCloudProjects<T extends Pick<Project, 'cloudTarget'>>(
+  projects: readonly T[]
+): Map<string, T> {
+  const byCloudId = new Map<string, T>()
   for (const project of projects) {
     const cloudId = orcaCloudProjectIdOf(project)
     if (cloudId && !byCloudId.has(cloudId)) {

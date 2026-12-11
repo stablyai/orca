@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../../../shared/project/project-types'
-import type { RepoOption } from './cloud-bot-repo-options'
+import type { RepoOptionEnvironment } from './cloud-bot-repo-options'
 import { defaultEnvironment } from './use-cloud-bot-new-bot-form'
 import { linkedCloudProjects } from './use-linked-cloud-projects'
 
-function project(id: string, cloudId?: string): Project {
+function project(id: string, cloudId?: string): Pick<Project, 'id' | 'cloudTarget'> {
+  if (!cloudId) {
+    return { id }
+  }
   return {
     id,
-    displayName: id,
-    ...(cloudId ? { cloudTarget: { kind: 'orca-cloud', projectId: cloudId } } : {})
-  } as unknown as Project
+    cloudTarget: {
+      kind: 'orca-cloud',
+      projectId: cloudId,
+      machineSize: 'standard',
+      secretProviderMode: 'cloud-vault'
+    }
+  }
 }
 
 function env(
@@ -25,7 +32,7 @@ function env(
   }
 }
 
-const repo = (environments: ReturnType<typeof env>[]) => ({ environments }) as unknown as RepoOption
+const repo = (environments: RepoOptionEnvironment[]) => ({ environments })
 
 describe('linkedCloudProjects', () => {
   it('maps each Cloud project id to its desktop project, first one wins', () => {
