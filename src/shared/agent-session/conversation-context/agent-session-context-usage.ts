@@ -150,6 +150,9 @@ export function sameAgentSessionContextUsageFacts(
     return false
   }
   return (
-    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+    left.window?.tokens === right.window?.tokens &&
+    sameContextUsed(left.used, right.used, false) &&
+    left.sessionCost?.totalUsd === right.sessionCost?.totalUsd &&
+    left.sessionStartedAt === right.sessionStartedAt
   )
 }
