@@ -72,5 +72,5 @@ export function buildMenuBarApp({
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
-  buildMenuBarApp()
+  buildMenuBarApp({ singleArch: process.argv.includes('--single-arch') })
 }
