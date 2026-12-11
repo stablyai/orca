@@ -172,8 +172,6 @@ declare global {
       reset: () => void
       snapshot: () => { createdPageId: string | null }
     }
-    /** Main's layout path, which preload copies from argv before any page script (layout-owner-startup.ts). */
-    __orcaLayoutOwner?: 'window' | 'main'
     /** E2E/test builds only: layout cache oracle errors recorded in this window. */
     __orcaLayoutCacheOracleErrors?: string[]
     /** Chromium Local Font Access; not yet in TypeScript's DOM lib. */

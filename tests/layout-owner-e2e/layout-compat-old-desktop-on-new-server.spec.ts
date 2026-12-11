@@ -27,11 +27,9 @@ import {
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
-/** A switched-on server answers old clients through main's layout, so it keeps its own baseline. */
 const scenario = (name: string, kind: HeadlessHostKind): string =>
-  `${name}${kind === 'orcad' ? '.orcad' : ''}${LAYOUT_OWNER_SWITCH_ON ? '.layout-owner' : ''}`
+  `${name}${kind === 'orcad' ? '.orcad' : ''}.layout-owner`
 
 // Panes of the shown tab; other tabs keep theirs mounted but hidden.
 const PANE = '.pane[data-leaf-id]:visible'

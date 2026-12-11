@@ -20,7 +20,6 @@ import type { RuntimeCapability } from '../../src/shared/remote-runtime/protocol
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeWorktreePsSummary } from '../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 /** What mobile-android-v0.0.52 advertises (its mobile-runtime-client-capabilities.ts). */
 const OLD_PHONE_CAPABILITIES: readonly RuntimeCapability[] = [
@@ -194,17 +193,15 @@ for (const server of SERVERS) {
       })
       await record('phone closes the pinned tab', closedPinned)
 
-      // Windowless main opens a Markdown row; rebuilt session rows name tab2 Terminal 2. Layout-owner builds list it immediately.
+      // Windowless main opens a Markdown row and lists it immediately.
       const opened = await reply(phone, 'files.open', { worktree, relativePath: 'README.md' })
-      if (LAYOUT_OWNER_SWITCH_ON) {
-        const listed = await phone.call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
-          worktree
-        })
-        expect(
-          listed.tabs.some((tab) => 'filePath' in tab && tab.filePath.endsWith('README.md')),
-          'the phone lists the file it just opened'
-        ).toBe(true)
-      }
+      const listed = await phone.call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+        worktree
+      })
+      expect(
+        listed.tabs.some((tab) => 'filePath' in tab && tab.filePath.endsWith('README.md')),
+        'the phone lists the file it just opened'
+      ).toBe(true)
       await record('phone opens a file', opened)
 
       const selectedBefore = sessionTabsBaseline(await firstSnapshot(phone, worktree), labels)
@@ -238,7 +235,7 @@ for (const server of SERVERS) {
         : { ok: false, error: 'no terminal.list row for the tab' }
       await record('phone closes the first terminal', closedLast)
 
-      const scenario = LAYOUT_OWNER_SWITCH_ON ? `${server.scenario}.layout-owner` : server.scenario
+      const scenario = `${server.scenario}.layout-owner`
       await expectLayoutCompatBaseline(testInfo, scenario, {
         steps,
         // The payload the old phone parses: its snapshot and terminal-row fields.
