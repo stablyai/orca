@@ -74,6 +74,7 @@ function chat() {
     HELD_BOT_RULES
   )
   const rows: { clientMessageId: string; body: AgentJournalItemBody }[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ride-along reads only these two members.
   const journal = {
     appendItem: async (identity: { clientMessageId: string }, body: AgentJournalItemBody) => {
       rows.push({ clientMessageId: identity.clientMessageId, body })
@@ -87,7 +88,10 @@ function chat() {
     send: async (
       body: AgentJournalMessageItem,
       source = 'user',
-      { taken = true, scope = AGENT_JOURNAL_THREAD_SCOPE as AgentJournalTurnScope } = {}
+      {
+        taken = true,
+        scope = AGENT_JOURNAL_THREAD_SCOPE
+      }: { taken?: boolean; scope?: AgentJournalTurnScope } = {}
     ) => {
       const sent = submission(source)
       const ride = structuredAgentSessionRideAlong(
