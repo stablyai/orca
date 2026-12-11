@@ -63,6 +63,7 @@ export type HeldWorker = {
   /** Today's outcome for this worker: its Dispatch fails and its coordinator hears it was lost. */
   fail: () => void
   /** The pane being started again in place, and the process it lost. */
+  skipContinue?: boolean
   inPlace?: { paneKey: string; lostIncarnation: string | null; timer: { cancel: () => void } }
   /** Offered to a person: its pane's new process takes the Dispatch, but nothing asks it to go on. */
   offered?: true
@@ -80,6 +81,19 @@ export abstract class RestartResumeHolds {
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
+
+  /** Marks an already-held in-place worker on `paneKey` so `continueResumedWorker` does not double-prompt. */
+  skipContinueForHeldPane(paneKey: string): void {
+    for (const worker of this.held.values()) {
+      if (worker.inPlace?.paneKey === paneKey) {
+        worker.skipContinue = true
+      }
+    }
+  }
+
+  reportRestingPane(paneKey: string): void {
+    void this.deps.reportResting(paneKey)
+  }
   private reopensRunning = 0
   private readonly reopenQueue: (() => void)[] = []
 
@@ -236,6 +250,12 @@ export abstract class RestartResumeHolds {
       this.resumed.add(dispatchId)
     }
     worker.settled?.(true)
+    if (worker.skipContinue) {
+      if (worker.claim.presence !== 'working') {
+        this.deps.decideHeldRest(dispatchId)
+      }
+      return true
+    }
     // A worker at rest or at a prompt was waiting already; only a cut turn is asked to go on.
     if (worker.claim.presence !== 'working') {
       // The restart's own pass skipped it while resuming: a report a wait held back goes out now.

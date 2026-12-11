@@ -220,11 +220,12 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),
     acquireAborts,
-    recordRanOptions: (sessionId, fence) =>
+    recordRanOptions: (sessionId, fence, submission) =>
       createStructuredAgentSessionRanRecorder(
         { deps, sessions, now: () => deps.now?.() ?? Date.now() },
         sessionId,
-        fence
+        fence,
+        submission
       )
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({

@@ -29,6 +29,7 @@ const PER_CHAT_ENV_KEYS = [
 export type CodexSharedServerSpec = {
   enforceAccountAccess?: boolean
   key: string
+  codexVersion?: string | null
   launch: CodexAppServerLaunch
   /** This chat's own identity values, set on each of its threads' commands instead. */
   chatEnv: Readonly<Record<string, string>>
@@ -101,6 +102,7 @@ export async function codexSharedServerSpec(
     .digest('hex')
   return {
     key,
+    codexVersion: version,
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that
     // folder (Windows can't delete it) for every chat on the server.
     launch: { command: launch.command, args, cwd, env, envToDelete },

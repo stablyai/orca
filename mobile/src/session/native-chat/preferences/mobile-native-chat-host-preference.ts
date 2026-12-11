@@ -7,6 +7,8 @@ import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../../../transport/connection/shared-client-events'
+import { hostReadClient } from '../../../query/host-read-client'
+import { invalidateHostSettingsCache } from '../../../query/host-settings-query'
 import { nativeChatQueueFollowUps } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 
 /** A desktop chat setting the host pushes live: its read, its change event and its ready-snapshot field. */
@@ -117,7 +119,7 @@ class MobileNativeChatHostPreference {
     const read = (): void => {
       const version = ++this.readVersion
       void this.kind.read
-        .request(this.client)
+        .request(hostReadClient(this.client))
         .then((response) => {
           const preference = this.kind.read.interpret(response)
           if (current() && version === this.readVersion && preference.accepted) {
@@ -143,11 +145,15 @@ class MobileNativeChatHostPreference {
         if (snapshot && typeof snapshot === 'object' && this.kind.snapshotKey in snapshot) {
           value = snapshot[this.kind.snapshotKey]
         } else {
+          invalidateHostSettingsCache(this.client)
           read()
           return
         }
       } else {
         value = this.kind.changed(event)
+        if (typeof value === 'boolean' || event.type === 'settingsChanged') {
+          invalidateHostSettingsCache(this.client)
+        }
       }
       if (typeof value === 'boolean') {
         this.readVersion += 1

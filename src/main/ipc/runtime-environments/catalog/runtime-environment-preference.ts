@@ -74,13 +74,15 @@ export function watchRuntimeEnvironmentPreference(
 export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
-  owner: string
+  owner: string,
+  options?: { deferInitialBind?: boolean }
 ): () => void {
   // Watch the file: macOS directory watches recursively stream Orca's own userData writes.
   const registryWatch = watchFileAcrossReplacement(
     getEnvironmentStorePath(userDataPath),
     onChanged,
-    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error)
+    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+    options
   )
   const sweep = setInterval(() => void registryWatch.refresh(), REGISTRY_REBIND_SWEEP_MS)
   sweep.unref?.()

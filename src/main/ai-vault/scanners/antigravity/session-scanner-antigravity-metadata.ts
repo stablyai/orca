@@ -2,7 +2,7 @@ import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import { normalizeExplicitTitleText } from '../../parsing/session-scanner-text-normalization'
 
 export const ANTIGRAVITY_INDEX_MAX_BYTES = 32 * 1024 * 1024
 const MAX_INDEX_ENTRIES = 10_000
@@ -63,7 +63,11 @@ export function antigravityMetadataWorkspaces(
     lastConversations: string | null
   },
   homePaths: readonly string[] = []
-): { paths: Map<string, string | null>; workspaceUriPathById: Map<string, string | null> } {
+): {
+  paths: Map<string, string | null>
+  workspaceUriPathById: Map<string, string | null>
+  titleById: Map<string, string>
+} {
   const projectPaths = new Map<string, string | null>()
   for (const [key, value] of entries(parse(contents.projects))) {
     if (typeof value !== 'string') {
@@ -83,6 +87,7 @@ export function antigravityMetadataWorkspaces(
   }
   const selectWorkspace = createAntigravityWorkspaceSelector(homePaths)
   const workspaceUriPathById = new Map<string, string | null>()
+  const titleById = new Map<string, string>()
   for (const [id, value] of entries(parse(contents.metadata)?.conversations)) {
     const summary = record(record(value)?.summary)
     const projectId = summary?.ProjectID
@@ -96,8 +101,14 @@ export function antigravityMetadataWorkspaces(
     if (uriPath !== undefined) {
       unique(workspaceUriPathById, id, uriPath)
     }
+    if (id && id.length <= 512 && typeof summary?.Title === 'string') {
+      const title = normalizeExplicitTitleText(summary.Title)
+      if (title) {
+        titleById.set(id, title)
+      }
+    }
   }
-  return { paths, workspaceUriPathById }
+  return { paths, workspaceUriPathById, titleById }
 }
 
 const MAX_WORKSPACE_URI_ENTRIES = 16
@@ -218,7 +229,7 @@ export function antigravityMetadataTitles(metadata: string | null): Map<string, 
     }
     const summary = record(record(value)?.summary)
     const rawTitle = typeof summary?.Title === 'string' ? summary.Title : null
-    const title = rawTitle ? normalizeTitleText(rawTitle) : null
+    const title = rawTitle ? normalizeExplicitTitleText(rawTitle) : null
     if (title) {
       titles.set(id, title)
     }

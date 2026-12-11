@@ -1,3 +1,4 @@
+import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -8,7 +9,6 @@ import type { ProviderProcessCloseOptions } from '../../../provider-process/prov
 import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
 import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
@@ -24,7 +24,6 @@ import type {
   AgentJournalTurnItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentSessionExecutionLocation,
@@ -59,24 +58,8 @@ import type {
   StructuredAgentSessionOptionProjection
 } from '../options/structured-agent-session-option-models'
 
-export type AgentSessionAcquisition = {
-  accessAccountId?: string | null
-  accountRecipe?: ClaudeAccountRecipe
-  process: AgentSessionProcessIdentity
-  /** Spawn-time handles only; protocol handles come from open. */
-  link?: AgentSessionProviderHandleLink
-  /** Exact host-local child identity, even when acquisitions reuse a durable fence. */
-  acquisitionGeneration: string
-  /** The account home this child launched under, when its launch follows the selection. */
-  accountHome?: AgentSessionAccountHome
-  /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
-  movedAccountHome?: AgentSessionAccountHome
-  /** Which saved account this child launched on, when the home alone can't say (see
-   *  `launchAccountKey`). */
-  accountKey?: string
-  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
-  launchedAccountId?: string
-}
+import type { AgentSessionAcquisition } from './agent-session-acquisition-contract'
+export type { AgentSessionAcquisition } from './agent-session-acquisition-contract'
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
 export type StructuredAgentSessionCommandRun = {
@@ -127,6 +110,8 @@ export type StructuredAgentSessionEndedEvent = {
   /** An unexpected exit Orca caused by stopping the agent after its own failure; log only. */
   closedByOrca?: true
   deathEvidenceKind?: 'kill-delivered'
+  /** Relay connection dropped before exit was observed; exit was not proven from the agent itself. */
+  outcomeLost?: true
   /** Execution-host observations from a requested provider close, when available. */
   processExit?: {
     root: 'live' | 'unverifiable' | 'exited'
@@ -189,6 +174,14 @@ export type StructuredAgentSessionSetOptionInput = {
   signal?: AbortSignal
 }
 
+export type StructuredAgentSessionMcpApps = {
+  callTool(
+    sessionId: string,
+    call: { server: string; tool: string; arguments: Record<string, unknown> }
+  ): Promise<McpAppToolResult>
+  readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
+}
+
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
@@ -196,6 +189,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     record: AgentSessionRecord,
     operation: AgentSessionMcpOperation
   ): Promise<AgentSessionMcpResult>
+  /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
+  mcpApps?: StructuredAgentSessionMcpApps
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {
@@ -243,6 +238,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   compact?(input: {
     sessionId: string
     fence: number
+    executionOptions?: AgentSessionExecutionOptions
     command: StructuredAgentSessionCommandRun
   }): Promise<AgentSessionCommandAdmission>
   /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
@@ -263,6 +259,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
+  /** The live agent takes another send now though earlier ones are still unread: it reads every
+   *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
+  takesSendNow?(sessionId: string): boolean
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
@@ -301,6 +300,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     response: AgentSessionPromptResponse
     fence: number
     commit: () => Promise<void>
+    /** Called once Orca handed a reply to the agent's input, with the items whose answers it
+     *  carried; a write that fails after that is not seen here. */
+    handedOff?: (itemIds: readonly string[]) => void
   }): Promise<void>
   setOption(
     input: StructuredAgentSessionSetOptionInput
@@ -364,7 +366,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     options?: ProviderProcessCloseOptions
   ): Promise<boolean>
   /** Sink-failure shutdown leaves exit recovery unexpected. */
-  forceCloseSession?(sessionId: string): Promise<boolean>
+  forceCloseSession?(sessionId: string, observeClose?: AgentSessionCloseObserver): Promise<boolean>
   /** Teardown without requiring a future-resume cursor. */
   disposeSession?(
     sessionId: string,

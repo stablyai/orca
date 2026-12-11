@@ -149,7 +149,7 @@ class OrchestrationDbCore {
     installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
     backfillStructuredWorkerOrcaSessionIds(this.db)
     this.db.exec(`
-      DROP INDEX IF EXISTS idx_dispatch_creator_account_work;
+      DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
         ON dispatch_contexts(process_incarnation, status)
@@ -157,7 +157,7 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
         ON worker_terminal_resources(origin_dispatch_id);
-      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_unreleased_minted
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_sweepable_minted
         ON worker_terminal_resources(owner_dispatch_id) WHERE ${UNRELEASED_MINTED_WORKER_TERMINAL_SQL};
       CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_task
         ON attempt_observation_facts(task_id);
