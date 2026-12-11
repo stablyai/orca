@@ -134,7 +134,7 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     macRoot: 'Vivaldi',
     winRoot: 'Vivaldi/User Data',
     linuxRoot: 'vivaldi',
-    // Vivaldi on Linux keeps Chrome's keyring and KWallet entry names (matches yt-dlp and browser_cookie3).
+    // Vivaldi on Linux keeps Chrome's keyring and KWallet entry names.
     linuxKeyringApplication: 'chrome',
     linuxKwalletEntry: { service: 'Chrome Safe Storage', folder: 'Chrome Keys' },
     linuxPortalAppIds: ['com.vivaldi.Vivaldi', 'org.chromium.Chromium', ''],

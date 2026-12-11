@@ -90,7 +90,13 @@ async function readSecretService(lookup: Lookup): Promise<void> {
   }))
   try {
     // Read whatever is already unlocked first, so an unanswered prompt can't cost a readable key.
+    const portalRead = new Set<Record<string, string>>()
     for (const allowPrompt of [false, true]) {
+      if (allowPrompt) {
+        // Pass 2 re-runs only what pass 1 couldn't read, so it decides the failure reasons afresh.
+        secrets.failure = undefined
+        secrets.portalFailure = undefined
+      }
       for (const attributes of passwordQueries) {
         if (secrets.password) {
           break
@@ -98,9 +104,13 @@ async function readSecretService(lookup: Lookup): Promise<void> {
         secrets.password = await searchSecret(lookup, session, attributes, 'failure', allowPrompt)
       }
       for (const attributes of portalQueries) {
+        if (portalRead.has(attributes)) {
+          continue
+        }
         const secret = await searchSecret(lookup, session, attributes, 'portalFailure', allowPrompt)
         if (secret) {
           addPortalSecret(secrets, secret)
+          portalRead.add(attributes)
         }
       }
     }
@@ -159,12 +169,11 @@ async function searchSecretOrThrow(
     items = unlock.items
     if (unlock.dismissed) {
       lookup.promptDismissed = true
-    } else {
-      lookup.promptFailed = false
     }
     if (items.length === 0) {
       return null
     }
+    lookup.promptFailed = false
     secrets[failureField] = undefined
   }
   if (items.length === 0) {
