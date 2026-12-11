@@ -3,7 +3,10 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  readAllWorktreeMetaForHost,
+  readWorktreeMetaForHost
+} from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** Whether Orca's saved catalog no longer has this workspace, read from the store without a scan.
@@ -16,6 +19,7 @@ export function workspaceRecordGone(
     | 'getWorktreeMeta'
     | 'getWorktreeMetaForHost'
     | 'getAllWorktreeMeta'
+    | 'getAllWorktreeMetaForHost'
   >,
   workspaceId: string,
   hostId: ExecutionHostId
@@ -48,6 +52,9 @@ export function workspaceRecordGone(
   ) {
     return false
   }
+  // Another spelling of the path, kept in the legacy map or only under this host's identity aliases.
   const key = worktreeIdentityKey(workspaceId)
-  return !Object.keys(store.getAllWorktreeMeta()).some((id) => worktreeIdentityKey(id) === key)
+  return ![store.getAllWorktreeMeta(), readAllWorktreeMetaForHost(store, hostId, repoId)].some(
+    (meta) => Object.keys(meta).some((id) => worktreeIdentityKey(id) === key)
+  )
 }

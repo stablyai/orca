@@ -22,12 +22,17 @@ afterEach(() => {
   dbs.splice(0).forEach((db) => db.close())
 })
 
-const store = (repos: { id: string; kind?: string }[], meta: Record<string, object>) =>
+const store = (
+  repos: { id: string; kind?: string }[],
+  meta: Record<string, object>,
+  hostMeta: Record<string, object> = {}
+) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: serves every store read the lookup makes.
   ({
     getRepos: () => repos,
     getFolderWorkspace: () => undefined,
     getAllWorktreeMeta: () => meta,
+    getAllWorktreeMetaForHost: () => hostMeta,
     getWorktreeMeta: (id: string) => meta[id],
     getWorktreeMetaForHost: (id: string) => meta[id]
   }) as never
@@ -150,6 +155,9 @@ it('restart resumes an idle-evicted chat only while its workspace exists', () =>
   expect(workspaceRecordGone(twins, WORKTREE, 'local')).toBe(false)
   const variant = store([{ id: 'repo-1' }], { 'repo-1::/work/feature/': {} })
   expect(workspaceRecordGone(variant, WORKTREE, 'local')).toBe(false)
+  // A twin host's removal can leave the survivor's metadata only under its host identity aliases.
+  const aliasOnly = store([{ id: 'repo-1' }], {}, { 'repo-1::/work/feature/': {} })
+  expect(workspaceRecordGone(aliasOnly, WORKTREE, 'local')).toBe(false)
 
   const chat = (catalog: ReturnType<typeof store>) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: serves every host member the gate reads.
