@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { normalizeCommandPositionals, parseArgs } from '../arguments/args'
+import { RuntimeClient } from '../runtime/client'
+import { GOOGLE_FILES_COMMAND_SPECS } from '../specs/google-files'
+import { GOOGLE_FILES_HANDLERS } from './google-files'
 import {
   formatDocsRead,
   formatDriveList,
@@ -198,4 +202,34 @@ it('quotes continuation values for PowerShell on Windows', () => {
   expect(formatSheetsRead({ ...sheetsView, range: "'R&D $x'!A1:A1" })).toContain(
     '--tab "R&D `$x" --range A2:A2'
   )
+})
+
+async function sentParams(command: string, args: string[]) {
+  const parsed = parseArgs(
+    [...command.split(' '), ...args],
+    GOOGLE_FILES_COMMAND_SPECS.map((spec) => spec.path),
+    GOOGLE_FILES_COMMAND_SPECS
+  )
+  const { flags } = normalizeCommandPositionals(GOOGLE_FILES_COMMAND_SPECS, parsed)
+  const client = new RuntimeClient('/mock/orca', undefined, null, null)
+  const call = vi
+    .spyOn(client, 'call')
+    .mockResolvedValue({ id: 'req-1', ok: true, _meta: { runtimeId: 'mock-host' }, result: {} })
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  await GOOGLE_FILES_HANDLERS[command]!({ flags, client, json: true, cwd: '/tmp' })
+  return call.mock.calls[0]
+}
+
+// Blank selectors are refused, but these blanks and spaces mean something and must still reach Google.
+it('lets drive search run with no words and an empty --page', async () => {
+  const [method, params] = (await sentParams('drive search', ['', '--page', ''])) ?? []
+  expect(method).toBe('google.drive.search')
+  expect(params).not.toHaveProperty('query')
+  expect(params).not.toHaveProperty('pageToken')
+})
+
+it('forwards a docs comment --on quote with its spaces unchanged', async () => {
+  expect(
+    await sentParams('docs comment', ['d1', '--body', 'Looks good', '--on', ' quote '])
+  ).toEqual(['google.docs.comment', expect.objectContaining({ ref: 'd1', on: ' quote ' })])
 })
