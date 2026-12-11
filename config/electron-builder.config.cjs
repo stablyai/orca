@@ -424,7 +424,7 @@ module.exports = {
     '!resources/linux{,/**/*}',
     '!resources/licenses/ripgrep{,/**/*}',
     // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.
-    '!resources/{gremlin,opencode,claude}.webp',
+    '!resources/{gremlin,opencode,claude,orca}.webp',
     '!resources/ghostty.svg',
     '!resources/openclaude-logo.png',
     '!resources/icon-source{,/**/*}'
