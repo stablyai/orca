@@ -113,7 +113,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
   const scrollReveal = useScrollRevealScrollbar()
   const refocusSearch = useRef(false)
-  const pane =
+  const pane: AgentPickerEntry | undefined =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
@@ -127,18 +127,6 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       ?.querySelector<HTMLInputElement>('[cmdk-input]')
       ?.focus({ preventScroll: true })
   }, [pane?.agent, railPane.searchSlot])
-  const showPane = (next: Agent, focusSearch = false, picked?: AgentPickerDraft) => {
-    if (focusSearch && next !== pane.agent) {
-      refocusSearch.current = true
-    }
-    setSearchPick(picked)
-    setPaneAgent(next)
-    setSwitched(true)
-    if (next !== pane.agent) {
-      setSearching(false)
-    }
-    onPaneChange(next)
-  }
   if (!pane) {
     if (!props.selectAgentOnTab) {
       return null
@@ -155,6 +143,18 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
       </DropdownMenuItem>
     )
+  }
+  const showPane = (next: Agent, focusSearch = false, picked?: AgentPickerDraft) => {
+    if (focusSearch && next !== pane.agent) {
+      refocusSearch.current = true
+    }
+    setSearchPick(picked)
+    setPaneAgent(next)
+    setSwitched(true)
+    if (next !== pane.agent) {
+      setSearching(false)
+    }
+    onPaneChange(next)
   }
   const listedEntries = listAgentPickerEntries(entries, '', pane.agent)
   const railEntries = searching

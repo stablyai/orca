@@ -272,3 +272,8 @@ it('commits on rail click for switcher variant without browseOnTab, and only bro
   expect(onBrowsePick).not.toHaveBeenCalled()
   expect(search().value).toBe('')
 })
+
+it('does not crash when rendered with empty entries under React Compiler', () => {
+  renderDropdown({ entries: [] })
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+})
