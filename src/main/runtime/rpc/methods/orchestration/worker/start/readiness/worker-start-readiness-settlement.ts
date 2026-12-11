@@ -33,6 +33,7 @@ import {
 import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
+import type { RetainedTerminalProcessIdentity } from './retained-terminal-readiness'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -52,6 +53,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  retainedProcess?: RetainedTerminalProcessIdentity | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
   startupPromptCarried?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
@@ -92,6 +94,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
+        retainedProcess: args.retainedProcess,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
   const warning = joinWorkerStartWarnings(

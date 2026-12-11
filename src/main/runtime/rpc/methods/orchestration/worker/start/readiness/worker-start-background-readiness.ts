@@ -21,21 +21,25 @@ import { watchStructuredSetup, type StructuredSetupWait } from './structured-set
 import { registerWorkerStartWait } from './worker-start-waits'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  checkRetainedTerminalWorking,
+  readRetainedTerminalProcessIdentity,
+  RETAINED_PROCESS_CHANGED_ERROR,
+  sameRetainedTerminalProcess,
+  type RetainedTerminalProcessIdentity
+} from './retained-terminal-readiness'
 
-const READY_DEADLINE_MS = 10 * 60_000
+import {
+  createReadyClock,
+  deadlineText,
+  nextTerminalOutput,
+  workerStartReadyDeadlineMs,
+  type ReadyClock
+} from './worker-start-readiness-clock'
+
+export { deadlineText, workerStartReadyDeadlineMs }
+
 const QUIET_READ_MARGIN_MS = 500
-
-/** How long after launch (after Setup) an agent may take to become ready before its start fails. */
-export function workerStartReadyDeadlineMs(): number {
-  const override = Number(process.env.ORCA_WORKER_START_READY_DEADLINE_MS)
-  return Number.isFinite(override) && override > 0 ? override : READY_DEADLINE_MS
-}
-
-/** The deadline as a person reads it. */
-export function deadlineText(): string {
-  const ms = workerStartReadyDeadlineMs()
-  return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
-}
 
 export type WorkerReadinessWaitArgs = Omit<
   Parameters<typeof waitForWorkerAgentReady>[2],
@@ -81,6 +85,8 @@ export type AwaitingWorkerStart = {
   launchedAt: number
   /** A wait-for-setup launch's watch for Setup's end, kept from launch; the wait owns it from here. */
   setupEnd?: SetupEndWatch | null
+  /** Expected pane/process identity for a reused terminal; null when unreadable at placement. */
+  retainedProcess?: RetainedTerminalProcessIdentity | null
   blockedReason?: RuntimeTerminalWaitBlockedReason
   /** A structured worker has no agent screen to wait on: only its wait-for-setup Setup holds the brief. */
   waitForStructuredSetup?: StructuredSetupWait
@@ -102,7 +108,7 @@ export function awaitWorkerAgentInBackground(start: AwaitingWorkerStart): {
   if (!setupEnd) {
     start.setupEnd?.dispose()
   }
-  const clock = readyClock(setupEnd, start.launchedAt)
+  const clock = createReadyClock(setupEnd, start.launchedAt)
   try {
     start.db.recordWorkerStage({ dispatchId: start.dispatchId, stage: WORKER_AWAITING_AGENT_STAGE })
   } catch (error) {
@@ -135,14 +141,53 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     return
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
+  const retainedProcess =
+    start.retainedProcess !== undefined
+      ? start.retainedProcess
+      : start.readiness.reusesTerminal
+        ? readRetainedTerminalProcessIdentity(runtime, terminalHandle)
+        : null
+  const processChanged = () =>
+    retainedProcess !== null &&
+    !sameRetainedTerminalProcess(
+      readRetainedTerminalProcessIdentity(runtime, terminalHandle),
+      retainedProcess
+    )
   // The clock ran out, or Setup failed and no agent will start: either way the start ends here.
   const expire = async () => {
     await (clock.setupFailed()
       ? start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
       : failNeverReady(start))
   }
+  const handleDeadlineExpired = async (isBlocked: boolean): Promise<'extended' | 'stopped'> => {
+    if (processChanged()) {
+      if (awaiting()) {
+        await start.fail(new Error(RETAINED_PROCESS_CHANGED_ERROR), 'agent_readiness')
+      }
+      return 'stopped'
+    }
+    if (!clock.setupFailed() && !isBlocked && start.readiness.reusesTerminal && retainedProcess) {
+      const state = await checkRetainedTerminalWorking(runtime, terminalHandle, retainedProcess)
+      if (!awaiting()) {
+        return 'stopped'
+      }
+      if (state === 'working') {
+        clock.extend(workerStartReadyDeadlineMs())
+        return 'extended'
+      }
+      if (state === 'identity_changed') {
+        await start.fail(new Error(RETAINED_PROCESS_CHANGED_ERROR), 'agent_readiness')
+        return 'stopped'
+      }
+    }
+    if (awaiting()) {
+      await expire()
+    }
+    return 'stopped'
+  }
   try {
     let blocked = start.blockedReason
+    let blockedReported = Boolean(blocked)
     if (blocked) {
       await reportBlockedWorkerStart(
         runtime,
@@ -161,17 +206,17 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         // reads as gone only once the pane is quiet, so the last repaint (or one during the report
         // above) is read once more then.
         let quietReadOwed = true
-        while (awaiting() && !clock.expired.aborted) {
+        while (awaiting() && !clock.expired().aborted) {
           const checked = new AbortController()
           const quiet = new AbortController()
           const quietTimer = quietReadOwed
             ? setTimeout(() => quiet.abort(), TUI_IDLE_QUIESCENCE_MS + QUIET_READ_MARGIN_MS)
             : undefined
-          const repaint = nextOutput(
+          const repaint = nextTerminalOutput(
             runtime,
             terminalHandle,
             ptyId(),
-            AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
+            AbortSignal.any([signal, checked.signal, clock.expired(), quiet.signal])
           )
           const gone = !(await stillBlocked(start))
           if (gone) {
@@ -180,6 +225,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
           await repaint
           clearTimeout(quietTimer)
           if (gone) {
+            blocked = undefined
             break
           }
           quietReadOwed = !quiet.signal.aborted
@@ -188,8 +234,10 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       if (!awaiting()) {
         return
       }
-      if (clock.expired.aborted) {
-        await expire()
+      if (clock.expired().aborted) {
+        if ((await handleDeadlineExpired(blocked !== undefined)) === 'extended') {
+          continue
+        }
         return
       }
       let wait: RuntimeTerminalWait
@@ -197,19 +245,27 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         wait = await waitForWorkerAgentReady(runtime, terminalHandle, {
           ...start.readiness,
           timeoutMs: SETUP_WAIT_GATE_MAX_MS + workerStartReadyDeadlineMs(),
-          signal: AbortSignal.any([signal, clock.expired])
+          signal: AbortSignal.any([signal, clock.expired()])
         })
       } catch (error) {
         if (!awaiting()) {
           return
         }
         // Time ran out (a screen a person must answer resolves the wait instead); else it failed.
-        await (clock.expired.aborted || readinessStillPending({ error })
-          ? expire()
-          : start.fail(error, 'agent_readiness'))
+        if (clock.expired().aborted || readinessStillPending({ error })) {
+          if ((await handleDeadlineExpired(false)) === 'extended') {
+            continue
+          }
+          return
+        }
+        await start.fail(error, 'agent_readiness')
         return
       }
       if (!awaiting()) {
+        return
+      }
+      if (processChanged()) {
+        await start.fail(new Error(RETAINED_PROCESS_CHANGED_ERROR), 'agent_readiness')
         return
       }
       if (wait.satisfied) {
@@ -224,7 +280,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         )
         return
       }
-      if (!blocked) {
+      if (!blockedReported) {
         await reportBlockedWorkerStart(
           runtime,
           db,
@@ -233,56 +289,12 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
           wait.blockedReason,
           clock.readyBy()
         )
+        blockedReported = true
       }
       blocked = wait.blockedReason
     }
   } finally {
     clock.dispose()
-  }
-}
-
-type ReadyClock = {
-  /** Aborts when the deadline passes, or when Setup fails. */
-  expired: AbortSignal
-  setupFailed: () => boolean
-  /** The deadline; while Setup runs, the latest it could be. */
-  readyBy: () => number
-  dispose: () => void
-}
-
-/** Runs from launch, or for a launch behind Setup from the moment its wrapper printed that Setup
- *  ended; until then only the wrapper's own 2-hour limit bounds it. */
-function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): ReadyClock {
-  const expire = new AbortController()
-  let deadline = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let failed = false
-  const arm = (at: number): void => {
-    deadline = at
-    clearTimeout(timer)
-    timer = setTimeout(() => expire.abort(), Math.max(0, at - Date.now()))
-  }
-  if (!setupEnd) {
-    arm(launchedAt + workerStartReadyDeadlineMs())
-  } else {
-    arm(Date.now() + SETUP_WAIT_GATE_MAX_MS + workerStartReadyDeadlineMs())
-    setupEnd.onEnd((end) => {
-      if (end.failed) {
-        failed = true
-        expire.abort()
-      } else {
-        arm(end.at + workerStartReadyDeadlineMs())
-      }
-    })
-  }
-  return {
-    expired: expire.signal,
-    setupFailed: () => failed,
-    readyBy: () => deadline,
-    dispose: () => {
-      clearTimeout(timer)
-      setupEnd?.dispose()
-    }
   }
 }
 
@@ -316,27 +328,4 @@ async function stillBlocked({ runtime, terminalHandle }: AwaitingWorkerStart): P
     .waitForTerminal(terminalHandle, { condition: 'tui-idle', launchReadiness: true, timeoutMs: 1 })
     .catch(() => null)
   return probe?.satisfied === false && probe.blockedReason !== undefined
-}
-
-/** Resolves on the pane's next output, its exit or an abort, whichever is first. */
-function nextOutput(
-  runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'waitForTerminal'>,
-  handle: string,
-  ptyId: string | null,
-  signal: AbortSignal
-): Promise<void> {
-  const stop = new AbortController()
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) {
-      resolve()
-      return
-    }
-    const unsubscribe = ptyId ? runtime.subscribeToTerminalData(ptyId, () => resolve()) : () => {}
-    signal.addEventListener('abort', () => resolve(), { once: true, signal: stop.signal })
-    runtime.waitForTerminal(handle, { condition: 'exit', signal: stop.signal }).then(
-      () => resolve(),
-      () => resolve()
-    )
-    stop.signal.addEventListener('abort', () => unsubscribe())
-  }).finally(() => stop.abort())
 }
