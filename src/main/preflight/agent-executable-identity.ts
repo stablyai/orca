@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -17,6 +16,7 @@ import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-de
 import {
   buildAsyncPreflightEnv,
   expandHomeCommand,
+  readLocalInvocationStamp,
   resolveLocalExecutablePath
 } from './local-agent-executable-resolution'
 import {
@@ -56,44 +56,38 @@ function setBoundedCache(key: string, value: LocalIdentityCacheEntry): void {
   localIdentityCache.set(key, value)
 }
 
-async function readExecutableStamp(executablePath: string): Promise<string | null> {
-  try {
-    const stats = await stat(executablePath)
-    return stats.isFile()
-      ? [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(':')
-      : null
-  } catch {
-    return null
-  }
-}
-
 function envCacheKey(extraEnv: Record<string, string> | undefined): string {
   return extraEnv
     ? JSON.stringify(Object.entries(extraEnv).sort(([a], [b]) => a.localeCompare(b)))
     : ''
 }
 
-async function readInvocationStamp(
+async function runLocalExecutableProbe(
+  probe: AgentExecutableIdentityProbe,
   executablePath: string,
   args: readonly string[],
-  probeArgsCount: number
-): Promise<string | null> {
-  const binaryStamp = await readExecutableStamp(executablePath)
-  if (!binaryStamp) {
-    return null
+  env: NodeJS.ProcessEnv
+): Promise<boolean | null> {
+  try {
+    const result = await runProcess(
+      {
+        program: executablePath,
+        args,
+        env,
+        // Prevent hung or non-exiting binaries from stranding child processes on timeout.
+        terminationBarrier: true,
+        timeoutMs: IDENTITY_PROBE_TIMEOUT_MS,
+        maxOutputBytes: IDENTITY_PROBE_MAX_OUTPUT_BYTES
+      },
+      'head'
+    )
+    if (result.timedOut) {
+      return null
+    }
+    return result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
+  } catch {
+    return false
   }
-  const prefixArgs = args.slice(0, Math.max(0, args.length - probeArgsCount))
-  if (prefixArgs.length === 0) {
-    return binaryStamp
-  }
-  const argStamps = await Promise.all(
-    prefixArgs
-      .filter((arg) => !arg.startsWith('-'))
-      .map(
-        async (arg) => (await readExecutableStamp(expandHomeCommand(arg, process.platform))) ?? ''
-      )
-  )
-  return `${binaryStamp}|${argStamps.join('|')}`
 }
 
 async function probeLocalExecutable(
@@ -104,9 +98,14 @@ async function probeLocalExecutable(
   extraEnv?: Record<string, string>
 ): Promise<boolean> {
   const generation = localInvalidationGeneration
-  const stamp = await readInvocationStamp(executablePath, args, probe.args.length)
+  const { env: preflightEnv } = await buildAsyncPreflightEnv(extraEnv)
+  const runEnv = await runCliFsReadsAsync(
+    cliRuntimePathPairing(executablePath, preflightEnv ?? { ...process.env })
+  )
+  const stamp = await readLocalInvocationStamp(executablePath, args, probe.args.length, runEnv)
   if (!stamp) {
-    return false
+    // Unverifiable dependency: probe directly without reading or writing the cache.
+    return (await runLocalExecutableProbe(probe, executablePath, args, runEnv)) === true
   }
   const cacheKey = `local:${agent}:${executablePath}:${JSON.stringify(args)}:${envCacheKey(extraEnv)}`
   const cached = localIdentityCache.get(cacheKey)
@@ -119,35 +118,14 @@ async function probeLocalExecutable(
     return existing
   }
   const run = (async () => {
-    try {
-      const { env: preflightEnv } = await buildAsyncPreflightEnv(extraEnv)
-      const env = await runCliFsReadsAsync(
-        cliRuntimePathPairing(executablePath, preflightEnv ?? { ...process.env })
-      )
-      const result = await runProcess(
-        {
-          program: executablePath,
-          args,
-          env,
-          // Prevent hung or non-exiting binaries from stranding child processes on timeout.
-          terminationBarrier: true,
-          timeoutMs: IDENTITY_PROBE_TIMEOUT_MS,
-          maxOutputBytes: IDENTITY_PROBE_MAX_OUTPUT_BYTES
-        },
-        'head'
-      )
-      if (result.timedOut) {
-        return false
-      }
-      const verified =
-        result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
-      if (generation === localInvalidationGeneration) {
-        setBoundedCache(cacheKey, { stamp, verified })
-      }
-      return verified
-    } catch {
+    const verdict = await runLocalExecutableProbe(probe, executablePath, args, runEnv)
+    if (verdict === null) {
       return false
     }
+    if (generation === localInvalidationGeneration) {
+      setBoundedCache(cacheKey, { stamp, verified: verdict })
+    }
+    return verdict
   })()
   identityProbesInFlight.set(inFlightKey, run)
   try {
@@ -202,14 +180,17 @@ async function verifyInvocation(
   if (!executablePath) {
     return false
   }
-  if (await probeLocalExecutable(agent, probe, executablePath, probe.args, extraEnv)) {
-    return true
+  if (wrapperPrefix) {
+    const expanded = wrapperPrefix.map((arg) => expandHomeCommand(arg, process.platform))
+    return probeLocalExecutable(
+      agent,
+      probe,
+      executablePath,
+      [...expanded, ...probe.args],
+      extraEnv
+    )
   }
-  if (!wrapperPrefix) {
-    return false
-  }
-  const expanded = wrapperPrefix.map((arg) => expandHomeCommand(arg, process.platform))
-  return probeLocalExecutable(agent, probe, executablePath, [...expanded, ...probe.args], extraEnv)
+  return probeLocalExecutable(agent, probe, executablePath, probe.args, extraEnv)
 }
 
 /** Verify an agent's selected executable before reporting it as installed. */
