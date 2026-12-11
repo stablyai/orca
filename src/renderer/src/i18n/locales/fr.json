@@ -24046,6 +24046,7 @@
       "clientAsk": {
         "declined": "Refusé",
         "delivered": "Livré",
+        "notAnswered": "Sans réponse",
         "notConnected": "N’était pas connecté",
         "pairedComputer": "Ordinateur appairé",
         "waitingForYou": "En attente de votre réponse",

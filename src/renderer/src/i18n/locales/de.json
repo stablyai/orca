@@ -24087,6 +24087,7 @@
       "clientAsk": {
         "declined": "Abgelehnt",
         "delivered": "Zugestellt",
+        "notAnswered": "Nicht beantwortet",
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",

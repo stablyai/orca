@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   PairedServerAskList,
@@ -156,10 +157,12 @@ function subscribeHostCards(hostId: ExecutionHostId, listener: () => void): () =
   }
 }
 
+const confirmedDeliveredAsks = new Set<string>()
+
 export type HeldPairedServerAskState = 'unknown' | 'held' | 'delivered'
 
-/** Whether agent host `hostId` holds `messageId` behind a server's prompt, has already delivered
- *  it, or hasn't answered yet; null reads nothing. */
+/** Whether agent host `hostId` holds `messageId` behind a server's prompt, has confirmed
+ *  delivering it into its bot mailbox, or hasn't confirmed either yet; null reads nothing. */
 export function useHeldPairedServerAskState(
   messageId: string | undefined,
   hostId: ExecutionHostId | null
@@ -168,7 +171,7 @@ export function useHeldPairedServerAskState(
     (listener: () => void) => (hostId ? subscribeHostCards(hostId, listener) : () => {}),
     [hostId]
   )
-  const readHost = useCallback((): HeldPairedServerAskState => {
+  const readHeld = useCallback((): 'unknown' | 'held' | 'not-held' => {
     if (!hostId || messageId === undefined) {
       return 'unknown'
     }
@@ -176,9 +179,48 @@ export function useHeldPairedServerAskState(
     if (!entry.loaded) {
       return 'unknown'
     }
-    return isPairedServerAskHeld(entry.cards, messageId) ? 'held' : 'delivered'
+    return isPairedServerAskHeld(entry.cards, messageId) ? 'held' : 'not-held'
   }, [hostId, messageId])
-  return useSyncExternalStore(subscribeHost, readHost, readHost)
+  const heldState = useSyncExternalStore(subscribeHost, readHeld, readHeld)
+  const key = hostId && messageId ? `${hostId}\u0000${messageId}` : null
+  const [deliveredKey, setDeliveredKey] = useState<string | null>(() =>
+    key && confirmedDeliveredAsks.has(key) ? key : null
+  )
+  const confirmed = key !== null && (deliveredKey === key || confirmedDeliveredAsks.has(key))
+  useEffect(() => {
+    if (!hostId || !messageId || !key || heldState !== 'not-held' || confirmed) {
+      return
+    }
+    if (!readsPairedServerAsks(hostId)) {
+      return
+    }
+    let live = true
+    const check = () =>
+      void callRuntimeRpc<BotRequestCardReading>(botHostTarget(hostId), 'bots.request.outcome', {
+        messageId
+      })
+        .then((result) => {
+          if (!live || result.delivered !== true) {
+            return
+          }
+          if (confirmedDeliveredAsks.size > 512) {
+            confirmedDeliveredAsks.clear()
+          }
+          confirmedDeliveredAsks.add(key)
+          setDeliveredKey(key)
+        })
+        .catch(() => {})
+    check()
+    const stop = onBotsChanged(check, hostId, { kinds: ['chats'] })
+    return () => {
+      live = false
+      stop()
+    }
+  }, [hostId, messageId, key, heldState, confirmed])
+  if (heldState === 'held') {
+    return 'held'
+  }
+  return heldState === 'not-held' && confirmed ? 'delivered' : 'unknown'
 }
 
 /** Held prompts across a chat's receiving agent hosts; subscribes to nothing when empty. */

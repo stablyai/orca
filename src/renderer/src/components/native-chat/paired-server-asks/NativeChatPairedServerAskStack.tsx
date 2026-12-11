@@ -51,15 +51,21 @@ function useSenderChatPairedServerAsks(
 export function NativeChatPairedServerAskStack({
   bot,
   sessionId,
-  items = NO_ITEMS
+  items = NO_ITEMS,
+  session
 }: {
   bot: Bot | null
   sessionId: string
   items?: readonly { body: AgentJournalItemBody }[]
+  /** Reads `liveJournalItems` so viewing an older history page keeps pending prompts pinned. */
+  session?: {
+    journalItems: readonly { body: AgentJournalItemBody }[]
+    liveJournalItems: readonly { body: AgentJournalItemBody }[]
+  }
 }): React.JSX.Element | null {
   const home = bot !== null && bot.chatSessionId === sessionId
   const homeCards = usePairedServerAsks(home ? bot : null)
-  const senderEntries = useSenderChatPairedServerAsks(items)
+  const senderEntries = useSenderChatPairedServerAsks(session ? session.liveJournalItems : items)
   const entries = useMemo(
     () => mergePairedServerAskEntries(home && bot ? bot.hostId : null, homeCards, senderEntries),
     [home, bot, homeCards, senderEntries]

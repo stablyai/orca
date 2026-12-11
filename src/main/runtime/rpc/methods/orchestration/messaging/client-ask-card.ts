@@ -119,6 +119,6 @@ export function readClientAskOutcome(
     return reading('answered', answer.body)
   }
   return question && question.awaiting !== 1
-    ? reading('dropped', replies.at(-1)?.body)
+    ? reading('unanswered', replies.at(-1)?.body)
     : reading(null)
 }

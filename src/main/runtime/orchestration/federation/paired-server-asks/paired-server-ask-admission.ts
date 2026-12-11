@@ -72,6 +72,8 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     if (routed !== 'delivered') {
       // Only an agent's bot takes these; anything else is declined.
       decline()
+    } else {
+      runtime.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
     }
   } catch (error) {
     if (error instanceof OrchestrationError && error.code === 'delivery_in_progress') {

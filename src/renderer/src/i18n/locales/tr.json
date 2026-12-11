@@ -24117,6 +24117,7 @@
       "clientAsk": {
         "declined": "Reddedildi",
         "delivered": "Teslim edildi",
+        "notAnswered": "Yanıtlanmadı",
         "notConnected": "Bağlı değildi",
         "pairedComputer": "Eşleştirilmiş bilgisayar",
         "waitingForYou": "Sizi bekliyor",

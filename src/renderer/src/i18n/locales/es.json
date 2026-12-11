@@ -23550,6 +23550,7 @@
       "clientAsk": {
         "declined": "Rechazada",
         "delivered": "Entregada",
+        "notAnswered": "Sin respuesta",
         "notConnected": "No estaba conectado",
         "pairedComputer": "Equipo emparejado",
         "waitingForYou": "Esperándote",

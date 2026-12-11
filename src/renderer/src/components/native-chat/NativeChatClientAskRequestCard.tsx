@@ -110,20 +110,22 @@ export function NativeChatClientAskRequestCard({
     ? t('components.native-chat.clientAsk.notConnected', 'Wasn’t connected')
     : reading.outcome === 'dropped'
       ? t('components.native-chat.clientAsk.declined', 'Declined')
-      : reading.outcome === null
-        ? here
-          ? askState === 'held'
-            ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')
-            : askState === 'delivered'
-              ? t('components.native-chat.clientAsk.delivered', 'Delivered')
-              : null
-          : t(
-              'components.native-chat.clientAsk.waitingOn',
-              'Waiting for approval on {{computer}}',
-              // The name with its fallback, so a nameless computer never reads "on ".
-              { computer }
-            )
-        : null
+      : reading.outcome === 'unanswered'
+        ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
+        : reading.outcome === null
+          ? here
+            ? askState === 'held'
+              ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')
+              : askState === 'delivered'
+                ? t('components.native-chat.clientAsk.delivered', 'Delivered')
+                : null
+            : t(
+                'components.native-chat.clientAsk.waitingOn',
+                'Waiting for approval on {{computer}}',
+                // The name with its fallback, so a nameless computer never reads "on ".
+                { computer }
+              )
+          : null
   const badge =
     !sent || reading.outcome === 'dropped'
       ? 'failed'

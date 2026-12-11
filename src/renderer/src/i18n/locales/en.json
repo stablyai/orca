@@ -24290,6 +24290,7 @@
       "clientAsk": {
         "declined": "Declined",
         "delivered": "Delivered",
+        "notAnswered": "Not answered",
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",

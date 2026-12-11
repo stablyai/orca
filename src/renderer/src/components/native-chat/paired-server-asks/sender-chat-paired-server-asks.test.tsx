@@ -37,7 +37,16 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', async (origi
     hostId === SHARED_HOST ? { botName: 'Builder' } : null
 }))
 
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatPairedServerAskStack } from './NativeChatPairedServerAskStack'
+import { NativeChatClientAskRequestCard } from '../NativeChatClientAskRequestCard'
+import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+
+const VISUAL_OWNER = {
+  target: { kind: 'local' } as const,
+  sessionId: 'chat-builder',
+  worktreeId: 'wt-builder'
+}
 
 const makeCard = (
   messageId: string,
@@ -223,5 +232,175 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     expect(buttons()).toEqual([])
     expect(container.querySelector('[data-native-chat-paired-server-asks]')).toBeNull()
     expect(rpcCalls).not.toHaveBeenCalledWith(expect.anything(), 'pairedServerAsks.list', {})
+  })
+
+  it('keeps current pending asks pinned when the displayed history page shows older rows', async () => {
+    const olderRow = { body: { kind: 'status' as const, text: 'Earlier turn' } }
+    render(
+      <NativeChatPairedServerAskStack
+        bot={null}
+        sessionId="chat-builder"
+        session={{
+          journalItems: [olderRow],
+          liveJournalItems: [journalAsk('msg-1', STUDIO_MAC_INSTALL)]
+        }}
+      />
+    )
+
+    await vi.waitFor(() =>
+      expect(buttons().map((button) => button.textContent)).toEqual([
+        'Allow once',
+        'Always allow',
+        'Not now'
+      ])
+    )
+    expect(container.textContent).toContain('Let agents on dev-linux message bots here?')
+  })
+})
+
+describe('NativeChatClientAskRequestCard delivery and settlement states', () => {
+  let container: HTMLDivElement
+  let root: ReturnType<typeof createRoot>
+
+  beforeEach(() => {
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    rpcCalls.mockReset()
+    publishBots([makeBot()])
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  const render = (node: React.ReactNode): void => act(() => root.render(node))
+  const client = { installationId: STUDIO_MAC_INSTALL, computer: 'Studio Mac' }
+  const card = (messageId: string) => ({
+    toBotId: 'agent-design',
+    toBotName: 'Design',
+    purpose: 'question' as const,
+    subject: 'Empty state',
+    messageId,
+    client
+  })
+
+  it('keeps the row pending while in admit or after delivery failure, and shows Delivered only once confirmed', async () => {
+    let delivered = false
+    let hostOutcomeReads = 0
+    rpcCalls.mockImplementation(async (_target, method, params) => {
+      if (method === 'status.get') {
+        return { hostDescriptor: { installationId: STUDIO_MAC_INSTALL } }
+      }
+      if (method === 'pairedServerAsks.servers') {
+        return { servers: [] }
+      }
+      if (method === 'pairedServerAsks.list') {
+        // Ask already left the held card list (e.g. moved to admit after Allow once, or failed delivery).
+        return { cards: [] }
+      }
+      if (method === 'bots.request.outcome') {
+        const onClient =
+          typeof params === 'object' && params !== null && Reflect.get(params, 'onClient') === true
+        if (onClient) {
+          return { outcome: null, answer: null, mailIds: [] }
+        }
+        hostOutcomeReads += 1
+        return delivered
+          ? { outcome: null, answer: null, mailIds: [], chatId: 'chat-design', delivered: true }
+          : { outcome: null, answer: null, mailIds: [], chatId: null }
+      }
+      return {}
+    })
+
+    render(
+      <TooltipProvider>
+        <NativeChatVisualOwnerContext.Provider value={VISUAL_OWNER}>
+          <NativeChatClientAskRequestCard
+            card={card('msg-admit-only')}
+            client={client}
+            cardId="admit-0"
+            timestamp={1_700_000_000_000}
+          />
+        </NativeChatVisualOwnerContext.Provider>
+      </TooltipProvider>
+    )
+
+    // Wait for both pairedServerAsks.list and host bots.request.outcome to settle while still in admit.
+    await vi.waitFor(() => expect(hostOutcomeReads).toBeGreaterThanOrEqual(1))
+    await act(async () => {})
+    expect(container.textContent).not.toContain('Delivered')
+    expect(container.querySelector('[data-event-badge]')?.getAttribute('data-event-badge')).toBe(
+      'running'
+    )
+
+    // Once delivery commits and fires chats notice, the row transitions to Delivered + done badge.
+    delivered = true
+    act(() => emitBotsChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, { kinds: ['chats'] }))
+    await vi.waitFor(() => expect(container.textContent).toContain('Delivered'))
+    expect(container.querySelector('[data-event-badge]')?.getAttribute('data-event-badge')).toBe(
+      'done'
+    )
+  })
+
+  it('shows neutral Not answered without a failed badge for unpair notices, and Declined + failed only for real declines', async () => {
+    rpcCalls.mockImplementation(async (_target, method, params) => {
+      if (method === 'status.get') {
+        return { hostDescriptor: { installationId: STUDIO_MAC_INSTALL } }
+      }
+      if (method === 'pairedServerAsks.servers') {
+        return { servers: [] }
+      }
+      if (method === 'pairedServerAsks.list') {
+        return { cards: [] }
+      }
+      if (method === 'bots.request.outcome') {
+        const id =
+          typeof params === 'object' && params !== null ? Reflect.get(params, 'messageId') : null
+        if (id === 'msg-unpair-notice') {
+          return { outcome: 'unanswered', answer: 'Studio Mac was unpaired.', mailIds: [] }
+        }
+        if (id === 'msg-real-decline') {
+          return { outcome: 'dropped', answer: 'Declined on Studio Mac.', mailIds: [] }
+        }
+      }
+      return { outcome: null, answer: null, mailIds: [] }
+    })
+
+    render(
+      <TooltipProvider>
+        <NativeChatVisualOwnerContext.Provider value={VISUAL_OWNER}>
+          <div data-case="notice">
+            <NativeChatClientAskRequestCard
+              card={card('msg-unpair-notice')}
+              client={client}
+              cardId="notice-0"
+              timestamp={1_700_000_000_000}
+            />
+          </div>
+          <div data-case="decline">
+            <NativeChatClientAskRequestCard
+              card={card('msg-real-decline')}
+              client={client}
+              cardId="decline-0"
+              timestamp={1_700_000_000_000}
+            />
+          </div>
+        </NativeChatVisualOwnerContext.Provider>
+      </TooltipProvider>
+    )
+
+    const notice = container.querySelector('[data-case="notice"]')!
+    const decline = container.querySelector('[data-case="decline"]')!
+    await vi.waitFor(() => expect(notice.textContent).toContain('Not answered'))
+    expect(notice.textContent).not.toContain('Declined')
+    expect(notice.querySelector('[data-event-badge]')).toBeNull()
+
+    await vi.waitFor(() => expect(decline.textContent).toContain('Declined'))
+    expect(decline.querySelector('[data-event-badge]')?.getAttribute('data-event-badge')).toBe(
+      'failed'
+    )
   })
 })

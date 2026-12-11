@@ -23288,6 +23288,7 @@
       "clientAsk": {
         "declined": "거절됨",
         "delivered": "전달됨",
+        "notAnswered": "응답 없음",
         "notConnected": "연결되지 않았음",
         "pairedComputer": "페어링된 컴퓨터",
         "waitingForYou": "내 승인 대기 중",

@@ -23321,6 +23321,7 @@
       "clientAsk": {
         "declined": "已拒绝",
         "delivered": "已送达",
+        "notAnswered": "未回复",
         "notConnected": "未连接",
         "pairedComputer": "已配对的计算机",
         "waitingForYou": "等待你处理",

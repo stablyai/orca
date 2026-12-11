@@ -24903,6 +24903,7 @@
       "clientAsk": {
         "declined": "Отклонено",
         "delivered": "Доставлено",
+        "notAnswered": "Без ответа",
         "notConnected": "Не был подключён",
         "pairedComputer": "Сопряжённый компьютер",
         "waitingForYou": "Ждёт вас",
