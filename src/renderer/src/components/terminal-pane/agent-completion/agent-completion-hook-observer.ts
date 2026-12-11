@@ -34,6 +34,8 @@ type HookObserverOptions = {
   completionIdentityFor: (state: string, agentType: string | undefined, timestamp: number) => string
   openStampedTail: (timestamp: number) => boolean
   rememberHandledTurnCompletedAt: (timestamp: number) => void
+  rememberDeferredTurnCompletedAt?: (timestamp: number) => void
+  isDeferredTurnCompletedAt?: (timestamp: number) => boolean
   turnCompletedAtAlreadyHandled: (timestamp: number) => boolean
   consumePendingStampedTailForAgent: (agent: string | null, identity: string | null) => boolean
   consumeStampedTailForCurrentCoordinator: (timestamp: number) => void
@@ -67,6 +69,8 @@ export function createAgentCompletionHookObserver({
   completionIdentityFor,
   openStampedTail,
   rememberHandledTurnCompletedAt,
+  rememberDeferredTurnCompletedAt,
+  isDeferredTurnCompletedAt,
   turnCompletedAtAlreadyHandled,
   consumePendingStampedTailForAgent,
   consumeStampedTailForCurrentCoordinator,
@@ -88,6 +92,15 @@ export function createAgentCompletionHookObserver({
         ? payload.turnCompletedAt
         : undefined
       if (turnCompletedAt !== undefined) {
+        if (options.shouldWaitForChildWorkBeforeCompletion?.() === true) {
+          // Wait until live child/background work settles into a combined 'done' row instead of
+          // opening a stamped tail that would swallow the final completion event.
+          rememberDeferredTurnCompletedAt?.(turnCompletedAt)
+          state.workingStatusObserved = true
+          clearPendingHookDone()
+          options.dispatchHookLifecycle?.(payload)
+          return
+        }
         const alreadyHandled = openStampedTail(turnCompletedAt)
         if (
           state.workingStatusObserved &&
@@ -217,7 +230,19 @@ export function createAgentCompletionHookObserver({
     observeHookStatus,
     seedHookStatus: (payload: AgentCompletionStatusSnapshot) => {
       const { turnCompletedAt, ...unstampedPayload } = payload
-      if (isFiniteTurnCompletedAt(turnCompletedAt)) {
+      // Preserve actual announcement state across replay/setting changes: keep stamps unhandled
+      // when previously deferred (even if the setting was later turned off), and keep already
+      // announced stamps handled (even if the setting was later turned on).
+      const alreadyHandled =
+        isFiniteTurnCompletedAt(turnCompletedAt) && turnCompletedAtAlreadyHandled(turnCompletedAt)
+      const wasDeferred =
+        isFiniteTurnCompletedAt(turnCompletedAt) &&
+        isDeferredTurnCompletedAt?.(turnCompletedAt) === true
+      const preserveDeferredChildCompletion =
+        !alreadyHandled &&
+        payload.state === 'working' &&
+        (wasDeferred || options.shouldWaitForChildWorkBeforeCompletion?.() === true)
+      if (isFiniteTurnCompletedAt(turnCompletedAt) && !preserveDeferredChildCompletion) {
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
       observeHookStatus(unstampedPayload)

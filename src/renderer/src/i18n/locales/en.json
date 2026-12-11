@@ -2302,6 +2302,15 @@
       "finishFailed": "Orca could not do that."
     },
     "notifications": {
+      "notifyOnlyWhenTabAgentsDone": {
+        "label": "Wait until all agents in a tab finish",
+        "description": "Only notify when every agent and child task in the tab finishes. Permission and input prompts still notify right away.",
+        "search": {
+          "tab": "tab",
+          "all": "all",
+          "batch": "batch"
+        }
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "description": "Show how many workspaces have unread activity on the Dock icon. Off by default.",

@@ -64,6 +64,8 @@ export type AgentCompletionCoordinatorOptions = {
   onHookOwnedTitleIdle?: () => void
   /** Whether a hook snapshot's end is hook-owned on this pane (else main's behavior exactly). */
   usesHookTurnEnds?: (snapshot: AgentCompletionStatusSnapshot) => boolean
+  /** Hold completion until live child/background work settles into a combined done row. */
+  shouldWaitForChildWorkBeforeCompletion?: () => boolean
   shouldPollProcessCadence?: () => boolean
   // Disable idle polling only after consuming host inventory evidence and distinguishing absent evidence from older hosts that cannot publish it.
   shouldPollNoEvidenceProcessCadence?: () => boolean

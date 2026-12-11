@@ -44,6 +44,14 @@ import { isBotAttentionSilenced } from '../../../../../../shared/bot-notificatio
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
+import { isAgentNeedsInputAlert } from '../../../../../../shared/notifications/mobile-push-alert'
+import { shouldDeferTabCompletionNotification } from '@/attention/tab-all-done-notification-gate'
+import {
+  clearDeferredTabCompletionForPane,
+  hasDeferredPaneStartedNewTurn,
+  retainDeferredTabCompletion
+} from '@/attention/tab-deferred-completion-queue'
+import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
@@ -86,17 +94,18 @@ function dispatchStructuredAttention(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
-  readFrontier?: () => StructuredAttentionRead | undefined
-): void {
+  readFrontier?: () => StructuredAttentionRead | undefined,
+  isDeferredRetry = false
+): boolean {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
   if (!news) {
-    return
+    return false
   }
   const sessionId = edge.type === 'prompt' ? edge.prompt.sessionId : edge.completion.sessionId
   // Recheck session ownership where the pane key is minted so old news cannot mark a rebound tab.
   if (sessionId !== tab.entityId) {
-    return
+    return false
   }
   const origin = structuredAttentionOrigin(edge)
   const promptWasRead = (): boolean => {
@@ -104,16 +113,39 @@ function dispatchStructuredAttention(
     return edge.type === 'prompt' && read !== undefined && attentionOriginWasRead(origin, read)
   }
   if (promptWasRead()) {
-    return
+    return false
   }
   const bots = readBots()
   const botHome = botHomeOfSession(sessionId)
   if (isBotAttentionSilenced(bots, botHome ?? tab.worktreeId, news)) {
-    return
+    return false
   }
   const attentionKey = agentSessionAttentionKey(edge)
   const state = useAppStore.getState()
   const paneKey = chatPaneKey(tab.entityId)
+  if (
+    isDeferredRetry &&
+    edge.type === 'completion' &&
+    hasDeferredPaneStartedNewTurn(state, paneKey)
+  ) {
+    return false
+  }
+  if (
+    shouldDeferTabCompletionNotification(state, {
+      worktreeId: tab.worktreeId,
+      paneKey,
+      source: 'agent-task-complete',
+      agentState: news.agentState
+    })
+  ) {
+    retainDeferredTabCompletion({
+      worktreeId: tab.worktreeId,
+      paneKey,
+      retry: () => dispatchStructuredAttention(tab, edge, subscriptionTarget, readFrontier, true)
+    })
+    recordAgentFinishDropped('tab-agents-still-working', { workspaceId: tab.worktreeId, paneKey })
+    return false
+  }
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
     executionHostIdForNotificationOwner(resolveNotificationTabOwner(state, tab)) ??
@@ -156,7 +188,13 @@ function dispatchStructuredAttention(
     ) {
       noteWorktreeAgentActivity(state, tab.worktreeId)
     }
-    return
+    return false
+  }
+  if (
+    edge.type === 'completion' &&
+    !isAgentNeedsInputAlert('agent-task-complete', news.agentState)
+  ) {
+    clearDeferredTabCompletionForPane(paneKey)
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
@@ -229,6 +267,7 @@ function dispatchStructuredAttention(
       )
     }
   })
+  return true
 }
 
 /** Whether the session answers a Slack thread, per the links its folder workspace keeps. */

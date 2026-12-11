@@ -17,6 +17,7 @@ type PendingStampedTail = {
 
 const lastCompletionByPane = new Map<string, LastCompletionIdentity>()
 const handledTurnCompletedAtsByPane = new Map<string, number[]>()
+const deferredTurnCompletedAtsByPane = new Map<string, Set<number>>()
 const pendingStampedTailByPane = new Map<string, PendingStampedTail>()
 const workingBoundaryByPane = new Map<string, Map<string, number>>()
 const coordinatorCountByPane = new Map<string, number>()
@@ -31,6 +32,8 @@ export type AgentCompletionIdentityScope = {
   deleteLast: () => void
   turnCompletedAtAlreadyHandled: (turnCompletedAt: number) => boolean
   rememberTurnCompletedAt: (turnCompletedAt: number) => void
+  rememberDeferredTurnCompletedAt: (turnCompletedAt: number) => void
+  isDeferredTurnCompletedAt: (turnCompletedAt: number) => boolean
   recordWorkingBoundary: (stateStartedAt: number | undefined) => void
   clearWorkingBoundary: () => void
   openStampedTail: (turnCompletedAt: number) => boolean
@@ -160,7 +163,27 @@ export function createAgentCompletionIdentityScope(
         handled.shift()
       }
       handledTurnCompletedAtsByPane.set(paneKey, handled)
+      const deferred = deferredTurnCompletedAtsByPane.get(paneKey)
+      if (deferred) {
+        deferred.delete(turnCompletedAt)
+        if (deferred.size === 0) {
+          deferredTurnCompletedAtsByPane.delete(paneKey)
+        }
+      }
     },
+    rememberDeferredTurnCompletedAt: (turnCompletedAt) => {
+      if (handledTurnCompletedAtsByPane.get(paneKey)?.includes(turnCompletedAt)) {
+        return
+      }
+      let deferred = deferredTurnCompletedAtsByPane.get(paneKey)
+      if (!deferred) {
+        deferred = new Set()
+        deferredTurnCompletedAtsByPane.set(paneKey, deferred)
+      }
+      deferred.add(turnCompletedAt)
+    },
+    isDeferredTurnCompletedAt: (turnCompletedAt) =>
+      deferredTurnCompletedAtsByPane.get(paneKey)?.has(turnCompletedAt) === true,
     recordWorkingBoundary,
     clearWorkingBoundary,
     openStampedTail,
@@ -209,6 +232,7 @@ export function createAgentCompletionIdentityScope(
         lastCompletionByPane.delete(paneKey)
         panesWithTurnSinceLastCompletion.delete(paneKey)
         handledTurnCompletedAtsByPane.delete(paneKey)
+        deferredTurnCompletedAtsByPane.delete(paneKey)
         pendingStampedTailByPane.delete(paneKey)
         workingBoundaryByPane.delete(paneKey)
       }
@@ -220,6 +244,7 @@ export function resetAgentCompletionIdentityStoreForTest(): void {
   lastCompletionByPane.clear()
   panesWithTurnSinceLastCompletion.clear()
   handledTurnCompletedAtsByPane.clear()
+  deferredTurnCompletedAtsByPane.clear()
   pendingStampedTailByPane.clear()
   workingBoundaryByPane.clear()
   coordinatorCountByPane.clear()
@@ -231,6 +256,7 @@ export function getAgentCompletionIdentityStoreSizeForTest(): number {
     ...lastCompletionByPane.keys(),
     ...panesWithTurnSinceLastCompletion,
     ...handledTurnCompletedAtsByPane.keys(),
+    ...deferredTurnCompletedAtsByPane.keys(),
     ...pendingStampedTailByPane.keys(),
     ...workingBoundaryByPane.keys()
   ]).size
