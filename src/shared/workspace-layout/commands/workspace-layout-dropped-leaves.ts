@@ -99,7 +99,7 @@ export function onDroppedLeaves(
   return { ...model, records: { ...records, closedTerminalPanesByPaneKey } }
 }
 
-/** Switch point: runs the dropped-leaf step on a live edit; window-owned builds have none. */
+/** Runs the dropped-leaf step on a live edit. */
 export function runDroppedLeafStep(
   before: WorkspaceLayoutModel,
   after: WorkspaceLayoutModel,

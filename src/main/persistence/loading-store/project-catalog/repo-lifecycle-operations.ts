@@ -162,7 +162,7 @@ export class RepoLifecycleOperations {
       repoId: id,
       prevLocal,
       prevByHost,
-      removedWorktreeMetaIds: removedWorktreeMetaIds!,
+      removedWorktreeMetaIds,
       wasTwinRepo,
       idStillPresent,
       pairedHost

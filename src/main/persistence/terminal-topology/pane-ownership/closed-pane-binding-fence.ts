@@ -94,7 +94,7 @@ function changedTabIds(
   return changed
 }
 
-/** Wrap only layout-owner mutations; switch-off builds must not even evaluate fence. */
+/** Wrap main-owned mutations with the closed-pane binding fence. */
 export function fencedIfLayoutOwner<V>(
   fence: () => Fence | null,
   mutate: () => BatchableDurableProfileStateMutation<V>

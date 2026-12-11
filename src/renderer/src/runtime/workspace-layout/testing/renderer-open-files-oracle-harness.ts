@@ -14,7 +14,6 @@ import {
   EMPTY_WORKSPACE_LAYOUT_CACHE,
   type WorkspaceLayoutCache
 } from '@/store/workspace-layout/workspace-layout-cache'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   diffJsonValues,
@@ -25,12 +24,9 @@ import {
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
-/** Active only in e2e/test builds when explicitly enabled on the main-owned path. */
+/** Active only in e2e/test builds when explicitly enabled. */
 export function isRendererLayoutCacheOracleEnabled(): boolean {
   if (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') {
-    return false
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return false
   }
   if (e2eConfig.layoutCacheOracle) {

@@ -49,7 +49,7 @@ export function openWorkspaceEditorItem(
       contentType
     )
     if (existing) {
-      // Switch point: an open that rewrote the tab's file record or view reaches main.
+      // An open that rewrote the tab's file record or view reaches main.
 
       sendReusedEditorTabToLayoutOwner(state, existing)
 
@@ -81,7 +81,7 @@ export function openWorkspaceEditorItem(
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
   }
-  // Switch point: main opens the tab under the window's proposed id and its frame draws it.
+  // Main opens the tab under the window's proposed id and its frame draws it.
 
   const sent = openEditorTabThroughLayoutOwner(state, {
     fileId,

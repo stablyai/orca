@@ -6,7 +6,7 @@ export function ackPaintedColdRestore(session: ReattachPayloadSession, ptyId: st
   if (isRemoteRuntimePtyId(ptyId)) {
     return
   }
-  // Switch point: main releases the copy only for the pane's current terminal.
+  // Main releases the copy only for the pane's current terminal.
   window.api.pty.ackColdRestore(ptyId, {
     worktreeId: session.deps.worktreeId,
     tabId: session.deps.tabId,

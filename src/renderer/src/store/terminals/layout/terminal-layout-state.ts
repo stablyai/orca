@@ -112,7 +112,7 @@ export function createTerminalLayoutActions(
         }
       })
       transferNormalizedTerminalLayoutPtyOwnership(get(), tabId, ownershipTransfers)
-      // Switch point: the chat pane the window picks reaches main as a command, not by its save.
+      // The chat pane the window picks reaches main as a command, not by its save.
       if (layout) {
         recordChatPaneInLayoutOwner(get(), tabId, before, get().terminalLayoutsByTabId[tabId])
       }

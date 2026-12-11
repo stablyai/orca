@@ -42,7 +42,7 @@ export function createInitialTerminalSeeder(
   let disposed = false
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
-    // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's tabs are not the mirror's to create.
+    // A frame-drawn workspace's tabs are not the mirror's to create.
     // Interim (ledger L240): seeding stays only for servers without `layout.remoteClient.v1`, until Phase 2.
     if (isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false

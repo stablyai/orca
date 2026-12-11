@@ -220,7 +220,7 @@ export function watchWorkspaceLayoutStore(
   }
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
   const stopWrites = store?.onWorkspaceSessionWritten?.(callbacks.onWritten)
-  // Switch point: a window-owned build publishes when the writes' task ends, as before.
+  // Publish once the writes' task finishes.
   const stopOperations = store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
   const stopState = store?.onStateWritten?.((domains, options) => {
     if (savedWorkspaceRoutingCatalog(domains, options)) {

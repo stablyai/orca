@@ -13,7 +13,7 @@ export function publishStructuredAgentSessionCreateHydration(
 ): void {
   if (
     hasStructuredAgentLaunchCancellationTombstonePersisted(intent.sessionId) ||
-    // Switch point: only a layout-owner build's local cancel closes the chat without a tombstone.
+    // Only a layout-owner build's local cancel closes the chat without a tombstone.
     wasStructuredAgentLaunchClosedByLocalCancel(intent.sessionId)
   ) {
     return

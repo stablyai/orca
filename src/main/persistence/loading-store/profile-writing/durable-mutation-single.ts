@@ -19,7 +19,7 @@ export type DurableMutationBatchRunner = {
   writeAsync: () => Promise<boolean>
 }
 
-/** Exact one-at-a-time durable mutation path (used for switch-off and non-batchable solo barriers). */
+/** Exact one-at-a-time durable mutation path (used for non-batchable solo barriers). */
 export async function executeSingleDurableMutation<T>(
   context: PrimaryStateWriteOperationsContext,
   mutate: () => DurableProfileStateMutation<T>,

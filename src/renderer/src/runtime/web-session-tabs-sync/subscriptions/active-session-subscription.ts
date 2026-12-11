@@ -144,7 +144,7 @@ export function installActiveSessionTabsSubscription({
       hasLiveLocalPty,
       skipWakeRespawn:
         shouldSkipWebRuntimeWakeTerminalRespawn(activeWorktreeId) ||
-        // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's terminals are not the mirror's to respawn.
+        // A frame-drawn workspace's terminals are not the mirror's to respawn.
         // Interim (ledger L240): respawn stays only for servers without `layout.remoteClient.v1`, until Phase 2.
         isFrameDrawnServerWorkspace(environmentId, activeWorktreeId)
     })

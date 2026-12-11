@@ -199,7 +199,7 @@ export class WorkspaceLayoutStream {
     request: () => Promise<T>,
     windowKey?: string
   ): Promise<T & { frameSeq: number }> {
-    // Switch point: a window-owned build answers as before, without waiting on the request's writes.
+    // Wait for pending writes before answering the layout request.
     const result = await afterRequestWrites(request)
     this.flush()
     if (this.projecting && !this.recheckAll && !this.isSuppressedForQuit()) {

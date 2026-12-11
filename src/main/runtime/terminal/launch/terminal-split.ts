@@ -51,7 +51,7 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
     const direction = opts.direction ?? 'horizontal'
-    // Switch point: main writes the split and starts its terminal; the window attaches to it.
+    // Main writes the split and starts its terminal; the window attaches to it.
     if (this.ownsTabLayout(leaf.worktreeId, leaf.tabId)) {
       if (opts.retrySplit) {
         throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)

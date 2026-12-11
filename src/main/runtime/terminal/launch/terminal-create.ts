@@ -29,10 +29,7 @@ import { terminalSpawnOptions } from './terminal-spawn-options'
 import { createDesktopTerminal } from './orca-runtime-create-terminal-desktop'
 import { terminalCreateTeamAllocation } from './terminal-create-team-allocation'
 import { createIdempotentCallback } from './pty-spawn-commit-callback'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch/agent-launch-token'
 import { seedPtyLaunchTitle } from './pty-launch-title'
 import { migratedPaneRestoreHint } from '../recovery/migrated-pane-restore-cwd'
@@ -246,7 +243,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             this.rememberSavedTerminalLaunchResult(result.id, result)
           }
           this.watchLaunchedAgent(pty, launched)
-          recordPtySurface(id, pty, tabId, paneKey, spawnSurfaceClaimSequence(this.graphSequence))
+          recordPtySurface(id, pty)
         }
         const handle = pty ? this.issuePtyHandle(pty) : preAllocatedHandle
         if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {

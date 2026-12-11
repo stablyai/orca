@@ -9,7 +9,7 @@ export function subscribeHookStatusTitles(
   },
   runtime: { recordHookStatusTitle(row: AgentStatusIpcPayload): void }
 ): () => void {
-  // Switch point: a window-owned build's window derives the titles itself.
+  // Main derives pane titles from hook status updates.
   return server.subscribeEnrichedStatus((enriched) =>
     runtime.recordHookStatusTitle(toAgentStatusIpcPayload(enriched))
   )

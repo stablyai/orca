@@ -7,7 +7,6 @@ import type {
   WorkspaceSessionEntriesPatch,
   WorkspaceSessionEntriesPatchResult
 } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -23,7 +22,6 @@ import type { HostSessionSlices } from './workspace-session-host-split'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceTabOwnerCatalog } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
-import type { DesktopRelayApi } from './desktop-relay-writes'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   clearWindowLayoutCopyUnsettled,
@@ -55,7 +53,7 @@ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
 } & TeammateViewFocusState
 
-export type SessionApi = DesktopRelayApi & {
+export type SessionApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
   patch: (
     args: WorkspaceSessionPatch,
@@ -66,7 +64,6 @@ export type SessionApi = DesktopRelayApi & {
   patchEntries?: (
     args: WorkspaceSessionEntriesPatch,
     hostId?: ExecutionHostId,
-    relays?: DesktopRelayWrite['hosts'][number],
     view?: WindowViewRecord
   ) => Promise<WorkspaceSessionEntriesPatchResult>
 }
@@ -101,42 +98,19 @@ export function routedSessionHostIds(
   return hostIds
 }
 
-/** How main took relay ids sent with a partition's entries; absent when none were sent. */
-export type CarriedRelayStatus = {
-  hostId: ExecutionHostId
-  relays: NonNullable<WorkspaceSessionEntriesPatchResult['relays']> | 'skipped'
-}
-
-/** How main took the relay ids a partition write carried; nothing when it carried none. */
-export function carriedRelayAnswer(
-  hostId: ExecutionHostId,
-  relays: DesktopRelayWrite['hosts'][number] | undefined,
-  result: { status: string; relays?: CarriedRelayStatus['relays'] } | void
-): CarriedRelayStatus | void {
-  if (!relays) {
-    return undefined
-  }
-  return {
-    hostId,
-    relays: result?.status === 'skipped' ? 'skipped' : (result?.relays ?? 'unchanged')
-  }
-}
-
 export function isEmptyEntriesPatch(patch: WorkspaceSessionEntriesPatch): boolean {
   return Object.keys(patch.fields).length === 0 && Object.keys(patch.entries).length === 0
 }
 
 /** One partition's write: only the entries main hasn't acknowledged when it supports that, else
- *  the whole fields. A failed or fenced write forgets main's copy so the next one goes whole.
- *  `relays` (entries writes only): this partition's relay ids, applied in the same write. */
+ *  the whole fields. A failed or fenced write forgets main's copy so the next one goes whole. */
 export function patchHostSlice(
   api: SessionApi,
   slice: WorkspaceSessionPatch,
   hostId: ExecutionHostId,
   acknowledged: AcknowledgedWorkspaceSessionEntries | undefined,
-  relays?: DesktopRelayWrite['hosts'][number],
   prepareDiffPatch?: (patch: WorkspaceSessionEntriesPatch) => void
-): Promise<CarriedRelayStatus | void> {
+): Promise<void> {
   if (!acknowledged || !api.patchEntries) {
     const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
 
@@ -146,14 +120,14 @@ export function patchHostSlice(
   const diff = acknowledged.diff(hostId, slice)
 
   prepareDiffPatch?.(diff.patch)
-  if (isEmptyEntriesPatch(diff.patch) && !relays) {
+  if (isEmptyEntriesPatch(diff.patch)) {
     diff.acknowledge()
     return Promise.resolve(undefined)
   }
   const { patch, view, isWholeView } = entriesWithMainOwnedView(hostId, slice, diff.patch, {
     hasResentKeys: diff.hasResentKeys
   })
-  if (isEmptyEntriesPatch(patch) && !relays && !view) {
+  if (isEmptyEntriesPatch(patch) && !view) {
     diff.acknowledge()
     return Promise.resolve(undefined)
   }
@@ -162,7 +136,6 @@ export function patchHostSlice(
     { ...diff, patch },
     hostId,
     acknowledged,
-    relays,
     view,
     undefined,
     isWholeView
@@ -176,19 +149,17 @@ export function sendHostEntries(
   { patch, acknowledge }: WorkspaceSessionEntriesDiff,
   hostId: ExecutionHostId,
   acknowledged: AcknowledgedWorkspaceSessionEntries,
-  relays?: DesktopRelayWrite['hosts'][number],
   view?: WindowViewRecord,
   onSkipped?: () => void,
   isWholeView = false
-): Promise<CarriedRelayStatus | void> {
-  if (isEmptyEntriesPatch(patch) && !relays && !view) {
+): Promise<void> {
+  if (isEmptyEntriesPatch(patch) && !view) {
     acknowledge()
     return Promise.resolve(undefined)
   }
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
-  // Switch-off still sends empty saves so main's noteWindowSessionSaveUnchanged sees them; switch-on re-lists evicted pages directly on eviction.
-  return patchEntries(patch, target, relays, view).then(
-    (result): CarriedRelayStatus | void => {
+  return patchEntries(patch, target, view).then(
+    (result): void => {
       if (result.status === 'skipped') {
         acknowledged.forget(hostId)
 
@@ -206,7 +177,6 @@ export function sendHostEntries(
       if (result.normalizedEntries) {
         acknowledged.forgetEntries(hostId, result.normalizedEntries)
       }
-      return carriedRelayAnswer(hostId, relays, result)
     },
     (error: unknown) => {
       acknowledged.forget(hostId)

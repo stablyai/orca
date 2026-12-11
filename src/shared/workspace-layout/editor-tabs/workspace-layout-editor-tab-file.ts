@@ -8,16 +8,9 @@ type FileOwner = Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>
 export function editorTabShowsFile(entityId: string, file: FileOwner, worktreeId: string): boolean {
   return (
     entityId === file.filePath ||
-    // Why the switch: a headless host saves through this code in shipped builds too.
     entityId === ownedEditorFileId(file.filePath, worktreeId, file.runtimeEnvironmentId)
   )
 }
-
-/** Include runtime owner in owner-build keys because local/remote files can share paths; stream frame keys remain stable across builds. */
-export const EDITOR_FILE_KEY_FIELDS: readonly (keyof FileOwner)[] = [
-  'filePath',
-  'runtimeEnvironmentId'
-]
 
 export function editorFileKey(file: FileOwner): string {
   // These maps are workspace-scoped, including during cross-workspace moves; omit worktree from their internal keys.

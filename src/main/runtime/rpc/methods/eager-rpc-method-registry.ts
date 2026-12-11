@@ -15,7 +15,7 @@ export const EAGER_CORE_RPC_METHODS = [...STATUS_METHODS] as const
 
 export const EAGER_SERVICE_RPC_METHODS = [
   ...WORKSPACE_LAYOUT_METHODS,
-  // Switch point: a window-owned build registers no layout command.
+  // Register main-owned layout commands.
   ...LAYOUT_APPLY_METHODS,
   ...LAYOUT_VIEW_REPORT_METHODS,
   ...CLIENT_EVENT_METHODS,

@@ -43,7 +43,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
   protected getWorktreeTerminalProvisioningHost(
     createdWorktree?: Worktree
   ): WorktreeTerminalProvisioningHost {
-    // Switch point: main writes a default tab's look itself, window or none.
+    // Main writes a default tab's look itself, window or none.
 
     return this.getLayoutOwnerTerminalProvisioningHost(createdWorktree)
   }

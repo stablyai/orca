@@ -260,7 +260,7 @@ export function createBrowserCloseActions(
           }
         }
       }
-      // Switch point: main closes the tab first; today's close then runs over the tab as drawn.
+      // Main closes the tab first; today's close then runs over the tab as drawn.
       const owningWorktreeId = findWorkspace(get().browserTabsByWorktree, tabId)?.worktreeId
       if (
         closeBrowserTabThroughLayoutOwner(

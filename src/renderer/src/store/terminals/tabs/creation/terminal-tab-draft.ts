@@ -99,7 +99,7 @@ export function buildTerminalTabDraft(
     // Tag click-driven spawn so bind cannot reorder Recent/Smart via activity/sortEpoch.
     ...(options?.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})
   }
-  // Switch point: a tab main already made is drawn with main's creation facts.
+  // A tab main already made is drawn with main's creation facts.
 
   tab = withMainTerminalFacts(tab)
 

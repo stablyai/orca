@@ -58,7 +58,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     ambiguousTerminalTabIds,
     publicationInputs
   )
-  // Switch point: main writes the rows of what it owns; this window reports what it shows.
+  // Main writes the rows of what it owns; this window reports what it shows.
   const windowViews = changedWindowWorkspaceViews(
     state,
     publicationInputs!,
@@ -111,7 +111,7 @@ export async function syncRuntimeGraph(): Promise<void> {
       continue
     }
     const manager = registeredTab.getManager()
-    // Switch point: main lists this workspace's panes; the window says only which it shows.
+    // Main lists this workspace's panes; the window says only which it shows.
     if (mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
       addMountedPanes(graph, registeredTab.tabId, manager?.getPanes() ?? [], state)
       continue

@@ -140,7 +140,7 @@ export function restoreRecentlyClosedTabPosition(
     return
   }
   restoreHere(getState, worktreeId, entityId, position)
-  // Switch point: main moves the reopened tab to where the window shows it, wherever that came from.
+  // Main moves the reopened tab to where the window shows it, wherever that came from.
 
   recordReopenedTabPosition(getState(), worktreeId, entityId, position.groupId)
 }

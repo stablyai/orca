@@ -176,7 +176,7 @@ async function moveLeafToNewTab(
       .catch((error: unknown) => console.warn('[terminal-pane-detach] move not settled', error))
     return applied
   }
-  // Switch point: main moves the pane and names the new tab.
+  // Main moves the pane and names the new tab.
   const answer = await moveLeafThroughLayoutOwner(
     request,
     { groupId: args.targetGroupId, index: args.targetIndex },
@@ -238,7 +238,7 @@ function applyMove(
   const sourceShellOverride = latestStore.tabsByWorktree[worktreeId]?.find(
     (candidate) => candidate.id === sourceTabId
   )?.shellOverride
-  // Switch point: the reply runs after the frame with main's new tab, which may have drawn it.
+  // The reply runs after the frame with main's new tab, which may have drawn it.
   const frameDrawn = mainMoved
     ? latestStore.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === targetTabId)
     : undefined

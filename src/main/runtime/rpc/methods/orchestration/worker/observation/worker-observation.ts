@@ -107,7 +107,7 @@ export async function inspectWorkerTerminal(
         terminalHandle: effectiveHandle
       }
     }
-    // Switch point: main's rows carry the host's verdict; `connected` alone is the old word.
+    // Main's rows carry the host's verdict; `connected` alone is the old word.
     if (terminal.verdict === 'unverifiable') {
       return {
         terminal,

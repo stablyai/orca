@@ -171,7 +171,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     session: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostId: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
     save: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
-    // Switch point: a layout-owner build writes served tabs through `layout.apply`.
+    // A layout-owner build writes served tabs through `layout.apply`.
     applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
       const store = this.requireStore()
       if (!store.applyLayoutCommand) {

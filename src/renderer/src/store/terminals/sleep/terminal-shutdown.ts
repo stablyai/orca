@@ -177,7 +177,7 @@ export function createTerminalShutdownActions(
       }
 
       guards.commitHandlerSnapshots()
-      // Switch point: main records a sleep's resumes once the terminals stopped (none on removal).
+      // Main records a sleep's resumes once the terminals stopped (none on removal).
       if (!hostStop) {
         recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
       }

@@ -106,7 +106,7 @@ export function closeTab(
     next = {
       ...next,
       editorFiles: next.editorFiles.filter(
-        // Why the switch: shipped builds close through this code too.
+        // Keep dropped tabs in the closed-tab list.
         keptAfterEditorClose(workspace, next, tab.entityId)
       )
     }

@@ -43,7 +43,7 @@ export async function createLiveProfileStateStore(
   try {
     await authority.ready
     workerReady = true
-    // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
+    // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
       (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId, (job) =>
         runProfileStateBackupWorker(job, {

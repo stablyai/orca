@@ -144,7 +144,7 @@ export function createBrowserTabActions(
         }
         admitLinkPageMount()
       }
-      // Switch point: main opens the tab under these ids and its frame draws it.
+      // Main opens the tab under these ids and its frame draws it.
       if (
         openBrowserTabThroughLayoutOwner(get, {
           worktreeId,

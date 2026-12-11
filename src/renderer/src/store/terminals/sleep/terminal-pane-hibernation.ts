@@ -202,7 +202,7 @@ export function createTerminalPaneHibernationActions(
           snapshot.commit?.()
         }
       }
-      // Switch point: main records the sleep this window decided, once the stop settled.
+      // Main records the sleep this window decided, once the stop settled.
 
       recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
 

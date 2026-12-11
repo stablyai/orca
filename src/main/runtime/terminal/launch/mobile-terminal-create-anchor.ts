@@ -24,6 +24,6 @@ export function mainPlacedAfter(
   heldTabId: () => string | undefined,
   afterDesktopTabId: string | undefined
 ): { afterDesktopTabId?: string } {
-  // Read main's layout only when its answer is used: never switch-off, nor for an appending phone.
+  // Read main's layout only when its answer is used (not for an appending phone).
   return afterDesktopTabId ? { afterDesktopTabId: heldTabId() ?? afterDesktopTabId } : {}
 }

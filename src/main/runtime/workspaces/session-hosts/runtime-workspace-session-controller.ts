@@ -30,7 +30,6 @@ function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore
 
 type RuntimeWorkspaceSessionDependencies = {
   getStore: () => RuntimeStore | null
-  resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
   hasRuntimeOwnedPtyCandidate: (
     session: WorkspaceSessionState,
     worktreeId: string,

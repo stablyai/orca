@@ -115,7 +115,7 @@ export function createBrowserPageCreateActions(
           }
         }
       }
-      // Switch point: main adds the page to the tab first; the window shows it once main did.
+      // Main adds the page to the tab first; the window shows it once main did.
       if (
         sendBrowserLayoutCommand(
           get,
@@ -244,7 +244,7 @@ export function createBrowserPageCreateActions(
       }
       const page = findPage(get().browserPagesByWorkspace, pageId)
       const owner = page ? findWorkspace(get().browserTabsByWorktree, page.workspaceId) : null
-      // Switch point: main drops the page from its tab first; the window closes it once main did.
+      // Main drops the page from its tab first; the window closes it once main did.
       if (
         page &&
         owner &&

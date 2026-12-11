@@ -103,13 +103,13 @@ export function createCloseFileAction(
         notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id)
       }
 
-      // Switch point: the tab's place is read before main's frame drops the tab.
+      // The tab's place is read before main's frame drops the tab.
       const closedPosition = preClose
         ? getRecentlyClosedTabPosition(get(), placementId ?? preClose.worktreeId, fileId)
         : undefined
       const cleanUp = (): void => {
         set((s) => {
-          // Switch point: the frame that dropped the tab may have dropped its record already.
+          // The frame that dropped the tab may have dropped its record already.
           const closedFile = s.openFiles.find((f) => f.id === fileId) ?? preClose
           const newFiles = s.openFiles.filter((f) => !fileIdsToClose.has(f.id))
           const newEditorDrafts = omitFileKeys(s.editorDrafts, fileIdsToClose)
@@ -299,7 +299,7 @@ export function createCloseFileAction(
         }
       }
 
-      // Switch point: the file's content goes once main's frame dropped its tabs; a refusal keeps both.
+      // The file's content goes once main's frame dropped its tabs; a refusal keeps both.
       if (unifiedTabIdsToClose.length > 0) {
         closeFileTabsThroughLayoutOwner(
           get,

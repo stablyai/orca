@@ -32,7 +32,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalListParams,
     handler: async (params, { runtime, callerScope }) => {
-      // Switch point: main places the swept workspace's live terminals itself, so this listing
+      // Main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
       if (params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)

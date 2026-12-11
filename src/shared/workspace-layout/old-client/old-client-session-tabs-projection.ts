@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
 import { browserRow } from './old-client-session-browser-row'

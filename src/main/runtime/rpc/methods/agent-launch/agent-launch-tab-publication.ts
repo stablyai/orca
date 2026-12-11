@@ -177,7 +177,7 @@ export async function publishAgentLaunchTabEarly(
       ...(params.prompt?.text ? { prompt: params.prompt.text } : {}),
       ...(params.operationId ? { operationId: params.operationId } : {})
     }
-    // Switch point: a workspace main owns gets its tab in main's layout; any other, the window's.
+    // A workspace main owns gets its tab in main's layout; any other, the window's.
     publishing =
       runtime.publishAgentLaunchTabInMainLayout(request) ?? runtime.publishAgentLaunchTab(request)
   } catch (error) {

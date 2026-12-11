@@ -1,9 +1,6 @@
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from './headless-tab-group-moves'
 import { OrcaRuntimeWithCloseHeadlessMobileTerminalTab } from '../terminal-retirement/headless-terminal-tab-close'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../../terminal/surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import { withSelectedTabs } from './headless-tab-group-selection'
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -35,7 +32,7 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
     if (windowOwns(worktreeId) && this.hasAuthoritativeWindow()) {
-      // Switch point: the relay hands the move to a window that owns the layout. Where main owns
+      // The relay hands the move to a window that owns the layout. Where main owns
       // it, the window's move goes back through main and cannot keep the client's tab id.
 
       return { status: 'not_held' }
@@ -62,13 +59,7 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
       // The live PTY follows its pane, or tab-scoped reads and actions still find it in the source.
       const pty = result.ptyId ? this.ptysById.get(result.ptyId) : undefined
       if (pty) {
-        recordPtySurface(
-          this.terminalIdentity,
-          pty,
-          move.targetTabId,
-          makePaneKey(move.targetTabId, move.leafId),
-          spawnSurfaceClaimSequence(this.graphSequence)
-        )
+        recordPtySurface(this.terminalIdentity, pty)
       }
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
       this.placeMovedPaneTab(worktreeId, move, groupsBefore, placement)

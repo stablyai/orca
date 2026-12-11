@@ -33,7 +33,7 @@ export function createBrowserProfileSwitchActions(
         })
         reconcileBrowserProfileGuests(get, workspaceId)
       }
-      // Switch point: main switches the tab's profile; its frame shows the change.
+      // Main switches the tab's profile; its frame shows the change.
       const tab = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
         tab &&

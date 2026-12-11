@@ -18,7 +18,7 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
       activateAndRevealWorkspace(worktreeId, { navigationIntent: 'user-open' })
     }
   }
-  // Switch point: a server workspace's closed tabs are its main's to reopen.
+  // A server workspace's closed tabs are its main's to reopen.
   const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
   const environmentId = owner?.kind === 'resolved' ? owner.environmentId?.trim() : undefined
   if (!environmentId) {

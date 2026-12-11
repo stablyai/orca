@@ -107,7 +107,7 @@ export function createTabsCloseActions(
             tabId: tab.id,
             provisional,
             layoutOwner: state,
-            // Switch point: main's frames draw this machine's chats, so main opens it again.
+            // Main's frames draw this machine's chats, so main opens it again.
             ...(target.kind === 'local' &&
             tab.agentSessionAgent &&
             isTuiAgent(tab.agentSessionAgent)
@@ -227,7 +227,7 @@ export function createTabsCloseActions(
             }
           })
         )
-      // Switch point: main closes an editor, browser, chat or simulator tab first; its frame drops it.
+      // Main closes an editor, browser, chat or simulator tab first; its frame drops it.
       if (
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,

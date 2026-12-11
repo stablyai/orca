@@ -6,10 +6,7 @@ import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktr
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
-import {
-  recordPtySurface,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../../terminal/surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import {
   placeUnshownLiveTerminals,
@@ -165,14 +162,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
         const pty = this.ptysById.get(ptyId)
         const pane = parsePaneKey(paneKey)
         if (pty && pane) {
-          // This claim has no graph standing; a later window graph wins.
-          recordPtySurface(
-            this.terminalIdentity,
-            pty,
-            pane.tabId,
-            paneKey,
-            SURFACE_CLAIM_WITHOUT_STANDING
-          )
+          recordPtySurface(this.terminalIdentity, pty)
           followExportedPaneKeys(this.ptysById.values(), (record) => this.paneOfPty(record).paneKey)
         }
       }

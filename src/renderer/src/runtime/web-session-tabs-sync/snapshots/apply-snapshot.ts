@@ -51,7 +51,7 @@ export function applyWebSessionTabsSnapshotWithContext(
       )
     : {}
   const worktreeId = rawSnapshot.worktree
-  // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — every mirror write (single, batch, operations) passes here.
+  // Every mirror write (single, batch, operations) passes here.
   const previousSnapshotTabIds =
     options?.contentScope !== 'agent-session'
       ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)

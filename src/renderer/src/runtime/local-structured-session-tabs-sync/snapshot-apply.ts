@@ -104,7 +104,7 @@ export function applyStructuredSessionTabSnapshots(
             acceptedAgentSessions.push({ worktreeId, sessionId })
             options.onAcceptedAgentSession?.(worktreeId, sessionId)
           },
-          // Switch point: main places the listed chats' tabs; its frames draw them.
+          // Main places the listed chats' tabs; its frames draw them.
           framesDraw: framesDrawWorkspace(state),
           onDrawnChatLabel: (change) => drawnChatLabels.push(change)
         },

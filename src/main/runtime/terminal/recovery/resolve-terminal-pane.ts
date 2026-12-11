@@ -173,7 +173,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         this.readPtyTerminal(handle, pty, opts)
       )
     }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
+    // A saved pane main holds with no terminal yet starts first (once, shared).
     const starting = this.startRestoredHandlePane(handle)
     if (starting) {
       const target = await starting

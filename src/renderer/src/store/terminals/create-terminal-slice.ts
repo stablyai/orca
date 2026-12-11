@@ -113,14 +113,14 @@ export const createTerminalSlice: (
   ...createPairedTerminalTabCloseIntentSlice(set)
 })
 
-/** Switch point: a terminal tab's own changes go to main first, from every caller. */
+/** A terminal tab's own changes go to main first, from every caller. */
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
 >(actions: T, get: TerminalStoreGet): T {
   return { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
 }
 
-/** Switch point: closeTab on an in-flight main-first create routes to main once created. */
+/** CloseTab on an in-flight main-first create routes to main once created. */
 function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'closeTab'>>(
   actions: T,
   get: TerminalStoreGet

@@ -33,7 +33,7 @@ it('a title save after an SSH disconnect clears the remote partition’s reconne
       throw new Error('not read in this flow')
     },
     patch: async () => {},
-    patchEntries: async (patch, hostId = 'local', _relays, view) => {
+    patchEntries: async (patch, hostId = 'local', view) => {
       const before = partitions.get(hostId) ?? getDefaultWorkspaceSession()
       partitions.set(hostId, { ...before, ...applyWorkspaceSessionEntriesPatch(before, patch) })
       if (view) {

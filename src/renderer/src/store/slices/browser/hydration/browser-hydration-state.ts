@@ -61,7 +61,7 @@ export function projectHydratedBrowserSession(
         ? storedPages
         : [
             {
-              // Switch point: a frame names the page before its record lands; keep that id stable.
+              // A frame names the page before its record lands; keep that id stable.
               id: tab.activePageId ?? tab.pageIds?.[0] ?? createBrowserUuid(),
               workspaceId: tab.id,
               worktreeId,

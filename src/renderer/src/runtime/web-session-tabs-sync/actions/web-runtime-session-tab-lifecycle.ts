@@ -194,7 +194,7 @@ async function callWebRuntimeSessionTabMethod(
     return 'failed'
   }
 
-  // Switch point: frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
+  // Frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
   const frameDrawn = isServerFrameDrawnWorkspace(environmentId, args.worktreeId)
   const immediateHostTabId = toHostSessionTabId(args.tabId)
   // The host's id for this tab; a frame-drawn close that never arrived is held under it for replay.

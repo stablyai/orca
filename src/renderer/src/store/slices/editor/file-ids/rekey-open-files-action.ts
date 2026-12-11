@@ -150,7 +150,7 @@ export function createRekeyOpenFilesAction(
       if (rekeys.length === 0) {
         return { ok: true }
       }
-      // Switch point: main renames the tabs, and its frame rekeys the content.
+      // Main renames the tabs, and its frame rekeys the content.
 
       return renameEditorFilesThroughLayoutOwner(
         set,

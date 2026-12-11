@@ -152,7 +152,7 @@ export async function openTerminalForDeclinedChat(
     return settlement
   }
   const replacementEntityId = replacement.entityId
-  // Switch point: main places and pins the tab in one step; a pin sent alone would re-sort it.
+  // Main places and pins the tab in one step; a pin sent alone would re-sort it.
 
   await placeReplacementThroughMain(worktreeId, replacement, current)
 

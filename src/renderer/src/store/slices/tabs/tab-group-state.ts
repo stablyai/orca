@@ -117,7 +117,7 @@ export function ensureWorktreeGroup(
   if (existing) {
     return { group: existing, created: false }
   }
-  // Switch point: the root group id main and the Loader mint for a workspace with no group.
+  // The root group id main and the Loader mint for a workspace with no group.
   const groupId = workspaceRootGroupId(worktreeId)
   return { group: { id: groupId, worktreeId, activeTabId: null, tabOrder: [] }, created: true }
 }

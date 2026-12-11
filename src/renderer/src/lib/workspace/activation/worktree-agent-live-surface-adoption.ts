@@ -120,7 +120,7 @@ function adoptHostOwnedSurface(
 ): boolean {
   const store = getState()
   const known = tabExists(store, owner.tabId)
-  // Switch point, a paired server's workspace (the gate blocks those before any sweep today; a
+  // A paired server's workspace (the gate blocks those before any sweep today; a
   // local one returns before this): frames draw the server's pane; the window makes none.
   if (!known) {
     return framesShowRecordedPane(worktreeId, owner)
@@ -230,7 +230,7 @@ export async function adoptLiveWorkspacePtySurfaces(
       }
       continue
     }
-    // Switch point: one main could not place stays unshown, unless main's frames already show it
+    // One main could not place stays unshown, unless main's frames already show it
     // in the pane main recorded (main's graph not yet reinstalled when it answered).
     if (mainPlaces) {
       if (owner.recorded && mainHoldsRecordedPane(worktreeId, owner.recorded)) {

@@ -122,12 +122,6 @@ export const REMOVE_PROJECT_NON_SESSION_DOMAINS: readonly string[] = [
   'mobileClientTabSelectionsByDeviceId'
 ]
 
-/** Removing a project prunes its workspaces' metadata, lineage, sessions and phone selections. */
-export const REMOVE_PROJECT_DOMAINS: readonly string[] = [
-  ...REMOVE_PROJECT_NON_SESSION_DOMAINS,
-  ...WORKSPACE_SESSION_DOMAINS
-]
-
 /** Removing a folder workspace drops its sessions, lineage and phone selections. */
 export const FOLDER_WORKSPACE_REMOVAL_DOMAINS: readonly string[] = [
   'folderWorkspaces',
@@ -143,15 +137,10 @@ export const WORKTREE_METADATA_PRUNE_DOMAINS: readonly string[] = [
   ...WORKSPACE_LINEAGE_DOMAINS
 ]
 
-/** Removing worktree metadata also drops its lineage and saved session tabs. */
-export const WORKTREE_METADATA_REMOVAL_DOMAINS: readonly string[] = [
-  ...WORKTREE_METADATA_PRUNE_DOMAINS,
-  ...WORKSPACE_SESSION_DOMAINS
-]
-
 /** A worktree locator move rewrites its metadata, lineage, sessions, phone selections and UI keys. */
 export const WORKTREE_IDENTITY_MIGRATION_DOMAINS: readonly string[] = [
-  ...WORKTREE_METADATA_REMOVAL_DOMAINS,
+  ...WORKTREE_METADATA_PRUNE_DOMAINS,
+  ...WORKSPACE_SESSION_DOMAINS,
   'mobileClientTabSelectionsByDeviceId',
   'ui'
 ]

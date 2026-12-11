@@ -305,7 +305,7 @@ function connectDeferredSessionReattach(
       session.mainStartAttach = null
     }
   })
-  // Switch point: main clears the gone terminal's binding before this reattach's fresh start.
+  // Main clears the gone terminal's binding before this reattach's fresh start.
 
   holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
 

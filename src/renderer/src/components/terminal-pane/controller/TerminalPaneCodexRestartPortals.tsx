@@ -47,7 +47,7 @@ export function TerminalPaneCodexRestartPortals({
           </>
         )
         if (!ptyId) {
-          // Switch point: a server's held pane has no terminal handle to bind until it reopens.
+          // A server's held pane has no terminal handle to bind until it reopens.
           return createPortal(holdBanner, pane.container, `codex-restart-${pane.id}`)
         }
         return createPortal(

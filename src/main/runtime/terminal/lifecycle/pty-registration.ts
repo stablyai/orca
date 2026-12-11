@@ -209,7 +209,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         currentFence.pendingRegistration = false
       }
     }
-    // Switch point: a pane main binds lists its terminal now, in the same push as the flip below.
+    // A pane main binds lists its terminal now, in the same push as the flip below.
 
     this.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
     mainTerminalRegistered(this, ptyId, worktreeId)

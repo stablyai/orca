@@ -1,15 +1,10 @@
 // Merge a partial partition reload into the previous LoadedWorkspaceLayoutRead while reusing untouched workspaces and beside maps.
 
 import { createDeltaLineage } from '../../../../shared/collections/delta-lineage'
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
 import { VIEW_SESSION_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { followSubsumedTabSelections } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import {
-  sharedLeafOf,
-  sharedRowOf
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type {
   LoadedWorkspaceLayout,
   LoadedWorkspaceLayoutRead
@@ -120,42 +115,6 @@ export type PartitionMergeSlice = {
     LoadedWorkspaceLayout['facts'],
     'tabLabels' | 'terminalRows' | 'scrollback' | 'browserTabs'
   >
-}
-
-/** Swap the reloaded workspaces' entries into copies; untouched workspaces and untouched beside maps keep their objects. */
-export function mergeReloadedPartition(
-  previous: LoadedWorkspaceLayoutRead,
-  part: LoadedWorkspaceLayout,
-  session: WorkspaceSessionState,
-  keys: readonly string[],
-  previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
-  /** Set when a reloaded workspace may have moved: the workspaces then follow partition order. */
-  rank: ReadonlyMap<string, number> | null,
-  allSubsumed: ReadonlyMap<string, string> | null
-): LoadedWorkspaceLayoutRead {
-  const removedRows: string[] = []
-  const removedLeaves: string[] = []
-  for (const key of keys) {
-    for (const ref of previousRefs.get(key) ?? []) {
-      const row = sharedRowOf(ref)
-      const leaf = sharedLeafOf(ref)
-      if (row !== null) {
-        removedRows.push(row)
-      } else if (leaf !== null) {
-        removedLeaves.push(leaf)
-      }
-    }
-  }
-  return mergePartitionSlice(
-    previous,
-    { workspaces: part.layout.workspaces, desktopView: part.desktopView, facts: part.facts },
-    session,
-    keys,
-    removedRows,
-    removedLeaves,
-    rank,
-    allSubsumed
-  )
 }
 
 /** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */

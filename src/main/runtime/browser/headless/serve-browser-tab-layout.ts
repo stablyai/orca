@@ -190,7 +190,7 @@ export function withServeBrowserPageState(
   }
 }
 
-/** Switch point: a host's tab records no active page, so the page it shows is its first. */
+/** A host's tab records no active page, so the page it shows is its first. */
 function showsPage(
   tab: { id: string; activePageId?: string | null; pageIds?: string[] },
   pageId: string

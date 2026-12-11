@@ -152,7 +152,7 @@ export function createTabsFocusActions(
         expectCreatedTabSelection(outcome.pendingActivate)
       }
 
-      // Switch point: main makes the activated preview permanent; its frame clears the flag.
+      // Main makes the activated preview permanent; its frame clears the flag.
       if (promoted.length > 0) {
         promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
       }

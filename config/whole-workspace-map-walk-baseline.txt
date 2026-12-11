@@ -2,7 +2,6 @@
 # This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps
 # under a person key; walk them through ownWorkspaceEntries/Values/Keys instead.
 # Prune after a fix: pnpm check:whole-workspace-map-walk-ratchet --prune
-1 src/renderer/src/app-shell/startup/reconcile-hydrated-workspace-tab-models.ts
 3 src/renderer/src/components/activity/events/activity-event-builder-context.ts
 1 src/renderer/src/components/activity/events/activity-tab-projection.ts
 1 src/renderer/src/components/browser-pane/host-guest/retention/browser-guest-paint-retention.ts

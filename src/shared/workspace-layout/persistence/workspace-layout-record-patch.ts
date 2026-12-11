@@ -12,7 +12,7 @@ const LIST_FIELDS: Record<string, (record: Json) => unknown> = {
   tabsByWorktree: (record) => record.id,
   unifiedTabs: (record) => record.id,
   tabGroups: (record) => record.id,
-  // Why the switch: a local and a runtime-environment file can share a path in a layout-owner build.
+  // A local and a runtime-environment file can share a path, so key by runtime owner too.
   openFilesByWorktree: (record) =>
     typeof record.filePath === 'string'
       ? editorFileKey({
