@@ -9,6 +9,8 @@ export type Pbbp2Frame = {
   service: number
   method: number
   headers: Pbbp2Header[]
+  payloadEncoding?: string
+  payloadType?: string
   payload?: Buffer
   logIdNew?: string
 }
@@ -52,6 +54,8 @@ export function encodePbbp2Frame(frame: Pbbp2Frame): Buffer {
     ...frame.headers.map((h) =>
       bytesField(5, Buffer.concat([strField(1, h.key), strField(2, h.value)]))
     ),
+    ...(frame.payloadEncoding !== undefined ? [strField(6, frame.payloadEncoding)] : []),
+    ...(frame.payloadType !== undefined ? [strField(7, frame.payloadType)] : []),
     ...(frame.payload !== undefined ? [bytesField(8, frame.payload)] : []),
     ...(frame.logIdNew !== undefined ? [strField(9, frame.logIdNew)] : [])
   ])
@@ -145,7 +149,7 @@ export function decodePbbp2Frame(buf: Uint8Array): Pbbp2Frame {
       } else {
         frame.method = Number(BigInt.asIntN(32, v.value))
       }
-    } else if (wire === 2 && (field === 5 || field === 8 || field === 9)) {
+    } else if (wire === 2 && field >= 5 && field <= 9) {
       const data = readBytes(buf, tag.next, end)
       pos = data.next
       if (field === 5) {
@@ -153,7 +157,8 @@ export function decodePbbp2Frame(buf: Uint8Array): Pbbp2Frame {
       } else if (field === 8) {
         frame.payload = Buffer.from(data.slice)
       } else {
-        frame.logIdNew = data.slice.toString('utf-8')
+        frame[field === 6 ? 'payloadEncoding' : field === 7 ? 'payloadType' : 'logIdNew'] =
+          data.slice.toString('utf-8')
       }
     } else {
       pos = skipField(buf, tag.next, end, wire)
@@ -189,7 +194,8 @@ export async function processLarkWsFrame(
   buf: Uint8Array,
   cfg: LarkWsTimingConfig,
   fragments: LarkFragmentMap,
-  handlers: LarkWsEventHandlers
+  handlers: LarkWsEventHandlers,
+  onWarn?: (msg: string, err: unknown) => void
 ): Promise<Buffer | null> {
   const frame = decodePbbp2Frame(buf)
   const h = Object.fromEntries(frame.headers.map((entry) => [entry.key, entry.value]))
@@ -255,7 +261,7 @@ export async function processLarkWsFrame(
   const eventType = asLarkString(header?.event_type)
   const resp: { code: number; data?: string } = { code: 200 }
   const startTime = Date.now()
-  const handler = eventType ? handlers[eventType] : undefined
+  const handler = eventType && Object.hasOwn(handlers, eventType) ? handlers[eventType] : undefined
   if (handler) {
     try {
       const result = await handler({ ...rest, ...header, ...event })
@@ -264,7 +270,7 @@ export async function processLarkWsFrame(
       }
     } catch (err) {
       resp.code = 500
-      console.warn('[lark-ws] event handler failed', err)
+      onWarn?.('[lark-ws] event handler failed', err)
     }
   }
   return encodePbbp2Frame({

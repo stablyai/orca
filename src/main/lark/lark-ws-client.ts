@@ -52,7 +52,6 @@ function detachAndTerminate(socket: WebSocket): void {
 }
 
 export class LarkWsClient {
-  private readonly opts: LarkWsClientOptions
   private readonly cfg: LarkWsTimingConfig = {
     pingMs: 120_000,
     reconnectCount: -1,
@@ -67,9 +66,25 @@ export class LarkWsClient {
   private generation = 0
   private closed = false
   private hasEverConnected = false
+  private lastWarnAt = 0
 
-  constructor(options: LarkWsClientOptions) {
-    this.opts = options
+  constructor(private readonly opts: LarkWsClientOptions) {}
+
+  private warn(msg: string, err?: unknown): void {
+    const now = Date.now()
+    if (now - this.lastWarnAt >= 30_000) {
+      this.lastWarnAt = now
+      // Log error name only so JSON.parse SyntaxError messages never leak event payload snippets.
+      console.warn(msg, err instanceof Error ? err.name : '')
+    }
+  }
+
+  private safeCall<T extends unknown[]>(fn: ((...args: T) => void) | undefined, ...args: T): void {
+    try {
+      fn?.(...args)
+    } catch (err) {
+      this.warn('[lark-ws] lifecycle callback failed', err)
+    }
   }
 
   start(handlers: LarkWsEventHandlers): void {
@@ -83,6 +98,10 @@ export class LarkWsClient {
     this.generation += 1
     this.clearTimers()
     this.fragments.clear()
+    this.dropSocket()
+  }
+
+  private dropSocket(): void {
     if (this.socket) {
       detachAndTerminate(this.socket)
       this.socket = null
@@ -130,6 +149,7 @@ export class LarkWsClient {
       if (code === undefined || code === 1000040343) {
         return { ok: false, retryable: true }
       }
+      // Check code before reading data so fatal error bodies without `data` surface as failed (SDK destructures data first).
       if (code !== 0) {
         const reason = code === 1 ? 'system busy' : (asLarkString(body?.msg) ?? '')
         return {
@@ -197,12 +217,9 @@ export class LarkWsClient {
 
   private async connectLoop(gen: number, isStart: boolean): Promise<void> {
     this.clearTimers()
-    if (this.socket) {
-      detachAndTerminate(this.socket)
-      this.socket = null
-    }
+    this.dropSocket()
     if (!isStart && this.hasEverConnected) {
-      this.opts.onReconnecting?.()
+      this.safeCall(this.opts.onReconnecting)
     }
     for (let attempt = 0; !this.closed && gen === this.generation; attempt += 1) {
       if (!isStart || attempt > 0) {
@@ -225,7 +242,7 @@ export class LarkWsClient {
       }
       if (!pull.ok && !pull.retryable) {
         this.hasEverConnected = false
-        this.opts.onError?.(new Error(pull.error ?? 'WebSocket connect failed'))
+        this.safeCall(this.opts.onError, new Error(pull.error ?? 'WebSocket connect failed'))
         return
       }
       if (pull.ok) {
@@ -234,7 +251,7 @@ export class LarkWsClient {
         if (await this.openSocket(pull.url, gen)) {
           const wasConnected = this.hasEverConnected
           this.hasEverConnected = true
-          ;(wasConnected ? this.opts.onReconnected : this.opts.onReady)?.()
+          this.safeCall(wasConnected ? this.opts.onReconnected : this.opts.onReady)
           return
         }
         if (this.closed || gen !== this.generation) {
@@ -243,7 +260,10 @@ export class LarkWsClient {
       }
       const retries = isStart ? attempt : attempt + 1
       if (this.cfg.reconnectCount >= 0 && retries >= this.cfg.reconnectCount) {
-        this.opts.onError?.(new Error(`WebSocket reconnect exhausted after ${retries} attempts`))
+        this.safeCall(
+          this.opts.onError,
+          new Error(`WebSocket reconnect exhausted after ${retries} attempts`)
+        )
         return
       }
     }
@@ -290,15 +310,15 @@ export class LarkWsClient {
         : Array.isArray(raw)
           ? Buffer.concat(raw)
           : Buffer.from(raw)
-      void processLarkWsFrame(buf, this.cfg, this.fragments, this.handlers)
+      void processLarkWsFrame(buf, this.cfg, this.fragments, this.handlers, (m, e) =>
+        this.warn(m, e)
+      )
         .then((ack) => {
           if (ack && this.isActive(socket, gen) && socket.readyState === WebSocket.OPEN) {
             socket.send(ack, () => undefined)
           }
         })
-        .catch((err: unknown) => {
-          console.warn('[lark-ws] failed to handle inbound frame', err)
-        })
+        .catch((err: unknown) => this.warn('[lark-ws] failed to handle inbound frame', err))
     })
     socket.on('error', () => undefined)
     socket.on('close', () => {

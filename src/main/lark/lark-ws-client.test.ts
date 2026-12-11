@@ -105,13 +105,30 @@ describe('LarkWsClient against FakeLarkServer', () => {
       APP_ID,
       'im.message.receive_v1',
       { message: { message_id: 'om_multi_1', text: 'chunked payload '.repeat(20) } },
-      { chunks: 3, reverseOrder: true, seqId: bigSeqId, logId: bigLogId }
+      {
+        chunks: 3,
+        reverseOrder: true,
+        seqId: bigSeqId,
+        logId: bigLogId,
+        payloadEncoding: 'utf8',
+        payloadType: 'json'
+      }
     )
     expect(multiAck.ackCode).toBe(200)
     expect(multiAck.seqId).toBe(bigSeqId)
     expect(multiAck.logId).toBe(bigLogId)
+    expect(multiAck.payloadEncoding).toBe('utf8')
+    expect(multiAck.payloadType).toBe('json')
     expect(Number(multiAck.bizRt)).toBeGreaterThanOrEqual(0)
     expect(received).toHaveLength(1)
+
+    // Own-property handler lookup: prototype keys must not invoke Object.prototype methods.
+    const ctorAck = await server.pushEvent(APP_ID, 'constructor', { secret: 'do_not_echo' })
+    expect(ctorAck.ackCode).toBe(200)
+    expect(ctorAck.ackData).toBeUndefined()
+    const protoAck = await server.pushEvent(APP_ID, '__proto__', {})
+    expect(protoAck.ackCode).toBe(200)
+    expect(protoAck.ackData).toBeUndefined()
 
     // Handler return value is base64-encoded JSON in ACK; event.token overrides header.token.
     const cardAck = await server.pushEvent(APP_ID, 'card.action.trigger', { token: 'callback_tok' })
@@ -139,13 +156,16 @@ describe('LarkWsClient against FakeLarkServer', () => {
         payload: Buffer.from('{}')
       })
     )
-    await vi.waitFor(() => expect(warnSpy).toHaveBeenCalled())
+    await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1))
+    // Throttled: boom + 2 malformed frames within 30s only log once, without raw payload snippets.
+    expect(warnSpy.mock.calls[0]?.[1]).not.toContain('secret')
 
     const afterMalformedAck = await server.pushEvent(APP_ID, 'im.message.receive_v1', {
       message: { message_id: 'om_after_bad' }
     })
     expect(afterMalformedAck.ackCode).toBe(200)
     expect(received).toHaveLength(3)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 
   it('reconnects after graceful server close (1000) through retryable endpoint errors (1000040343 / HTTP 500)', async () => {
@@ -163,7 +183,10 @@ describe('LarkWsClient against FakeLarkServer', () => {
       appSecret: APP_SECRET,
       domain: server.baseUrl,
       onReady: () => events.push('ready'),
-      onReconnecting: () => events.push('reconnecting'),
+      onReconnecting: () => {
+        events.push('reconnecting')
+        throw new Error('throwing lifecycle callback must not kill reconnect loop')
+      },
       onReconnected: () => events.push('reconnected'),
       onError: (e) => events.push(`error:${e.message}`)
     })

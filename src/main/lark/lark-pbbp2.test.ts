@@ -14,6 +14,8 @@ describe('lark-pbbp2 codec', () => {
         { key: 'sum', value: '1' },
         { key: 'seq', value: '0' }
       ],
+      payloadEncoding: 'utf8',
+      payloadType: 'json',
       payload: Buffer.from([0x00, 0x01, 0x7f, 0x80, 0xff]),
       logIdNew: 'log_new_123'
     }
@@ -23,6 +25,30 @@ describe('lark-pbbp2 codec', () => {
     expect(decoded.seqId).toBe(0xffff_ffff_ffff_ffffn)
     expect(decoded.logId).toBe((1n << 62n) + 987_654_321n)
     expect(decoded.service).toBe(-42)
+  })
+
+  it('matches hand-built protobuf wire bytes independent of our encoder', () => {
+    // Field 1=1, 2=2, 3=3, 4=1, 5={1:"type", 2:"ping"}, 6="utf8", 7="json", 8="ab", 9="x".
+    const hex = '08011002180320012a0c0a0474797065120470696e673204757466383a046a736f6e420261624a0178'
+    const expected: Pbbp2Frame = {
+      seqId: 1n,
+      logId: 2n,
+      service: 3,
+      method: 1,
+      headers: [{ key: 'type', value: 'ping' }],
+      payloadEncoding: 'utf8',
+      payloadType: 'json',
+      payload: Buffer.from('ab', 'utf-8'),
+      logIdNew: 'x'
+    }
+
+    expect(encodePbbp2Frame(expected).toString('hex')).toBe(hex)
+    expect(decodePbbp2Frame(Buffer.from(hex, 'hex'))).toEqual(expected)
+
+    // Negative int32 (-1) encodes as 10-byte sign-extended two's-complement varint on field 3 (tag 0x18).
+    const negBytes = encodePbbp2Frame({ seqId: 0n, logId: 0n, service: -1, method: 0, headers: [] })
+    expect(negBytes.toString('hex')).toBe('0800100018ffffffffffffffffff012000')
+    expect(decodePbbp2Frame(negBytes).service).toBe(-1)
   })
 
   it('skips unknown future fields of wire types 0, 1, 2, and 5 inside Frame and Header', () => {

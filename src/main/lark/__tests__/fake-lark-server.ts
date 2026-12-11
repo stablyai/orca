@@ -26,6 +26,8 @@ export type FakeLarkPushAck = {
   bizRt?: string
   seqId: bigint
   logId: bigint
+  payloadEncoding?: string
+  payloadType?: string
 }
 
 export class FakeLarkServer {
@@ -165,6 +167,8 @@ export class FakeLarkServer {
       reverseOrder?: boolean
       seqId?: bigint
       logId?: bigint
+      payloadEncoding?: string
+      payloadType?: string
     } = {}
   ): Promise<FakeLarkPushAck> {
     const socket = this.socketsByApp.get(appId)
@@ -216,6 +220,10 @@ export class FakeLarkServer {
           { key: 'seq', value: String(part.seq) },
           { key: 'trace_id', value: `trace_${seqCounter}` }
         ],
+        ...(options.payloadEncoding !== undefined
+          ? { payloadEncoding: options.payloadEncoding }
+          : {}),
+        ...(options.payloadType !== undefined ? { payloadType: options.payloadType } : {}),
         payload: part.bytes
       })
     )
@@ -294,7 +302,9 @@ export class FakeLarkServer {
           latencyMs: Date.now() - pending.sentAt,
           bizRt: headers.biz_rt,
           seqId: frame.seqId,
-          logId: frame.logId
+          logId: frame.logId,
+          payloadEncoding: frame.payloadEncoding,
+          payloadType: frame.payloadType
         })
       }
     })
