@@ -4,6 +4,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Button } from '../../../ui/button'
+import { ServerRowTag } from '../../host-rows/ServerListRow'
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,12 @@ import { useThisComputerName } from '../../../machine-identity/use-published-mac
 import { runtimePairingLinkCache } from './runtime-pairing-link-state'
 
 /** Desktop only: this computer's row, named as others see it, with Share or Manage on the right. */
-export function RuntimeShareComputerSection(): React.JSX.Element {
+export function RuntimeShareComputerSection({
+  isDefault = false
+}: {
+  /** Tag only when remote servers are listed; alone, this computer is the default by elimination. */
+  isDefault?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -98,9 +104,16 @@ export function RuntimeShareComputerSection(): React.JSX.Element {
         <div className="flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2">
           <Laptop aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">
-              {publishedMachineName ??
-                t('auto.components.settings.serverList.thisComputer', 'This computer')}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 truncate text-sm font-medium">
+                {publishedMachineName ??
+                  t('auto.components.settings.serverList.thisComputer', 'This computer')}
+              </span>
+              {isDefault ? (
+                <ServerRowTag>
+                  {t('auto.components.settings.serverList.defaultChip', 'Default')}
+                </ServerRowTag>
+              ) : null}
             </div>
             {/* Loading and a failed grant list show no state; the dialog offers Retry. */}
             {activeLinkCount === null ? null : (

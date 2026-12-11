@@ -274,7 +274,8 @@ async function runUnopenedKeptDelete(
 ): Promise<boolean> {
   if (server.exited) {
     await server.afterReap()
-    if (server.workloadVerdict() !== 'exited') {
+    // A lost relay or a hand-back to its daemon reads as an exited tree, but the server may run on.
+    if (server.keep.exitUnobserved || server.workloadVerdict() !== 'exited') {
       return false
     }
     server.keep.partEnded(input.sessionId, input.workload)
@@ -299,7 +300,7 @@ async function runUnopenedKeptDelete(
   const result = await server
     .release(lease)
     .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
-  if (!result.writerStopped || !result.workloadGone) {
+  if (!result.writerStopped || !result.workloadGone || server.keep.exitUnobserved) {
     // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
     // retry can re-discover and interrupt the chat's subtree again.
     lease.endQuietly()

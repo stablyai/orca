@@ -74,10 +74,6 @@
   font-size: 1.0714285714em;
 }
 
-.nc-md-muted {
-  color: var(--chat-foreground-faint);
-}
-
 .nc-md-quote {
   border-inline-start: 2px solid var(--border);
   padding-inline-start: 0.75em;

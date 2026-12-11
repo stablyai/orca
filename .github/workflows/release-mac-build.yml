@@ -277,6 +277,10 @@ jobs:
           run-id: ${{ inputs.qualification_only && github.run_id || inputs.release_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: ${{ !inputs.qualification_only }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       - name: Gate runtime file-watcher process isolation
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
@@ -336,6 +340,21 @@ jobs:
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           if [ "$PUBLISH" = true ]; then
             gh release upload "$TAG" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+      - name: Upload optional Bun AOT runtime asset
+        if: ${{ !inputs.qualification_only }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi
 
       - name: Verify release remains draft after artifact upload

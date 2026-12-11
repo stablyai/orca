@@ -1,9 +1,17 @@
-﻿# Rehearse #7785 inner-PE/uninstaller signing then rebuilt installer signing without publication. SignPath cannot deep-sign NSIS; captured uninstaller shares first request. Manual test-signing auto-approves; release-signing needs production review. Proven runs 28987534795/28988432001.
+﻿# PAUSED (SignPath quota): SignPath's annual artifact-byte quota is nearly exhausted (each rehearsal
+# submits ~383 MB across inner binaries + installer). Require an explicit confirmation string before
+# running until Windows signing migrates off SignPath.
+# Rehearse #7785 inner-PE/uninstaller signing then rebuilt installer signing without publication. SignPath cannot deep-sign NSIS; captured uninstaller shares first request. Manual test-signing auto-approves; release-signing needs production review. Proven runs 28987534795/28988432001.
 name: Windows signing rehearsal
 
 on:
   workflow_dispatch:
     inputs:
+      confirm-quota-spend:
+        description: 'PAUSED (SignPath quota nearly exhausted): type "spend-signpath-quota" to run'
+        required: true
+        type: string
+        default: ''
       signing-policy-slug:
         description: SignPath signing policy
         type: choice
@@ -17,8 +25,22 @@ on:
         default: windows-inner-binaries-zip
 
 jobs:
+  quota-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require explicit SignPath quota confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm-quota-spend }}
+        run: |
+          if [ "$CONFIRM" != "spend-signpath-quota" ]; then
+            echo "::error::windows-signing-rehearsal.yml is paused to preserve remaining SignPath artifact-byte quota (~383 MB per rehearsal). Pass confirm-quota-spend=spend-signpath-quota only when explicitly authorized."
+            exit 1
+          fi
+
   # Ship the same qualified template as release-cut so the reseal over SignPath-rewritten binaries is rehearsed too.
   orcad-template:
+    needs: quota-gate
     permissions:
       contents: read
       actions: read
@@ -28,7 +50,9 @@ jobs:
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   rehearse:
-    needs: orcad-template
+    needs:
+      - quota-gate
+      - orcad-template
     # Why: SignPath origin verification requires GitHub-hosted runners, and
     # windows-2022 matches the real release job's build environment.
     runs-on: windows-2022
