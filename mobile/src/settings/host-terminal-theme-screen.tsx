@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
@@ -6,6 +6,7 @@ import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
 import {
   SettingsEmptyRow,
@@ -38,6 +39,16 @@ function themeSwatch(name: string) {
   return <TerminalThemeSwatch background={choice?.background} foreground={choice?.foreground} />
 }
 
+// Resolves null when the read fails, so a failure never reads as an outdated computer.
+async function readSettings(client: RpcClient): Promise<HostTerminalThemeSettings | null> {
+  try {
+    const verdict = hostTerminalThemeRead.interpret(await hostTerminalThemeRead.request(client))
+    return verdict.accepted ? (verdict.value ?? {}) : null
+  } catch {
+    return null
+  }
+}
+
 /** Terminal themes a computer keeps for its own terminals; each row shows only when that computer accepts it. */
 export default function HostTerminalThemeScreen({
   hostId,
@@ -59,41 +70,47 @@ export default function HostTerminalThemeScreen({
   const client: RpcClient | null = entry?.state === 'connected' ? entry.client : null
 
   const [settings, setSettings] = useState<HostTerminalThemeSettings | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
+  const [readAttempt, setReadAttempt] = useState(0)
+  const [writeFailure, setWriteFailure] = useState<'refused' | 'unconfirmed' | null>(null)
+  const [writing, setWriting] = useState(false)
+  // One theme write at a time, so a refused write never rolls back over a later one.
+  const writingRef = useRef(false)
   const [pickerSlot, setPickerSlot] = useState<ThemeSlot | null>(null)
 
   useEffect(() => {
     if (!client) {
+      setPickerSlot(null)
       return
     }
     let cancelled = false
-    void hostTerminalThemeRead
-      .request(client)
-      .then((reply) => {
-        const verdict = hostTerminalThemeRead.interpret(reply)
-        if (!cancelled) {
-          setSettings(verdict.accepted ? (verdict.value ?? {}) : {})
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSettings((current) => current ?? {})
-        }
-      })
+    setReadFailed(false)
+    void readSettings(client).then((value) => {
+      if (cancelled) {
+        return
+      }
+      if (value) {
+        setSettings(value)
+      } else {
+        setReadFailed(true)
+      }
+    })
     return () => {
       cancelled = true
     }
-  }, [client])
+  }, [client, readAttempt])
 
   async function write<K extends HostTerminalThemeKey>(
     key: K,
     value: NonNullable<HostTerminalThemeSettings[K]>
   ) {
-    if (!client || !settings) {
+    if (!client || !settings || writingRef.current) {
       return
     }
+    writingRef.current = true
+    setWriting(true)
     const previous = settings
-    setFailed(false)
+    setWriteFailure(null)
     setSettings({ ...settings, [key]: value })
     try {
       const reply = await hostTerminalThemeWrite.request(client, { [key]: value })
@@ -102,9 +119,23 @@ export default function HostTerminalThemeScreen({
         throw new Error('refused')
       }
       setSettings(verdict.value)
-    } catch {
-      setSettings(previous)
-      setFailed(true)
+    } catch (error) {
+      if (!isRpcDeliveryUnknown(error)) {
+        setSettings(previous)
+        setWriteFailure('refused')
+      } else {
+        // The computer may have saved the change; show what it holds now.
+        const current = await readSettings(client)
+        if (current) {
+          setSettings(current)
+          setWriteFailure(current[key] === value ? null : 'refused')
+        } else {
+          setWriteFailure('unconfirmed')
+        }
+      }
+    } finally {
+      writingRef.current = false
+      setWriting(false)
     }
   }
 
@@ -128,7 +159,7 @@ export default function HostTerminalThemeScreen({
       onBack={onBack}
       overlays={
         <PickerModal<string>
-          visible={pickerSlot !== null && pickerValue !== undefined}
+          visible={client !== null && pickerSlot !== null && pickerValue !== undefined}
           title={pickerSlot === 'terminalThemeLight' ? lightTitle : darkTitle}
           subtitle={host?.name}
           options={themeOptions(pickerValue)}
@@ -143,7 +174,22 @@ export default function HostTerminalThemeScreen({
         />
       }
     >
-      {!client || settings === null ? (
+      {client && readFailed ? (
+        <SettingsSection first>
+          <SettingsEmptyRow>
+            {t(
+              'settings.hostTerminalTheme.readFailed',
+              'Couldn’t load this computer’s terminal theme.'
+            )}
+          </SettingsEmptyRow>
+          <ListRow
+            title={t('common.retry', 'Retry')}
+            accent
+            onPress={() => setReadAttempt((attempt) => attempt + 1)}
+            testID="host-terminal-theme-retry"
+          />
+        </SettingsSection>
+      ) : !client || settings === null ? (
         <SettingsSection first>
           <SettingsEmptyRow>
             {client
@@ -178,6 +224,7 @@ export default function HostTerminalThemeScreen({
                 value={dark}
                 valueIcon={themeSwatch(dark)}
                 picker
+                disabled={writing}
                 onPress={() => setPickerSlot('terminalThemeDark')}
                 testID="host-terminal-theme-dark"
               />
@@ -189,6 +236,7 @@ export default function HostTerminalThemeScreen({
                   <MobileSwitch
                     accessibilityLabel={separateTitle}
                     value={separateLight}
+                    disabled={writing}
                     onValueChange={(next) => void write('terminalUseSeparateLightTheme', next)}
                     testID="host-terminal-theme-separate-light"
                   />
@@ -201,17 +249,23 @@ export default function HostTerminalThemeScreen({
                 value={light}
                 valueIcon={themeSwatch(light)}
                 picker
+                disabled={writing}
                 onPress={() => setPickerSlot('terminalThemeLight')}
                 testID="host-terminal-theme-light"
               />
             ) : null}
           </SettingsSection>
-          {failed ? (
+          {writeFailure ? (
             <SettingsNote error>
-              {t(
-                'settings.hostTerminalTheme.writeFailed',
-                'This computer didn’t save the change. Try again.'
-              )}
+              {writeFailure === 'refused'
+                ? t(
+                    'settings.hostTerminalTheme.writeFailed',
+                    'This computer didn’t save the change. Try again.'
+                  )
+                : t(
+                    'settings.hostTerminalTheme.writeUnconfirmed',
+                    'Couldn’t confirm this computer saved the change. Reopen this screen to check.'
+                  )}
             </SettingsNote>
           ) : null}
         </>
