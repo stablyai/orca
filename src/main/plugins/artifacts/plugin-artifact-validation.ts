@@ -145,7 +145,7 @@ export async function validateDeclaredPluginArtifacts(
   if (artifacts.length === 0) {
     return { ok: true }
   }
-  const seen = new Set<string>()
+  const checkedMaxBytes = new Map<string, number>()
   const listings = new Map<string, Promise<string[]>>()
   const listDirectory = (dir: string): Promise<string[]> => {
     let listing = listings.get(dir)
@@ -162,10 +162,12 @@ export async function validateDeclaredPluginArtifacts(
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
   for (const artifact of artifacts) {
-    if (seen.has(artifact.path)) {
+    const key = `${artifact.kind}:${artifact.path}`
+    const limit = artifact.kind === 'file' ? artifact.maxBytes : Infinity
+    const previousLimit = checkedMaxBytes.get(key)
+    if (previousLimit !== undefined && previousLimit <= limit) {
       continue
     }
-    seen.add(artifact.path)
     try {
       await resolvePathFromRealRoot(
         rootDir,
@@ -174,9 +176,10 @@ export async function validateDeclaredPluginArtifacts(
         artifact.kind,
         artifact.kind === 'file' ? artifact.maxBytes : undefined
       )
-      if (!allowCaseMismatch) {
+      if (previousLimit === undefined && !allowCaseMismatch) {
         await assertExactPathSpelling(rootDir, artifact.path, listDirectory)
       }
+      checkedMaxBytes.set(key, limit)
     } catch (error) {
       return {
         ok: false,

@@ -9,6 +9,7 @@ import {
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
+  PLUGIN_VM_RECIPE_MAX_BYTES,
   validateDeclaredPluginArtifacts,
   validatePluginInstallContent
 } from './plugin-artifact-validation'
@@ -67,6 +68,24 @@ describe('declared plugin artifacts', () => {
         validateDeclaredPluginArtifacts(root, pluginManifest, { allowCaseMismatch: true })
       ).resolves.toEqual({ ok: true })
     }
+  })
+
+  it('enforces the stricter maxBytes limit when two declared artifacts share a path', async () => {
+    const root = await tempRoot()
+    await writeFile(join(root, 'shared.json'), Buffer.alloc(PLUGIN_VM_RECIPE_MAX_BYTES + 1, 0x20))
+    const pluginManifest = manifest({
+      contributes: {
+        languagePacks: [{ locale: 'en', path: 'shared.json' }],
+        vmRecipes: [{ path: 'shared.json' }]
+      }
+    })
+
+    await expect(validateDeclaredPluginArtifacts(root, pluginManifest)).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining(
+        `VM recipe shared.json: exceeds the ${PLUGIN_VM_RECIPE_MAX_BYTES}-byte artifact limit`
+      )
+    })
   })
 
   it('rejects duplicate VM recipe ids at the immutable install boundary', async () => {
