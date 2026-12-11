@@ -1,6 +1,18 @@
 import type { Terminal } from '@xterm/xterm'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import {
+  openRoutedHttpLink,
+  type HttpLinkRoutingPreferenceRequester
+} from '@/lib/browser/navigation/http-link-destinations'
+import { useAppStore } from '@/store/index'
+import { openDetectedFilePath } from '../links/files/terminal-file-open-routing'
+import {
+  getLocalPathOpenOwnerForRoute,
+  isRevealOrEditorOpenBlocked
+} from '@/lib/files/os-open/local-path-open-guard'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
+import { runTerminalCopy } from '../clipboard/terminal-copy-rejection-guards'
+import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
 } from '../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
@@ -23,6 +35,9 @@ export type TerminalContextMenuFileLinkTarget = {
   line: number | null
   column: number | null
   pathText: string
+  sourceOwner: HttpLinkSourceOwner
+  runtimeEnvironmentId: string | null
+  wslDistro: string | null
 }
 
 export type TerminalContextMenuLinkTarget =
@@ -79,7 +94,10 @@ export function resolveTerminalContextMenuLinkTarget(
     absolutePath: file.absolutePath,
     line: file.line,
     column: file.column,
-    pathText: file.pathText
+    pathText: file.pathText,
+    sourceOwner: deps.sourceOwner ?? { kind: 'local' },
+    runtimeEnvironmentId: deps.runtimeEnvironmentId ?? null,
+    wslDistro: deps.wslDistro ?? null
   }
 }
 
@@ -125,4 +143,75 @@ function findFilePathLinkAtBufferPosition(
 
 export function getTerminalContextMenuLinkCopyText(target: TerminalContextMenuLinkTarget): string {
   return target.kind === 'http' ? target.url : target.absolutePath
+}
+
+export function openTerminalContextMenuLinkTarget(
+  target: TerminalContextMenuLinkTarget | null,
+  deps: {
+    worktreeId: string
+    fallbackCwd: string
+    requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
+  }
+): void {
+  if (!target) {
+    return
+  }
+  if (target.kind === 'http') {
+    openRoutedHttpLink(target.url, {
+      worktreeId: deps.worktreeId,
+      sourceOwner: target.sourceOwner,
+      requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference
+    })
+    return
+  }
+  const worktree = useAppStore.getState().getKnownWorktreeById(deps.worktreeId)
+  const worktreePath =
+    worktree && 'path' in worktree && typeof worktree.path === 'string'
+      ? worktree.path
+      : deps.fallbackCwd
+  openDetectedFilePath(target.absolutePath, target.line, target.column, {
+    worktreeId: deps.worktreeId,
+    worktreePath: worktreePath || deps.fallbackCwd,
+    runtimeEnvironmentId: target.runtimeEnvironmentId,
+    wslDistro: target.wslDistro
+  })
+}
+
+export async function copyTerminalContextMenuLinkTarget(
+  target: TerminalContextMenuLinkTarget,
+  focus: () => void
+): Promise<void> {
+  await runTerminalCopy({
+    selection: getTerminalContextMenuLinkCopyText(target),
+    writeClipboardText: window.api.ui.writeClipboardText,
+    // Why: a rejected clipboard write must not leave xterm unfocused after Radix closes the menu.
+    focus
+  })
+}
+
+function localPathOpenOwnerForSourceOwner(sourceOwner: HttpLinkSourceOwner) {
+  switch (sourceOwner.kind) {
+    case 'local':
+      return getLocalPathOpenOwnerForRoute({})
+    case 'runtime':
+      return getLocalPathOpenOwnerForRoute({
+        runtimeEnvironmentId: sourceOwner.runtimeEnvironmentId
+      })
+    case 'ssh':
+      return getLocalPathOpenOwnerForRoute({ connectionId: sourceOwner.connectionId })
+    case 'unknown':
+      return 'unresolved' as const
+  }
+}
+
+export function getTerminalContextMenuLinkRevealAction(
+  target: TerminalContextMenuLinkTarget | null
+): (() => void) | undefined {
+  if (!target || target.kind !== 'file') {
+    return undefined
+  }
+  const owner = localPathOpenOwnerForSourceOwner(target.sourceOwner)
+  return isRevealOrEditorOpenBlocked(owner)
+    ? undefined
+    : () => void revealInFileManager(target.absolutePath, owner)
 }

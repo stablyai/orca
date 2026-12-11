@@ -31,7 +31,7 @@ export function TerminalContextMenuLinkActions({
           ? translate('auto.components.terminal.pane.TerminalContextMenu.copyLink', 'Copy Link')
           : translate('auto.components.terminal.pane.TerminalContextMenu.copyPath', 'Copy Path')}
       </DropdownMenuItem>
-      {linkTarget.kind === 'file' ? (
+      {linkTarget.kind === 'file' && onRevealLinkTarget ? (
         <DropdownMenuItem onSelect={onRevealLinkTarget}>
           <FolderOpen />
           {translate(

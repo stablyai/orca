@@ -6,7 +6,9 @@ import {
 
 const linkMocks = vi.hoisted(() => ({
   getPosition: vi.fn(),
-  findHttp: vi.fn()
+  findHttp: vi.fn(),
+  findFiles: vi.fn(),
+  resolveFile: vi.fn()
 }))
 
 vi.mock('../input/pointer/terminal-mouse-buffer-position', () => ({
@@ -14,7 +16,10 @@ vi.mock('../input/pointer/terminal-mouse-buffer-position', () => ({
 }))
 vi.mock('../../../../../shared/terminal/links/terminal-link-buffer-hit-testing', () => ({
   findTerminalHttpLinkAtBufferPosition: linkMocks.findHttp,
-  findTerminalFileLinksAtBufferPosition: vi.fn()
+  findTerminalFileLinksAtBufferPosition: linkMocks.findFiles
+}))
+vi.mock('../links/files/terminal-file-link-target', () => ({
+  resolveFileLinkTarget: linkMocks.resolveFile
 }))
 
 describe('getTerminalContextMenuLinkCopyText', () => {
@@ -33,7 +38,10 @@ describe('getTerminalContextMenuLinkCopyText', () => {
       absolutePath: '/tmp/repo/src/main.ts',
       line: 12,
       column: 3,
-      pathText: 'src/main.ts:12:3'
+      pathText: 'src/main.ts:12:3',
+      sourceOwner: { kind: 'local' },
+      runtimeEnvironmentId: null,
+      wslDistro: null
     }
     expect(getTerminalContextMenuLinkCopyText(target)).toBe('/tmp/repo/src/main.ts')
   })
@@ -59,5 +67,48 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
         }
       )
     ).toEqual({ kind: 'http', url: 'https://example.com', sourceOwner })
+  })
+
+  it('retains local WSL routing metadata for file link actions', async () => {
+    linkMocks.getPosition.mockReturnValue({ x: 1, y: 1 })
+    linkMocks.findHttp.mockReturnValue(null)
+    linkMocks.findFiles.mockReturnValue({
+      links: [{ pathText: 'src/main.ts:12:3', line: 12, column: 3 }],
+      guesses: []
+    })
+    linkMocks.resolveFile.mockReturnValue({
+      absolutePath: '\\\\wsl.localhost\\Ubuntu\\repo\\src\\main.ts',
+      line: 12,
+      column: 3,
+      cacheKey: 'wsl-file',
+      isKnownWorktreeRoot: false
+    })
+    const { resolveTerminalContextMenuLinkTarget } =
+      await import('./terminal-context-menu-link-target')
+    const sourceOwner = { kind: 'local' } as const
+
+    expect(
+      resolveTerminalContextMenuLinkTarget(
+        { cols: 80, buffer: { active: {} } } as never,
+        {} as never,
+        {
+          startupCwd: '/repo',
+          worktreeId: 'repo::/repo',
+          worktreePath: 'C:\\repo',
+          runtimeEnvironmentId: null,
+          wslDistro: 'Ubuntu',
+          sourceOwner
+        }
+      )
+    ).toEqual({
+      kind: 'file',
+      absolutePath: '\\\\wsl.localhost\\Ubuntu\\repo\\src\\main.ts',
+      line: 12,
+      column: 3,
+      pathText: 'src/main.ts:12:3',
+      sourceOwner,
+      runtimeEnvironmentId: null,
+      wslDistro: 'Ubuntu'
+    })
   })
 })
