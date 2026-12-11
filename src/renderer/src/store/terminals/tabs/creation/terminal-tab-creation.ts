@@ -14,7 +14,6 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   recordCreatedTerminalTabInLayoutOwner,
   terminalTabCreateCommand
@@ -236,7 +235,7 @@ export function createTerminalTabCreationActions(
           }
         })
         // Switch point: main writes the tab under these ids before any later command names it.
-        if (ORCA_LAYOUT_OWNER_IS_MAIN && recordInMain) {
+        if (recordInMain) {
           recordCreatedTerminalTabInLayoutOwner(
             get(),
             terminalTabCreateCommand(get(), tab, resolvedAnchorId),
@@ -254,20 +253,18 @@ export function createTerminalTabCreationActions(
         return tab
       }
       // Switch point: wait for main's frame instead of drawing ahead so new tab and split-new-tab commit once.
-      const mainFirstTab = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? tryCreateTerminalTabMainFirst({
-            get,
-            worktreeId,
-            targetGroupId,
-            shellOverride,
-            options,
-            splitGroupId,
-            shouldActivate,
-            focusIfActive,
-            recordInteractions,
-            drawHere
-          })
-        : null
+      const mainFirstTab = tryCreateTerminalTabMainFirst({
+        get,
+        worktreeId,
+        targetGroupId,
+        shellOverride,
+        options,
+        splitGroupId,
+        shouldActivate,
+        focusIfActive,
+        recordInteractions,
+        drawHere
+      })
       if (mainFirstTab) {
         return mainFirstTab
       }

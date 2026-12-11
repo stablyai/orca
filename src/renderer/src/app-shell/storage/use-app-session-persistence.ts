@@ -1,7 +1,6 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
 import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
 import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
@@ -55,9 +54,9 @@ export function useAppSessionPersistence(): void {
   useEffect(() => {
     // A remount starts from whole fields again.
     windowAcknowledgedSessionEntries.forget()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      forgetWindowLayoutCopies()
-    }
+
+    forgetWindowLayoutCopies()
+
     forgetAcknowledgedDesktopRelays()
     probeDesktopRelays(window.api.session)
     let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
@@ -113,9 +112,7 @@ export function useAppSessionPersistence(): void {
         }
       },
       // Persist in-memory provider session IDs for cold resume after daemon death (#5232); layout-owner main captures its own panes during quit staging.
-      captureSleepingAgentSessions: ORCA_LAYOUT_OWNER_IS_MAIN
-        ? () => {}
-        : () => useAppStore.getState().captureAllSleepingAgentSessions('quit'),
+      captureSleepingAgentSessions: () => {},
       // Reread after capture setters populate scrollback; the earlier gating snapshot lacks it.
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()

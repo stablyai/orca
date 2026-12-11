@@ -1,5 +1,4 @@
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   sendLayoutApply,
   type WindowLayoutCommand
@@ -73,7 +72,7 @@ export function sendRenamableTabChangeToLayoutOwner(
   if (sendTabChangeToLayoutOwner(state, tab, change, local, answers)) {
     return true
   }
-  const pending = ORCA_LAYOUT_OWNER_IS_MAIN ? pendingCreatedTab(tabId) : undefined
+  const pending = pendingCreatedTab(tabId)
   if (pending) {
     void pending.settled.then((outcome) => {
       if (outcome === 'main') {

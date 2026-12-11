@@ -15,7 +15,6 @@ import {
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   applyTabDropAsToday,
   tabDropCommandFor,
@@ -70,9 +69,6 @@ export function holdTabDropThroughLayoutOwner(
   drop: TabDrop,
   dragEnd: HeldTabDragEnd
 ): (() => void) | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const state = useAppStore.getState()
   const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
   const framesKey = environmentId ?? LOCAL_LAYOUT_STREAM

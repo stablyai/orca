@@ -1,6 +1,5 @@
 // Consume pending local chat focus intents when a main-owned layout frame lists the target tab.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
@@ -55,7 +54,7 @@ export function withPendingChatFocusSelections(
   patch: Partial<AppState>,
   rebuiltWorkspaces: readonly string[]
 ): { patch: Partial<AppState>; taken: FocusedChatTabSelection[] } {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || rebuiltWorkspaces.length === 0) {
+  if (rebuiltWorkspaces.length === 0) {
     return { patch, taken: [] }
   }
   let next: Partial<AppState> = patch

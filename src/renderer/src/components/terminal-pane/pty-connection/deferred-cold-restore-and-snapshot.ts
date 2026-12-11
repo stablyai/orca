@@ -1,4 +1,3 @@
-import { paneResumeRecord } from './startup/pane-resume-record'
 import { useAppStore } from '@/store/index'
 import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
@@ -7,7 +6,6 @@ import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-star
 import { resolveTerminalPasteRuntime } from '../input/paste/terminal-paste-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-startup-renderer-query'
 import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
@@ -61,42 +59,10 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       return
     }
     const state = useAppStore.getState()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-        recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
-        session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
-      }
-      return
-    }
-    const captured = startup.sleepingRecordEntry
-    if (captured && state.sleepingAgentSessionsByPaneKey[captured.paneKey] !== captured.record) {
-      return
-    }
-    if (!captured && startup.useLiveEntry) {
-      const expected = startup.resumeSource?.expectedStatus
-      const current = state.agentStatusByPaneKey.get(session.cacheKey)
-      if (
-        !expected ||
-        current?.updatedAt !== expected.receivedAt ||
-        current.stateStartedAt !== expected.stateStartedAt
-      ) {
-        return
-      }
-    }
-    // Spawn proves a PTY exists, not that the agent has replaced its resume identity.
-    const record = paneResumeRecord(session, startup)
-    if (record) {
-      state.rememberSleepingAgentSession(
-        record,
-        captured && captured.paneKey === session.cacheKey ? captured.record : undefined
-      )
-    }
+
     if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-      session.clearSleepingRecordProviderDuplicates(
-        useAppStore.getState(),
-        startup.sleepingRecordEntry,
-        session.cacheKey
-      )
+      recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
+      session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
     }
   }
   session.mergeStartupEnvWithPaneIdentity = (

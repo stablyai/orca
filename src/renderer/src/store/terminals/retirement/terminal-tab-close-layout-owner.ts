@@ -6,7 +6,6 @@ import {
   dropCreatedTabSelectionById,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { commitTerminalSurfaceClose } from './terminal-surface-close-intent'
 
 /** Record terminal closes via main layout.apply, with legacy intent fallback for server-routed twins; return false for paired-server layouts. */
@@ -40,9 +39,6 @@ export function closePendingCreatedTerminalTab(
   tabId: string,
   opts: Parameters<TerminalSlice['closeTab']>[1]
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const pending = pendingCreatedTab(tabId)
   if (!pending) {
     return false

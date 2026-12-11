@@ -1,5 +1,4 @@
 import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   verifyShownEditorEntityOutsideOracle,
@@ -50,9 +49,6 @@ class WorkspaceBucketReverseIndex<T> {
 
   /** Advance an already-warm slot along annotated writes so long quiet streaks never outgrow MAX_CHAIN. */
   advanceIfAddressed(byWorkspace: RecordBucketMap<T>): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     for (let i = 0; i < this.slots.length; i += 1) {
       if (this.slots[i]!.record === byWorkspace) {
         this.promote(i)
@@ -82,9 +78,6 @@ class WorkspaceBucketReverseIndex<T> {
   }
 
   sync(byWorkspace: RecordBucketMap<T>): BucketReverseIndex<T> {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return this.buildFresh(byWorkspace)
-    }
     for (let i = 0; i < this.slots.length; i += 1) {
       if (this.slots[i]!.record === byWorkspace) {
         return this.promote(i).index

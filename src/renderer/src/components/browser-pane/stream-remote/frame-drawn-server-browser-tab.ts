@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 /** A frame-drawn server tab a page shows in; `clientHosted` when a desktop hosts that page for the server. */
@@ -11,9 +10,6 @@ export function frameDrawnServerTabOfPage(
   environmentId: string,
   pageId: string
 ): FrameDrawnServerTab | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const state = useAppStore.getState()
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.browserTabsByWorktree)) {
     const tab = tabs.find((entry) =>
@@ -33,9 +29,6 @@ export function joinFrameDrawnServerTab(
   lookup: ((environmentId: string, pageId: string) => FrameDrawnServerTab | null) | undefined,
   token: { environmentId: string; tabId: string }
 ): { browserTabId?: string; page?: string } {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {}
-  }
   const tab = token.tabId ? lookup?.(token.environmentId, token.tabId) : null
   return tab ? { browserTabId: tab.id, page: token.tabId } : {}
 }

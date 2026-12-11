@@ -7,7 +7,6 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { setPureClientPartitionFrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
@@ -182,7 +181,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     ...listKnownRuntimeHostIds(repos),
     ...additionalRuntimeHostIds
   ])
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && api.listPureClientFrozen) {
+  if (api.listPureClientFrozen) {
     try {
       for (const envId of await api.listPureClientFrozen()) {
         setPureClientPartitionFrozen(envId, true)

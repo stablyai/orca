@@ -21,7 +21,6 @@ import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { pickCloseIntents, type CloseIntentFields } from './workspace-session-close-intents'
 import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
 
@@ -144,7 +143,7 @@ export function buildEditorSessionData(
   const byWorktree: Record<string, PersistedOpenFile[]> = {}
   let persistedActiveFileIdByWorktree: Record<string, string> = {}
   let persistedMarkdownFrontmatterVisible: Record<string, boolean> = {}
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || openFiles.length > 0) {
+  if (openFiles.length > 0) {
     const editFiles = openFiles.filter((f) => f.mode === 'edit')
     const editFileIdsByWorktree: Record<string, Set<string>> = {}
     for (const f of editFiles) {

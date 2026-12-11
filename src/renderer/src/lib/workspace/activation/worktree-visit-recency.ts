@@ -5,7 +5,6 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordDraft } from '../../../store/record-transitions/keyed-record-transitions'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
@@ -79,27 +78,15 @@ export function removeWorktreeVisitEntriesForTargets(
       legacyIds.add(target.id)
     }
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const draft = recordDraft(timestamps)
-    for (const key of Object.keys(timestamps)) {
-      const rawId = getWorktreeIdFromVisitKey(key)
-      if (qualified.has(key) || legacyIds.has(rawId)) {
-        draft.delete(key)
-      }
-    }
-    return draft.finish()
-  }
-  let changed = false
-  const next: Record<string, number> = {}
-  for (const [key, timestamp] of Object.entries(timestamps)) {
+
+  const draft = recordDraft(timestamps)
+  for (const key of Object.keys(timestamps)) {
     const rawId = getWorktreeIdFromVisitKey(key)
     if (qualified.has(key) || legacyIds.has(rawId)) {
-      changed = true
-      continue
+      draft.delete(key)
     }
-    next[key] = timestamp
   }
-  return changed ? next : timestamps
+  return draft.finish()
 }
 
 /** Drop visit timestamps for a removed repo's worktrees (using recordDraft under main-owned layout). */
@@ -107,25 +94,13 @@ export function pruneRepoVisitTimestamps(
   timestamps: Record<string, number>,
   shouldRemove: (key: string, rawWorktreeId: string) => boolean
 ): Record<string, number> {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const draft = recordDraft(timestamps)
-    for (const id of Object.keys(timestamps)) {
-      if (shouldRemove(id, getWorktreeIdFromVisitKey(id))) {
-        draft.delete(id)
-      }
-    }
-    return draft.finish()
-  }
-  let next = timestamps
+  const draft = recordDraft(timestamps)
   for (const id of Object.keys(timestamps)) {
     if (shouldRemove(id, getWorktreeIdFromVisitKey(id))) {
-      if (next === timestamps) {
-        next = { ...timestamps }
-      }
-      delete next[id]
+      draft.delete(id)
     }
   }
-  return next
+  return draft.finish()
 }
 
 /**

@@ -1,6 +1,5 @@
 // Per-worktree editor/tab-bar selection map cleanup during worktree layout removal.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import type { GroupLayoutDrafts } from './collapse-emptied-kept-groups'
 import type {
@@ -8,12 +7,8 @@ import type {
   WorkspaceVisibleTabType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
-function finishSelectionRecord<T>(
-  draft: ReturnType<typeof recordDraft<T>>,
-  source: Record<string, T> | undefined
-): Record<string, T> {
-  const out = draft.finish()
-  return !ORCA_LAYOUT_OWNER_IS_MAIN && out === source ? { ...out } : out
+function finishSelectionRecord<T>(draft: ReturnType<typeof recordDraft<T>>): Record<string, T> {
+  return draft.finish()
 }
 
 export function buildRemovedWorktreeSelectionRecords(args: {
@@ -93,17 +88,10 @@ export function buildRemovedWorktreeSelectionRecords(args: {
       }
     }
   }
-  const tabBarOrders = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? ownerOrdersDraft.finish()
-    : Object.fromEntries(
-        Object.entries(ownerOrdersDraft.finish()).map(([id, order]) => [
-          id,
-          order.filter((item) => !removedContentIds.has(item) && !removedPlacementIds.has(item))
-        ])
-      )
+  const tabBarOrders = ownerOrdersDraft.finish()
   return {
-    activeFileIds: finishSelectionRecord(activeFilesDraft, args.currentActiveFiles),
+    activeFileIds: finishSelectionRecord(activeFilesDraft),
     tabBarOrders,
-    activeTypes: finishSelectionRecord(ownerActiveTypesDraft, args.currentActiveTypes)
+    activeTypes: finishSelectionRecord(ownerActiveTypesDraft)
   }
 }

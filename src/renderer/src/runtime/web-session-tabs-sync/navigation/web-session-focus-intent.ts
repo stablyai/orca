@@ -1,6 +1,5 @@
 // Status echoes also publish activeTabId and must not steal focus (#5435). Follow it only for matching client create/activate intent, retained per worktree until a matching snapshot arrives.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   webSessionIntentOwnerKey,
   type WebSessionIntentOwner
@@ -149,7 +148,7 @@ export function recordWebSessionFocusIntent(
     ...(trimmedLeafId ? { leafId: trimmedLeafId } : {}),
     ...(expectedCurrentLocalTabId !== undefined ? { expectedCurrentLocalTabId } : {}),
     ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {}),
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { recordedAt: Date.now() } : {})
+    recordedAt: Date.now()
   })
   while (pendingFocusByOwnerAndWorktree.size > MAX_WEB_SESSION_FOCUS_INTENTS) {
     const oldest = pendingFocusByOwnerAndWorktree.keys().next()

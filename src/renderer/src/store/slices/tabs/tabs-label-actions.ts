@@ -11,7 +11,6 @@ import {
 import { mirrorTabViewModeToHost, patchTerminalTabRow } from './tabs-host-mirroring'
 import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
 import { sendTabOrderToLayoutOwner } from './tab-order-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 // oxfmt-ignore
 import { replaceRecordEntries, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
 
@@ -197,7 +196,7 @@ export function createTabsLabelActions(
         }
       }
       // Switch point: main reorders the group first and its frame draws the new order.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !opts?.layoutOwnerHandled) {
+      if (!opts?.layoutOwnerHandled) {
         const state = get()
         for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
           const group = groups.find((candidate) => candidate.id === groupId)
@@ -238,14 +237,14 @@ export function createTabsLabelActions(
     setTabViewMode: (tabId, mode) => {
       const local = (): void => setTabViewModeHere(tabId, mode)
       // Switch point: main switches its copy first, then the window shows the same mode.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sendViewMode(tabId, mode, local)) {
+      if (!sendViewMode(tabId, mode, local)) {
         local()
       }
     },
 
     toggleTabViewMode: (tabId) => {
       // Switch point: as setTabViewMode, with the mode chosen before main is asked.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sendViewModeToggle(tabId)) {
+      if (!sendViewModeToggle(tabId)) {
         toggleTabViewModeHere(tabId)
       }
     },

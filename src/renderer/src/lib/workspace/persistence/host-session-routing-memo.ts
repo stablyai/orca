@@ -1,5 +1,4 @@
 // The last host routing, kept while its inputs are the same records.
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -89,15 +88,12 @@ export function memoizedHostSessionRouting(
 ): HostSessionRouting {
   const inputs = routingStateOf(state)
   if (last && ROUTING_FIELDS.every((field) => inputs[field] === last?.inputs[field])) {
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')
-    ) {
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
       verifyMemoizedHostRouting(inputs, last.routing, build)
     }
     return last.routing
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && last?.indexes && build === buildHostSessionRoutingFresh) {
+  if (last?.indexes && build === buildHostSessionRoutingFresh) {
     const nextIndexes = tryUpdateRoutingIndexesIncrementally(last.inputs, last.indexes, inputs)
     if (nextIndexes) {
       const routing = createHostSessionRoutingFromIndexes(inputs, nextIndexes)

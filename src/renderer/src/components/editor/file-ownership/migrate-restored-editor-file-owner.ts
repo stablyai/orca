@@ -14,7 +14,6 @@ import { requestEditorSaveQuiesce } from '../autosave/editor-autosave'
 import type { RestoredEditorOwnerResult as RestoredEditorOwnerMigrationResult } from '@/store/slices/editor/types/restored-editor-owner'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function restoredOwnerMigrationErrorMessage(
   reason: Extract<RestoredEditorOwnerMigrationResult, { ok: false }>['reason']
@@ -38,9 +37,6 @@ export function migrateRestoredEditorFileOwner(
   route: RuntimeWorkspaceFileRoute,
   runtimeEnvironmentId: string | null
 ): Promise<RestoredEditorOwnerMigrationResult> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return migrateOnce(fileId, route, runtimeEnvironmentId)
-  }
   const running = inFlight.get(fileId)
   if (running) {
     return running
@@ -87,9 +83,9 @@ async function migrateOnce(
     throw error
   }
   // Wait for pending opens so main rekeys every tab instead of leaving undrawn tabs on the old ID.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await pendingTabsOfFileAnswered(source.worktreeId, fileId)
-  }
+
+  await pendingTabsOfFileAnswered(source.worktreeId, fileId)
+
   const currentState = useAppStore.getState()
   const currentSource = currentState.openFiles.find((file) => file.id === fileId)
   const currentRoute = currentSource
@@ -117,7 +113,7 @@ async function migrateOnce(
     targetOperationProvenance
   })
   // A successful main-owned move must arrive in its frame before callers use the rekeyed file.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && result.ok && !(await contentRekeyOutcome([result.fileId]))) {
+  if (result.ok && !(await contentRekeyOutcome([result.fileId]))) {
     return { ok: false, reason: 'owner-changed' }
   }
   return result

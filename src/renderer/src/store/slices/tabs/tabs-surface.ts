@@ -1,5 +1,4 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
 import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -134,9 +133,6 @@ function withActiveWorktreeValue<T>(
   worktreeId: string,
   value: T
 ): Record<string, T> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { ...record, [worktreeId]: value }
-  }
   // Unchanged entries keep the map identity so session persistence does not rebuild 1,800-key maps.
   if (
     (value === null && record[worktreeId] == null) ||

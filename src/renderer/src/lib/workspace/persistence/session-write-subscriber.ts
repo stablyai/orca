@@ -24,7 +24,6 @@ import {
 } from './session-write-flush-runner'
 import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
 import { onPureClientPartitionUnfrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   projectLastKnownRelayPtyIdForSession,
   projectPtyIdsByTabIdForSession
@@ -287,19 +286,17 @@ export function createSessionWriteSubscriber({
   evaluateSessionState(store.getState())
   const unsub = store.subscribe(evaluateSessionState)
   // On downgrade/unfreeze, force a full save so changes made while frozen write back to runtime:* (S6).
-  const unsubUnfrozen = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? onPureClientPartitionUnfrozen((environmentId) => {
-        onPureClientUnfrozen?.(environmentId)
-        if (hydrating || !shouldPersistWorkspaceSession(store.getState())) {
-          return
-        }
-        for (const field of SESSION_RELEVANT_FIELDS) {
-          runner.markPending(field, 'whole')
-        }
-        runner.carryDeferredFields()
-        runner.armFlushTimer()
-      })
-    : () => {}
+  const unsubUnfrozen = onPureClientPartitionUnfrozen((environmentId) => {
+    onPureClientUnfrozen?.(environmentId)
+    if (hydrating || !shouldPersistWorkspaceSession(store.getState())) {
+      return
+    }
+    for (const field of SESSION_RELEVANT_FIELDS) {
+      runner.markPending(field, 'whole')
+    }
+    runner.carryDeferredFields()
+    runner.armFlushTimer()
+  })
 
   return () => {
     unsubUnfrozen()

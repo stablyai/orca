@@ -2,7 +2,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   TERMINAL_TITLE_SCOPE,
@@ -74,7 +73,7 @@ export const [TERMINAL_LAYOUTS_KEYED_FIELD] = SEAM_TERMINAL_LAYOUT_KEYED_FIELDS
 
 export const KEYED_OUTPUT_FIELDS: ReadonlySet<string> = new Set([
   ...TITLE_OUTPUT_FIELDS,
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? [TERMINAL_LAYOUTS_KEYED_FIELD] : []),
+  TERMINAL_LAYOUTS_KEYED_FIELD,
   ...GLOBAL_KEYED_SESSION_FIELDS,
   ...DIRECT_WORKTREE_KEYED_FIELDS,
   ...SEAM_FILTERED_WORKTREE_KEYED_FIELDS
@@ -84,7 +83,7 @@ export function isKeyedSessionInput(input: string): boolean {
   return (
     input === TERMINAL_TITLE_SCOPE ||
     input === UNIFIED_TITLE_SCOPE ||
-    (ORCA_LAYOUT_OWNER_IS_MAIN && input === TERMINAL_LAYOUTS_KEYED_FIELD) ||
+    input === TERMINAL_LAYOUTS_KEYED_FIELD ||
     GLOBAL_KEYED_SESSION_FIELDS.has(input) ||
     DIRECT_WORKTREE_KEYED_FIELDS.has(input) ||
     input === ACTIVE_GROUP_KEYED_FIELD ||
@@ -122,7 +121,7 @@ export function keyedWriteHosts(
   }
   if (
     DIRECT_WORKTREE_KEYED_FIELDS.has(input) ||
-    (ORCA_LAYOUT_OWNER_IS_MAIN && input === TERMINAL_LAYOUTS_KEYED_FIELD) ||
+    input === TERMINAL_LAYOUTS_KEYED_FIELD ||
     input === ACTIVE_TAB_TYPE_KEYED_FIELD ||
     input === ACTIVE_FILE_ID_KEYED_FIELD
   ) {

@@ -6,7 +6,6 @@ import {
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
@@ -192,7 +191,7 @@ export function buildLayoutFrameStorePatch(
   const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
     if (keeps(file)) {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && file.isUntitled === true && built.openFiles.length > 0) {
+      if (file.isUntitled === true && built.openFiles.length > 0) {
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
         if (builtFile !== undefined && builtFile.isUntitled !== true) {

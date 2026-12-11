@@ -3,7 +3,6 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import {
   collectAmbiguousTerminalTabIds,
   getLiveFolderWorkspaceIds,
-  getMobileSessionWorktreeIds,
   graphState,
   jsonContentEquals,
   mobilePublicationEpoch
@@ -35,7 +34,6 @@ import {
   readMobileSessionWorkspaceSources
 } from './mobile-session-dirty-workspaces'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -53,19 +51,16 @@ export function buildMobileSessionTabSnapshots(
     precomputedPublicationInputs ?? mobileSessionPublicationInputs(state, systemPrefersDark)
   const { browserTabsByWorktree, openFileIndexes } = publicationInputs
   const sources = { state, publication: publicationInputs, ambiguousTerminalTabIds }
-  let previousWorktreeIds: ReadonlySet<string> | null = null
-  let worktreeIds: ReadonlySet<string>
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    worktreeIds = resolveNonMainMobileWorkspaces(state, browserTabsByWorktree)
-    if (worktreeIds.size === 0) {
-      graphState.mobileSessionSnapshotCacheByWorktree.clear()
-      graphState.mobileSessionPublicationSources = sources
-      return []
-    }
-  } else {
-    previousWorktreeIds = graphState.cachedMobileSessionWorktreeIds?.ids ?? null
-    worktreeIds = getMobileSessionWorktreeIds(state, browserTabsByWorktree)
+  const worktreeIds: ReadonlySet<string> = resolveNonMainMobileWorkspaces(
+    state,
+    browserTabsByWorktree
+  )
+  if (worktreeIds.size === 0) {
+    graphState.mobileSessionSnapshotCacheByWorktree.clear()
+    graphState.mobileSessionPublicationSources = sources
+    return []
   }
+
   const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
   const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
   const { dirty: dirtyWorkspaces, workspaceKeyedSourcesNeedScan } =
@@ -200,7 +195,6 @@ export function buildMobileSessionTabSnapshots(
       const unifiedEditorTabs = inputs.unifiedTabs.filter(
         (tab) => tab.contentType === 'editor' || tab.contentType === 'diff'
       )
-      const unifiedEditorFileIds = new Set(unifiedEditorTabs.map((tab) => tab.entityId))
       for (const unifiedTab of unifiedEditorTabs) {
         if (emittedEditorTabIds.has(unifiedTab.id)) {
           continue
@@ -215,21 +209,6 @@ export function buildMobileSessionTabSnapshots(
         tabs.push(fallbackTab)
         fallbackEditorTabs.push({ tabId: fallbackTab.id, groupId: unifiedTab.groupId })
         emittedEditorTabIds.add(unifiedTab.id)
-      }
-      // Switch point: a row goes out under its tab id only, the id main's layout resolves (L280).
-      const tablessFiles = ORCA_LAYOUT_OWNER_IS_MAIN ? [] : openFilesForWorktree.values()
-      for (const file of tablessFiles) {
-        if (!isMobilePublishableOpenFile(file) || emittedEditorFileIds.has(file.id)) {
-          continue
-        }
-        if (unifiedEditorFileIds.has(file.id)) {
-          emittedEditorFileIds.add(file.id)
-          continue
-        }
-        const fallbackTab = buildMobileMarkdownTab(inputs, file) ?? buildMobileFileTab(inputs, file)
-        tabs.push(fallbackTab)
-        fallbackEditorTabs.push({ tabId: fallbackTab.id, groupId: null })
-        emittedEditorFileIds.add(file.id)
       }
     }
 
@@ -285,14 +264,9 @@ export function buildMobileSessionTabSnapshots(
     })
     snapshots.push(snapshot)
   }
-  if (
-    previousWorktreeIds !== worktreeIds ||
-    graphState.mobileSessionSnapshotCacheByWorktree.size > worktreeIds.size
-  ) {
-    for (const worktreeId of graphState.mobileSessionSnapshotCacheByWorktree.keys()) {
-      if (!worktreeIds.has(worktreeId)) {
-        graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
-      }
+  for (const worktreeId of graphState.mobileSessionSnapshotCacheByWorktree.keys()) {
+    if (!worktreeIds.has(worktreeId)) {
+      graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
     }
   }
   // Recorded last: a build that throws midway leaves the next one comparing against older sources.

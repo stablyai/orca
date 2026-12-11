@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   readRuntimeStatuses,
@@ -130,8 +129,7 @@ export function createWebRuntimeBrowserCreationContext(
     hostSupportsKnownPageId,
     expectsClientHosting,
     // Switch point: only a layout-owner build draws server workspaces from frames.
-    frameDrawn:
-      ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
+    frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,
     createdPageId: null,

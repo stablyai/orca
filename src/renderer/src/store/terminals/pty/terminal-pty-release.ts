@@ -3,7 +3,6 @@ import {
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
 import { getFirstTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
@@ -52,7 +51,7 @@ export function createTerminalPtyReleaseActions(
           void _unused
           // Why: binding pins tab.ptyId to the tab's first live PTY; closing a split must not move it (a tab change forces a whole save).
           const nextTabPtyId =
-            ORCA_LAYOUT_OWNER_IS_MAIN && tab.ptyId && remainingPtyIds.includes(tab.ptyId)
+            tab.ptyId && remainingPtyIds.includes(tab.ptyId)
               ? tab.ptyId
               : (remainingPtyIds.at(-1) ?? null)
           const shouldRetainActivationSpawn =

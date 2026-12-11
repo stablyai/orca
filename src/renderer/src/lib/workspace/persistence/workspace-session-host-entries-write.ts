@@ -25,7 +25,6 @@ import type { WorkspaceTabOwnerCatalog } from '../../../../../shared/workspace-s
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
 import type { DesktopRelayApi } from './desktop-relay-writes'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   clearWindowLayoutCopyUnsettled,
   entriesWithMainOwnedView,
@@ -140,38 +139,34 @@ export function patchHostSlice(
 ): Promise<CarriedRelayStatus | void> {
   if (!acknowledged || !api.patchEntries) {
     const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const whole = patchWithMainOwnedView(hostId, slice)
-      return api.patch(whole.patch, target, whole.view)
-    }
-    return api.patch(slice, target)
+
+    const whole = patchWithMainOwnedView(hostId, slice)
+    return api.patch(whole.patch, target, whole.view)
   }
   const diff = acknowledged.diff(hostId, slice)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    prepareDiffPatch?.(diff.patch)
-    if (isEmptyEntriesPatch(diff.patch) && !relays) {
-      diff.acknowledge()
-      return Promise.resolve(undefined)
-    }
-    const { patch, view, isWholeView } = entriesWithMainOwnedView(hostId, slice, diff.patch, {
-      hasResentKeys: diff.hasResentKeys
-    })
-    if (isEmptyEntriesPatch(patch) && !relays && !view) {
-      diff.acknowledge()
-      return Promise.resolve(undefined)
-    }
-    return sendHostEntries(
-      api.patchEntries,
-      { ...diff, patch },
-      hostId,
-      acknowledged,
-      relays,
-      view,
-      undefined,
-      isWholeView
-    )
+
+  prepareDiffPatch?.(diff.patch)
+  if (isEmptyEntriesPatch(diff.patch) && !relays) {
+    diff.acknowledge()
+    return Promise.resolve(undefined)
   }
-  return sendHostEntries(api.patchEntries, diff, hostId, acknowledged, relays, undefined)
+  const { patch, view, isWholeView } = entriesWithMainOwnedView(hostId, slice, diff.patch, {
+    hasResentKeys: diff.hasResentKeys
+  })
+  if (isEmptyEntriesPatch(patch) && !relays && !view) {
+    diff.acknowledge()
+    return Promise.resolve(undefined)
+  }
+  return sendHostEntries(
+    api.patchEntries,
+    { ...diff, patch },
+    hostId,
+    acknowledged,
+    relays,
+    view,
+    undefined,
+    isWholeView
+  )
 }
 
 /** Send one partition's entries diff and record main's answer: acknowledged when it took them,
@@ -186,29 +181,24 @@ export function sendHostEntries(
   onSkipped?: () => void,
   isWholeView = false
 ): Promise<CarriedRelayStatus | void> {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && isEmptyEntriesPatch(patch) && !relays && !view) {
+  if (isEmptyEntriesPatch(patch) && !relays && !view) {
     acknowledge()
     return Promise.resolve(undefined)
   }
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
   // Switch-off still sends empty saves so main's noteWindowSessionSaveUnchanged sees them; switch-on re-lists evicted pages directly on eviction.
-  return (
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? patchEntries(patch, target, relays, view)
-      : patchEntries(patch, target, relays)
-  ).then(
+  return patchEntries(patch, target, relays, view).then(
     (result): CarriedRelayStatus | void => {
       if (result.status === 'skipped') {
         acknowledged.forget(hostId)
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          markWindowLayoutCopyUnsettled(hostId)
-        }
+
+        markWindowLayoutCopyUnsettled(hostId)
+
         onSkipped?.()
       } else {
         acknowledge()
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          clearWindowLayoutCopyUnsettled(hostId, isWholeView)
-        }
+
+        clearWindowLayoutCopyUnsettled(hostId, isWholeView)
       }
       if (result.normalizedFields?.length) {
         acknowledged.forget(hostId, result.normalizedFields)
@@ -220,9 +210,9 @@ export function sendHostEntries(
     },
     (error: unknown) => {
       acknowledged.forget(hostId)
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        markWindowLayoutCopyUnsettled(hostId)
-      }
+
+      markWindowLayoutCopyUnsettled(hostId)
+
       throw error
     }
   )

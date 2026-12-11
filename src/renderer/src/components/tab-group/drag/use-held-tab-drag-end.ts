@@ -3,7 +3,6 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { DragEndEvent } from '@dnd-kit/core'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TabDragActivationSnapshot } from '../../../store/slices/tabs/tabs-slice-contract'
 import type { TabGroupPanelGeometrySnapshot } from './tab-group-panel-split-target'
 import type { TabDragItemData } from './tab-drag-data'
@@ -67,7 +66,7 @@ export function useHeldTabDragEnd({
 
   const holdDragEnd = useCallback<HoldTabDragEndHandler>(
     (event, completeEnd) => {
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !tabDragActiveRef.current) {
+      if (!tabDragActiveRef.current) {
         return false
       }
       let settled = false
@@ -184,7 +183,7 @@ export function useHeldTabDragEnd({
   )
 
   return {
-    holdDragEnd: ORCA_LAYOUT_OWNER_IS_MAIN ? stableHoldDragEnd : undefined,
+    holdDragEnd: stableHoldDragEnd,
     abortHeldDragEnd,
     consumeHeldDragEnd
   }

@@ -23,7 +23,6 @@ import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { omitFileKeys } from '../buffers/editor-draft-state'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function createCloseFileAction(
   set: EditorSet,
@@ -105,16 +104,13 @@ export function createCloseFileAction(
       }
 
       // Switch point: the tab's place is read before main's frame drops the tab.
-      const closedPosition =
-        ORCA_LAYOUT_OWNER_IS_MAIN && preClose
-          ? getRecentlyClosedTabPosition(get(), placementId ?? preClose.worktreeId, fileId)
-          : undefined
+      const closedPosition = preClose
+        ? getRecentlyClosedTabPosition(get(), placementId ?? preClose.worktreeId, fileId)
+        : undefined
       const cleanUp = (): void => {
         set((s) => {
           // Switch point: the frame that dropped the tab may have dropped its record already.
-          const closedFile =
-            s.openFiles.find((f) => f.id === fileId) ??
-            (ORCA_LAYOUT_OWNER_IS_MAIN ? preClose : undefined)
+          const closedFile = s.openFiles.find((f) => f.id === fileId) ?? preClose
           const newFiles = s.openFiles.filter((f) => !fileIdsToClose.has(f.id))
           const newEditorDrafts = omitFileKeys(s.editorDrafts, fileIdsToClose)
           const newFrameEditorDraftsByFileId = omitFileKeys(
@@ -242,9 +238,7 @@ export function createCloseFileAction(
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
             const stack = s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? []
-            const position = ORCA_LAYOUT_OWNER_IS_MAIN
-              ? closedPosition
-              : getRecentlyClosedTabPosition(s, wtRecent, fileId)
+            const position = closedPosition
             nextRecentlyClosed = {
               ...s.recentlyClosedEditorTabsByWorktree,
               [wtRecent]: [
@@ -306,7 +300,7 @@ export function createCloseFileAction(
       }
 
       // Switch point: the file's content goes once main's frame dropped its tabs; a refusal keeps both.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && unifiedTabIdsToClose.length > 0) {
+      if (unifiedTabIdsToClose.length > 0) {
         closeFileTabsThroughLayoutOwner(
           get,
           unifiedTabIdsToClose,
