@@ -13,7 +13,11 @@ describe('mouse history side buttons and Linux worktree history defaults', () =>
     browserViewport.setAttribute('data-browser-page-viewport-id', 'page-1')
     const browserInner = document.createElement('img')
     browserViewport.appendChild(browserInner)
-    document.body.append(chrome, browserViewport)
+    const remoteViewport = document.createElement('div')
+    remoteViewport.setAttribute('data-browser-page-mouse-history', '')
+    const remoteInner = document.createElement('img')
+    remoteViewport.appendChild(remoteInner)
+    document.body.append(chrome, browserViewport, remoteViewport)
 
     try {
       // Back and Forward on Orca chrome fire on release and prevent default browser navigation.
@@ -35,12 +39,14 @@ describe('mouse history side buttons and Linux worktree history defaults', () =>
       expect(navigated).toEqual(['back', 'forward'])
 
       // Press inside a browser viewport yields to the page, even if released over Orca chrome.
-      const pageDown = new MouseEvent('mousedown', { button: 3, bubbles: true, cancelable: true })
-      const chromeUp = new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true })
-      browserInner.dispatchEvent(pageDown)
-      chrome.dispatchEvent(chromeUp)
-      expect(pageDown.defaultPrevented).toBe(false)
-      expect(navigated).toEqual(['back', 'forward'])
+      for (const pageTarget of [browserInner, remoteInner]) {
+        const pageDown = new MouseEvent('mousedown', { button: 3, bubbles: true, cancelable: true })
+        const chromeUp = new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true })
+        pageTarget.dispatchEvent(pageDown)
+        chrome.dispatchEvent(chromeUp)
+        expect(pageDown.defaultPrevented).toBe(false)
+        expect(navigated).toEqual(['back', 'forward'])
+      }
 
       // Blur disarms an in-flight press.
       chrome.dispatchEvent(
@@ -64,6 +70,7 @@ describe('mouse history side buttons and Linux worktree history defaults', () =>
       uninstall()
       chrome.remove()
       browserViewport.remove()
+      remoteViewport.remove()
     }
   })
 

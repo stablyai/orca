@@ -11,6 +11,7 @@ export type MouseHistoryDirection = 'back' | 'forward'
 const BROWSER_PAGE_SURFACE_SELECTOR = [
   'webview',
   '[data-browser-page-viewport-id]',
+  '[data-browser-page-mouse-history]',
   '[data-browser-page-scroller]',
   `[${BROWSER_ANNOTATE_SURFACE_ATTRIBUTE}]`
 ].join(', ')
