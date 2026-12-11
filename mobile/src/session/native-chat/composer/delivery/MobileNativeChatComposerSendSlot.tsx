@@ -80,7 +80,7 @@ export function MobileNativeChatComposerSendSlot({
       (agentSessionInteractionCommand(agent ?? '', value) !== null &&
         draftScopeKey != null &&
         readMobileNativeChatPickedSkills(draftScopeKey).some(
-          (skill) => value.trimEnd() === `/${skill.name}`
+          (skill) => value.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase()
         )) ||
       !isStructuredAgentSessionHostCommand(
         value,

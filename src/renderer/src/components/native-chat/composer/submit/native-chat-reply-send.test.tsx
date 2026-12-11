@@ -41,24 +41,52 @@ const target = {
  *  `/plan` is listed too, as a catalog that names the plan-mode skill does. */
 const AGENT_COMMANDS = [{ name: 'compact' }, { name: 'ship' }, { name: 'plan' }]
 
-function fixture(accept: boolean | (() => Promise<boolean>)) {
+const INTERACTION_MODE_SNAPSHOT = [
+  {
+    id: 'interactionMode',
+    label: 'Mode',
+    category: 'mode' as const,
+    kind: {
+      type: 'select' as const,
+      currentValue: 'default',
+      choices: [
+        { value: 'default', label: 'Build' },
+        { value: 'plan', label: 'Plan' }
+      ]
+    },
+    valueSource: 'default' as const,
+    transport: 'agent-session' as const,
+    settable: true
+  }
+]
+
+function fixture(
+  accept: boolean | (() => Promise<boolean>),
+  options: {
+    interactionMode?: boolean
+    setOption?: (id: string, value: string | boolean) => Promise<boolean>
+  } = {}
+) {
+  const snapshot = options.interactionMode ? INTERACTION_MODE_SNAPSHOT : []
+  const setOption = vi.fn(options.setOption ?? (async () => true))
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
     send: vi.fn(() => (typeof accept === 'function' ? accept() : accept)),
-    dispatchCommand: (text) =>
+    dispatchCommand: vi.fn((text) =>
       dispatchStructuredAgentSessionComposerCommand(text, {
         agent: 'codex',
-        snapshot: [],
+        snapshot,
         invokeAction: async () => true,
-        setOption: async () => true
-      }),
+        setOption
+      })
+    ),
     optionsSurface: {
-      getSnapshot: () => [],
+      getSnapshot: () => snapshot,
       setOption: vi.fn(),
       invokeAction: vi.fn(),
       subscribe: () => () => {}
     },
-    optionSnapshot: [],
+    optionSnapshot: snapshot,
     onError: vi.fn(),
     runtime: 'local',
     sessionId: 'reply',
@@ -80,6 +108,7 @@ function fixture(accept: boolean | (() => Promise<boolean>)) {
   })
   return {
     transport,
+    setOption,
     send: (text: string, images: { id: string; path: string }[] = []) =>
       hook.result.current(text, images)
   }
@@ -288,6 +317,82 @@ describe('replying to a message from a structured chat', () => {
       await send('/plan')
     })
     expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['/plan'])
+    expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+  })
+
+  it('/plan <prompt> switches to plan mode first, quotes the stripped prompt, allows attachments, and leaves /plan /ship unquoted', async () => {
+    const image = [{ id: 'img-1', path: '/tmp/shot.png' }]
+    setNativeChatReplyTarget(scope, target)
+    const first = fixture(true, { interactionMode: true })
+    await act(async () => {
+      expect(await first.send('/plan why blue?', image)).toBe(true)
+    })
+    expect(first.setOption).toHaveBeenCalledWith('interactionMode', 'plan')
+    expect(vi.mocked(first.transport.send).mock.calls[0]?.slice(0, 2)).toEqual([
+      quoted('why blue?'),
+      image
+    ])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+    cleanup()
+
+    setNativeChatReplyTarget(scope, target)
+    const second = fixture(true, { interactionMode: true })
+    await act(async () => {
+      expect(await second.send('/plan /ship')).toBe(true)
+    })
+    expect(second.setOption).toHaveBeenCalledWith('interactionMode', 'plan')
+    expect(vi.mocked(second.transport.send).mock.calls.map((call) => call[0])).toEqual(['/ship'])
+    expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+  })
+
+  it('/plan <prompt> aborts without sending and keeps the reply when switching to plan mode is refused', async () => {
+    setNativeChatReplyTarget(scope, target)
+    const { setOption, transport, send } = fixture(true, {
+      interactionMode: true,
+      setOption: async () => false
+    })
+    await act(async () => {
+      expect(await send('/plan why blue?')).toBe(false)
+    })
+    expect(setOption).toHaveBeenCalledWith('interactionMode', 'plan')
+    expect(transport.send).not.toHaveBeenCalled()
+    expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
+  })
+
+  it('a picked /plan skill chip followed by prompt text sends verbatim with its skill ref and does not switch mode', async () => {
+    setNativeChatReplyTarget(scope, target)
+    updateNativeChatComposerDraft(
+      scope,
+      {
+        text: '/plan why blue?',
+        document: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                {
+                  type: 'nativeChatSkill',
+                  attrs: { token: '/plan', path: '/skills/plan/SKILL.md' }
+                },
+                { type: 'text', text: ' why blue?' }
+              ]
+            }
+          ]
+        }
+      },
+      'immediate'
+    )
+    const { setOption, transport, send } = fixture(true, { interactionMode: true })
+    await act(async () => {
+      expect(await send('/plan why blue?')).toBe(true)
+    })
+    expect(setOption).not.toHaveBeenCalled()
+    expect(vi.mocked(transport.send).mock.calls[0]).toEqual([
+      '/plan why blue?',
+      [],
+      { skills: [{ name: 'plan', path: '/skills/plan/SKILL.md' }] }
+    ])
     expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
   })
 })

@@ -125,4 +125,63 @@ describe('dispatchNativeChatStructuredComposerText', () => {
       revealsTranscript: false
     })
   })
+
+  it('switches interaction mode before sending and aborts without sending if mode switch fails or message is oversized', async () => {
+    const makeTransport = (
+      overrides: Partial<Pick<NativeChatStructuredComposerTransport, 'dispatchCommand' | 'send'>>
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only dispatchCommand and send here.
+      ({
+        dispatchCommand: vi.fn(async () => ({ handled: true, accepted: true, error: null })),
+        send: vi.fn(() => true),
+        ...overrides
+      }) as unknown as NativeChatStructuredComposerTransport
+
+    const order: string[] = []
+    const okTransport = makeTransport({
+      dispatchCommand: vi.fn(async (text: string) => {
+        order.push(`cmd:${text}`)
+        return { handled: true, accepted: true, error: null }
+      }),
+      send: vi.fn((text: string) => {
+        order.push(`send:${text}`)
+        return true
+      })
+    })
+    const ok = await dispatchNativeChatStructuredComposerText(okTransport, 'foo', [], [], {
+      interactionModeCommand: '/plan'
+    })
+    expect(ok).toEqual({ accepted: true, error: null, revealsTranscript: true })
+    expect(order).toEqual(['cmd:/plan', 'send:foo'])
+    expect(okTransport.send).toHaveBeenCalledWith('foo', [])
+
+    const onPending = vi.fn()
+    const refusedTransport = makeTransport({
+      dispatchCommand: vi.fn(async () => ({ handled: true, accepted: false, error: null }))
+    })
+    expect(
+      await dispatchNativeChatStructuredComposerText(
+        refusedTransport,
+        'foo',
+        [],
+        [],
+        { interactionModeCommand: '/plan' },
+        onPending
+      )
+    ).toEqual({ accepted: false, error: null, revealsTranscript: false })
+    expect(refusedTransport.send).not.toHaveBeenCalled()
+    expect(onPending).not.toHaveBeenCalled()
+
+    const oversizedTransport = makeTransport({})
+    const oversized = await dispatchNativeChatStructuredComposerText(
+      oversizedTransport,
+      'a'.repeat(300_000),
+      [],
+      [],
+      { interactionModeCommand: '/plan' }
+    )
+    expect(oversized.accepted).toBe(false)
+    expect(oversizedTransport.dispatchCommand).not.toHaveBeenCalled()
+    expect(oversizedTransport.send).not.toHaveBeenCalled()
+  })
 })
