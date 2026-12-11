@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineageSource } from '../../../../../../shared/sidebar-list/worktree-lineage-range'
+import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
@@ -43,7 +44,7 @@ export type WorktreeCardProps = {
   contentIndent?: number
   flushSurface?: boolean
   lineageChildCount?: number
-  lineageChildWorktreeIds?: readonly string[]
+  lineageChildRefs?: readonly LineageChildRef[]
   lineageCollapsed?: boolean
   /** Workspaces nested under this one; the 2.0 card rolls up their latest time and, when collapsed, their exceptions. */
   lineageDescendantIdentities?: WorktreeLineageSource

@@ -7,6 +7,11 @@ import { buildRuntimePtySpawnOptions } from './spawn-options'
 import { commitRuntimePtySpawn } from './spawn-commit'
 import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'
 import {
+  rememberWindowsFallbackLockProvenPty,
+  takeRuntimeWindowsFallbackSpawn
+} from '../host-env/codex-restart-runtime'
+import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+import {
   commitRuntimeSpawnHiddenDelivery,
   markRuntimeSpawnHiddenBeforeSpawn,
   releaseRuntimeSpawnPreSpawnHiddenMark
@@ -33,16 +38,25 @@ export async function spawnPtyFromRuntimeController(
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
         ctx.env = ctx.spawnOptions.env
+        ctx.antigravityLaunchAccountId = undefined
+        ctx.antigravityLaunchSelectionRevision = undefined
       },
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,
-      beforeProviderSpawn: () => markRuntimeSpawnHiddenBeforeSpawn(ctx),
+      replacedPaneOwner: ctx.replacedPaneOwner,
+      beforeProviderSpawn: () => {
+        args.onBeforeProviderSpawn?.()
+        markRuntimeSpawnHiddenBeforeSpawn(ctx)
+      },
       reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()
     }),
     commit: () => {
       if (!ctx.result.isReattach) {
         Object.assign(ctx.result, {
           ...(ctx.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
+          ...(ctx.antigravityAccountNotice
+            ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
+            : {}),
           launchConfig: ctx.args.launchConfig,
           launchAgent: ctx.args.launchAgent,
           launchToken: ctx.args.launchToken,
@@ -55,9 +69,16 @@ export async function spawnPtyFromRuntimeController(
     },
     onCommitted: () => commitRuntimeSpawnHiddenDelivery(ctx),
     releaseHiddenMark: () => releaseRuntimeSpawnPreSpawnHiddenMark(ctx),
-    adoption: () => ({ completed: args.adoptedStablePane })
+    // A restart's dead binding stays until the fresh bind swaps it, so the pane is never shown unbound.
+    adoption: () => ({
+      completed: args.adoptedStablePane,
+      keepAbsentBinding: keepsAbsentBindingForSwap(ctx)
+    })
   })
   const result = requireAcceptedSpawn(outcome)
+  if (takeRuntimeWindowsFallbackSpawn(ctx) && result.id) {
+    rememberWindowsFallbackLockProvenPty(result.id)
+  }
   let stablePaneOwner = result.stablePaneOwner
   if (outcome.owner && args.worktreeId) {
     const handle = stablePaneOwner?.handle ?? outcome.owner.handle ?? args.preAllocatedHandle

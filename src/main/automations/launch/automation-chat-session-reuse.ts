@@ -4,6 +4,7 @@ import type {
   AutomationChatAgentLaunch
 } from './automation-chat-agent-launch'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AUTOMATION_AGENT_CALLER, automationRunOperationId } from './automation-run-operation'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -16,7 +17,7 @@ import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/back
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
-  { automation, run, runs }: AutomationChatLaunchRequest
+  { automation, run, runs, gate }: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch | null> {
   let preparationError: { error: unknown } | undefined
   const store = await runtime.openAgentSessionRecordStore().catch((error: unknown) => {
@@ -66,27 +67,37 @@ export async function reuseAutomationChat(
       }
       if (
         current.provider !== automation.agentId ||
-        current.location.workspaceId !== automation.workspaceId
+        // Either drive-separator spelling names the same workspace.
+        !automation.workspaceId ||
+        windowsDriveSeparatorKey(current.location.workspaceId) !==
+          windowsDriveSeparatorKey(automation.workspaceId)
       ) {
         continue
       }
-      target.workspaceId = current.location.workspaceId
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')
       }
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
+      gate.check()
       const sent = await host.send(
         { callerKey },
-        structuredAgentSessionMessageSendMutation({
-          sessionId: id,
-          clientOperationId: operationId,
-          expectedRuntimeFence: current.currentFence,
-          delivery: 'queue-if-active',
-          body: structuredAgentSessionSendBody(automation.prompt, [])
-        })
+        {
+          ...structuredAgentSessionMessageSendMutation({
+            sessionId: id,
+            clientOperationId: operationId,
+            expectedRuntimeFence: current.currentFence,
+            delivery: 'queue-if-active',
+            body: structuredAgentSessionSendBody(automation.prompt, [])
+          }),
+          // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
+          beforeRun: gate.check,
+          admitting: gate.check,
+          admitted: () => gate.accept({ ...target })
+        }
       )
       if (sent.ok) {
+        gate.accept({ ...target })
         await openReusedAutomationChat(runtime, host, id)
         return target
       }
@@ -103,6 +114,7 @@ export async function reuseAutomationChat(
       }
       throw new Error('send refused')
     } catch (error) {
+      gate.check()
       const accepted = await automationRunAcceptedTarget(
         runtime,
         run,
@@ -110,6 +122,7 @@ export async function reuseAutomationChat(
         error,
         automation.agentId
       )
+      gate.accept({ ...accepted })
       if (host && accepted.chatSessionId) {
         await openReusedAutomationChat(runtime, host, accepted.chatSessionId)
       }
@@ -121,7 +134,7 @@ export async function reuseAutomationChat(
 
 /** A closed chat still receives the queued prompt, so publish that tab without taking focus. */
 async function openReusedAutomationChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab'>,
+  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<void> {

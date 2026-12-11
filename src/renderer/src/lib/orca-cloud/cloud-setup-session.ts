@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { teamSwitchFailedCopy } from '@/components/sidebar/account-menu/switch-active-team'
 import { onCloudSetupReturn } from './cloud-setup-return'
+import { showAccountSwitchRefusal } from './account-switch-refusal'
 import type {
   CloudSetupNeed,
   CloudSetupSession,
@@ -235,6 +236,11 @@ export async function startCloudSetupSession(request: {
   }
   if (result.status === 'cancelled') {
     // The user stopped the sign-in: nothing else may open a browser on their behalf.
+    return { cancelled: true }
+  }
+  if (result.status === 'failed' && result.accountSwitchRefused) {
+    // Not a setup failure: reopening sign-in would be refused the same way, so say why and stop.
+    showAccountSwitchRefusal(result.error)
     return { cancelled: true }
   }
   if (result.status !== 'opened') {

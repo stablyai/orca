@@ -13,6 +13,9 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { isSubagentBlock } from '../../../../shared/native-chat/native-chat-types'
+import { normalizeSubagentState } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { helperView } from './codex-history-helper-view'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
@@ -31,6 +34,9 @@ export type CodexHistoryJournalView = {
   known: ReadonlySet<string>
   terminal?: ReadonlySet<string>
   assistants?: ReadonlySet<string>
+  /** Turns with a tool row still saved as running: a later read may hold its end (a background
+   *  command that finished while no app watched), so they are read again. */
+  openTools?: ReadonlySet<string>
   /** Latest represented turn by journal position, including within a batch. */
   latest: string | null
   latestPosition: AgentJournalPosition | null
@@ -38,20 +44,43 @@ export type CodexHistoryJournalView = {
   /** Proven transcript origin, independent of subsequently imported provider identities. */
   importedAt: number | null
   covered?: ReadonlySet<string>
+  /** Settled turns are told by Codex's order, not the journal's (a helper's rows are in arrival order). */
+  newestOpen?: boolean
   origin?: unknown
   unresolvedOrigin: boolean
+  /** Subagents whose saved card still reads working, by their parent (null: the chat's agent). */
+  workingHelpers?: ReadonlyMap<string, string | null>
+  /** The chat ever ran a subagent (a saved card in any state). */
+  hadHelpers?: boolean
+  /** Subagents whose saved card reads settled. */
+  settledHelpers?: ReadonlySet<string>
 }
 
+/** `helper`: the view of one helper's thread, from the rows it produced. `helperCards`: also
+ *  collect the chat's subagent cards (for its helpers' rebuild). */
 export async function readCodexHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
   threadId: string,
-  _signal: AbortSignal
+  signal: AbortSignal,
+  helper = false,
+  helperCards = false
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async (physicalCursor) => {
+    const workingHelpers = new Map<string, string | null>()
+    let hadHelpers = false
+    const settledHelpers = new Set<string>()
+    /** A helper's running tool rows, by position: their keys name no turn. */
+    const helperRunning: AgentJournalPosition[] = []
+    /** A helper's turns by where their first saved row sits. */
+    const helperTurnStarts = new Map<string, AgentJournalPosition>()
     const known = new Set<string>()
     const nativePromptKeys = new Set<string>()
     const lifecycles = new Set<string>()
     const assistants = new Set<string>()
+    /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
+    const openScopes = new Set<string>()
+    const refreshTurns = new Set<string>()
+    const turnOfRow = new Map<string, string>()
     let latest: string | null = null
     let latestPosition: AgentJournalPosition | null = null
     const positions = new Map<string, AgentJournalPosition>()
@@ -63,26 +92,65 @@ export async function readCodexHistoryJournalView(
         latestPosition = position
       }
     }
+    // The chat's submissions and origin are its own thread's: a helper's view reads none of them.
     const [hasRows, rawOrigin, inputs] = await Promise.all([
       journal.reads.hasItems(),
-      journal.reads.historyOrigin(),
-      journal.reads.input({
-        kind: 'batch',
-        reads: [
-          { kind: 'accepted-submissions' },
-          { kind: 'unsettled-submissions' },
-          { kind: 'capture-keys', present: [] }
-        ]
-      }),
+      helper ? null : journal.reads.historyOrigin(),
+      helper
+        ? null
+        : journal.reads.input({
+            kind: 'batch',
+            reads: [
+              { kind: 'accepted-submissions' },
+              { kind: 'unsettled-submissions' },
+              { kind: 'capture-keys', present: [] }
+            ]
+          }),
       journal.reads.visitItems(
-        { kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'] },
+        {
+          kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
+          // An abandoned catch-up reads no further page.
+          signal,
+          // A helper's view reads only its rows, so its rebuild never walks the chat's journal.
+          ...(helper ? { agentId: threadId } : {}),
+          // Only ids, kinds and turn facts are read here, never output text.
+          outputs: 'preview'
+        },
         (itemId, _sequence, body, attribution, item) => {
           const identity = parseAgentJournalItemKey(itemId)
           if (identity?.provider === 'orca' && body.kind === 'message') {
             positions.set(itemId, agentJournalItemPosition(item))
           }
-          if (!isRootAgentJournalItem(attribution)) {
+          if (helperCards && body.kind === 'message') {
+            for (const block of body.blocks) {
+              hadHelpers ||= isSubagentBlock(block)
+              if (!isSubagentBlock(block)) {
+                continue
+              }
+              // A card revised later reads as its last state.
+              if (normalizeSubagentState(block.state) === 'working') {
+                workingHelpers.set(block.id, block.parentId ?? null)
+                settledHelpers.delete(block.id)
+              } else {
+                settledHelpers.add(block.id)
+                workingHelpers.delete(block.id)
+              }
+            }
+          }
+          if (helper ? attribution.agentId !== threadId : !isRootAgentJournalItem(attribution)) {
             return
+          }
+          const needsRefresh =
+            (body.kind === 'tool-call' && body.state === 'running') ||
+            (body.kind === 'status' &&
+              body.providerFrame?.provider === 'codex' &&
+              body.providerFrame.kind === 'item:dynamicToolCall')
+          if (helper && needsRefresh) {
+            helperRunning.push(agentJournalItemPosition(item))
+          }
+          const scope = attribution.turnScope
+          if (needsRefresh && scope?.kind === 'turn') {
+            openScopes.add(scope.turnItemId)
           }
           if (
             identity?.provider === 'legacy' &&
@@ -97,19 +165,42 @@ export async function readCodexHistoryJournalView(
           }
           const turnId = codexTurnIdOfRow(itemId, body, threadId)
           if (turnId) {
+            if (needsRefresh) {
+              refreshTurns.add(turnId)
+            }
             if (body.kind === 'message' && body.role === 'assistant') {
               assistants.add(turnId)
+            }
+            if (body.kind === 'turn') {
+              turnOfRow.set(itemId, turnId)
             }
             const turn = readAgentJournalTurn(body)
             if (turn && turn.state !== 'running' && turn.state !== 'unverifiable') {
               lifecycles.add(turnId)
             }
-            note(turnId, agentJournalItemPosition(item))
+            const position = agentJournalItemPosition(item)
+            const start = helperTurnStarts.get(turnId)
+            if (helper && (!start || compareAgentJournalPositions(position, start) < 0)) {
+              helperTurnStarts.set(turnId, position)
+            }
+            note(turnId, position)
           }
         }
       )
     ])
-    const [accepted, unsettled, captured] = inputs.results
+    if (helper) {
+      return helperView({
+        epoch: physicalCursor.epoch,
+        known,
+        assistants,
+        latest,
+        latestPosition,
+        hasRows,
+        running: helperRunning,
+        starts: helperTurnStarts
+      })
+    }
+    const [accepted, unsettled, captured] = inputs?.results ?? []
     if (
       accepted?.kind !== 'accepted-submissions' ||
       unsettled?.kind !== 'unsettled-submissions' ||
@@ -147,6 +238,7 @@ export async function readCodexHistoryJournalView(
         ? origin
         : null
     return {
+      ...(helperCards ? { workingHelpers, hadHelpers, settledHelpers } : {}),
       ...(copy ? { covered: nativeCopyIds(copy) } : {}),
       origin: rawOrigin,
       epoch: physicalCursor.epoch,
@@ -155,6 +247,10 @@ export async function readCodexHistoryJournalView(
       known,
       terminal: lifecycles,
       assistants,
+      openTools: new Set([
+        ...refreshTurns,
+        ...[...openScopes].flatMap((row) => turnOfRow.get(row) ?? [])
+      ]),
       latest,
       latestPosition,
       hasRows,
@@ -205,6 +301,7 @@ export function sameCodexHistoryJournalView(
     JSON.stringify(a.latestPosition) === JSON.stringify(b.latestPosition) &&
     JSON.stringify([...(a.terminal ?? [])]) === JSON.stringify([...(b.terminal ?? [])]) &&
     JSON.stringify([...(a.assistants ?? [])]) === JSON.stringify([...(b.assistants ?? [])]) &&
+    JSON.stringify([...(a.openTools ?? [])]) === JSON.stringify([...(b.openTools ?? [])]) &&
     a.known.size === b.known.size &&
     [...a.known].every((id) => b.known.has(id)) &&
     sameNativePromptKeys(a.nativePromptKeys, b.nativePromptKeys)

@@ -191,9 +191,10 @@ function historySession(chat: MockChat, index: number) {
 export function handleMockForkedChatsRequest(
   request: RpcRequest,
   respond: Respond,
-  success: Success
+  success: Success,
+  enabled?: boolean
 ): boolean {
-  if (process.env.MOCK_FORKED_CHATS !== '1') {
+  if (!(enabled ?? process.env.MOCK_FORKED_CHATS === '1')) {
     return false
   }
   switch (request.method) {

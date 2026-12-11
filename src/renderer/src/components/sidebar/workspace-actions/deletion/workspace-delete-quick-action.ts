@@ -99,10 +99,13 @@ export function canShowWorkspaceDeleteQuickAction(args: {
    * workspace, not a repo's primary: the delete funnel destroys the sandbox after the cloud confirm.
    */
   cloudPrimary?: boolean
+  isRuntimeUnreachable: boolean
 }): boolean {
+  // Why: an unreachable paired host cannot delete, and its placeholder rows never report a main worktree.
+  // An Orca Cloud workspace's own row stays deletable: the cloud destroys the sandbox, not the host.
   return (
     args.deleteModifierPressed &&
     !args.isDeleting &&
-    (!args.isMainWorktree || args.cloudPrimary === true)
+    (args.cloudPrimary === true || (!args.isMainWorktree && !args.isRuntimeUnreachable))
   )
 }

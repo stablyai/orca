@@ -18,6 +18,8 @@ import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
 import { SshDetectedPortRow } from './ssh-detected-port-row'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
+import type { PortForwardOwner } from './port-forward-owner'
+import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
 
 const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
@@ -63,23 +65,31 @@ export function SshPortsPanel({
   const [forwardedCollapsed, setForwardedCollapsed] = useState(false)
   const [detectedCollapsed, setDetectedCollapsed] = useState(false)
   const [dialogState, setDialogState] = useState<PortForwardDialogState>({ mode: 'closed' })
+  const owner = useMemo<PortForwardOwner>(
+    () => ({ kind: 'ssh', targetId: activeConnectionId }),
+    [activeConnectionId]
+  )
 
   const handleForwardDetected = useCallback((port: EnrichedDetectedPort & { targetId: string }) => {
     setDialogState({
       mode: 'add',
+      owner: { kind: 'ssh', targetId: port.targetId },
       defaults: {
         remotePort: port.port,
         remoteHost: portForwardRemoteHost(port.host),
-        label: port.processName,
-        targetId: port.targetId
+        label: port.processName
       }
     })
   }, [])
 
-  const handleEdit = useCallback((entry: PortForwardEntry) => {
-    setDialogState({ mode: 'edit', entry })
-  }, [])
+  const handleEdit = useCallback(
+    (entry: PortForwardEntry) => {
+      setDialogState({ mode: 'edit', owner, entry })
+    },
+    [owner]
+  )
 
+  const activeWorktreeId = activeWorktree?.id
   const handleOpenForwardInBrowser = useCallback(
     (entry: PortForwardEntry, event?: React.MouseEvent<HTMLButtonElement>) => {
       const url = browserUrlForPortForwardEntry(entry)
@@ -90,10 +100,10 @@ export function SshPortsPanel({
           isMac: navigator.userAgent.includes('Mac')
         })
       ) {
-        void window.api.shell.openUrl(url)
+        void openForwardedUrlInSystemBrowser(url, entry, 'ssh')
         return
       }
-      if (!activeWorktree?.id) {
+      if (!activeWorktreeId) {
         toast.error(
           translate(
             'auto.components.right.sidebar.PortsPanel.409afcc145',
@@ -103,14 +113,14 @@ export function SshPortsPanel({
         return
       }
       void openWorkspaceBrowserTab({
-        workspaceId: activeWorktree.id,
+        workspaceId: activeWorktreeId,
         url,
         intent: { kind: 'url' }
       }).catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
-    [activeWorktree?.id, settings]
+    [activeWorktreeId, settings]
   )
 
   const handleDialogClose = useCallback(() => {
@@ -152,9 +162,7 @@ export function SshPortsPanel({
         <button
           type="button"
           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-          onClick={() =>
-            setDialogState({ mode: 'add', defaults: { targetId: activeConnectionId } })
-          }
+          onClick={() => setDialogState({ mode: 'add', owner, defaults: {} })}
         >
           <Plus size={14} />
           {t('auto.components.right.sidebar.PortsPanel.a103dae837', 'Add')}
@@ -168,24 +176,25 @@ export function SshPortsPanel({
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setForwardedCollapsed((v) => !v)}
           >
+            <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
+            </span>
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">
+              {allForwards.length + unrestoredForwards.length}
+            </span>
             <ChevronRight
               size={12}
               className={cn(
-                'text-muted-foreground transition-transform',
+                'shrink-0 text-muted-foreground transition-transform',
                 !forwardedCollapsed && 'rotate-90'
               )}
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
-            </span>
-            <span className="text-[10px] text-muted-foreground/60 ml-1">
-              {allForwards.length + unrestoredForwards.length}
-            </span>
           </button>
           {!forwardedCollapsed &&
             allForwards.map((entry) => (
               <SshForwardedPortRow
                 key={entry.id}
+                owner={owner}
                 entry={entry}
                 onEdit={() => handleEdit(entry)}
                 onOpenInBrowser={(event) => handleOpenForwardInBrowser(entry, event)}
@@ -209,17 +218,19 @@ export function SshPortsPanel({
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setDetectedCollapsed((v) => !v)}
           >
+            <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
+            </span>
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">
+              {allDetected.length}
+            </span>
             <ChevronRight
               size={12}
               className={cn(
-                'text-muted-foreground transition-transform',
+                'shrink-0 text-muted-foreground transition-transform',
                 !detectedCollapsed && 'rotate-90'
               )}
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
-            </span>
-            <span className="text-[10px] text-muted-foreground/60 ml-1">{allDetected.length}</span>
           </button>
           {!detectedCollapsed &&
             allDetected.map((port) => (
@@ -246,23 +257,14 @@ export function SshPortsPanel({
           <button
             type="button"
             className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-            onClick={() =>
-              setDialogState({
-                mode: 'add',
-                defaults: { targetId: activeConnectionId }
-              })
-            }
+            onClick={() => setDialogState({ mode: 'add', owner, defaults: {} })}
           >
             {t('auto.components.right.sidebar.PortsPanel.907eb53ed2', 'Forward a Port')}
           </button>
         </div>
       )}
 
-      <SshPortForwardDialog
-        state={dialogState}
-        activeConnectionId={activeConnectionId}
-        onClose={handleDialogClose}
-      />
+      <SshPortForwardDialog state={dialogState} onClose={handleDialogClose} />
     </div>
   )
 }

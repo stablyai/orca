@@ -1,3 +1,4 @@
+import type { EncryptionKeyResult } from '../sources/chromium-encryption-key-contract'
 import type { CookieClearStore, CookieImportWriteStore } from '../storage/cookie-store-contracts'
 
 export type CookieImportSessionStore = CookieClearStore &
@@ -13,4 +14,8 @@ export type CookieImportTarget = {
 
 export type CookieImportOptions = {
   canReportPartitionSkippedCookies?: boolean
+  /** Optional shared key resolver so multi-category imports avoid prompting the OS keychain twice. */
+  getEncryptionKey?: () => Promise<EncryptionKeyResult | null>
+  /** Optional abort signal checked before persistent cookie-store writes begin. */
+  signal?: AbortSignal
 }

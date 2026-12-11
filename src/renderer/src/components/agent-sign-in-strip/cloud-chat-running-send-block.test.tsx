@@ -7,11 +7,11 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaCloudAgentsStatus } from '../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 
 const SESSION_ID = 'sess-1'
 const TAB_ID = `agent-session:${SESSION_ID}`
-const STATUS_KEY = structuredAgentSessionPaneKey(TAB_ID, SESSION_ID)
+const STATUS_KEY = chatPaneKey(SESSION_ID)
 const HINT = 'Renew Claude sign-in above to send'
 
 const world = vi.hoisted(() => {
@@ -67,7 +67,8 @@ vi.mock('@/lib/orca-cloud/orca-cloud-agent-accounts-store', () => ({
 }))
 // The chat runs the host's own program: no managed install, no held launch.
 vi.mock('@/components/native-chat/session/status/structured-agent-session-status-hooks', () => ({
-  useStructuredAgentSessionHostProgram: () => true
+  useStructuredAgentSessionHostProgram: () => true,
+  useStructuredAgentSessionOwnLogin: () => false
 }))
 vi.mock('@/runtime/hosts/installation/use-managed-runtime-install', () => ({
   useManagedRuntimeInstall: () => ({ kind: 'inactive' })

@@ -27,8 +27,11 @@ export const MERGE_INTENT_STATES = [
 
 export const MergeIntentView = z.looseObject({
   intentId: z.string().regex(/^cbn_[0-9a-f]{24}$/),
-  /** `chat` (someone asked in the thread), `standing` (the policy), or `now` (the merge route). */
-  source: openEnum(['chat', 'standing', 'now']),
+  /**
+   * `chat` (someone asked in the thread; the only source gated by `allowChatIntents`), `standing`
+   * (the policy), `now` (the merge route, older servers), or `app` (the merge route, any `when`).
+   */
+  source: openEnum(['chat', 'standing', 'now', 'app']),
   requestedBy: UserId.nullable().optional(),
   headSha: GitSha,
   /** Resolved by the broker from the base branch. */

@@ -21,6 +21,8 @@ export type CloudBotPlacement = {
   offered: boolean
   selected: boolean
   setSelected: (selected: boolean) => void
+  /** Why Orca Cloud can't run the bot's project (multi-repo, for now); the row says so and can't be picked. */
+  unavailableReason?: string | null
 }
 
 export function useCloudBotPlacement(): CloudBotPlacement {

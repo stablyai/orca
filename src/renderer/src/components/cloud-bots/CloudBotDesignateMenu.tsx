@@ -1,4 +1,4 @@
-// "Ask a member": an admin picks a teammate to run the bot on their Claude login (DESIGN 6.5.1).
+// "Ask a member": an admin picks a teammate to run the bot on their agent login (DESIGN 6.5.1).
 // It only sends an invitation; the member opts in themself, and the current holder stays until then.
 // The team's members come from the shared org roster, drawn like Reassign owner's list.
 import React from 'react'
@@ -21,10 +21,13 @@ export type CloudBotMember = { userId: string; name: string }
 export function CloudBotDesignateMenuView({
   members,
   directory,
+  provider,
   disabled,
   onPick
 }: {
   members: readonly CloudBotMember[]
+  /** "Claude" or "Codex": the login they'd be asked for. */
+  provider: string
   directory: MemberDirectory
   disabled?: boolean
   onPick: (member: CloudBotMember) => void
@@ -39,7 +42,13 @@ export function CloudBotDesignateMenuView({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel variant="hint">
-          {t('cloudBots.login.askMemberHint', 'They’re asked to run it on their Claude login')}
+          {t(
+            'cloudBots.login.askMemberHintAgent',
+            'They’re asked to run it on their {{provider}} login',
+            {
+              provider
+            }
+          )}
         </DropdownMenuLabel>
         <div className="scrollbar-sleek max-h-72 overflow-y-auto">
           {members.map((member) => (
@@ -57,10 +66,12 @@ export function CloudBotDesignateMenuView({
 /** The team's members other than `exclude` (the caller, the current holder, anyone invited). */
 export function CloudBotDesignateMenu({
   exclude,
+  provider,
   disabled,
   onPick
 }: {
   exclude: readonly (string | null | undefined)[]
+  provider: string
   disabled?: boolean
   onPick: (member: CloudBotMember) => void
 }): React.JSX.Element | null {
@@ -85,6 +96,7 @@ export function CloudBotDesignateMenu({
     <CloudBotDesignateMenuView
       members={members}
       directory={directory}
+      provider={provider}
       disabled={disabled}
       onPick={onPick}
     />

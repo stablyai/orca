@@ -15,13 +15,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
 
 type AgentDashboardSettingsMenuProps = {
-  /** Hand off to the pop-out after switching modes so the old drawer does not remain. */
-  onSwitchToPopout: () => void
+  /** Hand off to the pop-out after switching modes; omitted by the pop-out itself, which hides the mode picker. */
+  onSwitchToPopout?: () => void
   /** Let the host reserve the next outside click for menu dismissal, matching the workspace board. */
-  onOpenChange: (open: boolean) => void
+  onOpenChange?: (open: boolean) => void
 }
 
-/** In-window settings only; pop-out renderers have no store access. */
+/** Board settings shared by the in-window drawer and the pop-out, whose store syncs settings with main. */
 export function AgentDashboardSettingsMenu({
   onSwitchToPopout,
   onOpenChange
@@ -37,7 +37,7 @@ export function AgentDashboardSettingsMenu({
     }
     updateSettings({ experimentalAgentDashboardMode: next })
     if (next === 'popout') {
-      onSwitchToPopout()
+      onSwitchToPopout?.()
     }
   }
 
@@ -61,7 +61,7 @@ export function AgentDashboardSettingsMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} className="w-72 p-2">
-        {canOpenAgentDashboardPopout() ? (
+        {onSwitchToPopout && canOpenAgentDashboardPopout() ? (
           <>
             <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5">
               <span className="min-w-0 space-y-0.5">

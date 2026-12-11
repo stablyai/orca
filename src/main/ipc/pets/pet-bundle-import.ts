@@ -12,7 +12,7 @@ import { applyCodexPetDefaults, type ResolvedPetManifest } from './pet-bundle'
 import { PetManifestSchema, type PetManifest } from './pet-bundle-manifest-schema'
 import { buildBundleSprite } from './pet-bundle-sprite-metadata'
 import { resolveBundleSpritesheetSource } from './pet-bundle-spritesheet-source'
-import { MAX_MANIFEST_BYTES } from './pet-import-size-limits'
+import { capPetLabel, MAX_MANIFEST_BYTES } from './pet-import-size-limits'
 import { getPetsDir } from './pet-storage-paths'
 import { copyFileNoFollow, isSymlink } from './pet-symlink-safe-copy'
 
@@ -95,8 +95,10 @@ export async function importPetBundle(
     throw new PetImportError('bundleSaveFailed')
   }
 
-  const rawLabel = (manifest.displayName ?? manifest.id ?? basename(bundleDir)).trim()
-  const label = rawLabel.length > 0 ? rawLabel.slice(0, 40) : PET_BUNDLE_DEFAULT_LABEL
+  const label = capPetLabel(
+    manifest.displayName ?? manifest.id ?? basename(bundleDir),
+    PET_BUNDLE_DEFAULT_LABEL
+  )
   return {
     id,
     label,

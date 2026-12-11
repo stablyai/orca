@@ -2,9 +2,14 @@ import { readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
+import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import {
+  findActiveJsonNode,
+  removeJsonNode
+} from '../../mcp-servers/agent-configs/json-property-removal'
 import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-dir-names'
 import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
 import { ORCA_PI_PREFILL_EXTENSION_FILE } from '../../pi/managed-extensions/prefill-extension-source'
@@ -89,27 +94,28 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const href = pathToFileURL(tuiEntry).href
   for (const name of ['tui.jsonc', 'tui.json']) {
     const configPath = join(configDir, name)
-    const text = await readTextOrNull(configPath)
-    if (text === null) {
+    const raw = await readTextOrNull(configPath)
+    if (raw === null) {
       continue
     }
+    const { bom, text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
-    const config: unknown = parse(text, errors, { allowTrailingComma: true })
-    if (errors.length || typeof config !== 'object' || !config || !('plugin' in config)) {
+    const tree = parseTree(text, errors, { allowTrailingComma: true })
+    const list = findActiveJsonNode(tree, ['plugin'])
+    if (errors.length || list?.type !== 'array') {
       continue
     }
-    const plugins = config.plugin
-    if (!Array.isArray(plugins) || !plugins.includes(href)) {
-      continue
+    const items = list.children ?? []
+    let next = text
+    // Back to front: a removal only edits text after the previous item, so earlier offsets stay valid.
+    for (let index = items.length - 1; index >= 0; index--) {
+      if (items[index].type === 'string' && items[index].value === href) {
+        next = removeJsonNode(next, items[index], items[index - 1])
+      }
     }
-    const next = plugins.filter((item) => item !== href)
-    await writeFile(
-      configPath,
-      applyEdits(
-        text,
-        modify(text, ['plugin'], next, { formattingOptions: { tabSize: 2, insertSpaces: true } })
-      )
-    )
+    if (next !== text) {
+      await writeFile(configPath, bom + next)
+    }
   }
 }
 

@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -25,6 +26,7 @@ import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/g
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 /** Already-open and partial-stack failures can leave a real review that still needs linking. */
 export function useSourceControlHostedReviewCreation({
@@ -108,7 +110,8 @@ export function useSourceControlHostedReviewCreation({
         repo: activeRepo
       })
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
-      const base = stripBaseRef(fields.base).trim()
+      const base = fields.base.trim()
+      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
 
       if (!title) {
@@ -123,7 +126,7 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(branchName).toLowerCase()) {
+      if (!baseBranch || hostedReviewBaseMatchesHead(base, branchName)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -286,11 +289,10 @@ export function useSourceControlHostedReviewCreation({
       }
       // Hold the click through creation so eligibility refreshes cannot close the composer during generation.
       operationStore.setState({ isCreatingPr: true })
-      try {
-        await generateThenCreatePullRequest(stacked)
-      } finally {
-        operationStore.setState({ isCreatingPr: false })
-      }
+      await runWithFinally(
+        () => generateThenCreatePullRequest(stacked),
+        () => operationStore.setState({ isCreatingPr: false })
+      )
     },
     [activeWorktreeId, generateThenCreatePullRequest, operationStore]
   )

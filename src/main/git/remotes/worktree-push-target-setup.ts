@@ -1,26 +1,47 @@
 import type { GitPushTarget } from '../../../shared/worktree/types'
-import { findGitRemoteNameByFetchUrl } from '../../../shared/git/remotes/git-remote-url-index'
+import {
+  findGitRemoteNameByFetchUrl,
+  parseGitRemoteFetchUrls
+} from '../../../shared/git/remotes/git-remote-url-index'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
+import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteTracksBranchNarrowly
 } from '../refs/fork-remotes/fork-remote-refspec'
 
 // One remote -v avoids a subprocess per configured remote (#17914).
-export async function findRemoteForUrl(
-  execGit: GitRemoteExec,
-  repoPath: string,
-  remoteUrl: string
-): Promise<string | null> {
+async function readRemotesVerbose(execGit: GitRemoteExec, repoPath: string): Promise<string> {
   try {
-    const { stdout } = await execGit(['remote', '-v'], repoPath)
-    return findGitRemoteNameByFetchUrl(stdout, (candidateUrl) =>
-      sameGitHubRemoteUrl(candidateUrl, remoteUrl)
-    )
+    return (await execGit(['remote', '-v'], repoPath)).stdout
   } catch {
-    return null
+    return ''
   }
+}
+
+// Persisted push targets cross IPC; only github.com, a host this repo already uses, or a gh-authenticated host may gain a new remote.
+async function isKnownPushTargetHost(
+  remotesVerbose: string,
+  remoteUrl: string,
+  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>
+): Promise<boolean> {
+  const host = parseGitHubRemoteIdentity(remoteUrl)?.host
+  if (!host) {
+    return false
+  }
+  if (host === 'github.com') {
+    return true
+  }
+  for (const url of parseGitRemoteFetchUrls(remotesVerbose).values()) {
+    const knownHost = parseGitHubRemoteIdentity(url)?.host
+    // Enterprise SSH-over-443 remotes use ssh.<host> while the API reports <host>.
+    if (knownHost === host || knownHost === `ssh.${host}`) {
+      return true
+    }
+  }
+  // SSH Host aliases hide the API host from remote URLs; the PR lookup already required gh auth for it.
+  return isAuthenticatedGitHubHost(host)
 }
 
 // Named-remote probes keep repeated materialization independent of remote-table size.
@@ -74,7 +95,8 @@ export async function prepareWorktreePushTargetWithExec(
   execGit: GitRemoteExec,
   repoPath: string,
   target: GitPushTarget,
-  isRemoteCreatedByKnownWorktree: (existingRemote: string) => boolean
+  isRemoteCreatedByKnownWorktree: (existingRemote: string) => boolean,
+  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>
 ): Promise<GitPushTarget> {
   const { remoteCreated: _ignoredRemoteCreated, ...sanitizedTarget } = target
   let remoteName = target.remoteName
@@ -82,7 +104,11 @@ export async function prepareWorktreePushTargetWithExec(
   // Inherited ownership is not proof this call created the remote; only new additions may roll back.
   let remoteAddedHere = false
   if (target.remoteUrl) {
-    const existingRemote = await findRemoteForUrl(execGit, repoPath, target.remoteUrl)
+    const { remoteUrl } = target
+    const remotesVerbose = await readRemotesVerbose(execGit, repoPath)
+    const existingRemote = findGitRemoteNameByFetchUrl(remotesVerbose, (candidateUrl) =>
+      sameGitHubRemoteUrl(candidateUrl, remoteUrl)
+    )
     if (existingRemote) {
       remoteName = existingRemote
       // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
@@ -90,6 +116,9 @@ export async function prepareWorktreePushTargetWithExec(
       // Reused remotes may still track every fork branch; keep this branch within the bounded refspec.
       await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, target.branchName)
     } else {
+      if (!(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedGitHubHost))) {
+        throw new Error('Invalid PR push target remote URL.')
+      }
       remoteName = await ensureUniqueRemoteName(execGit, repoPath, target.remoteName)
       // Restrict branches and tags at creation so even transient config cannot import the whole fork.
       await execGit(

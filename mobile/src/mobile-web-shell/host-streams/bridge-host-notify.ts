@@ -1,5 +1,8 @@
 import type { BridgeTerminalToolbar } from '../bridge/native-capabilities/bridge-terminal-key'
-import { readBridgeExternalLinkUrl } from '../bridge/protocol/bridge-caps'
+import {
+  BRIDGE_MAX_EXTERNAL_LINK_CHARS,
+  readBridgeExternalLinkUrl
+} from '../bridge/protocol/bridge-caps'
 import {
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
@@ -13,6 +16,8 @@ import { bridgeNotifyRefusal } from '../bridge/protocol/bridge-notify-grants'
 import { BRIDGE_BACK_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-page-back'
 import { BRIDGE_PAGE_LOCATION } from '../bridge/page-lifecycle/bridge-page-location'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../bridge/page-lifecycle/bridge-app-resumed'
+import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-connector-return'
+import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../bridge/page-lifecycle/bridge-page-painted'
 import { BRIDGE_ROUTE_PARAM_CLEAR } from '../bridge/page-lifecycle/bridge-route-update'
 import { BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY } from '../bridge/native-capabilities/bridge-terminal-key'
@@ -33,6 +38,7 @@ export function createBridgeNotifyForwarder(args: {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  onConnectorReturnClaim: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
 }): (message: NotifyMessage) => void {
   const { options, granted } = args
   const { client, host } = options
@@ -64,6 +70,10 @@ export function createBridgeNotifyForwarder(args: {
       args.onTerminalKeyRailClaim(message.claimed, message.inputOwner, message.toolbar)
       return
     }
+    if (message.name === BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY) {
+      args.onConnectorReturnClaim(message.sources, message.reassert === true)
+      return
+    }
     if (message.name === 'foreground') {
       if (message.reason === undefined) {
         client.notifyForeground()
@@ -86,7 +96,7 @@ export function createBridgeNotifyForwarder(args: {
     }
     if (message.name === BRIDGE_EXTERNAL_LINK_GRANT) {
       // Pass the same normalized URL the envelope checked to the device handler; raw spelling could otherwise differ from the parsed target. Both use the same rule, so null is unreachable.
-      const target = readBridgeExternalLinkUrl(message.url)
+      const target = readBridgeExternalLinkUrl(message.url, BRIDGE_MAX_EXTERNAL_LINK_CHARS)
       if (target !== null) {
         options.onExternalLink(target)
       }

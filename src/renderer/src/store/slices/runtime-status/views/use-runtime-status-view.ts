@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { isDisconnectedRuntimeHostState } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStateView, useAppStateViewActive } from '../../../retained-views/app-state-view'
+import { runtimeHostStatusEntry } from './runtime-status-subscriptions'
 import {
   appRuntimeStatusSubscriptions,
   readRuntimeStatuses as readStatuses,
@@ -63,7 +64,7 @@ export function useRuntimeHostStatusSelector<T>(
     [id]
   )
   const read = useCallback(
-    () => select(id === null ? undefined : readStatuses().get(id)),
+    () => select(id === null ? undefined : runtimeHostStatusEntry(readStatuses(), id)),
     [id, select]
   )
   return useSyncExternalStore(subscribe, read, read)
@@ -83,7 +84,10 @@ export function useRuntimeHostStatusViewSelector<T>(
     [live, id]
   )
   const read = useCallback(
-    () => select(id === null ? undefined : readRuntimeStatusesForView(store).get(id)),
+    () =>
+      select(
+        id === null ? undefined : runtimeHostStatusEntry(readRuntimeStatusesForView(store), id)
+      ),
     [store, id, select]
   )
   return useSyncExternalStore(subscribe, read, read)

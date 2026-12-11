@@ -17,6 +17,7 @@ export function CloudBotTakeoverDialog({
   onOpenChange,
   taskTitle,
   holderName,
+  provider,
   onConfirm
 }: {
   open: boolean
@@ -24,6 +25,8 @@ export function CloudBotTakeoverDialog({
   taskTitle: string
   /** The login holder's name when the taker isn't them. */
   holderName?: string
+  /** "Claude" or "Codex": the holder's login. */
+  provider: string
   onConfirm: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -38,8 +41,8 @@ export function CloudBotTakeoverDialog({
             {holderName
               ? t(
                   'cloudBots.takeover.confirmHolder',
-                  'The bot stops writing to this branch and pauses this task. {{holder}}’s Claude login is removed from the workspace, so use your own agent there.',
-                  { holder: holderName }
+                  'The bot stops writing to this branch and pauses this task. {{holder}}’s {{provider}} login is removed from the workspace, so use your own agent there.',
+                  { holder: holderName, provider }
                 )
               : t(
                   'cloudBots.takeover.confirm',

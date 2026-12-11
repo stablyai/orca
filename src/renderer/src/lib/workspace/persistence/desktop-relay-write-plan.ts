@@ -1,3 +1,5 @@
+import type { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+import type { HostSessionRouting, SessionApi } from './workspace-session-host-persistence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -8,7 +10,10 @@ import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
 } from '../../../../../shared/workspace-session/desktop-relay-write'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
 import { carriedRelayAnswer, type CarriedRelayStatus } from './workspace-session-host-entries-write'
@@ -30,6 +35,23 @@ export function relayWriteOutcome(
   return result?.skipped.length || result?.refused.length
     ? { pendingFields: SEAM_RELAY_RETRY_FIELDS }
     : undefined
+}
+
+export function planAcknowledgedHostPatch(
+  api: SessionApi,
+  slices: HostSessionSlices,
+  relays: DesktopRelayWrite | null,
+  acknowledged: AcknowledgedWorkspaceSessionEntries | undefined,
+  routing: HostSessionRouting,
+  inputs: readonly SessionRelevantField[],
+  patch: WorkspaceSessionPatch
+) {
+  const hosts = acknowledged && api.patchEntries ? slicedHostIds(slices) : null
+  return {
+    relayPlan: relays && planDesktopRelayWrite(api, relays, hosts ?? new Set()),
+    settleAcknowledgement:
+      hosts && acknowledged?.prepareWholeWrite(routing, inputs, patch, hosts, slices)
+  }
 }
 
 /** One save's relay write, narrowed once: hosts that ride with their entries patch, and the rest
@@ -137,7 +159,11 @@ export type SnapshotSetApi = DesktopRelayApi & {
  *  relay hosts go separately in the same turn, so a later save's relay write can't overtake them. */
 export function setSnapshotsWithRelays(
   api: SnapshotSetApi,
-  snapshots: readonly { state: WorkspaceSessionState; hostId?: ExecutionHostId }[],
+  snapshots: readonly {
+    state: WorkspaceSessionState
+    hostId?: ExecutionHostId
+    view?: WorkspaceSessionSetOptions['view']
+  }[],
   desktopRelays: DesktopRelayWrite | null
 ): Promise<SessionWriteOutcome | void> {
   const relayPlan =
@@ -150,7 +176,10 @@ export function setSnapshotsWithRelays(
   const sets = snapshots.map((s) => {
     const hostId = s.hostId ?? LOCAL_EXECUTION_HOST_ID
     const carried = relayPlan?.carried.get(hostId)
-    const options = desktopRelays ? { relays: 'separate' as const, carried } : {}
+    const options = {
+      ...(desktopRelays ? { relays: 'separate' as const, carried } : {}),
+      ...(s.view ? { view: s.view } : {})
+    }
     return api.set(s.state, s.hostId, options).then((r) => carriedRelayAnswer(hostId, carried, r))
   })
   return settleSessionWrites([...sets, relayPlan?.sendRest()], relayPlan)

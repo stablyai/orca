@@ -9,14 +9,22 @@ import {
 } from '../surface/pty-recorded-surface-topology'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { spawnInAdmittedPane } from './runtime-pane-admission'
-import { resolvePtyFirstSize, type PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
+import type { PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { randomUUID } from 'node:crypto'
 import { paneStartFailure } from '../surface/pane-start-statuses'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+
+// Allows a cold macOS lsof; past it the split starts in its fallback cwd.
+const SPLIT_CWD_LOOKUP_MS = 1000
 
 export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
@@ -25,6 +33,8 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   /** The caller's id for the new pane; main refuses one another pane holds. */
   newLeafId?: string
   cwd?: string
+  /** Without `cwd`: start in the source pane's live cwd, read after the pane shows, else `fallback`. */
+  inheritCwd?: { ptyId?: string | null; fallback?: string }
   initialSize?: PtyGridSize
   command?: string
   env?: Record<string, string>
@@ -74,6 +84,31 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     throw error
   }
 
+  /** The source pane's live cwd; empty when unknown. Bounded so a slow lookup cannot hold the start. */
+  private async inheritedSplitCwd(
+    source: SplitPaneSource,
+    inherit: SplitPaneInMainOptions['inheritCwd']
+  ): Promise<string | undefined> {
+    if (!inherit) {
+      return undefined
+    }
+    const ptyId =
+      inherit.ptyId ??
+      this.getWorkspaceSessionForWorktree(source.worktreeId)?.terminalLayoutsByTabId?.[source.tabId]
+        ?.ptyIdsByLeafId?.[source.leafId]
+    if (!ptyId) {
+      return inherit.fallback
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const live = await Promise.race([
+      this.ptyController?.getCwd?.(ptyId).catch(() => null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), SPLIT_CWD_LOOKUP_MS)
+      })
+    ]).finally(() => clearTimeout(timer))
+    return live || inherit.fallback
+  }
+
   private holdsLeaf(worktreeId: string, leafId: string): boolean {
     const layouts = this.getWorkspaceSessionForWorktree(worktreeId)?.terminalLayoutsByTabId ?? {}
     return Object.values(layouts).some((layout) => collectLeafIds(layout?.root).includes(leafId))
@@ -108,26 +143,28 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     if (!controller?.spawn) {
       return this.keepSplitThatCannotStart(source, opts, new Error('runtime_unavailable'))
     }
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-      `id:${source.worktreeId}`,
-      undefined,
-      { wslUserAct: opts.wslUserAct === true }
-    ).catch((error: unknown) => this.keepSplitThatCannotStart(source, opts, error))
+    // Written into its parent's partition; the terminal runs where the workspace launches, as before.
+    const tabHost = parseExecutionHostId(
+      this.getWorkspaceSessionHostIdsForTab(source.worktreeId, source.tabId)[0]
+    )
+    const connectionId = tabHost?.kind === 'ssh' ? tabHost.targetId : null
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
+    const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
+    // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
     const result = await spawnInAdmittedPane(this.store, controller, {
-      ...resolvePtyFirstSize({ pane: opts.initialSize }),
-      cwd: opts.cwd ?? workspace.path,
+      ...this.firstPaneSize({
+        workspaceId: source.worktreeId,
+        tabId: source.tabId,
+        leafId,
+        initialSize: opts.initialSize
+      }),
       command: opts.command,
       commandDelivery: 'provider',
-      env: this.buildTerminalWorkspaceEnv(workspace, {
-        ...(workspace.connectionId ? {} : this.accounts.hostLaunchEnvFor(null)),
-        ...opts.env
-      }),
       envToDelete: opts.envToDelete,
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-      connectionId: workspace.connectionId,
-      worktreeId: workspace.id,
-      resolvedWorkspace: workspace,
+      connectionId,
+      worktreeId: source.worktreeId,
+      ...teammateTerminalStart(source.worktreeId),
       preAllocatedHandle,
       tabId: source.tabId,
       leafId,
@@ -135,19 +172,44 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       placement: runtimeSplitPlacement(source.leafId, opts.direction),
       ...this.paneStartStatusArgs(
         opts.keepPaneOnStartFailure ? { keepPaneOnStartFailure: true } : {}
-      )
+      ),
+      afterAdmission: async () => {
+        // A teammate's pane splits in their own workspace (`source.worktreeId`) and runs in its Home.
+        const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+          `id:${physicalWorkspaceOf(source.worktreeId)}`,
+          undefined,
+          { wslUserAct: opts.wslUserAct === true }
+        )
+        launch.workspace = workspace
+        const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
+        return {
+          cwd: cwd || workspace.path,
+          env: this.buildTerminalWorkspaceEnv(workspace, {
+            ...(workspace.connectionId ? {} : this.accounts.hostLaunchEnvFor(null)),
+            ...opts.env
+          }),
+          worktreeId: source.worktreeId,
+          connectionId: workspace.connectionId,
+          resolvedWorkspace: workspace
+        }
+      }
     })
+    const { workspace } = launch
+    if (!workspace) {
+      throw new Error('terminal_exited')
+    }
     this.registerPreAllocatedHandleForPty(result.id, preAllocatedHandle)
     if (result.wslDistro) {
       this.preparePtyExecutionContext(result.id, result.wslDistro)
     }
-    this.registerPty(result.id, workspace.id, workspace.connectionId)
+    this.registerPty(result.id, source.worktreeId, workspace.connectionId)
     const createdPty = this.getOrCreatePtyWorktreeRecord(result.id)
     if (!createdPty) {
       throw new Error('terminal_exited')
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
+      awaitTerminalLaunchPaint(createdPty, opts.command)
     }
     recordPtySurface(
       this.terminalIdentity,
@@ -156,7 +218,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       makePaneKey(source.tabId, leafId),
       spawnSurfaceClaimSequence(this.graphSequence)
     )
-    this.publishPtyBackedMobileSessionTerminal(workspace.id, createdPty, {
+    this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,
       title: null,

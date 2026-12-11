@@ -1,5 +1,6 @@
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+import { UPDATER_FAILURE_COPY } from '../../../../../shared/updater/updater-failure-copy'
 import { Button } from '../../ui/button'
 import { Progress } from '../../ui/progress'
 import { ProgressCardHeader } from '../progress-card/ProgressCard'
@@ -98,10 +99,16 @@ export function UpdateDownloadingContent({
 
 export function UpdateReadyToInstallContent({
   version,
+  requiredByTeam,
+  requiredByOrca,
+  automaticInstallHeld,
   onRestart,
   onClose
 }: {
   version: string
+  requiredByTeam?: boolean
+  requiredByOrca?: boolean
+  automaticInstallHeld?: boolean
   onRestart: () => void
   onClose: () => void
 }): React.JSX.Element {
@@ -110,15 +117,35 @@ export function UpdateReadyToInstallContent({
     <div className="flex flex-col gap-3 p-4">
       <ProgressCardHeader
         title={t('auto.components.UpdateCard.17412483da', 'Ready to Install')}
-        onMinimize={onClose}
+        onMinimize={requiredByTeam ? undefined : onClose}
       />
       <p className="text-sm text-muted-foreground">
-        {t(
-          'auto.components.UpdateCard.6714206e5a',
-          "Orca v{{value0}} is downloaded. Restart when you're ready.",
-          { value0: version }
-        )}
+        {requiredByOrca
+          ? t(
+              'updates.emergencyRequired.summary',
+              'Orca {{version}} is required. Restart to update.',
+              { version }
+            )
+          : requiredByTeam
+            ? t(
+                'updates.teamRequired.summary',
+                'Your team requires Orca {{version}}. Restart to update.',
+                { version }
+              )
+            : t(
+                'auto.components.UpdateCard.6714206e5a',
+                "Orca v{{value0}} is downloaded. Restart when you're ready.",
+                { value0: version }
+              )}
       </p>
+      {automaticInstallHeld && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'updates.failure.automaticInstallTerminalBusy',
+            UPDATER_FAILURE_COPY.automaticInstallTerminalBusy
+          )}
+        </p>
+      )}
       <Button variant="default" size="sm" onClick={onRestart} className="w-full">
         {t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
       </Button>

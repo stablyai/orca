@@ -1,3 +1,8 @@
+import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import type {
+  ClaudeStreamJsonConnection,
+  ClaudeStreamJsonLaunch
+} from '../../claude-stream-json-connection'
 import type {
   NativeChatVisualsLaunch,
   PrepareNativeChatVisuals
@@ -6,11 +11,13 @@ import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
   CLAUDE_MCP_CONFIG_FLAG,
+  CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
   CLAUDE_PLUGIN_DIR_FLAG,
   CLAUDE_PLUGIN_DIRS_ENV,
   CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL,
   CLAUDE_THINKING_DISPLAY_FLAG,
   type ClaudeCliFlag,
+  type ClaudeCliFlagCheck,
   type ClaudeCliFlagFact,
   type ClaudeCliFlagSupport,
   type ClaudeCliLaunch
@@ -26,6 +33,49 @@ export type ClaudeLaunchFlags = {
   promptSuggestions: boolean
   /** Managed settings refused these at an earlier start, so this one leaves them out. */
   refused: { envToDelete: string[]; mcpConfig: boolean }
+  mcpServersDelivery: ClaudeMcpServersDelivery
+}
+
+type ClaudeMcpServersDelivery = NonNullable<ClaudeAgentSdkOptions['mcpServersDelivery']>
+
+/** Over stdin only where this CLI is known to read them there: on argv their env and headers are
+ *  readable by every local user. Reuses a version already learned rather than wait on a probe. */
+export async function claudeMcpServersDelivery(
+  check: ClaudeCliFlagCheck
+): Promise<ClaudeMcpServersDelivery> {
+  const fact = await check(
+    CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
+    CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+    false
+  )
+  return fact === 'supported' ? 'initialize' : 'argv'
+}
+
+/** The CLI a stream-json launch starts, as flag checks key it. */
+export function claudeCliLaunchOf(launch: ClaudeStreamJsonLaunch): ClaudeCliLaunch {
+  return {
+    command: launch.pathToClaudeCodeExecutable,
+    prefixArgs: launch.prefixArgs,
+    cwd: launch.cwd,
+    env: launch.env ?? {}
+  }
+}
+
+/** The SDK ends a session whose CLI could not read the servers sent in initialize; its exit error
+ *  does not carry why, so the next start learns it here and sends them on argv. */
+export function learnClaudeMcpServersDeliveryRefusal(
+  support: Pick<ClaudeCliFlagSupport, 'observeExit'>,
+  launch: ClaudeStreamJsonLaunch,
+  connection: Pick<ClaudeStreamJsonConnection, 'initializationResult'>
+): void {
+  if (launch.options.mcpServersDelivery !== 'initialize') {
+    return
+  }
+  connection.initializationResult().catch((error: unknown) => {
+    if (error instanceof Error) {
+      support.observeExit(claudeCliLaunchOf(launch), error)
+    }
+  })
 }
 
 /** Whether this CLI loads plugin folders, which the visuals skill needs; a launch and a resting
@@ -78,11 +128,17 @@ export async function resolveClaudeLaunchFlags(
     )) === 'supported'
   const refused = async (flag: ClaudeCliFlag) =>
     (await check(flag, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)) === 'unsupported'
+  const [pluginDirsEnvRefused, mcpConfigRefused, mcpServersDelivery] = await Promise.all([
+    refused(CLAUDE_PLUGIN_DIRS_ENV),
+    refused(CLAUDE_MCP_CONFIG_FLAG),
+    claudeMcpServersDelivery(check)
+  ])
   return {
     refused: {
-      envToDelete: (await refused(CLAUDE_PLUGIN_DIRS_ENV)) ? [CLAUDE_PLUGIN_DIRS_ENV.option] : [],
-      mcpConfig: await refused(CLAUDE_MCP_CONFIG_FLAG)
+      envToDelete: pluginDirsEnvRefused ? [CLAUDE_PLUGIN_DIRS_ENV.option] : [],
+      mcpConfig: mcpConfigRefused
     },
+    mcpServersDelivery,
     promptSuggestions: suggests,
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},
     visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null

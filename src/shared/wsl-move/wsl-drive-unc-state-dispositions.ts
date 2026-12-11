@@ -41,6 +41,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   workspaceSessionsByHostId: 'keep',
   remoteLayoutSnapshots: 'keep',
   hostRepoCatalogSnapshots: 'keep',
+  pairedPortForwards: 'keep',
   sshTargets: 'keep',
   sshTargetGenerationCounter: 'keep',
   deletedSshConfigAliases: 'keep',
@@ -63,5 +64,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   bots: 'keep',
   botsNewerAgents: 'keep',
   botOrder: 'keep',
+  botShares: 'keep',
+  botOfferDrafts: 'keep',
   botsPermissionDefaultMigrated: 'keep'
 } as const satisfies Record<keyof PersistedState, Disposition>

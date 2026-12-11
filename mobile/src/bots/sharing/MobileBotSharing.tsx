@@ -1,32 +1,37 @@
 // The bot's Settings › Sharing on the phone: the row, and the page it opens, from which Share bot,
 // Stop sharing and Manage links go. The desktop's BotSharingGroup and BotSharingPage.
 import { useState, type ReactNode } from 'react'
-import { Link, Link2, Share2 } from 'lucide-react-native'
+import { Link, Link2, RefreshCw, RotateCw, Share2 } from 'lucide-react-native'
 import type { BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
-import { ListRow } from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostBotsListing } from '../host-bot-store'
+import { pairedHostIdOfBotsKey } from '../host-bots-read'
+import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../host-bot-row-facts'
 import type { ListedBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
+import type { SettingsFeature } from '../MobileBotSettingsRoot'
 import { botShareDate, botShareErrorMessage, botShareUrlText } from './bot-share-copy'
 import { stopPhoneBotShare } from './bot-share-operations'
 import { MobileBotShareFlow } from './MobileBotShareFlow'
 import { MobileSharedLinks } from './MobileSharedLinks'
 import { usePhoneBotShareLink, type PhoneShareLinkRead } from './use-phone-bot-share-link'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type SettingsContext = {
   client: RpcClient | null
-  routeBot: { bot: { id: string; name: string }; avatar: MobileBotAvatarSource }
+  routeBot: { bot: { id: string; name: string }; avatar: MobileBotAvatarSource; hostKey?: string }
   showToast: (message: string, durationMs?: number) => void
   online: boolean
   hostName: string
@@ -43,9 +48,12 @@ type Step =
 export function useMobileBotSharingSettings(
   settings: SettingsContext,
   banner: ReactNode
-): { row: ReactNode; page: ReactNode } {
+): SettingsFeature {
   const t = useMobileTranslation()
-  const { bot, avatar } = settings.routeBot
+  const { bot, avatar, hostKey } = settings.routeBot
+  const sharingOffered = useMobileTeamSharingOffered(
+    hostKey ? pairedHostIdOfBotsKey(hostKey) : undefined
+  )
   const linkState = usePhoneBotShareLink(settings.client, bot.id)
   const [steps, setSteps] = useState<Step[]>([])
   const push = (step: Step) => setSteps((current) => [...current, step])
@@ -67,33 +75,38 @@ export function useMobileBotSharingSettings(
   const { read } = linkState
   const link = read.kind === 'read' ? read.link : undefined
   const row = (
-    <SettingsSection>
-      <DrillRow
-        label={t('bots.settingsView.sharing', 'Sharing')}
-        value={
-          link === null
-            ? t('bots.settingsPage.off', 'Off')
-            : link
-              ? t('bots.settingsView.sharingOn', 'On')
+    <DrillRow
+      label={t('bots.settingsView.sharing', 'Sharing')}
+      value={
+        link === null
+          ? t('bots.settingsPage.off', 'Off')
+          : link
+            ? t('bots.settingsView.sharingOn', 'On')
+            : read.kind === 'offline'
+              ? t('bots.settings.readFailed', 'Couldn’t load')
               : ''
+      }
+      onPress={() => {
+        if (read.kind === 'offline') {
+          linkState.reread()
         }
-        onPress={() => push({ kind: 'sharing' })}
-      />
-    </SettingsSection>
+        push({ kind: 'sharing' })
+      }}
+    />
   )
   const step = steps.at(-1)
   if (!step) {
-    return { row, page: null }
+    return { rows: [{ key: 'sharing', group: 'sharing', node: row }], page: null }
   }
   const backTo = (label: string) => ({ label, onPress: back })
-  switch (step.kind) {
-    case 'sharing':
-      return {
-        row: null,
-        page: (
+  const stepPage = (): ReactNode => {
+    switch (step.kind) {
+      case 'sharing':
+        return (
           <SharingPage
             botName={bot.name}
             read={read}
+            sharingOffered={sharingOffered}
             banner={banner}
             online={settings.online}
             showToast={settings.showToast}
@@ -104,16 +117,14 @@ export function useMobileBotSharingSettings(
             onManageLinks={() => push({ kind: 'links' })}
           />
         )
-      }
-    case 'share':
-      return {
-        row: null,
-        page: (
+      case 'share':
+        return (
           <MobileBotShareFlow
             client={settings.client}
             bot={bot}
             avatar={avatar}
             linkState={linkState}
+            sharingOffered={sharingOffered}
             hostName={settings.hostName}
             online={settings.online}
             banner={banner}
@@ -121,11 +132,8 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToSharing', 'Back to Sharing'))}
           />
         )
-      }
-    case 'stop':
-      return {
-        row: null,
-        page: (
+      case 'stop':
+        return (
           <StopConfirm
             client={settings.client}
             botId={bot.id}
@@ -140,11 +148,8 @@ export function useMobileBotSharingSettings(
             }}
           />
         )
-      }
-    case 'links':
-      return {
-        row: null,
-        page: (
+      case 'links':
+        return (
           <SiblingSharedLinks
             botId={bot.id}
             client={settings.client}
@@ -163,11 +168,8 @@ export function useMobileBotSharingSettings(
             onOpen={(open) => push({ kind: 'link', ...open })}
           />
         )
-      }
-    case 'link':
-      return {
-        row: null,
-        page: (
+      case 'link':
+        return (
           <MobileLinkShareFlow
             {...settings}
             bot={step.bot}
@@ -176,7 +178,22 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToLinks', 'Back to Shared links'))}
           />
         )
-      }
+    }
+  }
+  // Each step slides in over the one it opened from; Stop sharing is a confirm and swaps in place.
+  const levels = steps.filter((entry) => entry.kind !== 'stop')
+  return {
+    rows: [],
+    page: (
+      <PushLevels
+        level={levels
+          .map((entry) => (entry.kind === 'link' ? `link:${entry.share.id}` : entry.kind))
+          .join('/')}
+        depth={levels.length}
+      >
+        {stepPage()}
+      </PushLevels>
+    )
   }
 }
 
@@ -201,7 +218,7 @@ export function MobileLinkShareFlow(
   return (
     <MobileBotShareFlow
       {...props}
-      avatar={mobileBotAvatarSource(props.bot, undefined)}
+      avatar={mobileBotAvatarSource(props.bot)}
       linkState={linkState}
     />
   )
@@ -210,6 +227,7 @@ export function MobileLinkShareFlow(
 function SharingPage(props: {
   botName: string
   read: PhoneShareLinkRead
+  sharingOffered: boolean
   banner: ReactNode
   online: boolean
   showToast: (message: string, durationMs?: number) => void
@@ -219,7 +237,9 @@ function SharingPage(props: {
   onStop: () => void
   onManageLinks: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const clipboard = useClipboardWriter()
   const { read } = props
   const link = read.kind === 'read' ? read.link : null
@@ -230,58 +250,68 @@ function SharingPage(props: {
     </>
   )
   const manageLinks = (
-    <SettingsSection>
-      <ListRow
-        leading={<Link size={18} color={colors.textSecondary} />}
-        title={t('bots.share.manageLinks', 'Manage links')}
-        navigates
-        disabled={!props.online}
-        onPress={props.onManageLinks}
-      />
-    </SettingsSection>
+    <ListRow
+      key="links"
+      leading={<Link size={18} color={colors.textSecondary} />}
+      title={t('bots.share.manageLinks', 'Manage links')}
+      navigates
+      disabled={!props.online}
+      onPress={props.onManageLinks}
+    />
   )
   if (!link) {
     return (
       <>
         {header}
-        <SettingsSection first>
-          <ListRow
-            leading={<Share2 size={18} color={colors.textSecondary} />}
-            title={
-              read.kind === 'read'
-                ? t('bots.share.notShared', 'Not shared')
-                : t('bots.settingsView.sharing', 'Sharing')
-            }
-            subtitle={t('bots.share.description', 'Anyone with the link can make a copy.')}
-            accessory={
-              <MobileBotTextButton
-                label={t('bots.share.shareBot', 'Share bot…')}
-                disabled={!props.online || read.kind === 'loading'}
-                onPress={props.onShare}
-              />
-            }
-          />
-          {read.kind === 'loading' ? (
+        <SettingsSection
+          first
+          title={read.kind === 'read' ? t('bots.share.notShared', 'Not shared') : undefined}
+          separatorInset={LIST_LEADING_INSET}
+          footer={
+            read.kind === 'offline'
+              ? undefined
+              : t('bots.share.description', 'Anyone with the link can make a copy.')
+          }
+        >
+          {read.kind === 'offline' ? (
             <ListRow
-              leading={<LoadingSpinner size={18} color={colors.textMuted} />}
-              title={t('bots.share.loadingLinks', 'Loading shared links…')}
-            />
-          ) : read.kind === 'offline' ? (
-            <ListRow
-              title={
-                read.error ?? t('bots.share.linkStatusUnavailable', 'Couldn’t check the share link')
-              }
-              wrapTitle
-              accessory={
-                <MobileBotTextButton
-                  label={t('settings.bots.retry', 'Retry')}
-                  onPress={props.onRetry}
-                />
-              }
+              key="unread"
+              leading={<Share2 size={18} color={colors.textSecondary} />}
+              title={t('bots.settingsView.sharing', 'Sharing')}
+              value={t('bots.settings.readFailed', 'Couldn’t load')}
+              subtitle={read.error ?? undefined}
             />
           ) : null}
+          {read.kind === 'offline' ? (
+            <ListRow
+              key="retry"
+              leading={<RotateCw size={18} color={colors.accentBlue} />}
+              title={t('settings.bots.retry', 'Retry')}
+              accent
+              onPress={props.onRetry}
+            />
+          ) : (
+            <ListRow
+              key="share"
+              leading={
+                read.kind === 'loading' ? (
+                  <LoadingSpinner size={18} color={colors.textMuted} />
+                ) : (
+                  <Share2 size={18} color={colors.accentBlue} />
+                )
+              }
+              title={
+                props.sharingOffered
+                  ? t('bots.share.shareCopy', 'Send a copy…')
+                  : t('bots.share.shareBot', 'Share bot…')
+              }
+              accent
+              disabled={!props.online || read.kind === 'loading'}
+              onPress={props.onShare}
+            />
+          )}
+          {read.kind === 'read' ? manageLinks : null}
         </SettingsSection>
-        {read.kind === 'read' ? manageLinks : null}
       </>
     )
   }
@@ -294,34 +324,28 @@ function SharingPage(props: {
     <>
       {header}
       <SettingsSection
+        first
         title={t('bots.share.isShared', '{{name}} is shared', { name: props.botName })}
+        separatorInset={LIST_LEADING_INSET}
       >
         <ListRow
           leading={<Link2 size={18} color={colors.textSecondary} />}
           title={botShareUrlText(link.url)}
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
-            date: botShareDate(link.updatedAt, true)
+            date: botShareDate(link.updatedAt, intlLocale, true)
           })}
-          accessory={
-            <MobileBotTextButton
-              label={t('bots.share.copy', 'Copy')}
-              accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
-              onPress={copy}
-            />
-          }
+          accessory={<MobileShareLinkCopyButton onPress={copy} />}
         />
         <ListRow
+          leading={<RefreshCw size={18} color={colors.textSecondary} />}
           title={t('bots.share.updateLink', 'Update link')}
-          subtitle={t(
-            'bots.share.sameLink',
-            'Goes to the same link. Copies already made stay as they are.'
-          )}
+          subtitle={t('bots.share.sameLinkShort', 'Copies already made stay as they are.')}
           navigates
           disabled={!props.online}
           onPress={props.onShare}
         />
+        {manageLinks}
       </SettingsSection>
-      {manageLinks}
       <SettingsSection>
         <ListRow
           title={t('bots.share.stopSharing', 'Stop sharing')}

@@ -84,3 +84,21 @@ export function mergeHeaderHostsIntoSections(
     }
   })
 }
+
+/** Merged-away hosts (each Orca Cloud sandbox after the first) share their shown host's section. */
+export function mergeRowsIntoHostSections(
+  { rows, hostOptions }: { rows: readonly Row[]; hostOptions: readonly MergedHost[] },
+  rowHostId: (row: Row) => ExecutionHostId | null
+): { rows: readonly Row[]; sectionHostOf: (row: Row) => ExecutionHostId | null } {
+  const resolve = createHostSectionResolver(hostOptions)
+  if (!resolve) {
+    return { rows, sectionHostOf: rowHostId }
+  }
+  return {
+    rows: mergeHeaderHostsIntoSections(rows, resolve),
+    sectionHostOf: (row) => {
+      const hostId = rowHostId(row)
+      return hostId ? resolve(hostId) : null
+    }
+  }
+}

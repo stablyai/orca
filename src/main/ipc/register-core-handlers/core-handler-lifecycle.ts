@@ -25,6 +25,8 @@ export type CoreHandlerLifecycleOptions = {
   deferHostInitialization?: boolean
   hostInitialization?: Promise<void>
   onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
+  onQuit?: () => void
   orcaAccount?: OrcaAccountService
   rendererCheckpoint?: RendererShutdownCheckpointService
   getAdditionalAiVaultCodexHomePaths?: () => readonly string[]

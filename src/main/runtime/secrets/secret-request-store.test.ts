@@ -77,6 +77,7 @@ describe('SecretRequestStore', () => {
         name: 'STRIPE_KEY',
         reason: 'Run the integration tests',
         scope: 'personal',
+        scopeHint: 'personal',
         agent: 'claude',
         worktreeId: 'wt-1',
         terminalHandle: 'term-1',
@@ -85,6 +86,19 @@ describe('SecretRequestStore', () => {
       }
     ])
     expect(store.status('sr_test0001')).toMatchObject({ status: 'pending', name: 'STRIPE_KEY' })
+  })
+
+  it('keeps the event scope an older desktop accepts, with the full hint beside it', () => {
+    const { store, events } = makeStore()
+    store.request(input('A_KEY', { scope: 'thread' }))
+    store.request(input('B_KEY', { scope: 'project' }))
+    store.request(input('C_KEY', { scope: 'repo' }))
+    const requested = events.filter((event) => event.type === 'secrets.requested')
+    expect(requested.map((event) => [event.scope, event.scopeHint])).toEqual([
+      ['personal', 'thread'],
+      ['repo', 'project'],
+      ['repo', 'project']
+    ])
   })
 
   it('answers already-set without queueing when the session env has the name', () => {

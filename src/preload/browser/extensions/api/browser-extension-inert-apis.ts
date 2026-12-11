@@ -7,7 +7,7 @@ type ExtensionCallable = (...args: unknown[]) => unknown
  * Chrome APIs whose answer in Orca is fixed: no enterprise policy, incognito, omnibox or font
  * settings. Extensions touch them at startup, so each gets Chrome's shape and an empty or no-op
  * result here, with no round trip to main. Existing members win, except storage.managed, whose
- * Electron version fails ("not available") where Chrome answers {} without a policy.
+ * Electron version fails ("not available") where Chrome answers with no policy values.
  *
  * Self-contained for the same reason as installBrowserExtensionApis: pages serialize it.
  */
@@ -50,14 +50,15 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
   }
   /** Chrome style: a trailing callback gets the result later; otherwise a promise. */
   const answer =
-    (result: () => unknown) =>
+    (result: (...args: unknown[]) => unknown) =>
     (...args: unknown[]): unknown => {
       const last = args.findLast((arg) => arg !== undefined)
+      const value = result(...args)
       if (isCallable(last)) {
-        void Promise.resolve().then(() => last(result()))
+        void Promise.resolve().then(() => last(value))
         return undefined
       }
-      return Promise.resolve(result())
+      return Promise.resolve(value)
     }
   const inertEvent = (): ApiObject => {
     const listeners = new Set<unknown>()
@@ -100,11 +101,14 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
     }
   }
 
-  // Chrome without an enterprise policy: an empty, read-only area.
+  // Chrome without an enterprise policy: an empty, read-only area. Like Chrome, get(defaults)
+  // answers a serialized copy of the defaults taken at the call.
   install(
     'storage.managed',
     {
-      get: answer(() => ({})),
+      get: answer((keys) =>
+        isObject(keys) && !Array.isArray(keys) ? JSON.parse(JSON.stringify(keys)) : {}
+      ),
       getKeys: answer(() => []),
       getBytesInUse: answer(() => 0),
       onChanged: inertEvent()

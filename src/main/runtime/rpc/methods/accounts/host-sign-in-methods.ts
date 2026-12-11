@@ -1,4 +1,4 @@
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, type RpcContext, notShared } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -34,7 +34,7 @@ export const HOST_SIGN_IN_METHODS = [
   // Credentials stay on this host; the caller opens the page and relays its code (#20009).
   defineMethod({
     name: 'accounts.hostSignInStart',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInStartParams,
     handler: async ({ provider, callback, accountId }, ctx) =>
       hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, { callback, accountId })
@@ -42,21 +42,21 @@ export const HOST_SIGN_IN_METHODS = [
   ...agentSignInMethods(hostSignInFlows, signInOwner),
   defineMethod({
     name: 'accounts.hostSignInWait',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInWaitParams,
     handler: async ({ flowId, afterRevision }, ctx) =>
       hostSignInFlows(ctx.runtime).wait(signInOwner(ctx), flowId, afterRevision, ctx.signal)
   }),
   defineMethod({
     name: 'accounts.hostSignInSubmitCode',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInCodeParams,
     handler: async ({ flowId, code }, ctx) =>
       hostSignInFlows(ctx.runtime).submitCode(signInOwner(ctx), flowId, code)
   }),
   defineMethod({
     name: 'accounts.hostSignInCancel',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAccountSignInFlowParams,
     handler: async ({ flowId }, ctx) =>
       hostSignInFlows(ctx.runtime).cancel(signInOwner(ctx), flowId)

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, StyleSheet, View, useWindowDimensions, type LayoutRectangle } from 'react-native'
+import { Platform, StyleSheet, View, type LayoutRectangle } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useSharedValue,
@@ -9,15 +9,13 @@ import Animated, {
 import { spacing } from '../../../../theme/mobile-theme'
 import { MobileEdgeFade } from '../../../../components/list/MobileEdgeFade'
 import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native-chat-lower-region-context'
-import { QUEUED_ROW_NARROW_WIDTH } from './mobile-native-chat-queued-message-styles'
 
 /**
  * Three 60pt message rows and part of a fourth, whose cut-off edge is the sign that the list scrolls;
- * room too for three when one carries a two-line failure caption, so three are never cut.
+ * room too for three when one carries a two-line failure caption, so three are never cut. Rows keep
+ * one line at every width, so narrow phones share the cap.
  */
 export const QUEUE_LIST_MAX_HEIGHT = 212
-/** The same below the narrow width, where each message takes two lines and a row grows to about 73pt. */
-export const QUEUE_LIST_NARROW_MAX_HEIGHT = 264
 
 export type MobileQueueDragViewport = {
   scrollRef: AnimatedRef<Animated.ScrollView>
@@ -50,7 +48,6 @@ export function MobileQueuedMessageScrollList({
   ) => ReactNode
 }): React.JSX.Element {
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
-  const narrow = useWindowDimensions().width < QUEUED_ROW_NARROW_WIDTH
   const lowerRegion = useMobileNativeChatLowerRegion()
   const scrollOffsetY = useSharedValue(0)
   const scrollContentHeight = useSharedValue(0)
@@ -140,7 +137,7 @@ export function MobileQueuedMessageScrollList({
     <View style={styles.inline}>
       <Animated.ScrollView
         ref={scrollRef}
-        style={inlineEditorActive ? styles.inline : narrow ? styles.scrollNarrow : styles.scroll}
+        style={inlineEditorActive ? styles.inline : styles.scroll}
         scrollEnabled={!dragging}
         nestedScrollEnabled
         showsVerticalScrollIndicator
@@ -176,6 +173,5 @@ export function MobileQueuedMessageScrollList({
 
 const styles = StyleSheet.create({
   scroll: { maxHeight: QUEUE_LIST_MAX_HEIGHT, flexShrink: 1, minHeight: 0 },
-  scrollNarrow: { maxHeight: QUEUE_LIST_NARROW_MAX_HEIGHT, flexShrink: 1, minHeight: 0 },
   inline: { flexShrink: 1, minHeight: 0 }
 })

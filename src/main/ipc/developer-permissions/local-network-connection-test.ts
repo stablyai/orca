@@ -1,6 +1,8 @@
 import { execFile, type ExecFileException, type ExecFileOptions } from 'node:child_process'
 import { isIP } from 'node:net'
+import { dirname } from 'node:path'
 import { classifyRemotePairingHostname } from '../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
 import type {
   LocalNetworkConnectionTestFailure,
   LocalNetworkConnectionTestResult
@@ -144,7 +146,8 @@ export function testLocalNetworkConnection(
       process.execPath,
       ['-e', CONNECT_SCRIPT, host, String(port)],
       {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        cwd: dirname(process.execPath),
+        env: nodeModeEnv(process.env),
         timeout: CHILD_TIMEOUT_MS,
         windowsHide: true,
         maxBuffer: 1024

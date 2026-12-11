@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { ChevronDown, Zap } from 'lucide-react'
 import { Toggle, toggleVariants } from '@/components/ui/toggle'
 import {
@@ -57,8 +58,27 @@ export function NativeChatSessionSpeedButton(props: {
           data-pressed={Boolean(picked && isFastServiceTier(picked))}
           className={toggleVariants({ variant: 'chip', size: 'xs' })}
         >
-          {picked && isFastServiceTier(picked) ? <Zap className="size-3" /> : null}
-          {shown ? nameOf(shown) : label}
+          {/* Sized to its widest name, bolt included, so picking a tier never resizes the footer. */}
+          <span className="grid">
+            {[...new Set([label, ...[standard, ...tiers].map(nameOf)])].map((name) => (
+              <span
+                key={name}
+                aria-hidden={name !== (shown ? nameOf(shown) : label) || undefined}
+                className={cn(
+                  'col-start-1 row-start-1 inline-flex items-center gap-1',
+                  name !== (shown ? nameOf(shown) : label) && 'invisible'
+                )}
+              >
+                <Zap
+                  className={cn(
+                    'size-3',
+                    !(picked && isFastServiceTier(picked) && name === nameOf(picked)) && 'invisible'
+                  )}
+                />
+                {name}
+              </span>
+            ))}
+          </span>
           <ChevronDown className="size-3 opacity-70" />
         </button>
       </DropdownMenuTrigger>

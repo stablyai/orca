@@ -8,6 +8,7 @@ export function cloudBotComputerPickerProps(cloud: CloudBotPlacement | undefined
   recipes?: readonly EphemeralVmRecipeOption[]
   recipeValue?: string | null
   onRecipeChange?: (recipeId: string | null) => void
+  orcaCloudUnavailableReason?: string | null
 } {
   if (!cloud?.offered) {
     return {}
@@ -15,6 +16,7 @@ export function cloudBotComputerPickerProps(cloud: CloudBotPlacement | undefined
   return {
     recipes: [CLOUD_BOT_PLACEMENT_ROW],
     recipeValue: cloud.selected ? CLOUD_BOT_PLACEMENT_ROW.id : null,
-    onRecipeChange: (recipeId) => cloud.setSelected(recipeId === CLOUD_BOT_PLACEMENT_ROW.id)
+    onRecipeChange: (recipeId) => cloud.setSelected(recipeId === CLOUD_BOT_PLACEMENT_ROW.id),
+    orcaCloudUnavailableReason: cloud.unavailableReason ?? null
   }
 }

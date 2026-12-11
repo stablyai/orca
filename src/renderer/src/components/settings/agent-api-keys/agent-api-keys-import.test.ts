@@ -15,7 +15,7 @@ describe('agent API key import helpers', () => {
           },
           {
             name: 'GEMINI_API_KEY',
-            agent: 'gemini',
+            agent: 'opencode',
             source: 'gemini-env-file',
             hint: 'Zk19',
             alreadySaved: true

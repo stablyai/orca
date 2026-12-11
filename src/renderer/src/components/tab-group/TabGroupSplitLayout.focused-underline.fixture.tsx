@@ -1,5 +1,5 @@
-// Side-by-side split groups each keep an active tab, but only the focused group's active tab carries
-// the accent underline; the other group's active tab keeps its active fill and text, without the underline.
+// Side-by-side split groups each keep an active pill tab; the focused group draws a bright bordered
+// pill on a full-strength strip, while unfocused groups use a dimmed strip and borderless active pill.
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'

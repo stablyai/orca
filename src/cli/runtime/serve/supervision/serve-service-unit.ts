@@ -168,6 +168,7 @@ Restart=on-failure
 RestartSec=10
 TimeoutStopSec=90
 KillMode=process
+TasksMax=infinity
 
 [Install]
 WantedBy=default.target
