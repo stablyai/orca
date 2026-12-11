@@ -1,13 +1,11 @@
-// Header parsing, closing-tag scanning, and concise summary formatting for echoed Antigravity
-// `<SYSTEM_MESSAGE>` background-task notices.
-
+// Header parsing, closing-tag scanning, and summary formatting for Antigravity task notices.
 import { isQuietBotResult } from '../../../bot-quiet-result'
 
 export const SYSTEM_MESSAGE_PREAMBLE =
   'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'
 export const SYSTEM_MESSAGE_OPEN = '<SYSTEM_MESSAGE>'
 export const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
-
+export const MODEL_ROLE_LINE = /^ {0,3}model[ \t]*$/
 const INDENTED_CODE = /^(?:\t| {4})/
 const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,})/
 const MESSAGE_HEADER =
@@ -22,19 +20,16 @@ const DURATION_LINE = /^Duration:[ \t]*((?:\d+(?:\.\d+)?(?:ms|us|\u00b5s|ns|[hms
 const EXIT_CODE_LINE = /^Command exited with code (-?\d+)\.?[ \t]*$/
 const TIMED_OUT_LINE = /^Command timed out\b/
 const CANCELED_LINE = /^Tool execution was canceled\.?[ \t]*$/
-const LOG_LINE = /^Log:[ \t]*file:\/\//
+export const LOG_LINE = /^Log:[ \t]*file:\/\//
 const COMMAND_OUTPUT_LINE = /^Command output:[ \t]*$/
 const OUTPUT_PREVIEW_PREFIX = "The tool's output was truncated due to being too long."
 const OUTPUT_PREVIEW_HEADER = 'Here is a preview with the middle of the output truncated:'
 const TRUNCATION_LINE =
   /^(?:\u2026 \(\d+ bytes\)|\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\])$/
 
+type TaskVerb = 'finished' | 'canceled' | 'failed' | 'timed-out'
 export type TaskNoticeHeader =
-  | {
-      kind: 'task-result'
-      verb: 'finished' | 'canceled' | 'failed' | 'timed-out'
-      inlineDetail: string
-    }
+  | { kind: 'task-result'; verb: TaskVerb; inlineDetail: string }
   | { kind: 'still-running'; after: string }
   | { kind: 'tasks-stopped' }
 
@@ -47,10 +42,7 @@ export function findNonBlank(lines: string[], from: number, bound: number, step:
   return -1
 }
 
-export function nextFenceState(
-  opener: string | undefined,
-  line: string
-): { opener: string | undefined; closed: boolean } {
+export function nextFenceState(opener: string | undefined, line: string) {
   const match = FENCE_MARKER.exec(line)
   if (!match) {
     return { opener, closed: false }
@@ -62,12 +54,11 @@ export function nextFenceState(
       /^[ \t]*$/.test(suffix) && marker[0] === opener[0] && marker.length >= opener.length
     return closes ? { opener: undefined, closed: true } : { opener, closed: false }
   }
-  const opens = marker[0] === '~' || (marker[0] === '`' && !suffix.includes('`'))
-  return { opener: opens ? marker : undefined, closed: false }
+  return { opener: marker[0] === '~' || !suffix.includes('`') ? marker : undefined, closed: false }
 }
 
-function closedFenceLines(lines: string[], start: number, limit: number): Uint8Array {
-  const fenced = new Uint8Array(limit - start)
+function findFenceCloses(lines: string[], start: number, limit: number): Int32Array {
+  const closeOf = new Int32Array(limit - start).fill(-1)
   let opener: string | undefined
   let fenceStart = start
   for (let i = start; i < limit; i++) {
@@ -76,12 +67,12 @@ function closedFenceLines(lines: string[], start: number, limit: number): Uint8A
     opener = next.opener
     if (next.closed) {
       // Unmatched openers inside command output leave the outer closing tag visible.
-      fenced.fill(1, fenceStart - start, i - start + 1)
+      closeOf.fill(i, fenceStart - start, i - start + 1)
     } else if (prev === undefined && opener !== undefined) {
       fenceStart = i
     }
   }
-  return fenced
+  return closeOf
 }
 
 export function matchesMarkerLine(
@@ -89,30 +80,22 @@ export function matchesMarkerLine(
   marker: string,
   allowQuietPrefix: boolean
 ): boolean {
-  if (INDENTED_CODE.test(line)) {
-    return false
-  }
-  const trimmed = line.trim()
+  const trimmed = INDENTED_CODE.test(line) ? '' : line.trim()
   if (trimmed === marker) {
     return true
   }
-  if (!allowQuietPrefix || !trimmed.endsWith(marker)) {
-    return false
-  }
-  const prefix = trimmed.slice(0, -marker.length).trimEnd()
+  const prefix =
+    allowQuietPrefix && trimmed.endsWith(marker) ? trimmed.slice(0, -marker.length).trimEnd() : ''
   return prefix.length > 0 && isQuietBotResult(prefix)
 }
 
-function isCloseLine(line: string): boolean {
-  if (INDENTED_CODE.test(line)) {
-    return false
-  }
-  const trimmed = line.trim()
+export function closeLineTrailing(line: string): string | null {
+  const trimmed = INDENTED_CODE.test(line) ? '' : line.trim()
   if (!trimmed.startsWith(SYSTEM_MESSAGE_CLOSE)) {
-    return false
+    return null
   }
   const trailing = trimmed.slice(SYSTEM_MESSAGE_CLOSE.length).trim()
-  return !trailing || trailing === 'model' || isQuietBotResult(trailing)
+  return !trailing || trailing === 'model' || isQuietBotResult(trailing) ? trailing : null
 }
 
 export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
@@ -123,94 +106,112 @@ export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
   const [, sender, content] = envelope
   const taskResult = TASK_RESULT_HEAD.exec(content!)
   if (taskResult && taskResult[1] === sender) {
-    const rawVerb = taskResult[2]!
+    const v = taskResult[2]!
     const verb =
-      rawVerb === 'was canceled' || rawVerb === 'was cancelled'
-        ? 'canceled'
-        : rawVerb === 'timed out'
+      v === 'failed'
+        ? 'failed'
+        : v === 'timed out'
           ? 'timed-out'
-          : rawVerb === 'failed'
-            ? 'failed'
-            : 'finished'
+          : v === 'finished'
+            ? 'finished'
+            : 'canceled'
     return { kind: 'task-result', verb, inlineDetail: taskResult[3]?.trim() ?? '' }
   }
-  if (TASK_SENDER.test(sender!)) {
-    const stillRunning = STILL_RUNNING_HEAD.exec(content!)
-    if (stillRunning) {
-      return { kind: 'still-running', after: stillRunning[1]! }
-    }
+  const stillRunning = TASK_SENDER.test(sender!) ? STILL_RUNNING_HEAD.exec(content!) : null
+  if (stillRunning) {
+    return { kind: 'still-running', after: stillRunning[1]! }
   }
   return sender === 'system' && TASKS_STOPPED_HEAD.test(content!) ? { kind: 'tasks-stopped' } : null
 }
 
-function findUnfencedClose(
-  lines: string[],
-  bodyStart: number,
-  limit: number
-): { line: number; bodyEnd: number; truncated: boolean } | null {
-  const fenced = closedFenceLines(lines, bodyStart, limit)
+const makeClose = (line: number, endedWithModel = false, truncated = false, bodyEnd = line) => ({
+  line,
+  bodyEnd,
+  truncated,
+  endedWithModel
+})
+
+function findUnfencedClose(lines: string[], bodyStart: number, limit: number) {
+  const closeOf = findFenceCloses(lines, bodyStart, limit)
   let firstClose: number | null = null
   let sawCommandOutput = false
   let lastNonBlankText = ''
   for (let i = bodyStart; i < limit; i++) {
     const line = lines[i]!
     const trimmed = line.trim()
-    const isFenced = fenced[i - bodyStart] !== 0
-    if (!isFenced && isCloseLine(line)) {
-      if (LOG_LINE.test(lastNonBlankText)) {
-        return { line: i, bodyEnd: i, truncated: false }
+    const isFenced = closeOf[i - bodyStart] !== -1
+    if (!isFenced) {
+      // Stop extending a provisional close across an explicit `model` turn boundary.
+      if (firstClose !== null && MODEL_ROLE_LINE.test(line)) {
+        return { close: makeClose(firstClose), sawCommandOutput, closeOf }
       }
-      if (firstClose === null) {
-        firstClose = i
-        if (!sawCommandOutput) {
-          return { line: i, bodyEnd: i, truncated: false }
+      const trailing = closeLineTrailing(line)
+      if (trailing !== null) {
+        const endedWithModel = trailing === 'model'
+        if (LOG_LINE.test(lastNonBlankText)) {
+          return { close: makeClose(i, endedWithModel), sawCommandOutput, closeOf }
+        }
+        if (firstClose === null) {
+          firstClose = i
+          if (!sawCommandOutput || endedWithModel) {
+            return { close: makeClose(i, endedWithModel), sawCommandOutput, closeOf }
+          }
         }
       }
     }
     if (trimmed) {
-      if (
+      sawCommandOutput ||=
         !isFenced &&
         firstClose === null &&
         (COMMAND_OUTPUT_LINE.test(trimmed) || trimmed.startsWith(OUTPUT_PREVIEW_PREFIX))
-      ) {
-        sawCommandOutput = true
-      }
       lastNonBlankText = trimmed
     }
   }
-  return firstClose !== null ? { line: firstClose, bodyEnd: firstClose, truncated: false } : null
+  return { close: firstClose !== null ? makeClose(firstClose) : null, sawCommandOutput, closeOf }
 }
 
-export function scanTaskNoticeClose(
-  lines: string[],
-  bodyStart: number,
-  searchLimit: number
-): { line: number; bodyEnd: number; truncated: boolean } | null {
-  const direct = findUnfencedClose(lines, bodyStart, searchLimit)
-  if (direct) {
-    return direct
+function hasBalancedTrailingReplyFence(lines: string[], closeLine: number, limit: number): boolean {
+  const firstAfter = findNonBlank(lines, closeLine + 1, limit, 1)
+  const firstMatch = firstAfter === -1 ? null : FENCE_MARKER.exec(lines[firstAfter]!)
+  if (
+    firstAfter === -1 ||
+    (firstMatch && /^[ \t]*$/.test(lines[firstAfter]!.slice(firstMatch[0].length)))
+  ) {
+    return false
   }
-  // If an unclosed fence inside Command output paired with a fence in the trailing reply, retry bounded at the last close line.
-  let lastRawClose = -1
-  for (let i = searchLimit - 1; i >= bodyStart; i--) {
-    if (isCloseLine(lines[i]!)) {
-      lastRawClose = i
+  let fence: string | undefined
+  let closed = false
+  for (let i = firstAfter; i < limit; i++) {
+    const next = nextFenceState(fence, lines[i]!)
+    fence = next.opener
+    closed ||= next.closed
+  }
+  return closed && fence === undefined
+}
+
+export function scanTaskNoticeClose(lines: string[], bodyStart: number, limit: number) {
+  const direct = findUnfencedClose(lines, bodyStart, limit)
+  if (direct.close) {
+    return direct.close
+  }
+  // Retry once at the last `Log:`-preceded close when an unclosed Command output fence paired with a balanced trailing reply fence.
+  if (direct.sawCommandOutput) {
+    for (let i = limit - 1; i >= bodyStart; i--) {
+      const prev =
+        closeLineTrailing(lines[i]!) !== null ? findNonBlank(lines, i - 1, bodyStart, -1) : -1
+      if (prev === -1 || !LOG_LINE.test(lines[prev]!.trim())) {
+        continue
+      }
+      if (direct.closeOf[i - bodyStart]! > i && hasBalancedTrailingReplyFence(lines, i, limit)) {
+        return findUnfencedClose(lines, bodyStart, i + 1).close
+      }
       break
     }
   }
-  if (lastRawClose !== -1 && lastRawClose + 1 < searchLimit) {
-    const bounded = findUnfencedClose(lines, bodyStart, lastRawClose + 1)
-    if (bounded) {
-      return bounded
-    }
-  }
-  if (searchLimit === lines.length) {
-    const last = findNonBlank(lines, lines.length - 1, bodyStart, -1)
-    if (last !== -1 && TRUNCATION_LINE.test(lines[last]!.trim())) {
-      return { line: lines.length - 1, bodyEnd: last, truncated: true }
-    }
-  }
-  return null
+  const last = limit === lines.length ? findNonBlank(lines, lines.length - 1, bodyStart, -1) : -1
+  return last !== -1 && TRUNCATION_LINE.test(lines[last]!.trim())
+    ? makeClose(lines.length - 1, false, true, last)
+    : null
 }
 
 export function summarizeTaskNotice(
@@ -219,11 +220,10 @@ export function summarizeTaskNotice(
   bodyStart: number,
   bodyEnd: number
 ): string {
-  if (header.kind === 'still-running') {
-    return `Background command is still running after ${header.after}.`
-  }
-  if (header.kind === 'tasks-stopped') {
-    return 'All background tasks were stopped.'
+  if (header.kind !== 'task-result') {
+    return header.kind === 'still-running'
+      ? `Background command is still running after ${header.after}.`
+      : 'All background tasks were stopped.'
   }
   let duration: string | undefined
   let exitCode: string | undefined
@@ -242,21 +242,10 @@ export function summarizeTaskNotice(
       break
     }
     inspected++
-    const dur = duration === undefined ? DURATION_LINE.exec(trimmed) : null
-    if (dur) {
-      duration = dur[1]!
-      continue
-    }
-    const exit = exitCode === undefined ? EXIT_CODE_LINE.exec(trimmed) : null
-    if (exit) {
-      exitCode = exit[1]!
-      continue
-    }
-    if (TIMED_OUT_LINE.test(trimmed)) {
-      timedOut = true
-    } else if (CANCELED_LINE.test(trimmed)) {
-      canceled = true
-    }
+    duration ??= DURATION_LINE.exec(trimmed)?.[1]
+    exitCode ??= EXIT_CODE_LINE.exec(trimmed)?.[1]
+    timedOut ||= TIMED_OUT_LINE.test(trimmed)
+    canceled ||= CANCELED_LINE.test(trimmed)
   }
   const status =
     header.verb === 'canceled' || canceled
@@ -266,8 +255,6 @@ export function summarizeTaskNotice(
         : header.verb === 'failed'
           ? 'Background task failed'
           : 'Background task finished'
-  const details = [duration, exitCode !== undefined ? `exit code ${exitCode}` : undefined].filter(
-    Boolean
-  )
+  const details = [duration, exitCode !== undefined ? `exit code ${exitCode}` : ''].filter(Boolean)
   return details.length > 0 ? `${status} (${details.join(', ')}).` : `${status}.`
 }
