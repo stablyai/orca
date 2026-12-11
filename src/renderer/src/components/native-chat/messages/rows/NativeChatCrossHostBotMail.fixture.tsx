@@ -13,7 +13,7 @@ const PAIRED_ENV_ID = 'env-studio-mac'
 const PAIRED_HOST_ID = toRuntimeExecutionHostId(PAIRED_ENV_ID)
 const PAIRED_INSTALL_ID = 'install-studio-mac'
 const PIXEL_AVATAR_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR4nO3PQQ0AIADAQMC/52EDg15gkmZ6255d3gEAAAAAgK8GAAAAAACgDwAAAAAAQB8AAAAAAIA+AAAAAAAAfQAAAAAAAPqAAw1lA0E24m7OAAAAAElFTkSuQmCC'
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAABE0lEQVR4nO3aQQ6CQAyFYU7n1gO4N/HC3oAbuNcLmKF97ZtS5iVdy/8JCTDDdr/trWcrLxCgukCA6gIBqgtOB/g8XoM5L2DczZNEAd7udEkIEK+PG0BAVnqcgQAY9bDBDeDVYwYfgF0PGBwAe8H3/fw7DIMVEOnGJJmAxHQXYxIAq7cYcgC8+hTDAYBdHzfggKz6QwMFkFs/NuCAaX9/5CQgAEY9fBKuC5h8/cBXkRvAq8dOggACCCCAAHMBbW5k7R8lrgxo8zjd/oXmyq+UuYbxUUKA9ssqbEOwfpmlxfaLu3bDWGL/BXvVShsccwzenvU2+XgGrGTVje5EQzBg+Y89vJL0w+mDp+oRoHoEqB4BqucHuxf183OD3zoAAAAASUVORK5CYII='
 
 const pairedBots: Bot[] = [
   stampBotHost(
@@ -120,6 +120,8 @@ const pairedRuntimeStatus = {
   authoritativeWindowId: null,
   liveTabCount: 0,
   liveLeafCount: 0,
+  runtimeProtocolVersion: 2,
+  minCompatibleRuntimeClientVersion: 1,
   machineName: 'Studio Mac',
   hostDescriptor: { installationId: PAIRED_INSTALL_ID }
 }
@@ -150,13 +152,36 @@ export const crossMachineBotMail = defineFixture({
     ])
   },
   setup: () => {
+    const rpcCall = async (request: { method?: string; selector?: string }) => {
+      if (request.method === 'bots.avatar.read') {
+        return { id: 'fixture', ok: true as const, result: { png: PIXEL_AVATAR_PNG } }
+      }
+      if (request.method === 'bots.list') {
+        const bots = request.selector === PAIRED_ENV_ID ? pairedBots : []
+        return {
+          id: 'fixture',
+          ok: true as const,
+          result: { bots, threadReplies: false, webhooks: false }
+        }
+      }
+      if (request.method === 'status.get') {
+        return { id: 'fixture', ok: true as const, result: pairedRuntimeStatus }
+      }
+      return {
+        id: 'fixture',
+        ok: false as const,
+        error: { code: 'runtime_error', message: request.method ?? 'unknown' }
+      }
+    }
     const runtime: unknown = window.api.runtime
     Reflect.set(window.api, 'runtime', {
       ...(typeof runtime === 'object' ? runtime : {}),
-      call: async ({ method }: { method: string }) =>
-        method === 'bots.avatar.read'
-          ? { ok: true, result: { png: PIXEL_AVATAR_PNG } }
-          : { ok: false, error: { code: 'runtime_error', message: method } }
+      call: rpcCall
+    })
+    const runtimeEnvs: unknown = window.api.runtimeEnvironments
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      ...(typeof runtimeEnvs === 'object' ? runtimeEnvs : {}),
+      call: rpcCall
     })
     setBotHostListing({ hosts: [{ hostId: PAIRED_HOST_ID, state: 'live' }], updateNeeded: [] })
     publishBots(pairedBots, { threadReplies: false, webhooks: undefined }, PAIRED_HOST_ID)
