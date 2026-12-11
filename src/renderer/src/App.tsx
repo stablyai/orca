@@ -1,5 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -29,7 +30,6 @@ import {
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
-import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
@@ -55,6 +55,7 @@ import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
+const AppShellServicesHost = lazy(() => import('./app-shell/AppShellServicesHost'))
 
 function AppGlobalKeybindings({
   layout,
@@ -89,7 +90,6 @@ function App(): React.JSX.Element {
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
-  useAppShellServices()
   // Load drafts before the startup chain so no failed step can skip them.
   useEffect(startNativeChatDraftLoad, [])
   // Committed WSL moves only: the list is empty otherwise, and always with the internal gate closed.
@@ -132,6 +132,9 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <TooltipProvider>
+        <Suspense fallback={null}>
+          <AppShellServicesHost />
+        </Suspense>
         {managedAuthBlocked ? (
           <ManagedSignInGate />
         ) : (

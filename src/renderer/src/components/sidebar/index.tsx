@@ -14,12 +14,10 @@ import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
-import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
-import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { cn } from '@/lib/class-names'
 import { FolderPlus, Loader2 } from 'lucide-react'
@@ -41,7 +39,6 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sect
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
-import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,
@@ -60,6 +57,17 @@ const SidebarBotsSection = lazyWithRetry(() =>
 
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
+)
+const SetupScriptPromptCard = lazyWithRetry(
+  () => import('./setup-script-prompts/SetupScriptPromptCard')
+)
+const WorktreeCardsIntroNotice = lazyWithRetry(() =>
+  import('./workspace-card/template/WorktreeCardsIntroNotice').then((module) => ({
+    default: module.WorktreeCardsIntroNotice
+  }))
+)
+const WorkspaceKanbanDrawer = lazyWithRetry(
+  () => import('./workspace-board/surface/WorkspaceKanbanDrawer')
 )
 
 const MIN_WIDTH = 220
@@ -277,7 +285,9 @@ function Sidebar({
               <LocalGitToolchainScanBanner />
               <WslSidebarAskSlot />
               <StartupWorktreeRefreshStatus />
-              <WorktreeCardsIntroNotice />
+              <React.Suspense fallback={null}>
+                <WorktreeCardsIntroNotice />
+              </React.Suspense>
             </>
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
@@ -343,7 +353,9 @@ function Sidebar({
 
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
               <div className="relative mt-auto shrink-0">
-                <SetupScriptPromptCard />
+                <React.Suspense fallback={null}>
+                  <SetupScriptPromptCard />
+                </React.Suspense>
 
                 <SidebarToolbar
                   workspaceBoardAvailable={workspaceBoardAvailable}
@@ -389,16 +401,18 @@ function Sidebar({
       </div>
 
       <SidebarModalHost activeModal={activeModal} />
-      {sidebarOpen ? (
-        <WorkspaceKanbanDrawer
-          leftSidebarStyle={leftSidebarStyle}
-          open={workspaceBoardRenderedOpen}
-          statusBarVisible={statusBarVisible}
-          dragPreview={workspaceBoardDragPreviewOpen}
-          preserveOpenForMenu={workspaceBoardMenuOpen}
-          onOpenChange={handleWorkspaceBoardOpenChange}
-          onMenuOpenChange={setWorkspaceBoardMenuOpen}
-        />
+      {sidebarOpen && workspaceBoardAvailable ? (
+        <React.Suspense fallback={null}>
+          <WorkspaceKanbanDrawer
+            leftSidebarStyle={leftSidebarStyle}
+            open={workspaceBoardRenderedOpen}
+            statusBarVisible={statusBarVisible}
+            dragPreview={workspaceBoardDragPreviewOpen}
+            preserveOpenForMenu={workspaceBoardMenuOpen}
+            onOpenChange={handleWorkspaceBoardOpenChange}
+            onMenuOpenChange={setWorkspaceBoardMenuOpen}
+          />
+        </React.Suspense>
       ) : null}
       {showAgentDashboard ? (
         <React.Suspense fallback={null}>
