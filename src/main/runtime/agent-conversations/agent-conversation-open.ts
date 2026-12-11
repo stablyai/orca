@@ -63,9 +63,12 @@ async function openTerminalAgent(
       `Agent ${resolved.orcaSessionId} is a terminal agent with no open terminal to bring forward. If it is asleep, reopen its workspace in Orca first.`
     )
   }
-  // The status read above awaits; a plugin that lost approval meanwhile must not bring a pane forward.
-  ctx.plugin?.assertActive?.()
-  const focused = await ctx.runtime.focusTerminal(place.terminalHandle, { navigateHost: focus })
+  // The status read above awaits, and the focus waits behind any reveal already running, so the check
+  // runs where the window is asked to move: a plugin that lost approval meanwhile must not do it.
+  const focused = await ctx.runtime.focusTerminal(place.terminalHandle, {
+    navigateHost: focus,
+    beforeNavigate: () => ctx.plugin?.assertActive?.()
+  })
   return {
     orcaSessionId: resolved.orcaSessionId,
     kind: 'terminal',
