@@ -2,11 +2,19 @@ import { useAppStore } from '@/store'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
-import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
+import {
+  notifyStructuredAttentionView,
+  shouldRetryStructuredRead
+} from '@/attention/agent-subject-read-actions'
+import { chatPaneKey } from '../../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  selectObservedCodexTurnId,
+  structuredAttentionReadObservation
+} from '../../attention/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
 function useReadOwnerSnapshot(
@@ -32,13 +40,25 @@ export function useStructuredAgentSessionRead(args: {
   isViewed?: boolean
   /** Draws reply and reasoning text (a transcript), so a shown window takes live text. */
   showsReplyText?: boolean
+  tracksCodexRead?: boolean
 }) {
   const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
-  const lastView = useRef<{ owner: typeof owner; observationKey: string } | null>(null)
+  const { items, latestTurn } = snapshot.state
+  const codexRows = latestTurn === undefined ? rowsBesideStreamedText(items) : items
+  const tracksCodexRead = args.tracksCodexRead && target.kind === 'local' && snapshot.current
+  const observedCodexTurnId = useMemo(
+    () => (tracksCodexRead ? selectObservedCodexTurnId(codexRows, latestTurn) : undefined),
+    [codexRows, latestTurn, tracksCodexRead]
+  )
+  const lastView = useRef<{
+    owner: typeof owner
+    observationKey: string
+    observedCodexTurnId: string | undefined
+  } | null>(null)
   // Read at start; a change re-runs the read so the host learns whether this reader shows them.
   const showsPromptSuggestions = useAppStore((state) =>
     nativeChatShowsPromptSuggestions(state.settings)
@@ -61,20 +81,35 @@ export function useStructuredAgentSessionRead(args: {
       lastView.current = null
       return
     }
-    if (
-      !observedCursor ||
-      (lastView.current?.owner === owner && lastView.current.observationKey === observationKey)
-    ) {
+    if (!observedCursor) {
       return
     }
-    lastView.current = { owner, observationKey }
-    notifyStructuredAttentionView({
+    const view = {
       sessionId,
       target,
       observedCursor: { ...observedCursor },
-      observationKey
-    })
-  }, [isViewed, observationKey, owner, sessionId, snapshot.state.cursor, target])
+      observationKey,
+      ...(observedCodexTurnId ? { observedCodexTurnId } : {})
+    }
+    if (
+      lastView.current?.owner === owner &&
+      lastView.current.observationKey === observationKey &&
+      lastView.current.observedCodexTurnId === observedCodexTurnId &&
+      !(observedCodexTurnId && shouldRetryStructuredRead(chatPaneKey(sessionId), view))
+    ) {
+      return
+    }
+    lastView.current = { owner, observationKey, observedCodexTurnId }
+    notifyStructuredAttentionView(view)
+  }, [
+    isViewed,
+    observationKey,
+    observedCodexTurnId,
+    owner,
+    sessionId,
+    snapshot.state.cursor,
+    target
+  ])
 
   return {
     state: snapshot.state,

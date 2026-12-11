@@ -11,6 +11,7 @@ import type { AgentSessionSubscribeInput } from '../publication/subscribers/agen
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
+import { createStructuredProviderTurnRead } from './structured-agent-session-provider-turn-read'
 import * as providerSupport from '../providers/structured-agent-session-provider-support'
 import type {
   SetUserConversationName,
@@ -160,7 +161,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         return reads.flatMap((read) => (read ? [read] : []))
       },
       sessionLocation: (id: string): AgentSessionExecutionLocation | null =>
-        context().deps.store.getConversation(id)?.location ?? null
+        context().deps.store.getConversation(id)?.location ?? null,
+      acknowledgeProviderTurn: createStructuredProviderTurnRead(context)
     },
     regenerateConversationName: (sessionId: string): boolean =>
       context().deps.conversationNaming?.regenerate(sessionId) ?? false,

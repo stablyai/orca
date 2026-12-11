@@ -31,6 +31,14 @@ export type StructuredAttentionRead = {
   observedCursor: AgentJournalCursor
   scope?: AgentSessionExecutionLocation
 }
+
+export type ProviderReadOutcome = 'accepted' | 'retry' | 'skipped'
+
+export type StructuredAttentionAcknowledgement = {
+  acknowledged: boolean
+  providerTurn?: ProviderReadOutcome
+}
+
 export function isStructuredAttentionRead(value: unknown): value is StructuredAttentionRead {
   if (
     !value ||

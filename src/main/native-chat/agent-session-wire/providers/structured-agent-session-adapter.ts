@@ -1,5 +1,6 @@
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
+import type { ProviderReadOutcome } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
@@ -356,6 +357,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     inheritance?: boolean
   }): Promise<void> | undefined
   stopProviderNaming?(): void
+  acknowledgeProviderTurn?(record: AgentSessionRecord, turnId: string): Promise<ProviderReadOutcome>
   /** The session gained its first, or lost its last, reader that shows prompt suggestions. */
   promptSuggestionInterestChanged?(sessionId: string, wanted: boolean): void
   /** Prepare an open provider session for chat deletion before closing it (e.g. interrupt/unsubscribe subtree). */

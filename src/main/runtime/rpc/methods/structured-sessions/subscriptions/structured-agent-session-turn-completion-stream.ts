@@ -43,6 +43,16 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         },
         ctx.callerScope
       )
+      if (ctx.caller?.kind === 'desktop' && params.observedCodexTurnId) {
+        const providerTurn = host
+          ? await host.attentionReads.acknowledgeProviderTurn(
+              params.sessionId,
+              params.observedCursor,
+              params.observedCodexTurnId
+            )
+          : 'retry'
+        return { acknowledged: true, providerTurn }
+      }
       return { acknowledged: true }
     }
   }),

@@ -12,6 +12,7 @@ export function useStructuredAgentSessionTransport(args: {
   /** False while its host has nothing of the chat to read; sends still go. */
   readable: boolean
   agentName?: string
+  tracksCodexRead: boolean
 }) {
   const { agentName, enabled, isVisible, readable, sessionId, target } = args
   const providerVisible = isVisible && enabled
@@ -27,7 +28,8 @@ export function useStructuredAgentSessionTransport(args: {
     sessionId,
     target,
     isVisible: readVisible,
-    showsReplyText: true
+    showsReplyText: true,
+    tracksCodexRead: args.tracksCodexRead
   })
   const stateRef = useRef(read.state)
   const mutation = useStructuredAgentSessionMutate({
