@@ -97,8 +97,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
     checkingRequired,
     previewRules
   })
-  const { stagedRows } = preview
-  const rows = stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS
+  const rows = preview.stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS
   const { eligibleKeys, heldFolders, willDelete, deleteBytes } = useMemo(() => {
     const eligibleKeys = new Set(rows.map(workspaceCleanupRowKey))
     const heldFolders = new Set(
@@ -318,7 +317,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
                   'components.settings.workspaceCleanup.rules.checking',
                   'Checking which workspaces match…'
                 )
-              ) : stagedRows === null ? (
+              ) : preview.stagedRows === null ? (
                 <>
                   {t(
                     'components.settings.workspaceCleanup.rules.checkFailed',
@@ -344,7 +343,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
                 t('workspaceCleanup.setup.nothingDeleted', 'Nothing will be deleted now')
               )}
               {!preview.checkingFooter &&
-              stagedRows !== null &&
+              preview.stagedRows !== null &&
               willDelete.length > 0 &&
               deleteBytes > 0
                 ? ` · ${formatBytes(deleteBytes)}`
@@ -358,7 +357,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           </DialogClose>
           <Button
             onClick={apply}
-            disabled={!dirty || preview.checkingFooter || stagedRows === null || applying}
+            disabled={!dirty || preview.checkingFooter || preview.stagedRows === null || applying}
           >
             {t('components.settings.workspaceCleanup.change.apply', 'Apply')}
           </Button>

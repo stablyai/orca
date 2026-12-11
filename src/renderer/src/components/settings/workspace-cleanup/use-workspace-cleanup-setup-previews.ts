@@ -16,11 +16,17 @@ const PREVIEW_DEBOUNCE_MS = 300
 export const EMPTY_SETUP_PREVIEW_ROWS: WorkspaceCleanupPreviewRow[] = []
 
 type PendingSlots = { all: (() => Promise<void>) | null; staged: (() => Promise<void>) | null }
-type AllPreviewState = { key: string; preview: WorkspaceCleanupPreview | null; failed: boolean }
-type StagedState = {
-  key: string
-  proposed: WorkspaceCleanupPreview | null
-  rows: WorkspaceCleanupPreviewRow[] | null
+async function drainSlots(inFlight: { current: boolean }, pending: { current: PendingSlots }) {
+  try {
+    while (pending.current.all || pending.current.staged) {
+      const key: keyof PendingSlots = pending.current.all ? 'all' : 'staged'
+      const run = pending.current[key]
+      pending.current[key] = null
+      await run?.()
+    }
+  } finally {
+    inFlight.current = false
+  }
 }
 
 /** Preloads per-rule matches on dialog open and coalesces staged preview checks to bounded slots. */
@@ -37,31 +43,25 @@ export function useWorkspaceCleanupSetupPreviews({
 }) {
   const mountedRef = useMountedRef()
   const [retry, setRetry] = useState({ all: 0, staged: 0 })
-  const [allPreview, setAllPreview] = useState<AllPreviewState>({
-    key: '',
-    preview: null,
-    failed: false
-  })
-  const [stagedState, setStagedState] = useState<StagedState | null>(null)
+  const [allPreview, setAllPreview] = useState<{
+    key: string
+    preview: WorkspaceCleanupPreview | null
+    failed: boolean
+  }>({ key: '', preview: null, failed: false })
+  const [stagedState, setStagedState] = useState<{
+    key: string
+    proposed: WorkspaceCleanupPreview | null
+    rows: WorkspaceCleanupPreviewRow[] | null
+  } | null>(null)
   const baselineCacheRef = useRef<{ key: string; preview: WorkspaceCleanupPreview } | null>(null)
   const inFlightRef = useRef(false)
   const pendingRef = useRef<PendingSlots>({ all: null, staged: null })
   const schedule = useCallback((slot: keyof PendingSlots, task: () => Promise<void>): void => {
     pendingRef.current[slot] = task
-    if (inFlightRef.current) {
-      return
+    if (!inFlightRef.current) {
+      inFlightRef.current = true
+      void drainSlots(inFlightRef, pendingRef)
     }
-    inFlightRef.current = true
-    void (async () => {
-      while (pendingRef.current.all || pendingRef.current.staged) {
-        const key: keyof PendingSlots = pendingRef.current.all ? 'all' : 'staged'
-        const run = pendingRef.current[key]
-        pendingRef.current[key] = null
-        await run?.()
-      }
-    })().finally(() => {
-      inFlightRef.current = false
-    })
   }, [])
 
   const { inactive, unchanged, keepWhen, botWorkspaces } = next
@@ -133,28 +133,26 @@ export function useWorkspaceCleanupSetupPreviews({
   }, [checkingRequired, current, mountedRef, next, previewRules, schedule, stagedKey])
 
   const allLoading = allPreview.key !== allRulesKey
-  const allFailed = !allLoading && allPreview.failed
   const stagedMatches = stagedState?.key === stagedKey ? stagedState : null
   const stagedRows = checkingRequired ? stagedMatches?.rows : EMPTY_SETUP_PREVIEW_ROWS
   const stagedProposed = stagedMatches?.proposed
   const byRule = useMemo(() => {
     const base = summarizeMatches(allPreview.preview) ?? {}
     const staged = stagedProposed ? summarizeMatches(stagedProposed) : undefined
-    return staged
-      ? {
-          ...base,
-          ...Object.fromEntries(
-            GENERAL_WORKSPACE_CLEANUP_RULE_KEYS.flatMap((key) =>
-              next[key].enabled && staged[key] ? [[key, staged[key]]] : []
-            )
-          )
-        }
-      : base
+    if (!staged) {
+      return base
+    }
+    const merged = { ...base }
+    for (const key of GENERAL_WORKSPACE_CLEANUP_RULE_KEYS) {
+      if (next[key].enabled && staged[key]) {
+        merged[key] = staged[key]
+      }
+    }
+    return merged
   }, [allPreview.preview, next, stagedProposed])
-
   return {
     allLoading,
-    allFailed,
+    allFailed: !allLoading && allPreview.failed,
     byRule,
     stagedRows,
     checkingFooter: checkingRequired && stagedRows === undefined,
