@@ -44,9 +44,12 @@ export const MOBILE_RELAY_RUNTIME_CAPABILITIES = [
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
-  MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
-  // Why: the main-owned paired-server rows producer still reads full lists, so those builds don't claim it.
+  // Why: the main-owned paired-server rows producer still reads full lists and never marks a server too
+  // large, so those builds claim neither.
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? []
-    : ([MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY] as const))
+    : ([
+        MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
+        MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY
+      ] as const))
 ] as const

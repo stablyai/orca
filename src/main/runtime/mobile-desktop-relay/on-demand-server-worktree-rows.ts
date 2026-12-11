@@ -22,6 +22,9 @@ import {
 
 type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string }
 
+// A phone's retryTooLarge reads a marked server at most once per this window, however often it is sent.
+export const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
+
 /** A server's pairing, runtime (a restart is a new one), protocol version and capabilities. */
 function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRelayHost): string {
   const status = lastVerifiedRuntimeStatus(listing.statusByEnvironmentId.get(host.environmentId))
@@ -53,6 +56,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // Why: such a server pays a full scan per read and still answers nothing, so a notice must not read it again.
   // Only a new epoch or a phone's retryTooLarge (its user opened the server's screen) reads it once more.
   private readonly tooLargeEpochs = new Map<string, string>()
+  private readonly tooLargeRetriedAt = new Map<string, number>()
   // The reader fails every call on a link for one frame past its JSON structure limit, so that refusal marks a
   // server only when its next read in the same epoch gets it too.
   private readonly structureRefusals = new Map<string, string>()
@@ -69,6 +73,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     for (const cached of [
       ...Object.values(this.slots),
       this.tooLargeEpochs,
+      this.tooLargeRetriedAt,
       this.structureRefusals
     ]) {
       for (const environmentId of cached.keys()) {
@@ -90,7 +95,13 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     if (!host) {
       return undefined
     }
-    if (retryTooLarge) {
+    const retriedAt = this.tooLargeRetriedAt.get(host.environmentId) ?? -Infinity
+    if (
+      retryTooLarge &&
+      this.tooLargeEpochs.has(host.environmentId) &&
+      performance.now() - retriedAt >= TOO_LARGE_RETRY_COOLDOWN_MS
+    ) {
+      this.tooLargeRetriedAt.set(host.environmentId, performance.now())
       this.tooLargeEpochs.delete(host.environmentId)
     } else if (
       this.tooLargeEpochs.has(host.environmentId) &&
