@@ -77,6 +77,17 @@ export function buildBrowserImportSourceOptions(
   return options
 }
 
+export function resolveActiveOrcaProfileAccountEmail(state: {
+  orcaProfileAuthStatus: { cloud?: { email?: string | null } } | null
+  activeOrcaProfileId: string | null
+  orcaProfiles: readonly { id: string; cloud?: { email?: string | null } }[]
+}): string | null {
+  if (state.orcaProfileAuthStatus) {
+    return state.orcaProfileAuthStatus.cloud?.email ?? null
+  }
+  return state.orcaProfiles.find((p) => p.id === state.activeOrcaProfileId)?.cloud?.email ?? null
+}
+
 function normalizeAccountEmail(value: string | null | undefined): string | null {
   const trimmed = value?.trim().toLowerCase()
   return trimmed ? trimmed : null

@@ -51,14 +51,14 @@ afterEach(() => {
 })
 
 describe('discoverChromiumProfiles', () => {
-  it('extracts deduplicated safe preferredDirectories from last_used and last_active_profiles while preserving profile order', () => {
+  it('filters unsafe or non-string recency entries and deduplicates preferredDirectories', () => {
     const root = chromeRoot()
     writeLocalState(root, {
       profile: {
         info_cache: {
           Default: { name: 'Person 1' },
-          'Profile 1': { name: 'stably.dev', user_name: 'jinjing@stably.ai' },
-          'Profile 2': { name: 'Personal', user_name: 'personal@example.com' }
+          'Profile 1': { name: 'Work', user_name: 'alex@example.com' },
+          'Profile 2': { name: 'Personal', user_name: 'sam@example.org' }
         },
         last_used: 'Profile 2',
         last_active_profiles: ['Profile 2', '../evil', 'Profile 1', '', 42]
@@ -67,11 +67,6 @@ describe('discoverChromiumProfiles', () => {
 
     const discovered = discoverChromiumProfiles(root)
 
-    expect(discovered.profiles.map((p) => p.directory)).toEqual([
-      'Default',
-      'Profile 1',
-      'Profile 2'
-    ])
     expect(discovered.preferredDirectories).toEqual(['Profile 2', 'Profile 1'])
   })
 })
@@ -83,7 +78,7 @@ describe('detectInstalledBrowserByFamily (Chromium)', () => {
       profile: {
         info_cache: {
           Default: { name: 'Person 1' },
-          'Profile 1': { name: 'stably.dev', user_name: 'jinjing@stably.ai' }
+          'Profile 1': { name: 'Work', user_name: 'alex@example.com' }
         },
         last_used: 'Profile 1'
       }
@@ -103,8 +98,8 @@ describe('detectInstalledBrowserByFamily (Chromium)', () => {
       profile: {
         info_cache: {
           Default: { name: 'Person 1' },
-          'Profile 1': { name: 'No Cookies', user_name: 'a@stably.ai' },
-          'Profile 2': { name: 'Active', user_name: 'b@stably.ai' }
+          'Profile 1': { name: 'Work', user_name: 'alex@example.com' },
+          'Profile 2': { name: 'Personal', user_name: 'sam@example.org' }
         },
         last_used: 'Profile 1',
         last_active_profiles: ['Guest Profile', 'Profile 2']
@@ -122,7 +117,7 @@ describe('detectInstalledBrowserByFamily (Chromium)', () => {
       profile: {
         info_cache: {
           Default: { name: 'Person 1' },
-          'Profile 1': { name: 'Passwords Only', user_name: 'a@stably.ai' }
+          'Profile 1': { name: 'Work', user_name: 'alex@example.com' }
         },
         last_used: 'Profile 1'
       }

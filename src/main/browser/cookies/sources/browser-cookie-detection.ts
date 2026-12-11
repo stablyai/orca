@@ -72,7 +72,7 @@ async function hasAnyFileAsync(dir: string, fileNames: readonly string[]): Promi
 function pickPreferredEntry<T extends { profile: { directory: string } }>(
   entries: readonly T[],
   preferredDirectories: readonly string[]
-): T | undefined {
+): T {
   for (const dir of preferredDirectories) {
     const match = entries.find((entry) => entry.profile.directory === dir)
     if (match) {
@@ -121,10 +121,10 @@ async function detectChromiumBrowser(
   if (requireCookies ? withCookies.length === 0 : eligibleEntries.length === 0) {
     return null
   }
-  const defaultEntry =
-    pickPreferredEntry(withCookies, preferredDirectories) ??
-    pickPreferredEntry(eligibleEntries, preferredDirectories) ??
-    eligibleEntries[0]
+  const defaultEntry = pickPreferredEntry(
+    withCookies.length > 0 ? withCookies : eligibleEntries,
+    preferredDirectories
+  )
   return {
     family: browser.family,
     label: browser.label,
