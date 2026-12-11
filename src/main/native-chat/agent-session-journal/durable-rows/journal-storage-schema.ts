@@ -133,7 +133,12 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
-    carried: z.array(z.string()).optional()
+    carried: z.array(z.string()).optional(),
+    directedSlack: z
+      .array(
+        z.object({ deliveryId: z.string(), messageRef: z.string().min(1).max(2048).optional() })
+      )
+      .optional()
   })
 )
 
@@ -145,6 +150,7 @@ const block = lazyZodSchema(() =>
         .optional(),
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
+      ciResultAt: z.number().optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,
@@ -231,7 +237,8 @@ export const storedMessageBody = lazyZodSchema(() =>
       .object({
         cutTurnId: z.string(),
         cutKind: z.enum(['restart', 'usage_limit']),
-        origin: z.array(storedConnectorDelivery)
+        origin: z.array(storedConnectorDelivery),
+        reportConversation: z.object({ source: z.string(), externalId: z.string() }).optional()
       })
       .optional(),
     tookOver: z
@@ -289,7 +296,14 @@ export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
-    origin: z.enum(['client', 'host']).optional()
+    origin: z.enum(['client', 'host']).optional(),
+    targetSelection: z
+      .object({
+        agent: z.string(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional()
   })
 )
 

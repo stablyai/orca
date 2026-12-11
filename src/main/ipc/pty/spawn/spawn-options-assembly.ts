@@ -1,6 +1,9 @@
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveLocalWindowsAgentStartupShell
+} from '../../../../shared/shell/launch/windows-terminal-shell'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -53,6 +56,7 @@ export type PtySpawnLaunchOptionsInput = {
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   shellOverride: string | undefined
+  gitBashAvailable?: boolean
   paneKey: string | null | undefined
   sessionId: string | undefined
   /** Each lane's own admission rule for which caller intents reach the provider. */
@@ -76,15 +80,18 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
   const isLocalHostShell = !connectionId && input.codexRuntime !== 'wsl'
+  const shouldResolveLocalGitBash = isLocalHostShell && input.expectedWslDistro === null
+  const resolveLocalShell = (shell: string | undefined) =>
+    process.platform === 'win32' && input.gitBashAvailable !== undefined
+      ? (resolveAvailableWindowsTerminalShell(shell, input.gitBashAvailable) ?? shell)
+      : resolveEffectiveWindowsTerminalShellAsync(shell)
   const effectiveShellOverride =
-    isLocalHostShell && input.shellOverride !== undefined
-      ? await resolveEffectiveWindowsTerminalShellAsync(input.shellOverride)
+    shouldResolveLocalGitBash && input.shellOverride !== undefined
+      ? await resolveLocalShell(input.shellOverride)
       : input.shellOverride
-  const effectiveWindowsShell = isLocalHostShell
+  const effectiveWindowsShell = shouldResolveLocalGitBash
     ? (effectiveShellOverride ??
-      (await resolveEffectiveWindowsTerminalShellAsync(
-        input.getSettings?.()?.terminalWindowsShell
-      )))
+      (await resolveLocalShell(input.getSettings?.()?.terminalWindowsShell)))
     : (input.shellOverride ?? input.getSettings?.()?.terminalWindowsShell)
   const shell = resolveStartupShell(
     input.codexRuntime === 'wsl' ? 'linux' : process.platform,
@@ -219,9 +226,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    if (input.getSettings?.()?.experimentalRustTerminalHost === true) {
-      spawnOptions.useRustPtyHost = true
-    }
     await injectTerminalProjectEnv({
       store: input.store,
       worktreeId: args.worktreeId,

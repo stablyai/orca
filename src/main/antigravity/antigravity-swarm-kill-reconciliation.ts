@@ -7,7 +7,7 @@ import {
   type FileTail
 } from './antigravity-brain-paths'
 import {
-  readAntigravitySubagentMetadata,
+  readAntigravitySubagentKilled,
   type SubagentKilledStat
 } from './antigravity-subagent-metadata'
 import { isTerminalChildState } from './antigravity-child-state'
@@ -15,9 +15,11 @@ import type { AntigravityChildRoster } from './antigravity-child-roster'
 import type { DirectiveApplyContext, SwarmSyncState } from './antigravity-child-directive-handler'
 import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
 
+export { readAntigravitySubagentKilled }
 export { createSubagentKillWatch, SubagentKillWatch } from './antigravity-subagent-kill-watch'
 
 const MAX_KILL_READ_RETRIES = 5
+const EMPTY_SWARM_MEMBER_IDS: ReadonlySet<string> = new Set()
 
 export async function readParentTranscriptWatermark(
   transcriptPath: string,
@@ -29,35 +31,6 @@ export async function readParentTranscriptWatermark(
   } catch (error) {
     return isMissingFsError(error) ? Math.max(tail.offset, tail.size) : null
   }
-}
-
-/** Antigravity writes SUBAGENT_STATE_KILLED here on manage_subagents kill, without touching members.json. */
-export async function readAntigravitySubagentKilled(
-  brainDir: string,
-  rootSessionId: string,
-  childSessionId: string,
-  cached?: SubagentKilledStat
-): Promise<{ killed: boolean; stat?: SubagentKilledStat; retryable?: boolean }> {
-  const meta = await readAntigravitySubagentMetadata(
-    brainDir,
-    rootSessionId,
-    childSessionId,
-    cached
-  )
-  if (meta.kind === 'unchanged' && cached) {
-    return { killed: cached.killed, stat: cached }
-  }
-  if (meta.kind === 'error') {
-    return { killed: false, stat: cached, retryable: true }
-  }
-  if (meta.kind === 'invalid') {
-    return { killed: false, stat: { ...meta.stat, killed: false } }
-  }
-  if (meta.kind !== 'parsed') {
-    return { killed: false }
-  }
-  const killed = meta.state?.trim().toUpperCase() === 'SUBAGENT_STATE_KILLED'
-  return { killed, stat: { ...meta.stat, killed } }
 }
 
 export function clearSettledStopAllFences(
@@ -212,6 +185,26 @@ export async function syncSwarmSnapshotMembers(
   return { completed: true, blocked }
 }
 
+async function stopAndDrainVanishedSwarmMembers(
+  ctx: DirectiveApplyContext,
+  presentIds: ReadonlySet<string>
+): Promise<boolean> {
+  for (const vanished of ctx.roster.stopVanishedSwarmMembers(presentIds)) {
+    if (ctx.isDisposed() || ctx.isPaused()) {
+      return false
+    }
+    await ctx.pollChildTranscript(vanished)
+    if (ctx.isDisposed() || ctx.isPaused()) {
+      return false
+    }
+    ctx.emitStatus(vanished)
+    if (ctx.isDisposed() || ctx.isPaused()) {
+      return false
+    }
+  }
+  return true
+}
+
 export async function syncAntigravitySwarmMembers(
   ctx: DirectiveApplyContext,
   membersPath: string,
@@ -225,7 +218,15 @@ export async function syncAntigravitySwarmMembers(
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
   }
-  if (!next) {
+  if (next.kind === 'missing') {
+    ctx.killWatch?.takeTargets()
+    state.hasSeenSnapshot = true
+    state.hasBlockedMembers = false
+    state.stat = { mtimeMs: 0, size: 0 }
+    await stopAndDrainVanishedSwarmMembers(ctx, EMPTY_SWARM_MEMBER_IDS)
+    return
+  }
+  if (next.kind !== 'snapshot') {
     await stopKilledSwarmChildren(ctx)
     return
   }
@@ -234,18 +235,8 @@ export async function syncAntigravitySwarmMembers(
   ctx.killWatch?.takeTargets()
 
   // Reconcile vanished swarm members first so their slots drain and become evictable before new admissions.
-  for (const vanished of ctx.roster.stopVanishedSwarmMembers(presentIds)) {
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-    await ctx.pollChildTranscript(vanished)
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-    ctx.emitStatus(vanished)
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
+  if (!(await stopAndDrainVanishedSwarmMembers(ctx, presentIds))) {
+    return
   }
 
   const synced = await syncSwarmSnapshotMembers(ctx, next.members, ignoreNewStopped)

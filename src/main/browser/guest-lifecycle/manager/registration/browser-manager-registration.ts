@@ -74,6 +74,13 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       return false
     }
 
+    // Why: dispose before updating the renderer map so an active swipe clears on the previous renderer.
+    const previousShortcutCleanup = this.shortcutForwardingCleanupByTabId.get(browserTabId)
+    if (previousShortcutCleanup) {
+      this.shortcutForwardingCleanupByTabId.delete(browserTabId)
+      previousShortcutCleanup()
+    }
+
     const previousWebContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
       if (options?.retainPreviousGuestPolicies) {

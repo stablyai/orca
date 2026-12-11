@@ -1,4 +1,5 @@
 import type { WorkspaceViewChoice } from '../workspace-view/workspace-view-options'
+import { botPreviewSignalPriority, type BotPreviewSignal } from './bot-collapsed-preview'
 
 // Ids and meanings match the projects' Sort by; desktop and phone localize the labels.
 export const BOT_SIDEBAR_SORT_CHOICES = [
@@ -74,8 +75,8 @@ type ArrangedEntry =
   | { kind: 'group'; group: { name: string; createdAt?: unknown } }
 
 export type BotSidebarEntryActivity = {
-  /** It or one of its workers waits on the owner. */
-  needsYou: boolean
+  /** What its row shows the owner, as the folded preview reads a bot: Needs you, unread or working. */
+  signal: BotPreviewSignal
   /** Its newest activity, ms; 0 when never active. */
   activityAt: number
   /** Nothing of it or its workers runs, waits on the owner, or is unread, and none is open. */
@@ -124,14 +125,20 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       )
       .map(({ entry }) => entry)
   }
+  // Agent Activity ranks as the folded preview and the projects' order do: Needs you, unread, working, idle.
   const ranked = shown.map((entry, index) => {
-    const { needsYou, activityAt } = activity(entry)
-    return { entry, index, needsYou, activityAt: botSidebarEntryRecency(entry, activityAt) }
+    const { signal, activityAt } = activity(entry)
+    return {
+      entry,
+      index,
+      priority: view.sortBy === 'smart' ? botPreviewSignalPriority(signal) : 0,
+      activityAt: botSidebarEntryRecency(entry, activityAt)
+    }
   })
   return ranked
     .sort(
       (left, right) =>
-        (view.sortBy === 'smart' ? Number(right.needsYou) - Number(left.needsYou) : 0) ||
+        left.priority - right.priority ||
         right.activityAt - left.activityAt ||
         left.index - right.index
     )

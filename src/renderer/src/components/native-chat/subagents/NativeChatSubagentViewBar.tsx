@@ -17,13 +17,12 @@ import {
 } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+import { NativeChatSubagentChip } from './NativeChatSubagentChip'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 import { sayNativeChatSubagentStateHeading } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
 import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher-items'
 
-const CHIP_CLASS =
-  'min-w-0 shrink truncate rounded-full border border-border px-1.5 font-sans text-3xs text-chat-foreground-faint'
 const MAIN = ''
 
 /** Above a subagent's own transcript: its spawn chain back to the main agent, and a switcher over every subagent. */
@@ -137,8 +136,8 @@ export function NativeChatSubagentViewBar({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        {role ? <span className={CHIP_CLASS}>{role}</span> : null}
-        {runsOn ? <span className={CHIP_CLASS}>{runsOn}</span> : null}
+        {role ? <NativeChatSubagentChip>{role}</NativeChatSubagentChip> : null}
+        {runsOn ? <NativeChatSubagentChip>{runsOn}</NativeChatSubagentChip> : null}
       </nav>
     </div>
   )

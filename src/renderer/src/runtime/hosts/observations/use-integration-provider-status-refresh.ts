@@ -2,13 +2,15 @@ import { useEffect } from 'react'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
+  getEnvironmentRuntimeIdentityKey,
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
+import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 
-export function useIntegrationProviderStatusRefresh(): void {
+export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScope): void {
   const settings = useAppStore((s) => s.settings)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
@@ -29,6 +31,15 @@ export function useIntegrationProviderStatusRefresh(): void {
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
+  const pickedIdentity = hostScope?.available
+    ? getEnvironmentRuntimeIdentityKey(
+        hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+      )
+    : null
+  // When Integrations shows another host, task-tracker cards read that host directly.
+  const skipTaskTrackers =
+    hostScope !== undefined &&
+    (pickedIdentity === null || !providerRuntimeContextKey.startsWith(`${pickedIdentity}#`))
 
   useEffect(() => {
     // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.
@@ -42,16 +53,17 @@ export function useIntegrationProviderStatusRefresh(): void {
   }, [expectedPreflightContextKey, refreshPreflightStatus])
 
   useEffect(() => {
-    if (!linearStatusCurrent || !linearStatusChecked) {
+    if (!skipTaskTrackers && (!linearStatusCurrent || !linearStatusChecked)) {
       void checkLinearConnection()
     }
-    if (!jiraStatusCurrent || !jiraStatusChecked) {
+    if (!skipTaskTrackers && (!jiraStatusCurrent || !jiraStatusChecked)) {
       void checkJiraConnection()
     }
     if (!preflightStatusCurrent || !preflightStatusChecked) {
       void refreshPreflightStatus()
     }
   }, [
+    skipTaskTrackers,
     checkJiraConnection,
     checkLinearConnection,
     jiraStatusChecked,

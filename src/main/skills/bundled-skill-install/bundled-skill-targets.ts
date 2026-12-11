@@ -57,13 +57,19 @@ export async function resolveBundledSkillRealPath(
   }
 }
 
+export function bundledSkillScopeRoot(
+  destination: BundledSkillTargetRequest['destination']
+): string | undefined {
+  return destination.scope === 'global' ? destination.homeDirectory : destination.workspaceDirectory
+}
+
 /** Deduplicate roots by real folder so linked provider homes cannot plan the same target twice; shared root comes first. */
 export async function resolveBundledSkillTargets(
   request: BundledSkillTargetRequest,
   filesystem: BundledSkillFilesystem
 ): Promise<BundledSkillTargetRoot[]> {
   const { scope, homeDirectory, workspaceDirectory } = request.destination
-  const scopeRoot = scope === 'global' ? homeDirectory : workspaceDirectory
+  const scopeRoot = bundledSkillScopeRoot(request.destination)
   if (!scopeRoot) {
     throw new Error('skill-install-workspace-required')
   }

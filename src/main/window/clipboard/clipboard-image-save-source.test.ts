@@ -4,20 +4,31 @@ import {
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR
 } from '../../../shared/clipboard/clipboard-image'
 import { pasteEventImagePng } from './clipboard-image-save-source'
+import { saveRequestedClipboardImage } from './clipboard-image-save-request'
 
 const decoded = vi.hoisted(() => ({
   createFromBuffer: vi.fn((buffer: Buffer) => ({
     isEmpty: () => buffer.byteLength === 0 || buffer[0] === 0,
     getSize: () => ({ width: 4, height: 3 }),
-    toPNG: () => Buffer.from('png-of-event-image'),
+    toPNG: () => Buffer.from(buffer[0] === 2 ? 'png-of-clipboard' : 'png-of-event-image'),
     resize: () => ({ toPNG: () => Buffer.from('resized') })
   }))
 }))
 
-vi.mock('electron', () => ({ nativeImage: { createFromBuffer: decoded.createFromBuffer } }))
+const nativeClipboard = vi.hoisted(() => ({
+  read: vi.fn(async () => [
+    { types: ['image/png'], getType: async () => new Blob([new Uint8Array([2])]) }
+  ])
+}))
+
+vi.mock('electron', () => ({
+  clipboard: nativeClipboard,
+  nativeImage: { createFromBuffer: decoded.createFromBuffer }
+}))
 
 afterEach(() => {
   decoded.createFromBuffer.mockClear()
+  nativeClipboard.read.mockClear()
 })
 
 function pngHeader(width: number, height: number): Uint8Array {
@@ -55,5 +66,24 @@ describe('pasteEventImagePng', () => {
       CLIPBOARD_IMAGE_TOO_LARGE_ERROR
     )
     expect(decoded.createFromBuffer).not.toHaveBeenCalled()
+  })
+})
+
+describe('saveRequestedClipboardImage', () => {
+  const save = async (png: Buffer): Promise<string> => `/saved/${png.toString()}`
+
+  it('saves the paste event image instead of a later clipboard read', async () => {
+    await expect(
+      saveRequestedClipboardImage({ eventImageBytes: new Uint8Array([1]) }, save)
+    ).resolves.toBe('/saved/png-of-event-image')
+    expect(nativeClipboard.read).not.toHaveBeenCalled()
+  })
+
+  it('reads the native clipboard when the paste event bytes hold no image', async () => {
+    for (const eventImageBytes of [new Uint8Array(), new Uint8Array([0, 1])]) {
+      await expect(saveRequestedClipboardImage({ eventImageBytes }, save)).resolves.toBe(
+        '/saved/png-of-clipboard'
+      )
+    }
   })
 })

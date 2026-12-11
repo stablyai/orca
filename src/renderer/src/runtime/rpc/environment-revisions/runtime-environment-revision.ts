@@ -193,3 +193,6 @@ export function captureRuntimeEnvironmentRequestRevision(
   // Why: callers capture before awaits so a same-id re-pair cannot retarget their request.
   return expectedRevision ?? getRuntimeEnvironmentRevision(environmentId)
 }
+
+/** The pairing a host was checked under; a write is not sent to a host re-paired since. */
+export type IntegrationHostWritePin = { expectedEnvironmentPairingRevision: number | undefined }

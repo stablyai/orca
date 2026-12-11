@@ -1,12 +1,13 @@
 'use client'
 
 import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
 import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
 
 import { usePortalContainer } from './portal-container-context'
+import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
@@ -14,6 +15,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useTranslate } from '@/i18n/use-translate'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
 import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
@@ -22,63 +24,53 @@ import {
   commandGroupVariants,
   commandInputVariants,
   commandItemVariants,
-  commandSeparatorVariants
+  commandSeparatorVariants,
+  commandVariants
 } from './command-list-variants'
+import { nonLatinCmdkVimLetter } from './command-vim-keys'
 
-// Why outline-none: a list without a search field takes focus itself; its highlighted row shows focus.
-const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md outline-none', {
-  variants: {
-    surface: {
-      default: 'bg-popover text-popover-foreground',
-      inline: 'bg-transparent text-foreground',
-      menu: 'rounded-none bg-transparent text-foreground'
-    },
-    density: {
-      default: '',
-      // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
-      menu: '[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px]',
-      // Why: the agent picker's compact list: inset pill search over rounded 32px model rows.
-      model: [
-        '[&_[cmdk-group]]:p-1',
-        '[&_[cmdk-item]]:h-8 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
-      ],
-      // Why: a flat launcher card (split-pane landing): field on a divider over a fixed-height list of 36px rows.
-      card: [
-        'rounded-[12px] border border-border',
-        // Field height, list padding, list height (5 rows + padding) and field inset (list padding + row px, so icons align) move as one set.
-        '[&_[data-cmdk-input-wrapper]]:h-10 [&_[cmdk-list]]:p-2 [&_[cmdk-list]]:h-[196px] [&_[data-cmdk-input-wrapper]]:px-[18px]',
-        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]>svg]:mr-0 [&_[data-cmdk-input-wrapper]>svg]:opacity-80',
-        '[&_[cmdk-input]]:h-full [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:leading-none [&_[cmdk-input]]:text-ellipsis [&_[cmdk-group]]:p-0',
-        '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-[7px] [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0'
-      ]
-    }
-  },
-  compoundVariants: [
-    {
-      density: 'menu',
-      className:
-        '[&_[cmdk-empty]]:text-[12px] [&_[cmdk-input-wrapper]_svg]:size-3.5 [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-[12px] [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:leading-[17px] [&_[cmdk-item]]:font-[450]'
-    }
-  ],
-  defaultVariants: { surface: 'default', density: 'default' }
-})
-
-function Command({
+export function Command({
   className,
   surface,
   density,
+  vimBindings = true,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive> & VariantProps<typeof commandVariants>) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(commandVariants({ surface, density }), className)}
+      vimBindings={vimBindings}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (!vimBindings || event.defaultPrevented || isImeCompositionKeyDown(event)) {
+          return
+        }
+        const letter = nonLatinCmdkVimLetter(event)
+        if (!letter) {
+          return
+        }
+        event.preventDefault()
+        // cmdk only reads Latin letters in `key`, so replay the press as the Ctrl+letter a Latin layout sends,
+        // from the original target so text-field shortcut policies still see the focused input.
+        event.target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: letter,
+            code: event.code,
+            ctrlKey: true,
+            repeat: event.repeat,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }}
       {...props}
     />
   )
 }
 
-function CommandDialog({
+export function CommandDialog({
   children,
   title,
   description,
@@ -103,6 +95,7 @@ function CommandDialog({
   commandProps?: React.ComponentProps<typeof CommandPrimitive>
 }) {
   const t = useTranslate()
+  const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope()
   const { className: commandClassName, ...commandRootProps } = commandProps ?? {}
 
@@ -117,6 +110,7 @@ function CommandDialog({
             // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
               'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+              insidePopover && 'z-[65]',
               surface === 'palette'
                 ? 'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)] data-[state=open]:duration-100'
                 : 'data-[state=open]:zoom-in-95',
@@ -160,7 +154,7 @@ function withoutTrailingEllipsis(value: string | undefined): string | undefined 
     .trimEnd()
 }
 
-function CommandInput({
+export function CommandInput({
   className,
   variant,
   wrapperClassName,
@@ -170,17 +164,14 @@ function CommandInput({
   truncatePlaceholder = false,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input> &
-  VariantProps<typeof commandInputVariants> & {
-    wrapperClassName?: string
-    iconClassName?: string
-    /** Rendered between the search icon and the field (e.g. a scope chip). */
-    leading?: React.ReactNode
-    /** Rendered after the field, inside the input frame (e.g. a filter control). */
-    trailing?: React.ReactNode
-    /** Ellipsize a controlled input's placeholder, including while focused. */
-    truncatePlaceholder?: boolean
-  }) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  variant?: VariantProps<typeof commandInputVariants>['variant'] | 'switcher'
+  wrapperClassName?: string
+  iconClassName?: string
+  leading?: React.ReactNode
+  trailing?: React.ReactNode
+  truncatePlaceholder?: boolean
+}) {
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
   const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
   const repeatsName =
@@ -192,8 +183,10 @@ function CommandInput({
       className={cn(
         'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'menu' && 'h-8 py-0 text-[13px]',
-        variant === 'pill' && 'h-7 py-0 text-[12.5px]',
+        variant === 'pill' && 'h-full py-0 text-[13px]',
         variant === 'picker' && 'h-full py-0 text-[13px]',
+        variant === 'switcher' &&
+          'h-9 min-w-0 flex-1 rounded-none py-0 text-[13px] leading-[18.57px]',
         className
       )}
       {...props}
@@ -211,14 +204,20 @@ function CommandInput({
   )
   return (
     <div
-      className={cn(commandInputVariants({ variant }), wrapperClassName)}
+      className={cn(
+        variant === 'switcher'
+          ? 'flex h-[38px] shrink-0 items-center gap-2 border-b border-border bg-transparent px-[11px] py-0'
+          : commandInputVariants({ variant }),
+        wrapperClassName
+      )}
       data-cmdk-input-wrapper=""
     >
       <SearchIcon
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
-          variant === 'pill' && 'mr-1.5 size-3.5 text-muted-foreground opacity-70',
+          variant === 'pill' && 'mr-2 size-3.5 text-muted-foreground opacity-70',
+          variant === 'switcher' && 'mr-0 size-3.5 opacity-50',
           variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
           variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
           iconClassName
@@ -228,14 +227,14 @@ function CommandInput({
       {truncatePlaceholder ? (
         <div className="relative flex min-w-0 flex-1">
           {input}
-          {props.value === '' ? (
+          {props.value === '' && (
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center"
             >
               <span className="truncate text-sm text-muted-foreground">{props.placeholder}</span>
             </span>
-          ) : null}
+          )}
         </div>
       ) : (
         input
@@ -245,7 +244,7 @@ function CommandInput({
   )
 }
 
-function CommandList({
+export function CommandList({
   className,
   animateHeight = false,
   variant = 'default',
@@ -310,7 +309,7 @@ function CommandList({
   )
 }
 
-function CommandEmpty({
+export function CommandEmpty({
   className,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
@@ -323,7 +322,7 @@ function CommandEmpty({
   )
 }
 
-function CommandGroup({
+export function CommandGroup({
   className,
   variant,
   ...props
@@ -338,7 +337,7 @@ function CommandGroup({
   )
 }
 
-function CommandItem({
+export function CommandItem({
   className,
   selection,
   density,
@@ -372,7 +371,7 @@ type CommandOptionProps = Omit<React.ComponentProps<'div'>, 'onSelect'> &
   }
 
 /** A listbox option cmdk never sees, for windowed lists that own selection; omitting `cmdk-item` keeps cmdk's DOM queries off it. */
-function CommandOption({
+export function CommandOption({
   className,
   selection,
   density,
@@ -407,7 +406,7 @@ function CommandOption({
   )
 }
 
-function CommandSeparator({
+export function CommandSeparator({
   className,
   variant,
   ...props
@@ -420,16 +419,4 @@ function CommandSeparator({
       {...props}
     />
   )
-}
-
-export {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandOption,
-  CommandSeparator
 }

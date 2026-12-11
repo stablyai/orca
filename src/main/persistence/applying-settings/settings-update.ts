@@ -64,9 +64,9 @@ export function updateSettings(
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
-    'providerAccountOrder' in updates &&
-    sanitizedUpdates.providerAccountOrder === undefined &&
-    Object.keys(updates).length === 1
+    Object.keys(updates).length === 1 &&
+    (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
+      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
   ) {
     return operations.state.settings
   }
