@@ -18,7 +18,7 @@ import { notifyToolReaders, subscribe, toolsRevision } from './bot-tools-revisio
 type Problems = Record<string, BotToolProblem>
 
 const checkUnfinished = (): string =>
-  translate('bots.tools.checkUnfinished', 'The native check did not finish. Check again to retry.')
+  translate('bots.tools.checkUnfinished', 'The check did not finish. Check again to retry.')
 
 // The host leaves a tool unconfirmed with no reason when its check stopped early; the reasonless
 // state is what a row shows while checking, so a finished one says why, in the reader's language.
