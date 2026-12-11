@@ -15,12 +15,13 @@ function distroKey(distro: string): string {
  * it may start those distros, and no other. The
  * allowance ends with the act, so timers, listeners or queues created inside it (which keep its
  * async context) never start the distro later, e.g. after the user terminates it. `onSettled`
- * runs while the allowance still holds, whether the act succeeded or threw.
+ * runs while the allowance still holds, whether the act succeeded or threw; it gets the act's start
+ * when it succeeded.
  */
 export async function runAsWslUserAct<T>(
   distro: string | null | readonly (string | null)[],
   act: () => Promise<T>,
-  options: { onSettled?: (distro: string) => void } = {}
+  options: { onSettled?: (distro: string, succeededActStartedAt?: number) => void } = {}
 ): Promise<T> {
   const distros = (typeof distro === 'string' || distro === null ? [distro] : distro).filter(
     (candidate): candidate is string => Boolean(candidate)
@@ -29,13 +30,17 @@ export async function runAsWslUserAct<T>(
     return act()
   }
   const scope: UserActScope = { distros: new Set(distros.map(distroKey)), active: true }
+  const startedAt = performance.now()
+  let succeeded = false
   try {
     return await userActScope.run(scope, async () => {
       try {
-        return await act()
+        const result = await act()
+        succeeded = true
+        return result
       } finally {
         for (const settled of distros) {
-          options.onSettled?.(settled)
+          options.onSettled?.(settled, succeeded ? startedAt : undefined)
           // A user act may have started the distro (9P or wsl.exe): background holds must end.
           signalWslDistroLaunched(settled)
         }

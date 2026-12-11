@@ -69,7 +69,8 @@
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
       "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice.",
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
-      "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice."
+      "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
+      "versionUnreadable": "Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
     }
   },
   "agentPicker": {
@@ -1418,10 +1419,6 @@
         "symlink": "Symbolic links cannot be attached.",
         "unsupported": "Unsupported file type."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
-      },
       "feedback": {
         "image": {
           "attachments": {
@@ -1504,7 +1501,6 @@
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
           "tokenRefreshFailed": "Token refresh failed",
-          "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
@@ -1611,6 +1607,7 @@
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
@@ -1673,10 +1670,12 @@
       "reachGoogleSheets": "Read and edit your Sheets",
       "reachGoogleUnknown": "Your Google account, as far as you allowed it when you signed in",
       "reachHeading": "What {{name}} can reach",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachTelegram": "Post in Telegram as {{name}}",
       "reject": "Reject",
       "separateBot": "A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.",
       "summaryMany": "You and {{count}} other people can ask {{name}}.",
@@ -2474,6 +2473,8 @@
         "invalidBrowserProfile": "Invalid browser profile name.",
         "macFullDiskAccess": "macOS denied access to {{browser}} cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access, then restart Orca.",
         "noCookies": "No cookies found in {{browser}}.",
+        "noCookiesForSites": "No cookies found for {{sites}}.",
+        "noRefreshSource": "There is no browser import to refresh for this profile.",
         "noValidCookies": "No valid cookies found in {{browser}}.",
         "notAuthorized": "Not authorized",
         "pageChanged": "This page closed or changed profile during the import. Try again.",
@@ -2488,6 +2489,16 @@
         "importedCount_other": "Imported {{countLabel}} cookies"
       }
     },
+    "cookieRefresh": {
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} sites",
+      "toast": {
+        "keptChanged_one": "Kept {{count}} site that changed in Orca: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Orca: {{sites}}",
+        "refreshed_one": "Refreshed {{count}} site from {{source}}",
+        "refreshed_other": "Refreshed {{count}} sites from {{source}}"
+      }
+    },
     "grabToast": {
       "copiedElements_one": "Copied",
       "copiedElements_other": "Copied {{count}} elements",
@@ -2495,6 +2506,14 @@
       "cutElements_other": "Cut {{count}} elements",
       "selectedElements_one": "1 element selected",
       "selectedElements_other": "{{count}} elements selected"
+    },
+    "import": {
+      "sites": {
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies",
+        "count_one": "{{count}} site chosen.",
+        "count_other": "{{count}} sites chosen."
+      }
     },
     "loadFailure": {
       "blockedDescription": "An extension blocked this page. To open it, allow this site in the extension, then retry.",
@@ -2516,6 +2535,12 @@
       "waitingForHost": "Reloads when the SSH host reconnects",
       "waitingForNetwork": "Reloads when you're back online",
       "waitingForServer": "Reloads when the server starts"
+    },
+    "signInImport": {
+      "importedCount_one": "Imported {{countLabel}} {{site}} cookie from {{browser}}",
+      "importedCount_other": "Imported {{countLabel}} {{site}} cookies from {{browser}}",
+      "imported_one": "Imported {{count}} {{site}} cookie from {{browser}}",
+      "imported_other": "Imported {{count}} {{site}} cookies from {{browser}}"
     }
   },
   "browserExtensions": {
@@ -2978,6 +3003,7 @@
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
         "managedAccountEnvOverride": "This Claude launch sets its own Anthropic sign-in variables. Remove them to use a managed Claude account.",
         "managedAccountUnsupported": "While a Claude account is added in WSL, Claude chats need a Windows Claude account.",
+        "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
         "modelNotSelected": "{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.",
         "modelUnavailable": "{{agent}} couldn't use {{detail}}. Pick another model and send again.",
         "modelUnavailableUpdate": "{{agent}} couldn't use {{detail}}. Update {{agent}} to {{minimumVersion}} or later to keep it after a restart, or pick another model and send again.",
@@ -3486,6 +3512,11 @@
           "lastRunRemoved_one": "Last run {{when}} removed 1 workspace.",
           "lastRunRemoved_other": "Last run {{when}} removed {{count}} workspaces."
         }
+      },
+      "wslHosts": {
+        "account": {
+          "confirmCode": "Confirm <userCode>{{code}}</userCode> in your browser."
+        }
       }
     },
     "tab": {
@@ -3520,7 +3551,11 @@
         },
         "done": {
           "failedLine_one": "{{count}} couldn't be deleted.",
-          "failedLine_other": "{{count}} couldn't be deleted."
+          "failedLine_other": "{{count}} couldn't be deleted.",
+          "singleTitleWithKept_one": "Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout",
+          "singleTitleWithKept_other": "Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts",
+          "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
+          "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts"
         },
         "footer": {
           "delete_one": "Delete {{count}} workspace",
@@ -3701,6 +3736,14 @@
       "descriptionOneHour_other": "You have {{count}} tabs you haven't viewed in over an hour. Turn on Memory Saver to free up their memory.",
       "description_one": "You have {{count}} tab you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up its memory.",
       "description_other": "You have {{count}} tabs you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up their memory."
+    },
+    "orcaChatHistory": {
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "deleted_one": "Deleted {{count, number}} old chat",
+      "deleted_other": "Deleted {{count, number}} old chats",
+      "left_one": "{{count, number}} chat wasn't deleted this time.",
+      "left_other": "{{count, number}} chats weren't deleted this time."
     }
   },
   "pet": {
@@ -4050,7 +4093,6 @@
         "chat": "Chat",
         "editors": "Editors",
         "fileExplorer": "File Explorer",
-        "global": "Global",
         "quickCommands": "Quick Commands",
         "settings": "Settings",
         "tabNavigation": "Tab Navigation",
@@ -4431,6 +4473,29 @@
       "showLinked_other": "Show {{count}} linked reviews and tasks"
     }
   },
+  "workspaceCleanup": {
+    "removal": {
+      "toast": {
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more"
+      }
+    },
+    "setup": {
+      "deletedWithSize_one": "Deleted {{count}} workspace and freed {{size}}",
+      "deletedWithSize_other": "Deleted {{count}} workspaces and freed {{size}}",
+      "deleted_one": "Deleted {{count}} workspace",
+      "deleted_other": "Deleted {{count}} workspaces",
+      "deleting_one": "Deleting {{count}} workspace…",
+      "deleting_other": "Deleting {{count}} workspaces…",
+      "kept_one": "{{count}} wasn't deleted because it changed or is in use. {{continues}}",
+      "kept_other": "{{count}} weren't deleted because they changed or are in use. {{continues}}",
+      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>."
+    }
+  },
   "workspaceDeletion": {
     "branchRefusal": {
       "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
@@ -4447,7 +4512,6 @@
   },
   "worktree": {
     "delete": {
-      "detachFailed": "Could not detach all child workspaces. The parent was not deleted. {{error}}",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",

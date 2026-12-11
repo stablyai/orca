@@ -2,7 +2,7 @@ import { combinedDiffViewportAttributes, combinedDiffRowAttributes } from './com
 import type React from 'react'
 import { useMemo } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
@@ -143,7 +143,7 @@ export function CombinedDiffSectionList({
                       status: section.status,
                       isCommitSurface: isCommitMode,
                       canOpenWorkspaceFileBrowser: canOpenWorkspaceFileBrowserForPath(
-                        joinPath(file.filePath, section.path)
+                        joinGitFilePath(file.filePath, section.path)
                       )
                     })
                   }

@@ -5,13 +5,17 @@ import {
   windowsNodeRuntimePresentCommand,
   windowsNodeRuntimeProbeCommand
 } from './orcad-remote-node-runtime-windows'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import { probeRemoteInstallCompleteCommands } from './remote-install-completeness-command'
 import {
   tryCreateInstallLockCommand,
   windowsInstallLockStaleProbeCommand
 } from './remote-install-lock-commands'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
-import { RELAY_INSTALL_MODEL } from './remote-install-model'
+import {
+  ORCAD_INSTALL_MODEL,
+  ORCAD_STANDALONE_INSTALL_MODEL,
+  RELAY_INSTALL_MODEL
+} from './remote-install-model'
 import {
   windowsRuntimeStoreInventoryCommand,
   windowsSweepStaleRuntimeStagesCommand
@@ -33,11 +37,18 @@ describe('Windows install commands sent inline', () => {
       windowsNodeRuntimePresentCommand(`${base}/runtimes/node`, true),
       windowsRuntimeStoreInventoryCommand(`${base}/runtimes`),
       windowsSweepStaleRuntimeStagesCommand(`${base}/runtimes`, 60, 'swept'),
-      probeRemoteInstallCompleteCommand(
-        host,
-        `${base}/relay-9.9.999`,
-        RELAY_INSTALL_MODEL.requiredArtifacts(host)
-      ),
+      ...probeRemoteInstallCompleteCommands(host, `${base}/relay-9.9.999`, [
+        ...RELAY_INSTALL_MODEL.requiredArtifacts(host),
+        RELAY_INSTALL_MODEL.installCompleteFilename
+      ]),
+      ...probeRemoteInstallCompleteCommands(host, `${base}/orcad-0.1.0+0123456789ab`, [
+        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host),
+        ORCAD_INSTALL_MODEL.installCompleteFilename
+      ]),
+      ...probeRemoteInstallCompleteCommands(host, `${base}/orcad-0.1.0+0123456789ab`, [
+        ...ORCAD_STANDALONE_INSTALL_MODEL.requiredArtifacts(host),
+        ORCAD_STANDALONE_INSTALL_MODEL.installCompleteFilename
+      ]),
       powerShellScriptFileCommand(`${base}/orca-script-${'0'.repeat(36)}.txt`)
     ]
     expect(Math.max(...commands.map((command) => command.length))).toBeLessThanOrEqual(8_000)

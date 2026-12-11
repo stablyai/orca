@@ -40,6 +40,8 @@ export type GuestShortcutForwardContext = {
   /** False for plugin frames: no address bar, history, find or page zoom, so zoom and the
    *  right sidebar chord go to Orca, and Close closes the active tab rather than a browser source. */
   browserPage?: boolean
+  /** True for non-browser-page guests that still zoom themselves (e.g., workspace-doc previews). */
+  ownsPageZoom?: boolean
 }
 
 export function forwardGuestShortcutInput(
@@ -86,7 +88,7 @@ export function forwardGuestShortcutInput(
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
   if (action?.type === 'zoom') {
-    if (!page) {
+    if (!page && !ctx.ownsPageZoom) {
       // Why: a plugin frame has no page zoom; Orca zooms what it would with focus outside a pane.
       event.preventDefault()
       resolveRenderer(browserTabId)?.send('terminal:zoom', action.direction)

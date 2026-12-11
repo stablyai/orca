@@ -10,7 +10,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** Items that name store uploads: messages, tool calls' returned images, question answers' files. */
+/** Items that name store uploads: messages, tool calls' images and app snapshots, answers' files. */
 export type AgentSessionAttachmentReferrer =
   | AgentJournalMessageItem
   | AgentJournalToolCallItem
@@ -25,7 +25,10 @@ function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly Referen
   const paths =
     body.kind === 'question'
       ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
-      : (body.outputImagePaths ?? [])
+      : [
+          ...(body.outputImagePaths ?? []),
+          ...(body.mcpApp ? [body.mcpApp.snapshotPath, body.mcpApp.documentPath] : [])
+        ]
   return paths.map((path): ReferenceBlock => ({ type: 'image-ref', path }))
 }
 

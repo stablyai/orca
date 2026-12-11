@@ -13,6 +13,7 @@ export type BackendSyntheticSenderRegistry = {
   get(senderId: number): SyntheticSender
   getExistingOrEphemeral(senderId: number): SyntheticSender
   cleanup(senderId: number): void
+  has(senderId: number): boolean
   count(): number
   dispose(): void
 }
@@ -81,6 +82,10 @@ export function createBackendSyntheticSenderRegistry(options?: {
       return existing && !existing.destroyed ? existing.sender : createEphemeral(senderId)
     },
     cleanup,
+    has(senderId: number): boolean {
+      const existing = entries.get(senderId)
+      return existing !== undefined && !existing.destroyed
+    },
     count: () => entries.size,
     dispose(): void {
       for (const senderId of Array.from(entries.keys())) {
@@ -140,6 +145,7 @@ export type BackendCoreIpcHost = {
   readonly registrar: IpcHandleRegistrar
   invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
   cleanupSender(senderId: number): void
+  hasLiveSender(senderId: number): boolean
   syntheticSenderCount(): number
   dispose(): void
 }
@@ -211,6 +217,7 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     cleanupSender: (senderId: number): void => senders.cleanup(senderId),
+    hasLiveSender: (senderId: number): boolean => senders.has(senderId),
     syntheticSenderCount: (): number => senders.count(),
     dispose(): void {
       if (disposed) {

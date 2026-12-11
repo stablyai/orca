@@ -76,7 +76,12 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     'tool_result_title_rows_version',
     `((instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND instr(rows.session, '"titleKind":"fallback"') > 0) OR instr(rows.session, '"agent":"droid"') > 0 OR instr(rows.session, '"agent":"jcode"') > 0`
   ],
-  ['dsh_salvaged_prefix_rows_version', "rows.session = 'null' AND rows.path GLOB '*.jsonl.zstd'"]
+  ['dsh_salvaged_prefix_rows_version', "rows.session = 'null' AND rows.path GLOB '*.jsonl.zstd'"],
+  [
+    // Codex rows cached with request context; their resume points drop as orphans on open.
+    'codex_request_context_rows_version',
+    `instr(rows.session, '"agent":"codex"') > 0 AND (instr(rows.session, '"title":"#') > 0 OR instr(rows.session, '"title":"<') > 0 OR instr(rows.session, '"lastUserPrompt":"#') > 0 OR instr(rows.session, '"lastUserPrompt":"<') > 0 OR instr(rows.session, '"role":"user","text":"#') > 0 OR instr(rows.session, '"role":"user","text":"<') > 0)`
+  ]
 ]
 const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
   ''
@@ -146,8 +151,8 @@ export class SessionParseCacheDatabase {
     rows: readonly [string, PersistedSessionParseCacheEntry][],
     seenAt: number,
     keepExisting = false
-  ): void {
-    this.run(
+  ): boolean {
+    return this.run(
       (db) => {
         const insert = db.prepare(
           `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -167,6 +172,7 @@ export class SessionParseCacheDatabase {
             )
           }
           db.exec('COMMIT')
+          return true
         } catch (error) {
           if (db.isTransaction) {
             db.exec('ROLLBACK')
@@ -174,7 +180,7 @@ export class SessionParseCacheDatabase {
           throw error
         }
       },
-      undefined,
+      false,
       rows.length
     )
   }
