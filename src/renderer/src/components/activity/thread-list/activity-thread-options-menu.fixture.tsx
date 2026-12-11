@@ -25,7 +25,9 @@ function menu(needsYouOnly: boolean) {
 }
 
 const openMenu = (frame: HTMLElement): void => {
-  frame.querySelector('button')?.click()
+  frame
+    .querySelector('button')
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
 }
 
 export const off = defineFixture({
