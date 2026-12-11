@@ -4,7 +4,6 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
-  type AutomationPrecheckResult,
   type AutomationRun
 } from '../../shared/automations/history/automation-run'
 import type { Automation } from '../../shared/automations/automation-definition'
@@ -200,13 +199,6 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
-    const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
-    return runAutomationRequestPrecheck(this.store, automationId, runId, (automation) =>
-      this.resolveTarget(automation)
-    )
-  }
-
   async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
     const { run, committed } = await this.runs.commitRun(result)
     if (!committed) {
@@ -307,12 +299,14 @@ export class AutomationService {
     generation: number
   ): Promise<AutomationRun> {
     return this.runInAutomationLane(automation.id, async () => {
-      const { requestAutomationDispatch } = await import('./dispatch/automation-dispatch-request')
+      const isActive = () => !this.stopped && generation === this.dispatchGeneration
+      const { requestAutomationDispatch, runAutomationRequestPrecheck } =
+        await import('./dispatch/automation-dispatch-request')
       return requestAutomationDispatch(
         {
           store: this.store,
           runs: this.runs,
-          isActive: () => !this.stopped && generation === this.dispatchGeneration,
+          isActive,
           launcher: () => this.availableLauncher(),
           botDispatcher: this.botDispatcher,
           chatDispatcher:
@@ -320,7 +314,13 @@ export class AutomationService {
           resolveTarget: (current) => this.resolveTarget(current),
           ...(this.onRunRefused ? { onRunRefused: this.onRunRefused } : {}),
           onLaunchTimedOut: () => this.onRunNotLaunched?.(automation),
-          runPrecheck: () => this.runPrecheck(automation.id, run.id),
+          runPrecheck: (request) =>
+            runAutomationRequestPrecheck({
+              store: this.store,
+              ...request,
+              isActive,
+              resolveTarget: (current) => this.resolveTarget(current)
+            }),
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },

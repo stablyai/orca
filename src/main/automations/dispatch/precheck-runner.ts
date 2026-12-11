@@ -6,9 +6,18 @@ import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ClientChannel } from 'ssh2'
 import type { AutomationPrecheck } from '../../../shared/automations/automation-definition'
 import type { AutomationPrecheckResult } from '../../../shared/automations/history/automation-run'
-import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
+import {
+  isValidAutomationPrecheckInvocation,
+  MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS,
+  PRECHECK_IDENTITY_INVALID_ERROR,
+  PRECHECK_START_FAILED_ERROR,
+  type AutomationPrecheckInvocation
+} from '../../../shared/automations/launch/automation-precheck'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import {
+  buildAutomationPrecheckEnv,
+  buildSshAutomationPrecheckCommand
+} from './precheck-invocation-binding'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -127,26 +136,34 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
   }
 }
 
+export { buildAutomationPrecheckEnv, buildSshAutomationPrecheckCommand }
+
 function runLocalPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  invocation: AutomationPrecheckInvocation
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   const timeoutMs = precheck.timeoutSeconds * 1000
+  const env = buildAutomationPrecheckEnv(process.env, invocation)
+  let child: ChildProcess
+  try {
+    child = spawn(precheck.command, {
+      cwd: target.cwd,
+      detached: process.platform !== 'win32',
+      env,
+      shell: true,
+      windowsHide: true
+    })
+  } catch {
+    return Promise.resolve(failedPrecheckResult(precheck, startedAt, PRECHECK_START_FAILED_ERROR))
+  }
   return new Promise((resolve) => {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let timedOut = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
-
-    const child = spawn(precheck.command, {
-      cwd: target.cwd,
-      detached: process.platform !== 'win32',
-      env: process.env,
-      shell: true,
-      windowsHide: true
-    })
 
     const settle = (exitCode: number | null, error: string | null): void => {
       if (settled) {
@@ -271,7 +288,8 @@ function runSshChannelPrecheck(args: {
 
 async function runSshPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'ssh' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'ssh' }>,
+  invocation: AutomationPrecheckInvocation
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   const manager = getSshConnectionManager()
@@ -280,8 +298,11 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
+    const remoteCommand = buildSshAutomationPrecheckCommand(
+      target.cwd,
+      precheck.command,
+      invocation
+    )
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {
@@ -292,9 +313,13 @@ async function runSshPrecheck(
 export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
+  invocation: AutomationPrecheckInvocation
 }): Promise<AutomationPrecheckResult> {
-  if (args.target.type === 'ssh') {
-    return await runSshPrecheck(args.precheck, args.target)
+  if (!isValidAutomationPrecheckInvocation(args.invocation)) {
+    return failedPrecheckResult(args.precheck, Date.now(), PRECHECK_IDENTITY_INVALID_ERROR)
   }
-  return await runLocalPrecheck(args.precheck, args.target)
+  if (args.target.type === 'ssh') {
+    return await runSshPrecheck(args.precheck, args.target, args.invocation)
+  }
+  return await runLocalPrecheck(args.precheck, args.target, args.invocation)
 }

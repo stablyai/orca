@@ -57,6 +57,14 @@ orca automations create \
   --json
 ```
 
+Scheduled prechecks receive three environment variables:
+
+- `ORCA_AUTOMATION_ID`: the automation ID.
+- `ORCA_AUTOMATION_RUN_ID`: the run ID.
+- `ORCA_AUTOMATION_SCHEDULED_FOR`: the scheduled slot in UTC epoch milliseconds (not launch time).
+
+Convert `ORCA_AUTOMATION_SCHEDULED_FOR` to the automation's time zone instead of reading the current clock, and exit non-zero if it is unset. These values are non-secret and may appear in remote process listings over SSH.
+
 ## Project host / setup targets
 
 When the automation should run on a specific project host setup rather than only `--repo` / `--workspace`:

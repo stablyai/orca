@@ -706,6 +706,8 @@ const ORCA_CLI_AUTOMATIONS_REFERENCE_MARKDOWN = [
   "",
   "Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Orca run history and `ORCA automations runs --id <automationId> --json` with status `skipped_precheck`.",
   "",
+  "Prechecks receive `ORCA_AUTOMATION_ID`, `ORCA_AUTOMATION_RUN_ID`, and `ORCA_AUTOMATION_SCHEDULED_FOR` (the slot's UTC epoch milliseconds). Check `ORCA_AUTOMATION_SCHEDULED_FOR` instead of the current time, and exit non-zero if absent.",
+  "",
   "On `ORCA automations edit`, `--precheck <command>` keeps the saved timeout unless you also pass `--precheck-timeout`, and `--precheck-timeout <seconds>` alone retimes the saved command.",
   "",
   "**Run now** in Orca and `ORCA automations run <automationId>` intentionally bypass the precheck, so you can test the automation or override its scheduled condition.",
