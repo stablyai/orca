@@ -69,11 +69,10 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
       const level = Number(/^h(\d)$/.exec(node.tagName)?.[1])
       const id = node.properties.id
       const offset = node.position?.start.offset
-      // Why: an image-only heading renders id="", which no click can scroll to.
+      // Why: an empty slug (`## ???`) still renders id="", which the anchor lookup resolves.
       if (
         isMarkdownTocLevel(level) &&
         typeof id === 'string' &&
-        id &&
         offset !== undefined &&
         headingOffsets.has(offset)
       ) {

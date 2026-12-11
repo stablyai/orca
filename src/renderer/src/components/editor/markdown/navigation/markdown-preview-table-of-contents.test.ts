@@ -34,7 +34,8 @@ it.each([
     ['setup2', 'setup2-1', 'setup2-2']
   ],
   ['image alt text', '## Logo ![brand](a.png) here\n', ['logo--here']],
-  ['inline HTML', '## A <em>B</em> <!-- note -->\n', ['a-b-']]
+  ['inline HTML', '## A <em>B</em> <!-- note -->\n', ['a-b-']],
+  ['an empty slug', '## ???\n\n## Next\n', ['', 'next']]
 ])('outline ids match the rendered heading ids: %s', (_case, markdown, expectedIds) => {
   const renderedIds = tocIds(parseMarkdownPreviewDocument(markdown).document.toc).filter(
     (id) => id !== 'user-content-footnote-label'
@@ -49,4 +50,14 @@ it('lets a raw HTML heading take its slug first without an outline entry', () =>
 
   expect(tocIds(parseMarkdownPreviewDocument(markdown).document.toc)).toEqual(['setup', 'setup-1'])
   expect(tocIds(buildMarkdownPreviewTableOfContents(markdown))).toEqual(['setup-1'])
+})
+
+it('titles read as written, without footnote numbers or rendered math', () => {
+  const markdown = '## Setup[^note]\n\n## Energy $E = mc^2$\n\n## A <em>B</em>\n\n[^note]: Note.\n'
+
+  expect(buildMarkdownPreviewTableOfContents(markdown).map(({ title }) => title)).toEqual([
+    'Setup',
+    'Energy $E = mc^2$',
+    'A B'
+  ])
 })
