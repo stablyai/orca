@@ -6573,6 +6573,11 @@
     }
   },
   "bots": {
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}} 的電腦已離線",
+      "unshared": "此代理程式已不再分享。",
+      "notSent": "未傳送，請再試一次。"
+    },
     "link": {
       "updateOrca": "更新 Orca",
       "openRequestFailed": "無法開啟請求",

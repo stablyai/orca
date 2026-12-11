@@ -29181,6 +29181,10 @@
     }
   },
   "automations": {
+    "externalManagers": {
+      "onThisComputer": "這部電腦上的 {{providerLabel}}",
+      "cliNotOnPath": "找到 {{providerLabel}} 工作，但 PATH 中找不到 {{provider}} CLI。"
+    },
     "runFailures": {
       "noDispatchHost": "沒有可用來啟動自動化的 Orca 視窗。",
       "unevaluableSchedule": "Orca 無法評估此自動化，已略過此次執行。",
@@ -29697,7 +29701,20 @@
     "terminalStopped": "WSL 發行版 {{distro}} 已停止，因此 Orca 沒有啟動此終端機。請啟動該發行版後重試。",
     "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。"
   },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "執行此 WSL 主機的電腦已中斷連線。",
+      "computerNeedsUpdate": "執行此 WSL 主機的電腦需要更新 Orca，才能從這裡開啟它。",
+      "computerNotConnected": "執行此 WSL 主機的電腦尚未連線。請重新連線後再試一次。",
+      "updateFromHostComputer": "請在執行此 WSL 主機的電腦上從 Orca 更新它。",
+      "machineCantReach": "{{machine}} 目前無法連線至此 WSL 主機。如果已停止，請在 {{machine}} 上的 Orca 啟動它，然後再試一次。"
+    }
+  },
   "bots": {
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}} 的電腦已離線",
+      "unshared": "此代理程式已不再分享。"
+    },
     "whoCanAsk": {
       "searching": "正在搜尋…",
       "incomplete": "這裡未列出所有人。請搜尋姓名來找人。",

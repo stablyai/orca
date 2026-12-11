@@ -29273,6 +29273,10 @@
     "surfaceTerminal": "Terminal"
   },
   "automations": {
+    "externalManagers": {
+      "onThisComputer": "{{providerLabel}} on this computer",
+      "cliNotOnPath": "{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH."
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
       "noDispatchHost": "No Orca window was available to launch the automation.",
@@ -29789,7 +29793,20 @@
     "terminalStopped": "The WSL distro {{distro}} is stopped, so Orca didn't start this terminal. Start the distro, then try again.",
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "The computer this WSL host runs on is disconnected.",
+      "computerNeedsUpdate": "The computer this WSL host runs on needs an Orca update to open it from here.",
+      "computerNotConnected": "The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.",
+      "updateFromHostComputer": "Update this WSL host from Orca on the computer it runs on.",
+      "machineCantReach": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
+    }
+  },
   "bots": {
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}}’s computer is offline",
+      "unshared": "This agent is no longer shared."
+    },
     "connectorBrowser": {
       "openIn": "Open in…",
       "regularBrowser": "Regular browser on this computer",
