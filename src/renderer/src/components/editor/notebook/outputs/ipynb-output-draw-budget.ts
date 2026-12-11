@@ -1,7 +1,6 @@
 import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../../shared/editor/notebooks/notebook-size-limits'
 import type { IpynbCell, IpynbOutput } from '../document/ipynb-parse'
-import { isRenderableMime } from './IpynbCellOutputs'
-import { ipynbOutputItemText } from './ipynb-mime-value'
+import { ipynbOutputItemText, isRenderableMime } from './ipynb-mime-value'
 
 function drawnChars(output: IpynbOutput): number {
   if (output.kind === 'stream') {
