@@ -901,7 +901,7 @@
       "description": "Sohbetlerin görünümünü ve davranışını seçin.",
       "names": {
         "title": "Sohbet adları",
-        "description": "Yeni sohbetleri ilk mesajlarına göre adlandırmak için bir ajan kullanın. Ad oluşturulana kadar sohbet, ilk mesajını gösterir.",
+        "description": "Yeni sohbetler ilk mesajlarını başlık olarak kullanır. Adları otomatik oluşturmak için Gelişmiş bölümünde özel bir adlandırma tarifi ayarlayın.",
         "enable": "Sohbetleri otomatik adlandır",
         "recipe": "Sohbet adı",
         "recipeDescription": "Yeni bir sohbetin ilk mesajından kısa bir ad oluşturun.",

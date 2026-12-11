@@ -901,7 +901,7 @@
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {
         "title": "Chat-Namen",
-        "description": "Neue Chats anhand ihrer ersten Nachricht von einem Agenten benennen lassen. Bis ein Name generiert wurde, zeigt ein Chat seine erste Nachricht an.",
+        "description": "Neue Chats verwenden ihre erste Nachricht als Titel. Unter „Erweitert“ ein benutzerdefiniertes Benennungsrezept festlegen, um Namen automatisch zu generieren.",
         "enable": "Chats automatisch benennen",
         "recipe": "Chat-Name",
         "useChatAgent": "Chat-Agenten verwenden",

@@ -2213,7 +2213,7 @@
       "description": "Escolha a aparência e o comportamento dos chats.",
       "names": {
         "title": "Nomes dos chats",
-        "description": "Use o agente de cada chat para nomeá-lo a partir da primeira mensagem. Escolha outro agente em Avançado. Até que um nome seja gerado, o chat mostra a primeira mensagem.",
+        "description": "Novos chats usam a primeira mensagem como título. Defina uma receita de nomeação personalizada em Avançado para gerar nomes automaticamente.",
         "enable": "Nomear chats automaticamente",
         "recipe": "Nome do chat",
         "useChatAgent": "Usar o agente do chat",
