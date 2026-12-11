@@ -41,33 +41,51 @@ export function useBrowserCookieImportSiteScope(
 ) {
   // Fixed at open: a redirect behind the dialog must not change which site "only this site" means.
   const [pageSite] = useState(() => readPageSite?.() ?? null)
-  const [state, setState] = useState(() => ({ sourceKey, scope: initialScope(pageSite) }))
-  let { scope } = state
+  const [state, setState] = useState(() => ({
+    sourceKey,
+    scope: initialScope(pageSite),
+    listReady: false
+  }))
+  let { scope, listReady } = state
   if (state.sourceKey !== sourceKey) {
-    // Reset during render so the stale ticks never reach an import.
+    // Reset during render so stale ticks never reach an import before the new source's list loads.
     scope = scopeForNewSource(scope, pageSite)
-    setState({ sourceKey, scope })
+    listReady = false
+    setState({ sourceKey, scope, listReady })
   }
   // Stable, so the site list's load effect doesn't rerun on every render.
+  const markListLoading = useCallback(
+    () => setState((prev) => (prev.listReady ? { ...prev, listReady: false } : prev)),
+    []
+  )
   const keepChosenIn = useCallback(
     (available: ReadonlySet<string>) =>
-      setState((prev) =>
-        prev.scope.mode === 'chosen' && prev.scope.sites.some((site) => !available.has(site))
-          ? {
-              ...prev,
-              scope: { mode: 'chosen', sites: prev.scope.sites.filter((s) => available.has(s)) }
-            }
-          : prev
-      ),
+      setState((prev) => {
+        if (prev.scope.mode !== 'chosen') {
+          return prev
+        }
+        const sites = prev.scope.sites.some((site) => !available.has(site))
+          ? prev.scope.sites.filter((s) => available.has(s))
+          : prev.scope.sites
+        return prev.listReady && sites === prev.scope.sites
+          ? prev
+          : { ...prev, listReady: true, scope: { mode: 'chosen', sites } }
+      }),
     []
   )
   return {
     pageSite,
     scope,
-    setScope: (next: BrowserCookieImportSiteScope) => setState({ sourceKey, scope: next }),
+    setScope: (next: BrowserCookieImportSiteScope) =>
+      setState((prev) => ({
+        sourceKey,
+        scope: next,
+        listReady: next.mode === 'chosen' && prev.scope.mode === 'chosen' ? prev.listReady : false
+      })),
+    markListLoading,
     /** Drops ticks the source has no cookies for, so the count matches what can import. */
     keepChosenIn,
-    /** Undefined imports every site; an empty list (nothing ticked) disables Import. */
+    /** Undefined imports every site; an empty list (nothing ticked or still loading) disables Import. */
     sites: (cookies: boolean): string[] | undefined => {
       if (!cookies || scope.mode === 'all') {
         return undefined
@@ -75,7 +93,7 @@ export function useBrowserCookieImportSiteScope(
       if (scope.mode === 'page') {
         return pageSite ? [pageSite] : []
       }
-      return scope.sites
+      return listReady ? scope.sites : []
     }
   }
 }

@@ -36,7 +36,13 @@ export function BrowserCookieImportSitePicker({
   siteScope,
   disabled
 }: BrowserCookieImportSitePickerProps): React.JSX.Element {
-  const { pageSite, scope, setScope: onScopeChange, keepChosenIn: onSitesLoaded } = siteScope
+  const {
+    pageSite,
+    scope,
+    setScope: onScopeChange,
+    markListLoading: onSitesLoading,
+    keepChosenIn: onSitesLoaded
+  } = siteScope
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [list, setList] = useState<SiteList>({ status: 'loading' })
@@ -50,6 +56,7 @@ export function BrowserCookieImportSitePicker({
     }
     let current = true
     setList({ status: 'loading' })
+    onSitesLoading()
     void listBrowserCookieImportSourceSites({
       browserFamily,
       browserProfile: profileDirectory,
@@ -77,7 +84,15 @@ export function BrowserCookieImportSitePicker({
     return () => {
       current = false
     }
-  }, [listing, disabled, browserFamily, profileDirectory, environmentId, onSitesLoaded])
+  }, [
+    listing,
+    disabled,
+    browserFamily,
+    profileDirectory,
+    environmentId,
+    onSitesLoading,
+    onSitesLoaded
+  ])
 
   const chosen = useMemo(() => new Set(scope.mode === 'chosen' ? scope.sites : []), [scope])
   const needle = query.trim().toLowerCase()
