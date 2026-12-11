@@ -2763,8 +2763,9 @@
       "alreadyThere": "The conversation already runs on that account.",
       "accountUnavailable": "That account cannot run terminals on this computer.",
       "signInFirst": "Sign in to that account first.",
-      "busy": "Another restart or terminal holds this conversation. Try again in a moment.",
-      "restartFailed": "The terminal could not restart. Start it again to resume the conversation."
+      "busy": "Another restart or terminal is using this conversation. Try again in a moment, or stop Claude in that other terminal first.",
+      "restartFailed": "The terminal could not restart. Start it again to resume the conversation.",
+      "historyElsewhere": "This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it."
     },
     "terminalLiveInputStatus": {
       "listening": "Listening",

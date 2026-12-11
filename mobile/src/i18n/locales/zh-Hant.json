@@ -3716,8 +3716,9 @@
       "alreadyThere": "該對話已在此帳戶上執行。",
       "accountUnavailable": "該帳戶無法在此電腦上執行終端機。",
       "signInFirst": "請先登入該帳戶。",
-      "busy": "另一個重新啟動或終端機正佔用此對話。請稍後再試。",
-      "restartFailed": "終端機無法重新啟動。請重新啟動以繼續對話。"
+      "busy": "另一個重新啟動或終端機正在使用此對話。請稍後再試，或先停止那個終端機中的 Claude。",
+      "restartFailed": "終端機無法重新啟動。請重新啟動以繼續對話。",
+      "historyElsewhere": "此對話儲存在 Orca 未管理的 Claude 資料夾中，因此其他帳戶無法繼續該對話。"
     },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",

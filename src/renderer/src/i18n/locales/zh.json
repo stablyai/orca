@@ -24325,8 +24325,11 @@
       "alreadyThere": "该对话已在此账户上运行。",
       "accountUnavailable": "该账户无法在此电脑上运行终端。",
       "signInFirst": "请先登录该账户。",
-      "busy": "另一个重启或终端正占用此对话。请稍后重试。",
-      "restartFailed": "终端无法重启。请重新启动以继续对话。"
+      "busy": "另一个重启或终端正在使用此对话。请稍后重试，或先停止那个终端中的 Claude。",
+      "restartFailed": "终端无法重启。请重新启动以继续对话。",
+      "historyElsewhere": "此对话保存在 Orca 未管理的 Claude 文件夹中，因此其他账户无法继续该对话。",
+      "loadFailed": "无法加载账户。",
+      "retry": "重试"
     },
     "agentSessionContinuation": {
       "preparingContext": "正在准备已保存的聊天上下文…",

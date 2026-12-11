@@ -24457,8 +24457,11 @@
       "alreadyThere": "대화가 이미 해당 계정에서 실행 중입니다.",
       "accountUnavailable": "해당 계정은 이 컴퓨터에서 터미널을 실행할 수 없습니다.",
       "signInFirst": "먼저 해당 계정에 로그인하세요.",
-      "busy": "다른 재시작이나 터미널이 이 대화를 사용 중입니다. 잠시 후 다시 시도하세요.",
-      "restartFailed": "터미널을 다시 시작하지 못했습니다. 다시 시작하면 대화를 이어갈 수 있습니다."
+      "busy": "다른 재시작이나 터미널이 이 대화를 사용 중입니다. 잠시 후 다시 시도하거나, 먼저 그 터미널의 Claude를 중지하세요.",
+      "restartFailed": "터미널을 다시 시작하지 못했습니다. 다시 시작하면 대화를 이어갈 수 있습니다.",
+      "historyElsewhere": "이 대화는 Orca가 관리하지 않는 Claude 폴더에 저장되어 있어 다른 계정에서 이어갈 수 없습니다.",
+      "loadFailed": "계정을 불러오지 못했습니다.",
+      "retry": "다시 시도"
     },
     "agentSessionContinuation": {
       "preparingContext": "저장된 채팅 컨텍스트 준비 중…",

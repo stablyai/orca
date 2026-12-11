@@ -3713,8 +3713,9 @@
       "alreadyThere": "Konuşma zaten o hesapta çalışıyor.",
       "accountUnavailable": "Bu hesap bu bilgisayarda terminal çalıştıramaz.",
       "signInFirst": "Önce o hesapta oturum açın.",
-      "busy": "Bu konuşmayı başka bir yeniden başlatma veya terminal tutuyor. Biraz sonra tekrar deneyin.",
-      "restartFailed": "Terminal yeniden başlatılamadı. Konuşmayı sürdürmek için terminali tekrar başlatın."
+      "busy": "Bu konuşmayı başka bir yeniden başlatma veya terminal kullanıyor. Biraz sonra tekrar deneyin ya da önce o terminaldeki Claude'u durdurun.",
+      "restartFailed": "Terminal yeniden başlatılamadı. Konuşmayı sürdürmek için terminali tekrar başlatın.",
+      "historyElsewhere": "Bu konuşma Orca'nın yönetmediği bir Claude klasöründe kayıtlı, bu yüzden başka bir hesap onu sürdüremez."
     },
     "commandDock": {
       "liveInputHint": "Yazılan metin doğrudan etkin terminale gönderilir",

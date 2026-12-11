@@ -39,6 +39,7 @@ const SESSION_MOVE_REFUSALS = [
   'no_session',
   'working',
   'already_there',
+  'history_elsewhere',
   'account_unavailable',
   'needs_sign_in',
   'busy',
@@ -215,6 +216,11 @@ export function mobileClaudeAccountMoveRefusalText(
         'session.claudeAccountMove.noSession',
         'Orca does not know which conversation this terminal runs.'
       )
+    case 'history_elsewhere':
+      return t(
+        'session.claudeAccountMove.historyElsewhere',
+        'This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it.'
+      )
     case 'already_there':
       return t(
         'session.claudeAccountMove.alreadyThere',
@@ -230,7 +236,7 @@ export function mobileClaudeAccountMoveRefusalText(
     case 'busy':
       return t(
         'session.claudeAccountMove.busy',
-        'Another restart or terminal holds this conversation. Try again in a moment.'
+        'Another restart or terminal is using this conversation. Try again in a moment, or stop Claude in that other terminal first.'
       )
     case 'working':
     case 'restart_failed':

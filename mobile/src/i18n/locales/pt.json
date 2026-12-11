@@ -3835,8 +3835,9 @@
       "alreadyThere": "A conversa já é executada nessa conta.",
       "accountUnavailable": "Essa conta não pode executar terminais neste computador.",
       "signInFirst": "Entre nessa conta primeiro.",
-      "busy": "Outro reinício ou terminal está com esta conversa. Tente novamente em instantes.",
-      "restartFailed": "Não foi possível reiniciar o terminal. Inicie-o de novo para retomar a conversa."
+      "busy": "Outro reinício ou terminal está usando esta conversa. Tente novamente em instantes ou pare primeiro o Claude nesse outro terminal.",
+      "restartFailed": "Não foi possível reiniciar o terminal. Inicie-o de novo para retomar a conversa.",
+      "historyElsewhere": "Esta conversa está salva em uma pasta do Claude que o Orca não gerencia, então outra conta não pode retomá-la."
     },
     "commandDock": {
       "liveInputHint": "O texto digitado é enviado diretamente ao terminal ativo.",
