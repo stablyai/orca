@@ -43,3 +43,33 @@ it('reads a staged reply that passes the 256K request token budget', async () =>
   }
   expect(read.result.rows).toHaveLength(rows.length)
 })
+
+it('refuses a staged reply that exceeds the 512K reply token budget', async () => {
+  const overBudget = JSON.stringify({
+    id: 'r10',
+    ok: true,
+    result: Array.from({ length: 600 * 1024 }, () => 0),
+    _meta: { runtimeId: 'rt' }
+  })
+  expect(tokenCount(overBudget)).toBeGreaterThan(512 * 1024)
+
+  await expect(
+    readRuntimeRpcStagedReply(
+      {
+        id: 'r10',
+        ok: false as const,
+        error: {
+          code: 'reply_staged',
+          message: '',
+          data: { replyId: 'too-big', length: overBudget.length }
+        }
+      },
+      async ({ offset }) => ({
+        id: 'p',
+        ok: true,
+        result: { text: overBudget.slice(offset, offset + RUNTIME_RPC_STAGED_REPLY_PART_CHARS) },
+        _meta: { runtimeId: 'rt' }
+      })
+    )
+  ).rejects.toThrow('Remote Orca runtime returned an invalid staged reply.')
+})
