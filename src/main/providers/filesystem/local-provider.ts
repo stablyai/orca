@@ -60,7 +60,7 @@ export type LocalFilesystemProvider = Required<
     | 'copy'
     | 'search'
   > & {
-    /** `beforeWrite` runs once the path is authorized and is not a directory, with that path. */
+    /** `beforeWrite` runs with the authorized path just before the write, under a guarded save's lock. */
     writeFileWithDiskPrecondition(
       filePath: string,
       content: string,
@@ -117,8 +117,12 @@ export function createLocalFilesystemProvider(
         throw error
       }
     }
-    await beforeWrite?.(authorizedPath)
-    return writeLocalTextFileWithDiskPrecondition(authorizedPath, content, precondition)
+    return writeLocalTextFileWithDiskPrecondition(
+      authorizedPath,
+      content,
+      precondition,
+      beforeWrite
+    )
   }
   return {
     readDir: async (dirPath, readOptions = {}) => {

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../rpc/core'
 import { FILE_MUTATION_METHODS } from '../rpc/methods/files/files-mutation-methods'
+import { diskSignatureOfUtf8 } from '../../filesystem/local-file-io/utf8-disk-signature'
 import { RuntimeFileMutations } from './file-mutations'
 
 const authorize = vi.hoisted(() => vi.fn(async (path: string) => path))
@@ -104,4 +105,51 @@ it('reads nothing for a save whose path is not authorized', async () => {
     mutations.writeFileExplorerFile('wt', 'MEMORY.md', 'new\n', undefined, undefined, 'local')
   ).rejects.toThrow('Access denied')
   expect(beforeEditorSave).not.toHaveBeenCalled()
+})
+
+it('takes what a save replaced under the lock its guarded write holds', async () => {
+  const path = join(dir, 'MEMORY.md')
+  const [both, one] = ['a\nb\n', 'a\n']
+  writeFileSync(path, both)
+  const replaced: [string, string][] = []
+  let otherStarted = false
+  let entered = (): void => {}
+  const hookEntered = new Promise<void>((resolve) => (entered = resolve))
+  let release = (): void => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const beforeEditorSave = vi.fn(async (file: string) => {
+    const before = readFileSync(file, 'utf8')
+    // Holds only the stale save, and only while it alone is running.
+    if (!otherStarted) {
+      entered()
+      await released
+    }
+    return (saved: string) => void replaced.push([before, saved])
+  })
+  // Untyped mocks: authorization is stubbed above, so the store itself is never read.
+  const mutations = new RuntimeFileMutations({
+    requireStore: vi.fn(),
+    resolveRuntimeFileTarget: vi
+      .fn()
+      .mockResolvedValue({ worktree: { path: dir }, executionHostId: 'local' }),
+    beforeEditorSave
+  })
+  const save = async (content: string, baseline: string) =>
+    mutations.writeFileExplorerFile('wt', 'MEMORY.md', content, undefined, undefined, 'local', {
+      expectedSignature: await diskSignatureOfUtf8(Buffer.from(baseline))
+    })
+
+  // A save whose baseline is stale, then one that replaces the file it checked.
+  const stale = save(both, one)
+  await Promise.race([stale, hookEntered])
+  otherStarted = true
+  await save(one, both)
+  release()
+  await stale
+
+  // Each recorded save replaced what the save before it wrote.
+  expect(replaced.map(([before]) => before)).toEqual([
+    both,
+    ...replaced.slice(0, -1).map(([, saved]) => saved)
+  ])
 })
