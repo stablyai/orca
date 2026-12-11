@@ -35,6 +35,9 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSleepingWorkers: false
 }
 
+/** How the Bots sidebar's Name sort compares names (bots, groups and folders alike). */
+export const botNameCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
+
 /** Saved or relayed options, any missing or unknown field at its default. */
 export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const saved: Partial<Record<keyof BotSidebarView, unknown>> =
@@ -116,12 +119,11 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   }
   const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
   if (view.sortBy === 'name') {
-    const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
     return shown
       .map((entry, index) => ({ entry, index }))
       .sort(
         (left, right) =>
-          collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
+          botNameCollator.compare(name(left.entry), name(right.entry)) || left.index - right.index
       )
       .map(({ entry }) => entry)
   }

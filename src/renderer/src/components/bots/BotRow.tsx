@@ -39,6 +39,8 @@ import { BotUpNextCount } from './BotUpNextCount'
 import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotMoveToFolderMenu } from './BotMoveToFolderMenu'
+import { AttentionDot } from './AttentionDot'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
@@ -77,7 +79,8 @@ export function BotRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home)
-  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
+  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now, needsYou } =
+    details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(bot)
   const age = offline ? null : botRowLineAge(line, now, intlLocale)
@@ -106,7 +109,21 @@ export function BotRow({
       <BotSidebarRow
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
-        nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
+        nameMark={
+          <>
+            {shareLine ? <BotShareMark line={shareLine} /> : null}
+            {/* Whenever its line asks for the owner: the same dot a folded folder shows for it. */}
+            {needsYou ? (
+              <span
+                role="img"
+                aria-label={t('sidebar.cardSlot.needsYou', 'Needs you')}
+                className="flex shrink-0"
+              >
+                <AttentionDot className="translate-y-px" />
+              </span>
+            ) : null}
+          </>
+        }
         workspaceId={workspaceId}
         hostId={bot.hostId}
         status={offline ? null : status}
@@ -173,7 +190,10 @@ export function BotRow({
           />
         )}
         menuItems={
-          shared ? null : (
+          // A shared bot's folder is this desktop's own choice too.
+          shared ? (
+            <BotMoveToFolderMenu botKey={botSidebarEntryKey(bot)} />
+          ) : (
             <BotRowMenuItems
               bot={bot}
               home={home}

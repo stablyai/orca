@@ -26,3 +26,13 @@ export const BotItemActivityMarksParam = lazyZodSchema(() =>
       .strict()
   )
 )
+
+/** `botSidebarFolders` in ui.set: the Bots section's folders; hydration normalizes what it holds. */
+export const BotSidebarFoldersParam = lazyZodSchema(() =>
+  z.object({
+    folders: z.array(z.object({ id: z.string(), name: z.string() })),
+    placements: z.record(z.string(), z.string()),
+    topOrder: z.array(z.string()),
+    sticky: z.literal(true).optional()
+  })
+)

@@ -17,9 +17,12 @@ const hostStates: Record<string, string> = {
 }
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
   readBotHostState: (hostId: string) => hostStates[hostId] ?? null,
-  readBotItemsNeedingOwner: (bot: { id: string }) => (bot.id === 'items' ? 1 : 0),
-  readBotPairedServerAsk: (bot: { id: string }) => bot.id === 'asking',
   subscribeToBotChanges: () => () => {}
+}))
+// What the bots' row lines say: Needs you items and a paired server's prompt.
+const needing = new Set(['local/items', 'local/asking'])
+vi.mock('./bot-row-needs-you', () => ({
+  useBotsNeedingYou: () => needing
 }))
 
 const row = (id: string, hostId: ExecutionHostId, isUnread: boolean) => ({
@@ -27,7 +30,7 @@ const row = (id: string, hostId: ExecutionHostId, isUnread: boolean) => ({
   home: makeFolderWorkspace({ id: `home-${id}`, executionHostId: hostId, isUnread })
 })
 
-it("ranks a down host's bot as quiet while its folded face keeps the last known marks", () => {
+it("takes Needs you from the rows' lines, and ranks a down host's bot as quiet", () => {
   const rows = [
     row('items', 'local', false),
     row('asking', 'local', false),
@@ -46,13 +49,25 @@ it("ranks a down host's bot as quiet while its folded face keeps the last known 
     null,
     null
   ])
-  // The folded faces read as they always have: Needs you items only, and a down host's cached state.
+  // The folded faces show what the lines say, and nothing else; a down host's keeps its cached status.
   expect(
     result.current.map(({ status, attention, unread }) => ({ status, attention, unread }))
   ).toEqual([
     { status: 'inactive', attention: true, unread: false },
-    { status: 'inactive', attention: false, unread: false },
+    { status: 'inactive', attention: true, unread: false },
     { status: 'working', attention: false, unread: true },
     { status: 'working', attention: false, unread: false }
   ])
+})
+
+it('a failed bot keeps its Needs-you rank and stays awake, though its line (and dot) says nothing', () => {
+  const rows = [row('failed', 'local', false)]
+  const failed: BotHomeWorkersEntry = { own: 'failed', workers: [], workerStatuses: [] }
+  const homeWorkers = new Map([[getFolderWorkspaceHostIdentity(rows[0].home), failed]])
+  const { result } = renderHook(() => useBotPreviewFacts(rows, homeWorkers))
+  const [fact] = result.current
+  expect(fact.attention).toBe(false)
+  expect(fact.sortSignal).toBe('attention')
+  // Hide sleeping reads this: never null, so a failed bot is never hidden.
+  expect(fact.rankSignal).toBe('attention')
 })

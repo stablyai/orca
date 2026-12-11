@@ -1860,6 +1860,12 @@
       "toolValueMissing": "Enter a value for each row, or remove the row.",
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
+    "folders": {
+      "deleteDescription_one": "Its bot moves out of the folder. No bot is deleted.",
+      "deleteDescription_other": "Its {{count}} bots move out of the folder. No bot is deleted.",
+      "headerLabel_one": "{{name}}, {{count}} bot",
+      "headerLabel_other": "{{name}}, {{count}} bots"
+    },
     "github": {
       "pill": {
         "addedRepositories_one": "Added {{count}} repository",

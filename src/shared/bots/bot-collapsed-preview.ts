@@ -10,7 +10,8 @@ export type BotPreviewFacts = {
 export type BotPreviewSignal = 'attention' | 'unread' | 'working' | null
 
 export function botPreviewSignal(bot: BotPreviewFacts): BotPreviewSignal {
-  if (bot.attention || botStatusNeedsAttention(bot.status)) {
+  // A known `attention` decides (the desktop reads it off the row's line); else the status does.
+  if (bot.attention ?? botStatusNeedsAttention(bot.status)) {
     return 'attention'
   }
   if (bot.unread) {

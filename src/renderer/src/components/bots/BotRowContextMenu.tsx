@@ -29,6 +29,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
+import { BotMoveToFolderMenu } from './BotMoveToFolderMenu'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 export function BotSidebarRowMenuContent({
   workspaceId,
@@ -101,6 +103,7 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
+      <BotMoveToFolderMenu botKey={botSidebarEntryKey(bot)} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
         <Copy className="size-3.5" />

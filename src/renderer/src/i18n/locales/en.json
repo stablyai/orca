@@ -31994,7 +31994,9 @@
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
-      "noneMatch": "No bots match these filters."
+      "noneMatch": "No bots match these filters.",
+      "stickyFolders": "Sticky folders",
+      "stickyFoldersAria": "Sticky folders: other sorts order only the bots inside folders, and the rest keeps its Manual order"
     },
     "share": {
       "shareBot": "Share bot…",
@@ -33570,6 +33572,33 @@
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
         "removeFailed": "Could not remove {{service}}. Try again."
       }
+    },
+    "folders": {
+      "actions": "Folder actions for {{name}}",
+      "create": "Create folder",
+      "delete": "Delete folder…",
+      "deleteConfirm": "Delete folder",
+      "deleteDescription_one": "Its bot moves out of the folder. No bot is deleted.",
+      "deleteDescription_other": "Its {{count}} bots move out of the folder. No bot is deleted.",
+      "deleteEmptyDescription": "The folder is empty.",
+      "deleteTitle": "Delete “{{name}}”?",
+      "dropLoose": "Drop here for no folder",
+      "headerAttention": "{{n}} need you",
+      "headerLabel_one": "{{name}}, {{count}} bot",
+      "headerLabel_other": "{{name}}, {{count}} bots",
+      "headerUnread": "{{n}} unread",
+      "moveTo": "Move to folder",
+      "nameDescription": "Folders organize your Bots sidebar on this computer. They are not group chats.",
+      "nameDuplicate": "A folder named “{{name}}” already exists.",
+      "nameEmpty": "Enter a folder name.",
+      "nameLabel": "Folder name",
+      "namePlaceholder": "e.g. Clients",
+      "newFolder": "New folder…",
+      "newTitle": "New folder",
+      "noFolder": "No folder",
+      "rename": "Rename folder…",
+      "renameTitle": "Rename folder",
+      "save": "Save"
     }
   },
   "plugins": {
