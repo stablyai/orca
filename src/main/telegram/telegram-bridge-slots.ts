@@ -118,6 +118,19 @@ export class TelegramTurnSlots {
     return slot
   }
 
+  /** Closes one slot per message an answer covers; the first, which carries the reply target. */
+  async finishOldest(
+    client: TelegramBotApiClient,
+    externalId: string,
+    count: number
+  ): Promise<TurnSlot | undefined> {
+    const first = await this.finish(client, externalId)
+    for (let i = 1; i < count; i += 1) {
+      await this.finish(client, externalId)
+    }
+    return first
+  }
+
   clearBot(id?: string): void {
     const prefix = id ? `telegram:${id}:` : ''
     for (const [key, q] of this.turns.entries()) {

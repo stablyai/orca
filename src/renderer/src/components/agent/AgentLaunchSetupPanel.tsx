@@ -76,33 +76,18 @@ export type AgentLaunchSetupPanelProps = {
   effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
+  /** Switcher pane showing an agent other than the committed one: suppress ✓ and the option footer. */
+  browsing?: boolean
+  /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
+  browseOnTab?: boolean
 }
 
 const unframed = (pane: ReactNode) => pane
 
-export function AgentLaunchSetupPanel({
-  entry,
-  draft,
-  getDraft,
-  mode = 'launch',
-  disabled,
-  autoFocus = true,
-  terminalBlocked,
-  onDraftChange,
-  onUse,
-  onPickModel,
-  searchInputRef,
-  initialQuery = '',
-  search,
-  searchPlaceholder,
-  onSearchQueryChange,
-  children,
-  frame = unframed,
-  searchSlot,
-  effortSlot,
-  effortDefault = true,
-  density = 'model'
-}: AgentLaunchSetupPanelProps) {
+export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
+  const { entry, draft, getDraft, disabled, search, browsing = false, mode = 'launch' } = props
+  const frame = props.frame ?? unframed
+  const density = props.density ?? 'model'
   const isSwitcher = density === 'switcher'
   const t = useTranslate()
   const footer = useRef<AgentLaunchSetupFooterHandle>(null)
@@ -115,23 +100,23 @@ export function AgentLaunchSetupPanel({
   const editDraft = (edit: AgentPickerEdit) => {
     const current = getDraft()
     if (current) {
-      onDraftChange(applyAgentPickerEdit(entry, current, edit), edit.kind)
+      props.onDraftChange(applyAgentPickerEdit(entry, current, edit), edit.kind)
     }
   }
   const pickModel = (edit: AgentPickerEdit) => {
     const current = getDraft()
-    if (current && onPickModel) {
-      onPickModel(applyAgentPickerEdit(entry, current, edit), takeEnterPick())
+    if (current && props.onPickModel) {
+      props.onPickModel(applyAgentPickerEdit(entry, current, edit), takeEnterPick())
     } else {
       editDraft(edit)
     }
   }
-  const [modelQuery, setModelQuery] = useState(initialQuery)
+  const [modelQuery, setModelQuery] = useState(props.initialQuery ?? '')
   const updateModelQuery = (query: string) => {
     setModelQuery(query)
-    onSearchQueryChange?.(query)
+    props.onSearchQueryChange?.(query)
   }
-  const state = useAgentLaunchSetupState(entry, draft, disabled, effortDefault)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, props.effortDefault ?? true)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   useDemandSetupModelEfforts(entry, currentModel)
@@ -159,16 +144,18 @@ export function AgentLaunchSetupPanel({
     searching
   )
   const accountSave = useState(false)
-  const handleUse = (surface: AgentPickerSurface) => {
+  const handleUse = (surface: AgentPickerSurface, prompt?: string) => {
     const current = getDraft()
-    return current ? onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
+    const accepted = current && { ...acceptAgentPickerArguments(entry, current), surface }
+    return accepted ? props.onUse(prompt ? { ...accepted, prompt } : accepted) : false
   }
   const use = (surface: AgentPickerSurface) =>
     !accountSave[0] && (mode === 'select' ? handleUse(surface) : footer.current?.launch(surface))
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
   const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current = model.unlisted || (currentModel === model.id && !modelInArguments)
+    const current =
+      !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
     return (
       <AgentPickerModelRow
         key={model.id}
@@ -178,16 +165,20 @@ export function AgentLaunchSetupPanel({
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={state.modelDisabled}
-        onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
+        onSelect={() =>
+          (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
+        }
       />
     )
   }
-  // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
-  const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
+  // Hidden while browsing another agent or searching in the launch picker; the switcher keeps its effort footer fixed.
+  const optionRows = !browsing && installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
     <AgentLaunchSetupSearchInput
-      {...{ entry, autoFocus, catalogPending, searchPlaceholder, searching }}
-      inputRef={searchInputRef}
+      {...{ entry, catalogPending, searching }}
+      autoFocus={props.autoFocus ?? true}
+      searchPlaceholder={props.searchPlaceholder}
+      inputRef={props.searchInputRef}
       disabled={!search && state.modelDisabled}
       value={modelQuery}
       onValueChange={updateModelQuery}
@@ -278,8 +269,8 @@ export function AgentLaunchSetupPanel({
             }
           }}
         >
-          {searchSlot ? (
-            createPortal(searchInput, searchSlot)
+          {props.searchSlot ? (
+            createPortal(searchInput, props.searchSlot)
           ) : (
             <div className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1'}>{searchInput}</div>
           )}
@@ -327,7 +318,7 @@ export function AgentLaunchSetupPanel({
                     }}
                     onPickAgent={(candidate) => {
                       const close = takeEnterPick()
-                      if (!close) {
+                      if (!close || props.browseOnTab) {
                         updateModelQuery('')
                       }
                       search?.onPickAgent(candidate, close)
@@ -341,6 +332,21 @@ export function AgentLaunchSetupPanel({
                       modelInArguments={modelInArguments}
                       onSelect={pickModel}
                     />
+                    {!hasModels &&
+                    !catalogPending &&
+                    installed &&
+                    !searching &&
+                    props.browseOnTab ? (
+                      <AgentPickerModelRow
+                        value={`${entry.agent}-default`}
+                        label={t('agentPicker.useAgentDefault', '{{agent}} default', {
+                          agent: entry.label
+                        })}
+                        current={!browsing && !currentModel}
+                        disabled={state.modelDisabled}
+                        onSelect={() => pickModel({ kind: 'choice', patch: {} })}
+                      />
+                    ) : null}
                     {[
                       ...modelRows.rows.map(renderModelRow),
                       ...modelRows.legacyRows.map(renderModelRow),
@@ -367,11 +373,10 @@ export function AgentLaunchSetupPanel({
         <>
           <AgentLaunchSetupSelectFooter
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
-            effortSlot={isSwitcher ? null : effortSlot}
-            density={density}
-            onEdit={editDraft}
+            {...{ browsing, density, onEdit: editDraft }}
+            effortSlot={isSwitcher ? null : props.effortSlot}
           >
-            {children}
+            {props.children}
           </AgentLaunchSetupSelectFooter>
           {choices.length && !searching ? (
             <AgentPickerChoiceRows
@@ -394,18 +399,10 @@ export function AgentLaunchSetupPanel({
           {!searching ? <ProjectAccountRow {...{ entry, disabled }} save={accountSave} /> : null}
           <AgentLaunchSetupFooter
             ref={footer}
-            {...{ entry, terminalBlocked, disabled }}
+            {...{ entry, disabled }}
+            terminalBlocked={props.terminalBlocked}
             launchBlocked={accountSave[0]}
-            onLaunch={(surface, prompt) => {
-              const current = getDraft()
-              return current
-                ? onUse({
-                    ...acceptAgentPickerArguments(entry, current),
-                    surface,
-                    ...(prompt ? { prompt } : {})
-                  })
-                : false
-            }}
+            onLaunch={handleUse}
           />
         </>
       )}

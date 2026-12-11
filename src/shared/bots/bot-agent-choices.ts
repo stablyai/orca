@@ -66,13 +66,13 @@ function ownAgentFirst(agent: BotAgent, entries: readonly BotNewChatAgent[]): Bo
 
 /** The bot's own agent first, then every other agent enabled here; each unavailable one says why,
  *  as agent rows do. With none enabled, the bot's own agent as it stands here, so the list is never
- *  empty. Only the bot's own while the menu is still learning the host. */
+ *  empty. None while the menu is still learning the host. */
 export function botNewChatAgents(
   bot: Pick<Bot, 'agent'>,
   model: BotAgentMenuModel
 ): BotNewChatAgent[] {
   if (model.state === 'loading') {
-    return [{ agent: bot.agent }]
+    return []
   }
   const enabled = ownAgentFirst(bot.agent, hostNewChatAgents(model))
   return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
