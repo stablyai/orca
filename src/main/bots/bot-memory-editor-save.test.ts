@@ -142,3 +142,31 @@ it('takes a line out again when a turn end queued ahead of the save put it back'
 
   expect(readFileSync(path, 'utf8')).toBe(one)
 })
+
+it('keeps an owner removal that a later save kept when a turn end put the line back', async () => {
+  mkdirSync(join(dir, 'two', 'scout'), { recursive: true })
+  const path = join(dir, 'two', 'scout', 'MEMORY.md')
+  writeFileSync(path, '- a\n- b\n')
+  const record = createBotMemoryRecord(localBotHomeFilesystem)
+  const save = () => botMemoryEditorSave(path, { ...host(join(dir, 'two')).host, record })
+  let release = (): void => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const turnEnd = record.after('bot-1', async () => {
+    await released
+    writeFileSync(path, '- a\n- b\n- c\n')
+    return undefined
+  })
+
+  // One save takes `b` out, a later one adds `c`, and then a turn end puts `b` back.
+  const first = await save()
+  writeFileSync(path, '- a\n')
+  first?.('- a\n')
+  const second = await save()
+  writeFileSync(path, '- a\n- c\n')
+  second?.('- a\n- c\n')
+  release()
+  await turnEnd
+  await record.after('bot-1', async () => undefined)
+
+  expect(readFileSync(path, 'utf8')).toBe('- a\n- c\n')
+})

@@ -12,8 +12,8 @@ import type { Bot } from '../../shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 
-/** Per MEMORY.md path, the editor save that landed last. */
-const landed = new Map<string, number>()
+/** Per MEMORY.md path, the editor save that landed last, and the text it wrote. */
+const landed = new Map<string, { order: number; text: string }>()
 let saves = 0
 
 /** What records a local editor write of `path` (as given, or with symlinks resolved) once it lands:
@@ -48,17 +48,19 @@ export async function botMemoryEditorSave(
   }
   return (saved) => {
     const order = (saves += 1)
-    landed.set(path, order)
+    landed.set(path, { order, text: saved })
     // Before any chat read MEMORY.md, the record starts from the file this save replaced.
     record.started(bot.id, replaced)
     void record
-      .change(bot.id, botHomeFolder(bot, botsRoot), { kind: 'owner' }, (file) => {
+      .change(bot.id, botHomeFolder(bot, botsRoot), { kind: 'owner' }, () => {
         const made = botMemoryChange(replaced, saved)
-        if (landed.get(path) === order) {
+        const latest = landed.get(path)
+        if (!latest || latest.order === order) {
           return made
         }
-        // A later editor save wrote the file since: keep only what it still shows, so it wins.
-        const facts = botMemoryFactKeys(file)
+        // A later editor save wrote the file since: keep only what that save's text still shows,
+        // so it wins, whatever a turn end has put back in the file since.
+        const facts = botMemoryFactKeys(latest.text)
         const shown = (line: BotMemoryLine) => facts.has(botMemoryLineKey(line) ?? '')
         return {
           added: made.added.filter(shown),
