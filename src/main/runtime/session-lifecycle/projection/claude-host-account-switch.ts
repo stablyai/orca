@@ -34,6 +34,8 @@ export function claudeHostAccountSwitch(change: ClaudeHostSelectionChange): {
   fromAccountId: string | null
   toAccountId: string | null
   movesHost: boolean
+  /** Whether moving a pane in this folder to the new account would cross organizations. */
+  crossesOrganization: (folder: ClaudePaneFolder | undefined) => boolean
 } {
   const fromAccountId = claudeLaunchAccountId(change.before.state, change.before.accountId)
   const toAccountId = claudeLaunchAccountId(change.after.state, change.after.accountId)
@@ -42,7 +44,9 @@ export function claudeHostAccountSwitch(change: ClaudeHostSelectionChange): {
     toAccountId,
     movesHost:
       normalizeCodexAccountSelectionTarget(change.target).runtime === 'host' &&
-      fromAccountId !== toAccountId
+      fromAccountId !== toAccountId,
+    crossesOrganization: (folder) =>
+      claudeMoveCrossesOrganization(folder, toAccountId, change.after.state)
   }
 }
 
@@ -98,6 +102,27 @@ export function resolveHostClaudePaneFolder(
       : { kind: 'account', accountId: restarted.accountId }
   }
   return resolveClaudePaneFolder(transcriptPath, saved, host, platform)
+}
+
+/** Claude refuses to resume a conversation under another organization ("This session belongs to
+ *  another account"), so a move there would strand the pane; unknown organizations don't block. */
+function claudeMoveCrossesOrganization(
+  folder: ClaudePaneFolder | undefined,
+  toAccountId: string | null,
+  host: ClaudeHostFolders
+): boolean {
+  const organizationOf = (accountId: string | null) =>
+    accountId === null
+      ? host.systemDefaultOrganizationUuid
+      : host.accounts.find((account) => account.id === accountId)?.organizationUuid
+  const from =
+    folder?.kind === 'account'
+      ? organizationOf(folder.accountId)
+      : folder?.kind === 'system-default'
+        ? organizationOf(null)
+        : undefined
+  const to = organizationOf(toAccountId)
+  return !!from && !!to && from !== to
 }
 
 /** The folder an in-place restart resumes a host pane's conversation in when it is not the selected
