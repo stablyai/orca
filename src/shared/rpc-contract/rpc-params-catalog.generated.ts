@@ -1063,6 +1063,7 @@ import {
   SendParams,
   SetOptionParams
 } from './structured-agent-session/structured-agent-session-core-params'
+import { HooksParams } from './structured-agent-session/structured-agent-session-hooks-params'
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
 import {
@@ -1343,6 +1344,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
+  'agentSession.hooks': HooksParams,
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,

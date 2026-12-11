@@ -4,11 +4,17 @@ import type { SlashCommandSuggestion } from './native-chat-slash-commands'
 
 export const NATIVE_CHAT_RESUME_COMMAND = 'resume'
 
-/** Replace the agent's /resume catalog entry with Orca's, and its /usage and /fork with Orca's
+/** Replace the agent's /resume catalog entry with Orca's, and its /hooks, /usage and /fork with Orca's
  *  where this chat runs them (a description is given). */
 export function withNativeChatOrcaCommands(
   commands: readonly SlashCommandSuggestion[],
-  copy: { resume: string; resumeArgumentHint?: string; usage?: string; fork?: string }
+  copy: {
+    resume: string
+    resumeArgumentHint?: string
+    hooks?: string
+    usage?: string
+    fork?: string
+  }
 ): SlashCommandSuggestion[] {
   const resume: SlashCommandSuggestion = {
     name: NATIVE_CHAT_RESUME_COMMAND,
@@ -19,7 +25,7 @@ export function withNativeChatOrcaCommands(
     orcaOwned: true
   }
   let rows = [...commands]
-  for (const name of ['usage', 'fork'] as const) {
+  for (const name of ['hooks', 'usage', 'fork'] as const) {
     const description = copy[name]
     if (description !== undefined) {
       rows = [

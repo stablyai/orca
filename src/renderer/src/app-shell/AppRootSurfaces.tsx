@@ -51,6 +51,7 @@ import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
+  ChatHooksDialog,
   ContextualTourOverlay,
   DeleteWorktreeDialog,
   DiagramViewerModal,
@@ -170,6 +171,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {activeModal === 'agent-session-history' ? (
           <ModalBoundary boundaryId="modal.agent-session-history" resetKey>
             <AiVaultSessionHistoryDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'chat-hooks' ? (
+          <ModalBoundary boundaryId="modal.chat-hooks" resetKey>
+            <ChatHooksDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'chat-account-usage' ? (
