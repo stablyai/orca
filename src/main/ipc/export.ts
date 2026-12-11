@@ -1,6 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { writeFile } from 'node:fs/promises'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { ExportTimeoutError, htmlToPdf } from '../lib/html-to-pdf'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -53,7 +54,14 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         }
 
         lifetime.dispose()
-        await writeFile(filePath, pdfBuffer)
+        const saved = await replaceLocalFileBytesIfUnchanged(
+          filePath,
+          (tempPath) => writeFile(tempPath, pdfBuffer),
+          {}
+        )
+        if (!saved.ok) {
+          return pdfExportFailure('failed')
+        }
         return { success: true, filePath }
       } catch (error) {
         if (lifetime.signal.aborted) {
