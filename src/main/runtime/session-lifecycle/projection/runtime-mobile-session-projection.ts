@@ -17,6 +17,7 @@ import { indexAgentStatusRowsByPaneKey } from '../../../agent-hooks/runtime/agen
 import {
   demoteRuntimeMobileAgentStatus,
   renewRuntimeMobileAgentStatusFromPtyTitle,
+  resolveMainLayoutStatusPty,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
 import { finalizeRuntimeMobileSessionTabsResult } from './runtime-mobile-session-result-finalization'
@@ -24,6 +25,7 @@ import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 import {
   getLatestAgentCandidateTitle,
+  getLatestPtyTitle,
   getLeafDisplayRecord,
   getPtyDisplayRecord,
   terminalTitleBlocksExplicitAgentStatus
@@ -135,12 +137,7 @@ export function projectRuntimeMobileSessionTabs(
           { title: displayLeaf.lastOscTitle, updatedAt: displayLeaf.lastOscTitleAt }
         )
       : null
-    const ptyTitle = displayPty
-      ? getLatestAgentCandidateTitle(
-          { title: displayPty.title, updatedAt: displayPty.titleUpdatedAt },
-          { title: displayPty.lastOscTitle, updatedAt: displayPty.lastOscTitleAt }
-        )
-      : null
+    const ptyTitle = displayPty ? getLatestPtyTitle(displayPty) : null
     // Renderer omission is authoritative: PTY launch provenance outlives agent exit.
     const launchAgent = tab.launchAgent ?? null
     const launchOwnerAgent = launchAgent ?? liveLeafPty?.launchAgent ?? pty?.launchAgent ?? null
@@ -259,8 +256,10 @@ export function projectRuntimeMobileSessionTabs(
       agentStatus ??
       resolvedHostProjection ??
       host.buildPtyStatus(
-        // Main layout supplies the live pane leaf whose terminal owns status.
-        ORCA_LAYOUT_OWNER_IS_MAIN ? (liveLeafPty ?? mobileStatusPty) : mobileStatusPty,
+        // Main layout supplies the live pane leaf whose terminal owns status unless an authoritative title clear superseded it.
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? resolveMainLayoutStatusPty(displayLeaf, liveLeafPty, mobileStatusPty)
+          : mobileStatusPty,
         tab,
         terminalHandle,
         retainedAgentStatus,
