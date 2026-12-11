@@ -184,6 +184,7 @@ export async function resolveDirectImportDefinitions(
 
   // 3. Go same-package sibling `.go` files in the current directory (zero ripgrep; enables instant Go Hover!).
   if (family === 'go' && host.listDir) {
+    const callerGoPackage = extractGoPackageName(sourceText)
     const siblings = await listGoPackageSiblingFiles(
       worktreePath,
       relativePath,
@@ -215,6 +216,12 @@ export async function resolveDirectImportDefinitions(
           ) {
             return []
           }
+          if (callerGoPackage) {
+            const siblingPackage = extractGoPackageName(fileData.content)
+            if (siblingPackage && siblingPackage !== callerGoPackage) {
+              return []
+            }
+          }
           const sites = await params.findDefs('go', fileData.content, symbolName)
           return sites.map((site) => ({ ...sibling, ...site }))
         }
@@ -227,4 +234,13 @@ export async function resolveDirectImportDefinitions(
   }
 
   return []
+}
+
+function extractGoPackageName(sourceText: string): string | null {
+  const withoutComments = sourceText
+    .slice(0, 4096)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '')
+  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(withoutComments)
+  return match ? match[1] : null
 }

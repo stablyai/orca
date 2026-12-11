@@ -77,7 +77,9 @@ export function findRustLocalSymbolImport(
 
   for (const match of sourceText.matchAll(RUST_MOD_PATTERN)) {
     if (match[1] === symbolName) {
-      const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName])
+      const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
+        childModuleOnly: true
+      })
       if (candidates.length > 0) {
         return { candidates, importedName: symbolName, isModuleTarget: true }
       }
@@ -89,7 +91,8 @@ export function findRustLocalSymbolImport(
 /** Converts Rust path segments (`['crate', 'net', 'frame', 'parse']`) into candidate `.rs` paths. */
 export function buildRustModuleCandidates(
   currentRelativePath: string,
-  segments: readonly string[]
+  segments: readonly string[],
+  options?: { childModuleOnly?: boolean }
 ): string[] {
   if (segments.length < 2) {
     return []
@@ -141,6 +144,10 @@ export function buildRustModuleCandidates(
     }
   }
 
+  if (options?.childModuleOnly) {
+    addModule([...baseParts, ...tailParts])
+    return candidates
+  }
   if (tailParts.length >= 2) {
     addModule([...baseParts, ...tailParts.slice(0, -1)])
   } else {
@@ -176,7 +183,13 @@ export async function listGoPackageSiblingFiles(
 
   let allGoNames = goDirCache.get(cacheKey)
   if (!allGoNames) {
-    const entries = await listDir(dirAbs).catch(() => [])
+    let entries: readonly { name: string; isDirectory: boolean }[]
+    try {
+      entries = await listDir(dirAbs)
+    } catch {
+      // Do not cache transient host/read failures as an empty directory.
+      return []
+    }
     allGoNames = entries
       .filter(
         (e) =>

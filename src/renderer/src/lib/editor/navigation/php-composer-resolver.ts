@@ -45,7 +45,7 @@ export function parseComposerPsr4Json(jsonText: string): readonly ComposerPsr4Ru
       const dirs = list
         .filter((d): d is string => typeof d === 'string')
         .slice(0, MAX_PSR4_DIRS_PER_RULE)
-        .map((d) => normalizePosixUnderRoot(d, { allowRoot: true }))
+        .map((d) => (d.trim() === '' ? '' : normalizePosixUnderRoot(d, { allowRoot: true })))
         .filter((d): d is string => d !== null)
       if (dirs.length > 0) {
         const normalizedNs = ns.replace(/^\\+/, '').replace(/\\*$/, '\\')

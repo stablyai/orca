@@ -197,12 +197,14 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 matchLength:
                   target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
               })
-              // Hydrate even single-target cross-file definitions so Monaco Ctrl+Hover link previews never throw Model not found.
-              crossFilePreviewTargets.push({
-                filePath: target.filePath,
-                relativePath: target.relativePath,
-                uri: targetUri
-              })
+              // Hydrate cross-file definitions that do not yet have a Monaco model so Ctrl+Hover previews never throw Model not found.
+              if (!monaco.editor.getModel(targetUri)) {
+                crossFilePreviewTargets.push({
+                  filePath: target.filePath,
+                  relativePath: target.relativePath,
+                  uri: targetUri
+                })
+              }
             }
             const range: Monaco.IRange = {
               startLineNumber: target.line,

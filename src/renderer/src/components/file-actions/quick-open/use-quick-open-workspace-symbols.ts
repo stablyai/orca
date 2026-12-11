@@ -6,9 +6,9 @@ import {
   useFileListOperationOwner
 } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { buildWorkspaceFileContextForFile } from '@/runtime/files/workspace-file-host-routing'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { recordNavigationHistoryJump } from '@/lib/editor/navigation/monaco-navigation-history-controller'
 import {
   searchWorkspaceSymbols,
@@ -35,12 +35,16 @@ export function useQuickOpenWorkspaceSymbols({
 } {
   const operationOwner = useFileListOperationOwner(worktreeId)
   const operationRoute = getFileExplorerOperationRoute(operationOwner)
+  const routeConnectionId = operationRoute?.connectionId
+  const routeTargetKind = operationRoute?.target.kind ?? null
+  const routeTargetEnvironmentId =
+    operationRoute?.target.kind === 'environment' ? operationRoute.target.environmentId : null
   const runtimeEnvironmentId =
     operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
   const trimmed = query.trim()
   const requestKey =
-    enabled && worktreeId && worktreePath && trimmed.length >= 2 && operationRoute
-      ? `${worktreeId}\0${runtimeEnvironmentId ?? 'local'}\0${operationRoute.connectionId ?? ''}\0${worktreePath}\0${trimmed}`
+    enabled && worktreeId && worktreePath && trimmed.length >= 2 && routeTargetKind
+      ? `${worktreeId}\0${runtimeEnvironmentId ?? 'local'}\0${routeConnectionId ?? ''}\0${routeTargetKind}:${routeTargetEnvironmentId ?? ''}\0${worktreePath}\0${trimmed}`
       : ''
 
   const [settled, setSettled] = useState<{
@@ -50,30 +54,28 @@ export function useQuickOpenWorkspaceSymbols({
   }>({ key: '', symbols: [], error: null })
 
   useEffect(() => {
-    if (!requestKey || !worktreeId || !worktreePath || !operationRoute) {
+    if (!requestKey || !worktreeId || !worktreePath || !routeTargetKind) {
       return
     }
 
+    const target: RuntimeFileOperationArgs['target'] =
+      routeTargetKind === 'environment' && routeTargetEnvironmentId
+        ? { kind: 'environment', environmentId: routeTargetEnvironmentId }
+        : { kind: 'local' }
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       const searchContext = {
         worktreeId,
         worktreePath,
-        connectionId: operationRoute.connectionId,
-        target: operationRoute.target
+        connectionId: routeConnectionId,
+        target
       }
       void searchWorkspaceSymbols(
         { worktreePath, query: trimmed, signal: controller.signal },
         {
           searchFiles: (options, signal) => searchRuntimeFiles(searchContext, options, signal),
           readFile: async (targetPath) => {
-            const perFileContext = buildWorkspaceFileContextForFile(
-              worktreeId,
-              worktreePath,
-              targetPath,
-              runtimeEnvironmentId
-            )
-            const result = await readWorktreeFileContent(perFileContext, targetPath)
+            const result = await readWorktreeFileContent(searchContext, targetPath)
             return { content: result.content, isBinary: result.isBinary }
           }
         }
@@ -99,7 +101,15 @@ export function useQuickOpenWorkspaceSymbols({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [requestKey, worktreeId, worktreePath, operationRoute, runtimeEnvironmentId, trimmed])
+  }, [
+    requestKey,
+    worktreeId,
+    worktreePath,
+    routeConnectionId,
+    routeTargetKind,
+    routeTargetEnvironmentId,
+    trimmed
+  ])
 
   const isCurrentSettled = requestKey !== '' && settled.key === requestKey
   return {
@@ -127,7 +137,10 @@ export function openWorkspaceSymbolHit(
           worktreeId,
           filePath: activeFile.filePath,
           relativePath: activeFile.relativePath,
-          runtimeEnvironmentId: activeFile.runtimeEnvironmentId ?? runtimeEnvironmentId,
+          runtimeEnvironmentId:
+            activeFile.runtimeEnvironmentId !== undefined
+              ? activeFile.runtimeEnvironmentId
+              : runtimeEnvironmentId,
           line: state.editorCursorLine[activeFile.id] ?? 1,
           column: 1,
           mode: activeFile.mode === 'diff' ? ('diff' as const) : ('edit' as const)

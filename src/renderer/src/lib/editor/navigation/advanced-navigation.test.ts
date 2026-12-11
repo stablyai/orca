@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { findReexportLinksInText } from './barrel-reexport-resolver'
 import {
   clearComposerPsr4Cache,
   findPhpLocalSymbolImport,
@@ -416,5 +417,175 @@ describe('Workspace symbol search (ripgrep + tree-sitter AST verification)', () 
       'formatBanner@src/banner.ts:3',
       'formatBannerMock@src/banner.test.ts:1'
     ])
+  })
+})
+
+describe('Code-review edge-case invariants', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+    clearComposerPsr4Cache()
+    clearTsconfigPathsCache()
+  })
+
+  it('enforces export visibility on wildcard barrels, diamond shorter-hop revisits, block comments, and export * as default', async () => {
+    expect(
+      findReexportLinksInText(
+        `/* export { runTask } from './old' */\nexport { runTask } from './cur'`,
+        'runTask'
+      )
+    ).toEqual([{ specifier: './cur', exportedName: 'runTask', isDefault: false }])
+
+    expect(findReexportLinksInText(`export * as default from './tools'`, 'default')).toEqual([
+      { specifier: './tools', exportedName: 'default', isDefault: false, isNamespace: true }
+    ])
+
+    // Wildcard export * skips private function runTask in internal.ts and resolves exported runTask in public.ts.
+    const files: Record<string, string> = {
+      '/repo/src/barrel.ts': `export * from './internal'\nexport * from './public'\n`,
+      '/repo/src/internal.ts': `function runTask() { return 1 }\n`,
+      '/repo/src/public.ts': `export function runTask() { return 2 }\n`
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+    const appSrc = `import { runTask } from './barrel'\nrunTask()\n`
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/app.ts',
+        relativePath: 'src/app.ts',
+        languageId: 'typescript',
+        sourceText: appSrc,
+        lineText: 'runTask()',
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'runTask',
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(targets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/public.ts:1'])
+
+    // Diamond barrel: root -> a -> b exhausts hops, but root -> b -> impl fits within 2 hops.
+    const diamondFiles: Record<string, string> = {
+      '/repo/src/root.ts': `export * from './a'\nexport * from './b'\n`,
+      '/repo/src/a.ts': `export * from './b'\n`,
+      '/repo/src/b.ts': `export { buildIt } from './impl'\n`,
+      '/repo/src/impl.ts': `export function buildIt() {}\n`
+    }
+    const diamondHost: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (diamondFiles[p] ? { content: diamondFiles[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in diamondFiles)
+    }
+    const diamondTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/use.ts',
+        relativePath: 'src/use.ts',
+        languageId: 'typescript',
+        sourceText: `import { buildIt } from './root'\nbuildIt()\n`,
+        lineText: 'buildIt()',
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'buildIt',
+        disableWorkspaceSearch: true
+      },
+      diamondHost
+    )
+    expect(diamondTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/impl.ts:1'])
+  })
+
+  it('keeps Hover silent on shadowed declarations, resolves Rust mod foo to child file, supports Composer root mapping, and checks Go package membership & listDir recovery', async () => {
+    const emptyHost: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async () => null,
+      pathsExist: async () => []
+    }
+    const shadowedSrc = `const value = 1\nfunction f() {\n  const value = 2\n  return value\n}\n`
+    const hoverOnOuter = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/s.ts',
+        relativePath: 'src/s.ts',
+        languageId: 'typescript',
+        sourceText: shadowedSrc,
+        lineText: 'const value = 1',
+        lineNumber: 1,
+        column: 7,
+        symbolName: 'value',
+        stopIfCursorOnOwnDefinition: true,
+        disableWorkspaceSearch: true
+      },
+      emptyHost
+    )
+    expect(hoverOnOuter).toEqual([])
+
+    const modMatch = findRustLocalSymbolImport(`mod foo;\n`, 'src/lib.rs', 'foo')
+    expect(modMatch?.candidates).toEqual(['src/foo.rs', 'src/foo/mod.rs'])
+
+    const rootRules = parseComposerPsr4Json(
+      JSON.stringify({ autoload: { 'psr-4': { 'App\\': '' } } })
+    )
+    expect(rootRules).toEqual([{ namespacePrefix: 'App\\', directories: [''] }])
+
+    let failOnce = true
+    const goFiles: Record<string, string> = {
+      '/repo/pkg/helper.go': `package p\nfunc helper() {}\n`,
+      '/repo/pkg/helper_test.go': `package p_test\nfunc helper() {}\n`
+    }
+    const goHost: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (goFiles[p] ? { content: goFiles[p] } : null),
+      pathsExist: async () => [],
+      listDir: async () => {
+        if (failOnce) {
+          failOnce = false
+          throw new Error('transient')
+        }
+        return [
+          { name: 'main_test.go', isDirectory: false },
+          { name: 'helper.go', isDirectory: false },
+          { name: 'helper_test.go', isDirectory: false }
+        ]
+      }
+    }
+    const testGoSrc = `package p_test\nfunc TestX() { helper() }\n`
+    // First call hits transient error (not cached as empty); second call recovers and matches package p_test only.
+    const first = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/pkg/main_test.go',
+        relativePath: 'pkg/main_test.go',
+        languageId: 'go',
+        sourceText: testGoSrc,
+        lineText: 'func TestX() { helper() }',
+        lineNumber: 2,
+        column: 17,
+        symbolName: 'helper',
+        disableWorkspaceSearch: true
+      },
+      goHost
+    )
+    expect(first).toEqual([])
+    clearDefinitionResolutionCache()
+    const recovered = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/pkg/main_test.go',
+        relativePath: 'pkg/main_test.go',
+        languageId: 'go',
+        sourceText: testGoSrc,
+        lineText: 'func TestX() { helper() }',
+        lineNumber: 2,
+        column: 17,
+        symbolName: 'helper',
+        disableWorkspaceSearch: true
+      },
+      goHost
+    )
+    expect(recovered.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['pkg/helper_test.go:2'])
   })
 })

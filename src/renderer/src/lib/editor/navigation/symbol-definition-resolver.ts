@@ -180,12 +180,16 @@ export async function resolveSymbolDefinitions(
     if (request.signal?.aborted) {
       return []
     }
+    if (request.stopIfCursorOnOwnDefinition && sameFile.ownDeclTargets.length > 0) {
+      resolutionCache.set(cacheKey, [])
+      return []
+    }
     if (sameFile.targets.length > 0) {
       resolutionCache.set(cacheKey, sameFile.targets)
       return sameFile.targets
     }
     if (sameFile.ownDeclTargets.length > 0) {
-      const ownResult = request.stopIfCursorOnOwnDefinition ? [] : [sameFile.ownDeclTargets[0]]
+      const ownResult = [sameFile.ownDeclTargets[0]]
       resolutionCache.set(cacheKey, ownResult)
       return ownResult
     }
@@ -219,12 +223,16 @@ export async function resolveSymbolDefinitions(
     if (request.signal?.aborted) {
       return []
     }
+    if (request.stopIfCursorOnOwnDefinition && sameFile.ownDeclTargets.length > 0) {
+      resolutionCache.set(cacheKey, [])
+      return []
+    }
     if (sameFile.targets.length > 0) {
       resolutionCache.set(cacheKey, sameFile.targets)
       return sameFile.targets
     }
     if (sameFile.ownDeclTargets.length > 0) {
-      const ownResult = request.stopIfCursorOnOwnDefinition ? [] : [sameFile.ownDeclTargets[0]]
+      const ownResult = [sameFile.ownDeclTargets[0]]
       resolutionCache.set(cacheKey, ownResult)
       return ownResult
     }
