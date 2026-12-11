@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useLayoutEffect, useRef } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -128,29 +128,74 @@ export function BotGroupMessageList({
     'bot-group-reading-anchor'
   )
   const restoredAnchorRef = useRef(false)
+  const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })
   const latestMessagesRef = useRef(messages)
   const latestVirtualizerRef = useRef(virtualizer)
   useLayoutEffect(() => {
     latestMessagesRef.current = messages
     latestVirtualizerRef.current = virtualizer
   }, [messages, virtualizer])
-  useLayoutEffect(() => {
-    if (!restoredAnchorRef.current && isVisible && messages.length > 0) {
-      restoredAnchorRef.current = true
-      const saved = readingAnchorMemory.saved
-      if (saved && !saved.atEnd) {
-        const index = messages.findIndex((message) => message.id === saved.messageId)
-        if (index !== -1) {
-          leaveEnd()
-          virtualizer.scrollToIndex(index, { align: 'start' })
-          const element = scrollRef.current
-          if (element && saved.offsetInRow > 0) {
-            element.scrollTop += saved.offsetInRow
-            programmaticScrollMarks.mark(element.scrollTop)
-          }
-        }
-      }
+
+  // Track the current row anchor on scroll in a ref (zero view-memory writes during scroll) so
+  // unmount cleanup never depends on ancestor scrollRef.current still being attached in React 19.
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element || !isVisible) {
+      return
     }
+    const capture = (): void => {
+      if (readerAtEnd()) {
+        latestAnchorRef.current = { atEnd: true }
+        return
+      }
+      const scrollTop = element.scrollTop
+      const items = latestVirtualizerRef.current.getVirtualItems()
+      const currentMessages = latestMessagesRef.current
+      const anchor = items.find((entry) => entry.end > scrollTop)
+      const message = anchor ? currentMessages[anchor.index] : undefined
+      latestAnchorRef.current =
+        anchor && message
+          ? {
+              atEnd: false,
+              messageId: message.id,
+              offsetInRow: Math.max(0, scrollTop - anchor.start)
+            }
+          : { atEnd: true }
+    }
+    element.addEventListener('scroll', capture, { passive: true })
+    return () => {
+      element.removeEventListener('scroll', capture)
+    }
+  }, [isVisible, readerAtEnd, scrollRef])
+
+  // Restore in useEffect (after ancestor scrollRef is attached) using getOffsetForIndex so there is
+  // no in-flight scrollToIndex reconciliation fighting the row offset.
+  useEffect(() => {
+    if (restoredAnchorRef.current || !isVisible || messages.length === 0) {
+      return
+    }
+    const element = scrollRef.current
+    if (!element) {
+      return
+    }
+    restoredAnchorRef.current = true
+    const saved = readingAnchorMemory.saved
+    if (!saved || saved.atEnd) {
+      return
+    }
+    const index = messages.findIndex((message) => message.id === saved.messageId)
+    if (index === -1) {
+      return
+    }
+    const offset = virtualizer.getOffsetForIndex(index, 'start')
+    if (!offset) {
+      return
+    }
+    leaveEnd()
+    const target = Math.max(0, offset[0] + saved.offsetInRow)
+    element.scrollTop = target
+    programmaticScrollMarks.mark(element.scrollTop)
+    latestAnchorRef.current = saved
   }, [
     isVisible,
     leaveEnd,
@@ -160,29 +205,12 @@ export function BotGroupMessageList({
     scrollRef,
     virtualizer
   ])
-  useLayoutEffect(
+
+  useEffect(
     () => () => {
-      const element = scrollRef.current
-      if (!element || readerAtEnd()) {
-        readingAnchorMemory.write({ atEnd: true })
-        return
-      }
-      const scrollTop = element.scrollTop
-      const items = latestVirtualizerRef.current.getVirtualItems()
-      const currentMessages = latestMessagesRef.current
-      const anchor = items.find((entry) => entry.end > scrollTop)
-      const message = anchor ? currentMessages[anchor.index] : undefined
-      if (!anchor || !message) {
-        readingAnchorMemory.write({ atEnd: true })
-        return
-      }
-      readingAnchorMemory.write({
-        atEnd: false,
-        messageId: message.id,
-        offsetInRow: Math.max(0, scrollTop - anchor.start)
-      })
+      readingAnchorMemory.write(latestAnchorRef.current)
     },
-    [readerAtEnd, readingAnchorMemory, scrollRef]
+    [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
 
