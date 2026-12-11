@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, MoreHorizontal } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
-import logo from '../../../../../resources/logo.svg'
+import { OrcaLogoMark } from '@/components/icons/OrcaLogoMark'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -148,7 +148,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         ) : hasCustomTitleBar ? (
           /* Replace native Windows/Linux chrome with logo and application-menu access. */
           <>
-            <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+            <OrcaLogoMark className="titlebar-logo" />
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

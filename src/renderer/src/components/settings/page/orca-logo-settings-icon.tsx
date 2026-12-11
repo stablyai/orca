@@ -1,13 +1,10 @@
 import { createElement } from 'react'
 import type { LucideProps } from 'lucide-react'
-import logo from '../../../../../../resources/logo.svg'
+import { OrcaLogoMark } from '@/components/icons/OrcaLogoMark'
 import { cn } from '@/lib/class-names'
 
 export function OrcaLogoSettingsIcon({ className }: LucideProps): React.JSX.Element {
-  return createElement('img', {
-    src: logo,
-    alt: '',
-    'aria-hidden': true,
-    className: cn('object-contain invert dark:invert-0', className)
+  return createElement(OrcaLogoMark, {
+    className: cn('shrink-0', className)
   })
 }

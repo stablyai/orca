@@ -7,6 +7,7 @@ import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
+import { consumePrefetchedSettingsGet } from '@/app-shell/startup/startup-ipc-prefetch'
 import { migrateLegacyBrowserUseOptOut } from '@/lib/browser/browser-use-setup-state'
 
 export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
@@ -92,7 +93,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
   const settleOwnerHydration = registerPendingOwnerWorktreeVisibilityDefaultsHydration(args.get)
   let ownerHydrationStarted = false
   try {
-    const localSettings = (await window.api.settings.get()) as GlobalSettings
+    const localSettings: GlobalSettings = await consumePrefetchedSettingsGet()
     if (!shouldPublishSettings()) {
       return
     }

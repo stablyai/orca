@@ -2597,17 +2597,13 @@ html.native-shell .app-layout {
   height: calc(var(--browser-page-viewport-height) / var(--ui-zoom-factor, 1));
 }
 
-/* Custom titlebars hide native app identity; invert the white SVG in light mode for contrast. */
+/* Custom titlebars hide native app identity; currentColor adapts to light and dark themes. */
 .titlebar-logo {
   height: 16px;
+  width: auto;
   flex-shrink: 0;
   margin: 0 4px 0 10px;
   opacity: 0.75;
-}
-
-/* .dark lives on the root; descendant :not(.dark) would also match dark mode. */
-:root:not(.dark) .titlebar-logo {
-  filter: invert(1);
 }
 
 /* Fixed window controls replace hidden native chrome in every layout mode. */

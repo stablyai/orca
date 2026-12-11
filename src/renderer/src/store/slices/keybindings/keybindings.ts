@@ -1,3 +1,4 @@
+import { consumePrefetchedKeybindingsGet } from '@/app-shell/startup/startup-ipc-prefetch'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type {
@@ -58,7 +59,7 @@ export const createKeybindingsSlice: StateCreator<AppState, [], [], KeybindingsS
       return
     }
     try {
-      const snapshot = await window.api.keybindings.get()
+      const snapshot = await consumePrefetchedKeybindingsGet()
       set(applySnapshot(snapshot))
     } catch (error) {
       console.error('Failed to fetch keybindings:', error)

@@ -16,6 +16,7 @@ import {
   collectWorktreeHydrationRepoIdsFromSession
 } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import { hydratePersistedUIAfterStartupRead } from './startup-ui-hydration'
+import { consumePrefetchedOnboardingGet, consumePrefetchedUiGet } from './startup-ipc-prefetch'
 import {
   logRendererStartupDiagnostic,
   timeRendererStartupStep,
@@ -87,11 +88,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         keybindingsPromise.catch(() => {})
         const onboardingPromise = timeRendererStartupStep('onboarding-get', () =>
-          window.api.onboarding.get()
+          consumePrefetchedOnboardingGet()
         )
         onboardingPromise.catch(() => {})
         // Hydrate saved view settings before catalog/session work so first paint reflects them.
-        const persistedUI = await timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        const persistedUI = await timeRendererStartupStep('ui-get', () => consumePrefetchedUiGet())
         uiHydrated = timeRendererStartupSyncStep('hydrate-persisted-ui', () =>
           hydratePersistedUIAfterStartupRead({
             persistedUI,
