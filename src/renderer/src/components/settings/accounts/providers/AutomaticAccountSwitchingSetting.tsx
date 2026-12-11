@@ -137,7 +137,7 @@ export function AutomaticAccountSwitchingSetting({
             label={label}
             description={t(
               'accounts.automaticSwitch.description',
-              "When an agent's account runs out of usage, Orca will switch to your next saved account."
+              'When an account runs out of usage, Orca switches to the next saved account for the same agent, in your specified order.'
             )}
             checked={enabled}
             disabled={saving}

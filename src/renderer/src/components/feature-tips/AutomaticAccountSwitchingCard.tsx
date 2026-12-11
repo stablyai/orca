@@ -234,7 +234,7 @@ export function AutomaticAccountSwitchingCard({
           </div>
           <p className="text-sm text-muted-foreground">
             {t(
-              'accounts.automaticSwitch.description',
+              'featureTips.automaticAccountSwitching.body',
               "When an agent's account runs out of usage, Orca will switch to your next saved account."
             )}
           </p>

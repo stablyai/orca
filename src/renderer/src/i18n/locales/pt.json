@@ -28092,7 +28092,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
-      "title": "Trocar de conta automaticamente"
+      "title": "Trocar de conta automaticamente",
+      "description": "Quando uma conta atinge o limite de uso, o Orca troca para a próxima conta salva do mesmo agente, na ordem que você definiu."
     },
     "pause": {
       "pause": "Pausar conta na troca automática",

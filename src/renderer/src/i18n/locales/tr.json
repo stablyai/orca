@@ -27597,7 +27597,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
+      "title": "Hesapları otomatik değiştir",
+      "description": "Bir hesabın kullanım hakkı bittiğinde Orca, belirlediğiniz sırayla aynı ajanın bir sonraki kayıtlı hesabına geçer."
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",

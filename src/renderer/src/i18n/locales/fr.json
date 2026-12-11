@@ -27887,7 +27887,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",
-      "title": "Changer de compte automatiquement"
+      "title": "Changer de compte automatiquement",
+      "description": "Lorsqu’un compte atteint sa limite d’utilisation, Orca passe au compte enregistré suivant du même agent, dans l’ordre que vous avez défini."
     },
     "pause": {
       "pause": "Mettre le compte en pause pour le basculement automatique",

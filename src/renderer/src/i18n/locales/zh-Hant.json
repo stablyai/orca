@@ -27946,7 +27946,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
-      "title": "自動切換帳戶"
+      "title": "自動切換帳戶",
+      "description": "當帳戶用量耗盡時，Orca 會依你指定的順序，切換到同一代理的下一個已儲存帳戶。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",

@@ -26778,6 +26778,7 @@
     },
     "gotIt": "Got it",
     "automaticAccountSwitching": {
+      "body": "When an agent's account runs out of usage, Orca will switch to your next saved account.",
       "dismiss": "Dismiss",
       "enable": "Enable",
       "doneTitle": "Automatic switching is on",
@@ -28014,7 +28015,7 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically",
-      "description": "When an agent's account runs out of usage, Orca will switch to your next saved account."
+      "description": "When an account runs out of usage, Orca switches to the next saved account for the same agent, in your specified order."
     },
     "pause": {
       "pause": "Pause account from auto switching",
