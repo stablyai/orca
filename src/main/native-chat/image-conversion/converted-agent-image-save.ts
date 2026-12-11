@@ -4,7 +4,10 @@ import path from 'node:path'
 import { AGENT_IMAGE_MAX_BYTES } from '../../../shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  sanitizeAgentSessionAttachmentName
+} from '../../../shared/agent-session/agent-session-attachments'
 import {
   agentInlineImageMimeType,
   type AgentImageSaveArgs
@@ -19,8 +22,9 @@ const temporaryCopies = new Set<string>()
 export async function saveConvertedAgentImage(args: AgentImageSaveArgs): Promise<string> {
   if (args.preserveOriginal === true) {
     const store = getAgentSessionAttachmentStore()
-    const name = shellInertFileName(path.basename(String(args.name)))
-    const mimeType = agentInlineImageMimeType(name)
+    const name = String(args.name)
+    // Validate the exact portable leaf that storeFile will produce from the original name.
+    const mimeType = agentInlineImageMimeType(sanitizeAgentSessionAttachmentName(name))
     if (
       args.destination !== 'chat-store' ||
       !store ||

@@ -28,12 +28,12 @@ afterEach(async () => {
   }
 })
 
-async function fixture() {
+async function fixture(fileName = 'clipboard.png') {
   root = await mkdtemp(path.join(tmpdir(), 'orca-local-chat-attachment-'))
   const storeRoot = path.join(root, AGENT_SESSION_ATTACHMENTS_DIR_NAME)
   const attachmentStore = new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
   setAgentSessionAttachmentStore(attachmentStore)
-  const source = path.join(root, 'clipboard.png')
+  const source = path.join(root, fileName)
   await writeFile(source, PNG)
   const save = vi.fn(saveConvertedAgentImage)
   const readChunk = vi.fn(
@@ -105,13 +105,30 @@ async function attach(
 
 describe('local structured chat image attachment intake', () => {
   it('keeps the exact image bytes after the file named by clipboard or drop is removed', async () => {
-    const { source, storeRoot } = await fixture()
+    const { source, storeRoot } = await fixture('Screenshot (1).png')
     const { chips } = await attach(source, { kind: 'local', structuredSessionId: 'chat' })
     const attached = chips.resolve.mock.calls[0]?.[1]
     expect(attached).toBeDefined()
     expect(path.dirname(path.dirname(attached!))).toBe(storeRoot)
+    expect(path.basename(attached!)).toBe('Screenshot (1).png')
     await rm(source)
     expect(await readFile(attached!)).toEqual(PNG)
+  })
+
+  it.each([
+    ['folder/../Screenshot (1): final.png', 'Screenshot (1)_ final.png'],
+    ['. .png', ' .png']
+  ])('stores and validates the same portable image name for %s', async (name, expected) => {
+    const { storeRoot } = await fixture()
+    const attached = await saveConvertedAgentImage({
+      name,
+      bytes: PNG,
+      destination: 'chat-store',
+      preserveOriginal: true
+    })
+    expect(path.dirname(path.dirname(attached))).toBe(storeRoot)
+    expect(path.basename(attached)).toBe(expected)
+    expect(await readFile(attached)).toEqual(PNG)
   })
 
   it('copies an exported image with the same layout as the current store', async () => {
