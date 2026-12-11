@@ -12212,6 +12212,10 @@
               "focus": "focus",
               "tab": "onglet"
             },
+            "linkPlacement": {
+              "split": "scinder",
+              "group": "groupe"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "click": "clic",
@@ -14248,6 +14252,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Ouvrir les liens en arrière-plan",
           "description": "Les liens du terminal, du chat et du markdown s'ouvrent dans le navigateur sans retirer le focus de l'endroit où vous avez cliqué."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Où ouvrir les liens",
+          "description": "« À côté de la source » garde visible le volet où vous avez cliqué. « Groupe actuel » ouvre le lien dans un onglet de ce volet.",
+          "besideSource": "À côté de la source",
+          "currentGroup": "Groupe actuel"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Afficher les actions de lien du terminal",

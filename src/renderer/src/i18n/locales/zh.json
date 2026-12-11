@@ -11446,6 +11446,10 @@
               "focus": "焦点",
               "tab": "标签页"
             },
+            "linkPlacement": {
+              "split": "拆分",
+              "group": "组"
+            },
             "72c58f7792": "网页视图",
             "82ba1c80ea": "本地主机",
             "bea27bac4b": "链接",
@@ -13562,6 +13566,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "在后台打开链接",
           "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "链接打开位置",
+          "description": "“来源旁边”会保持你点击的窗格可见。“当前组”会在该窗格中以标签页打开链接。",
+          "besideSource": "来源旁边",
+          "currentGroup": "当前组"
         },
         "PluginConsentDialog": {
           "reconsent": "自你批准后已更改",

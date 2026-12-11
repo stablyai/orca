@@ -7190,6 +7190,10 @@
               "focus": "foco",
               "tab": "aba"
             },
+            "linkPlacement": {
+              "split": "dividir",
+              "group": "grupo"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "chat",
@@ -11200,6 +11204,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Abrir links em segundo plano",
           "description": "Links do terminal, do chat e do markdown abrem no navegador sem tirar o foco de onde você clicou."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Onde os links abrem",
+          "description": "“Ao lado da origem” mantém visível o painel em que você clicou. “Grupo atual” abre o link como uma aba nesse painel.",
+          "besideSource": "Ao lado da origem",
+          "currentGroup": "Grupo atual"
         },
         "PluginKeybindingConsentPreview": {
           "worktree": "Somente em um espaço de trabalho"

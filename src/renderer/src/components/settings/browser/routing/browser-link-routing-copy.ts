@@ -119,3 +119,45 @@ export function getLinkRoutingBackgroundSearchEntry(t?: Translate): SettingsSear
     ]
   }
 }
+
+export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsSearchEntry {
+  return {
+    title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Where links open'),
+    description: t(
+      'auto.components.settings.BrowserLinkPlacementSetting.description',
+      'Beside source keeps the pane you clicked visible. Current group opens the link as a tab in that pane.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.2d2d995c58',
+        'browser',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.bea27bac4b',
+        'links',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.split',
+        'split',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkRoutingBackground.tab',
+        'tab',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.group',
+        'group',
+        undefined,
+        t
+      )
+    ]
+  }
+}

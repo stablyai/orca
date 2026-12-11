@@ -11668,6 +11668,10 @@
               "focus": "foco",
               "tab": "pestaña"
             },
+            "linkPlacement": {
+              "split": "dividir",
+              "group": "grupo"
+            },
             "72c58f7792": "vista web",
             "82ba1c80ea": "localhost",
             "bea27bac4b": "enlaces",
@@ -13774,6 +13778,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Abrir enlaces en segundo plano",
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Dónde se abren los enlaces",
+          "description": "«Junto al origen» mantiene visible el panel donde hiciste clic. «Grupo actual» abre el enlace como una pestaña en ese panel.",
+          "besideSource": "Junto al origen",
+          "currentGroup": "Grupo actual"
         },
         "PluginConsentDialog": {
           "reconsent": "Cambió desde que lo aprobaste",

@@ -11485,6 +11485,10 @@
               "focus": "フォーカス",
               "tab": "タブ"
             },
+            "linkPlacement": {
+              "split": "分割",
+              "group": "グループ"
+            },
             "72c58f7792": "ウェブビュー",
             "82ba1c80ea": "ローカルホスト",
             "bea27bac4b": "リンク",
@@ -13562,6 +13566,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "リンクをバックグラウンドで開く",
           "description": "ターミナル、チャット、Markdown のリンクを、クリックした場所からフォーカスを移さずにブラウザーで開きます。"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "リンクを開く場所",
+          "description": "「ソースの横」はクリックしたペインを表示したままにします。「現在のグループ」はそのペインのタブとしてリンクを開きます。",
+          "besideSource": "ソースの横",
+          "currentGroup": "現在のグループ"
         },
         "PluginConsentDialog": {
           "reconsent": "承認後に変更されました",

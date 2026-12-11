@@ -12393,6 +12393,10 @@
               "focus": "focus",
               "tab": "tab"
             },
+            "linkPlacement": {
+              "split": "split",
+              "group": "group"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "chat",
@@ -14428,6 +14432,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Open links in the background",
           "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Where links open",
+          "description": "Beside source keeps the pane you clicked visible. Current group opens the link as a tab in that pane.",
+          "besideSource": "Beside source",
+          "currentGroup": "Current group"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Terminal URL clicks",

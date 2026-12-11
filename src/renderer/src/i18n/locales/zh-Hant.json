@@ -12379,6 +12379,10 @@
               "focus": "焦點",
               "tab": "分頁"
             },
+            "linkPlacement": {
+              "split": "分割",
+              "group": "群組"
+            },
             "terminalLinkActions": {
               "terminal": "終端機",
               "chat": "聊天",
@@ -14414,6 +14418,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "在背景開啟連結",
           "description": "終端機、聊天和 Markdown 中的連結會在瀏覽器中開啟，焦點仍保留在點選的位置。"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "連結開啟位置",
+          "description": "「來源旁邊」會讓你點擊的窗格保持可見。「目前群組」會在該窗格中以分頁開啟連結。",
+          "besideSource": "來源旁邊",
+          "currentGroup": "目前群組"
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "終端機 URL 點選行為",
