@@ -183,9 +183,9 @@ describe('Telegram Group Privacy auto-disable', () => {
   it('disables privacy on connect so owner plain @bot mentions start work while outsiders do not', async () => {
     const { username, connected } = await pairScout({ canReadAllGroupMessages: false })
     expect(connected.status).toBe('connected')
-    if (connected.status === 'connected') {
-      expect(connected.bot.canReadAllGroupMessages).toBe(true)
-    }
+    await vi.waitFor(() => {
+      expect(host.getCredential('800101')?.canReadAllGroupMessages).toBe(true)
+    })
     expect(
       fake.recordedCalls.filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
     ).toEqual([
@@ -238,7 +238,7 @@ describe('Telegram Group Privacy auto-disable', () => {
     })
   })
 
-  it('calls setMySettings once on host start for already-connected bots', async () => {
+  it('calls setMySettings on host start only when saved privacy is not already off', async () => {
     fake.registerBot(SCOUT_TOKEN, {
       id: 800101,
       is_bot: true,
@@ -286,6 +286,34 @@ describe('Telegram Group Privacy auto-disable', () => {
       restarted.stop()
       await restarted.poller.stopAll()
     }
+
+    // Subsequent launch skips setMySettings because the saved flag already says privacy is off.
+    const nextLaunch = new TelegramHostService({
+      userDataPath: dir,
+      getBots: () => bots,
+      seam: () => null,
+      host: () => ({}),
+      credentialStore: host.credentialStore,
+      stateStore: new TelegramStateStore(join(dir, 'state-next.json')),
+      isEnabled: () => true,
+      apiBaseUrl: fake.baseUrl,
+      now: () => FIXED_NOW_MS
+    })
+    try {
+      await nextLaunch.start()
+      await vi.waitFor(
+        () => {
+          expect(nextLaunch.getPollerDiagnostics('800101')?.pollState).toBe('connected')
+        },
+        { timeout: 5000 }
+      )
+      expect(
+        fake.recordedCalls.filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
+      ).toHaveLength(1)
+    } finally {
+      nextLaunch.stop()
+      await nextLaunch.poller.stopAll()
+    }
   })
 
   it('does not break connect or start when setMySettings fails and logs only in redacted diagnostics', async () => {
@@ -311,19 +339,30 @@ describe('Telegram Group Privacy auto-disable', () => {
         expect(connected.bot.canReadAllGroupMessages).toBe(false)
       }
 
+      await vi.waitFor(() => {
+        expect(host.getPollerDiagnostics('800101')?.apiErrors).toContainEqual(
+          expect.objectContaining({
+            method: 'setMySettings',
+            httpStatus: 400,
+            errorCode: 400,
+            kind: 'api_error'
+          })
+        )
+      })
       const connectBundle = buildTelegramDiagnosticsBundle({
         telegramBotId: '800101',
         credential: host.getCredential('800101'),
         poller: host.getPollerDiagnostics('800101'),
         now: new Date(FIXED_NOW_MS)
       })
-      expect(connectBundle.recentApiErrors).toContainEqual({
-        at: new Date(FIXED_NOW_MS).toISOString(),
-        method: 'setMySettings',
-        httpStatus: 400,
-        errorCode: 400,
-        kind: 'api_error'
-      })
+      expect(connectBundle.recentApiErrors).toContainEqual(
+        expect.objectContaining({
+          method: 'setMySettings',
+          httpStatus: 400,
+          errorCode: 400,
+          kind: 'api_error'
+        })
+      )
       const secretPart = SCOUT_TOKEN.split(':')[1]!
       expect(JSON.stringify(connectBundle)).not.toContain(secretPart)
       expect(consoleLines.join('\n')).not.toContain(secretPart)
@@ -351,13 +390,14 @@ describe('Telegram Group Privacy auto-disable', () => {
         await vi.waitFor(
           () => {
             expect(restarted.getPollerDiagnostics('800101')?.pollState).toBe('connected')
-            expect(restarted.getPollerDiagnostics('800101')?.apiErrors).toContainEqual({
-              at: new Date(FIXED_NOW_MS).toISOString(),
-              method: 'setMySettings',
-              httpStatus: 403,
-              errorCode: 403,
-              kind: 'api_error'
-            })
+            expect(restarted.getPollerDiagnostics('800101')?.apiErrors).toContainEqual(
+              expect.objectContaining({
+                method: 'setMySettings',
+                httpStatus: 403,
+                errorCode: 403,
+                kind: 'api_error'
+              })
+            )
           },
           { timeout: 5000 }
         )

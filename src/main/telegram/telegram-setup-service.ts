@@ -15,7 +15,6 @@ import {
 } from '../../shared/connector-bot-telegram-contract'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
 import type { TelegramHostService } from './telegram-host-service'
 import {
   commitTelegramLink,
@@ -181,7 +180,6 @@ export async function finishTelegramConnect(p: {
             : 'connect_failed'
     }
   }
-  const privacy = await disableTelegramGroupPrivacy(api)
   const telegramBotId = String(me.id)
   const botUsername = normalizeTelegramUsername(me.username ?? p.input.botUsername ?? '')
   const ownerUsername = p.input.ownerUsername
@@ -196,7 +194,7 @@ export async function finishTelegramConnect(p: {
     ownerUserId: p.input.ownerUserId,
     ownerName: p.input.ownerName,
     ownerUsername,
-    canReadAllGroupMessages: privacy.disabled ? true : me.can_read_all_group_messages,
+    canReadAllGroupMessages: me.can_read_all_group_messages,
     canJoinGroups: me.can_join_groups,
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
@@ -204,8 +202,8 @@ export async function finishTelegramConnect(p: {
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
   const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
-  if (status && !privacy.disabled && privacy.error !== undefined) {
-    p.host.recordApiError(telegramBotId, 'setMySettings', privacy.error)
+  if (status) {
+    p.host.disableGroupPrivacy(telegramBotId)
   }
   return status
     ? { status: 'connected', bot: status }

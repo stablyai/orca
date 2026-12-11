@@ -190,16 +190,19 @@ describe('bots.telegram.* RPCs', () => {
     if (r1?.ok && r1.value.status === 'connected') {
       expect(r1.value.bot.botUsername).toBe('scout_a8f29c10fe_bot')
       expect(r1.value.bot.ownerName).toBe('Maya Lin')
-      expect(r1.value.bot.canReadAllGroupMessages).toBe(true)
+      expect(r1.value.bot.canReadAllGroupMessages).toBe(false)
     }
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.token === TOKEN &&
-          c.method === 'setMySettings' &&
-          c.body.can_read_all_group_messages === true
-      )
-    ).toBe(true)
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.token === TOKEN &&
+            c.method === 'setMySettings' &&
+            c.body.can_read_all_group_messages === true
+        )
+      ).toBe(true)
+      expect(host.getCredential('777001')?.canReadAllGroupMessages).toBe(true)
+    })
     expect(bot.telegramBots?.[0]?.ownerTelegramUserId).toBe('5001')
 
     const priv = await method('bots.telegram.checkPrivacy').handler(
