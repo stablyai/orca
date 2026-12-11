@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: terminal-pointer regressions share one end-to-end runtime harness; splitting the harness would add more setup than coverage. */
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -285,6 +286,26 @@ it('keeps one wake-up pointer while a working worker has not read the queued mai
     )
     await send(false, 'Third')
     await vi.advanceTimersByTimeAsync(1_000)
+    expect(typed().filter(isMailboxPointer)).toHaveLength(2)
+  } finally {
+    db.close()
+  }
+})
+
+it('stages a wake-up when a running check has already claimed the earlier notice', async () => {
+  const { db, dispatch, send, typed } = await setUp('codex')
+  try {
+    await send(false, 'First')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(typed().filter(isMailboxPointer)).toHaveLength(1)
+    db.getOrCreateMailboxDelivery({
+      runId: dispatch.run_id,
+      mailboxHandle: `dispatch:${dispatch.id}`,
+      consumerGeneration: dispatch.consumer_generation,
+      consumerSource: 'dispatch'
+    })
+    await send(false, 'Second')
+    await vi.advanceTimersByTimeAsync(5_000)
     expect(typed().filter(isMailboxPointer)).toHaveLength(2)
   } finally {
     db.close()

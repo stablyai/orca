@@ -64,6 +64,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   if (
     !db ||
     (args.terminal.lastAgentStatus === 'working' &&
+      // A claimed delivery means the earlier check cannot include mail that arrived after its claim.
+      !args.heldDeliveryId &&
       hasUnreadDeliveredMessages(db, args.mailboxHandle, reservationTarget)) ||
     shouldReleaseOrchestrationPointer(
       db,
