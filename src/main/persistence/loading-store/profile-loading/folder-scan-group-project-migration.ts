@@ -14,6 +14,7 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
@@ -50,6 +51,7 @@ export type FolderScanGroupUpgradeResult = {
   upgraded: boolean
   projectId?: string
   repoId?: string
+  migratedWorktreeIds?: readonly (readonly [string, string])[]
 }
 
 /**
@@ -237,6 +239,7 @@ export function upgradeFolderScanGroupToMultiRepoProject(
   resolvedProject.configUpdatedAt = Math.max(now, (resolvedProject.configUpdatedAt ?? 0) + 1)
   resolvedProject.updatedAt = now
 
+  const migratedWorktreeIds: [string, string][] = []
   if (state.folderWorkspaces && state.folderWorkspaces.length > 0) {
     const remaining: NonNullable<FolderScanGroupMigrationState['folderWorkspaces']> = []
     for (const workspace of state.folderWorkspaces) {
@@ -244,13 +247,14 @@ export function upgradeFolderScanGroupToMultiRepoProject(
         remaining.push(workspace)
         continue
       }
-      migrateFolderWorkspaceToWorktreeMeta({
+      const migratedId = migrateFolderWorkspaceToWorktreeMeta({
         state,
         workspace,
         anchorRepo,
         projectId: resolvedProject.id,
         setupId: setup.id
       })
+      migratedWorktreeIds.push([folderWorkspaceKey(workspace.id), migratedId])
     }
     state.folderWorkspaces = remaining
   }
@@ -262,7 +266,12 @@ export function upgradeFolderScanGroupToMultiRepoProject(
   )
   state.projectGroups = groups.filter((entry) => !subtreeIds.has(entry.id))
 
-  return { upgraded: true, projectId: resolvedProject.id, repoId: anchorRepo.id }
+  return {
+    upgraded: true,
+    projectId: resolvedProject.id,
+    repoId: anchorRepo.id,
+    ...(migratedWorktreeIds.length > 0 ? { migratedWorktreeIds } : {})
+  }
 }
 
 /**

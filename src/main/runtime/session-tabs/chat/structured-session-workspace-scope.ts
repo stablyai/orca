@@ -23,6 +23,8 @@ import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selec
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { rekeyHostWorkspaceLocations } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-tabs'
+import type { AgentSessionWorkspaceRekey } from '../../agent-session/records/agent-session-workspace-rekey'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
 
 function workspaceIdOfSelector(selector: string): string {
@@ -71,6 +73,37 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   async listWorkspaceStructuredSessions(worktreeId: string) {
     const location = await this.resolveStructuredAgentSessionLocation(`id:${worktreeId}`)
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
+  }
+
+  async rekeyMigratedWorkspaceSessions(
+    worktreeIds: readonly (readonly [string, string])[]
+  ): Promise<void> {
+    if (worktreeIds.length === 0) {
+      return
+    }
+    const store = await this.openAgentSessionRecordStore()
+    if (store.readOnly) {
+      return
+    }
+    const rekeys: AgentSessionWorkspaceRekey[] = []
+    for (const [fromWorkspaceId, toWorkspaceId] of worktreeIds) {
+      if (fromWorkspaceId === toWorkspaceId) {
+        continue
+      }
+      const target = await this.resolveStructuredAgentSessionLocation(`id:${toWorkspaceId}`).catch(
+        () => null
+      )
+      rekeys.push({
+        fromWorkspaceId,
+        toWorkspaceId,
+        toWorkspaceKind: target?.workspaceKind ?? 'git-worktree',
+        executionHostId: target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+      })
+    }
+    const updatedSessionIds = await store.rekeyWorkspaceLocations(rekeys)
+    if (updatedSessionIds.length > 0) {
+      rekeyHostWorkspaceLocations(getStructuredAgentSessionHost(), updatedSessionIds)
+    }
   }
 
   protected async resolveStructuredAgentSessionLocation(

@@ -1,7 +1,10 @@
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { seedSavedStructuredSessionTabs } from '../observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionRecord,
+  AgentSessionExecutionLocation
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -47,13 +50,25 @@ export type StructuredAgentSessionTab = {
   agent: AgentSessionRecord['provider']
 }
 
-type TabSessions = ReadonlyMap<
+type TabSessions = Map<
   string,
   {
     child?: unknown
-    params: { location: { workspaceId: string }; provider: AgentSessionRecord['provider'] }
+    journal: { identity: { workspaceId: string } }
+    params: { location: AgentSessionExecutionLocation; provider: AgentSessionRecord['provider'] }
   }
 >
+
+const hostWorkspaceRekeys = new WeakMap<object, (sessionIds: readonly string[]) => void>()
+
+export function rekeyHostWorkspaceLocations(
+  host: object | null,
+  sessionIds: readonly string[]
+): void {
+  if (host) {
+    hostWorkspaceRekeys.get(host)?.(sessionIds)
+  }
+}
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
@@ -64,6 +79,7 @@ export function createStructuredAgentSessionTabSurface(
         | 'getSessionTabId'
         | 'showSessionTabs'
         | 'getConversation'
+        | 'getRecord'
         | 'listConversations'
         | 'listVisibleSessionIds'
         | 'isSessionTabVisible'
@@ -77,6 +93,18 @@ export function createStructuredAgentSessionTabSurface(
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
+  hostWorkspaceRekeys.set(host, (sessionIds) => {
+    for (const sessionId of sessionIds) {
+      const session = sessions.get(sessionId)
+      const updated = host.deps.store.getRecord(sessionId)
+      if (!session || !updated) {
+        continue
+      }
+      session.params = { ...session.params, location: updated.location }
+      session.journal.identity.workspaceId = updated.location.workspaceId
+      delivery.publishStatus(sessionId)
+    }
+  })
   return {
     listSessionTabs: (): StructuredAgentSessionTab[] =>
       host.deps.store.listVisibleSessionIds().flatMap((sessionId) => {
