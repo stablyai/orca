@@ -6568,7 +6568,10 @@
           "pairedTwice": "Mesmo servidor que {{value0}}, pareado duas vezes. Remova um para que os projetos dele possam ser editados.",
           "serverReplaced": "{{value0}} não é o servidor Orca pareado com este computador: o Orca se conecta ao host como outro usuário SSH ou o servidor foi reinstalado. Abra o menu ⋯ aqui e escolha Esquecer…; depois conecte o host SSH para parear com o servidor atual.",
           "6f303a89a3": "Alternar Servidor",
-          "4ae8a4a381": "Remover Servidor"
+          "4ae8a4a381": "Remover Servidor",
+          "removeDefaultServerRowMenuDescription": "Este servidor é o host padrão para novos projetos. Antes de removê-lo, altere o host padrão pelo menu ⋯ de um servidor. As sessões existentes no host permanecem como estão.",
+          "connectedNewProjectsRowMenuHint": "Conectado a {{value0}}. Para criar novos projetos lá por padrão, selecione “Abrir novos projetos aqui” no menu ⋯ do servidor.",
+          "removeDefaultServerRowMenuBlocked": "Este servidor é o host padrão para novos projetos. Antes de removê-lo, altere o host padrão pelo menu ⋯ de um servidor."
         },
         "mobile": {
           "emulator": {
@@ -9626,7 +9629,8 @@
           "systemPackageHelp": "As atualizações remotas estão desativadas: o Orca neste servidor foi instalado por um pacote do sistema ou outro instalador que precisa atualizá-lo. Atualize-o da mesma forma que foi instalado, por exemplo com apt ou dnf para um .deb ou .rpm.",
           "disabledByHostPolicyHelp": "As atualizações remotas estão desativadas. O administrador deste servidor desativou as atualizações do Orca.",
           "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
-          "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas."
+          "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas.",
+          "managedOverSshRowMenuHelp": "Este cliente de desktop atualiza o servidor via SSH. Em “Servidores Orca Remotos”, selecione “Atualizar Orca neste host” no menu ⋯ do servidor."
         },
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
@@ -10316,7 +10320,9 @@
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
           "remoteServerRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste servidor remoto. Use Configurações > Servidores Orca Remotos > Avançado para ver outro orçamento de runtime padrão.",
-          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor."
+          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor.",
+          "remoteServerCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este servidor remoto. Para usar outro host, altere o host padrão em Configurações > Servidores Orca Remotos.",
+          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Orca Remotos."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",
@@ -10771,7 +10777,8 @@
             "snapshotSpace": "Não concluído: este host não tem espaço para a cópia que o Orca faz antes de atualizar. Libere espaço no host e tente novamente.",
             "policyRefused": "Não concluído: o Orca não vai ativar este build neste host. Verifique o host e atualize novamente, ou atualize o Orca primeiro se uma versão mais recente do Orca o executou por último.",
             "hostNewer": "Não concluído: uma versão mais recente do Orca executou por último o servidor deste host. Atualize o Orca e tente novamente.",
-            "preflightFailed": "Não concluído: o novo servidor do Orca falhou na verificação de inicialização neste host, então o Orca deixou o host como estava."
+            "preflightFailed": "Não concluído: o novo servidor do Orca falhou na verificação de inicialização neste host, então o Orca deixou o host como estava.",
+            "defaultServerRowMenu": "Não concluído: este servidor é o host padrão para novos projetos. Antes de pará-lo, altere o host padrão pelo menu ⋯ de um servidor."
           },
           "reassurance": "É executado em cada host, acessado pela sua própria conexão SSH. Seu código e seus arquivos permanecem onde estão. Apenas a lista de projetos, abas e terminais do Orca é movida para o host."
         },
@@ -11117,7 +11124,17 @@
           "setUp": "Configurar",
           "overYourSsh": "Pela sua conexão SSH",
           "newerThanApp": "Mais recente que este app (v{{version}})",
-          "installViaSsh": "Instalar via SSH"
+          "installViaSsh": "Instalar via SSH",
+          "defaultHostFallback": "Novos projetos em {{name}}",
+          "useThisComputer": "Usar este computador",
+          "notShared": "Não compartilhado",
+          "add": "Adicionar",
+          "noServers": "Nenhum servidor",
+          "makeLocalDefault": "Abrir novos projetos neste computador",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_one": "Compartilhado · {{count}} link",
+          "sharedLinks_many": "Compartilhado · {{count}} links",
+          "sharedLinks_other": "Compartilhado · {{count}} links"
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} removidos",
@@ -24317,7 +24334,7 @@
         "unavailableState": "Status indisponível",
         "needsYou": "Aguardando você",
         "worker": "Worker",
-        "agent": "Agente",
+        "agent": "Subagente",
         "command": "Comando",
         "workflow": "Fluxo de trabalho",
         "monitor": "Monitor",
@@ -28124,10 +28141,10 @@
       "mixedLocations": "Algumas das pastas dele estão fora desta distro, então ele fica neste computador.",
       "notLocal": "Ele já é executado em outro host.",
       "other": "Ele não pode ser movido.",
-      "windowsGitWorktrees": "O Git para Windows registrou algumas das worktrees dele, incluindo as que já foram excluídas, e o Git no host WSL não consegue usar esses registros. Remova essas worktrees ou execute git worktree repair no WSL e depois mova-o.",
-      "windowsGitDir": "A pasta Git dele está vinculada por um caminho do Windows (uma worktree ou uma pasta Git separada que o Git para Windows configurou), que o Git no host WSL não consegue seguir.",
+      "windowsGitWorktrees": "O Git for Windows registrou algumas worktrees deste projeto, e o Git no host WSL não consegue usar esses registros. Selecione “Repair” para que as worktrees apontem para caminhos do Linux. Os nomes das worktrees que não puderem ser reparadas serão exibidos.",
+      "windowsGitDir": "A pasta Git está vinculada por um caminho do Windows que o Git no host WSL não consegue seguir. O Git for Windows configurou esse vínculo para uma worktree ou uma pasta Git separada. Se for uma worktree, execute git worktree repair a partir do projeto principal no WSL, passando a pasta da worktree como argumento. Se for uma pasta Git separada, troque o caminho no arquivo .git por um caminho do Linux. Depois, verifique novamente.",
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git dele a tempo de verificá-los, então ele permanece neste computador. Verifique novamente em instantes.",
-      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde a letra de unidade dele aponta agora. Confirme que a unidade está conectada e verifique novamente."
+      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”."
     },
     "reloadToast": {
       "title": "Recarregue para concluir a movimentação"
@@ -32231,7 +32248,7 @@
       "repair": "Corrija primeiro o tempo de execução do WSL deste projeto: sua distribuição está faltando ou o WSL não está disponível.",
       "notWindowsDrive": "Uma pasta deste projeto não está em uma unidade do Windows.",
       "gitMissing": "Git para Windows não está instalado. Instale-o em git-scm.com e tente novamente.",
-      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, que o Git para Windows não consegue ler: {{paths}}. Remova-os ou mantenha este projeto no Git do WSL.",
+      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, que o Git for Windows não consegue ler: {{paths}}. Selecione “Repair” para que apontem para caminhos do Windows. Depois disso, o git nos terminais do WSL não poderá usá-los, assim como acontece com espaços de trabalho criados pelo Git for Windows. Você também pode removê-los ou continuar usando o Git do WSL neste projeto.",
       "worktreeFolder": "Novos espaços de trabalho para este projeto estão definidos para entrar no WSL. Escolha primeiro uma pasta em uma unidade do Windows nas configurações deste projeto."
     }
   },
@@ -32630,6 +32647,15 @@
     "stopping": "Aguarde o agente parar para enviar as mensagens da fila.",
     "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
     "working": "Aguarde o agente terminar para enviar as mensagens da fila."
+  },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "Hosts WSL",
+      "wslUpdatesDeferred_one": "{{count}} atualização adiada",
+      "wslUpdatesDeferred_other": "{{count}} atualizações adiadas",
+      "wslUpdatesDeferred_many": "{{count}} atualizações adiadas",
+      "wslUpdatesDeferredTooltip": "Abra “Hosts WSL” para ver o motivo e atualizar."
+    }
   },
   "workspaceCleanup": {
     "removal": {

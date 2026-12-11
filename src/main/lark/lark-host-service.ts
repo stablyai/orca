@@ -1,8 +1,10 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkHostServiceDeps } from './lark-host-service-types'
+import { replyLarkText } from './lark-bridge-delivery'
 import {
   defaultLarkCredentialStorePath,
   LarkCredentialStore,
@@ -52,7 +54,8 @@ export class LarkHostService {
     this.deps = deps
     this.isEnabled = deps.isEnabled ?? larkConnectorOn
     this.credentialStore =
-      deps.credentialStore ?? new LarkCredentialStore(defaultLarkCredentialStorePath())
+      deps.credentialStore ??
+      new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
     this.bridge = new LarkBridge({
@@ -76,18 +79,12 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
-      onAuthorizedMessage: (routed) => this.bridge.dispatchInbound(routed),
-      sendUnauthorizedNotice: async (app, event, text) => {
-        await this.clients
-          .get(app.appId)
-          ?.replyMessage({
-            messageId: event.messageId,
-            msgType: 'text',
-            content: JSON.stringify({ text }),
-            replyInThread: false
-          })
-          .catch(() => undefined)
+      onAuthorizedMessage: (routed) => {
+        void recheckLarkApproval(this, routed.app)
+        return this.bridge.dispatchInbound(routed)
       },
+      sendUnauthorizedNotice: (app, event, text) =>
+        replyLarkText(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: async (app, ownerOpenId, chatId) => {
         const updated = await this.credentialStore.updateApp(app.appId, { ownerOpenId })
         if (updated) {

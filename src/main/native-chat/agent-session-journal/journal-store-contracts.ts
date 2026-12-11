@@ -68,6 +68,9 @@ export type JournalPromptMutationInput = {
   kind?: 'approval' | 'question'
   resolution: AgentJournalResolution
   options: JournalItemAppendOptions
+  /** A card Cancel after its own Stop or interrupt: its dismissal replaces the cancellation that
+   *  Stop or interrupt led the provider to write first. */
+  replacesProviderCancel?: true
 }
 
 export type AgentSessionJournalOptions = {

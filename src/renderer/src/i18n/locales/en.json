@@ -2130,7 +2130,8 @@
         "notInstalled": "Not installed"
       },
       "noDiscordBots": "No bots on Discord yet",
-      "noTelegramBots": "No bots on Telegram yet"
+      "noTelegramBots": "No bots on Telegram yet",
+      "noLarkBots": "No bots on Feishu / Lark yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -19180,6 +19181,7 @@
           "noPython": "Python was not found on this computer. Install it from [python.org](https://www.python.org/downloads/), then run the cell again.",
           "kernelDied": "The kernel died.",
           "outputTruncated": "Output truncated: Orca kept the start of this cell's output and discarded the rest. To keep all of it, write it to a file instead.",
+          "outputNotDrawn": "Output not shown: this notebook has too much output to draw. It's kept in the file.",
           "localOnly": "Notebook cells can only run for files on this computer.",
           "pythonOnly": "Only Python notebooks can run in Orca.",
           "ownerUnresolved": "Orca can't tell which computer this notebook is on yet, so its cells can't run.",
@@ -30315,7 +30317,8 @@
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
-      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages."
+      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -30706,6 +30709,7 @@
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -32291,7 +32295,8 @@
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
-        "telegram": "Groups, topics, and direct messages"
+        "telegram": "Groups, topics, and direct messages",
+        "lark": "Groups, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -33365,7 +33370,8 @@
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
         "addToDiscord": "Add to Discord",
-        "linkButton": "Link Discord"
+        "linkButton": "Link Discord",
+        "done": "Done"
       },
       "connection": {
         "installedBy": "installed by {{name}}",
@@ -33498,6 +33504,8 @@
     },
     "lark": {
       "setup": {
+        "isIn": "{{name}} is in {{service}}",
+        "pendingTitle": "Waiting for admin approval",
         "pendingBody": "{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.",
         "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
         "pendingStatus": "Waiting for approval in {{org}}…",
@@ -33509,12 +33517,31 @@
         "manualShort": "Set up manually",
         "openInBrowser": "Open in browser",
         "showQr": "Show QR code",
+        "tryIt": "Try it in {{service}}",
+        "tryItDm": "Direct message {{name}}",
+        "tryItGroup": "or mention in any group {{name}} is in",
+        "doneNote": "Only you can ask {{name}} right now. Add people anytime in Connectors.",
+        "hostAwakeLocal": "{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.",
+        "hostAwakeServer": "{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.",
+        "openService": "Open in {{service}}",
+        "signedInInOrg": "{{owner}} in {{org}}",
+        "disconnectTitle": "Disconnect {{service}}?",
+        "disconnectDescription": "This removes {{name}}’s {{service}} app from this host so you can connect another account.",
+        "disconnectConfirm": "Disconnect",
         "yourOrg": "Your organization",
+        "tryItDmExample": "Summarize today's deploy",
+        "tryItGroupExample": "@{{name}} check staging logs",
+        "connectBotTitle": "Connect {{name}} to {{service}}",
         "scanLead": "Scan with the {{service}} app, or open it in your browser.",
         "linkExpiredLead": "Link expired,",
         "getNewLink": "get a new one",
         "waitingShort": "Waiting for scan…",
         "copyLink": "Copy link"
+      },
+      "service": {
+        "feishu": "Feishu",
+        "lark": "Lark",
+        "combined": "Feishu / Lark"
       },
       "manual": {
         "devConsole": "Open {{service}} Developer Console",
@@ -33528,7 +33555,25 @@
         "secretPlaceholder": "Paste App Secret",
         "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
         "connect": "Connect",
-        "appIdPlaceholder": "cli_…"
+        "copyPairingCode": "Copy pairing message",
+        "appIdPlaceholder": "cli_…",
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app."
+      },
+      "manualFinish": {
+        "title": "Finish in {{service}}",
+        "connectedLine": "Connected · persistent connection is live",
+        "step1": "<strong>Events & Callbacks → Event configuration:</strong> set Subscription mode to <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>.",
+        "step2": "<strong>Add Events:</strong> add the message event",
+        "copyMessageEvent": "Copy im.message.receive_v1",
+        "step2Hint": "Messenger tab → “Message received”, or search the name.",
+        "step3": "<strong>Callback configuration:</strong> choose persistent connection, <strong>Save</strong>, then add",
+        "copyCallbackEvent": "Copy card.action.trigger",
+        "step4": "<strong>Version Management & Release:</strong> create a version and publish.",
+        "step5": "<strong>DM {{name}} in {{service}}</strong> to test.",
+        "step5Pairing": "<strong>DM {{name}} in {{service}}</strong> with this code to verify and link your account.",
+        "waiting": "Waiting for your first message…",
+        "openConsole": "Open {{service}} Console",
+        "newCodeSoon": "A new code will appear here shortly."
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
@@ -33538,6 +33583,35 @@
         "generic": "Could not connect to {{service}}. Try again or set up manually.",
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
         "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
+      },
+      "whoCanAsk": {
+        "searchIn": "Search people in {{org}}",
+        "peopleIn": "People in {{org}}",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
+        "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
+        "notYet": "Reconnect {{service}} to add people from {{org}}.",
+        "loadFailed": "Could not load people from {{service}}. Try again."
+      },
+      "connection": {
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{name}} from {{place}}?",
+        "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
+        "removeConfirm": "Remove",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "pendingAdmin": "Pending admin approval",
+        "pendingAdminDetail": "An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.",
+        "appSettings": "{{service}} app settings",
+        "exportDiagnostics": "Export diagnostics",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{name}}",
+        "disconnected": "Disconnected",
+        "pairingNeeded": "Pairing needed",
+        "checkFailed": "Could not check {{service}} approval status.",
+        "diagnosticsFailed": "Could not export {{service}} diagnostics.",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
+        "removeFailed": "Could not remove {{service}}. Try again."
       }
     }
   },

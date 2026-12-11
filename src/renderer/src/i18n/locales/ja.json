@@ -9602,7 +9602,10 @@
           "pairedTwice": "{{value0}} と同じサーバーが二重にペアリングされています。プロジェクトを編集できるよう、どちらかを削除してください。",
           "serverReplaced": "{{value0}} はこのコンピューターとペアリングした Orca サーバーではありません。Orca が別の SSH ユーザーとして接続しているか、サーバーが再インストールされました。ここで ⋯ メニューから「登録を解除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
           "6f303a89a3": "サーバーを切り替え",
-          "4ae8a4a381": "サーバーの削除"
+          "4ae8a4a381": "サーバーの削除",
+          "removeDefaultServerRowMenuDescription": "このサーバーは新しいプロジェクトの既定のホストです。削除する前に、サーバーの ⋯ メニューから既定のホストを変更してください。ホスト上の既存のセッションはそのままです。",
+          "connectedNewProjectsRowMenuHint": "{{value0}} に接続しました。新しいプロジェクトを既定でこのサーバーに作成するには、このサーバーの ⋯ メニューで「新しいプロジェクトをここで開く」を選択してください。",
+          "removeDefaultServerRowMenuBlocked": "このサーバーは新しいプロジェクトの既定のホストです。削除する前に、サーバーの ⋯ メニューから既定のホストを変更してください。"
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "{{value0}}をコピー"
@@ -12317,7 +12320,9 @@
         "providerAccountScope": {
           "remoteServer": "リモートサーバー: {{value0}}",
           "remoteServerRateLimit": "{{value0}} の API 予算はこのリモートサーバー上の CLI から取得しています。別のホストの予算を見るには、設定上部のホストメニューで選択してください。",
-          "localRateLimit": "{{value0}} の API 予算はこのデスクトップクライアント上の CLI から取得しています。サーバーの予算を見るには、設定上部のホストメニューで選択してください。"
+          "localRateLimit": "{{value0}} の API 予算はこのデスクトップクライアント上の CLI から取得しています。サーバーの予算を見るには、設定上部のホストメニューで選択してください。",
+          "remoteServerCredentialsDefaultHost": "このプロバイダーの認証情報とアカウント確認はこのリモートサーバーが管理します。別のホストを使うには、「設定 > リモート Orca サーバー」で既定のホストを変更してください。",
+          "localCredentialsDefaultHost": "このプロバイダーの認証情報とアカウント確認はこのデスクトップクライアントが管理します。サーバーを使うには、「設定 > リモート Orca サーバー」で既定のホストを変更してください。"
         },
         "settingOwnership": {
           "clientDefault": "クライアントのデフォルト",
@@ -12750,7 +12755,8 @@
           "systemPackageHelp": "リモート更新はオフです：このサーバーの Orca はシステムパッケージまたは別のインストーラーでインストールされており、そちらで更新する必要があります。インストールしたときと同じ方法で更新してください（.deb や .rpm なら apt や dnf など）。",
           "disabledByHostPolicyHelp": "リモート更新は無効です。このサーバーの管理者が Orca の更新を無効にしました。",
           "devBuildHelp": "リモート更新はオフです：このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
-          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。"
+          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。",
+          "managedOverSshRowMenuHelp": "このデスクトップクライアントは SSH 経由でこのサーバーを更新します。「リモート Orca サーバー」で、サーバーの ⋯ メニューから「このホストの Orca を更新」を選択してください。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 内のあらゆる場所の http(s) リンクを組み込みブラウザで開きます。サインインページと {{shortcut}} は常にシステムブラウザを使用します。",
@@ -13617,7 +13623,8 @@
             "snapshotSpace": "未完了: このホストには、Orca が更新前に作成するコピーを保存する空き容量がありません。ホストの空き容量を増やしてから、もう一度お試しください。",
             "policyRefused": "未完了: Orca はこのホストでこのビルドを有効化しません。ホストを確認してからもう一度更新するか、より新しい Orca が最後に実行していた場合は先に Orca を更新してください。",
             "hostNewer": "未完了: このホストのサーバーを最後に実行したのは、より新しい Orca です。Orca を更新してから、もう一度お試しください。",
-            "preflightFailed": "未完了: 新しい Orca サーバーがこのホストで起動チェックに失敗したため、Orca はホストを元の状態のままにしました。"
+            "preflightFailed": "未完了: 新しい Orca サーバーがこのホストで起動チェックに失敗したため、Orca はホストを元の状態のままにしました。",
+            "defaultServerRowMenu": "実行されませんでした: このサーバーは新しいプロジェクトの既定のホストです。停止する前に、サーバーの ⋯ メニューから既定のホストを変更してください。"
           },
           "reassurance": "各ホスト上で動作し、あなた自身の SSH 接続を通じて利用します。コードやファイルは今の場所から動きません。ホストに移るのは、Orca のプロジェクト、タブ、ターミナルの一覧だけです。"
         },
@@ -13917,7 +13924,15 @@
           "setUp": "セットアップ",
           "overYourSsh": "あなたの SSH 接続経由",
           "installViaSsh": "SSH経由でインストール",
-          "newerThanApp": "このアプリ（v{{version}}）よりもバージョンが上です"
+          "newerThanApp": "このアプリ（v{{version}}）よりもバージョンが上です",
+          "defaultHostFallback": "新しいプロジェクトの場所: {{name}}",
+          "useThisComputer": "このコンピューターを使う",
+          "notShared": "未共有",
+          "add": "追加",
+          "noServers": "サーバーなし",
+          "makeLocalDefault": "新しいプロジェクトをこのコンピューターで開く",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_other": "共有中 · リンク{{count}}件"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",
@@ -26815,7 +26830,7 @@
       "repair": "先にこのプロジェクトの WSL ランタイムを修正してください。ディストリビューションが見つからないか、WSL を利用できません。",
       "notWindowsDrive": "このプロジェクトのフォルダーの 1 つが Windows ドライブ上にありません。",
       "gitMissing": "Git for Windows がインストールされていません。git-scm.com からインストールしてから、もう一度お試しください。",
-      "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。これらを削除するか、このプロジェクトで WSL の Git を使い続けてください。",
+      "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。「Repair」を選ぶと、参照先が Windows のパスに変わります。その後は、Git for Windows で作成したワークスペースと同様に、WSL のターミナルから git で使用できなくなります。代わりに、これらのワークスペースを削除するか、このプロジェクトで WSL の Git を使い続けることもできます。",
       "worktreeFolder": "このプロジェクトの新しいワークスペースは WSL 内に作成するよう設定されています。先にこのプロジェクトの設定で、Windows ドライブ上のフォルダーを選択してください。"
     }
   },
@@ -27349,10 +27364,10 @@
       "mixedLocations": "一部のフォルダーがこのディストリビューションの外にあるため、このコンピューターに残ります。",
       "notLocal": "すでに別のホストで実行されています。",
       "other": "移動できません。",
-      "windowsGitWorktrees": "Git for Windows が一部のワークツリー（削除済みのものを含む）を記録しており、WSL ホスト上の Git はその記録を使用できません。それらのワークツリーを削除するか、WSL から git worktree repair を実行してから移動してください。",
-      "windowsGitDir": "Git フォルダーが Windows のパスでリンクされているため（Git for Windows が設定したワークツリーまたは別の Git フォルダー）、WSL ホスト上の Git はそれをたどれません。",
+      "windowsGitWorktrees": "Git for Windows がこのプロジェクトの一部のワークツリーを記録しており、WSL ホスト上の Git ではその記録を使用できません。「Repair」を選ぶと、参照先が Linux のパスに変わります。修復できないワークツリーがあれば、その名前が表示されます。",
+      "windowsGitDir": "Git フォルダーは Windows のパスでリンクされており、WSL ホスト上の Git ではそのパスをたどれません。Git for Windows が設定したワークツリーまたは別の Git フォルダーへのリンクです。ワークツリーの場合は、WSL で元のプロジェクトから、ワークツリーのフォルダーを引数に指定して git worktree repair を実行してください。別の Git フォルダーの場合は、.git ファイル内のパスを Linux のパスに変更してください。その後、もう一度確認してください。",
       "gitUnreadable": "Orca は確認に必要な Git の詳細を時間内に読み取れなかったため、このコンピュータに残します。しばらくしてからもう一度確認してください。",
-      "mappedDriveUnverifiable": "Orca は現在、ドライブ文字の参照先を確認できませんでした。ドライブが接続されていることを確認してから、もう一度確認してください。"
+      "mappedDriveUnverifiable": "Orca はドライブ文字の参照先を確認できませんでした。File Explorer でドライブを開いて Windows に再接続させてから、「再確認」を選んでください。"
     },
     "reloadToast": {
       "title": "再読み込みして移動を完了"
@@ -31690,6 +31705,17 @@
     "stopping": "Agent が停止してから、キュー内のメッセージを送信してください。",
     "unavailable": "会話の準備ができてから、キュー内のメッセージを送信してください。",
     "working": "Agent の処理が終わってから、キュー内のメッセージを送信してください。"
+  },
+  "statusBar": {
+    "attention": {
+      "agents": "Agent",
+      "popoverLabel": "Agent とアップデート",
+      "showAgents": "Agent を表示",
+      "toCheck_other": "要確認：{{count}} 件",
+      "wslHosts": "WSL ホスト",
+      "wslUpdatesDeferred_other": "{{count}} 件のアップデートが延期中",
+      "wslUpdatesDeferredTooltip": "「WSL ホスト」を開いて、延期の理由を確認し、アップデートしてください。"
+    }
   },
   "workspaceCleanup": {
     "removal": {
