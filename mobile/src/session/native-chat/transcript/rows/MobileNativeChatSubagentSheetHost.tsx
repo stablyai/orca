@@ -85,6 +85,19 @@ export function MobileNativeChatSubagentSheetHost({
     return null
   }
   const entry = sheet.entry
+  // As desktop's line: another agent's prompt waits; Show closes to the main agent or swaps to a subagent the drawer holds.
+  const waiting = prompts.waiting
+  let waitingLine: { label: string | null; onShow?: () => void } | null = null
+  if (waiting !== undefined && waiting !== sheet.agentId) {
+    waitingLine =
+      waiting === null
+        ? { label: null, onShow: subagents.onClose }
+        : {
+            label:
+              subagents.entries.get(waiting)?.label ?? t('chat.subagentGroup.unnamed', 'Subagent'),
+            onShow: sheet.available.has(waiting) ? () => sheet.onOpenSheetAgent(waiting) : undefined
+          }
+  }
   return (
     <MobileNativeChatSubagentSheet
       title={entry?.label ?? t('chat.subagentGroup.unnamed', 'Subagent')}
@@ -99,7 +112,8 @@ export function MobileNativeChatSubagentSheetHost({
       actionablePromptIds={prompts.actionablePromptIds}
       promptCard={prompts.promptCard}
       prompt={prompt}
-      needsYou={prompts.waiting === sheet.agentId}
+      needsYou={waiting === sheet.agentId}
+      waitingLine={waitingLine}
       backgroundTasks={subagents.backgroundTasks}
       visible={openId !== null}
       onClose={subagents.onClose}

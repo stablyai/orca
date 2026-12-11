@@ -4153,6 +4153,9 @@
       "noSteps": "No steps yet",
       "prompt": "Prompt",
       "needsYou": "Needs you",
+      "mainNeedsYou": "Main agent needs you",
+      "agentNeedsYou": "{{name}} needs you",
+      "show": "Show",
       "stop": "Stop",
       "stopNamed": "Stop {{name}}"
     },
