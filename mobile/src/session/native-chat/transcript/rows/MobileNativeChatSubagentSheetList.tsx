@@ -1,5 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { FlatList, Platform, Text, View, type ViewStyle } from 'react-native'
+import {
+  FlatList,
+  Platform,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ViewStyle
+} from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileNativeChatRowProps } from '../projection/use-mobile-native-chat-row-props'
@@ -93,6 +102,7 @@ function useWebNewestEndAnchor(
     let anchor: SubagentSheetAnchor | null = null
     // Growth booked since the anchor was picked, written in the same pass.
     let owed = 0
+    let lastHeight = scroller.clientHeight
     const remember = (offset: number): void => {
       anchor = offset > NEAR_TAIL_PX ? pickSubagentSheetAnchor(drawnCells(scroller), offset) : null
       if (!anchor) {
@@ -121,6 +131,14 @@ function useWebNewestEndAnchor(
         row ? edgeWithin(row, scroller) : undefined,
         NEAR_TAIL_PX
       )
+      // The viewport shrinks from the newest end (prompt card, keyboard), so keep its older edge, as the main chat does.
+      const height = scroller.clientHeight
+      // Book against the offset the anchor was read at: a grow may already have clamped scrollTop, and the scroll event for that comes later.
+      owed +=
+        anchor && height !== lastHeight
+          ? anchor.offset - scroller.scrollTop + lastHeight - height
+          : 0
+      lastHeight = height
       remember(scroller.scrollTop)
       pay()
     }
@@ -135,11 +153,69 @@ function useWebNewestEndAnchor(
     // Runs after layout and before paint, so the reader never sees the shifted frame.
     const observer = new ResizeObserver(reconcile)
     observer.observe(content)
+    observer.observe(scroller)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       observer.disconnect()
       detachInput()
       scroller.removeEventListener('scroll', onScroll)
+    }
+  }, [list])
+}
+
+const NO_VIEWPORT_HOLD = {}
+
+type NativeViewportHold = {
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onScrollEndDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onMomentumScrollBegin?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onMomentumScrollEnd?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onLayout?: (event: LayoutChangeEvent) => void
+  scrollEventThrottle?: number
+}
+
+// Native lists keep their offset when the frame resizes, so the newest end stays put and the older edge slides; shift by the height change to hold the older edge instead.
+// Like the web path, a write while the reader drags or the list coasts is dropped: it would stop iOS momentum and land on a stale offset.
+function useNativeViewportHold(
+  list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>
+): NativeViewportHold {
+  const offset = useRef(0)
+  const height = useRef<number | null>(null)
+  const dragging = useRef(false)
+  const coasting = useRef(false)
+  return useMemo((): NativeViewportHold => {
+    if (IS_WEB) {
+      return NO_VIEWPORT_HOLD
+    }
+    const settle =
+      (flag: { current: boolean }, moving: boolean) =>
+      (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+        flag.current = moving
+        offset.current = event.nativeEvent.contentOffset.y
+      }
+    return {
+      scrollEventThrottle: 32,
+      onScroll: (event) => {
+        offset.current = event.nativeEvent.contentOffset.y
+      },
+      onScrollBeginDrag: settle(dragging, true),
+      onScrollEndDrag: settle(dragging, false),
+      onMomentumScrollBegin: settle(coasting, true),
+      onMomentumScrollEnd: settle(coasting, false),
+      onLayout: (event) => {
+        const next = event.nativeEvent.layout.height
+        const prev = height.current
+        height.current = next
+        if (prev === null || next === prev || offset.current <= NEAR_TAIL_PX) {
+          return
+        }
+        if (dragging.current || coasting.current) {
+          return
+        }
+        offset.current = Math.max(0, offset.current + prev - next)
+        list.current?.scrollToOffset({ offset: offset.current, animated: false })
+      }
     }
   }, [list])
 }
@@ -166,6 +242,7 @@ export function MobileNativeChatSubagentSheetList({
   const newestFirst = useMemo(() => rows.toReversed(), [rows])
   const listRef = useRef<FlatList<MobileNativeChatRowProps>>(null)
   useWebNewestEndAnchor(listRef)
+  const viewportHold = useNativeViewportHold(listRef)
   const [pausedAtRows, setPausedAtRows] = useState<number | null>(null)
   // New rows for this child lift the pause by changing the count.
   const paused = pausedAtRows === rows.length
@@ -221,6 +298,7 @@ export function MobileNativeChatSubagentSheetList({
         ref={listRef}
         testID="subagent-sheet-list"
         inverted
+        {...viewportHold}
         data={newestFirst}
         extraData={fontScale}
         renderItem={renderItem}
