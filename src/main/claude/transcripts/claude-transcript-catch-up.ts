@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   nativeCopyIds,
   usableJournalHistoryOrigin,
@@ -30,7 +31,9 @@ const DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS = 30_000
 const OVER_CAPS = new Set(['too-large', 'history-workspace-too-large'])
 /** Per chat with no saved turn end, for this app run: null when it isn't on its first turn (it never
  *  imports), else the transcript state its first turn was last imported or found over the caps at. */
-const settledFirstTurns = new Map<string, { filePath: string; key: string } | null>()
+const settledFirstTurns = new BoundedMap<string, { filePath: string; key: string } | null>({
+  maxEntries: 1024
+})
 
 /** What would change a first-turn import's outcome: the transcript's size and write time. */
 async function transcriptKey(filePath: string): Promise<string | undefined> {

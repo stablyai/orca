@@ -36,6 +36,8 @@ export class BotItemsStore extends BotItemsOwner {
   static open(path: string): BotItemsStore {
     const db = new SyncDatabase(path)
     db.pragma('journal_mode = WAL')
+    db.pragma('synchronous = NORMAL')
+    db.pragma('journal_size_limit = 8388608')
     db.pragma('busy_timeout = 5000')
     const access = migrateBotItems(db)
     if (access === 'current') {

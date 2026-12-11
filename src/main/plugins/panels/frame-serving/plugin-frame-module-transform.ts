@@ -19,6 +19,7 @@ import { PLUGIN_SOURCE_MODULE_MAX_BYTES } from '../../../../shared/plugins/frame
 
 const CACHE_MAX_ENTRIES = 512
 const CACHE_MAX_CHARS = 64 * 1024 * 1024
+const IDLE_EVICTION_MS = 10 * 60_000
 // A transient failure is served from cache until a retry delay that doubles while it repeats.
 const TRANSIENT_RETRY = { minMs: 1_000, maxMs: 60_000 }
 
@@ -62,6 +63,19 @@ export function createPluginSourceModuleCompiler(
   >()
   const inFlight = new Map<string, Promise<PluginSourceTranspiled>>()
   let cachedChars = 0
+  let idleEvictionTimer: ReturnType<typeof setTimeout> | null = null
+
+  const scheduleIdleEviction = (): void => {
+    if (idleEvictionTimer !== null) {
+      clearTimeout(idleEvictionTimer)
+    }
+    idleEvictionTimer = setTimeout(() => {
+      idleEvictionTimer = null
+      cache.clear()
+      cachedChars = 0
+    }, IDLE_EVICTION_MS)
+    idleEvictionTimer.unref?.()
+  }
 
   const remember = (
     key: string,
@@ -84,6 +98,7 @@ export function createPluginSourceModuleCompiler(
       cache.delete(oldest)
       cachedChars -= entry.chars
     }
+    scheduleIdleEviction()
     return value
   }
 

@@ -2,6 +2,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AtomicSnapshotWriter } from '../../../persistence/atomic-snapshot-writer'
 
+const MAX_SESSIONS_PER_ENVIRONMENT = 2048
+
+function trimSessionSet(ids: Set<string>): void {
+  while (ids.size > MAX_SESSIONS_PER_ENVIRONMENT) {
+    const oldest = ids.values().next().value
+    if (oldest === undefined) {
+      break
+    }
+    ids.delete(oldest)
+  }
+}
+
 /** Desktop minting facts, shared by every window and retained until an environment is removed. */
 export class DesktopChatCreationHistory {
   private readonly byEnvironment = new Map<string, Set<string>>()
@@ -17,7 +29,9 @@ export class DesktopChatCreationHistory {
       if (saved && typeof saved === 'object') {
         for (const [environmentId, ids] of Object.entries(saved)) {
           if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) {
-            this.byEnvironment.set(environmentId, new Set<string>(ids))
+            const bounded = new Set<string>(ids)
+            trimSessionSet(bounded)
+            this.byEnvironment.set(environmentId, bounded)
           }
         }
       }
@@ -40,7 +54,9 @@ export class DesktopChatCreationHistory {
       return
     }
     const ids = this.byEnvironment.get(environmentId) ?? new Set<string>()
+    ids.delete(envelope.sessionId)
     ids.add(envelope.sessionId)
+    trimSessionSet(ids)
     this.byEnvironment.set(environmentId, ids)
     await this.save()
   }

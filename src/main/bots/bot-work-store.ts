@@ -76,6 +76,8 @@ export class BotWorkStore {
     }
     const db = new SyncDatabase(path)
     db.pragma('journal_mode = WAL')
+    db.pragma('synchronous = NORMAL')
+    db.pragma('journal_size_limit = 8388608')
     db.pragma('busy_timeout = 5000')
     // A file an earlier build wrote: add its missing columns ahead of the indexes that read them.
     const columns = db.prepare("SELECT name FROM pragma_table_info('bot_work')").all()

@@ -35,7 +35,20 @@ let nextReadOrder = 0
 const MAX_CACHE_ENTRIES = 50
 // Count alone permits gigabytes of full transcripts; also cap bytes while retaining the active entry.
 const MAX_CACHE_BYTES = 128 * 1024 * 1024
+const IDLE_EVICTION_MS = 10 * 60_000
 let maxCacheBytes = MAX_CACHE_BYTES
+let idleEvictionTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleIdleEviction(): void {
+  if (idleEvictionTimer !== null) {
+    clearTimeout(idleEvictionTimer)
+  }
+  idleEvictionTimer = setTimeout(() => {
+    idleEvictionTimer = null
+    cache.clear()
+  }, IDLE_EVICTION_MS)
+  idleEvictionTimer.unref?.()
+}
 
 function setCached(key: string, value: CachedTranscript): void {
   cache.delete(key)
@@ -53,6 +66,7 @@ function setCached(key: string, value: CachedTranscript): void {
     totalBytes -= cache.get(oldest)?.weightBytes ?? 0
     cache.delete(oldest)
   }
+  scheduleIdleEviction()
 }
 
 function cacheKey(agent: AgentType, filePath: string): string {
@@ -160,6 +174,10 @@ function isRetryableReadError(result: ReadTranscriptResult): boolean {
 }
 
 export function clearNativeChatTranscriptCache(): void {
+  if (idleEvictionTimer !== null) {
+    clearTimeout(idleEvictionTimer)
+    idleEvictionTimer = null
+  }
   cacheEpoch += 1
   inFlightReads.clear()
   cache.clear()
