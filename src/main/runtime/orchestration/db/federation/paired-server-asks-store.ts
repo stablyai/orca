@@ -211,7 +211,7 @@ export function reholdPairedServerAsk(db: OrchestrationDb, messageId: string): b
 export function dropPairedServerAsk(
   db: OrchestrationDb,
   messageId: string,
-  onlyState?: 'card'
+  onlyState?: 'card' | 'admit'
 ): boolean {
   return (
     db.db

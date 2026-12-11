@@ -256,6 +256,61 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     )
     expect(container.textContent).toContain('Let agents on dev-linux message bots here?')
   })
+
+  it('shows a held ask outside the retained live tail once when opened via historical Find, respecting viewer permissions', async () => {
+    const liveTailRow = { body: { kind: 'status' as const, text: 'Recent live turn' } }
+    const oldHeldAsk = journalAsk('msg-old', STUDIO_MAC_INSTALL)
+    liveCards = [makeCard('msg-old')]
+
+    // Older held ask only in displayed journalItems (outside retained liveJournalItems): renders once.
+    render(
+      <NativeChatPairedServerAskStack
+        bot={null}
+        sessionId="chat-builder"
+        session={{
+          journalItems: [oldHeldAsk],
+          liveJournalItems: [liveTailRow]
+        }}
+      />
+    )
+    await vi.waitFor(() =>
+      expect(buttons().map((button) => button.textContent)).toEqual([
+        'Allow once',
+        'Always allow',
+        'Not now'
+      ])
+    )
+    expect(container.querySelectorAll('[data-native-chat-paired-server-ask]')).toHaveLength(1)
+
+    // Same held ask present in both displayed and live arrays: deduplicated, still renders once.
+    render(
+      <NativeChatPairedServerAskStack
+        bot={null}
+        sessionId="chat-builder"
+        session={{
+          journalItems: [oldHeldAsk],
+          liveJournalItems: [oldHeldAsk, liveTailRow]
+        }}
+      />
+    )
+    await act(async () => {})
+    expect(container.querySelectorAll('[data-native-chat-paired-server-ask]')).toHaveLength(1)
+
+    // Viewer without access to the receiving computer still sees no card or buttons for an older ask.
+    render(
+      <NativeChatPairedServerAskStack
+        bot={null}
+        sessionId="chat-builder"
+        session={{
+          journalItems: [journalAsk('msg-old', OTHER_MAC_INSTALL)],
+          liveJournalItems: [liveTailRow]
+        }}
+      />
+    )
+    await act(async () => {})
+    expect(buttons()).toEqual([])
+    expect(container.querySelector('[data-native-chat-paired-server-asks]')).toBeNull()
+  })
 })
 
 describe('NativeChatClientAskRequestCard delivery and settlement states', () => {

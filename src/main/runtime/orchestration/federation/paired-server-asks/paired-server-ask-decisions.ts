@@ -14,8 +14,10 @@ import {
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk } from './paired-server-ask-import'
 import { admitPairedServerAsksNow } from './paired-server-asks-loop'
-import { isPairedServerAskAdmitting } from './paired-server-ask-admission'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
+
+// Asks explicitly approved via Allow once stay admitted even if the switch flips On -> Off before delivery commits.
+const onceApproved = new Set<string>()
 
 export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
 
@@ -43,9 +45,10 @@ function applyAccess(
       admitPairedServerCardsOf(db, route.serverKey)
       return true
     }
-    // Off means ask each time: undelivered auto-admitted asks return to cards instead of declining.
+    // Off means ask each time: undelivered auto-admitted asks return to cards (including passes
+    // still resolving or retrying), while explicit Allow once approvals stay admitted.
     for (const row of listPairedServerAsks(db, { state: 'admit', serverKey: route.serverKey })) {
-      if (!isPairedServerAskAdmitting(row.message_id)) {
+      if (!onceApproved.has(row.message_id)) {
         reholdPairedServerAsk(db, row.message_id)
       }
     }
@@ -96,6 +99,14 @@ export async function decidePairedServerAsk(
     if (!admitPairedServerCard(db, messageId)) {
       return false
     }
+    if (onceApproved.size > 256) {
+      for (const id of onceApproved) {
+        if (getPairedServerAsk(db, id)?.state !== 'admit') {
+          onceApproved.delete(id)
+        }
+      }
+    }
+    onceApproved.add(messageId)
     // The server's next waiting ask, if any, shows the prompt again.
     notifyPairedServerCardsChanged(runtime)
     runtime.ensureOrchestrationPeerMailRelay(card.environment_id)

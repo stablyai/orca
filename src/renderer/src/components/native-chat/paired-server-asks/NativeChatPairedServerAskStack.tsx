@@ -57,7 +57,8 @@ export function NativeChatPairedServerAskStack({
   bot: Bot | null
   sessionId: string
   items?: readonly { body: AgentJournalItemBody }[]
-  /** Reads `liveJournalItems` so viewing an older history page keeps pending prompts pinned. */
+  /** Reads live tail and displayed history rows so pending prompts stay pinned on older pages and
+   *  held asks scrolled past the live tail remain answerable when viewed. */
   session?: {
     journalItems: readonly { body: AgentJournalItemBody }[]
     liveJournalItems: readonly { body: AgentJournalItemBody }[]
@@ -65,7 +66,21 @@ export function NativeChatPairedServerAskStack({
 }): React.JSX.Element | null {
   const home = bot !== null && bot.chatSessionId === sessionId
   const homeCards = usePairedServerAsks(home ? bot : null)
-  const senderEntries = useSenderChatPairedServerAsks(session ? session.liveJournalItems : items)
+  const liveItems = session?.liveJournalItems
+  const displayedItems = session?.journalItems
+  const senderItems = useMemo(() => {
+    if (!liveItems && !displayedItems) {
+      return items
+    }
+    if (!displayedItems || displayedItems === liveItems) {
+      return liveItems ?? NO_ITEMS
+    }
+    if (!liveItems || liveItems.length === 0) {
+      return displayedItems
+    }
+    return [...liveItems, ...displayedItems]
+  }, [liveItems, displayedItems, items])
+  const senderEntries = useSenderChatPairedServerAsks(senderItems)
   const entries = useMemo(
     () => mergePairedServerAskEntries(home && bot ? bot.hostId : null, homeCards, senderEntries),
     [home, bot, homeCards, senderEntries]
