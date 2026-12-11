@@ -93,8 +93,7 @@ export function useNativeChatPromptCardFocus(
     // Arriving cards must not steal keys from find or queued-message edits.
     if (
       card &&
-      shouldFocus &&
-      isInNativeChatPaneOf(card, active) &&
+      ((stepChanged && active === card) || (shouldFocus && isInNativeChatPaneOf(card, active))) &&
       (active === card || !card.contains(active) || stepChanged) &&
       !active?.closest('[data-native-chat-find-bar], [data-queued-message-editor]')
     ) {

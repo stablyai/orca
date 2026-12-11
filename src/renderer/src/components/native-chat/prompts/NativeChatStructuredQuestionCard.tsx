@@ -6,6 +6,7 @@ import {
   structuredQuestionCard
 } from '../../../../../shared/native-chat/input/questions/structured-agent-question-card'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
+import type { NativeChatQuestionCardLook } from './NativeChatQuestionCardParts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
@@ -19,7 +20,8 @@ type Props = {
   /** This prompt's occurrence in its chat, so a half-made answer survives a released view. */
   memoryKey?: string
   onAnswer: (response: AgentSessionPromptResponse) => void
-  onCancel: () => void
+  onCancel?: () => void
+  look?: NativeChatQuestionCardLook
   onCollapse?: () => void
   isSubmitting?: boolean
   shouldFocus?: boolean
@@ -65,6 +67,7 @@ function StructuredQuestionCard({
   answerInputRef,
   memoryKey,
   joinedAbove,
+  look,
   attachments
 }: Props & { attachments?: NativeChatQuestionAttachments }): React.JSX.Element {
   const card = structuredQuestionCard(questions)
@@ -81,11 +84,13 @@ function StructuredQuestionCard({
         }
       }}
       onCancel={onCancel}
+      allowPartialAnswers={Boolean(onCancel) || questions.some((question) => question.skippable)}
       onCollapse={onCollapse}
       isSubmitting={isSubmitting}
       shouldFocus={shouldFocus}
       answerInputRef={answerInputRef}
       joinedAbove={joinedAbove}
+      look={look}
       attachments={attachments}
     />
   )

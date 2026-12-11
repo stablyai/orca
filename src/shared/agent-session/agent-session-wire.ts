@@ -214,6 +214,12 @@ export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
+export type AgentSessionPendingBlockingQuestion = {
+  itemId: string
+  revision: number
+  observedAt: number
+}
+
 export type AgentSessionStatusSummary = {
   usageLimitContinue?: AgentSessionUsageLimitContinue
   rewindBlockedReason?: AgentSessionRewindReason
@@ -273,6 +279,11 @@ export type AgentSessionStatusSummary = {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
+  /** All actionable blocking questions in this chat, from its live journal. Empty proves none; saved
+   *  or released chats and older hosts omit it. */
+  pendingBlockingQuestions?: AgentSessionPendingBlockingQuestion[]
+  /** The journal epoch that owns the pending question references. */
+  blockingQuestionEpoch?: string
   /** Every prompt waiting on the person is a question, none an approval; set only while `status`
    *  is 'attention'. Older hosts omit it, and their questions read as blocked. */
   attentionAsksOnlyQuestions?: true
