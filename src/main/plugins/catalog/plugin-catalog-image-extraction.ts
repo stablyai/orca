@@ -58,31 +58,38 @@ export async function extractCatalogImages(
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
   const deferred = new Set<string>()
+  const bufferMemo = memo ?? createCatalogBufferMemo()
   let budget = CATALOG_IMAGES_MAX_BYTES
   const check = async (
     image: CatalogImage,
     kind: PluginImageKind,
     read: CatalogBlobReader
   ): Promise<boolean> => {
-    if (verified.has(image.sha256) || deferred.has(image.sha256)) {
+    const cached = verified.get(image.sha256)
+    if (cached) {
+      return catalogImageMatches(image, kind, cached, bufferMemo)
+    }
+    const specKey = `${kind}:${image.sha256}:${image.width}x${image.height}`
+    if (deferred.has(specKey)) {
       return true
     }
-    if (rejected.has(image.sha256)) {
+    const rejectionKey = `${specKey}:${image.path}`
+    if (rejected.has(rejectionKey)) {
       return false
     }
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
     const bytes =
       maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
-    if (bytes && catalogImageMatches(image, kind, bytes, memo)) {
+    if (bytes && catalogImageMatches(image, kind, bytes, bufferMemo)) {
       budget -= bytes.byteLength
       verified.set(image.sha256, bytes)
       return true
     }
     if (keepOverBudget && !bytes && maxBytes < PLUGIN_IMAGE_RULES[kind].maxBytes) {
-      deferred.add(image.sha256)
+      deferred.add(specKey)
       return true
     }
-    rejected.add(image.sha256)
+    rejected.add(rejectionKey)
     return false
   }
   const keep = async (
