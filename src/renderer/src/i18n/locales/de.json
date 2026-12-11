@@ -10140,7 +10140,7 @@
           "5f5142a62a": "Vorheriges Symbol anzeigen"
         },
         "AppearancePane": {
-          "b707773a0d": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
+          "b707773a0d": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden. Unter Linux wird das Fenster stattdessen minimiert, wenn kein System-Tray-Host bestätigt werden kann.",
           "0cd9b8228f": "Das im Dock und im Fensterwechsler angezeigte App-Symbol auswählen.",
           "61d842eca0": "Die Verknüpfung zu Orca Mobile in der Seitenleiste anzeigen. Sie bleibt über den Werkzeugkasten verfügbar.",
           "dc29f3cc0d": "Seitenleiste",
@@ -12194,7 +12194,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
+            "4d5b9427b5": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden. Unter Linux wird das Fenster stattdessen minimiert, wenn kein System-Tray-Host bestätigt werden kann.",
             "468448bba4": "Aquarell",
             "f586abfa35": "blau",
             "651f35b2c6": "Fensterwechsler",
@@ -12330,8 +12330,8 @@
             "zai": "zai",
             "glm": "glm",
             "tray": {
-              "tray": "Infobereich",
-              "system": "Infobereich",
+              "tray": "Tray",
+              "system": "Systemleiste",
               "minimize": "Minimieren",
               "close": "Schließen",
               "notification": "Infobereich",

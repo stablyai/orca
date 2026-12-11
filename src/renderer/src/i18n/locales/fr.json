@@ -9982,7 +9982,7 @@
           "5f5142a62a": "Icône précédente"
         },
         "AppearancePane": {
-          "b707773a0d": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter.",
+          "b707773a0d": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter. Sous Linux, si aucun hôte de la zone de notification ne peut être confirmé, la fenêtre est réduite à la place.",
           "0cd9b8228f": "Choisissez l'icône d'app affichée dans le Dock et le sélecteur de fenêtres.",
           "61d842eca0": "Afficher le raccourci Orca Mobile dans la barre latérale. Il reste accessible depuis la Toolbox.",
           "dc29f3cc0d": "Barre latérale",
@@ -12037,7 +12037,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter.",
+            "4d5b9427b5": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter. Sous Linux, si aucun hôte de la zone de notification ne peut être confirmé, la fenêtre est réduite à la place.",
             "468448bba4": "aquarelle",
             "f586abfa35": "bleu",
             "651f35b2c6": "sélecteur",
@@ -12169,9 +12169,9 @@
             "usagePercentageDisplayTitle": "Pourcentages d'utilisation",
             "usagePercentageDisplayDescription": "Choisissez si les limites des fournisseurs affichent le pourcentage utilisé ou restant.",
             "tray": {
-              "tray": "plateau",
+              "tray": "zone de notification",
               "system": "barre d'état système",
-              "minimize": "minimiser",
+              "minimize": "réduire",
               "close": "fermer",
               "notification": "zone de notification",
               "background": "arrière-plan"

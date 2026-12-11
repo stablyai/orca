@@ -6904,7 +6904,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
+            "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
             "468448bba4": "aquarela",
             "f586abfa35": "azul",
             "651f35b2c6": "alternador",
@@ -8222,7 +8222,7 @@
           }
         },
         "AppearancePane": {
-          "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
+          "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
           "0cd9b8228f": "Escolha o ícone do app exibido no Dock e no alternador de janelas.",
           "61d842eca0": "Mostra o atalho do Orca Mobile na barra lateral. Ele continua disponível na Caixa de Ferramentas.",
           "dc29f3cc0d": "Barra Lateral",
