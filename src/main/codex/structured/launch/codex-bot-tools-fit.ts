@@ -57,7 +57,11 @@ export async function withCodexBotToolsAndSkills<
 export async function openCodexThreadFitted(
   connection: Connection,
   launch: Parameters<typeof openCodexThread>[1],
-  options: { timeoutMs: number | null | undefined; signal?: AbortSignal },
+  options: {
+    timeoutMs: number | null | undefined
+    signal?: AbortSignal
+    shouldWaitForWriter?: (threadId: string) => Promise<boolean>
+  },
   log: Log
 ): Promise<CodexOpenedThread> {
   const resumeEvidence = launch.resumeEvidence ?? { archived: false }
@@ -68,7 +72,8 @@ export async function openCodexThreadFitted(
         connection,
         { ...launch, threadConfig, resumeEvidence },
         options.timeoutMs,
-        options.signal
+        options.signal,
+        options.shouldWaitForWriter
       )
   )
   warnLeftOut(log, leftOut)

@@ -84,7 +84,8 @@ export function projectCodexHistoryItem(
   item: CodexThreadItem,
   saved: AgentJournalRenderItem | null = null,
   interrupted = false,
-  helperName?: CodexHelperName
+  helperName?: CodexHelperName,
+  unfinishedImport = false
 ): AgentJournalItemBody | null {
   if (item.type === 'subAgentActivity') {
     return null
@@ -97,6 +98,13 @@ export function projectCodexHistoryItem(
     return null
   }
   body = preserveSavedHistoryPayload(item, body, saved)
+  if (
+    body.kind === 'message' &&
+    item.type === 'agentMessage' &&
+    (saved ? saved.body.kind === 'message' && saved.body.recoveredTurnReply : unfinishedImport)
+  ) {
+    body.recoveredTurnReply = true
+  }
   if (body.kind === 'tool-call' && (interrupted || body.endedAs === 'interrupted')) {
     body = interruptedAgentJournalToolCall(body)
     if (item.type === 'commandExecution') {

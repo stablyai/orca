@@ -298,7 +298,7 @@ export function nativeChatTurnMembership(
       runningKey ??
       nativeChatOpeningTurnKey(messages, turnKeys, journal) ??
       newestNativeChatUserTurnKey(messages, turnKeys),
-    drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring),
+    drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring, journal.items),
     ...(runningKey !== undefined && !runningRecordLoaded ? { partialTurnKey: runningKey } : {})
   }
 }
