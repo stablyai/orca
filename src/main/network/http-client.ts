@@ -1,5 +1,9 @@
 import type { Session } from 'electron'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import {
+  buildConfiguredProxyEnv,
+  normalizeProxyUrl,
+  type NetworkProxySettings
+} from '../../shared/network/network-proxy'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 
 /** Desktop uses Chromium session/proxy state and user agent; headless hosts use Node/environment defaults.
@@ -24,8 +28,23 @@ export type MainHttpClient = {
   partitionSession?(partition: string): Session
 }
 
+// fetchWithNodeEnvProxy tunnels only http(s) proxies and fetches direct otherwise; refuse instead of leaking.
+function fetchThroughNodeEnvProxy(
+  proxy: NetworkProxySettings,
+  url: string,
+  init?: RequestInit
+): Promise<Response> {
+  const proxyUrl = normalizeProxyUrl(proxy.httpProxyUrl)
+  const protocol = proxyUrl.ok && proxyUrl.value ? new URL(proxyUrl.value).protocol : ''
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    return Promise.reject(new Error('Proxy settings are invalid'))
+  }
+  return fetchWithNodeEnvProxy(url, init, buildConfiguredProxyEnv(proxy))
+}
+
 const nodeHttpClient: MainHttpClient = {
   fetch: (url, init) => fetchWithNodeEnvProxy(url, init),
+  fetchThroughProxy: fetchThroughNodeEnvProxy,
   proxySession: () => null
 }
 
