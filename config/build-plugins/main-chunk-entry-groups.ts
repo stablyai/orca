@@ -88,6 +88,13 @@ export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  // Isolate lightweight startup dynamic imports from main-lazy-misc so boot never cascades into heavy feature chunks.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}startup`, pattern: /\/src\/main\/startup\// },
+  // Isolate browser-extension startup from cdp/agent-browser/cookies/downloads inside main-lazy-browser.
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser-extensions`,
+    pattern: /\/src\/(?:main|shared)\/browser\/extensions\//
+  },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
