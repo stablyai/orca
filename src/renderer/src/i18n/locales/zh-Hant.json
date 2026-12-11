@@ -1477,7 +1477,8 @@
         "keywordVersion": "版本"
       },
       "defaultAgentTitle": "預設代理程式",
-      "defaultAgentAuto": "自動"
+      "defaultAgentAuto": "自動",
+      "reasoningEffort": "推理強度"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",
@@ -3082,7 +3083,12 @@
     },
     "taskUrl": {
       "loadingHint": "正在載入 {{value0}}…",
-      "createHint": "從 {{value0}} 建立工作樹"
+      "createHint": "從 {{value0}} 建立工作樹",
+      "createGithub": "從 {{kindLabel}} {{repo}}#{{number}} 建立工作樹",
+      "createGitlab": "從 {{kindLabel}} {{project}}{{identifier}} 建立工作樹",
+      "createJira": "從 Jira 議題 {{issueKey}} 建立工作樹",
+      "githubPr": "GitHub PR",
+      "gitlabMr": "GitLab MR"
     },
     "tasksHeader": "任務",
     "taskCreate": "建立工作區",
@@ -3146,7 +3152,9 @@
         "e3bcd082ac": "連線到 Orca",
         "mobileScopeRejected": "此 QR Code 僅授予受限（行動版）存取權限。若要使用完整網頁應用程式，請從設定 → 執行環境 → 分享此 Orca 伺服器 → 新連結開啟瀏覽器存取連結。",
         "replaceSavedServer": "此連結會連線到與「{{name}}」({{endpoint}}) 不同的伺服器。只有在你信任下方端點時才連線。",
-        "keepSavedServer": "保留已儲存的伺服器"
+        "keepSavedServer": "保留已儲存的伺服器",
+        "invalidPairingInput": "請輸入有效的 Orca 配對 URL 或配對碼。",
+        "mixedContentWebSocket": "此 HTTPS 頁面無法連線到未加密的 ws:// Orca 伺服器。請改以 HTTP 開啟網頁用戶端，或配對使用 wss:// 端點。"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "此執行主機不支援代理程式工作階段歷史記錄。",
@@ -3187,6 +3195,10 @@
         "deviceDowngraded": "此 Orca 伺服器不再支援此瀏覽器的登入金鑰（可能已被降級）。請更新伺服器，或重新配對此瀏覽器。",
         "unauthorized": "未授權。請重新配對此網頁用戶端。",
         "unauthorizedLinkUsedOrExpired": "未授權。此配對連結可能已過期或已被使用。請在 Orca 中建立新的配對連結並開啟。"
+      },
+      "preloadApi": {
+        "attachFileAgain": "請重新附加檔案。",
+        "attachmentOverLimit": "「{{fileName}}」超過 {{maxMb}} MB 的聊天附件大小上限"
       }
     },
     "store": {
@@ -3417,6 +3429,16 @@
       },
       "pluginInstallLink": {
         "invalid": "這個外掛連結無效。"
+      },
+      "projects": {
+        "syncPartialWarning": "已更新專案設定，但無法同步到：{{hosts}}"
+      },
+      "worktrees": {
+        "removalErrors": {
+          "ambiguous": "此工作區在多台主機上的識別不明確。請重新整理專案後再試一次。",
+          "hostChanged": "此工作區已不在你確認的主機上。請重新整理並再次確認。",
+          "unfinished": "刪除未完成。請再試一次。"
+        }
       }
     },
     "lib": {
@@ -3723,7 +3745,8 @@
             "openedIpv4": "已改為開啟 127.0.0.1:{{port}}，而非 localhost",
             "openedIpv4Reason": "這台電腦上的另一個應用程式正在使用 localhost:{{port}}。"
           }
-        }
+        },
+        "duplicateProjectMore": "{{firstDetail}}（另有 {{count}} 個）"
       },
       "worktree": {
         "activation": {
@@ -4173,6 +4196,26 @@
       "updateCheckClickOptions": {
         "releaseHint": "按住 {{rcKey}} 並點一下可檢查最新候選版本（RC），按住 {{perfKey}} 並點一下可檢查最新效能測試版。",
         "localMacBuildHint": "按住 ⌥ 並點一下可選擇本機的 macOS 版本。"
+      },
+      "agentSkillCliPrerequisite": {
+        "registrationToastDescription": "請核准系統提示，以便技能設定使用 Orca CLI 命令。",
+        "registrationToastTitle": "Orca 需要將 CLI 註冊至 PATH。"
+      },
+      "clientCreationActionPolicy": {
+        "floatingBrowserUnavailable": "網頁用戶端的浮動工作區無法使用受管理的瀏覽器分頁。",
+        "localBrowserUnavailable": "網頁用戶端中受管理的瀏覽器分頁必須由支援此功能的配對執行環境建立。",
+        "managedBrowserUnavailable": "由於此網頁用戶端配對的執行環境不支援瀏覽器串流，無法使用受管理的瀏覽器分頁。",
+        "mobileEmulatorUnavailable": "網頁用戶端無法使用手機模擬器。",
+        "runtimeBrowserUnavailable": "由於配對的執行環境不支援瀏覽器串流，無法使用受管理的瀏覽器分頁。",
+        "sharedHostEmulatorUnavailable": "此共用工作區所在的電腦需要更新版 Orca 才能使用手機模擬器。"
+      },
+      "editor": {
+        "fileOperations": {
+          "ownerChanged": "無法確認此檔案屬於哪台主機。連線穩定後請重新開啟檔案。"
+        }
+      },
+      "workspacePorts": {
+        "targetUnavailable": "此執行主機無法使用工作區連接埠。"
       }
     },
     "hooks": {
@@ -4190,7 +4233,18 @@
         "dropPartiallyAttached_one": "{{count}} 項中有 {{failureCount}} 項無法附加。",
         "dropPartiallyAttached_other": "無法附加 {{count}} 項中的 {{failureCount}} 項。",
         "dropPartiallyAttached": "無法附加 {{count}} 項中的 {{failureCount}} 項。",
-        "folderSetupSupportCheckFailed": "無法確認此主機是否會執行資料夾設定指令碼。請再試一次。"
+        "folderSetupSupportCheckFailed": "無法確認此主機是否會執行資料夾設定指令碼。請再試一次。",
+        "addAttachmentFailed": "無法新增附件。",
+        "sparseError": {
+          "emptyDirectories": "請至少輸入一個相對於存放庫的目錄。",
+          "invalidDirectories": "請使用相對於存放庫的目錄，而非根目錄或上層目錄路徑。",
+          "localReposOnly": "目前僅本機存放庫支援稀疏檢出。"
+        },
+        "startFromResetHint": {
+          "branch": "原本為 {{branch}}",
+          "mr": "原本為 MR !{{number}}",
+          "pr": "原本為 PR #{{number}}"
+        }
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "無法上傳拖放的檔案。",
@@ -4337,6 +4391,9 @@
         "runtimeTargetSelection": {
           "selectProjectFirst": "請先選擇專案。"
         }
+      },
+      "skills": {
+        "scanInstalledFailed": "無法掃描已安裝的技能。"
       }
     },
     "components": {
@@ -11146,7 +11203,15 @@
           "38df44846b": "預設工作樹基底",
           "077dc18a4a": "使用全域",
           "5ff7788414": "工作樹位置",
-          "e856e61455": "專案圖示"
+          "e856e61455": "專案圖示",
+          "hostHealth": {
+            "connecting": "正在連線到主機",
+            "disconnected": "請先連線此主機再設定專案",
+            "error": "主機連線需要注意",
+            "provisioning": "虛擬機器仍在佈建中",
+            "suspended": "請恢復此虛擬機器再設定專案",
+            "waking": "虛擬機器正在喚醒"
+          }
         },
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "命令範本",
@@ -16244,7 +16309,8 @@
             "3b7d0e95c2": "已啟動代理程式。已解決討論串 {{value0}} 個，失敗 {{value1}} 個。{{value2}}",
             "9e41c7a6d8": "已啟動代理程式。已解決討論串 {{value0}} 個。",
             "6f2a8d13b4": "已啟動代理程式。",
-            "d84c2f0e61": "已啟動代理程式，但無法解決選取的討論串。"
+            "d84c2f0e61": "已啟動代理程式，但無法解決選取的討論串。",
+            "postCommentFailed": "無法張貼留言。"
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "推送並建立 {{value0}}",
@@ -16707,7 +16773,9 @@
             "noteCount_one": "{{count}} 則筆記",
             "commitsAheadShort_one": "領先 {{count}} 個",
             "clearNotesFromWorkspace_one": "清除此工作區中的 {{count}} 則筆記？",
-            "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？"
+            "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
+            "generateCommitFailed": "無法產生提交訊息",
+            "loadCommitsFailed": "無法載入提交記錄"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",
@@ -18236,7 +18304,10 @@
             "17f9e0d226": "最近的",
             "0e3e809a4b": "篩選",
             "b4271864bd": "MacBook Pro",
-            "cefd048225": "返回"
+            "cefd048225": "返回",
+            "previewAwaitingPermission": "等待權限 · sudo apt install",
+            "previewInvestigatingQueue": "claude · 正在調查 macOS 通知佇列…",
+            "previewRefactorMock": "claude · 正在重構 v3 的模擬畫面，改用實際畫面…"
           }
         },
         "CustomNetworkAddressDialog": {
@@ -18892,7 +18963,8 @@
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "模擬器鍵盤輸入的貼上內容過大。",
             "pasteTargetUnavailable": "模擬器鍵盤貼上失敗，因為裝置尚未就緒。"
-          }
+          },
+          "manualLaunchFailed": "無法啟動模擬器。"
         }
       },
       "editor": {
@@ -20339,7 +20411,8 @@
           "BrowserExtensionSidePanelDock": {
             "close": "關閉側邊面板",
             "resize": "調整側邊面板大小"
-          }
+          },
+          "remoteCommandFailed": "遠端瀏覽器命令失敗。"
         },
         "webauthn": {
           "account": {
@@ -22072,6 +22145,16 @@
       },
       "bitbucket": {
         "credentialsNeedNewerServer": "請更新遠端 Orca 伺服器，才能在該伺服器上儲存 Bitbucket 憑證。"
+      },
+      "errors": {
+        "hostChangedInFlight": "執行 {{method}} 期間主機已變更；請重新整理以確認是否已執行。",
+        "linearFilterUpdateRequired": "必須更新此遠端執行環境才能篩選 Linear 議題。",
+        "quickOpenUpdateRequired": "「快速開啟」搜尋需要較新版本的配對 Orca 主機。請更新遠端主機並重新連線。",
+        "remoteDownloadUpdateRequired": "遠端檔案下載需要較新版本的 Orca 伺服器。請更新無頭伺服器後再試一次。"
+      },
+      "repoHooks": {
+        "candidateProvenanceMore": "{{first}} 及另外 {{count}} 個",
+        "candidateProvenanceTwo": "{{first}} 和 {{second}}"
       }
     },
     "ssh": {
@@ -23588,7 +23671,8 @@
         "forkSessionTerminal": "在終端機中從工作階段建立分支",
         "renameSessionTerminal": "在終端機中重新命名工作階段",
         "timelineTerminal": "在終端機中瀏覽工作階段時間軸",
-        "exportTerminal": "在終端機中匯出工作階段"
+        "exportTerminal": "在終端機中匯出工作階段",
+        "buildSwitch": "切換至建置模式"
       },
       "transcript": {
         "imageFallback": "圖片"
@@ -27126,7 +27210,8 @@
       "title": "終端機注意提示已棄用",
       "body": "分頁與通知提醒仍可正常運作。",
       "gotIt": "知道了"
-    }
+    },
+    "inputAriaLabel": "終端機輸入"
   },
   "fileExplorer": {
     "root": {
@@ -27351,7 +27436,12 @@
       "selectedAccount": "所選帳戶",
       "terminalAccountFallbackActual": "Antigravity 已使用 {{account}} 開啟",
       "terminalAccountFallbackCurrent": "Antigravity 已開啟，帳戶未切換",
-      "terminalAccountFallbackDescription": "無法使用 {{selected}}：{{reason}}"
+      "terminalAccountFallbackDescription": "無法使用 {{selected}}：{{reason}}",
+      "errors": {
+        "accountsLoadFailed": "無法載入 Antigravity 帳戶。",
+        "incompleteAuthConfig": "Antigravity 帳戶設定不完整。請選擇帳戶類型，並為 Gemini Enterprise 輸入 Google Cloud 專案與位置。",
+        "missingGcpFields": "請輸入 Google Cloud 專案與位置。"
+      }
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -32947,7 +33037,8 @@
         "filesDescription": "查詢、閱讀和編輯檔案"
       },
       "service": {
-        "contacts": "按姓名查詢聯絡人"
+        "contacts": "按姓名查詢聯絡人",
+        "drive": "雲端硬碟"
       },
       "state": {
         "ready": "就緒",
@@ -34080,6 +34171,9 @@
     "changedFile": {
       "openInOrcaBrowserToSide": "在側邊以 Orca 瀏覽器開啟",
       "openMarkdownPreviewToSide": "在側邊開啟 Markdown 預覽"
+    },
+    "fileMutationOwnership": {
+      "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
     }
   },
   "newWorkspace": {
@@ -34117,6 +34211,11 @@
       "detail": "請重新開啟 Orca 以完成。",
       "switchedTitle": "已切換設定檔",
       "movedTitle": "已移動專案"
+    }
+  },
+  "web": {
+    "runtime": {
+      "pairServerFirst": "請先將此網頁用戶端與 Orca 伺服器配對。"
     }
   }
 }
