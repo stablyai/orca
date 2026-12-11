@@ -31290,7 +31290,11 @@
         "membersCount": "Üye sayısı: {{count}}",
         "noMembers": "Bu grupta bot yok"
       },
-      "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin."
+      "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "thread": {
+        "replyCount_one": "{{count}} yanıt",
+        "replyCount_other": "{{count}} yanıt"
+      }
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",

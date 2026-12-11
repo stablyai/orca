@@ -32966,7 +32966,12 @@
       "deliveryUnconfirmed": "Entrega sin confirmar",
       "starting": "Iniciando…",
       "notStarted": "Sin iniciar",
-      "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos."
+      "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
+      "thread": {
+        "replyCount_one": "{{count}} respuesta",
+        "replyCount_other": "{{count}} respuestas",
+        "replyCount_many": "{{count}} respuestas"
+      }
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",

@@ -180,18 +180,63 @@ const unique = (mentions: readonly BotGroupMention[]) => [
   ...new Set(mentions.flatMap((mention) => mention.ids))
 ]
 
-/** `draft` prefixed to address `botId` by its current name; unchanged once it left the room, so an
- *  old turn's reply never reaches whoever now holds its historical name. */
+export type BotGroupReplyDraftResult = { draft: string; automaticPrefix: string | null }
+
+/** Strips an unedited automatic `@Bot ` prefix from the start of `draft`; returns `null` once the
+ *  user has edited, moved, or extended that mention into a longer member name. */
+export function stripUneditedBotGroupReplyPrefix(
+  draft: string,
+  automaticPrefix: string | null | undefined,
+  group: Room,
+  bots: readonly Named[]
+): string | null {
+  if (!automaticPrefix || !draft.startsWith(automaticPrefix)) {
+    return null
+  }
+  const first = roomMentions(draft, group, bots)[0]
+  return first && first.start === 0 && first.end > automaticPrefix.trimEnd().length
+    ? null
+    : draft.slice(automaticPrefix.length)
+}
+
+/** Applies or replaces an automatic `@Bot ` reply prefix while preserving user-authored text and mentions. */
+export function botGroupReplyDraftWithPrefix(
+  botId: string,
+  draft: string,
+  group: Room,
+  bots: readonly Named[],
+  previousAutomaticPrefix?: string | null
+): BotGroupReplyDraftResult {
+  const bot = group.members.some((member) => member.botId === botId)
+    ? bots.find((candidate) => candidate.id === botId)
+    : undefined
+  const stripped = stripUneditedBotGroupReplyPrefix(draft, previousAutomaticPrefix, group, bots)
+  const baseDraft = stripped ?? draft
+  if (!bot) {
+    return { draft: baseDraft, automaticPrefix: null }
+  }
+  const audience = botGroupDraftAudience(baseDraft, group, bots)
+  if (
+    audience !== 'invalid' &&
+    audience.addressed &&
+    (stripped === null || audience.ids.includes(bot.id))
+  ) {
+    return { draft: baseDraft, automaticPrefix: null }
+  }
+  const prefix = `@${bot.name} `
+  return { draft: `${prefix}${baseDraft}`, automaticPrefix: prefix }
+}
+
+/** `draft` prefixed to address `botId` by its current name; unchanged once it left the room or when
+ *  the draft already carries an explicit mention, so an old turn's reply never reaches whoever now
+ *  holds its historical name and manual mentions are never duplicated or clobbered. */
 export function botGroupReplyDraft(
   botId: string,
   draft: string,
   group: Room,
   bots: readonly Named[]
 ): string {
-  const bot = group.members.some((member) => member.botId === botId)
-    ? bots.find((candidate) => candidate.id === botId)
-    : undefined
-  return bot ? `@${bot.name} ${draft}` : draft
+  return botGroupReplyDraftWithPrefix(botId, draft, group, bots).draft
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown

@@ -32403,7 +32403,11 @@
       "deliveryUnconfirmed": "전달 미확인",
       "starting": "시작 중…",
       "notStarted": "시작하지 않음",
-      "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요."
+      "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
+      "thread": {
+        "replyCount_one": "답장 {{count}}개",
+        "replyCount_other": "답장 {{count}}개"
+      }
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",

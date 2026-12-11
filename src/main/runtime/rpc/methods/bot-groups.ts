@@ -3,6 +3,7 @@ import {
   BotGroupRead,
   BotGroupTurnRows,
   BotGroupSend,
+  BotGroupReparent,
   BotGroupUpdate,
   BotGroupStop,
   BotGroupDelete,
@@ -118,6 +119,22 @@ export const BOT_GROUP_METHODS = [
           local: context.caller?.kind === 'desktop'
         })
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.reparent',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupReparent,
+    handler: async (params, { caller, callerScope, runtime }) => {
+      const isHumanOwner =
+        caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && !caller.agent)
+      if (!isHumanOwner || callerScope?.kind === 'bot-share') {
+        throw new Error('Only the room owner can move group messages.')
+      }
+      runtime.bots.assertEnabled()
+      await runtimeBotGroups(runtime).reparent(params)
+      return { ok: true }
     }
   }),
   defineMethod({

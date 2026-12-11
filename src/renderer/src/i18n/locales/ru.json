@@ -32470,7 +32470,13 @@
       "deliveryUnconfirmed": "Доставка не подтверждена",
       "starting": "Запуск…",
       "notStarted": "Не запущен",
-      "renameThreadNeedsHostUpdate": "Чтобы переименовывать обсуждения, обновите Orca на {{host}}."
+      "renameThreadNeedsHostUpdate": "Чтобы переименовывать обсуждения, обновите Orca на {{host}}.",
+      "thread": {
+        "replyCount_one": "{{count}} ответ",
+        "replyCount_few": "{{count}} ответа",
+        "replyCount_many": "{{count}} ответов",
+        "replyCount_other": "{{count}} ответа"
+      }
     },
     "host": {
       "errors": {
