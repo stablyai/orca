@@ -231,6 +231,9 @@ export class JsonlRpcTimelineLane {
   }
 
   private fail(reason: string): void {
+    if (this.ended) {
+      return
+    }
     this.dispose()
     this.deps.onFailed(reason)
   }
