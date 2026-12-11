@@ -253,6 +253,7 @@ export class MacOSNativeProviderClient {
     }
     this.cleanupActiveSocketListeners()
     this.socket = null
+    this.providerCapabilities = null
     this.socketBuffer.clear()
     this.releaseHelperGeneration()
     this.rejectPending(
@@ -272,6 +273,7 @@ export class MacOSNativeProviderClient {
     }
     this.cleanupActiveSocketListeners()
     this.socket = null
+    this.providerCapabilities = null
     this.socketBuffer.clear()
     if (!socket.destroyed) {
       socket.destroy()
