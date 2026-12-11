@@ -271,6 +271,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@monaco-editor/react": "^4.7.0",
     "@noble/hashes": "1.8.0",
+    "@noble/post-quantum": "0.4.1",
     "@pierre/diffs": "1.7.2",
     "@pierre/highlights": "0.6.0",
     "@playwright/test": "^1.64.1",

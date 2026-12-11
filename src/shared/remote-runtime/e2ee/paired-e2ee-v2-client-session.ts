@@ -3,7 +3,8 @@ import {
   validateMobileE2EEV2Handshake,
   type MobileE2EETransport,
   type MobileE2EEV2Cipher,
-  type MobileE2EEV2Hello
+  type MobileE2EEV2Hello,
+  type MobileE2EEV2Kem
 } from './mobile-e2ee-v2-contract'
 import { openMobileE2EEV2Frame, sealMobileE2EEV2Frame } from './mobile-e2ee-v2-framing'
 import type {
@@ -11,6 +12,8 @@ import type {
   PairedE2EEPrimitives,
   PairedE2EEV2KeySchedule
 } from './paired-e2ee-primitives'
+
+const MLKEM768_KEYGEN_SEED_BYTES = 64
 
 export type PairedE2EEV2ClientSessionArgs = {
   primitives: PairedE2EEPrimitives
@@ -20,6 +23,7 @@ export type PairedE2EEV2ClientSessionArgs = {
   clientNonce?: Uint8Array
   clientKeyPair?: PairedE2EEKeyPair
   ciphers?: readonly MobileE2EEV2Cipher[]
+  kems?: readonly MobileE2EEV2Kem[]
 }
 
 const TEXT_ENCODER = new TextEncoder()
@@ -38,7 +42,8 @@ export class PairedE2EEV2ClientSession {
     private readonly primitives: PairedE2EEPrimitives,
     private readonly clientSecretKey: Uint8Array,
     private readonly pinnedDesktopPublicKey: Uint8Array,
-    hello: MobileE2EEV2Hello
+    hello: MobileE2EEV2Hello,
+    private readonly kemSecretKey: Uint8Array | null
   ) {
     this.hello = hello
   }
@@ -58,6 +63,10 @@ export class PairedE2EEV2ClientSession {
               (primitives.sealAes256Gcm !== undefined && primitives.openAes256Gcm !== undefined)
           )
         : undefined
+    const kemKeyPair =
+      args.kems?.includes('mlkem768-x25519') && primitives.mlKem768
+        ? primitives.mlKem768.keygen(primitives.randomBytes(MLKEM768_KEYGEN_SEED_BYTES))
+        : null
     return new PairedE2EEV2ClientSession(
       primitives,
       keyPair.secretKey,
@@ -67,10 +76,14 @@ export class PairedE2EEV2ClientSession {
         v: 2,
         clientPublicKeyB64: primitives.publicKeyToBase64(keyPair.publicKey),
         clientNonceB64: primitives.encodeBase64(clientNonce),
+        ...(kemKeyPair
+          ? { clientKemPublicKeyB64: primitives.encodeBase64(kemKeyPair.publicKey) }
+          : {}),
         capabilities: {
           framing: [2],
           payloadKinds: ['text', 'binary'],
-          ...(offeredCiphers && offeredCiphers.length > 0 ? { ciphers: offeredCiphers } : {})
+          ...(offeredCiphers && offeredCiphers.length > 0 ? { ciphers: offeredCiphers } : {}),
+          ...(kemKeyPair ? { kems: ['mlkem768-x25519'] as const } : {})
         },
         context: {
           protocol: 'orca-mobile-e2ee',
@@ -79,7 +92,8 @@ export class PairedE2EEV2ClientSession {
           transport: args.transport,
           ...(args.relayHostId ? { relayHostId: args.relayHostId } : {})
         }
-      }
+      },
+      kemKeyPair?.secretKey ?? null
     )
   }
 
@@ -108,8 +122,17 @@ export class PairedE2EEV2ClientSession {
       this.precomputedSharedSecret ??
       this.primitives.deriveSharedKey(this.clientSecretKey, this.pinnedDesktopPublicKey)
     this.precomputedSharedSecret = null
+    // Validation guarantees an offered KEM came back selected with a ciphertext; a bad one decapsulates to a mismatched key.
+    const kemSharedSecret =
+      handshake.kemCiphertext && this.kemSecretKey
+        ? this.primitives.mlKem768?.decapsulate(handshake.kemCiphertext, this.kemSecretKey)
+        : undefined
+    if ((this.kemSecretKey !== null) !== (kemSharedSecret !== undefined)) {
+      return false
+    }
     this.schedule = this.primitives.deriveV2KeySchedule({
       sharedSecret,
+      kemSharedSecret,
       transcript: encodeMobileE2EEV2Transcript(handshake),
       clientNonce: handshake.clientNonce,
       desktopNonce: handshake.desktopNonce

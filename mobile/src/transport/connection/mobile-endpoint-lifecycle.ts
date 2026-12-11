@@ -6,6 +6,7 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
+import { observeMobileE2EEKemStatus } from '../encryption/e2ee-kem-hosts'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   readMobileRelayCredentialBundle,
@@ -163,23 +164,26 @@ function createSupervisor(
       return skipsDirectEndpoint({ ...host, endpoint: directEndpoints.directEndpoint() })
     },
     openRelay: (relay, credential, confirmReqId, onHostCloseReason) =>
-      connectMobileRelayRpcSession({
-        relay,
-        resumeToken: credential.token,
-        resumeCredentialVersion: credential.version,
-        resumeConfirmReqId: confirmReqId,
-        deviceToken: host.deviceToken,
-        desktopPublicKeyB64: host.publicKeyB64,
-        onHostCloseReason,
-        onLog,
-        hostId: host.id,
-        prepareDeviceKeyAuth: (allowDeviceKey) =>
-          prepareMobileDeviceKeyAuthSession({
-            hostId: host.id,
-            allowDeviceKey,
-            deviceToken: host.deviceToken
-          })
-      }),
+      observeMobileE2EEKemStatus(
+        connectMobileRelayRpcSession({
+          relay,
+          resumeToken: credential.token,
+          resumeCredentialVersion: credential.version,
+          resumeConfirmReqId: confirmReqId,
+          deviceToken: host.deviceToken,
+          desktopPublicKeyB64: host.publicKeyB64,
+          onHostCloseReason,
+          onLog,
+          hostId: host.id,
+          prepareDeviceKeyAuth: (allowDeviceKey) =>
+            prepareMobileDeviceKeyAuthSession({
+              hostId: host.id,
+              allowDeviceKey,
+              deviceToken: host.deviceToken
+            })
+        }),
+        host.publicKeyB64
+      ),
     resolveRelay: resolveRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
     writeBundle: writeMobileRelayCredentialBundle,

@@ -32,9 +32,16 @@ export type PairedE2EEPrimitives = {
   // Null for anything but canonical padded base64.
   decodeCanonicalBase64?: (value: string) => Uint8Array | null
   decodeUtf8?: (bytes: Uint8Array) => string
+  // Client-side ML-KEM-768 for hybrid key exchange; absent adapters never offer it.
+  mlKem768?: {
+    // Seeded from primitives.randomBytes: Hermes has no global crypto for noble's default RNG.
+    keygen: (seed: Uint8Array) => PairedE2EEKeyPair
+    decapsulate: (cipherText: Uint8Array, secretKey: Uint8Array) => Uint8Array
+  }
   // Why injected: Node uses node:crypto, so the CLI's unbundled runtime needs no extra package.
   deriveV2KeySchedule: (args: {
     sharedSecret: Uint8Array
+    kemSharedSecret?: Uint8Array
     transcript: Uint8Array
     clientNonce: Uint8Array
     desktopNonce: Uint8Array

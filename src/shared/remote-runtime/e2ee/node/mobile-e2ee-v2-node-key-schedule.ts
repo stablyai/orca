@@ -12,18 +12,26 @@ export type MobileE2EEV2KeySchedule = {
 
 export function deriveMobileE2EEV2KeySchedule(args: {
   sharedSecret: Uint8Array
+  // ML-KEM-768 secret for hybrid sessions; the transcript binds which KEM produced it.
+  kemSharedSecret?: Uint8Array
   transcript: Uint8Array
   clientNonce: Uint8Array
   desktopNonce: Uint8Array
 }): MobileE2EEV2KeySchedule {
   requireLength(args.sharedSecret, 32, 'shared secret')
+  if (args.kemSharedSecret) {
+    requireLength(args.kemSharedSecret, 32, 'KEM shared secret')
+  }
   requireLength(args.clientNonce, 32, 'client nonce')
   requireLength(args.desktopNonce, 32, 'desktop nonce')
 
+  const inputKeyMaterial = args.kemSharedSecret
+    ? concatBytes([args.sharedSecret, args.kemSharedSecret])
+    : args.sharedSecret
   const transcriptHash = sha256(args.transcript)
   const salt = sha256(concatBytes([SALT_LABEL, args.clientNonce, args.desktopNonce]))
   const info = concatBytes([INFO_LABEL, transcriptHash])
-  const expanded = new Uint8Array(hkdfSync('sha256', args.sharedSecret, salt, info, 96))
+  const expanded = new Uint8Array(hkdfSync('sha256', inputKeyMaterial, salt, info, 96))
   return {
     mobileToDesktopKey: expanded.slice(0, 32),
     desktopToMobileKey: expanded.slice(32, 64),

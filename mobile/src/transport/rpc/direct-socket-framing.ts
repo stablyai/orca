@@ -4,6 +4,7 @@ import {
   type PairedE2EEFraming
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
+import { mobileE2EEKemOffer } from '../encryption/e2ee-kem-hosts'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel,
@@ -33,6 +34,8 @@ export type DirectSocketFraming = {
   sendText: (plaintext: string) => boolean
   getTranscriptHashB64?: () => string | null
   getAuthKind?: () => 'token' | 'device-key'
+  // Whether this socket's own hello offered hybrid ML-KEM.
+  kemOffered?: boolean
   dispose: () => void
 }
 
@@ -56,12 +59,14 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     kind: 'token',
     deviceToken: args.deviceToken
   }
+  const kems = mobileE2EEKemOffer(args.serverPublicKeyB64)
   const channel = new PairedE2EEV2PhysicalChannel({
     handshake: createPairedE2EEClientHandshake({
       primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
       hostPublicKeyB64: args.serverPublicKeyB64,
       framing: 'v2',
-      transport: 'direct'
+      transport: 'direct',
+      kems
     }),
     socket: args.socket,
     credential: authCredential,
@@ -91,6 +96,7 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     }
   })
   return {
+    kemOffered: kems !== undefined,
     start: () => {
       channel.start()
       args.emitLog('info', 'Sent e2ee_hello (v2)', 'Awaiting server e2ee_ready')
