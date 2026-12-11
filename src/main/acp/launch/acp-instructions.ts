@@ -234,12 +234,6 @@ export const deliverClineInstructions = givenEachStart(async ({ text, cwd }) => 
   return {}
 })
 
-// Command Code builds its context from the folder's AGENTS.md at every session start.
-export const deliverCommandCodeInstructions = givenEachStart(async ({ text, cwd }) => {
-  await writeFolderContextFile(cwd, 'AGENTS.md', 'Command Code', text)
-  return {}
-})
-
 // Devin reads the folder's AGENTS.local.md as an always-on rule at `session/new` and keeps it with
 // the session, so a reopened chat keeps the text it began with (checked live on 3000.14.30821).
 export const deliverDevinInstructions = keptWithSession(async ({ text, cwd }) => {

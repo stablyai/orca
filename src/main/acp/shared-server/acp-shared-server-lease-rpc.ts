@@ -133,10 +133,12 @@ export function sendLeaseSetMode(
   invoke: LeaseInvoker,
   sessionId: string,
   modeId: SetSessionModeRequest['modeId'],
-  meta: AcpMeta
+  meta: AcpMeta,
+  received: ((response: SetSessionModeResponse) => void) | undefined,
+  timeoutMs: number | null
 ): Promise<SetSessionModeResponse> {
   const params: SetSessionModeRequest = { sessionId, modeId, ...withAcpMeta(meta) }
-  return invoke('session/set_mode', params, SetSessionModeResponseSchema)
+  return invoke('session/set_mode', params, SetSessionModeResponseSchema, received, timeoutMs)
 }
 
 export function sendLeaseSetModel(

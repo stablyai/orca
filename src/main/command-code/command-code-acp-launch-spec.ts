@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { deliverCommandCodeInstructions } from '../acp/launch/acp-instructions'
+import { deliverCommandCodeInstructions } from './command-code-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
@@ -62,7 +62,6 @@ export const COMMAND_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
     join(homePath, '.commandcode', 'auth.json')
   ],
   instructions: deliverCommandCodeInstructions,
-  instructionsInWorkspace: true,
   compaction: true,
   transcriptImport: null,
   sessionHistory: COMMAND_CODE_SESSION_HISTORY,

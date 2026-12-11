@@ -131,9 +131,10 @@ export async function applyAcpHandshakePermissionMode(input: {
   try {
     if (usesSessionModes) {
       assertStarting()
-      await connection.setMode(requested)
+      await connection.setMode(requested, undefined, null, () => {
+        options.adoptCurrentMode(requested)
+      })
       assertStarting()
-      options.adoptCurrentMode(requested)
     } else {
       await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
         assertStarting()
@@ -281,7 +282,9 @@ async function writeAcpSessionMode(
   const usesConfig = session.options.hasPermissionConfigOption()
   if (!usesConfig && session.options.sessionModes.has()) {
     try {
-      await session.connection.setMode(value)
+      await session.connection.setMode(value, undefined, timeoutMs, () => {
+        session.options.adoptCurrentMode(value)
+      })
     } catch (error: unknown) {
       if (!(error instanceof AcpAgentError)) {
         unansweredModes.add(session)
@@ -293,7 +296,6 @@ async function writeAcpSessionMode(
       }
       throw error
     }
-    session.options.adoptCurrentMode(value)
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }

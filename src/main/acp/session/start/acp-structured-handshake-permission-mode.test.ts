@@ -123,7 +123,12 @@ async function openChat(
       received?.(reply)
       return reply
     },
-    setMode: async (modeId: string) => {
+    setMode: async (
+      modeId: string,
+      _meta?: unknown,
+      _timeoutMs?: number | null,
+      received?: (response: object) => void
+    ) => {
       modeWrites.push(modeId)
       if (failure) {
         throw failure
@@ -131,6 +136,7 @@ async function openChat(
       if (response.modes) {
         response.modes = { ...response.modes, currentModeId: modeId }
       }
+      received?.({})
       return {}
     }
   }
@@ -309,12 +315,19 @@ describe('a chat open while the agent runs a turn', () => {
     const options = new AcpStructuredOptions(COMMAND_CODE_LAUNCH_SPEC.dialect)
     options.adoptSession({ modes }, 'new')
     const modeWrites: string[] = []
+    const modeTimeouts: (number | null | undefined)[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the live write reads only kept and setMode on this branch.
     const connection = {
       kept: { agentExited: false },
-      setMode: async (modeId: string) => {
+      setMode: async (
+        modeId: string,
+        _meta?: unknown,
+        timeoutMs?: number | null,
+        received?: (response: object) => void
+      ) => {
         modeWrites.push(modeId)
-        options.adoptCurrentMode(modeId)
+        modeTimeouts.push(timeoutMs)
+        received?.({})
         return {}
       },
       setConfigOption: async () => {
@@ -332,6 +345,7 @@ describe('a chat open while the agent runs a turn', () => {
     expect(acpModeTakesLive(session, 'full-access')).toBe(true)
     await applyAcpPermissionModeWithDeferral(session, 'full-access', { timeoutMs: 1_000 })
     expect(modeWrites).toEqual(['bypass'])
+    expect(modeTimeouts).toEqual([1_000])
     expect(acpRunningPermission(session)).toBe('full-access')
   })
 
