@@ -60,6 +60,16 @@ export class ClaudeTerminalMailBridge {
     return !!session && Date.now() - session.seenAt <= CLAUDE_TERMINAL_MAIL_LIVE_MS
   }
 
+  /** The live pane key `matches` accepts; a moved pane's plugin keeps polling with its launch key. */
+  findLive(matches: (paneKey: string) => boolean): string | null {
+    for (const paneKey of this.sessions.keys()) {
+      if (this.isLive(paneKey) && matches(paneKey)) {
+        return paneKey
+      }
+    }
+    return null
+  }
+
   receive(body: unknown): { submissions?: { id: string; text: string }[] } {
     const parsed = Message.safeParse(body)
     if (!parsed.success) {

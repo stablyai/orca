@@ -7,6 +7,12 @@ export function claudeTerminalPromptChannel(
   terminal: Pick<OrchestrationMailboxTerminal, 'paneKeys'> | null
 ): AgentPromptChannel | null {
   const mail = agentHookServer.claudeTerminalMail
-  const paneKey = terminal?.paneKeys.find((key) => mail.isLive(key))
+  if (!terminal) {
+    return null
+  }
+  const current = new Set(terminal.paneKeys)
+  const paneKey =
+    terminal.paneKeys.find((key) => mail.isLive(key)) ??
+    mail.findLive((key) => current.has(agentHookServer.resolvePaneAuthorityOwner(key)))
   return paneKey ? (text) => mail.submit(paneKey, text) : null
 }

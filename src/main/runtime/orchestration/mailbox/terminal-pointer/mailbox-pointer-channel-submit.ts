@@ -1,7 +1,4 @@
-import {
-  MAILBOX_POINTER_ENTER_ATTEMPTED,
-  MAILBOX_POINTER_WRITE_ATTEMPTED
-} from '../../db/messages/mailbox-pointer-enter-state'
+import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   OrchestrationMailboxDeliveryFlight,
@@ -38,12 +35,20 @@ export function submitPointerThroughChannel(args: {
   const target = { ptyId, processIncarnation: args.processIncarnation }
   const settleWith = (outcome: AgentPromptOutcome): void => {
     if (!state.isCurrentFlight(ptyId, flight)) {
+      // A retired flight left its mail attempted; a refusal proves it never arrived, so it goes again.
+      if (outcome === 'refused') {
+        try {
+          args.getDb()?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
+          args.redrive(mailboxHandle, true)
+        } catch {
+          // Runtime teardown can close the DB while a submission is settling.
+        }
+      }
       return
     }
     try {
       const db = args.getDb()
       if (outcome === 'submitted') {
-        db?.markMailboxPointerEnterAttempted(ids, target)
         db?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
           kind: 'terminal',
           handle: args.terminalHandle
@@ -52,7 +57,7 @@ export function submitPointerThroughChannel(args: {
           args.redrive(mailboxHandle)
         }
       } else if (outcome === 'refused') {
-        db?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_WRITE_ATTEMPTED])
+        db?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
         if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
           setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
         }
@@ -65,6 +70,21 @@ export function submitPointerThroughChannel(args: {
     } finally {
       args.settle(ptyId, flight)
     }
+  }
+  try {
+    const db = args.getDb()
+    // Recorded before the hand-off: a retirement mid-submission must not release mail that may have arrived.
+    if (
+      db &&
+      !db.markMailboxPointerEnterAttempted(ids, target) &&
+      db.areUnreadMessages(mailboxHandle, ids)
+    ) {
+      // The unread mail lost its claim to a release or an earlier submission; nothing is sent.
+      settleWith('refused')
+      return
+    }
+  } catch {
+    // Runtime teardown can close the DB; the submission's outcome still settles the flight.
   }
   args.channel(args.text).then(settleWith, () => settleWith('unverifiable'))
 }
