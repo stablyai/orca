@@ -186,16 +186,16 @@ export async function areKeptProviderRelaysListed(
     return false
   }
   const unlisted = clients.filter((client) => {
-    const nonce = client.getDaemonIdentity()?.launchNonce
-    return !nonce || listedClientNonces.get(client) !== nonce
+    const id = client.getDaemonIdentity()
+    return !id || (id.providerRelay && listedClientNonces.get(client) !== id.launchNonce)
   })
-  if (unlisted.length > 0) {
-    const answered = await Promise.all(unlisted.map(listOne))
-    if (answered.includes(false)) {
-      return false
-    }
+  if (unlisted.length > 0 && (await Promise.all(unlisted.map(listOne))).includes(false)) {
+    return false
   }
-  return true
+  return clients.every((client) => {
+    const id = client.getDaemonIdentity()
+    return id !== null && (!id.providerRelay || listedClientNonces.get(client) === id.launchNonce)
+  })
 }
 
 export function rememberKeptProviderRelay(chatKey: string, relay: KeptProviderRelay): void {

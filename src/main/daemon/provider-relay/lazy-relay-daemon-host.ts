@@ -179,8 +179,11 @@ export async function adoptExistingLazyRelayClients(
     if (epoch !== shutdownEpoch) {
       return []
     }
-    lastAdoptIncomplete = unreachable || results.includes(null)
-    return connectedAdoptedClients(relayRuntimeDir)
+    const finalClients = connectedAdoptedClients(relayRuntimeDir)
+    const finalVersions = new Set(finalClients.map((c) => c.protocolVersion))
+    const dropped = [...connectedVersions].some((v) => !finalVersions.has(v))
+    lastAdoptIncomplete = unreachable || results.includes(null) || dropped
+    return finalClients
   })().finally(() => {
     if (inFlightAdopt === adoptPromise) {
       inFlightAdopt = null
