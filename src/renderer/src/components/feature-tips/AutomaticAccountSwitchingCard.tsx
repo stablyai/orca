@@ -55,13 +55,13 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
     trackAutomaticAccountSwitchingCard('dismissed')
     leave()
   }
-  const shownRef = useRef(false)
   useEffect(() => {
-    if (shownRef.current) {
+    const { featureTipsSeenIds, markFeatureTipsSeen } = useAppStore.getState()
+    // Seen ids persist, so a remount (e.g. the shell hidden and shown again) never re-counts the card.
+    if (featureTipsSeenIds.includes(AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID)) {
       return
     }
-    shownRef.current = true
-    useAppStore.getState().markFeatureTipsSeen([AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID])
+    markFeatureTipsSeen([AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID])
     trackAutomaticAccountSwitchingCard('shown')
   }, [])
 
