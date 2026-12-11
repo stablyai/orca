@@ -22,6 +22,33 @@ export function isCanonicalPathContained(targetPath: string, basePath: string): 
   )
 }
 
+/** Links a loose top-level anchor entry into a TaskFolder root; unprivileged Windows falls back to hardlink/copy for files (#60833). */
+export async function linkTaskFolderRootEntry(
+  sourcePath: string,
+  targetPath: string,
+  isDir: boolean
+): Promise<void> {
+  const symlinkType =
+    process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
+  try {
+    await fs.symlink(sourcePath, targetPath, symlinkType)
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    if (process.platform !== 'win32' || isDir || (code !== 'EPERM' && code !== 'EACCES')) {
+      throw error
+    }
+    const sourceStat = await fs.stat(sourcePath)
+    if (!sourceStat.isFile()) {
+      throw error
+    }
+    try {
+      await fs.link(sourcePath, targetPath)
+    } catch {
+      await fs.copyFile(sourcePath, targetPath)
+    }
+  }
+}
+
 /** Removes a POSIX symlink or Windows file symlink/directory junction without touching its target. */
 export async function removeSymlinkOrJunction(targetPath: string): Promise<void> {
   try {
@@ -231,7 +258,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
     }
     const candidate = path.join(taskFolderRoot, entryName)
     const stat = await fs.lstat(candidate).catch(() => null)
-    if (stat?.isSymbolicLink()) {
+    if (stat?.isSymbolicLink() || (process.platform === 'win32' && stat?.isFile())) {
       await removeSymlinkOrJunction(candidate).catch(() => undefined)
     }
   }
