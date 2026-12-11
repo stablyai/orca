@@ -34,7 +34,10 @@ import {
   MobilePreviewSourceTabs,
   type MobilePreviewMode
 } from '../preview/documents/MobilePreviewSourceTabs'
-import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import {
+  MobileHtmlPreview,
+  MobileHtmlPreviewFullScreenButton
+} from '../preview/documents/MobileHtmlPreview'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
@@ -326,6 +329,15 @@ export function MobileChatAttachmentDocumentPreview({
                       ),
                       sourceLabel: t('files.fileMarkdownPreview.viewSource', 'View Markdown source')
                     })}
+                trailing={
+                  format === 'html' && mode === 'preview' && state.status === 'ready' ? (
+                    <MobileHtmlPreviewFullScreenButton
+                      html={state.content}
+                      title={name}
+                      onLeave={() => router.back()}
+                    />
+                  ) : null
+                }
               />
             ) : null
           }

@@ -1728,6 +1728,8 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
+      "exitFullScreen": "Sair da tela cheia",
+      "openFullScreen": "Abrir {{title}} em tela cheia",
       "previewRenderedHtml": "Pré-visualizar HTML renderizado",
       "title": "Pré-visualização de HTML",
       "viewHtmlSource": "Ver código-fonte HTML"

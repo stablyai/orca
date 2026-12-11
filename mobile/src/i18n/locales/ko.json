@@ -1667,6 +1667,8 @@
       "dismissNotice": "알림 닫기"
     },
     "htmlPreview": {
+      "exitFullScreen": "전체 화면 종료",
+      "openFullScreen": "{{title}}을(를) 전체 화면으로 열기",
       "previewRenderedHtml": "렌더링된 HTML 미리보기",
       "title": "HTML 미리보기",
       "viewHtmlSource": "HTML 소스 보기"

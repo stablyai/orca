@@ -1672,6 +1672,8 @@
       "dismissNotice": "通知を閉じる"
     },
     "htmlPreview": {
+      "exitFullScreen": "全画面表示を終了",
+      "openFullScreen": "「{{title}}」を全画面で開く",
       "previewRenderedHtml": "レンダリングした HTML をプレビュー",
       "title": "HTMLプレビュー",
       "viewHtmlSource": "HTML ソースを表示"

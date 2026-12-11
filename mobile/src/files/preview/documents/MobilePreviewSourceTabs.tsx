@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -58,10 +58,18 @@ type Props = {
   onModeChange: (mode: MobilePreviewMode) => void
   previewLabel: string
   sourceLabel: string
+  /** Ends the row, e.g. HTML's full-screen button. */
+  trailing?: ReactNode
 }
 
 /** The one Preview / Source switch for Markdown, HTML and SVG, under the preview's nav bar. */
-export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sourceLabel }: Props) {
+export function MobilePreviewSourceTabs({
+  mode,
+  onModeChange,
+  previewLabel,
+  sourceLabel,
+  trailing
+}: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   return (
@@ -85,6 +93,7 @@ export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sour
         tabs
         style={styles.modeSwitch}
       />
+      {trailing}
     </View>
   )
 }
