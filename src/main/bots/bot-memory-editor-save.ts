@@ -12,6 +12,10 @@ import type { Bot } from '../../shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 
+/** Per MEMORY.md path, the editor save that landed last. */
+const landed = new Map<string, number>()
+let saves = 0
+
 /** What records a local editor write of `path` (as given, or with symlinks resolved) once it lands:
  *  for a bot's MEMORY.md, what the save changed from the file it replaces, as the owner's change.
  *  Null for any other file, or when that file can't be read. */
@@ -29,24 +33,37 @@ export async function botMemoryEditorSave(
   }
   const { fs, record } = host
   const botsRoot = host.botsRoot()
-  const roots = [botsRoot, await realpath(botsRoot).catch(() => botsRoot)]
-  const bot = host
-    .bots()
-    .find((entry) => roots.some((root) => join(botHomeFolder(entry, root), 'MEMORY.md') === path))
+  // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
+  const matched = await Promise.all(
+    host.bots().map(async (entry) => {
+      const folder = botHomeFolder(entry, botsRoot)
+      const folders = [folder, await realpath(folder).catch(() => folder)]
+      return folders.some((home) => join(home, 'MEMORY.md') === path) ? entry : null
+    })
+  )
+  const bot = matched.find((entry) => entry !== null)
   const replaced = bot ? await fs.readText(path).catch(() => null) : null
   if (!bot || replaced === null) {
     return null
   }
   return (saved) => {
+    const order = (saves += 1)
+    landed.set(path, order)
     // Before any chat read MEMORY.md, the record starts from the file this save replaced.
     record.started(bot.id, replaced)
     void record
       .change(bot.id, botHomeFolder(bot, botsRoot), { kind: 'owner' }, (file) => {
-        // The save already wrote the file; keep only what it still shows, so a later write wins.
+        const made = botMemoryChange(replaced, saved)
+        if (landed.get(path) === order) {
+          return made
+        }
+        // A later editor save wrote the file since: keep only what it still shows, so it wins.
         const facts = botMemoryFactKeys(file)
         const shown = (line: BotMemoryLine) => facts.has(botMemoryLineKey(line) ?? '')
-        const { added, removed } = botMemoryChange(replaced, saved)
-        return { added: added.filter(shown), removed: removed.filter((line) => !shown(line)) }
+        return {
+          added: made.added.filter(shown),
+          removed: made.removed.filter((line) => !shown(line))
+        }
       })
       .catch((error: unknown) => {
         console.warn('[bots] MEMORY.md save not recorded', error)

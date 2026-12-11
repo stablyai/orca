@@ -97,3 +97,48 @@ it('leaves the file as a later save wrote it when an earlier save is recorded af
 
   expect(readFileSync(path, 'utf8')).toBe(both)
 })
+
+it('knows a bot home that is itself a symlink by its resolved path', async () => {
+  mkdirSync(join(dir, 'linked', 'storage', 'scout'), { recursive: true })
+  writeFileSync(join(dir, 'linked', 'storage', 'scout', 'MEMORY.md'), '- old\n')
+  symlinkSync(join(dir, 'linked', 'storage', 'scout'), join(dir, 'linked', 'scout'), 'junction')
+  const { change, host: linked } = host(join(dir, 'linked'))
+
+  const saved = await botMemoryEditorSave(
+    join(dir, 'linked', 'storage', 'scout', 'MEMORY.md'),
+    linked
+  )
+  saved?.('- new\n')
+
+  expect(change).toHaveBeenCalledWith(
+    'bot-1',
+    join(dir, 'linked', 'scout'),
+    { kind: 'owner' },
+    expect.any(Function)
+  )
+})
+
+it('takes a line out again when a turn end queued ahead of the save put it back', async () => {
+  mkdirSync(join(dir, 'turn', 'scout'), { recursive: true })
+  const path = join(dir, 'turn', 'scout', 'MEMORY.md')
+  const [both, one] = ['- a\n- b\n', '- a\n']
+  writeFileSync(path, both)
+  const record = createBotMemoryRecord(localBotHomeFilesystem)
+  let release = (): void => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+
+  const saved = await botMemoryEditorSave(path, { ...host(join(dir, 'turn')).host, record })
+  writeFileSync(path, one)
+  // A turn end already on the bot's queue puts back the line the save took out.
+  const turnEnd = record.after('bot-1', async () => {
+    await released
+    writeFileSync(path, both)
+    return undefined
+  })
+  saved?.(one)
+  release()
+  await turnEnd
+  await record.after('bot-1', async () => undefined)
+
+  expect(readFileSync(path, 'utf8')).toBe(one)
+})
