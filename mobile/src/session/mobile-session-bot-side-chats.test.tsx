@@ -84,7 +84,7 @@ async function sideChatsAfter(reply: RpcResponse) {
 // What New bot offers there includes agents that would install first; + offers only enabled ones.
 const NEW_BOT_AGENTS = ['claude', 'codex', 'antigravity', 'grok', 'copilot', 'kimi', 'goose']
 
-it("lists only the agents the host's + menu offers, the bot's own first", async () => {
+it("lists only the agents the host's + menu offers, the bot's own first and always tappable", async () => {
   expect(
     await sideChatsAfter({
       id: 'rpc-1',
@@ -93,7 +93,7 @@ it("lists only the agents the host's + menu offers, the bot's own first", async 
         agents: NEW_BOT_AGENTS,
         newChatAgents: [
           { agent: 'codex' },
-          { agent: 'claude' },
+          { agent: 'claude', unavailable: 'check-failed' },
           { agent: 'pi', unavailable: 'too-old' }
         ]
       }

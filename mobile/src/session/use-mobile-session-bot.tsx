@@ -356,8 +356,9 @@ export function useMobileSessionBot(
           name: routeBot.bot.name
         }),
         // An agent this build can't name is left out, but for the bot's own: a chat on that names
-        // none, so the host starts its own. One the host can't start a chat on now stays listed, as
-        // on desktop, but can't be tapped.
+        // none, so the host starts its own. Another the host can't start a chat on now stays listed,
+        // as on desktop, but can't be tapped; the own one always can, as before, and a refusal says
+        // why (a host still checking its agents calls every one unavailable).
         sideChats: hostBotSideChatAgents(
           routeBot.bot,
           agentChoices?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ??
@@ -366,7 +367,7 @@ export function useMobileSessionBot(
           id: agent,
           label: t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) }),
           renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
-          ...(unavailable
+          ...(unavailable && agent !== routeBot.bot.agent
             ? { disabled: true, status: t('bots.newAgentChatUnavailable', 'Unavailable') }
             : {}),
           onPress: () =>
