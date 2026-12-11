@@ -90,7 +90,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     } else if (!nextSynchronizedForegroundOutputActive && !synchronizedOutputEnded) {
       session.synchronizedForegroundFrameInteractive = false
     }
-    // Why: ConPTY can split a submit repaint's closing chunk past the 150ms window, so treat a keystroke-opened frame as latency-sensitive to drain it fast (~16-32ms) not the 1s coalesce fallback.
+    // Why: ConPTY can split a submit repaint's closing chunk past the 150ms window, so treat a keystroke-opened frame as latency-sensitive to drain it fast (~16-32ms) rather than the default coalesce fallback.
     const synchronizedFrameLatencySensitive =
       synchronizedForegroundOutput && session.synchronizedForegroundFrameInteractive
     const presentInteractiveSynchronizedFrame =

@@ -6,7 +6,8 @@ import {
 } from './pane-terminal-output-queue-registry'
 import type { ForegroundTerminalOutputTarget } from './pane-terminal-foreground-render-settle'
 
-const DEFAULT_FOREGROUND_COALESCE_DELAY_MS = 1000
+// Short enough to keep ~20fps idle ConPTY cursor-toggling TUI frames responsive while still coalescing split packets (#26753).
+const DEFAULT_FOREGROUND_COALESCE_DELAY_MS = 48
 export const FOREGROUND_HOLD_SAFETY_DELAY_MS = 250
 export const LATENCY_SENSITIVE_FOREGROUND_COALESCE_DELAY_MS = 16
 export const LATENCY_SENSITIVE_FOREGROUND_HOLD_SAFETY_DELAY_MS = 32

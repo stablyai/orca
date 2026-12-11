@@ -33,21 +33,21 @@ import type { ForegroundTerminalOutputTarget } from './pane-terminal-foreground-
 export function flushTerminalOutputImpl(
   terminal: ForegroundTerminalOutputTarget,
   options?: { maxChars?: number }
-): void {
+): boolean {
   exposeTerminalOutputSchedulerDebugApi()
   const entry = queuedByTerminal.get(terminal)
   if (!entry) {
-    return
+    return false
   }
   queuedByTerminal.delete(terminal)
   if (isTerminalWritePipelineCertifiedDead(terminal)) {
     discardDetachedQueueEntry(entry)
     discardTerminalOutput(terminal)
-    return
+    return false
   }
   if (!isEntryDrainable(entry)) {
     queuedByTerminal.set(terminal, entry)
-    return
+    return false
   }
   if (entry.backgroundBacklogDropped && requestRegisteredTerminalBacklogRecovery(terminal)) {
     fireQueuedAckCredits(entry)
@@ -57,13 +57,12 @@ export function flushTerminalOutputImpl(
     entry.highPriority = false
     clearForegroundRelease(entry)
     recordTerminalOutputQueueDebugPressure()
-    return
+    return false
   }
 
   let flushedChars = 0
   let queuedWrite = takeQueuedChunk(entry, BACKGROUND_CHUNK_CHARS)
   while (queuedWrite) {
-    flushedChars += queuedWrite.data.length
     if (terminalOutputSchedulerDebugEnabled) {
       terminalOutputSchedulerDebugState.flushWriteCount++
     }
@@ -109,8 +108,9 @@ export function flushTerminalOutputImpl(
         fireQueuedAckCredits(entry)
         clearForegroundRelease(entry)
         recordTerminalOutputQueueDebugPressure()
-        return
+        return flushedChars > 0
       }
+      flushedChars += queuedWrite.data.length
     } catch {
       // Why: pre-write hooks/setup failed before xterm owned these bytes; cancel the watch, but consumed + abandoned chunks still credit delivery.
       cancelTerminalWriteStallWatch(terminal)
@@ -118,7 +118,7 @@ export function flushTerminalOutputImpl(
       fireQueuedAckCredits(entry)
       clearForegroundRelease(entry)
       recordTerminalOutputQueueDebugPressure()
-      return
+      return flushedChars > 0
     }
     if (options?.maxChars !== undefined && flushedChars >= options.maxChars) {
       break
@@ -134,4 +134,5 @@ export function flushTerminalOutputImpl(
     clearForegroundRelease(entry)
   }
   recordTerminalOutputQueueDebugPressure()
+  return flushedChars > 0
 }
