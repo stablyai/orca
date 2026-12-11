@@ -27838,8 +27838,6 @@
       },
       "openSwitcherAria": "Open Antigravity details and account switcher",
       "lastReadAgo": "Last read {{time}}",
-      "notReadYet": "Not read yet",
-      "notReadYetHint": "Updates when this account is active",
       "gateway": "Configured gateway",
       "gatewayOption": "Your configured Antigravity gateway",
       "selectedAccount": "the selected account",
@@ -28015,6 +28013,14 @@
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "usageRead": {
+      "reading": "Reading usage…",
+      "failed": "Orca couldn't read this account's usage",
+      "signInHold": "Sign in to this account again to read its usage",
+      "unsupportedSignIn": "Usage shows only for Google sign-ins",
+      "oldAgy": "Update agy to read this account's usage",
+      "notReadInactive": "Updates when this account is active"
     }
   },
   "fileSearch": {

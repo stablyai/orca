@@ -27238,8 +27238,6 @@
       },
       "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
       "lastReadAgo": "上次读取 {{time}}",
-      "notReadYet": "尚未读取",
-      "notReadYetHint": "此账号处于活跃状态时更新",
       "gateway": "已配置的网关",
       "gatewayOption": "已配置的 Antigravity 网关",
       "selectedAccount": "所选账户",
@@ -27408,6 +27406,14 @@
       "moreActions": "更多操作",
       "moreActionsFor": "{{label}} 的更多操作",
       "remove": "移除…"
+    },
+    "usageRead": {
+      "reading": "正在读取用量…",
+      "failed": "Orca 无法读取此账号的用量",
+      "signInHold": "请重新登录此账号以读取其用量",
+      "unsupportedSignIn": "仅 Google 登录会显示用量",
+      "oldAgy": "请更新 agy 以读取此账号的用量",
+      "notReadInactive": "此账号处于活跃状态时更新"
     }
   },
   "osDocumentOpen": {

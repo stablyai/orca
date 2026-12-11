@@ -27722,8 +27722,6 @@
       },
       "openSwitcherAria": "Ouvrir les détails Antigravity et le sélecteur de compte",
       "lastReadAgo": "Dernière lecture {{time}}",
-      "notReadYet": "Pas encore lu",
-      "notReadYetHint": "Se met à jour lorsque ce compte est actif",
       "gateway": "Passerelle configurée",
       "gatewayOption": "Votre passerelle Antigravity configurée",
       "selectedAccount": "le compte sélectionné",
@@ -27895,6 +27893,14 @@
       "moreActions": "Plus d’actions",
       "moreActionsFor": "Plus d’actions pour {{label}}",
       "remove": "Retirer…"
+    },
+    "usageRead": {
+      "reading": "Lecture de l'utilisation…",
+      "failed": "Orca n'a pas pu lire l'utilisation de ce compte",
+      "signInHold": "Reconnectez-vous à ce compte pour lire son utilisation",
+      "unsupportedSignIn": "L'utilisation ne s'affiche que pour les connexions Google",
+      "oldAgy": "Mettez à jour agy pour lire l'utilisation de ce compte",
+      "notReadInactive": "Se met à jour lorsque ce compte est actif"
     }
   },
   "osDocumentOpen": {

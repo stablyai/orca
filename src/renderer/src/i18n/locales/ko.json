@@ -27222,8 +27222,6 @@
       },
       "openSwitcherAria": "Antigravity 세부 정보 및 계정 전환기 열기",
       "lastReadAgo": "마지막 확인 {{time}}",
-      "notReadYet": "아직 확인되지 않음",
-      "notReadYetHint": "이 계정이 활성화되면 업데이트됩니다",
       "gateway": "구성된 게이트웨이",
       "gatewayOption": "구성된 Antigravity 게이트웨이",
       "selectedAccount": "선택한 계정",
@@ -27392,6 +27390,14 @@
       "moreActions": "추가 작업",
       "moreActionsFor": "{{label}}의 추가 작업",
       "remove": "제거…"
+    },
+    "usageRead": {
+      "reading": "사용량 읽는 중…",
+      "failed": "Orca가 이 계정의 사용량을 읽지 못했습니다",
+      "signInHold": "사용량을 읽으려면 이 계정에 다시 로그인하세요",
+      "unsupportedSignIn": "사용량은 Google 로그인에서만 표시됩니다",
+      "oldAgy": "이 계정의 사용량을 읽으려면 agy를 업데이트하세요",
+      "notReadInactive": "이 계정이 활성화되면 업데이트됩니다"
     }
   },
   "osDocumentOpen": {

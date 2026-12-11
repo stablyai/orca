@@ -27222,8 +27222,6 @@
       },
       "openSwitcherAria": "Antigravity の詳細とアカウント切り替えを開く",
       "lastReadAgo": "最終取得 {{time}}",
-      "notReadYet": "未取得",
-      "notReadYetHint": "このアカウントがアクティブなときに更新されます",
       "gateway": "設定済みゲートウェイ",
       "gatewayOption": "設定済みの Antigravity ゲートウェイ",
       "selectedAccount": "選択したアカウント",
@@ -27392,6 +27390,14 @@
       "moreActions": "その他の操作",
       "moreActionsFor": "{{label}} のその他の操作",
       "remove": "削除…"
+    },
+    "usageRead": {
+      "reading": "使用量を読み取り中…",
+      "failed": "このアカウントの使用量を読み取れませんでした",
+      "signInHold": "使用量を読み取るには、このアカウントに再度サインインしてください",
+      "unsupportedSignIn": "使用量は Google サインインの場合のみ表示されます",
+      "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
+      "notReadInactive": "このアカウントがアクティブなときに更新されます"
     }
   },
   "osDocumentOpen": {
