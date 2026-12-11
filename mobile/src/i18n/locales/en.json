@@ -9544,5 +9544,9 @@
     "endpointLabel": {
       "unknown": "Unknown endpoint"
     }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it."
   }
 }

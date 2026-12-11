@@ -19,6 +19,7 @@ import {
 import { discoverOpenCodeTranscriptDatabase } from './transcript-opencode-database'
 import { DESKTOP_READ_WINDOW } from '../../transcript-watching/transcript-watch-contract'
 import { openCodeTranscriptPageLimit } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 
 export type OpenCodeTranscriptDeps = {
   resolveDbPath?: (
@@ -72,7 +73,7 @@ export async function readOpenCodeNativeChatTranscriptTail(
       args.agent
     )
     if (!dbPath) {
-      return { error: 'Transcript unavailable', notFound: true }
+      return { error: HOST_COPY.transcriptUnavailable, notFound: true }
     }
     const page = await (deps.readPage ?? openCodeTranscriptDefaultDeps.readPage)(
       {
@@ -85,7 +86,7 @@ export async function readOpenCodeNativeChatTranscriptTail(
       signal
     )
     if (!page) {
-      return { error: 'Transcript unavailable', notFound: true }
+      return { error: HOST_COPY.transcriptUnavailable, notFound: true }
     }
     return {
       messages: page.items.map((item) => item.message),
@@ -117,7 +118,7 @@ export async function readOpenCodeNativeChatTranscriptFull(
       agent
     )
     if (!dbPath) {
-      return { error: 'Transcript unavailable', notFound: true }
+      return { error: HOST_COPY.transcriptUnavailable, notFound: true }
     }
     const readPage = deps.readPage ?? openCodeTranscriptDefaultDeps.readPage
     for (;;) {
@@ -133,7 +134,7 @@ export async function readOpenCodeNativeChatTranscriptFull(
       )
       if (!page) {
         if (cursor === undefined) {
-          return { error: 'Transcript unavailable', notFound: true }
+          return { error: HOST_COPY.transcriptUnavailable, notFound: true }
         }
         break
       }

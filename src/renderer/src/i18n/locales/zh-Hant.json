@@ -34594,5 +34594,13 @@
     "runtime": {
       "pairServerFirst": "請先將此網頁用戶端與 Orca 伺服器配對。"
     }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "無法取得對話紀錄",
+    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
+    "skillSourceRepo": "存放庫 {{name}}",
+    "skillSourceClaudePlugin": "Claude 外掛 {{plugin}}",
+    "skillSourceAntigravityPlugin": "Antigravity 外掛 {{plugin}}",
+    "skillSourceClaudePlugins": "Claude 外掛"
   }
 }
