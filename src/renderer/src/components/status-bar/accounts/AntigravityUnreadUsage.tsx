@@ -18,7 +18,9 @@ function unavailableReason(status: UnreadStatus, t: Translate): string | undefin
       return t('accounts.usageRead.unsupportedSignIn', 'Usage shows only for Google sign-ins')
     case 'old-agy':
       return t('accounts.usageRead.oldAgy', "Update agy to read this account's usage")
-    default:
+    case 'failed':
+    case 'reading':
+    case undefined:
       return undefined
   }
 }
