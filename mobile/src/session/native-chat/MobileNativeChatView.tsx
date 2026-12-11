@@ -292,7 +292,7 @@ export function MobileNativeChatView({
   const promptCard = (
     <MobileNativeChatPromptCard
       key={promptKey ?? undefined}
-      answering={!drawer.inDrawer && promptOwnsInput && keyboardInset > 0}
+      answering={drawer.inDrawer || (promptOwnsInput && keyboardInset > 0)}
       {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
       {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
       requiresTerminal={askRequiresTerminal}
