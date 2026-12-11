@@ -1,4 +1,5 @@
 import { agentSessionInteractionCommand } from '../options/permissions/agent-session-interaction-mode'
+import type { StructuredAgentSessionOptionWriteOptions } from '../options/reconciliation/structured-agent-session-options-write-owner'
 import { withoutClaudeVendor } from '../options/model-catalog/model-id-label'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
@@ -27,7 +28,7 @@ export type StructuredAgentSessionComposerOptions = {
   setOption: (
     id: string,
     value: SessionOptionValue,
-    options?: { requireConfirmed?: boolean }
+    options?: StructuredAgentSessionOptionWriteOptions
   ) => Promise<boolean>
   /** What the running session reported for its `/` menu; undefined until read or on an older host. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
@@ -192,7 +193,7 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   controller: StructuredAgentSessionComposerOptions,
   /** A conversation command left for the host, so the composer can release its draft. */
   onSent?: () => void,
-  options?: { requireConfirmed?: boolean }
+  options?: StructuredAgentSessionOptionWriteOptions
 ): Promise<StructuredAgentSessionCommandOutcome> {
   const interaction = agentSessionInteractionCommand(controller.agent ?? '', text)
   if (interaction !== null && controller.snapshot.some((entry) => entry.id === 'interactionMode')) {

@@ -135,6 +135,13 @@ it('aborts without sending when mode switch is refused, unknown, superseded, ove
     expect(await sender.send('/plan describe the architecture')).toBe('rejected')
     expect(sender.accept).not.toHaveBeenCalled()
     expect(sendMessage).not.toHaveBeenCalled()
+    if (modeOutcome.kind === 'unknown') {
+      expect(sender.onSendError).toHaveBeenCalledWith(
+        "Orca couldn't confirm what happened. Check the chat."
+      )
+    } else {
+      expect(sender.onSendError).not.toHaveBeenCalled()
+    }
     act(() => renderer?.unmount())
   }
 

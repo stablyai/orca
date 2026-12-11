@@ -100,6 +100,11 @@ export function structuredAgentSessionOptionAvailability(
   )
 }
 
+export type StructuredAgentSessionOptionWriteOptions = {
+  requireConfirmed?: boolean
+  onUnconfirmed?: () => void
+}
+
 /** One action transaction over the existing finite operation controller. */
 export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteContext) {
   let receipt: IssueReceipt | undefined
@@ -143,7 +148,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
     async setOption(
       id: string,
       value: SessionOptionValue,
-      options?: { requireConfirmed?: boolean }
+      options?: StructuredAgentSessionOptionWriteOptions
     ): Promise<boolean> {
       const context = read()
       const { controller, view } = context
@@ -212,7 +217,13 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       const outcome = await operation.result
       settled(outcome, presents?.() ?? true)
-      return options?.requireConfirmed ? outcome.kind === 'accepted' : outcome.kind !== 'refused'
+      if (options?.requireConfirmed) {
+        if (outcome.kind === 'unknown') {
+          options.onUnconfirmed?.()
+        }
+        return outcome.kind === 'accepted'
+      }
+      return outcome.kind !== 'refused'
     }
   }
 }

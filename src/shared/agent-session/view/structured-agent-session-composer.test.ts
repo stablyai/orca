@@ -170,35 +170,21 @@ describe('interaction mode prefix parsing', () => {
   })
 
   it('parses line-leading /plan and Codex /default with optional multiline prompts', () => {
-    expect(parseAgentSessionInteractionCommand('claude', '/plan')).toEqual({
-      mode: 'plan',
-      token: '/plan',
-      prompt: ''
-    })
-    expect(parseAgentSessionInteractionCommand('claude', '/PLAN   ')).toEqual({
-      mode: 'plan',
-      token: '/plan',
-      prompt: ''
-    })
-    expect(
-      parseAgentSessionInteractionCommand('claude', '/plan describe the architecture')
-    ).toEqual({
-      mode: 'plan',
-      token: '/plan',
-      prompt: 'describe the architecture'
-    })
-    expect(parseAgentSessionInteractionCommand('claude', '/plan\n  line 1\n  line 2  ')).toEqual({
-      mode: 'plan',
-      token: '/plan',
-      prompt: '  line 1\n  line 2'
-    })
-    expect(parseAgentSessionInteractionCommand('codex', '/DEFAULT ship it')).toEqual({
-      mode: 'default',
-      token: '/default',
-      prompt: 'ship it'
-    })
-    expect(parseAgentSessionInteractionCommand('claude', '/default ship it')).toBeNull()
-
+    const cases: [string, string, ReturnType<typeof parseAgentSessionInteractionCommand>][] = [
+      ['claude', '/plan', { mode: 'plan', token: '/plan', prompt: '' }],
+      ['claude', '/PLAN   ', { mode: 'plan', token: '/plan', prompt: '' }],
+      ['claude', '/plan describe it', { mode: 'plan', token: '/plan', prompt: 'describe it' }],
+      [
+        'claude',
+        '/plan\n  line 1\n  line 2  ',
+        { mode: 'plan', token: '/plan', prompt: '  line 1\n  line 2' }
+      ],
+      ['codex', '/DEFAULT ship it', { mode: 'default', token: '/default', prompt: 'ship it' }],
+      ['claude', '/default ship it', null]
+    ]
+    for (const [agent, draft, expected] of cases) {
+      expect(parseAgentSessionInteractionCommand(agent, draft)).toEqual(expected)
+    }
     for (const draft of [' /plan foo', '/planning foo', '/plan/foo', 'hello /plan foo']) {
       expect(parseAgentSessionInteractionCommand('codex', draft)).toBeNull()
     }

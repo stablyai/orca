@@ -209,7 +209,13 @@ export async function dispatchMobileStructuredCommand(input: {
     input.text,
     controller,
     undefined,
-    input.requireConfirmed ? { requireConfirmed: true } : undefined
+    input.requireConfirmed
+      ? {
+          requireConfirmed: true,
+          onUnconfirmed: () =>
+            input.onError(mobileAgentSessionWriteNoticeText(['outcomeUnknown'], translate))
+        }
+      : undefined
   )
   if (outcome.error) {
     input.onError(
