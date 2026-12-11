@@ -220,6 +220,7 @@ export async function verifyDraftWindowsArm64Triple({
   )
   const manifestBytes = Buffer.from(await manifestRes.arrayBuffer())
   const missingBridgeManifest = !assets.bridgeManifest
+  let mismatchedBridgeManifest = false
   if (assets.bridgeManifest) {
     const bridgeManifestRes = await githubFetch(
       fetchImpl,
@@ -228,13 +229,9 @@ export async function verifyDraftWindowsArm64Triple({
       'application/octet-stream'
     )
     const bridgeManifestBytes = Buffer.from(await bridgeManifestRes.arrayBuffer())
-    if (!manifestBytes.equals(bridgeManifestBytes)) {
-      return {
-        valid: false,
-        reason: `${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_ARM64_MANIFEST_ASSET} on draft`
-      }
-    }
+    mismatchedBridgeManifest = !manifestBytes.equals(bridgeManifestBytes)
   }
+  const bridgeManifestNeedsRepair = missingBridgeManifest || mismatchedBridgeManifest
   const manifestText = manifestBytes.toString('utf8')
   let manifest
   try {
@@ -281,7 +278,9 @@ export async function verifyDraftWindowsArm64Triple({
     valid: true,
     version: manifest.version,
     carriedForward: manifest.carriedForward,
+    bridgeManifestNeedsRepair,
     missingBridgeManifest,
+    mismatchedBridgeManifest,
     manifestBytes,
     size: manifest.size,
     sha512: manifest.sha512,
@@ -570,10 +569,11 @@ async function main() {
       process.exitCode = 2
       return
     }
-    if (result.missingBridgeManifest) {
+    if (result.bridgeManifestNeedsRepair) {
+      const defect = result.missingBridgeManifest ? 'missing' : 'mismatched'
       if (!repairBridgeDir) {
         console.error(
-          `Existing draft ${targetTag} Windows ARM64 triple is missing ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET}`
+          `Existing draft ${targetTag} Windows ARM64 triple has ${defect} ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET}`
         )
         process.exitCode = 2
         return
@@ -585,7 +585,7 @@ async function main() {
         ? `carried forward on ${targetTag}`
         : `matches ${targetTag}`
       console.log(
-        `Verified existing draft Windows ARM64 triple (version ${result.version}, ${mode}); materialized missing ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} in ${absRepairDir}`
+        `Verified existing draft Windows ARM64 triple (version ${result.version}, ${mode}); re-materialized ${defect} ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} in ${absRepairDir}`
       )
       if (process.env.GITHUB_OUTPUT) {
         appendFileSync(

@@ -7,6 +7,8 @@ import { parse } from 'yaml'
 import { readManifestDaemonProtocolVersion } from '../../../../src/shared/updater/daemon-protocol-downgrade.ts'
 import { extractManifestAssetNames } from './verify-release-required-assets.mjs'
 import {
+  CANONICAL_RELEASE_REPO,
+  assertBridgeClientRef,
   buildFrozenWindowsInstallerUrl,
   freezeWindowsLegacyManifest,
   freezeWindowsLegacyManifestsFromDir,
@@ -175,10 +177,12 @@ describe('freeze-windows-legacy-manifests', () => {
             tag_name: 'v1.4.310',
             draft: false,
             assets: [
-              { id: 1, name: 'latest.yml' },
-              { id: 2, name: 'orca-windows-setup.exe' },
-              { id: 3, name: 'latest-arm64.yml' },
-              { id: 4, name: 'orca-windows-setup-arm64.exe' }
+              { id: 1, name: 'latest.yml', size: 200, state: 'uploaded' },
+              { id: 2, name: 'orca-windows-setup.exe', size: 1000, state: 'uploaded' },
+              { id: 5, name: 'orca-windows-setup.exe.blockmap', size: 100, state: 'uploaded' },
+              { id: 3, name: 'latest-arm64.yml', size: 200, state: 'uploaded' },
+              { id: 4, name: 'orca-windows-setup-arm64.exe', size: 1000, state: 'uploaded' },
+              { id: 6, name: 'orca-windows-setup-arm64.exe.blockmap', size: 100, state: 'uploaded' }
             ]
           },
           { isJson: true }
@@ -205,5 +209,54 @@ describe('freeze-windows-legacy-manifests', () => {
     expect(readFileSync(join(outGhDir, 'latest-arm64.yml'), 'utf8')).toBe(
       readFileSync(join(outLocalDir, 'latest-arm64.yml'), 'utf8')
     )
+
+    // Missing .blockmap on bridge release vB is rejected.
+    await expect(
+      freezeWindowsLegacyManifestsFromGitHub({
+        bridgeTag: 'v1.4.310',
+        outDir: join(rootDir, 'out-missing-blockmap'),
+        token: 'test-token',
+        fetchImpl: async () =>
+          makeMockResponse(
+            {
+              tag_name: 'v1.4.310',
+              draft: false,
+              assets: [
+                { id: 1, name: 'latest.yml', size: 200, state: 'uploaded' },
+                { id: 2, name: 'orca-windows-setup.exe', size: 1000, state: 'uploaded' },
+                { id: 3, name: 'latest-arm64.yml', size: 200, state: 'uploaded' },
+                { id: 4, name: 'orca-windows-setup-arm64.exe', size: 1000, state: 'uploaded' }
+              ]
+            },
+            { isJson: true }
+          )
+      })
+    ).rejects.toThrow(/orca-windows-setup\.exe\.blockmap/)
+  })
+
+  it('rejects non-canonical release repos and verifies the bridge client source ref', () => {
+    expect(CANONICAL_RELEASE_REPO).toBe('stablyai/orca')
+    expect(() =>
+      buildFrozenWindowsInstallerUrl({
+        repo: 'stablyai/orca-private',
+        bridgeTag: 'v1.4.310',
+        installerName: 'orca-windows-setup.exe'
+      })
+    ).toThrow(/stablyai\/orca/)
+
+    expect(() => assertBridgeClientRef(process.cwd())).not.toThrow()
+
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-old-ref-'))
+    mkdirSync(join(rootDir, 'config'), { recursive: true })
+    mkdirSync(join(rootDir, 'src', 'shared', 'updater'), { recursive: true })
+    writeFileSync(
+      join(rootDir, 'config', 'electron-builder.config.cjs'),
+      "publisherName: 'SignPath Foundation'\n"
+    )
+    writeFileSync(
+      join(rootDir, 'src', 'shared', 'updater', 'release-channel.ts'),
+      "export const WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'\n"
+    )
+    expect(() => assertBridgeClientRef(rootDir)).toThrow(/Lovecast Inc\. d\/b\/a Stably AI/)
   })
 })

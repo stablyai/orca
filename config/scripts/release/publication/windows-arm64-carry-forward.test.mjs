@@ -575,26 +575,39 @@ describe('windows-arm64-carry-forward', () => {
       version: '1.4.304',
       carriedForward: true
     })
-    // Valid fresh triple missing only stable-arm64.yml stays valid so recovery repairs the bridge manifest instead of overwriting the exe.
+    // Valid fresh triple with missing or mismatched stable-arm64.yml stays valid so toggle-off recovery
+    // re-materializes stable-arm64.yml instead of overwriting the fresh signed ARM64 installer.
     expect(await verify(freshTriple, { includeBridge: false })).toMatchObject({
       valid: true,
       version: '1.4.306',
       carriedForward: false,
+      bridgeManifestNeedsRepair: true,
       missingBridgeManifest: true,
+      mismatchedBridgeManifest: false,
       manifestBytes: freshTriple.manifestBytes
     })
-    const repairableFreshResult = await runRecoveryWithDraftTriple(freshTriple, {
+    const repairableMissingResult = await runRecoveryWithDraftTriple(freshTriple, {
       includeBridge: false
     }).create()
-    expect(repairableFreshResult.windowsArm64CarryForward).toBeNull()
+    expect(repairableMissingResult.windowsArm64CarryForward).toBeNull()
+
     expect(
       await verify(freshTriple, {
         bridgeManifestBytes: Buffer.concat([freshTriple.manifestBytes, Buffer.from('\n')])
       })
     ).toMatchObject({
-      valid: false,
-      reason: expect.stringMatching(/byte-identical/)
+      valid: true,
+      version: '1.4.306',
+      carriedForward: false,
+      bridgeManifestNeedsRepair: true,
+      missingBridgeManifest: false,
+      mismatchedBridgeManifest: true,
+      manifestBytes: freshTriple.manifestBytes
     })
+    const repairableMismatchResult = await runRecoveryWithDraftTriple(freshTriple, {
+      bridgeManifestBytes: Buffer.concat([freshTriple.manifestBytes, Buffer.from('\n')])
+    }).create()
+    expect(repairableMismatchResult.windowsArm64CarryForward).toBeNull()
     const persistent503 = runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 })
     await expect(persistent503.create()).rejects.toThrow(/GitHub request failed 503/)
     expect(persistent503.getManifestFetches()).toBe(3)
