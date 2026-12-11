@@ -114,7 +114,6 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
       deleteBytes: willDelete.reduce((sum, r) => sum + (r.sizeBytes ?? 0), 0)
     }
   }, [kept, rows])
-
   const toggleKeep = (row: WorkspaceCleanupPreviewRow): void =>
     setKept((prev) => {
       const nextSet = new Set(prev)
