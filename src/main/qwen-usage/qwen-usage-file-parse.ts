@@ -1,7 +1,9 @@
 import type { BigIntStats } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { jsonlPhysicalFileId } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { normalizeJsonlFileSnapshot } from '../usage/source-input/jsonl/jsonl-file-snapshot'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import { parseQwenTokenUsageLine } from './qwen-token-usage-parser'
 import { qwenUsageAggregation } from './qwen-usage-projection'
@@ -21,17 +23,52 @@ export function qwenShardStat(stats: BigIntStats): QwenShardStat {
 
 export type QwenUsageFileParseInput = {
   path: string
-  /** Taken before the read, so any later write leaves a stat the next scan will not reuse. */
-  stat: QwenShardStat
   cwdBySession: ReadonlyMap<string, string | null>
   resolveWorktree: UsageWorktreeResolver
   /** Keys in shards earlier in scan order; those shards own them. */
   earlierKeys: ReadonlySet<string>
 }
 
-/** Stream one monthly shard from byte zero, folding only the events this shard owns. */
+function sameShardStat(left: QwenShardStat, right: QwenShardStat): boolean {
+  return (
+    left.fileId === right.fileId &&
+    left.size === right.size &&
+    left.mtimeMs === right.mtimeMs &&
+    left.ctimeNs === right.ctimeNs
+  )
+}
+
+/**
+ * Stream one shard from byte zero through a single descriptor, so the saved stat describes the
+ * bytes folded. Reads stop at the opening size; a later append shows up as growth next scan.
+ */
 export async function parseQwenUsageFile(
   input: QwenUsageFileParseInput
+): Promise<QwenUsagePersistedFile> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const handle = await open(input.path, 'r')
+    try {
+      const opened = await handle.stat({ bigint: true })
+      const stat = qwenShardStat(opened)
+      const projection = await foldShard(input, stat, {
+        handle,
+        stats: normalizeJsonlFileSnapshot(opened)
+      })
+      // A write during the read may have mixed old and new rows; never publish that.
+      if (sameShardStat(stat, qwenShardStat(await handle.stat({ bigint: true })))) {
+        return projection
+      }
+    } finally {
+      await handle.close()
+    }
+  }
+  throw new Error(`Qwen usage shard kept changing while being read: ${input.path}`)
+}
+
+async function foldShard(
+  input: QwenUsageFileParseInput,
+  stat: QwenShardStat,
+  reader: Parameters<typeof readJsonlLinesFromOffset>[2]
 ): Promise<QwenUsagePersistedFile> {
   const eventKeys = new Set<string>()
   const deferredEventKeys = new Set<string>()
@@ -39,7 +76,7 @@ export async function parseQwenUsageFile(
   const occurrences = new Map<string, number>()
   const accumulator = qwenUsageAggregation.createAccumulator()
 
-  for await (const { line } of readJsonlLinesFromOffset(input.path, 0)) {
+  for await (const { line } of readJsonlLinesFromOffset(input.path, 0, reader)) {
     const parsed = parseQwenTokenUsageLine(line, input.cwdBySession)
     if (!parsed) {
       continue
@@ -68,7 +105,7 @@ export async function parseQwenUsageFile(
 
   return {
     path: input.path,
-    ...input.stat,
+    ...stat,
     ...accumulator.finalize(),
     eventKeys: [...eventKeys],
     deferredEventKeys: [...deferredEventKeys],

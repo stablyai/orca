@@ -42,7 +42,7 @@ function ownershipUnchanged(
   )
 }
 
-type ShardScanContext = Omit<QwenUsageFileParseInput, 'path' | 'stat'> & {
+type ShardScanContext = Omit<QwenUsageFileParseInput, 'path'> & {
   onParsed: () => Promise<void>
 }
 
@@ -69,7 +69,7 @@ async function scanShard(
     ) {
       return previous
     }
-    const parsed = await parseQwenUsageFile({ ...context, path, stat: current })
+    const parsed = await parseQwenUsageFile({ ...context, path })
     await context.onParsed()
     return parsed
   } catch (error) {
