@@ -66,6 +66,8 @@ export type AgentSessionProviderHandleLink = {
   supersedesKey?: string
   /** The saved conversation this creation took over from. Only set when `origin` is `created`. */
   replaces?: AgentSessionProviderHandleReplacement
+  /** Set at native Codex thread creation so a resume does not opt legacy chats in. */
+  codexFileLinkGuidance?: true
 }
 
 export type AgentSessionProviderHandleChain = readonly AgentSessionProviderHandleLink[]
@@ -132,6 +134,11 @@ export function isAgentSessionProviderHandleLink(
     Number.isSafeInteger(link.mintedAtFence) &&
     (link.mintedAtFence as number) >= 0 &&
     Number.isSafeInteger(link.observedAt) &&
+    (link.codexFileLinkGuidance === undefined ||
+      (link.codexFileLinkGuidance === true &&
+        link.origin === 'created' &&
+        handle.transport === 'codex-app-server' &&
+        handle.agent === 'codex')) &&
     (link.origin === 'forked'
       ? isAgentSessionProviderHandleKeyFor(handle, link.forkedFromKey)
       : link.forkedFromKey === undefined) &&

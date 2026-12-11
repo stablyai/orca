@@ -4,6 +4,7 @@ import type { CodexJournalTranslationAdmission } from '../journal/codex-structur
 import * as codexRewind from '../threads/codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 
 type EmitCodexEvent = (
   session: CodexSession,
@@ -20,6 +21,16 @@ export function translateCodexNotification(input: {
   emit: EmitCodexEvent
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
+  if (
+    session.fileLinkContext &&
+    method === 'item/completed' &&
+    readCodexThreadId(params) === session.threadId
+  ) {
+    const item = readRecord(readRecord(params).item)
+    if (item.type === 'contextCompaction' && typeof item.id === 'string') {
+      session.fileLinkContext.compacted(item.id)
+    }
+  }
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
   return deliverCodexNotification(
