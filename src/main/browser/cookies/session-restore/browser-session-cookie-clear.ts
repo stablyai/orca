@@ -31,6 +31,9 @@ export async function clearBrowserCookieJar(target: Session, filePath?: string):
   if (!persisted) {
     throw new Error('browser_cookie_clear_not_persisted')
   }
+  void import('../sign-in-import/browser-sign-in-import-memory')
+    .then(({ forgetSignInImportSession }) => forgetSignInImportSession(target))
+    .catch(() => {})
 }
 
 export function clearBrowserProfileCookieJar(target: Session, profileId: string): Promise<void> {

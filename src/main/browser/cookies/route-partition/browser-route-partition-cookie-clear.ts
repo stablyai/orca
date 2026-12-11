@@ -14,6 +14,9 @@ export async function clearRoutePartitionCookies(partition: string): Promise<voi
   await restoreBrowserRoutePartitionSessionCookies(partition)
   const { clearBrowserCookieJar } = await import('../session-restore/browser-session-cookie-clear')
   await clearBrowserCookieJar(session.fromPartition(partition), routeSnapshotPath(partition))
+  void import('../sign-in-import/browser-sign-in-import-memory')
+    .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, false))
+    .catch(() => {})
 }
 
 /** Clears the jar this SSH host's pages of one local profile use, on this computer. */
