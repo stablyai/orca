@@ -91,7 +91,7 @@ export type TerminalMultiplexStream = {
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
   ackRecoverySnapshotInFlight: boolean
-  // Connection settled-byte mark the next recovery image waits for: everything in flight ahead of the last image, siblings included.
+  // This stream's unacknowledged bytes sent before the connection's last recovery image.
   ackRecoveryFenceBytes: number
   // Pending headroom granted while paced; kept until the queue drains so leaving alt cannot force an overflow.
   ackPendingHoldbackBytes: number

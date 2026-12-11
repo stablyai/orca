@@ -49,7 +49,7 @@ function slowConnection() {
   return {
     ...pacing,
     ackTotalInFlightBytes: 0,
-    ackTotalSettledBytes: 0,
+    ackRecoveryFenceBytes: 0,
     ackTotalWindowBytes: 8388608,
     ackTotalHoldbackBytes: 0,
     linkEstimate,
@@ -140,18 +140,24 @@ it('bounds retained normal-screen output by the connection budget and returns dr
   expect(connection.ackTotalHoldbackBytes).toBe(0)
 })
 
-it('fences a blocked pane recovery image on sibling output ahead of it, until settled or released', () => {
+it('fences recovery images on every stream output sent before the image, not later sends or releases', () => {
   const connection = slowConnection()
   const sender = stream()
-  const blocked = stream()
   const other = stream()
+  const blocked = stream()
+  const later = stream()
   chargeAckWindow(connection, sender, 49152)
   chargeAckWindow(connection, other, 16384)
-  fenceAckRecovery(connection, blocked)
-  expect(ackRecoveryAwaited(connection, blocked)).toBe(true)
+  fenceAckRecovery(connection, [sender, other, blocked, later])
+  expect(ackRecoveryAwaited(connection)).toBe(true)
   creditAckWindow(connection, sender, 49152)
+  chargeAckWindow(connection, later, 49152)
+  releaseAckWindow(connection, later)
   chargeAckWindow(connection, sender, 49152)
-  expect(ackRecoveryAwaited(connection, blocked)).toBe(true)
+  creditAckWindow(connection, sender, 49152)
+  expect(ackRecoveryAwaited(connection)).toBe(true)
+  creditAckWindow(connection, other, 8192)
+  expect(ackRecoveryAwaited(connection)).toBe(true)
   releaseAckWindow(connection, other)
-  expect(ackRecoveryAwaited(connection, blocked)).toBe(false)
+  expect(ackRecoveryAwaited(connection)).toBe(false)
 })
