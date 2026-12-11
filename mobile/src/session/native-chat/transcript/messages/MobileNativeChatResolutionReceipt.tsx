@@ -358,6 +358,12 @@ function approvalSentence(t: Translate, sentence: OwnApprovalRecordSentence): st
         'Denied <tool>{{tool}}</tool>',
         RECORD_SENTENCE_KEEP
       )
+    case 'deniedUnattended':
+      return t(
+        'chat.approvalRecord.deniedUnattended',
+        '<tool>{{tool}}</tool> denied automatically: nobody was here to approve it during this automation run',
+        RECORD_SENTENCE_KEEP
+      )
     case 'youAllowed':
       return t(
         'chat.approvalRecord.youAllowed',

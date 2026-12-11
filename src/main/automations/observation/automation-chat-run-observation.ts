@@ -5,14 +5,19 @@ import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { automationRunApprovalCallerKey } from '../../../shared/orchestration/approvals/worker-approval-payload'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
+import { describeAutomationPrompt } from './automation-run-owner-notice'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
+
+const MAX_REFUSED_SUMMARY_ITEMS = 5
 
 export function resolveChatAutomationRun(
   snapshot: AgentJournalSnapshot,
   messageId: string,
   agent: string,
-  queued: AgentSessionSendResult | null = null
+  queued: AgentSessionSendResult | null = null,
+  runId?: string
 ) {
   const submission =
     queued && 'submission' in queued
@@ -22,7 +27,7 @@ export function resolveChatAutomationRun(
   return {
     submission,
     turnItem,
-    observation: observationForResolvedRun(snapshot, submission, turnItem, agent, queued)
+    observation: observationForResolvedRun(snapshot, submission, turnItem, agent, queued, runId)
   }
 }
 
@@ -30,9 +35,44 @@ export function chatAutomationRunObservation(
   snapshot: AgentJournalSnapshot,
   messageId: string,
   agent: string,
-  queued: AgentSessionSendResult | null = null
+  queued: AgentSessionSendResult | null = null,
+  runId?: string
 ): AutomationRunCompletionObservation | null {
-  return resolveChatAutomationRun(snapshot, messageId, agent, queued).observation
+  return resolveChatAutomationRun(snapshot, messageId, agent, queued, runId).observation
+}
+
+function refusedPermissionsNote(
+  snapshot: AgentJournalSnapshot,
+  turnItemId: string,
+  runId: string | undefined
+): string | null {
+  if (!runId) {
+    return null
+  }
+  const callerKey = automationRunApprovalCallerKey(runId)
+  const refused: string[] = []
+  for (const item of snapshot.items) {
+    if (
+      item.turnScope?.kind !== 'turn' ||
+      item.turnScope.turnItemId !== turnItemId ||
+      item.body.kind !== 'approval' ||
+      item.body.resolution.state !== 'resolved' ||
+      item.body.resolution.resolvedBy !== callerKey
+    ) {
+      continue
+    }
+    refused.push(describeAutomationPrompt(item)?.what ?? 'permission')
+  }
+  if (refused.length === 0) {
+    return null
+  }
+  const listed =
+    refused.length > MAX_REFUSED_SUMMARY_ITEMS
+      ? `${refused.slice(0, MAX_REFUSED_SUMMARY_ITEMS).join('; ')}; and ${refused.length - MAX_REFUSED_SUMMARY_ITEMS} more`
+      : refused.join('; ')
+  const noun = refused.length === 1 ? 'permission request' : 'permission requests'
+  const pronoun = refused.length === 1 ? 'it' : 'them'
+  return `Orca refused ${refused.length} ${noun} nobody was there to approve: ${listed}. Give this automation Full access to allow ${pronoun}.`
 }
 
 function observationForResolvedRun(
@@ -40,7 +80,8 @@ function observationForResolvedRun(
   submission: AgentJournalSnapshot['submissions'][number] | undefined,
   turnItem: AgentJournalSnapshot['items'][number] | undefined,
   agent: string,
-  queued: AgentSessionSendResult | null = null
+  queued: AgentSessionSendResult | null = null,
+  runId?: string
 ): AutomationRunCompletionObservation | null {
   if (queued && 'queued' in queued) {
     return queued.queued.state === 'withdrawn' || queued.queued.state === 'returned'
@@ -89,15 +130,17 @@ function observationForResolvedRun(
     }
   }
   const outcome = readAgentJournalTurnOutcome(turn)
+  const baseError =
+    outcome === 'success'
+      ? null
+      : outcome === 'cancellation' || turn.state === 'interrupted'
+        ? `${agent} was Interrupted. Open the chat or run the automation again.`
+        : `${agent} did not complete this run. Open the chat and try again.`
+  const refusedNote = refusedPermissionsNote(snapshot, turnItem.itemId, runId)
   return {
     status: outcome === 'success' ? 'completed' : 'dispatch_failed',
     outputSnapshot: buffer.snapshot(),
-    error:
-      outcome === 'success'
-        ? null
-        : outcome === 'cancellation' || turn.state === 'interrupted'
-          ? `${agent} was Interrupted. Open the chat or run the automation again.`
-          : `${agent} did not complete this run. Open the chat and try again.`
+    error: baseError && refusedNote ? `${baseError} ${refusedNote}` : (baseError ?? refusedNote)
   }
 }
 

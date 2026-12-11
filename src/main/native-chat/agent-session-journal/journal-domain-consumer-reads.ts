@@ -201,7 +201,8 @@ export function readJournalDomainConsumer(
       const rows = scope.db
         .prepare(`SELECT ordinal,payload_json FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND ordinal>?
-        AND root=1 AND kind='message' AND message_role='assistant' AND turn_scope_kind='turn' AND sequence>?
+        AND ((root=1 AND kind='message' AND message_role='assistant') OR kind='approval')
+        AND turn_scope_kind='turn' AND sequence>?
         ORDER BY ordinal LIMIT 128`)
         .all(...scope.prefix, turn.itemId, ordinal, floor)
       for (const row of rows) {

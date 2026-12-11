@@ -1,6 +1,7 @@
 /** A chat worker's permission prompt is its own journal item: Orca reads it there and answers it
  *  through the chat's ordinary prompt response, so the worker's chat and Orca share one record. */
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { mintAgentSessionOperationId } from '../../mailbox/structured-pointer/structured-pointer-operation-id'
@@ -73,7 +74,127 @@ export function personOnlyMessage(approvalId: string): string {
   return `The worker's agent lets only a person approve ${approvalId}, so it stays with the user. You can deny it with a reason, or leave it.`
 }
 
+export type ChatApprovalHost = Pick<
+  StructuredAgentSessionHost,
+  'approvalPrompt' | 'respondToPrompt'
+> & {
+  deps: {
+    store: { getConversation(sessionId: string): { currentFence?: number } | null | undefined }
+  }
+}
+
 /** Answer as Orca with the one option the decision may pick; the chat checks the revision it read. */
+export async function answerChatApproval(input: {
+  sessionId: string
+  approvalId: string
+  callerKey: string
+  decision: WorkerApprovalDecision
+  feedback?: string
+  readPrompt?: ChatWorkerPromptReader
+  prompt?: ChatWorkerPrompt
+  host?: ChatApprovalHost
+}): Promise<ChatWorkerApprovalAnswer> {
+  const { sessionId, approvalId, callerKey, decision } = input
+  const read: ChatWorkerPromptReader =
+    input.readPrompt ??
+    (input.host
+      ? async (sid, itemId) => {
+          const item = await input.host!.approvalPrompt(sid, itemId)
+          return item?.body.kind === 'approval'
+            ? { revision: item.revision, body: item.body }
+            : null
+        }
+      : readChatWorkerPrompt)
+  const prompt =
+    input.prompt !== undefined
+      ? input.prompt
+      : await read(sessionId, approvalId).catch(() => undefined)
+  if (prompt === undefined) {
+    return {
+      ok: false,
+      code: 'approval_refused',
+      message: `Orca could not read the worker's chat, so ${approvalId} was not answered. Try again.`
+    }
+  }
+  const notOpen: ChatWorkerApprovalAnswer = {
+    ok: false,
+    code: 'approval_not_open',
+    message: `Approval ${approvalId} is no longer open; nothing was answered.`
+  }
+  if (!prompt) {
+    return notOpen
+  }
+  const option = workerApprovalOption(prompt.body.options, decision)
+  if (!option) {
+    return {
+      ok: false,
+      code: 'approval_option_missing',
+      message:
+        decision === 'deny'
+          ? `Approval ${approvalId} offers no way to refuse just this request, so Orca will not pick one. A person must answer it on the worker.`
+          : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
+    }
+  }
+  const { resolution } = prompt.body
+  // A retry of this caller's own answer: the same receipt, and no second effect.
+  if (
+    resolution.state === 'resolved' &&
+    resolution.resolvedBy === callerKey &&
+    resolution.selectedOptionId === option.id
+  ) {
+    return { ok: true, prompt, optionLabel: option.label }
+  }
+  const host = input.host ?? getStructuredAgentSessionHost()
+  const fence = host?.deps.store.getConversation(sessionId)?.currentFence
+  if (resolution.state !== 'pending' || !host || fence === undefined) {
+    return notOpen
+  }
+  const feedback =
+    decision === 'deny' && prompt.body.declineFeedback && input.feedback?.trim()
+      ? input.feedback.trim()
+      : undefined
+  const fields = {
+    itemId: approvalId,
+    expectedRevision: prompt.revision,
+    optionId: option.id,
+    ...(feedback ? { feedback } : {})
+  }
+  const result = await host.respondToPrompt(
+    { callerKey },
+    {
+      envelope: {
+        sessionId,
+        clientOperationId: mintAgentSessionOperationId(Date.now()),
+        expectedRuntimeFence: fence,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method: 'agentSession.respondTo:approval',
+          sessionId,
+          fields
+        })
+      },
+      kind: 'approval',
+      ...fields
+    }
+  )
+  if (!result.ok) {
+    // Answered meanwhile, in the chat or by another call: not this call's refusal.
+    const now = await read(sessionId, approvalId).catch(() => null)
+    return now && now.body.resolution.state !== 'pending'
+      ? notOpen
+      : {
+          ok: false,
+          code: 'approval_refused',
+          message: `The worker's chat did not take the answer to ${approvalId}: ${result.refusal.message}`
+        }
+  }
+  // A same-option answer already on record also succeeds; it is this call's only if Orca recorded it here.
+  if (result.value.resolution.resolvedBy !== callerKey) {
+    return notOpen
+  }
+  return { ok: true, prompt, optionLabel: option.label }
+}
+
+/** Answer a chat worker's approval as Orca, keeping person-only prompts with the user. */
 export async function answerChatWorkerApproval(input: {
   sessionId: string
   approvalId: string
@@ -93,82 +214,29 @@ export async function answerChatWorkerApproval(input: {
       message: `Orca could not read the worker's chat, so ${approvalId} was not answered. Try again.`
     }
   }
-  const notOpen: ChatWorkerApprovalAnswer = {
-    ok: false,
-    code: 'approval_not_open',
-    message: `Approval ${approvalId} is no longer open; nothing was answered.`
-  }
   if (!prompt) {
-    return notOpen
+    return {
+      ok: false,
+      code: 'approval_not_open',
+      message: `Approval ${approvalId} is no longer open; nothing was answered.`
+    }
   }
   // A prompt answered meanwhile is not open, whoever may answer it.
-  const open = prompt.body.resolution.state === 'pending'
   if (
-    open &&
+    prompt.body.resolution.state === 'pending' &&
     decision === 'allow' &&
     (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
   ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
   }
-  const option = workerApprovalOption(prompt.body.options, decision)
-  if (!option) {
-    return {
-      ok: false,
-      code: 'approval_option_missing',
-      message:
-        decision === 'deny'
-          ? `Approval ${approvalId} offers no way to refuse just this request, so Orca will not pick one. A person must answer it on the worker.`
-          : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
-    }
-  }
   // The worker's chat names who answered: the coordinator, or a person in its chat.
   const callerKey = `${input.byAgent ? ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX : ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX}${input.dispatchId}`
-  const { resolution } = prompt.body
-  // A retry of this Dispatch's own answer: the same receipt, and no second effect.
-  if (
-    resolution.state === 'resolved' &&
-    resolution.resolvedBy === callerKey &&
-    resolution.selectedOptionId === option.id
-  ) {
-    return { ok: true, prompt, optionLabel: option.label }
-  }
-  const host = getStructuredAgentSessionHost()
-  const fence = host?.deps.store.getConversation(sessionId)?.currentFence
-  if (resolution.state !== 'pending' || !host || fence === undefined) {
-    return notOpen
-  }
-  const fields = { itemId: approvalId, expectedRevision: prompt.revision, optionId: option.id }
-  const result = await host.respondToPrompt(
-    { callerKey },
-    {
-      envelope: {
-        sessionId,
-        clientOperationId: mintAgentSessionOperationId(Date.now()),
-        expectedRuntimeFence: fence,
-        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-          method: 'agentSession.respondTo:approval',
-          sessionId,
-          fields
-        })
-      },
-      kind: 'approval',
-      ...fields
-    }
-  )
-  if (!result.ok) {
-    // Answered meanwhile, in the worker's chat or by another call: not this call's refusal.
-    const now = await read(sessionId, approvalId).catch(() => null)
-    return now && now.body.resolution.state !== 'pending'
-      ? notOpen
-      : {
-          ok: false,
-          code: 'approval_refused',
-          message: `The worker's chat did not take the answer to ${approvalId}: ${result.refusal.message}`
-        }
-  }
-  // A same-option answer already on record also succeeds; it is this call's only if Orca recorded it here.
-  if (result.value.resolution.resolvedBy !== callerKey) {
-    return notOpen
-  }
-  return { ok: true, prompt, optionLabel: option.label }
+  return answerChatApproval({
+    sessionId,
+    approvalId,
+    callerKey,
+    decision,
+    readPrompt: read,
+    prompt
+  })
 }

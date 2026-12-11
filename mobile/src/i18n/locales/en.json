@@ -4279,6 +4279,7 @@
       "coordinatorDenied": "Coordinator denied <tool>{{tool}}</tool>",
       "allowedUnnamed": "Allowed <tool>{{tool}}</tool>",
       "deniedUnnamed": "Denied <tool>{{tool}}</tool>",
+      "deniedUnattended": "<tool>{{tool}}</tool> denied automatically: nobody was here to approve it during this automation run",
       "youAllowed": "You allowed <tool>{{tool}}</tool>",
       "youAllowedForSession": "You allowed <tool>{{tool}}</tool> for this session",
       "youDenied": "You denied <tool>{{tool}}</tool>",
