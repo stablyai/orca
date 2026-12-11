@@ -4,33 +4,54 @@ const OPEN = String.fromCharCode(1)
 const CLOSE = String.fromCharCode(2)
 const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
 const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
+// A `*` between a path separator and another separator or a file extension is a glob (`src/*/x`,
+// `C:\repo\*.ts`), as markdown-plain-delimiters reads it: it neither opens nor closes emphasis.
+const SEPARATOR_BESIDE_NON_GLOB = String.raw`[/\\](?=\*(?![/\\]|\.\w))`
+const SINGLE_STAR_EMPHASIS = new RegExp(
+  String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
+  'g'
+)
+const SINGLE_UNDERSCORE_EMPHASIS = /(^|[^\w_])_([^\s_](?:[^_]*?[^\s_])?)_(?=[^\w_]|$)/g
+
+function plainSingleEmphasis(line: string): string {
+  return line.replace(SINGLE_UNDERSCORE_EMPHASIS, '$1$2').replace(SINGLE_STAR_EMPHASIS, '$1$2')
+}
 
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
+  return plainLine(line, plainSingleEmphasis)
+}
+
+function plainLine(line: string, singleEmphasis: (line: string) => string): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  return line
+  const unmarked = line
     .replace(DELIMITERS, '')
     .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
+  return singleEmphasis(unmarked)
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
- *  huge line; `skipLine` passes over lines that hold only structure. */
+ *  huge line; `skipLine` passes over lines that hold only structure; `singleEmphasis` replaces the single
+ *  `*` and `_` pass. */
 export function firstMarkdownPlainLine(
   text: string,
-  { lineLimit, skipLine }: { lineLimit?: number; skipLine?: RegExp } = {}
+  {
+    lineLimit,
+    skipLine,
+    singleEmphasis = plainSingleEmphasis
+  }: { lineLimit?: number; skipLine?: RegExp; singleEmphasis?: (line: string) => string } = {}
 ): string {
-  // markdownPlainLine trims a CRLF's '\r'.
+  // plainLine trims a CRLF's '\r'.
   for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : markdownPlainLine(line.slice(0, lineLimit))
+    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), singleEmphasis)
     if (plain) {
       return plain
     }

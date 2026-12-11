@@ -51,7 +51,24 @@ jobs:
           persist-credentials: false
       - name: Ensure clippy component
         run: rustup component add clippy
-      - uses: actions/cache@v5
+      - name: Cache Cargo artifacts (non-PR)
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/orca-sidecar/target
+            native/orca-terminal-host/target
+            native/windows-cli-launcher/target
+            native/windows-agent-hook/target
+          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
+          restore-keys: |
+            rust-native-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore Cargo artifacts (PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry/index
