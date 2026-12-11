@@ -26344,7 +26344,27 @@
     "moreActions": "Diğer zorla silme seçenekleri",
     "moreBranchActions": "Diğer branch silme seçenekleri",
     "alwaysForceDeleteBranches": "Korunan branch'leri her zaman sil",
-    "alwaysForceDeleteBranchesDescription": "Bundan sonraki çalışma alanı silme işlemlerinde korunan branch'lere uygulanır."
+    "alwaysForceDeleteBranchesDescription": "Bundan sonraki çalışma alanı silme işlemlerinde korunan branch'lere uygulanır.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "{{count}} branch silinemedi",
+      "batchNoneDeleted_other": "{{count}} branch silinemedi",
+      "moreCount_one": "+{{count}} tane daha",
+      "moreCount_other": "+{{count}} tane daha",
+      "notPending": "Artık silinmeyi beklemiyor.",
+      "checkedOut": "Başka bir worktree'de açık.",
+      "moved": "Çalışma alanı silindikten sonra değişmiş.",
+      "hostAmbiguous": "Birden fazla host ile eşleşiyor.",
+      "projectUnavailable": "Proje bulunamadı.",
+      "runtimeUnavailable": "Host kullanılamıyor.",
+      "folderWorkspace": "Klasör çalışma alanlarında Git branch'i bulunmaz.",
+      "missingCommit": "Karşılaştırılacak kayıtlı commit yok.",
+      "invalidName": "Geçersiz branch adı.",
+      "singleTitle": "“{{branch}}” silinemedi",
+      "hostMultiplePending": "Birden fazla host üzerinde silinmeyi bekliyor.",
+      "unknown": "Beklenmeyen hata.",
+      "details": "Ayrıntılar",
+      "retry": "Yeniden dene"
+    }
   },
   "worktree": {
     "nestedRemoval": {
@@ -26428,6 +26448,16 @@
       "reason": {
         "submodulesNoForce": "Bu çalışma alanında alt modüller var."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "{{repo}} arşiv betiği onaylansın mı?",
+      "deletedApproveBody": "Çalışma alanı, betik çalıştırılmadan silindi. Betiğin ileride çalışma alanları kaldırılırken çalıştırılabilmesi için onay ver. Yalnızca bu repository'ye (<repo/>) güveniyorsan onayla.",
+      "inspectionFailed": "orca.yaml onay için yüklenemedi.",
+      "inspectionFailedDescription": "Repository'nin bulunduğu hosta erişilebildiğini ve orca.yaml dosyasının geçerli olduğunu kontrol edip yeniden dene."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "Arşiv betiğini repository'den elle de çalıştırabilirsin.",
+      "reviewAndApprove": "İncele ve onayla"
     }
   },
   "projectBoard": {

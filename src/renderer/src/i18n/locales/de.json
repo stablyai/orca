@@ -26334,7 +26334,27 @@
     "moreActions": "Weitere Optionen zum erzwungenen Löschen",
     "moreBranchActions": "Weitere Optionen zum Löschen von Branches",
     "alwaysForceDeleteBranches": "Beibehaltene Branches immer löschen",
-    "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden."
+    "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "{{count}} Branch konnte nicht gelöscht werden",
+      "batchNoneDeleted_other": "Keine der {{count}} Branches konnte gelöscht werden",
+      "moreCount_one": "+{{count}} weiterer",
+      "moreCount_other": "+{{count}} weitere",
+      "notPending": "Nicht mehr zur Löschung vorgemerkt.",
+      "checkedOut": "In einem anderen Worktree ausgecheckt.",
+      "moved": "Hat sich seit dem Löschen des Arbeitsbereichs geändert.",
+      "hostAmbiguous": "Lässt sich mehr als einem Host zuordnen.",
+      "projectUnavailable": "Projekt nicht gefunden.",
+      "runtimeUnavailable": "Host nicht verfügbar.",
+      "folderWorkspace": "Ordner-Arbeitsbereiche haben keine Git-Branches.",
+      "missingCommit": "Kein gespeicherter Commit zum Vergleich vorhanden.",
+      "invalidName": "Ungültiger Branchname.",
+      "singleTitle": "„{{branch}}“ konnte nicht gelöscht werden",
+      "hostMultiplePending": "Auf mehreren Hosts zur Löschung vorgemerkt.",
+      "unknown": "Unerwarteter Fehler.",
+      "details": "Fehlerdetails",
+      "retry": "Erneut versuchen"
+    }
   },
   "worktree": {
     "nestedRemoval": {
@@ -26418,6 +26438,16 @@
       "reason": {
         "submodulesNoForce": "Dieser Arbeitsbereich enthält Submodule."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
+      "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt werden kann, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
+      "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
+      "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "Oder führe das Archivierungsskript manuell aus dem Repository aus.",
+      "reviewAndApprove": "Prüfen und genehmigen"
     }
   },
   "projectBoard": {

@@ -26942,6 +26942,16 @@
       "reason": {
         "submodulesNoForce": "Este espacio de trabajo tiene submódulos."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "¿Aprobar el script de archivado de {{repo}}?",
+      "deletedApproveBody": "El espacio de trabajo se eliminó sin ejecutar el script. Apruébalo para que pueda ejecutarse al eliminar espacios de trabajo en el futuro. Apruébalo solo si confías en <repo/>.",
+      "inspectionFailed": "No se pudo cargar orca.yaml para la aprobación.",
+      "inspectionFailedDescription": "Comprueba que se pueda acceder al host del repositorio y que orca.yaml sea válido. Luego, inténtalo de nuevo."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "También puedes ejecutar el script de archivado manualmente desde el repositorio.",
+      "reviewAndApprove": "Revisar y aprobar"
     }
   },
   "mediaPreview": {
@@ -27044,7 +27054,29 @@
     "moreActions": "Más opciones de eliminación forzada",
     "moreBranchActions": "Más opciones para eliminar ramas",
     "alwaysForceDeleteBranchesDescription": "Se aplica a las ramas conservadas tras futuras eliminaciones de espacios de trabajo.",
-    "alwaysForceDeleteBranches": "Eliminar siempre las ramas conservadas"
+    "alwaysForceDeleteBranches": "Eliminar siempre las ramas conservadas",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "No se pudo eliminar {{count}} rama",
+      "batchNoneDeleted_other": "No se pudo eliminar ninguna de las {{count}} ramas",
+      "batchNoneDeleted_many": "No se pudo eliminar ninguna de las {{count}} ramas",
+      "moreCount_one": "+{{count}} más",
+      "moreCount_other": "+{{count}} más",
+      "moreCount_many": "+{{count}} más",
+      "notPending": "Ya no está pendiente de eliminación.",
+      "checkedOut": "Está activa en otro worktree.",
+      "moved": "Cambió desde que se eliminó el espacio de trabajo.",
+      "hostAmbiguous": "Coincide con más de un host.",
+      "projectUnavailable": "No se encontró el proyecto.",
+      "runtimeUnavailable": "El host no está disponible.",
+      "folderWorkspace": "Los espacios de trabajo de carpeta no tienen ramas de Git.",
+      "missingCommit": "No hay un commit guardado con el que comparar.",
+      "invalidName": "Nombre de rama no válido.",
+      "singleTitle": "No se pudo eliminar «{{branch}}»",
+      "hostMultiplePending": "Está pendiente de eliminación en más de un host.",
+      "unknown": "Error inesperado.",
+      "details": "Detalles",
+      "retry": "Reintentar"
+    }
   },
   "workspace": {
     "branchChoice": {

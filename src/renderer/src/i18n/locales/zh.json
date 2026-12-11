@@ -26165,6 +26165,16 @@
       "reason": {
         "submodulesNoForce": "此工作区包含子模块。"
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
+      "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
+      "inspectionFailed": "无法加载 orca.yaml 以供审批。",
+      "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。"
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "也可以从仓库手动运行归档脚本。",
+      "reviewAndApprove": "检查并批准"
     }
   },
   "mediaPreview": {
@@ -26265,7 +26275,25 @@
     "moreActions": "更多强制删除选项",
     "alwaysForceDeleteBranchesDescription": "适用于将来删除工作区后保留的分支",
     "moreBranchActions": "更多分支删除选项",
-    "alwaysForceDeleteBranches": "始终删除保留的分支"
+    "alwaysForceDeleteBranches": "始终删除保留的分支",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "未能删除 {{count}} 个分支",
+      "moreCount_other": "另有 {{count}} 个",
+      "notPending": "已不再等待删除。",
+      "checkedOut": "已在另一个工作树中检出。",
+      "moved": "工作区删除后已发生变化。",
+      "hostAmbiguous": "匹配多个主机。",
+      "projectUnavailable": "未找到项目。",
+      "runtimeUnavailable": "主机不可用。",
+      "folderWorkspace": "文件夹工作区没有 Git 分支。",
+      "missingCommit": "没有已保存的提交可供比较。",
+      "invalidName": "分支名称无效。",
+      "singleTitle": "未能删除“{{branch}}”",
+      "hostMultiplePending": "正在多个主机上等待删除。",
+      "unknown": "发生意外错误。",
+      "details": "详情",
+      "retry": "重试"
+    }
   },
   "workspace": {
     "branchChoice": {

@@ -26368,6 +26368,16 @@
       "reason": {
         "submodulesNoForce": "이 작업 공간에는 서브모듈이 있습니다."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠어요?",
+      "deletedApproveBody": "스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 제거할 때 이 스크립트를 실행할 수 있습니다. <repo/> 저장소를 신뢰하는 경우에만 승인하세요.",
+      "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
+      "inspectionFailedDescription": "저장소의 호스트에 연결할 수 있는지, orca.yaml이 유효한지 확인한 후 다시 시도하세요."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행할 수도 있습니다.",
+      "reviewAndApprove": "검토 및 승인"
     }
   },
   "mediaPreview": {
@@ -26469,7 +26479,25 @@
     "moreActions": "추가 강제 삭제 옵션",
     "alwaysForceDeleteBranchesDescription": "향후 워크스페이스 삭제 후 보존되는 브랜치에 적용됩니다.",
     "moreBranchActions": "브랜치 삭제 옵션 더 보기",
-    "alwaysForceDeleteBranches": "보존된 브랜치 항상 삭제"
+    "alwaysForceDeleteBranches": "보존된 브랜치 항상 삭제",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "브랜치 {{count}}개를 삭제하지 못했습니다",
+      "moreCount_other": "외 {{count}}개",
+      "notPending": "더 이상 삭제 대기 중이 아닙니다.",
+      "checkedOut": "다른 워크트리에서 체크아웃되어 있습니다.",
+      "moved": "워크스페이스가 삭제된 뒤 변경되었습니다.",
+      "hostAmbiguous": "여러 호스트와 일치합니다.",
+      "projectUnavailable": "프로젝트를 찾을 수 없습니다.",
+      "runtimeUnavailable": "호스트를 사용할 수 없습니다.",
+      "folderWorkspace": "폴더 워크스페이스에는 Git 브랜치가 없습니다.",
+      "missingCommit": "비교할 저장된 커밋이 없습니다.",
+      "invalidName": "유효하지 않은 브랜치 이름입니다.",
+      "singleTitle": "‘{{branch}}’ 브랜치를 삭제하지 못했습니다",
+      "hostMultiplePending": "여러 호스트에서 삭제 대기 중입니다.",
+      "unknown": "예기치 않은 오류입니다.",
+      "details": "세부 정보",
+      "retry": "다시 시도"
+    }
   },
   "workspace": {
     "branchChoice": {

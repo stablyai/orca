@@ -26017,7 +26017,25 @@
     "moreActions": "更多強制刪除選項",
     "moreBranchActions": "更多分支刪除選項",
     "alwaysForceDeleteBranches": "始終刪除保留的分支",
-    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。"
+    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "無法刪除 {{count}} 個分支",
+      "moreCount_other": "另有 {{count}} 個",
+      "notPending": "已不再等待刪除。",
+      "checkedOut": "已在另一個工作樹中簽出。",
+      "moved": "工作區刪除後已變更。",
+      "hostAmbiguous": "對應到多部主機。",
+      "projectUnavailable": "找不到專案。",
+      "runtimeUnavailable": "主機無法使用。",
+      "folderWorkspace": "資料夾工作區沒有 Git 分支。",
+      "missingCommit": "沒有已儲存的提交可供比對。",
+      "invalidName": "分支名稱無效。",
+      "singleTitle": "無法刪除「{{branch}}」",
+      "hostMultiplePending": "正在多部主機上等待刪除。",
+      "unknown": "發生未預期的錯誤。",
+      "details": "詳細資料",
+      "retry": "重試"
+    }
   },
   "worktree": {
     "setupTrust": {
@@ -26101,6 +26119,16 @@
       "reason": {
         "submodulesNoForce": "此工作區包含子模組。"
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
+      "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
+      "inspectionFailed": "無法載入 orca.yaml 以供核准。",
+      "inspectionFailedDescription": "請確認可連線至存放庫所在的主機，且 orca.yaml 有效，再試一次。"
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "也可以從存放庫手動執行封存指令碼。",
+      "reviewAndApprove": "檢閱並核准"
     }
   },
   "projectBoard": {

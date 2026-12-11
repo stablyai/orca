@@ -26935,6 +26935,16 @@
       "reason": {
         "submodulesNoForce": "Cet espace de travail contient des sous-modules."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "Approuver le script d’archivage de {{repo}} ?",
+      "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
+      "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
+      "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "Vous pouvez aussi exécuter manuellement le script d’archivage depuis le dépôt.",
+      "reviewAndApprove": "Examiner et approuver"
     }
   },
   "mediaPreview": {
@@ -27037,7 +27047,29 @@
     "moreActions": "Plus d'options de suppression forcée",
     "alwaysForceDeleteBranchesDescription": "S'applique aux branches conservées après les suppressions futures de l'espace de travail.",
     "alwaysForceDeleteBranches": "Toujours supprimer les branches conservées",
-    "moreBranchActions": "Plus d'options de suppression de branche"
+    "moreBranchActions": "Plus d'options de suppression de branche",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Impossible de supprimer {{count}} branche",
+      "batchNoneDeleted_other": "Aucune des {{count}} branches n’a pu être supprimée",
+      "batchNoneDeleted_many": "Aucune des {{count}} branches n’a pu être supprimée",
+      "moreCount_one": "+{{count}} de plus",
+      "moreCount_other": "+{{count}} de plus",
+      "moreCount_many": "+{{count}} de plus",
+      "notPending": "N’est plus en attente de suppression.",
+      "checkedOut": "Déjà extraite dans un autre worktree.",
+      "moved": "A changé depuis la suppression de l’espace de travail.",
+      "hostAmbiguous": "Correspond à plusieurs hôtes.",
+      "projectUnavailable": "Projet introuvable.",
+      "runtimeUnavailable": "Hôte indisponible.",
+      "folderWorkspace": "Les espaces de travail de type dossier n’ont pas de branches Git.",
+      "missingCommit": "Aucun commit enregistré pour la comparaison.",
+      "invalidName": "Nom de branche non valide.",
+      "singleTitle": "Impossible de supprimer « {{branch}} »",
+      "hostMultiplePending": "En attente de suppression sur plusieurs hôtes.",
+      "unknown": "Erreur inattendue.",
+      "details": "Détails",
+      "retry": "Réessayer"
+    }
   },
   "workspace": {
     "branchChoice": {

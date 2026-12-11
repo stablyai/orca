@@ -26033,6 +26033,16 @@
       "reason": {
         "submodulesNoForce": "このワークスペースにはサブモジュールがあります。"
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "{{repo}} のアーカイブスクリプトを承認しますか？",
+      "deletedApproveBody": "ワークスペースはスクリプトを実行せずに削除されました。承認すると、今後ワークスペースを削除する際にこのスクリプトを実行できるようになります。<repo/> を信頼できる場合にのみ承認してください。",
+      "inspectionFailed": "承認に必要な orca.yaml を読み込めませんでした。",
+      "inspectionFailedDescription": "リポジトリのホストに接続できることと、orca.yaml が有効であることを確認してから再試行してください。"
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "リポジトリからアーカイブスクリプトを手動で実行することもできます。",
+      "reviewAndApprove": "確認して承認"
     }
   },
   "mediaPreview": {
@@ -26133,7 +26143,25 @@
     "moreActions": "その他の強制削除オプション",
     "alwaysForceDeleteBranches": "保持したブランチを常に削除する",
     "moreBranchActions": "その他のブランチ削除オプション",
-    "alwaysForceDeleteBranchesDescription": "将来のワークスペースの削除後に保持されるブランチに適用されます。"
+    "alwaysForceDeleteBranchesDescription": "将来のワークスペースの削除後に保持されるブランチに適用されます。",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "ブランチを{{count}}件削除できませんでした",
+      "moreCount_other": "ほか{{count}}件",
+      "notPending": "削除待ちではなくなりました。",
+      "checkedOut": "別のワークツリーでチェックアウトされています。",
+      "moved": "ワークスペースの削除後に変更されました。",
+      "hostAmbiguous": "複数のホストに一致します。",
+      "projectUnavailable": "プロジェクトが見つかりません。",
+      "runtimeUnavailable": "ホストを利用できません。",
+      "folderWorkspace": "フォルダーワークスペースには Git ブランチがありません。",
+      "missingCommit": "比較に使う保存済みのコミットがありません。",
+      "invalidName": "ブランチ名が無効です。",
+      "singleTitle": "「{{branch}}」を削除できませんでした",
+      "hostMultiplePending": "複数のホストで削除待ちです。",
+      "unknown": "予期しないエラーが発生しました。",
+      "details": "詳細",
+      "retry": "再試行"
+    }
   },
   "workspace": {
     "branchChoice": {

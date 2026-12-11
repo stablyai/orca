@@ -26783,7 +26783,29 @@
     "moreActions": "Mais opções de exclusão forçada",
     "moreBranchActions": "Mais opções de exclusão de branches",
     "alwaysForceDeleteBranches": "Sempre excluir branches preservadas",
-    "alwaysForceDeleteBranchesDescription": "Aplica-se às branches mantidas após futuras exclusões de espaços de trabalho."
+    "alwaysForceDeleteBranchesDescription": "Aplica-se às branches mantidas após futuras exclusões de espaços de trabalho.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Não foi possível excluir {{count}} branch",
+      "batchNoneDeleted_other": "Não foi possível excluir nenhuma das {{count}} branches",
+      "batchNoneDeleted_many": "Não foi possível excluir nenhuma das {{count}} branches",
+      "moreCount_one": "+{{count}} a mais",
+      "moreCount_other": "+{{count}} a mais",
+      "moreCount_many": "+{{count}} a mais",
+      "notPending": "Não está mais pendente de exclusão.",
+      "checkedOut": "É a branch ativa em outro worktree.",
+      "moved": "Mudou desde a exclusão do espaço de trabalho.",
+      "hostAmbiguous": "Corresponde a mais de um host.",
+      "projectUnavailable": "Projeto não encontrado.",
+      "runtimeUnavailable": "Host indisponível.",
+      "folderWorkspace": "Espaços de trabalho de pasta não têm branches do Git.",
+      "missingCommit": "Não há commit salvo para comparação.",
+      "invalidName": "Nome de branch inválido.",
+      "singleTitle": "Não foi possível excluir “{{branch}}”",
+      "hostMultiplePending": "A exclusão está pendente em mais de um host.",
+      "unknown": "Erro inesperado.",
+      "details": "Detalhes",
+      "retry": "Tentar novamente"
+    }
   },
   "worktree": {
     "nestedRemoval": {
@@ -26872,6 +26894,16 @@
       "reason": {
         "submodulesNoForce": "Este espaço de trabalho tem submódulos."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
+      "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
+      "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
+      "inspectionFailedDescription": "Verifique se o host do repositório está acessível e se o arquivo orca.yaml é válido. Depois, tente novamente."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "Você também pode executar o script de arquivamento manualmente a partir do repositório.",
+      "reviewAndApprove": "Revisar e aprovar"
     }
   },
   "projectBoard": {
