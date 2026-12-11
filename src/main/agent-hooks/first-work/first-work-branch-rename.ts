@@ -30,10 +30,7 @@ import {
   resolveUniqueBranchName,
   type GitExec
 } from '../../git/worktrees/checkout/branch-rename'
-import {
-  generateBranchNameFromContext,
-  resolveCommitMessageSettings as resolveTextGenerationParams
-} from '../../text-generation/commit-message-text-generation'
+import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../text-generation/commit-message-text-generation'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import { resolveGenerationTarget } from './first-work-generation-target'
@@ -184,7 +181,8 @@ async function runAutoRename(
 
   const currentBranch = await getGitCurrentBranchName(exec)
   if (!currentBranch) {
-    return defer('interrupted', 'no checked-out branch')
+    // Any failed lookup pauses, not only a confirmed detached HEAD: the worst case is one 30 s wait.
+    return { ...defer('interrupted', 'no checked-out branch'), noBranch: true }
   }
   if (!deps.canRenameOrcaCreatedBranch(worktreeId)) {
     return stop('name-chosen', 'worktree is not eligible for auto-rename', true)
@@ -207,6 +205,10 @@ async function runAutoRename(
 
   const settings = deps.getSettings()
   const hostKey = getCommitMessageModelDiscoveryHostKey(null)
+  const {
+    generateBranchNameFromContext,
+    resolveCommitMessageSettings: resolveTextGenerationParams
+  } = await import('../../text-generation/commit-message-text-generation')
   const resolvedParams = resolveTextGenerationParams(settings, hostKey, 'branchName', repo)
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)

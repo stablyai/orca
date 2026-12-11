@@ -22,7 +22,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
 
   protected quitAndInstall(
-    trigger: UpdateInstallTrigger = 'manual',
+    trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): void {
     if (
@@ -152,7 +152,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     if (this.pendingQuitAndInstallTimer || this.quitAndInstallInProgress) {
       return
     }
-    const automatic = this.getAutomaticUpdates?.() === true
+    const automatic = this.isAutomaticDownloadAndInstallEnabled()
     this.sendStatus(automatic ? { ...status, installing: true } : status, { force: true })
     if (automatic) {
       this.quitAndInstall('automatic')
@@ -172,7 +172,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private canDownloadAutomatically(version: string): boolean {
     return (
       app.isPackaged &&
-      this.getAutomaticUpdates?.() === true &&
+      this.isAutomaticDownloadAndInstallEnabled() &&
       this.implicitInstallOnQuit &&
       this.automaticDownloadOfferVersion === version &&
       this.activeUpdateSource === 'release' &&
@@ -269,5 +269,10 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
 
   protected isQuittingForUpdate(): boolean {
     return this.quittingForUpdate
+  }
+
+  /** True once the native updater is closing windows to install; false during preflight, cleanup or deferred staging. */
+  isNativeUpdateInstallUnderWay(): boolean {
+    return this.quitAndInstallNativeInvoked && !this.isAwaitingMacStaging()
   }
 }

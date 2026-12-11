@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { AgentHookServerPaneSleep } from './server-pane-sleep'
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import {
@@ -14,6 +15,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../shared/worktree/id'
 import { isLocalHookConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { discardCodexPaneOwner } from '../../../shared/agent-hook-listener/providers/codex/codex-pane-transcript-retirement'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 
 import { endedPresenceOf } from './agent-exit-evidence'
@@ -148,9 +150,9 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
             ? endedPresenceOf(previous)
             : { agent: identityOf()?.status.agentType ?? 'unknown', ended: true }
           : undefined)
-      if (endedPresence) {
-        this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
-      }
+      const recorded = endedPresence
+        ? this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
+        : undefined
       if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
         untouched.push(resolvedPaneKey)
         continue
@@ -158,8 +160,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       const resumeRow = options?.preserveResumeIdentity
         ? this.toRetainedProviderSessionRow(previous)
         : null
-      const retained =
-        resumeRow && endedPresence ? { ...resumeRow, agentPresence: endedPresence } : resumeRow
+      const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
       clearPane(resolvedPaneKey)
       if (retained) {
         admitLegacyAgentStatus(
@@ -184,7 +185,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       return
     }
     const ownedByRemoved = (claim: { connectionId: string | null; worktreeId?: string }): boolean =>
-      Boolean(claim.worktreeId && worktreeIdsEqual(claim.worktreeId, worktreeId)) &&
+      worktreeIdsEqual(physicalWorkspaceOf(claim.worktreeId ?? ''), worktreeId) &&
       (!parsed ||
         (parsed.kind === 'ssh'
           ? claim.connectionId === parsed.targetId
@@ -269,10 +270,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
         statusChanged = true
         this.commitStatusRowMutation(deleted, undefined)
         if (deleted.payload.agentType === 'codex') {
-          // A replacement remote process may reuse the pane; discard the lost owner's children.
-          this.state.codexSubagentRosterByPaneKey.delete(paneKey)
-          this.state.codexLeadStateByPaneKey.delete(paneKey)
-          this.state.codexAsyncQuestionsByPaneKey.delete(paneKey)
+          discardCodexPaneOwner(this.state, paneKey)
         } else if (deleted.payload.agentType === 'claude') {
           this.state.claudeSubagentRosterByPaneKey.delete(paneKey)
           this.state.claudeLeadStateByPaneKey.delete(paneKey)

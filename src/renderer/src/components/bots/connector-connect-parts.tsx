@@ -1,13 +1,13 @@
-import React, { useEffect, useId, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ExternalLink, Loader2, Plus } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from './BotHowToAsk'
 import type { BotConnector } from './bot-connectors'
-import { BotAppBrandLogo } from './apps/BotAppBrandLogo'
+import { BotAppBrandLogo, BotAppBrandMark } from './apps/BotAppBrandLogo'
 import { BotAppLogoBadge } from './apps/BotAppStepParts'
 
 /** How long a trip waits before its `help` shows: past a normal sign-in, short of the trip's expiry. */
@@ -72,45 +72,6 @@ export function ConnectorMoreLink({ more }: { more: ConnectorMore }): React.JSX.
       {more.label}
       <ExternalLink />
     </Button>
-  )
-}
-
-/** One part of a setup screen under its label, e.g. Repositories or Workspace. */
-export function ConnectorSetupSection({
-  label,
-  children
-}: {
-  label: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  const headingId = useId()
-  return (
-    <section aria-labelledby={headingId} className="space-y-1.5">
-      <h3 id={headingId} className="text-xs font-medium">
-        {label}
-      </h3>
-      {children}
-    </section>
-  )
-}
-
-/** The rows a section lists, e.g. a GitHub install's repositories or the Linear workspace. */
-export function ConnectorSetupList({
-  items
-}: {
-  /** `tag`: a short mark after the label, e.g. New. */
-  items: readonly { key: string; icon: React.ReactNode; label: React.ReactNode; tag?: string }[]
-}): React.JSX.Element {
-  return (
-    <ul className="divide-y divide-border rounded-lg border border-border">
-      {items.map((item) => (
-        <li key={item.key} className="flex items-center gap-2.5 px-2.5 py-1.5 text-sm">
-          <span className="flex shrink-0 text-muted-foreground">{item.icon}</span>
-          <span className="min-w-0 flex-1 break-words">{item.label}</span>
-          {item.tag ? <Badge variant="outline">{item.tag}</Badge> : null}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -200,39 +161,90 @@ export function connectorSetupFor(bot: { name: string }, hostName: string | null
     : translate('bots.setup.for', 'for {{name}}', { name: bot.name, ...HOW_TO_ASK_ESCAPED })
 }
 
+/** An escaped intro (see HOW_TO_ASK_ESCAPED) as the plain text it reads as: entities decoded, inline
+ *  markup dropped, a line break or paragraph edge read as a space. The compact header shows and titles
+ *  this same string. */
+function plainIntro(intro: string): string {
+  // An inert parse: nothing in it runs or loads.
+  const body = new DOMParser().parseFromString(intro, 'text/html').body
+  for (const lineBreak of body.querySelectorAll('br')) {
+    lineBreak.replaceWith(' ')
+  }
+  for (const paragraph of body.querySelectorAll('p')) {
+    paragraph.before(' ')
+    paragraph.after(' ')
+  }
+  // HTML's own whitespace: runs collapse and the ends drop, but a no-break space stays as written.
+  return (body.textContent ?? '').replace(/[ \t\n\r\f]+/g, ' ').replace(/^ | $/g, '')
+}
+
 export function ConnectorSetupHeader({
   connector,
   title,
   intro,
   line,
-  done = false
+  done = false,
+  bare = false,
+  corner
 }: {
-  connector: Pick<BotConnector, 'id' | 'Icon'>
+  connector: { id: string; Icon: BotConnector['Icon'] }
   title: string
   /** Translated, with the text to type in <code>; see BotHowToAsk. */
   intro: string
   /** In place of `intro`, e.g. who signed in. */
   line?: React.ReactNode
   done?: boolean
+  /** The mark alone, with no tile, and a 12px line under the title. */
+  bare?: boolean
+  /** In place of the dialog's own corner button, centered on the title's line. */
+  corner?: React.ReactNode
 }): React.JSX.Element {
+  const compactIntro = bare && !line && intro ? plainIntro(intro) : null
+  const hasSubtitle = Boolean(line || intro)
   return (
     <DialogHeader>
-      <div className="flex items-center gap-3 text-left">
+      <div
+        className={
+          bare ? 'flex items-center gap-1.5 text-left' : 'flex items-center gap-3 text-left'
+        }
+      >
         <span aria-hidden className="relative shrink-0">
-          <BotAppBrandLogo app={connector} size="lg" />
-          {done ? <BotAppLogoBadge kind="done" /> : null}
-        </span>
-        <div className="min-w-0 flex-1 space-y-0.5 pr-6">
-          <DialogTitle>
-            <span className="block truncate" title={title}>
-              {title}
+          {bare ? (
+            <span className="flex size-8 items-center justify-center">
+              <BotAppBrandMark id={connector.id} className="size-6" />
             </span>
-          </DialogTitle>
-          <DialogDescription asChild>
-            <div className="break-words">
-              {line ?? (intro ? <BotHowToAsk text={intro} /> : null)}
+          ) : (
+            <BotAppBrandLogo app={connector} size="lg" />
+          )}
+          {done ? <BotAppLogoBadge kind="done" size={bare ? 'sm' : 'md'} /> : null}
+        </span>
+        <div className={cn('min-w-0 flex-1', hasSubtitle && 'space-y-0.5', !corner && 'pr-6')}>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <DialogTitle>
+                <span className="block truncate" title={title}>
+                  {title}
+                </span>
+              </DialogTitle>
             </div>
-          </DialogDescription>
+            {corner}
+          </div>
+          {hasSubtitle ? (
+            <DialogDescription asChild size={bare ? 'compact' : 'default'}>
+              {compactIntro !== null ? (
+                // Compact: one line of plain text; a long one ends in … with all of it as the tooltip.
+                <div className="min-w-0 truncate" title={compactIntro}>
+                  {compactIntro}
+                </div>
+              ) : (
+                <div className={bare ? 'min-w-0' : 'break-words'}>
+                  {line ?? (intro ? <BotHowToAsk text={intro} /> : null)}
+                </div>
+              )}
+            </DialogDescription>
+          ) : (
+            <DialogDescription className="sr-only">{title}</DialogDescription>
+          )}
         </div>
       </div>
     </DialogHeader>

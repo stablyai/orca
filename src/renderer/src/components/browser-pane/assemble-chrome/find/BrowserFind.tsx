@@ -6,6 +6,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import type { BrowserFindResultEvent, BrowserFindTarget } from './browser-find-target'
+import { subscribeBrowserFindFocus } from './browser-find-focus-request'
+import { BROWSER_FIND_BAR_ATTRIBUTE } from '../../annotate/palette/use-palette-top-offset'
 
 type BrowserFindProps = {
   browserPageId: string
@@ -96,14 +98,21 @@ export default function BrowserFind({
     }
   }, [requestQuery, safeFindInPage, isCurrentFind])
 
+  const focusInput = useCallback((): void => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+
   useEffect(() => {
     if (isOpen) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
+      focusInput()
     } else {
       safeStopFindInPage()
     }
-  }, [isOpen, safeStopFindInPage])
+  }, [isOpen, focusInput, safeStopFindInPage])
+
+  // Mod+F while the bar is open re-takes the keyboard, as in Chrome.
+  useEffect(() => subscribeBrowserFindFocus(browserPageId, focusInput), [browserPageId, focusInput])
 
   useEffect(() => {
     const wasOpen = wasOpenRef.current
@@ -181,13 +190,24 @@ export default function BrowserFind({
 
       if (e.key === 'Escape') {
         onClose()
-      } else if (e.key === 'Enter' && e.shiftKey) {
+      }
+    },
+    [onClose]
+  )
+
+  // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
+  const handleInputKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter') {
+        return
+      }
+      if (e.shiftKey) {
         findPrevious()
-      } else if (e.key === 'Enter') {
+      } else {
         findNext()
       }
     },
-    [onClose, findNext, findPrevious]
+    [findNext, findPrevious]
   )
 
   if (!isOpen) {
@@ -196,12 +216,14 @@ export default function BrowserFind({
 
   return (
     <div
+      {...{ [BROWSER_FIND_BAR_ATTRIBUTE]: '' }}
       className="absolute top-2 right-2 z-50 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800/95 px-2 py-1 shadow-lg backdrop-blur-sm"
       style={{ width: 300 }}
       onKeyDown={handleKeyDown}
     >
       <ImeInput
         ref={inputRef}
+        onKeyDown={handleInputKeyDown}
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}

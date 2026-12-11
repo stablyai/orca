@@ -17,6 +17,8 @@ export type NativeChatAgentProfile = {
   readsSkillFoldersOf?: readonly AgentType[]
   /** Other agents whose project skill folders, but not home ones, this agent also reads. */
   readsProjectSkillFoldersOf?: readonly AgentType[]
+  /** The agent never reads the shared `.agents/skills` roots (owner null). */
+  skipsSharedSkillFolders?: true
   /** OpenCode 1.x reports some skills as commands; 2.x reports none. Keep folder scans for running chats. */
   keepsScannedSkills?: true
   /** The agent's own harness expands a slash command out of the message text, so
@@ -48,9 +50,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     // App-server has no slash parser; the model owns goal tools and receives /goal objectives as prose.
     textDrivenCommands: ['goal']
   },
+  // Claude Code loads `.claude` skill folders and plugins only; OpenClaude also reads ~/.agents/skills.
   claude: {
     skillPrefix: '/',
     skillSourceOwner: 'claude',
+    skipsSharedSkillFolders: true,
     expandsSlashCommandsFromText: true
   },
   openclaude: {
@@ -66,10 +70,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     readsSkillFoldersOf: ['claude', 'codex', 'grok']
   },
   opencode2: OPENCODE_PROFILE,
-  // ACP reports built-in commands but no skills; the server never reads Gemini CLI's ~/.gemini/skills.
+  // agy reports its skills as commands; installed skills stay listed as skills beside them.
+  // agy also reads Gemini CLI's `~/.gemini/skills` (its chat homes link it).
   antigravity: {
     skillPrefix: '/',
     skillSourceOwner: 'antigravity',
+    readsSkillFoldersOf: ['gemini'],
     keepsScannedSkills: true
   },
   grok: {
@@ -96,18 +102,35 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillNamePrefix: 'skill:',
     readsSkillFoldersOf: ['claude']
   },
-  // Hermes' ACP sends an unregistered `/word` to the model as text, so a picked skill would not load.
-  hermes: null,
+  // Hermes loads ~/.hermes/skills (project roots require explicit trust); its ACP advertises
+  // built-ins only, so running chats keep the folder scan and deduplicate any reported skill rows.
+  hermes: {
+    skillPrefix: '/',
+    skillSourceOwner: 'hermes',
+    skipsSharedSkillFolders: true,
+    keepsScannedSkills: true
+  },
   // Both report their user and project skills as `skill:<name>`, at rest too.
   kimi: null,
-  // Kiro's ACP pushes its own slash commands for each session.
-  kiro: null,
+  // Kiro loads `.kiro/skills` only (never `.agents/skills`) and reports skills once a session starts.
+  kiro: {
+    skillPrefix: '/',
+    skillSourceOwner: 'kiro',
+    skipsSharedSkillFolders: true
+  },
   // Goose reports its skills as commands, at rest too.
   goose: null,
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
   'mimo-code': null,
-  omp: null,
+  // OMP expands `/skill:<name>` from its own roots, `.agents/skills`, and project folders of
+  // Claude, Codex, and OpenCode; once a session reports commands, that list stays authoritative.
+  omp: {
+    skillPrefix: '/',
+    skillSourceOwner: 'omp',
+    skillNamePrefix: 'skill:',
+    readsProjectSkillFoldersOf: ['claude', 'codex', 'opencode']
+  },
   // No folder scan until Gemini's ACP is checked to load a picked skill.
   gemini: null,
   // Droid reports skills only once a session starts, so resting chats rely on the scan.
@@ -128,21 +151,34 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   codebuddy: {
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
-  }
+  },
+  // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
+  dsh: {
+    skillPrefix: '/',
+    skillSourceOwner: 'dsh',
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  },
+  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
+  'qoder-cn': null
 }
 
-/** Whether `skill` under `source` reaches `profile`'s agent: shared roots, its own, and the skill
- *  folders of agents it also reads, without their plugins or the skills they bundle. */
+/** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets
+ *  `skipsSharedSkillFolders`, its own, and the skill folders of agents it also reads, without their
+ *  plugins or the skills they bundle. */
 export function readsSkillSource(
   profile: Pick<
     NativeChatAgentProfile,
-    'skillSourceOwner' | 'readsSkillFoldersOf' | 'readsProjectSkillFoldersOf'
+    | 'skillSourceOwner'
+    | 'readsSkillFoldersOf'
+    | 'readsProjectSkillFoldersOf'
+    | 'skipsSharedSkillFolders'
   >,
   source: Pick<SkillDiscoverySource, 'owner' | 'sourceKind' | 'readers'>,
   skill: Pick<DiscoveredSkill, 'sourceKind'>
 ): boolean {
   if (source.owner === null) {
-    return true
+    return profile.skipsSharedSkillFolders !== true
   }
   if (source.owner === profile.skillSourceOwner) {
     return source.readers !== 'borrowers'

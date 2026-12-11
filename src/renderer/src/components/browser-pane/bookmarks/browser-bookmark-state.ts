@@ -2,13 +2,16 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import { useAppStore } from '@/store/index'
 import { findPage, findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
-import { getBrowserSessionProfileHostId } from '@/store/slices/browser/hosts/browser-host-state'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  getExecutionHostIdForWorktree,
+  runtimeEnvironmentIdOrLocalUnlessTwin
+} from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import {
-  parseExecutionHostId,
+  toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
 import {
   browserBookmarkScopeKey,
   type BrowserBookmark,
@@ -60,17 +63,20 @@ export function useBrowserBookmarks(pageId: string) {
   const workspace = useAppStore((state) =>
     page ? findWorkspace(state.browserTabsByWorktree, page.workspaceId) : null
   )
+  const runtimeEnvironmentId = useAppStore((state) =>
+    page
+      ? getBrowserPageRuntimeEnvironmentId(
+          page,
+          runtimeEnvironmentIdOrLocalUnlessTwin(state, page.worktreeId)
+        )
+      : null
+  )
   const hostKey = useAppStore((state) => {
     if (!page) {
       return null
     }
-    const profileHost = getBrowserSessionProfileHostId(
-      state,
-      page.worktreeId,
-      page.browserRuntimeEnvironmentId
-    )
-    if (parseExecutionHostId(profileHost)?.kind === 'runtime') {
-      return profileHost
+    if (runtimeEnvironmentId) {
+      return toRuntimeExecutionHostId(runtimeEnvironmentId)
     }
     const route = resolveSshWorkspaceBrowserRouteEligibility(
       getExecutionHostIdForWorktree(state, page.worktreeId),
@@ -79,7 +85,7 @@ export function useBrowserBookmarks(pageId: string) {
     )
     return route?.eligible ? toSshExecutionHostId(route.targetId) : null
   })
-  const handleProfileId = useServerBrowserPageProfileId(pageId)
+  const handleProfileId = useServerBrowserPageProfileId(pageId, runtimeEnvironmentId)
   const profileId = workspace ? (handleProfileId ?? workspace.sessionProfileId ?? 'default') : null
   const scope = useMemo<BrowserBookmarkScope | null>(
     () => (profileId === null ? null : [hostKey, profileId]),

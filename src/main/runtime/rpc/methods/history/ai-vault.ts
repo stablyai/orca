@@ -12,6 +12,7 @@ import {
   sessionSearchServiceStatus
 } from '../../../../ai-vault-search/session-search-service-registry'
 import { defineMethod } from '../../core'
+import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/session-list-fingerprint'
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
 import { copyStructuredChatConversation } from '../../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
@@ -21,11 +22,12 @@ import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { describeAiVaultScanError } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
 import {
   assertLegacyAiVaultResumeAllowed,
+  finalizeUnprojectedSearchResponse,
   projectStructuredAiVaultSessions,
   searchWithStructuredOwners
 } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import {
-  ensureStructuredAgentSessionHostUnlessRefused,
+  ensurePersistedStructuredAgentSessionHostUnlessRefused,
   tryEnsureStructuredAgentSessionHostForResume
 } from '../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
@@ -46,24 +48,29 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.searchSessions',
     requires: ['sessionSearch'],
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultSearchRequestSchema,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
-      const response = searchSessionService(params, transport)
-      // A client that reads no structured sessions keeps the transcript hit, as before.
+      const response = searchSessionService(params, transport, undefined, { redact: false })
+      // Suppress unowned journal hits before transport redaction strips source.filePath.
       return supportsStructuredAgentSessions(context)
         ? searchWithStructuredOwners(response, {
-            ensureHost: () => context.runtime.ensureStructuredAgentSessionHost(),
+            ensureHost: () =>
+              ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+                context.runtime.ensureStructuredAgentSessionHost()
+              ),
             transport,
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
           })
-        : response
+        : finalizeUnprojectedSearchResponse(await response, transport)
     }
   }),
   defineMethod({
     name: 'aiVault.searchStatus',
     requires: ['sessionSearch'],
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultSearchStatusRequestSchema,
     handler: (params, { clientKind }) =>
       sessionSearchServiceStatus(params, sessionSearchTransportForClient(clientKind))
@@ -72,6 +79,7 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.setSearchEnabled',
     requires: ['sessionSearch'],
     permission: 'settings-write',
+    share: 'not-shared',
     params: AiVaultSetSearchEnabledParamsSchema,
     handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
       // Only authenticated paired clients may flip host consent; local callers write settings directly.
@@ -91,6 +99,7 @@ export const AI_VAULT_METHODS = [
   defineMethod({
     name: 'aiVault.resolveSessionTitles',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultSessionTitlesParams,
     handler: (params, { runtime, signal }) =>
       runtime.resolveAiVaultSessionTitles(params.requests, signal)
@@ -98,9 +107,10 @@ export const AI_VAULT_METHODS = [
   defineMethod({
     name: 'aiVault.listSessions',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultListSessionsParams,
     handler: async (params, { runtime, clientKind, clientCapabilities, signal }) => {
-      await ensureStructuredAgentSessionHostUnlessRefused(() =>
+      await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       )
       let result
@@ -124,8 +134,11 @@ export const AI_VAULT_METHODS = [
         throw new Error(describeAiVaultScanError(String(error)))
       }
       // Web clients have no parent retagging, so stamp sessions with the runtime host they addressed.
-      const projected = projectStructuredAiVaultSessions(result, (agent) =>
-        clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent)
+      const projected = projectStructuredAiVaultSessions(
+        result,
+        (agent) => clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent),
+        // Others keep a row per conversation: old Show more counts rows; plugin resume guards match by id.
+        clientCapabilities?.includes(AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY) === true
       )
       return conditionalAiVaultListResult(
         params.executionHostId
@@ -139,6 +152,7 @@ export const AI_VAULT_METHODS = [
   defineMethod({
     name: 'aiVault.prepareSessionResume',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultPrepareSessionResumeParams,
     handler: async (params, { runtime }) => {
       if ('sourceChat' in params) {
@@ -157,10 +171,13 @@ export const AI_VAULT_METHODS = [
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
       if (!isWslUncPath(args.filePath)) {
-        const ensureHost = () => runtime.ensureStructuredAgentSessionHost()
+        const ensureHost = () =>
+          ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+            runtime.ensureStructuredAgentSessionHost()
+          )
         await (args.codexHome === null && !args.fork
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
-          : ensureStructuredAgentSessionHostUnlessRefused(ensureHost))
+          : ensureHost())
         assertLegacyAiVaultResumeAllowed(args)
       }
       return (
@@ -171,18 +188,21 @@ export const AI_VAULT_METHODS = [
   defineMethod({
     name: 'aiVault.prepareSessionHandoff',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultPrepareSessionHandoffParams,
     handler: (params) => writeAiVaultSessionHandoffSnapshot(params)
   }),
   defineMethod({
     name: 'aiVault.prepareSessionHandoffPrompt',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultPrepareSessionHandoffPromptParams,
     handler: (params) => prepareAiVaultSessionHandoffPrompts(params)
   }),
   defineMethod({
     name: 'aiVault.deleteSession',
     permission: 'workspace',
+    share: 'not-shared',
     params: AiVaultDeleteSessionParams,
     handler: (params, { runtime }) => runtime.deleteAiVaultSession(params)
   })

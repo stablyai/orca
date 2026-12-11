@@ -7,6 +7,10 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
+import {
+  addBotItemViewReread,
+  rereadBotItemViews
+} from '../../../../../shared/bots/bot-item-view-rereads'
 import { showBotItem } from './use-bot-items'
 
 export type BotItemViewRead = {
@@ -14,6 +18,8 @@ export type BotItemViewRead = {
   events: BotItemEvent[]
   /** False while the item shows from its list row and its Activity is still being read. */
   eventsRead: boolean
+  /** True once this view's own read has landed; a reopened item paints first from an older read. */
+  refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
   failed: boolean
@@ -46,6 +52,11 @@ function keepShown(key: string, loaded: Loaded | null): void {
   }
 }
 
+/** Re-reads what changed on the item in each of its open views, as a host's change notice does. */
+export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
+  rereadBotItemViews(`${hostId}\0${id}\0${uid}`)
+}
+
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
 export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
   const { hostId, id } = bot
@@ -57,6 +68,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   )
   const [failed, setFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
   useLayoutEffect(() => {
@@ -108,6 +120,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
+          // Why: a change during this read is read next; until then this read may be stale.
+          if (!again) {
+            setRefreshed(true)
+          }
         }
       } catch (error) {
         if (live && isItemGone(error)) {
@@ -127,13 +143,16 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       }
     }
     void read()
+    // Automations too: a linked wait that ends or is cancelled leaves the header.
     const stop = onBotsChanged(() => void read(), hostId, {
       botId: id,
-      kinds: ['items', 'workers']
+      kinds: ['items', 'workers', 'automations']
     })
+    const stopReread = addBotItemViewReread(`${hostId}\0${id}\0${uid}`, () => void read())
     return () => {
       live = false
       stop()
+      stopReread()
     }
   }, [hostId, id, uid, attempt])
 
@@ -164,6 +183,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     item: loaded?.item ?? null,
     events: loaded?.events ?? [],
     eventsRead: loaded?.eventsRead ?? false,
+    refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
     failed: failed && !deleted,
     deleted,

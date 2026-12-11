@@ -1,250 +1,232 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { workerDockKindLabel, workerDockStateLabel } from './worker-dock-labels'
+import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+import {
+  workerDockKindLabel,
+  workerDockSpokenTitle,
+  workerDockStateLabel
+} from './worker-dock-labels'
 import { memo } from 'react'
-import { Circle, CircleAlert, CircleDashed, CircleHelp, CirclePause, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { WorkerDockRowAction } from './WorkerDockRowAction'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
-import { formatCompactDuration } from '../../../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { cn } from '@/lib/class-names'
+import { WorkerDockRowAction } from './WorkerDockRowAction'
+import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { workerDockGlyph } from './worker-dock-card-order'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
+import {
+  NativeChatEventIcon,
+  type NativeChatEventBadge
+} from '../../../messages/events/NativeChatEventRow'
+import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { subagentModelLabel } from '../../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
 
-function Age({ at, visible, fit }: { at: number | null; visible: boolean; fit?: boolean }) {
-  const t = useTranslate()
+export type WorkerDockRowView = WorkerDockEntry & {
+  retired?: boolean
+  providerId?: string
+  /** A modern command row's exact child invocation, pinned when its dialog opens. */
+  commandDetail?: AgentSessionCommandDetailTuple
+  /** The open question a needs-you worker asked: the row's title while it waits. */
+  question?: string
+}
+
+/** What a row and the pill call the worker: its question while it waits on you, else its title. */
+export function workerDockRowTitle(row: WorkerDockRowView): string {
+  return (row.state === 'needs-you' && row.question) || row.title || row.name
+}
+
+function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
+  switch (row && workerDockGlyph(row)) {
+    case 'ask':
+      return 'needs-input'
+    case 'running':
+      return 'running'
+    case 'failed':
+      return 'failed'
+    case 'queued':
+      return 'queued'
+    case 'done':
+      return 'done'
+    case undefined:
+      return null
+  }
+}
+
+function workerDockAgentLabel(agent: AgentType | null | undefined): string {
+  return formatAgentTypeLabel(agent)
+}
+
+function Age({ at, visible }: { at: number | null; visible: boolean }) {
   const locale = useIntlLocale()
   const label = useNowSnapshot(
     30_000,
-    (now) => (at === null ? '—' : formatShortTimeAgo(at, now)),
+    (now) => (at === null ? '' : formatUiShortTimeAgo(at, locale, now)),
     visible && at !== null
   )
-  return (
-    <span
-      className={cn(
-        'shrink-0 text-right text-xs tabular-nums text-muted-foreground',
-        !fit && 'w-11'
-      )}
-      title={
-        at === null
-          ? t('components.native-chat.workerDock.timeUnavailable', 'Status time unavailable')
-          : new Date(at).toLocaleString(locale)
-      }
-    >
+  return at === null ? null : (
+    <span className="tabular-nums" title={new Date(at).toLocaleString(locale)}>
       {label}
     </span>
   )
 }
-export type WorkerDockRowView = WorkerDockEntry & {
-  retired?: boolean
-  providerId?: string
-  /** The open question a needs-you worker asked, shown in full on the lead row. */
-  question?: string
-}
+
+/** One panel row: status mark, title and age, over a state other than plain running or its note
+ *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+ *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
+  id,
   row,
-  narrow,
-  compact = false,
-  lead = false,
   mixed,
-  modelColumn,
   visible,
   pending,
   onOpen,
   onAction
 }: {
-  row: WorkerDockRowView
-  narrow: boolean
-  compact?: boolean
-  /** The newest needs-attention row: its full question and its action, not one truncated line. */
-  lead?: boolean
+  /** The identity's id, for a row whose details are still loading. */
+  id?: string
+  row: WorkerDockRowView | undefined
   mixed: boolean
-  modelColumn: boolean
   visible: boolean
   pending: boolean
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
 }) {
   const t = useTranslate()
-  const locale = useIntlLocale()
-  const elapsed = useNowSnapshot(
-    30_000,
-    (now) => (row.startedAt === null ? '' : formatCompactDuration(now - row.startedAt)),
-    visible && row.startedAt !== null && row.state === 'running'
-  )
-  const failed = row.state === 'failed' || row.state === 'unexpected'
-  const state = row.retired
-    ? t('components.native-chat.workerDock.doneResult', 'Done · open result')
-    : workerDockStateLabel(t, row.state)
-  const stateTone = failed
-    ? 'text-destructive'
-    : row.state === 'needs-you'
-      ? 'text-chat-warning'
-      : 'text-muted-foreground'
-  const Icon = failed
-    ? CircleAlert
-    : row.state === 'needs-you'
-      ? CircleHelp
-      : row.state === 'idle'
-        ? CirclePause
-        : row.state === 'running' ||
-            row.state === 'starting' ||
-            row.state === 'stopping' ||
-            row.state === 'saving'
-          ? Loader2
-          : row.state === 'unavailable'
-            ? CircleDashed
-            : Circle
-  const tooltip = `${row.name} · ${row.title}${row.model ? ` · ${row.model}` : ''}${row.startedAt ? t('components.native-chat.workerDock.startedAt', ' · Started {{time}} · {{elapsed}} elapsed', { time: new Date(row.startedAt).toLocaleString(locale), elapsed }) : ''}${t('components.native-chat.workerDock.contactUnavailable', ' · Last confirmed contact unavailable')}`
-  const reason =
-    (failed || row.state === 'unavailable' || row.state === 'stopping') && row.reason
-      ? row.reason
-      : null
-  const icon = (
-    <Icon
-      aria-hidden="true"
-      className={cn(
-        'mt-0.5 size-4 shrink-0',
-        stateTone,
-        (row.state === 'running' || row.state === 'starting' || row.state === 'stopping') &&
-          !row.retired &&
-          'animate-spin motion-reduce:animate-none'
-      )}
-    />
-  )
+  const rowId = row?.id ?? id ?? ''
+  const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
+  const title = row ? workerDockRowTitle(row) : loading
+  const activity = row ? workerDockActivityBadge(row) : null
+  const state = activity
+    ? workerActivityBadgeLabel(activity, t)
+    : row
+      ? workerDockStateLabel(t, row.state)
+      : ''
+  // A remote chat's worker is shown, not driven, here: its label says where to act instead.
+  const remote =
+    row?.kind === 'worker' && row.ownerActionsAvailable === false
+      ? t(
+          'components.native-chat.workerDock.remoteOwner',
+          'Stop or clear this from the computer it runs on'
+        )
+      : ''
+  const progressNote =
+    row &&
+    !row.retired &&
+    row.state !== 'failed' &&
+    row.state !== 'unexpected' &&
+    row.state !== 'stopping' &&
+    row.progressNote
+      ? row.progressNote
+      : ''
+  const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  const label = [
+    mixed && row ? workerDockKindLabel(t, row.kind) : '',
+    row ? workerDockSpokenTitle(row.kind, title) : title,
+    row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '',
+    state,
+    progress,
+    remote
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  // Line 2 only when it says something the icon and title do not: a state other than plain running,
+  // else its note (the label above also says when the note was written).
+  const detail = row && row.state !== 'running' ? state : progressNote
   return (
     <div
-      data-worker-dock-row={row.id}
-      data-worker-dock-lead={lead ? '' : undefined}
-      className="group/worker relative flex min-w-0 items-start text-foreground"
+      data-worker-dock-row={rowId}
+      data-worker-dock-state={row?.state ?? 'loading'}
+      // `isolate` keeps the status mark's z-index (below) inside this row.
+      className="group/worker relative isolate flex min-w-0 rounded-md text-foreground hover:bg-accent has-focus-visible:bg-accent"
     >
-      {lead ? (
-        <div
-          className={cn(
-            'flex min-w-0 flex-1 items-start gap-2 py-2 pl-4',
-            narrow ? 'pr-0' : 'pr-4'
-          )}
-          title={row.question ? `${row.question}\n${tooltip}` : tooltip}
-        >
-          {icon}
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-            <div className="flex w-full min-w-0 items-baseline gap-2">
-              <span className="max-w-30 shrink-0 truncate text-sm font-medium">{row.name}</span>
-              <span
-                data-worker-dock-state=""
-                className={cn('min-w-0 flex-1 truncate text-xs', stateTone)}
+      {/* The open button stretches over the whole row, so a press anywhere but the action opens it. */}
+      <ActivityRowButton
+        data-worker-dock-open={rowId}
+        aria-label={label}
+        aria-disabled={row ? undefined : true}
+        className={cn(
+          detail ? 'py-2' : 'py-1.5',
+          'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
+        )}
+        onClick={(event) => {
+          if (row) {
+            onOpen(row, event.currentTarget)
+          }
+        }}
+        icon={
+          // Painted last in the row (above the action's z-10): the running spinner is its own
+          // compositor layer, and whatever the row paints after it moves into a separate layer, so
+          // the row's hover fill could show in two halves. Decorative: a press reaches the row.
+          <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
+            {row?.kind === 'worker' ? (
+              <NativeChatEventIcon
+                badge={activity ?? workerDockBadge(row)}
+                badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
               >
-                {mixed ? `${workerDockKindLabel(t, row.kind)} · ` : ''}
-                {state}
-              </span>
-              <Age at={row.changedAt} visible={visible} fit />
-            </div>
-            <p
-              data-worker-dock-question=""
-              className={cn('text-sm break-words', compact ? 'line-clamp-2' : 'line-clamp-3')}
-            >
-              {row.question ?? row.title}
-            </p>
-            {reason ? (
-              <p data-worker-dock-reason="" className="line-clamp-2 text-xs text-muted-foreground">
-                {reason}
-              </p>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              data-worker-dock-open={row.id}
-              aria-label={t('components.native-chat.workerDock.showName', 'Show {{name}}', {
-                name: row.name
-              })}
-              onClick={(event) => onOpen(row, event.currentTarget)}
-            >
-              {t('components.native-chat.workerDock.show', 'Show')}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          data-worker-dock-open={row.id}
-          className={cn(
-            'flex min-w-0 flex-1 items-start gap-2 px-4 py-2 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-            narrow ? 'pr-0' : 'items-center'
-          )}
-          aria-label={`${row.name} · ${row.title} · ${state}${row.reason ? ` · ${row.reason}` : ''}`}
-          title={tooltip}
-          onClick={(event) => onOpen(row, event.currentTarget)}
-        >
-          {icon}
+                <AgentTypeIcon agentType={row.agent ?? null} size={14} />
+              </NativeChatEventIcon>
+            ) : (
+              <WorkerDockGlyph glyph={row ? workerDockGlyph(row) : 'queued'} />
+            )}
+          </span>
+        }
+        title={
+          // A command reads as mono; a loading row is muted.
           <span
             className={cn(
-              'min-w-0 flex-1',
-              !narrow && 'flex items-center gap-2',
-              compact && narrow && 'flex flex-wrap items-baseline gap-x-2'
+              row?.kind === 'command' && 'font-mono text-xs font-normal',
+              !row && 'text-muted-foreground'
             )}
           >
-            <span
-              className={cn(
-                'flex min-w-0 gap-x-2',
-                narrow ? (compact ? 'contents' : 'flex-col') : 'flex-1 items-baseline'
-              )}
-            >
-              <span className="max-w-30 shrink-0 truncate text-sm font-medium">{row.name}</span>
-              <span
-                className={cn(
-                  'min-w-0 text-sm',
-                  narrow ? (compact ? 'hidden' : 'line-clamp-1') : 'truncate'
-                )}
-              >
-                {row.title}
-              </span>
-            </span>
-            <span
-              className={cn(
-                !narrow && 'flex min-w-0 items-baseline gap-2',
-                compact && narrow && 'contents'
-              )}
-            >
-              {mixed || row.state !== 'running' || row.retired ? (
-                <span
-                  data-worker-dock-state=""
-                  className={cn(
-                    'text-xs',
-                    stateTone,
-                    narrow ? (compact ? 'shrink-0' : 'block') : 'max-w-40 truncate'
-                  )}
-                >
-                  {mixed ? `${workerDockKindLabel(t, row.kind)} · ` : ''}
-                  {row.state === 'running' && !row.retired ? '' : state}
-                </span>
-              ) : null}
-              {reason ? (
-                <span
-                  data-worker-dock-reason=""
-                  className={cn(
-                    'text-xs text-muted-foreground',
-                    narrow
-                      ? compact
-                        ? 'w-full line-clamp-2'
-                        : 'block line-clamp-2'
-                      : 'min-w-0 max-w-48 truncate'
-                  )}
-                >
-                  {reason}
-                </span>
-              ) : null}
-            </span>
+            {title}
           </span>
-          {modelColumn && !narrow ? (
-            <span className="max-w-25 truncate text-xs text-muted-foreground">
-              {row.model ? subagentModelLabel(row.model) : '—'}
+        }
+        meta={
+          row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
+        }
+        // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
+        metaClassName={
+          pending
+            ? 'group-has-[[data-worker-dock-action]]/worker:invisible'
+            : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
+        }
+        detail={
+          detail ? (
+            <span
+              data-worker-dock-detail=""
+              className="block truncate text-2xs text-muted-foreground"
+            >
+              {detail}
             </span>
-          ) : null}
-          <Age at={row.changedAt} visible={visible} />
-        </button>
-      )}
-      <WorkerDockRowAction row={row} narrow={narrow} pending={pending} onAction={onAction} />
+          ) : undefined
+        }
+      />
+      {/* Over the age on hover or focus, so at rest the title has the row's whole width. At rest it
+          is transparent and takes no presses (a press there opens the row), but stays in the
+          accessibility tree and the tab order; focus inside the row shows it. */}
+      <div
+        data-worker-dock-hover=""
+        className={cn(
+          // Empty (no action applies), it draws nothing, so it never covers the age.
+          'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
+          // Centered on a one-line row, so a touch-sized action stays inside it.
+          detail ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+          pending
+            ? 'opacity-100 [&>*]:pointer-events-auto'
+            : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
+              // hover: none with a mouse attached, and the action would then be focus-only.
+              'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>*:not(svg)]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>*:not(svg)]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>*:not(svg)]:pointer-events-auto'
+        )}
+      >
+        {row ? <WorkerDockRowAction row={row} pending={pending} onAction={onAction} /> : null}
+      </div>
     </div>
   )
 })

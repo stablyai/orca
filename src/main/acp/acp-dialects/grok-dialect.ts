@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification, AcpHookBlock } from './acp-dialect'
-import type { AvailableCommand } from '../generated/acp-protocol.generated'
+import type { AvailableCommand, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { grokRequest, grokSettleRequest } from './grok-requests'
+import { grokBilledUsed, grokLiveContextUsage, grokResponded } from './grok-context-usage'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
 import { grokModelEfforts } from './grok-model-catalog'
 import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
@@ -10,35 +12,47 @@ import { grokSubagentStop } from './grok-subagent-stop'
 import { grokThreadGoalReport } from './grok-goal-updates'
 import { grokBackgroundTaskStop } from './grok-background-task-stop'
 
-const tokenCount = z.number().int().nonnegative()
-const toolMetaSchema = z.object({ 'x.ai/tool': z.object({ name: z.string().min(1) }) })
-const turnMetaSchema = z.looseObject({
-  promptId: z.string().optional(),
-  turnStartMs: tokenCount.optional()
-})
-const completionSchema = z.looseObject({
-  sessionUpdate: z.literal('turn_completed'),
-  prompt_id: z.string(),
-  stop_reason: z.string(),
-  agent_result: z.string().nullish(),
-  elapsed_ms: tokenCount.optional()
-})
-const retrySchema = z.looseObject({
-  sessionUpdate: z.literal('retry_state'),
-  type: z.string(),
-  message: z.string().optional()
-})
-const promptCompleteSchema = z.looseObject({
-  sessionId: z.string(),
-  promptId: z.string(),
-  stopReason: z.string(),
-  agentResult: z.string().nullish()
-})
-const hookDeniedSchema = z.looseObject({
-  cancellationCategory: z.literal('HookDenied'),
-  cancellationContext: z.looseObject({ reason: z.string().optional() }).nullish()
-})
-const promptErrorDataSchema = z.looseObject({ message: z.string() })
+const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
+const toolMetaSchema = lazyZodSchema(() =>
+  z.object({ 'x.ai/tool': z.object({ name: z.string().min(1) }) })
+)
+const turnMetaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    promptId: z.string().optional(),
+    turnStartMs: tokenCount.optional()
+  })
+)
+const completionSchema = lazyZodSchema(() =>
+  z.looseObject({
+    sessionUpdate: z.literal('turn_completed'),
+    prompt_id: z.string(),
+    stop_reason: z.string(),
+    agent_result: z.string().nullish(),
+    elapsed_ms: tokenCount.optional()
+  })
+)
+const retrySchema = lazyZodSchema(() =>
+  z.looseObject({
+    sessionUpdate: z.literal('retry_state'),
+    type: z.string(),
+    message: z.string().optional()
+  })
+)
+const promptCompleteSchema = lazyZodSchema(() =>
+  z.looseObject({
+    sessionId: z.string(),
+    promptId: z.string(),
+    stopReason: z.string(),
+    agentResult: z.string().nullish()
+  })
+)
+const hookDeniedSchema = lazyZodSchema(() =>
+  z.looseObject({
+    cancellationCategory: z.literal('HookDenied'),
+    cancellationContext: z.looseObject({ reason: z.string().optional() }).nullish()
+  })
+)
+const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ message: z.string() }))
 // Grok's code for an HTTP 429; /compact keeps it when it wraps the error.
 const RATE_LIMITED_ERROR_CODE = -32003
 const FAILED_STOP_REASONS = ['error', 'rate_limit']
@@ -47,27 +61,22 @@ const SESSION_NOTIFICATIONS = ['x.ai/session_notification', 'x.ai/session/update
 function failureDetail(stopReason: string, result: string | null | undefined): string | undefined {
   return FAILED_STOP_REASONS.includes(stopReason) && result?.trim() ? result : undefined
 }
-const responseSchema = z.object({
-  sessionUpdate: z.literal('response_completed'),
-  usage: z.object({
-    input_tokens: tokenCount,
-    output_tokens: tokenCount.default(0),
-    cache_read_input_tokens: tokenCount.default(0),
-    cache_creation_input_tokens: tokenCount.default(0)
+const queueSchema = lazyZodSchema(() =>
+  z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
+)
+const modelsSchema = lazyZodSchema(() =>
+  z.object({
+    currentModelId: z.string().optional(),
+    availableModels: z
+      .array(
+        z.object({
+          modelId: z.string(),
+          _meta: z.object({ totalContextTokens: z.number().int().positive() }).optional()
+        })
+      )
+      .optional()
   })
-})
-const queueSchema = z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
-const modelsSchema = z.object({
-  currentModelId: z.string().optional(),
-  availableModels: z
-    .array(
-      z.object({
-        modelId: z.string(),
-        _meta: z.object({ totalContextTokens: z.number().int().positive() }).optional()
-      })
-    )
-    .optional()
-})
+)
 
 function contextWindow(models: unknown): number | undefined {
   const parsed = modelsSchema.safeParse(models)
@@ -184,16 +193,18 @@ function notification(
   }
   const meta = turnMetaSchema.safeParse(envelope._meta)
   const completion = completionSchema.safeParse(envelope.update)
-  const response = responseSchema.safeParse(envelope.update)
+  const responded = grokResponded(envelope.update)
   // Exhausted retries have no turn ID; attach their failure to the running turn.
   const retry = retrySchema.safeParse(envelope.update)
   const retryFailure =
     retry.success && retry.data.type === 'failed' && retry.data.message?.trim()
       ? retry.data.message
       : undefined
-  if (method !== 'session/update' && !completion.success && !response.success && !retryFailure) {
+  if (method !== 'session/update' && !completion.success && !responded && !retryFailure) {
     return { disposition: 'ignore' }
   }
+  const usage = grokLiveContextUsage(envelope._meta, at)
+  const billed = responded ? grokBilledUsed(envelope.update, at) : undefined
   const turn = completion.success
     ? completion.data.prompt_id
     : meta.success
@@ -206,31 +217,35 @@ function notification(
     replay: envelope._meta?.isReplay === true,
     ...(completion.success ? { end: completionEnd(completion.data, envelope._meta) } : {}),
     ...(retryFailure ? { failureDetail: retryFailure } : {}),
-    ...(response.success
-      ? {
-          usage: {
-            used: {
-              kind: 'estimate',
-              capturedAt: at,
-              usage: {
-                inputTokens: response.data.usage.input_tokens,
-                outputTokens: response.data.usage.output_tokens,
-                cacheReadInputTokens: response.data.usage.cache_read_input_tokens,
-                cacheCreationInputTokens: response.data.usage.cache_creation_input_tokens
-              }
-            }
-          }
-        }
-      : {})
+    ...(usage ? { usage } : {}),
+    ...(responded ? { responded: true } : {}),
+    ...(billed ? { billedUsed: billed } : {})
   }
 }
 
-const initializeCommandsSchema = z.looseObject({
-  _meta: z.looseObject({
-    grokShell: z.literal(true),
-    availableCommands: z.array(z.looseObject({ name: z.string() }))
+// Running chunks report 0; a run with no exit status (spawn error, signal, timeout, backgrounded) reports -1.
+const bashResultSchema = lazyZodSchema(() =>
+  z.looseObject({ type: z.literal('Bash'), exit_code: z.number().int().nonnegative().safe() })
+)
+
+function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
+  if (update.status !== 'completed' && update.status !== 'failed') {
+    return update
+  }
+  const result = bashResultSchema.safeParse(update.rawOutput)
+  return result.success
+    ? { ...update, rawOutput: { ...result.data, exitCode: result.data.exit_code } }
+    : update
+}
+
+const initializeCommandsSchema = lazyZodSchema(() =>
+  z.looseObject({
+    _meta: z.looseObject({
+      grokShell: z.literal(true),
+      availableCommands: z.array(z.looseObject({ name: z.string() }))
+    })
   })
-})
+)
 // Initialize lists only built-ins; a skill or workflow that takes a session-gated built-in's name carries these.
 const OTHER_ORIGIN_META = ['path', 'scope', 'workflowSource']
 
@@ -247,7 +262,11 @@ function grokBuiltinCommands(initialized: unknown): (command: AvailableCommand) 
 export const GROK_ACP_DIALECT: AcpDialect = {
   subagentStop: grokSubagentStop,
   backgroundTaskStop: grokBackgroundTaskStop,
+  // Grok queues its own task-completed turn when a background task finishes.
+  wakesOnBackgroundExit: true,
   injectedPromptIdentity: true,
+  diffNullOldTextIsNewFile: true,
+  normalizeToolUpdate,
   toolName: (update) => {
     const parsed = toolMetaSchema.safeParse(update._meta)
     return parsed.success ? parsed.data['x.ai/tool'].name : undefined
@@ -267,6 +286,9 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   modelEfforts: grokModelEfforts,
   builtinCommands: grokBuiltinCommands,
   hookBlock,
+  promptUsage: grokLiveContextUsage,
+  usageAwaitsResponse: true,
+  compactionUsageIsStale: true,
   promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
   promptFailure: (error) =>
     error.code === RATE_LIMITED_ERROR_CODE ? { stopReason: 'rate_limit' } : undefined,

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '../../../index'
 import type { AppState } from '../../../types'
-import { rightSidebarShowsPullRequestData } from '../../../../components/right-sidebar/visibility/right-sidebar-visibility'
+import {
+  canShowRightSidebarForView,
+  rightSidebarShowsPullRequestData
+} from '../../../../components/right-sidebar/visibility/right-sidebar-visibility'
 import { findWorktreeById, buildPRRefreshCandidate } from '../../../github/refresh/worktree-refresh'
 import { getHostedReviewCacheKey } from '../hosted-review-cache-identity'
 import { getVisibleHostedReviewWorkspaces } from './visible-hosted-review-refresh-targets'
+import { dropBridgeWhileInactive, followActiveForBridgeRows } from './bridge-review-blur-pause'
 import { shouldCoordinateVisibleGitHubReview } from './visible-hosted-review-refresh-ownership'
 import { getPRRefreshRuntimeRepoTarget } from '../../../github/repositories/repository-routing'
 import { reviewForegroundFreshnessMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -15,6 +19,12 @@ import {
 
 function visibleReviewWorkspacesForState(state: AppState) {
   const ids = new Set(state.visibleReviewCardWorktreeIds ?? [])
+  // The item page is in the right sidebar, which these views hide.
+  if (canShowRightSidebarForView(state.activeView)) {
+    for (const id of state.visibleItemPageReviewWorktreeIds ?? []) {
+      ids.add(id)
+    }
+  }
   if (state.activeWorktreeId && rightSidebarShowsPullRequestData(state)) {
     ids.add(state.activeWorktreeId)
   }
@@ -24,7 +34,9 @@ function visibleReviewWorkspacesForState(state: AppState) {
 }
 
 export function visibleReviewWorktreeIdsForState(state: AppState): string[] {
-  return [...new Set(visibleReviewWorkspacesForState(state).map(({ worktree }) => worktree.id))]
+  // Main's coordinator polls these rows itself, so bridge rows leave the report while inactive.
+  const workspaces = dropBridgeWhileInactive(visibleReviewWorkspacesForState(state))
+  return [...new Set(workspaces.map(({ worktree }) => worktree.id))]
 }
 
 function reportIdentity(state: AppState): string {
@@ -71,6 +83,7 @@ const REPORT_INPUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarTab',
   'visibleReviewCardWorktreeIds',
+  'visibleItemPageReviewWorktreeIds',
   'visibleWorkspaceHostIds',
   'workspaceHostScope',
   'repos',
@@ -103,6 +116,7 @@ export function createVisibleReviewReportIdentitySelector(): (state: AppState) =
       rightSidebarOpen: state.rightSidebarOpen,
       rightSidebarTab: state.rightSidebarTab,
       visibleReviewCardWorktreeIds: state.visibleReviewCardWorktreeIds,
+      visibleItemPageReviewWorktreeIds: state.visibleItemPageReviewWorktreeIds,
       visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
       workspaceHostScope: state.workspaceHostScope,
       repos: state.repos,
@@ -193,9 +207,14 @@ export function useVisibleReviewRefreshReporting(): void {
     }
     update()
     document.addEventListener('visibilitychange', update)
+    const stopFollowingActive = followActiveForBridgeRows(
+      visibleReviewWorkspacesForState(useAppStore.getState()),
+      update
+    )
     return () => {
       mounted = false
       document.removeEventListener('visibilitychange', update)
+      stopFollowingActive()
     }
   }, [identity, report])
   useEffect(

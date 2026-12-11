@@ -1,80 +1,42 @@
 // First-hand writer death evidence ends the child record in finally. Attempt/report every bookkeeping step;
 // expected changes presentation, never whether the dead child remains recorded.
 
+import {
+  providerRelayHandedOffAtQuit,
+  takeProviderRelayHandedBack
+} from '../../../provider-relay/app-provider-relays'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
-import type {
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChild
-} from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import { recordProviderChildEnd } from '../host/structured-agent-session-provider-child'
 import {
   releaseExitedStructuredAgentSessionOwner,
-  upgradeStoredStructuredAgentSessionOwnerExitEvidence,
-  type StructuredAgentSessionLeaseStore
+  upgradeStoredStructuredAgentSessionOwnerExitEvidence
 } from '../host/structured-agent-session-lease-release'
-import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/structured-agent-session-event-sink'
 import {
   settleStructuredAgentSessionLeftovers,
-  type StructuredAgentSessionExitSettlement,
-  type StructuredAgentSessionLeftoverStore,
-  type StructuredAgentSessionLeftoverSettlementInput
+  type StructuredAgentSessionExitSettlement
 } from './structured-agent-session-leftover-settlement'
 import {
   captureUnfinishedStructuredAgentSessionWork,
   unfinishedStructuredAgentSessionWorkWasInterrupted
 } from './structured-agent-session-unfinished-work'
-import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import { structuredAgentSessionEndedEventExit } from './structured-agent-session-child-exit-record'
 import { logExitFailure, logProviderChildExit } from './structured-agent-session-provider-exit-log'
-import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'
-import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
-import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
+import type {
+  StructuredAgentSessionChildExitContext,
+  StructuredAgentSessionChildExitSession
+} from './structured-agent-session-child-exit-context'
 
-export type StructuredAgentSessionChildExitSession = Pick<
-  StructuredAgentSessionHostSession,
-  'child' | 'lastEndedChild' | 'workChanged'
-> & { journal: StructuredAgentSessionLeftoverSettlementInput['journal'] }
-
-export type StructuredAgentSessionGenerationEnded = (
-  sessionId: string,
-  /** settled: the dead generation's leftovers are written. */
-  options?: { restate?: boolean; settled?: boolean }
-) => void
-
-export type StructuredAgentSessionChildExitContext<
-  TSession extends StructuredAgentSessionChildExitSession = StructuredAgentSessionHostSession
-> = {
-  store: StructuredAgentSessionLeaseStore & StructuredAgentSessionLeftoverStore
-  sessions: Map<string, TSession>
-  flushLifecycle: (sessionId: string) => Promise<StructuredAgentSessionSinkBarrier>
-  publishStatus?: (sessionId: string) => void
-  /** Re-derive current work and wake queue without requiring a row; restate rebaselines moved fences. */
-  generationEnded: StructuredAgentSessionGenerationEnded
-  wakeDelivery?: (sessionId: string) => void
-  startupAttempts?: Pick<StructuredAgentSessionStartupAttempts, 'childEnded' | 'ownsOpen'>
-  /** Retain exits between background-start spawn and publication. */
-  startFlights?: Pick<StructuredAgentSessionStartFlights, 'deferExit' | 'ownsChild'>
-  abortBound?: (sessionId: string) => void
-  serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
-  now: () => number
-  logger: StructuredAgentSessionLogger
-  /** Failed-start handed-over sends settle like queued work because none ran. */
-  holdUnrunSends?: (
-    sessionId: string,
-    fence: number,
-    cause: 'chatClosed' | 'hostRestarted'
-  ) => Promise<void>
-  /** Release sink/route now; absent defers cleanup to next attach. */
-  route?: {
-    runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>
-    acknowledgeRelease: (sessionId: string) => Promise<void> | void
-  }
-}
+export type {
+  StructuredAgentSessionChildExitContext,
+  StructuredAgentSessionChildExitSession,
+  StructuredAgentSessionGenerationEnded
+} from './structured-agent-session-child-exit-context'
 
 export function settleStructuredAgentSessionChildExit<
   TSession extends StructuredAgentSessionChildExitSession
@@ -152,6 +114,9 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
         ? ('hostRestarted' as const)
         : ('chatClosed' as const)
       : undefined
+  const outcomeLost = Boolean(
+    exit.outcomeLost || child.outcomeLost || providerRelayHandedOffAtQuit(sessionId)
+  )
   // Publish death before drain/settlement so no frame shows working or answerable prompts; keep the sink to drain tail.
   recordProviderChildEnd(session, {
     generation: child.generation,
@@ -160,8 +125,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     reason: expected ? (close?.reason ?? null) : exit.reason,
     ...(startFailure ? { failure: startFailure } : {}),
     duringStartup: exitedDuringStartup,
+    ...(exit.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
     rootGone: true,
+    observedAt,
     ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+    ...(outcomeLost ? { outcomeLost: true as const } : {}),
     ...(expected && close ? { endedAt: close.requestedAt } : {})
   })
   logProviderChildExit(context.logger, sessionId, child, {
@@ -192,7 +160,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     }
   }
   const record = context.store.getRecord(sessionId)
-  if (!record || record.lease.handoffStage !== null) {
+  // A kept agent handed back to the daemon unopened runs on: nothing of it ended or is settled.
+  if (!record || record.lease.handoffStage !== null || takeProviderRelayHandedBack(sessionId)) {
     endChild()
     await wakeQueuedDelivery()
     return
@@ -221,9 +190,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       submissions: () => before.submissions,
       itemFence: (id) => beforeFences.get(id)
     })
-    // Quiet idle starts owe no failure row unless work was handed to them.
+    // Quiet idle starts owe no failure row unless work was handed to them; nothing reached a
+    // kept agent that had ended before its acquisition.
     const startFailed =
       exitedDuringStartup &&
+      !exit.endedBeforeAcquire &&
       (!expected || (startClose === 'host-stop' && unfinishedWork.hadUnsettledSubmissions))
     // Fold Stop before fallback turn-end classification.
     await close?.recorded
@@ -282,6 +253,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   } finally {
     // Settle at the child’s own fence, then release on proven root exit even if writes fail; next open retries recovery.
     let released = false
+    let settledCleanly = false
     if (settlement) {
       const settled = await settleStructuredAgentSessionLeftovers({
         store: context.store,
@@ -292,16 +264,29 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       })
       if (!settled.ok) {
         logExitFailure(context, sessionId, 'exit-settlement', settled.error)
+      } else {
+        settledCleanly = settled.planned === 0
       }
     }
+    const cleanIdleEvict =
+      expected && !exitedDuringStartup && (close?.cause ?? 'evict') === 'evict' && settledCleanly
     released = await releaseExitedStructuredAgentSessionOwner(
       context,
       sessionId,
       child.fence,
-      exit,
-      observedAt
+      { ...exit, expected, ...(outcomeLost ? { outcomeLost: true as const } : {}) },
+      observedAt,
+      exitedDuringStartup ? undefined : session.journal,
+      cleanIdleEvict
     )
     endChild()
+    if (released && session.child === null && context.onChildEnded) {
+      await context
+        .onChildEnded(sessionId)
+        .catch((error: unknown) =>
+          logExitFailure(context, sessionId, 'exit-chat-file-strip', error)
+        )
+    }
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.
     // Always publish generation end and wake delivery, even when cleanup writes failed.
     context.generationEnded(sessionId, { restate: released && !expected, settled: true })

@@ -10,7 +10,7 @@ import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingre
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { PtyBackgroundStreamEvent, PtyDataEvent } from './events'
+import type { PtyBackgroundStreamEvent, PtyDataEvent, PtyWriteUnavailableEvent } from './events'
 import type { PtySpawnResult } from './spawn-result'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type {
@@ -51,6 +51,14 @@ export type PtyProviderBufferSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+export type PtyHistorySeed = {
+  data: string
+  scrollbackAnsi?: string
+  alternateScreen?: boolean
+  cols: number
+  rows: number
+}
+
 export type PtySpawnOptions = {
   cols: number
   rows: number
@@ -61,7 +69,11 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  /** In-process local spawn handoff: spawn assembly already ran Antigravity terminal preparation. */
+  antigravityAccountPrepared?: true
   command?: string
+  /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
+  startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
@@ -76,6 +88,8 @@ export type PtySpawnOptions = {
   sessionId?: string
   /** Freshly minted session only; attaching a live PTY must not authorize daemon replacement. */
   isNewSession?: boolean
+  /** In-memory terminal buffer carried across an in-place restart to seed the new session. */
+  historySeed?: PtyHistorySeed
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
@@ -139,7 +153,7 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
-  supportsFencedTermination?: (id: string) => boolean
+  supportsFencedTermination?: (id: string, requireIdle?: true) => boolean
   killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */
   supportsAgentSessionCreateOperations?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
@@ -161,7 +175,7 @@ export type IPtyProvider = {
   /** Thinning transports preserve byte order for scan-authority markers, gaps and notification facts from dropped bytes. */
   onBackgroundStreamEvent?: (callback: (payload: PtyBackgroundStreamEvent) => void) => () => void
   /** Endpoint-wide failure requires every affected PTY to remount/reattach; only respawnable providers emit it (STA-2373). */
-  onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
+  onWriteUnavailable?: (callback: (payload: PtyWriteUnavailableEvent) => void) => () => void
   /** Authoritative provider model snapshot after monitoring-stream gaps; optional for other providers. */
   getBufferSnapshot?: (
     id: string,
@@ -215,6 +229,8 @@ export type IPtyProvider = {
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
   revive(state: string): Promise<void>
+  /** Positive WSL launch evidence for the current PTY owner, without querying the host. */
+  hasProvenWslPty?(id: string, expectedIncarnationId?: string): boolean
   listProcesses(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean
@@ -225,7 +241,9 @@ export type IPtyProvider = {
     /** Foreground proof and root-PID lookups only: read `ptyIds` from their established owner.
      *  Never a census or an exit proof that reads a PTY's absence as its end. */
     targetOwnerOnly?: boolean
-    /** Diagnostic display only: include generations whose routing owner is unverifiable. */
+    /** Every listed generation, including those whose routing owner is unverifiable: for diagnostic
+     *  display, and for exit proof, where a live unrouted generation must not read as gone. Never for
+     *  routing input. Still requires a complete inventory. */
     includeUnrouted?: boolean
   }): Promise<PtyProcessInfo[]>
   getDefaultShell(): Promise<string>

@@ -32,6 +32,8 @@ export type RuntimeMobileSessionTerminalTab = {
   agentStatus?: AgentStatusEntry | null
   /** The desktop Agents list says this tab's agent has an unread turn. Phones only; hosts with no verdict omit it. */
   unread?: true
+  /** Turn timestamp the unread mark covers, so a late read ack cannot clear a newer turn. */
+  unreadAt?: number
   /** Event-only lead-turn end time for paired clients; never persisted in AgentStatusEntry. */
   turnCompletedAt?: number
   launchAgent?: TuiAgent
@@ -94,6 +96,13 @@ export type RuntimeMobileSessionFileTab = {
   hostRuntimeEnvironmentId?: string
 }
 
+export type RuntimeMobileSessionBrowserClientHost = {
+  /** Null when the server no longer knows the desktop's name. */
+  deviceName: string | null
+  /** The desktop disconnected; the page stays listed so it can still be closed. */
+  offline?: true
+}
+
 export type RuntimeMobileSessionBrowserTab = {
   type: 'browser'
   id: string
@@ -103,6 +112,8 @@ export type RuntimeMobileSessionBrowserTab = {
   browserProfileId?: string
   executionHostKey?: string
   placement?: RuntimeBrowserPlacement
+  /** The paired desktop showing this client-placed page, for clients that list it but can't stream it. */
+  clientHost?: RuntimeMobileSessionBrowserClientHost
   url: string
   /** Current runtime initialization disposition; never saved or echoed by a renderer. */
   initializationState?: 'pending' | 'stopped'
@@ -136,10 +147,15 @@ export type RuntimeMobileSessionAgentTab = {
   agent: StructuredAgentId
   /** The chat is a fork, so its title follows the fork mark. Old hosts omit it. */
   forked?: true
+  /** The host appended this chat with no anchor and no client has placed it yet. A chat-scoped
+   *  client, whose order omits its other tabs, appends it to the group's end. Old hosts omit it. */
+  appendToGroup?: true
   /** The host's structured status row for this chat. Optional: old hosts never send it. */
   chatStatus?: RuntimeMobileSessionAgentTabStatus
   /** The desktop Agents list says this tab's agent has an unread turn. Phones only; hosts with no verdict omit it. */
   unread?: true
+  /** Turn timestamp the unread mark covers, so a late read ack cannot clear a newer turn. */
+  unreadAt?: number
   color?: string | null
   isPinned?: boolean
   isActive: boolean

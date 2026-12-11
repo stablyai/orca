@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
   BROWSER_GRAB_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -66,9 +67,10 @@ export function RemoteBrowserPagePane({
 }): React.JSX.Element {
   const addressBarInputRef = useRef<HTMLInputElement | null>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
+  const keyboardProxyRef = useRef<HTMLTextAreaElement | null>(null)
   const remoteViewportRef = useRef<HTMLDivElement | null>(null)
-  // Before the first frame creates the image, the viewport is the only guest-focus target.
-  const guestFocus = useElementGuestFocus(imageRef, remoteViewportRef)
+  // Before the first frame mounts the keyboard proxy, the viewport is the only guest-focus target.
+  const guestFocus = useElementGuestFocus(keyboardProxyRef, remoteViewportRef)
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
     browserTabId: browserTab.id,
     workspaceId,
@@ -87,6 +89,7 @@ export function RemoteBrowserPagePane({
   // Direct action feedback must remain visible; stream failures outrank consequent RPC failures. Keep one slot so newer pane notices replace older ones.
   const [paneNotice, setPaneNotice] = useState<RemoteBrowserPaneNotice | null>(null)
   const [paneBusy, setPaneBusy] = useState(false)
+  const [markupPortalContainer, setMarkupPortalContainer] = useState<HTMLDivElement | null>(null)
   const certificateFailure = useAppStore(
     (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
   )
@@ -109,8 +112,7 @@ export function RemoteBrowserPagePane({
   const {
     lifecycle,
     streamStatus,
-    frameUrl,
-    frameMetadata,
+    frameState,
     pagePointer,
     pageDriver,
     runtimeWorktree,
@@ -122,13 +124,9 @@ export function RemoteBrowserPagePane({
     mountedRef,
     isActiveRef,
     streamBridgeRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
-    remoteViewportTimerRef,
-    setFrameUrl,
-    setFrameMetadata
+    remoteViewportTimerRef
   } = useRemoteBrowserPageLifecycle({
     browserTab,
     worktreeId,
@@ -142,6 +140,10 @@ export function RemoteBrowserPagePane({
   const grabSupported = useRuntimeEnvironmentCapability(
     remotePageHandle?.environmentId,
     BROWSER_GRAB_RUNTIME_CAPABILITY
+  )
+  const grabNavigateSupported = useRuntimeEnvironmentCapability(
+    remotePageHandle?.environmentId,
+    BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY
   )
 
   // Stopped streams cannot clear paneBusy with frames; staged pages remain busy until creation. Stream notices outrank consequent RPC failures.
@@ -212,11 +214,11 @@ export function RemoteBrowserPagePane({
     runtimeWorktree,
     runtimeTarget,
     remoteViewportRef,
+    imageRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
     remoteViewportTimerRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
+    frameState,
     streamBridgeRef,
     isActiveRef,
     applyTabInfo: applyRemoteTabInfo,
@@ -224,45 +226,40 @@ export function RemoteBrowserPagePane({
     closeMissingRemotePage,
     clearPendingRemoteInput,
     setPaneNotice,
-    setPaneBusy,
-    setFrameUrl,
-    setFrameMetadata
+    setPaneBusy
   })
 
-  const {
-    markup,
-    pickerAvailable,
-    annotateTools,
-    annotateBanner,
-    annotateOverlays,
-    pagePointerOwned
-  } = useRemoteBrowserPageAnnotate({
-    browserTab,
-    workspaceId,
-    worktreeId,
-    isActive,
-    chromeShortcutScope,
-    busy,
-    frameUrl,
-    stagedPage,
-    grabSupported,
-    imageRef,
-    remoteViewportRef,
-    runtimeEnvironmentId,
-    remotePageId,
-    runtimeTarget,
-    runtimeWorktree,
-    lifecycle,
-    inputQueue
-  })
+  const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
+    useRemoteBrowserPageAnnotate({
+      browserTab,
+      workspaceId,
+      worktreeId,
+      isActive,
+      chromeShortcutScope,
+      busy,
+      hasFrame: frameState.hasFrame,
+      subscribeFrames: frameState.subscribeFrames,
+      stagedPage,
+      grabSupported,
+      grabNavigateSupported,
+      imageRef,
+      remoteViewportRef,
+      markupPortalContainer,
+      runtimeEnvironmentId,
+      remotePageId,
+      runtimeTarget,
+      runtimeWorktree,
+      lifecycle,
+      inputQueue
+    })
 
   const {
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
     handleRemotePointerMove,
-    handleRemoteScreenshotKeyDown,
-    handleRemoteScreenshotPaste,
+    attachKeyboardProxy,
+    keyboardProxyHandlers,
     runRemoteEditCommand,
     selectPopupElement
   } = useRemoteBrowserPageInput({
@@ -273,14 +270,16 @@ export function RemoteBrowserPagePane({
     hostContextMenus: lifecycle.hostContextMenus,
     inputQueue,
     imageRef,
+    keyboardProxyRef,
     remoteViewportRef,
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
-    frameMetadata,
+    frameMetadataRef: frameState.frameMetadataRef,
     enqueueRemoteInput,
     scheduleRemoteTabInfoRefresh,
     isActive,
-    mountedRef
+    mountedRef,
+    getPageUrl: () => browserTab.url
   })
 
   const attachFileDrop = useRemoteBrowserPageFileDrop({
@@ -293,7 +292,7 @@ export function RemoteBrowserPagePane({
   const zoom = useRemoteBrowserPageZoom({
     ...remotePageTarget,
     browserPageId: browserTab.id,
-    streaming: frameUrl !== null,
+    streaming: frameState.hasFrame,
     onZoomed: resyncRemoteViewport
   })
   useRemoteBrowserPageWheel({
@@ -301,7 +300,7 @@ export function RemoteBrowserPagePane({
     busy,
     imageRef,
     remoteViewportRef,
-    frameUrl,
+    hasFrame: frameState.hasFrame,
     getRemoteImagePoint,
     inputQueue,
     scheduleRemoteTabInfoRefresh,
@@ -324,9 +323,10 @@ export function RemoteBrowserPagePane({
     // Scope E2E controls per pane; a workspace may have several address bars.
     <div
       data-testid="remote-browser-pane"
+      data-browser-annotate-page={browserTab.id}
       // Zoom chords follow this attribute to the page; hosts without browser.zoom keep Orca's zoom.
       data-browser-page-pane-id={zoom.requestZoom ? browserTab.id : undefined}
-      className="relative flex h-full min-h-0 flex-1 flex-col bg-background"
+      className="relative isolate flex h-full min-h-0 flex-1 flex-col bg-background"
     >
       {contextMenu ? (
         <RemoteBrowserPageContextMenu
@@ -379,19 +379,22 @@ export function RemoteBrowserPagePane({
         onStop={() => void stopRemotePage()}
         onFind={find.openFind}
       />
-      {annotateBanner}
       <RemoteBrowserPageViewport
         remoteViewportRef={remoteViewportRef}
         attachFileDrop={attachFileDrop}
         imageRef={imageRef}
+        keyboardProxyRef={keyboardProxyRef}
+        attachKeyboardProxy={attachKeyboardProxy}
         feedbackBadgeRef={zoom.feedbackBadgeRef}
         find={find}
-        frameUrl={frameUrl}
-        frameMetadata={frameMetadata}
+        hasFrame={frameState.hasFrame}
+        streamFrameUrlRef={frameState.streamFrameUrlRef}
+        frameLayoutMetadata={frameState.frameLayoutMetadata}
         pagePointer={pagePointer}
         pageDriver={pageDriver}
         busy={busy}
-        markup={markup}
+        markupActive={markup.isActive && markup.baseImage !== null}
+        onMarkupPortalContainerChange={setMarkupPortalContainer}
         browserTab={browserTab}
         remoteError={remoteError}
         streamStatus={streamStatus}
@@ -409,8 +412,7 @@ export function RemoteBrowserPagePane({
         handleRemotePointerDown={handleRemotePointerDown}
         handleRemotePointerUp={handleRemotePointerUp}
         handleRemoteContextMenu={handleRemoteContextMenu}
-        handleRemoteScreenshotKeyDown={handleRemoteScreenshotKeyDown}
-        handleRemoteScreenshotPaste={handleRemoteScreenshotPaste}
+        keyboardProxyHandlers={keyboardProxyHandlers}
         handleRemotePointerMove={handleRemotePointerMove}
         annotateOverlays={annotateOverlays}
       />

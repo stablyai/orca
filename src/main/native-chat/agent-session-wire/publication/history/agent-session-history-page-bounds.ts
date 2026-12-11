@@ -31,6 +31,9 @@ const HISTORY_PAGE_ENVELOPE_RESERVE_BYTES = 64 * 1024
 export const HISTORY_PAGE_CONTENT_BUDGET_BYTES =
   AGENT_SESSION_HISTORY_MAX_PAGE_BYTES - HISTORY_PAGE_ENVELOPE_RESERVE_BYTES
 
+/** Initial tail/hydration window byte cap so opening a huge chat stays bounded and fast. */
+export const INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES = 1024 * 1024
+
 /** Reserve bridge/envelope metadata separately from row content. */
 const FRAME_METADATA_CEILING_BYTES = 64 * 1024
 

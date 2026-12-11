@@ -10,6 +10,7 @@ import { isTerminalLeafId } from '../../../workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
+import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
 export const AGENT_SESSION_RPC_ERROR_CODES = [
   'agent_session_identity_required',
@@ -31,11 +32,14 @@ export const AGENT_SESSION_RPC_ERROR_CODES = [
 
 export const AGENT_SESSION_CLAIM_DIGEST_VERSION = 1 as const
 
-export const AGENT_SESSION_OPERATION_FUTURE_SKEW_MS = 5 * 60 * 1000
+/** How far ahead of the host a caller's clock may run (#39886). Its only cost is a tombstone kept that much longer; with the max age it must stay under setTimeout's 24.8 days. */
+export const AGENT_SESSION_OPERATION_FUTURE_SKEW_MS = 7 * 24 * 60 * 60 * 1000
 export const AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS = 24 * 60 * 60 * 1000
+/** A tombstone outlives its id's admission window by this, so a host clock stepped back cannot reopen it. */
+export const AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS = 5 * 60 * 1000
 /** Oldest an operation can be when admitted, plus the host tombstone lifetime after admission. */
 export const AGENT_SESSION_MAX_OPERATION_REPLAY_AGE_MS =
-  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS * 2 + AGENT_SESSION_OPERATION_FUTURE_SKEW_MS
+  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS * 2 + AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
 
 const AGENT_SESSION_OPERATION_ID_PATTERN = /^(\d{13})-[0-9a-f]{32}$/
 
@@ -120,6 +124,10 @@ export type RuntimeEnsureAgentSessionRequest =
       spawnIntent?: SpawnIntent
       /** Account routing env a desktop prepared for a host with no account services (WSL orcad). */
       accountEnv?: Record<string, string>
+      /** The launching client's terminal theme, pinned to this PTY's OSC 10/11 answers. */
+      terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
+      /** The creator's palette and cursor for hidden OSC 4/12 and ?996n replies. */
+      terminalViewAttributes?: unknown
     }
 
 export type RuntimeEnsureAgentSessionResult = {
@@ -146,6 +154,10 @@ export type RuntimeCreateAgentSessionRequest = {
   viewMode?: 'terminal' | 'chat'
   /** Account routing env a desktop prepared for a host with no account services (WSL orcad). */
   accountEnv?: Record<string, string>
+  /** The launching client's terminal theme, pinned to this PTY's OSC 10/11 answers. */
+  terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
+  /** The creator's palette and cursor for hidden OSC 4/12 and ?996n replies. */
+  terminalViewAttributes?: unknown
 }
 
 export type RuntimeCreateAgentSessionResult = {
@@ -158,6 +170,8 @@ export type RuntimeAgentSessionRpcCaller = {
   clientId?: string
   clientKind?: 'mobile' | 'runtime'
   signal?: AbortSignal
+  /** A teammate's own tab list in their agent's Home: the terminal is listed there. */
+  holder?: `teammate:${string}`
 }
 
 export function isAgentSessionExecutionClaim(value: unknown): value is AgentSessionExecutionClaim {

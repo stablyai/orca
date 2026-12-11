@@ -5,11 +5,12 @@ import {
   mediaPickParamsSchema,
   mediaReadParamsSchema,
   mediaReleaseParamsSchema,
+  mediaSkippedParamsSchema,
+  type BridgeMediaSkipped,
   type BridgeMediaSource
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { BridgeNativeVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
-import '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import type {
   MediaHandleRegistry,
   StagedMedia
@@ -56,6 +57,8 @@ export type NativeMediaDeps = {
   readonly copyIntoCache: (uri: string) => string
   // Sweep refused picks before minting; no registry handle exists to own their cleanup.
   readonly discard: (uri: string) => void
+  // Only return a partial multi-select when the active page can query native.media.skipped.
+  readonly reportsSkipped: () => boolean
 }
 
 const CLIPBOARD_STAGED_MIME = 'image/png'
@@ -67,14 +70,30 @@ const DATA_URL_PREFIX_RE = /^data:image\/[a-z0-9.+-]+;base64,/i
 export function createNativeMediaVerbServer(
   deps: NativeMediaDeps
 ): (verb: BridgeNativeVerb, params: unknown) => Promise<unknown> {
+  type StageOutcome = {
+    readonly staged: StagedMedia[]
+    readonly skipped: BridgeMediaSkipped
+  }
+  const NO_SKIPPED: BridgeMediaSkipped = { count: 0, reason: null }
+  let lastPickSkipped: { generation: number; skipped: BridgeMediaSkipped } = {
+    generation: -1,
+    skipped: NO_SKIPPED
+  }
+
   // Read authoritative staged-file sizes: picker metadata can be absent or wrong.
-  function stage(assets: readonly PickedAsset[]): StagedMedia[] {
+  function stage(assets: readonly PickedAsset[], multiple: boolean): StageOutcome {
     const staged: StagedMedia[] = []
-    // Delete only owned files; provider URIs are never ours to unlink.
-    const owned: string[] = []
-    try {
-      for (const asset of assets) {
-        const uri = adopt(asset, owned)
+    let firstFailure: { readonly error: unknown } | null = null
+    let skippedCount = 0
+    let skippedReason: BridgeMediaSkipped['reason'] = null
+    for (let index = 0; index < assets.length; index += 1) {
+      const asset = assets[index]!
+      // Delete only owned files; provider URIs are never ours to unlink.
+      let adoptedUri: string | null = null
+      try {
+        const uri = adopt(asset, (ownedUri) => {
+          adoptedUri = ownedUri
+        })
         const { size } = deps.openFile(uri)
         refuseOverStagingCeiling(size)
         const name = pickedName(asset)
@@ -86,20 +105,44 @@ export function createNativeMediaVerbServer(
           ...(asset.height === undefined ? {} : { height: asset.height }),
           ...(name === null ? {} : { name })
         })
+      } catch (error) {
+        if (adoptedUri !== null) {
+          discardQuietly(adoptedUri)
+        }
+        if (!multiple || assets.length <= 1 || !deps.reportsSkipped()) {
+          for (const item of staged) {
+            discardQuietly(item.uri)
+          }
+          discardOwnedAssets(assets.slice(index + 1))
+          throw error
+        }
+        // Keep the first refusal so an all-invalid multi-select still reports a typed reason.
+        firstFailure ??= { error }
+        skippedCount += 1
+        if (
+          error instanceof BridgeNativeVerbRefusedError &&
+          error.code === 'native_media_too_large'
+        ) {
+          skippedReason = 'native_media_too_large'
+        } else if (skippedReason === null) {
+          skippedReason = 'unreadable'
+        }
+        console.warn('[web-shell-bridge] skipped unstageable picked media item', error)
       }
-    } catch (error) {
-      for (const uri of owned) {
-        discardQuietly(uri)
-      }
-      throw error
     }
-    return staged
+    if (staged.length === 0 && firstFailure !== null) {
+      throw firstFailure.error
+    }
+    return {
+      staged,
+      skipped: skippedCount > 0 ? { count: skippedCount, reason: skippedReason } : NO_SKIPPED
+    }
   }
 
   // Adopt provider URIs into cache so release/TTL can delete the file without touching the provider’s original.
-  function adopt(asset: PickedAsset, owned: string[]): string {
+  function adopt(asset: PickedAsset, onOwned: (uri: string) => void): string {
     if (deps.ownsStagedUri(asset.uri)) {
-      owned.push(asset.uri)
+      onOwned(asset.uri)
       return asset.uri
     }
     // Weigh before copying: Expo content: reads are whole-file only. Provider size zero means unknown or empty, so refuse rather than allocate an unbounded item.
@@ -113,7 +156,7 @@ export function createNativeMediaVerbServer(
     if (!deps.ownsStagedUri(copy)) {
       throw new Error(`a picker answered a uri this shell does not own: ${asset.uri}`)
     }
-    owned.push(copy)
+    onOwned(copy)
     return copy
   }
 
@@ -123,6 +166,14 @@ export function createNativeMediaVerbServer(
         'native_media_too_large',
         `a picked item is ${size} bytes, over the ${MEDIA_STAGED_MAX_BYTES} this shell stages`
       )
+    }
+  }
+
+  function discardOwnedAssets(assets: readonly PickedAsset[]): void {
+    for (const asset of assets) {
+      if (deps.ownsStagedUri(asset.uri)) {
+        discardQuietly(asset.uri)
+      }
     }
   }
 
@@ -139,7 +190,7 @@ export function createNativeMediaVerbServer(
     source: BridgeMediaSource,
     multiple: boolean,
     isCurrent: () => boolean
-  ): Promise<StagedMedia[]> {
+  ): Promise<StageOutcome> {
     // Check room before the OS copies a selection that mint would refuse.
     const room = deps.registry.remainingCapacity()
     if (room <= 0) {
@@ -151,28 +202,27 @@ export function createNativeMediaVerbServer(
     if (source === 'clipboard') {
       const image = await deps.readClipboardImage()
       if (image === null || !isCurrent()) {
-        return []
+        return { staged: [], skipped: NO_SKIPPED }
       }
       const base64 = image.data.replace(DATA_URL_PREFIX_RE, '')
       const uri = deps.stageBase64(base64)
-      return stage([
-        {
-          uri,
-          mimeType: CLIPBOARD_STAGED_MIME,
-          ...(image.size === undefined
-            ? {}
-            : { width: image.size.width, height: image.size.height })
-        }
-      ])
+      return stage(
+        [
+          {
+            uri,
+            mimeType: CLIPBOARD_STAGED_MIME,
+            ...(image.size === undefined
+              ? {}
+              : { width: image.size.width, height: image.size.height })
+          }
+        ],
+        false
+      )
     }
     // DocumentPicker ignores room; enforce count before staging any bytes.
     function withinRoom(assets: readonly PickedAsset[]): readonly PickedAsset[] {
       if (assets.length > room) {
-        for (const asset of assets) {
-          if (deps.ownsStagedUri(asset.uri)) {
-            discardQuietly(asset.uri)
-          }
-        }
+        discardOwnedAssets(assets)
         throw new BridgeNativeVerbRefusedError(
           'native_media_handle_cap',
           `that pick answered ${assets.length} items and this page has room for ${room}`
@@ -188,14 +238,10 @@ export function createNativeMediaVerbServer(
         : deps.launchFiles({ multiple, limit: room }))
     )
     if (!isCurrent()) {
-      for (const asset of assets) {
-        if (deps.ownsStagedUri(asset.uri)) {
-          discardQuietly(asset.uri)
-        }
-      }
-      return []
+      discardOwnedAssets(assets)
+      return { staged: [], skipped: NO_SKIPPED }
     }
-    return stage(withinRoom(assets))
+    return stage(withinRoom(assets), multiple)
   }
 
   // Decode chunks before joining; concatenating independently padded base64 corrupts the file.
@@ -224,14 +270,28 @@ export function createNativeMediaVerbServer(
       const { source, multiple } = mediaPickParamsSchema.parse(params)
       const generation = deps.registry.generation
       const isCurrent = (): boolean => deps.registry.generation === generation
-      const staged = await pickFrom(source, multiple, isCurrent)
+      const tracksSkipped = multiple && source !== 'clipboard'
+      let outcome: StageOutcome
+      try {
+        outcome = await pickFrom(source, multiple, isCurrent)
+      } catch (error) {
+        if (tracksSkipped) {
+          lastPickSkipped = { generation, skipped: NO_SKIPPED }
+        }
+        throw error
+      }
+      const { staged, skipped } = outcome
       if (!isCurrent()) {
         for (const item of staged) {
           discardQuietly(item.uri)
         }
         return { items: [] }
       }
-      return { items: deps.registry.mint(staged) }
+      const items = deps.registry.mint(staged)
+      if (tracksSkipped) {
+        lastPickSkipped = { generation, skipped }
+      }
+      return { items }
     }
     if (verb === 'native.media.read') {
       const { handle, offset, length } = mediaReadParamsSchema.parse(params)
@@ -241,6 +301,12 @@ export function createNativeMediaVerbServer(
     if (verb === 'native.media.name') {
       const { handle } = mediaNameParamsSchema.parse(params)
       return { name: deps.registry.name(handle) }
+    }
+    if (verb === 'native.media.skipped') {
+      mediaSkippedParamsSchema.parse(params)
+      const current = lastPickSkipped
+      lastPickSkipped = { generation: -1, skipped: NO_SKIPPED }
+      return current.generation === deps.registry.generation ? current.skipped : NO_SKIPPED
     }
     const { handle } = mediaReleaseParamsSchema.parse(params)
     return { released: deps.registry.release(handle) }

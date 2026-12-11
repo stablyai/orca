@@ -14,6 +14,7 @@ import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
 import { botErrorMessage } from './bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
+import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 export type BotSidebarSearchState = {
@@ -117,9 +118,12 @@ export function useBotSidebarSearch({
     (entry: BotSearchEntry): void => {
       const session = endSession()
       if (entry.kind === 'bot') {
-        if (openBotFromSidebar(entry.bot, onOpenBot)) {
-          complete(entry.id)
-        }
+        openBotFromSidebar(entry.bot, () => {
+          if (session === generation.current) {
+            onOpenBot()
+            complete(entry.id)
+          }
+        })
         return
       }
       void openBotGroup(entry.group).then(
@@ -168,6 +172,7 @@ export function useBotSidebarSearch({
     const liveKeys = new Set(savedEntries.map((entry) => entry.id))
     pruneBotSidebarChildren(liveKeys)
     pruneBotSidebarPaging(liveKeys)
+    pruneBotSidebarOlderChats(liveKeys)
     pruneBotAutoUnfoldMemory(
       new Set(
         savedEntries.flatMap((entry) =>

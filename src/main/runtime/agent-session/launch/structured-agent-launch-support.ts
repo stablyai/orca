@@ -24,7 +24,9 @@ import { structuredAgentRuntimeMetadata } from '../installation/structured-agent
 import {
   refreshHostAgentBaseEnvironmentAfterMiss,
   resolveHostAgentBaseEnvironment,
-  createStructuredAgentEnvironmentResolvers
+  createStructuredAgentEnvironmentResolvers,
+  hostShellEnvironment,
+  structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
@@ -41,19 +43,11 @@ export type LaunchEnvironmentSettings = Pick<
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
 > &
-  Partial<
-    Pick<
-      GlobalSettings,
-      'agentCmdOverrides' | 'antigravityChatAuth' | 'antigravityManagedAgyEnabled'
-    >
-  > &
+  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings
 
 /** What the check reads from the runtime asking it. */
 type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
-type LaunchSupportRuntime = LaunchSettingsRuntime & {
-  resolveRuntimeFileTarget(selector: string): Promise<{ worktree: { path: string } }>
-}
 
 /** Check the installed release with launch env/Command settings in cwd; null means location-only admission. Unrunnable Command settings throw launch refusal. */
 export async function observeStructuredAgentLaunch(
@@ -105,14 +99,20 @@ export async function structuredAgentHostAlternativeReady(
   return program.hostAlternative(env, settings).catch(() => false)
 }
 
-/** Admission's answer in the workspace `cwd` names: only a too-old or unstartable binary keeps the
- *  terminal, or, where Orca installs no release, a host program that cannot serve the chat. A too-old
- *  release names itself, so a refusal can say which version chats need. */
+/** Admission's answer in the workspace `cwd` names: only a too-old or unstartable binary, a workspace
+ *  `cwd` the probe cannot enter, or, where Orca installs no release, a host program that cannot serve
+ *  the chat keeps the terminal. A too-old release names itself, so a refusal can say which version
+ *  chats need; an inaccessible `cwd` is flagged so the refusal blames the folder, not the agent. */
 export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime
-): Promise<{ supported: boolean; installation?: AgentCliInstallationProblem }> {
+): Promise<{
+  supported: boolean
+  installation?: AgentCliInstallationProblem
+  workspaceAccessDenied?: true
+  installedVersion?: string
+}> {
   if (structuredAgentRuntimeMetadata(agent)?.chatProgram?.onlyHostAlternative?.()) {
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
   }
@@ -122,7 +122,13 @@ export async function structuredAgentLaunchAdmission(
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
     }
-    return { supported: release === null || launchableRelease(release) }
+    if (release?.status === 'cwdAccessDenied') {
+      return { supported: false, workspaceAccessDenied: true }
+    }
+    return {
+      supported: release === null || launchableRelease(release),
+      ...(release?.status === 'ready' ? { installedVersion: release.version } : {})
+    }
   } catch (error) {
     // An unrunnable Command setting is the launch's refusal to state, not a terminal.
     if (isAgentSessionPreSpawnError(error)) {
@@ -135,10 +141,16 @@ export async function structuredAgentLaunchAdmission(
 /** The environment a new local chat launch starts from, before its account binding. */
 export async function resolveHostStructuredAgentLaunchEnvironment(
   agent: string,
-  settings: LaunchEnvironmentSettings
+  settings: LaunchEnvironmentSettings,
+  cachedOnly = false
 ): Promise<Record<string, string>> {
   return overlayEnvironmentVariables(
-    await resolveHostAgentBaseEnvironment(settings),
+    cachedOnly
+      ? structuredAgentBaseEnvironment({
+          shellEnv: await hostShellEnvironment(true),
+          policy: nativeChatShellEnvironmentPolicy(settings)
+        })
+      : await resolveHostAgentBaseEnvironment(settings),
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
@@ -147,7 +159,7 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
 /** What a chat start of `agent` on this host launches from, for a child that serves no chat. */
 export async function structuredAgentHostLaunchSources(
   agent: StructuredAgentId,
-  runtime: Pick<LaunchSupportRuntime, 'requireStore'> & {
+  runtime: LaunchSettingsRuntime & {
     resolveStructuredAgentAccountHome(agent: StructuredAgentId): Promise<AgentSessionAccountHome>
   },
   signal: AbortSignal
@@ -183,29 +195,31 @@ export async function structuredAgentHostLaunchSources(
 /** Report pre-spawn refusals from registered location/release checks without installing the host; log the refusing check. */
 export async function resolveHostStructuredAgentCreateSupport(input: {
   agent: StructuredAgentId
-  worktreeSelector: string
+  /** The folder a new chat would start in, where its CLI is resolved and its version read. */
+  workspacePath: () => Promise<string>
   location: AgentSessionExecutionLocation
-  runtime: LaunchSupportRuntime
-}): Promise<StructuredAgentSessionCreateSupport> {
+  runtime: LaunchSettingsRuntime
+}): Promise<StructuredAgentSessionCreateSupport & { installedVersion?: string }> {
   const { agent, location, runtime } = input
   const supportsLocation =
     structuredAgentRuntimeMetadata(agent)?.supportsLocation(location) ?? false
   const launch = supportsLocation
-    ? await structuredAgentLaunchAdmission(
-        agent,
-        async () => (await runtime.resolveRuntimeFileTarget(input.worktreeSelector)).worktree.path,
-        runtime
-      )
+    ? await structuredAgentLaunchAdmission(agent, input.workspacePath, runtime)
     : null
   const support = resolveStructuredAgentSessionCreateSupport({
     location,
     adapterSupportsCreate: launch?.supported ?? false,
-    unavailableOnPlatform: structuredChatUnavailableOnPlatform(agent, process.platform)
+    unavailableOnPlatform: structuredChatUnavailableOnPlatform(agent, process.platform),
+    workspaceAccessDenied: launch?.workspaceAccessDenied
   })
   warnStructuredAgentSessionCreateUnsupported(
     agent,
     support,
     supportsLocation ? 'installed-agent' : 'location'
   )
-  return launch?.installation ? { ...support, installation: launch.installation } : support
+  return {
+    ...support,
+    ...(launch?.installation ? { installation: launch.installation } : {}),
+    ...(launch?.installedVersion ? { installedVersion: launch.installedVersion } : {})
+  }
 }

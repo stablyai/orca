@@ -29,6 +29,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { isWslHostOffForForge } from '../../../github/repositories/wsl-host-off-forge'
+import { withBridgeFlag } from './bridge-review-blur-pause'
 import type { PRSnapshotReply } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export function* getVisibleHostedReviewWorkspaces(
@@ -40,6 +41,8 @@ export function* getVisibleHostedReviewWorkspaces(
     (state.workspaceHostScope && state.workspaceHostScope !== 'all'
       ? [state.workspaceHostScope]
       : null)
+  // An open item page shows its PRs whatever host the left sidebar is filtered to.
+  const itemPageIds = new Set(state.visibleItemPageReviewWorktreeIds ?? [])
   for (const id of options?.worktreeIds ?? state.visibleReviewWorktreeIds) {
     const lookupIndex = getWorktreeLookupIndex(state)
     const trackedOwners = lookupIndex.byId.get(id)?.owners
@@ -105,7 +108,10 @@ export function* getVisibleHostedReviewWorkspaces(
         getRepoExecutionHostId(selectedOwner.repo) === hostId
       if (
         (options?.selectedOnly && !selected) ||
-        (!selected && visibleHosts && !hostIds.some((hostId) => visibleHosts.includes(hostId)))
+        (!selected &&
+          !itemPageIds.has(id) &&
+          visibleHosts &&
+          !hostIds.some((hostId) => visibleHosts.includes(hostId)))
       ) {
         continue
       }
@@ -183,7 +189,7 @@ export function getVisibleHostedReviewRefreshTargets(
       hasReview: review ? true : fetchedAt !== null ? false : null,
       selected
     }
-    const target: VisibleHostedReviewRefreshTarget = {
+    const target = withBridgeFlag(repo, {
       key,
       revision: `${candidate.currentHeadOid ?? ''}|${linkedReviewHintKey(hints)}`,
       fetchedAt:
@@ -201,6 +207,8 @@ export function getVisibleHostedReviewRefreshTargets(
       intervalMs: reviewRefreshIntervalMs(intervalInput, cadence),
       foregroundIntervalMs: reviewRefreshIntervalMs(intervalInput, 'default'),
       refresh: async (force = true, signal, intent) => {
+        // A timer's read and a failed read's backoff are polls: no use of an idle WSL host (#46567).
+        const background = intent === 'timer' || intent === 'retry' || undefined
         let outcome: PRSnapshotReply | undefined
         const before = getState()
         const beforeFetchedAt = knownGitHub
@@ -210,8 +218,9 @@ export function getVisibleHostedReviewRefreshTargets(
           ? before.fetchPRForBranch(candidate.repoPath, candidate.branch, {
               force: true,
               signal,
-              reason: (intent ? intent === 'discovery' : force) ? 'active' : 'swr',
+              reason: (intent ? intent !== 'timer' : force) ? 'active' : 'swr',
               selected,
+              background,
               onReadOutcome: (next) => {
                 outcome = next
               },
@@ -231,7 +240,8 @@ export function getVisibleHostedReviewRefreshTargets(
               fallbackGitHubPR: nonGitHub ? null : candidate.fallbackPRNumber,
               currentHeadOid: exactRequest ? null : candidate.currentHeadOid,
               active: selected,
-              admissionTier: selected ? 'interactive' : 'background'
+              admissionTier: selected ? 'interactive' : 'background',
+              background
             }))
         const after = getState()
         if (runtime && outcome) {
@@ -251,7 +261,7 @@ export function getVisibleHostedReviewRefreshTargets(
           (beforeFetchedAt === undefined || afterFetchedAt > beforeFetchedAt)
         )
       }
-    }
+    })
     const branchRevisions = revisions.get(key) ?? new Map<string, string>()
     branchRevisions.set(id, target.revision)
     revisions.set(key, branchRevisions)

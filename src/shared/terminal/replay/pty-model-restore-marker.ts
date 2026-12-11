@@ -11,4 +11,19 @@ export type PtyModelRestoreNeededEvent = {
   /** Hidden-delivery drop episode this marker reports (gate markers only). A
    *  repeat for an episode the renderer already disclosed as lost is the same gap. */
   hiddenDropEpisode?: number
+  /** 'unhide' only: every byte this episode dropped, when few enough to replay instead of a snapshot. */
+  hiddenTail?: PtyHiddenOutputTail
 }
+
+/** Hidden-dropped bytes in main's raw seq domain; both ends sit at an escape boundary. */
+export type PtyHiddenOutputTail = {
+  data: string
+  startSeq: number
+  endSeq: number
+  /** PTY grid the bytes were produced for. */
+  cols: number
+  rows: number
+}
+
+/** Main reports hidden output at most this often, so one notice stands for output until this long after it. */
+export const HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS = 5_000

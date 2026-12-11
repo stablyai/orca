@@ -28,7 +28,7 @@ export async function retireFailedBrowserSessionProfile(
   }
 }
 
-/** Unload extensions and clear profile data after the registry has dropped it. */
+/** Profile delete, after the registry has dropped it: unload extensions and clear its storage. */
 export async function retireDeletedBrowserSessionProfile(
   profile: BrowserSessionProfile,
   beforeRetirement?: () => Promise<void> | undefined
