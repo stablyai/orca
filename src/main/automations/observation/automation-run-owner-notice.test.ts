@@ -61,7 +61,11 @@ function makeRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
   }
 }
 
-function runningSnapshot(messageId: string, turnId = 'turn-1'): AgentJournalSnapshot {
+function runningSnapshot(
+  messageId: string,
+  turnItemId = 'turn-item-1',
+  providerTurnId = 'provider-turn-1'
+): AgentJournalSnapshot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the observer reads
   return {
     sessionId: RUN_CHAT_SESSION,
@@ -78,10 +82,10 @@ function runningSnapshot(messageId: string, turnId = 'turn-1'): AgentJournalSnap
     ],
     items: [
       {
-        itemId: turnId,
+        itemId: turnItemId,
         body: {
           kind: 'turn',
-          turnId,
+          turnId: providerTurnId,
           state: 'running',
           userItemId: agentJournalSubmissionKey(messageId)
         }
@@ -93,7 +97,7 @@ function runningSnapshot(messageId: string, turnId = 'turn-1'): AgentJournalSnap
 function approvalPrompt(
   itemId: string,
   title: string,
-  turnItemId = 'turn-1'
+  turnItemId = 'turn-item-1'
 ): AgentJournalRenderItem {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: approval item fixture
   return {
@@ -143,7 +147,8 @@ function createHarness(): ObserverHarness {
           working: () => harness.working,
           hasActionablePrompt: () => harness.prompts.length > 0,
           actionablePrompts: () => harness.prompts,
-          activeTurnId: () => 'turn-1',
+          activeTurnId: () => 'provider-turn-1',
+          turnScope: () => ({ kind: 'turn', turnItemId: 'turn-item-1' }),
           scope: { isCurrentItem: (id: string) => !harness.stalePromptIds.has(id) }
         }),
         readStatusSummary: () => harness.statusSummary,
@@ -235,7 +240,7 @@ describe('automation run owner notices', () => {
       // Quiet timer must stay off while a prompt is pending.
       await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS + 60_000)
       expect(
-        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-1'))
+        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-item-1'))
       ).toBeUndefined()
 
       // Simulate restart: detach and re-attach on the same pending prompt -> no duplicate mail.
@@ -265,7 +270,7 @@ describe('automation run owner notices', () => {
       await flushMicrotasks()
       await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS + 60_000)
       expect(
-        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-1'))
+        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-item-1'))
       ).toBeUndefined()
 
       // Background work finishes; publication re-arms the 10-minute quiet timer.
@@ -284,12 +289,12 @@ describe('automation run owner notices', () => {
       await flushMicrotasks()
       await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS - 1_000)
       expect(
-        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-1'))
+        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-item-1'))
       ).toBeUndefined()
 
       await vi.advanceTimersByTimeAsync(1_000)
       await flushMicrotasks()
-      const quiet = harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-1'))
+      const quiet = harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-item-1'))
       expect(quiet).toBeDefined()
       expect(quiet?.to_handle).toBe(STARTER_ADDRESS)
       expect(quiet?.type).toBe('escalation')
@@ -309,7 +314,7 @@ describe('automation run owner notices', () => {
     const harness = createHarness()
     try {
       const otherTurnPrompt = approvalPrompt('prompt-other', 'Other turn tool', 'turn-other')
-      const staleGenPrompt = approvalPrompt('prompt-stale', 'Stale generation tool', 'turn-1')
+      const staleGenPrompt = approvalPrompt('prompt-stale', 'Stale generation tool', 'turn-item-1')
       harness.stalePromptIds.add('prompt-stale')
       harness.prompts = [otherTurnPrompt, staleGenPrompt]
 
@@ -325,7 +330,7 @@ describe('automation run owner notices', () => {
       expect(harness.notified).toEqual([])
 
       // Once a current prompt appears in the run's own turn, it mails once.
-      const ownPrompt = approvalPrompt('prompt-own', 'Run own tool', 'turn-1')
+      const ownPrompt = approvalPrompt('prompt-own', 'Run own tool', 'turn-item-1')
       harness.prompts = [otherTurnPrompt, staleGenPrompt, ownPrompt]
       harness.emit({
         kind: 'commit',

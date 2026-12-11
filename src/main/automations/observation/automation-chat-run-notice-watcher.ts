@@ -18,7 +18,7 @@ export type ChatRunNoticeHost = {
   currentWork(sessionId: string): Promise<{
     working(): boolean
     actionablePrompts?(): readonly AgentJournalRenderItem[]
-    activeTurnId?(): string | null
+    turnScope?(): { kind: 'turn'; turnItemId: string } | { kind: 'thread' }
     scope?: Parameters<typeof pendingStructuredAgentSessionPrompt>[0]
   } | null>
   readStatusSummary?(
@@ -127,10 +127,11 @@ export function createAutomationChatRunNoticeWatcher(input: {
         }
         hasPendingPrompt = false
         const summary = input.host.readStatusSummary?.(input.sessionId)
-        const activeTurnId = work.activeTurnId?.() ?? null
+        const currentScope = work.turnScope?.()
+        const activeTurnItemId = currentScope?.kind === 'turn' ? currentScope.turnItemId : null
         if (
           !work.working() ||
-          (activeTurnId !== null && activeTurnId !== runTurnId) ||
+          (activeTurnItemId !== null && activeTurnItemId !== runTurnId) ||
           hasAutomationRunBackgroundWork(summary)
         ) {
           clearQuiet()

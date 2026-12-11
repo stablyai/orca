@@ -186,7 +186,7 @@ export async function observeAutomationChatRun(
             submissionId = submission.clientMessageId
             providerItemId = submission.providerItemId
             turnItemId = turnItem?.itemId ?? null
-            if (turnItemId && turnItemId !== prevTurnItemId) {
+            if (!observation && turnItemId && turnItemId !== prevTurnItemId) {
               noticeWatcher?.onTurnChanged()
             }
           }
