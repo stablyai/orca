@@ -62,3 +62,9 @@ it('reads a fence line with trailing spaces or tabs as front matter, as the Mark
     expect(markdownFrontMatterInner(frontMatter)).toBe(inner)
   }
 })
+
+it.each(['---\n---\n', '+++ \r\n+++\t\r\n'])('returns no content for adjacent fences %j', (raw) => {
+  const frontMatter = extractFrontMatter(`${raw}# Body\n`)
+  expect(frontMatter).toEqual({ raw, body: '# Body\n' })
+  expect(markdownFrontMatterInner(frontMatter)).toBe('')
+})
