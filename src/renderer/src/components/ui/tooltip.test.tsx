@@ -204,6 +204,45 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
     expect(trigger.dataset.state).toBe('closed')
   })
 
+  it('still cancels the tooltip when an enabled asChild trigger synchronously sets aria-disabled in onClick', () => {
+    vi.useFakeTimers()
+
+    render(
+      <TooltipProvider delayDuration={600}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget.setAttribute('aria-disabled', 'true')
+              }}
+            >
+              Submit asChild action
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Submit asChild hint</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Submit asChild action' })
+
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(trigger, click)
+    expect(trigger.getAttribute('aria-disabled')).toBe('true')
+    expect(click.defaultPrevented).toBe(false)
+
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(trigger.dataset.state).toBe('closed')
+  })
+
   it('tracks open state per tooltip instance even when a child overwrites data-state', () => {
     vi.useFakeTimers()
 

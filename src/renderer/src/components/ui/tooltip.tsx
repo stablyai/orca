@@ -46,11 +46,13 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
 function TooltipTrigger({
   ref,
   onFocus,
+  onClickCapture,
   onClick,
   onPointerDown,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
   const instanceRef = React.use(TooltipInstanceContext)
+  const ariaDisabledAtClickCaptureRef = React.useRef<boolean | null>(null)
   const trackTrigger = React.useCallback(
     (node: HTMLButtonElement | null) => {
       if (instanceRef) {
@@ -73,13 +75,22 @@ function TooltipTrigger({
           event.preventDefault()
         }
       }}
+      onClickCapture={(event) => {
+        // Why: Radix Slot invokes asChild bubble onClick before this trigger's onClick, so snapshot in capture.
+        ariaDisabledAtClickCaptureRef.current =
+          event?.currentTarget?.getAttribute('aria-disabled') === 'true'
+        onClickCapture?.(event)
+      }}
       onClick={(event) => {
-        const wasAriaDisabled = event?.currentTarget?.getAttribute('aria-disabled') === 'true'
+        const captured = ariaDisabledAtClickCaptureRef.current
+        ariaDisabledAtClickCaptureRef.current = null
+        const wasAriaDisabled =
+          captured ?? event?.currentTarget?.getAttribute('aria-disabled') === 'true'
         onClick?.(event)
         // Why: a disabled control's tooltip says why; pressing it must not cancel or hide that.
         // Touch taps have no hover tooltip and may use onSelect to reveal an inline description.
         if (!lastPressWasTouch() && wasAriaDisabled) {
-          event.preventDefault()
+          event?.preventDefault?.()
         }
       }}
       onPointerDown={(event) => {
