@@ -280,6 +280,9 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
+                    hostCatalog={data.hostCatalog}
+                    hostCatalogLoaded={data.hostCatalogLoaded}
+                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
@@ -291,6 +294,9 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
+                    hostCatalog={data.hostCatalog}
+                    hostCatalogLoaded={data.hostCatalogLoaded}
+                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
                     onOpenAutomations={openAutomations}
