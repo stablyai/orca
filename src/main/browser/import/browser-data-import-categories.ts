@@ -191,6 +191,7 @@ export async function importPasswordsCategory(
   const read = await readChromiumBrowserPasswords({
     browserFamily: chromiumDef.family,
     profileDirectory: browser.selectedProfile,
+    ...(browser.rootPath ? { rootPath: browser.rootPath } : {}),
     ...(getSharedKey ? { getKey: getSharedKey } : {})
   })
   if (signal?.aborted) {
