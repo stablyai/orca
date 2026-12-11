@@ -19,6 +19,7 @@ import {
   type FolderWorkspaceMutationOptions
 } from './folder-workspace-unique-id-mutation'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-controller'
+import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller-stop'
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
@@ -28,8 +29,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
   assertNoLiveChildWorker?: (targetId: string) => void
-  /** Runs after every refusal, just before the PTY teardown; see replyBeforeCallerStop. */
-  beforePtyStop?: () => Promise<void>
+  /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
+  beforeCallerStop?: BeforeCallerStop
 }
 
 function hasUnsavedDraft(
@@ -149,8 +150,11 @@ export async function deleteFolderWorkspaceRow(
         console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
       }
       if (connectionId !== undefined) {
-        await options.beforePtyStop?.()
         gate = await deps.acquireFileWatcherRemoval(workspace.folderPath, connectionId ?? undefined)
+        await options.beforeCallerStop?.({
+          ...(archiveHookOverride ? { archiveHookOverride } : {}),
+          ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+        })
         await deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }
       // Twins share every record keyed by the id, so a twin added during teardown stops the delete here.

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deleteFolderWorkspaceRow } from '../../repositories/folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from '../../repositories/runtime-project-group-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { CALLER_STOP_GRACE_MS, replyBeforeCallerStop } from './reply-before-caller-stop'
+import {
+  CALLER_STOP_GRACE_MS,
+  replyBeforeCallerStop,
+  type BeforeCallerStop
+} from './reply-before-caller-stop'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -33,13 +37,16 @@ function createFolderRemoval(options: { botHome?: boolean } = {}) {
     teardownFolderWorkspacePtys: vi.fn(async () => {
       steps.push('stop terminals')
     }),
-    acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
+    acquireFileWatcherRemoval: vi.fn(async () => {
+      steps.push('hold watcher gate')
+      return { finish: async () => undefined }
+    }),
     cleanupRemovedFolderWorkspaceState: vi.fn(),
     emitWorktreeLifecycle: vi.fn(),
     isBotGroupHome: () => false
   }
-  const remove = (beforePtyStop?: () => Promise<void>) =>
-    deleteFolderWorkspaceRow(deps, 'fw-1', beforePtyStop ? { beforePtyStop } : {})
+  const remove = (beforeCallerStop?: BeforeCallerStop) =>
+    deleteFolderWorkspaceRow(deps, 'fw-1', beforeCallerStop ? { beforeCallerStop } : {})
   return { steps, remove }
 }
 
@@ -52,10 +59,11 @@ describe('replyBeforeCallerStop', () => {
     const outcome = await replyBeforeCallerStop(remove, { onLateFailure })
     steps.push('reply')
 
-    expect(outcome).toEqual({ kind: 'accepted' })
-    expect(steps).toEqual(['reply'])
+    expect(outcome).toEqual({ kind: 'accepted', fields: {} })
+    // The watcher gate can refuse an overlapping delete, so it is held before the caller hears yes.
+    expect(steps).toEqual(['hold watcher gate', 'reply'])
     await vi.advanceTimersByTimeAsync(CALLER_STOP_GRACE_MS)
-    expect(steps).toEqual(['reply', 'stop terminals', 'forget row'])
+    expect(steps).toEqual(['hold watcher gate', 'reply', 'stop terminals', 'forget row'])
     expect(onLateFailure).not.toHaveBeenCalled()
   })
 
@@ -68,12 +76,23 @@ describe('replyBeforeCallerStop', () => {
     expect(steps).toEqual([])
   })
 
-  it('returns the finished result when the removal never stops a terminal', async () => {
-    const outcome = await replyBeforeCallerStop(async () => ({ deleted: true }), {
-      onLateFailure: vi.fn()
-    })
+  it('carries what the removal already knows into the early reply', async () => {
+    const outcome = await replyBeforeCallerStop(
+      async (beforeCallerStop) => {
+        await beforeCallerStop({
+          archiveHookSkipped: { reason: 'skipped' },
+          warning: 'hook skipped'
+        })
+        await beforeCallerStop()
+        return { deleted: true }
+      },
+      { graceMs: 0, onLateFailure: vi.fn() }
+    )
 
-    expect(outcome).toEqual({ kind: 'finished', result: { deleted: true } })
+    expect(outcome).toEqual({
+      kind: 'accepted',
+      fields: { archiveHookSkipped: { reason: 'skipped' }, warning: 'hook skipped' }
+    })
   })
 
   it('logs a failure after the reply instead of leaving it unhandled', async () => {
@@ -81,14 +100,14 @@ describe('replyBeforeCallerStop', () => {
     const onLateFailure = vi.fn()
 
     const outcome = await replyBeforeCallerStop(
-      async (beforePtyStop) => {
-        await beforePtyStop()
+      async (beforeCallerStop) => {
+        await beforeCallerStop()
         throw failure
       },
       { graceMs: 0, onLateFailure }
     )
 
-    expect(outcome).toEqual({ kind: 'accepted' })
+    expect(outcome).toEqual({ kind: 'accepted', fields: {} })
     await vi.waitFor(() => expect(onLateFailure).toHaveBeenCalledWith(failure))
   })
 })

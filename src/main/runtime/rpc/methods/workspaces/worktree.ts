@@ -37,7 +37,11 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
-import { replyBeforeCallerStop } from '../../../workspaces/removal/reply-before-caller-stop'
+import {
+  assertCanAnswerCallerFirst,
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
@@ -218,6 +222,7 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemove,
     handler: async (params, context) => {
       const { runtime } = context
+      assertCanAnswerCallerFirst(params)
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
         return runtime.removeRecipeWorkspace(params)
       }
@@ -230,7 +235,7 @@ export const WORKTREE_METHODS = [
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const remove = (beforePtyStop?: () => Promise<void>) =>
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
         queueWorkspaceDelete(
           runtime,
           params.worktree,
@@ -242,7 +247,7 @@ export const WORKTREE_METHODS = [
               ...removal,
               resolvedTarget: target,
               waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
-              ...(beforePtyStop ? { beforePtyStop } : {})
+              ...(beforeCallerStop ? { beforeCallerStop } : {})
             }
             return params.approvedNestedWorktrees
               ? runtime.removeManagedWorktreeWithNested(
@@ -253,19 +258,11 @@ export const WORKTREE_METHODS = [
               : runtime.removeManagedWorktree(`id:${target.id}`, options)
           }
         )
-      let result: Awaited<ReturnType<typeof remove>>
-      if (params.replyBeforeCallerStop) {
-        const outcome = await replyBeforeCallerStop(remove, {
-          onLateFailure: (error) =>
-            console.warn(`[worktree-removal] ${params.worktree} failed after replying:`, error)
-        })
-        if (outcome.kind === 'accepted') {
-          return { removed: false, removing: true, stopsCaller: true as const }
-        }
-        result = outcome.result
-      } else {
-        result = await remove()
+      const outcome = await removeAnsweringCallerFirst(params, params.worktree, remove)
+      if (outcome.kind === 'accepted') {
+        return { ...outcome.fields, removed: false, removing: true, stopsCaller: true as const }
       }
+      const result = outcome.result
       return {
         removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,

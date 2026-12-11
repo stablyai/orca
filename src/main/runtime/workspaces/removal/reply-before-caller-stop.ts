@@ -1,40 +1,82 @@
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+
 /** Long enough for the reply to land and the CLI to print it and exit before its terminal stops. */
 export const CALLER_STOP_GRACE_MS = 1_500
 
-export type CallerStopRemovalOutcome<T> = { kind: 'finished'; result: T } | { kind: 'accepted' }
+/** What a removal already knows when it reaches the stop, so the early reply can still show it. */
+export type CallerStopAcceptedFields = Pick<
+  RemoveWorktreeResult,
+  'archiveHookOverride' | 'archiveHookSkipped'
+> & { warning?: string }
+
+/** Called by every removal path right before it stops the workspace's terminals and sessions. */
+export type BeforeCallerStop = (accepted?: CallerStopAcceptedFields) => Promise<void>
+
+export type CallerStopRemovalOutcome<T> =
+  | { kind: 'finished'; result: T }
+  | { kind: 'accepted'; fields: CallerStopAcceptedFields }
 
 /**
  * Removal stops every terminal and agent session in the workspace before deleting it. When the
- * caller runs in one of them, that stop kills it before the reply arrives (#47665). Every refusal
- * (archive hook, dirty checkout, unique id, live child worker) runs before the stop, so reaching it
- * means the removal was accepted: answer then, give the reply a moment to land, and let the stop
- * and delete continue. The caller is stopped before the delete, so a shell cwd cannot pin the
- * checkout on Windows, and the `--force` waiver still governs the stop.
+ * caller runs in one of them, that stop kills it before the reply arrives (#47665). The pre-stop
+ * refusals (archive hook, dirty checkout, unique id, live child worker, cleanup's idle veto) run
+ * first, so reaching the stop means the removal was accepted: answer then, give the reply a moment
+ * to land, and let the stop and delete continue. Refusals after that point (an unproven stop
+ * without --force, Git's own delete) reach only the log. The caller is stopped before the delete,
+ * so a shell cwd cannot pin the checkout on Windows.
  */
 export async function replyBeforeCallerStop<T>(
-  run: (beforePtyStop: () => Promise<void>) => Promise<T>,
+  run: (beforeCallerStop: BeforeCallerStop) => Promise<T>,
   options: { graceMs?: number; onLateFailure: (error: unknown) => void }
 ): Promise<CallerStopRemovalOutcome<T>> {
   const graceMs = options.graceMs ?? CALLER_STOP_GRACE_MS
-  let accept!: () => void
-  const accepted = new Promise<{ kind: 'accepted' }>((resolve) => {
-    accept = () => resolve({ kind: 'accepted' })
-  })
+  let accept!: (fields: CallerStopAcceptedFields) => void
+  const accepted = new Promise<{ kind: 'accepted'; fields: CallerStopAcceptedFields }>(
+    (resolve) => {
+      accept = (fields) => resolve({ kind: 'accepted', fields })
+    }
+  )
   let reachedStop = false
-  const beforePtyStop = async (): Promise<void> => {
+  const beforeCallerStop: BeforeCallerStop = async (fields) => {
     // A path may stop terminals more than once; only the first stop waits for the reply.
     if (reachedStop) {
       return
     }
     reachedStop = true
-    accept()
+    accept(fields ?? {})
     await new Promise<void>((resolve) => setTimeout(resolve, graceMs))
   }
-  const work = run(beforePtyStop).then((result) => ({ kind: 'finished' as const, result }))
+  const work = run(beforeCallerStop).then((result) => ({ kind: 'finished' as const, result }))
   const outcome = await Promise.race([work, accepted])
   if (outcome.kind === 'accepted') {
     // The caller already has its answer; nobody is left to read a later failure but the log.
     work.catch(options.onLateFailure)
   }
   return outcome
+}
+
+/** Runs `remove` as before, or answers its caller first when the caller runs inside the target. */
+export function removeAnsweringCallerFirst<T>(
+  params: { replyBeforeCallerStop?: boolean },
+  label: string,
+  remove: (beforeCallerStop?: BeforeCallerStop) => Promise<T>
+): Promise<CallerStopRemovalOutcome<T>> {
+  if (!params.replyBeforeCallerStop) {
+    return remove().then((result) => ({ kind: 'finished', result }))
+  }
+  return replyBeforeCallerStop(remove, {
+    onLateFailure: (error) =>
+      console.warn(`[workspace-removal] ${label} failed after answering its caller:`, error)
+  })
+}
+
+/** Recipe destroys and nested deletes stop terminals before all their own refusals have run. */
+export function assertCanAnswerCallerFirst(params: {
+  replyBeforeCallerStop?: boolean
+  destroyHost?: true
+  approvedNestedWorktrees?: readonly unknown[]
+}): void {
+  if (params.replyBeforeCallerStop && (params.destroyHost || params.approvedNestedWorktrees)) {
+    throw new Error('Run this removal from another workspace: it cannot answer its caller first.')
+  }
 }

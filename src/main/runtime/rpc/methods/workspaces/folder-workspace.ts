@@ -2,7 +2,10 @@ import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
-import { replyBeforeCallerStop } from '../../../workspaces/removal/reply-before-caller-stop'
+import {
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
 import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
@@ -65,25 +68,16 @@ export const FOLDER_WORKSPACE_METHODS = [
     params: FolderWorkspaceDelete,
     handler: async (params, { runtime }) => {
       assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
-      const remove = (beforePtyStop?: () => Promise<void>) =>
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,
           runHooks: params.runHooks,
           allowFailedArchiveHook: params.allowFailedArchiveHook,
-          ...(beforePtyStop ? { beforePtyStop } : {})
+          ...(beforeCallerStop ? { beforeCallerStop } : {})
         })
-      if (!params.replyBeforeCallerStop) {
-        return remove()
-      }
-      const outcome = await replyBeforeCallerStop(remove, {
-        onLateFailure: (error) =>
-          console.warn(
-            `[folder-workspace] ${params.folderWorkspaceId} removal failed after replying:`,
-            error
-          )
-      })
+      const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)
       return outcome.kind === 'accepted'
-        ? { deleted: false, removing: true as const, stopsCaller: true as const }
+        ? { ...outcome.fields, deleted: false, removing: true as const, stopsCaller: true as const }
         : outcome.result
     }
   }),
