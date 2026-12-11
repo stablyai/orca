@@ -130,6 +130,16 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['terminal', 'capacity'],
+    summary: 'Show how the selected host counts slots against its running-terminal limit',
+    usage: 'orca terminal capacity [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Reads the same host ledger used to admit new terminals: current service live and reserved slots, plus other Orca terminal services. Other services include older versions and profiles; their count combines live and starting terminals.',
+      'This is a one-time admission snapshot, not the row count from terminal list, listening ports, or all system PTYs. Queued starts without a reservation do not count. Older terminal services that cannot report the breakdown return an explicit unsupported error.'
+    ]
+  },
+  {
     path: ['terminal', 'show'],
     summary: 'Show terminal metadata and preview',
     usage: 'orca terminal show [--terminal <handle>] [--json]',

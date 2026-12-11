@@ -7,7 +7,10 @@ import { recentAutomaticAdmits } from '../../../shared/terminal/pty/admission/ho
 import { TerminalHostCapError } from '../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import type { HostTerminalLedger, OtherDaemonsShare } from './host-terminal-ledger'
 import type { HostTerminalShare } from './host-terminal-ledger-entry'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type {
+  HostTerminalOccupancy,
+  HostTerminalUsage
+} from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalSpawnDeferredError } from './terminal-spawn-deferred-error'
 
 export class TerminalSpawnHostShare {
@@ -36,6 +39,17 @@ export class TerminalSpawnHostShare {
 
   usage(state: SpawnAdmissionState, maxTerminals: number): HostTerminalUsage {
     return { terminalsInUse: this.terminals(state) + this.otherTerminals, maxTerminals }
+  }
+
+  readOccupancy(state: SpawnAdmissionState): HostTerminalOccupancy {
+    const ownTerminals = this.terminals(state)
+    const otherServicesInUse = this.ledger.readOthers().terminals
+    return {
+      terminalsInUse: ownTerminals + otherServicesInUse,
+      currentServiceLive: this.liveSessions.size,
+      currentServiceReserved: ownTerminals - this.liveSessions.size,
+      otherServicesInUse
+    }
   }
 
   terminals(state: SpawnAdmissionState): number {

@@ -282,11 +282,7 @@ export class DaemonServer {
       connections: this.connections
     })
 
-  private async handleRequest(
-    socket: Socket,
-    clientId: string,
-    request: DaemonRequest
-  ): Promise<void> {
+  private handleRequest(socket: Socket, clientId: string, request: DaemonRequest): Promise<void> {
     const client = this.connections.get(clientId)
     return answerDaemonControlRequest(
       socket,
@@ -296,7 +292,8 @@ export class DaemonServer {
           request,
           this.terminalPolicy,
           this.terminalPolicyNonce,
-          this.providerWork.acceptsProviderWork
+          this.providerWork.acceptsProviderWork,
+          this.automaticWork.gate.readHostTerminalOccupancy
         ) ??
         answerProviderRequest(request, client, socket, this.providerWork) ??
         answerProviderRelayRequest(request, client, socket, this.relays) ??
