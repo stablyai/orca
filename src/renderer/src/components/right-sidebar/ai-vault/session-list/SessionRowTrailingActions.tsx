@@ -1,3 +1,4 @@
+import type { AiVaultOtherWorktreeResume } from './AiVaultResumeOtherWorktreeMenu'
 import { useEffect, useState } from 'react'
 import type React from 'react'
 import {
@@ -51,6 +52,7 @@ export function SessionRowTrailingActions({
   showJumpToWorktree,
   onJumpToWorktree,
   onResume,
+  resumeOtherWorktree,
   onContinueInNewSession,
   onResumeInNewChat,
   onResumeInNewCli,
@@ -78,6 +80,7 @@ export function SessionRowTrailingActions({
   showJumpToWorktree: boolean
   onJumpToWorktree?: () => void
   onResume: () => void
+  resumeOtherWorktree?: AiVaultOtherWorktreeResume
   onContinueInNewSession?: () => void
   /** Passed through to the overflow menu only; the resting row keeps its two-icon budget. */
   onResumeInNewChat?: () => void
@@ -254,7 +257,7 @@ export function SessionRowTrailingActions({
         </TooltipContent>
       </Tooltip>
       {actionsHidden ? null : (
-        <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
+        <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange} modal={false}>
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
@@ -284,6 +287,7 @@ export function SessionRowTrailingActions({
               resumeHidden={resumeHidden}
               resumeLabel={resumeLabel}
               onResume={onResume}
+              resumeOtherWorktree={resumeOtherWorktree}
               onContinueInNewSession={onContinueInNewSession}
               onResumeInNewChat={onResumeInNewChat}
               onResumeInNewCli={onResumeInNewCli}

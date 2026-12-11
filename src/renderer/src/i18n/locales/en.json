@@ -26978,6 +26978,8 @@
     }
   },
   "aiVault": {
+    "resumeOtherWorktree": "Resume in Another Worktree",
+    "resumeOtherWorktreeUnavailable": "Close the original agent session and make sure the destination worktree is available.",
     "sessionAccount": "Account",
     "sessionAccountUnknown": "Unknown",
     "antigravityReferenceDescription": "Continues in a new Antigravity CLI conversation using this transcript as a reference.",

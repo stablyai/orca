@@ -140,6 +140,14 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
+  const resumeOtherWorktree =
+    !resumeDisabled &&
+    !resumeHidden &&
+    !originalPaneTarget &&
+    !liveState &&
+    worktreeInfo?.worktreeId
+      ? { session, sourceWorktreeId: worktreeInfo.worktreeId }
+      : undefined
   const draggable = !resumeDisabled && !onPick
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
@@ -229,6 +237,7 @@ export function VaultSessionRow({
           showJumpToWorktree={showJumpToWorktree}
           onJumpToWorktree={onJumpToWorktree}
           onResume={onResume}
+          resumeOtherWorktree={resumeOtherWorktree}
           onContinueInNewSession={onContinueInNewSession}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
@@ -309,6 +318,7 @@ export function VaultSessionRow({
           jumpWorkspaceId={worktreeInfo?.worktreeId}
           onJumpToWorktree={onJumpToWorktree}
           onResume={onResume}
+          resumeOtherWorktree={resumeOtherWorktree}
           onContinueInNewSession={onContinueInNewSession}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}

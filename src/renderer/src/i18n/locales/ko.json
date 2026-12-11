@@ -25533,6 +25533,8 @@
     }
   },
   "aiVault": {
+    "resumeOtherWorktree": "다른 워크트리에서 재개",
+    "resumeOtherWorktreeUnavailable": "원래 에이전트 세션을 닫고 대상 워크트리를 사용할 수 있는지 확인하세요.",
     "subagents": {
       "loading": "하위 에이전트 로드 중…",
       "loadError": "모든 하위 에이전트를 로드할 수 없습니다.",
