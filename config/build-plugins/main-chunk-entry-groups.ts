@@ -85,6 +85,34 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
 ] as const
 
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
+export const PACKED_BACKEND_LAZY_CHUNK_PREFIX = 'packed-backend-lazy-'
+
+export const BACKEND_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
+  {
+    chunk: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|acp|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//
+  },
+  {
+    chunk: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}bots`,
+    pattern: /\/src\/(?:main|shared)\/(?:bots|automations|orchestration|runtime\/orchestration)\//
+  },
+  {
+    chunk: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}integrations`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors|posthog)\//
+  },
+  {
+    chunk: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins-vault`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:plugins|skills|ai-vault|ai-vault-search|usage|speech|rate-limits)\//
+  },
+  {
+    chunk: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}remote-workspace`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve|ipc|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects|persistence)\//
+  }
+]
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
@@ -165,6 +193,11 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-usage', priority: 24.4 },
   { name: 'packed-backend-startup', priority: 24 },
   { name: 'packed-backend', priority: 23 },
+  ...BACKEND_LAZY_DOMAIN_RULES.map((rule, index) => ({
+    name: rule.chunk,
+    priority: 22.9 - index * 0.1
+  })),
+  { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.1 },
   { name: 'main-startup', priority: 20 },
   ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
     name: rule.chunk,
@@ -209,6 +242,16 @@ export function collectReachableModules(
 
 export function normalizeModulePath(id: string): string {
   return id.replaceAll('\\', '/')
+}
+
+export function classifyBackendLazyChunk(id: string): string {
+  const normalized = normalizeModulePath(id)
+  for (const rule of BACKEND_LAZY_DOMAIN_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return rule.chunk
+    }
+  }
+  return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
 }
 
 export function classifyMainLazyChunk(id: string): string {

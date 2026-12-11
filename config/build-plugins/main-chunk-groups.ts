@@ -3,6 +3,7 @@ import type { Plugin, Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
+  classifyBackendLazyChunk,
   classifyMainLazyChunk,
   collectReachableModules,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
@@ -39,7 +40,7 @@ export {
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 24
 export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 45
+export const MAX_TOTAL_MAIN_CHUNKS = 51
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -151,6 +152,18 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const backendUsageIds = usageServiceModuleId
         ? collectReachableModules([usageServiceModuleId], getModuleInfo, true)
         : new Set<string>()
+      const runtimeStaticRoots = [...backendIds].filter((id) => {
+        const normalized = normalizeModulePath(id)
+        return (
+          normalized.endsWith('/src/main/runtime/orca-runtime.ts') ||
+          normalized.endsWith('/src/main/core-desktop/desktop-core-composition.ts')
+        )
+      })
+      const backendRuntimeStaticIds = collectReachableModules(
+        runtimeStaticRoots,
+        getModuleInfo,
+        false
+      )
 
       for (const id of this.getModuleIds()) {
         const info = getModuleInfo(id)
@@ -277,7 +290,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? 'packed-backend-usage'
                 : isMainStatic
                   ? 'packed-backend-startup'
-                  : 'packed-backend'
+                  : backendRuntimeStaticIds.has(id)
+                    ? 'packed-backend'
+                    : classifyBackendLazyChunk(id)
           )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')
