@@ -126,7 +126,8 @@ export function listOrcaProcesses() {
   ].join('; ')
   try {
     const raw = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-      encoding: 'utf8'
+      encoding: 'utf8',
+      env: { ...process.env, PSModulePath: '' }
     }).trim()
     if (!raw) {
       return []

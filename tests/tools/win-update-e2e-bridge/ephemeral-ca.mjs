@@ -79,7 +79,8 @@ function resolveSignToolPath() {
     'if ($st) { Write-Output $st.FullName }'
   ].join('; ')
   const found = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-    encoding: 'utf8'
+    encoding: 'utf8',
+    env: { ...process.env, PSModulePath: '' }
   }).trim()
   if (!found || !existsSync(found)) {
     throw new Error('Could not locate Windows SDK signtool.exe for wrong-publisher control signing')
@@ -283,7 +284,7 @@ export function signWithWrongPublisherCert({
       '-Command',
       '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $s = Get-AuthenticodeSignature -LiteralPath $env:CHK_EXE; [PSCustomObject]@{ Status = [string]$s.Status; Subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null } } | ConvertTo-Json -Compress'
     ],
-    { encoding: 'utf8', env: { ...process.env, CHK_EXE: destExe } }
+    { encoding: 'utf8', env: { ...process.env, PSModulePath: '', CHK_EXE: destExe } }
   ).trim()
   const verified = JSON.parse(verifyRaw)
   const actualCn = parseSubjectCn(verified.Subject)
@@ -304,7 +305,7 @@ export function installTrustedRootCaWindows(caCrtPath) {
   const thumbprint = execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-Command', ps],
-    { encoding: 'utf8', env: { ...process.env, CA_CRT_PATH: caCrtPath } }
+    { encoding: 'utf8', env: { ...process.env, PSModulePath: '', CA_CRT_PATH: caCrtPath } }
   ).trim()
   if (!/^[0-9A-Fa-f]{40}$/.test(thumbprint)) {
     throw new Error(`Unexpected root CA thumbprint after import: ${thumbprint}`)
@@ -319,7 +320,8 @@ export function removeTrustedRootCaWindows(thumbprint) {
   const ps = `Get-Item -LiteralPath 'Cert:\\LocalMachine\\Root\\${thumbprint}' -ErrorAction SilentlyContinue | Remove-Item -Force`
   try {
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-      stdio: 'ignore'
+      stdio: 'ignore',
+      env: { ...process.env, PSModulePath: '' }
     })
   } catch {
     // Best-effort cleanup on disposable VM teardown.

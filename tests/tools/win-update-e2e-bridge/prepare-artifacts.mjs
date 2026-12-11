@@ -131,7 +131,7 @@ export function inspectAuthenticode(exePath) {
   ].join('\n')
   const raw = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
     encoding: 'utf8',
-    env: { ...process.env, CHK_EXE: exePath }
+    env: { ...process.env, PSModulePath: '', CHK_EXE: exePath }
   }).trim()
   const parsed = JSON.parse(raw)
   return { ...parsed, cn: parseSubjectCn(parsed.Subject) }
