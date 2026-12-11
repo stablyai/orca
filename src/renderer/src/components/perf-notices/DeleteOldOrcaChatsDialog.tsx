@@ -1,6 +1,7 @@
 import { ArrowRight, Clock } from 'lucide-react'
+import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -176,9 +177,9 @@ async function deleteOldChats(previewId: string): Promise<void> {
 
 export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const { previewId, chats } = useAppStore((state) => state.modalData)
+  const { previewId, chats, bytes } = useAppStore((state) => state.modalData)
   const closeModal = useAppStore((state) => state.closeModal)
-  if (typeof previewId !== 'string' || typeof chats !== 'number') {
+  if (typeof previewId !== 'string' || typeof chats !== 'number' || typeof bytes !== 'number') {
     return null
   }
   return (
@@ -186,20 +187,35 @@ export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
       <DialogContent surface="security" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>
-            {t(
-              'perfNotices.orcaChatHistory.confirmTitle',
-              'Delete {{count, number}} chats from deleted workspaces?',
-              {
-                count: chats,
-                defaultValue_one: 'Delete {{count, number}} chat from deleted workspaces?'
-              }
-            )}
+            {t('perfNotices.orcaChatHistory.confirmTitle', 'Free up {{size}}?', {
+              size: formatBytes(bytes)
+            })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'perfNotices.orcaChatHistory.confirmDescription',
-              "This deletes chats from workspaces you've deleted, and from now on deletes a workspace's chats when you delete it. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
-            )}
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'perfNotices.orcaChatHistory.confirmDescription',
+                "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+                {
+                  count: chats,
+                  defaultValue_one:
+                    "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay."
+                }
+              )}
+              components={{
+                settingsLink: (
+                  <button
+                    type="button"
+                    className="underline underline-offset-2 text-foreground hover:text-foreground/80 cursor-pointer"
+                    onClick={() => {
+                      closeModal()
+                      openCleanupSetting()
+                    }}
+                  />
+                )
+              }}
+            />
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -213,7 +229,7 @@ export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
               void deleteOldChats(previewId)
             }}
           >
-            {t('perfNotices.orcaChatHistory.deleteAction', 'Delete old chats')}
+            {t('perfNotices.orcaChatHistory.freeUpSpace', 'Free up space')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -84,10 +84,10 @@ function copyFor(notice: PerfNotice): Copy {
         ),
         description: translate(
           'perfNotices.orcaChatHistory.deletedWorkspacesDescription',
-          "Delete chats from workspaces you've already deleted to free up space."
+          'Free up space by removing them.'
         ),
         action: {
-          label: translate('perfNotices.orcaChatHistory.deleteAction', 'Delete old chats'),
+          label: translate('perfNotices.orcaChatHistory.freeUpSpace', 'Free up space'),
           onClick: (event) => {
             event.preventDefault()
             useAppStore.getState().openModal('delete-old-orca-chats', {

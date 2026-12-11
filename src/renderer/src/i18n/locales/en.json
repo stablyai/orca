@@ -24428,7 +24428,7 @@
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
         "thisServer": "this server",
-        "updateHostToSwitchAgents": "Update Orca on {{host}} to switch agents",
+        "updateHostToSwitchAgents": "Switching needs a newer version on {{host}}",
         "hostOff": "{{host}} can't switch agents yet",
         "serverOff": "This server can't switch agents yet",
         "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now"
@@ -33172,7 +33172,7 @@
     },
     "tools": {
       "pasteInvalid": "The paste is invalid.",
-      "checkUnfinished": "The native check did not finish. Check again to retry.",
+      "checkUnfinished": "The check did not finish. Check again to retry.",
       "signIn": {
         "notThisSignIn": "That address isn’t from this sign-in. Paste the address you landed on."
       },
@@ -33854,12 +33854,12 @@
       "reclaimed": "About {{size}} will be freed in the background.",
       "deleted_one": "Deleted {{count, number}} old chat",
       "deleted_other": "Deleted {{count, number}} old chats",
-      "confirmTitle_one": "Delete {{count, number}} chat from deleted workspaces?",
-      "confirmTitle_other": "Delete {{count, number}} chats from deleted workspaces?",
-      "confirmDescription": "This deletes chats from workspaces you've deleted, and from now on deletes a workspace's chats when you delete it. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
-      "deleteAction": "Delete old chats",
+      "confirmTitle": "Free up {{size}}?",
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "freeUpSpace": "Free up space",
       "deletedWorkspacesTitle": "You have about {{size}} of chats from deleted workspaces",
-      "deletedWorkspacesDescription": "Delete chats from workspaces you've already deleted to free up space."
+      "deletedWorkspacesDescription": "Free up space by removing them."
     }
   },
   "ui": {
