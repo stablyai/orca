@@ -47,6 +47,7 @@ import {
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
+import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -171,8 +172,10 @@ export class RuntimeAccountController {
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
+    const refresh = () => rateLimits.refresh(displayedAccounts)
     await Promise.allSettled([
-      rateLimits.refresh(displayedAccounts),
+      // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
+      displayedAccounts ? withCodexUsageRetry(refresh) : refresh(),
       // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
       withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
