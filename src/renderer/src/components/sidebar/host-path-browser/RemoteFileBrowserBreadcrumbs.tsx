@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   driveBreadcrumbPath,
+  parentHostBrowsePath,
   splitBrowsePath
 } from '../../../../../shared/file-access/host-browse-paths'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
@@ -27,17 +28,27 @@ export function RemoteFileBrowserBreadcrumbs({
   // Retain drive separator shape when reconstructing breadcrumb paths.
   const browseParts = splitBrowsePath(resolvedPath, pathFlavor)
   const pathSegments = browseParts.segments
-  const breadcrumbPathTo = (segmentIndex: number): string =>
+  const anchorRoot =
     browseParts.kind === 'drive'
-      ? driveBreadcrumbPath(browseParts.driveRoot, browseParts.segments, segmentIndex)
-      : `/${browseParts.segments.slice(0, segmentIndex + 1).join('/')}`
+      ? browseParts.driveRoot
+      : browseParts.kind === 'unc'
+        ? browseParts.uncRoot
+        : null
+  const breadcrumbPathTo = (segmentIndex: number): string =>
+    browseParts.kind === 'posix'
+      ? `/${browseParts.segments.slice(0, segmentIndex + 1).join('/')}`
+      : driveBreadcrumbPath(
+          browseParts.kind === 'drive' ? browseParts.driveRoot : browseParts.uncRoot,
+          browseParts.segments,
+          segmentIndex
+        )
 
   return (
     <div className="flex items-center gap-0.5 min-h-[28px] overflow-x-auto scrollbar-none">
       <button
         type="button"
         onClick={navigateUp}
-        disabled={resolvedPath === '/' || loading}
+        disabled={parentHostBrowsePath(resolvedPath, pathFlavor) === resolvedPath || loading}
         aria-label={t('auto.components.sidebar.RemoteFileBrowser.parentFolder', 'Parent folder')}
         className="shrink-0 p-1 rounded hover:bg-accent disabled:opacity-30 transition-colors cursor-pointer disabled:cursor-default"
       >
@@ -53,25 +64,29 @@ export function RemoteFileBrowserBreadcrumbs({
         <Home className="size-3.5" />
       </button>
       <div className="flex items-center gap-0 text-[11px] text-muted-foreground ml-1 min-w-0">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="shrink-0 hover:text-foreground transition-colors cursor-pointer px-0.5"
-        >
-          /
-        </button>
-        {browseParts.kind === 'drive' && (
+        {browseParts.kind !== 'unc' && (
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="shrink-0 hover:text-foreground transition-colors cursor-pointer px-0.5"
+          >
+            /
+          </button>
+        )}
+        {anchorRoot !== null && (
           <>
-            <ChevronRight className="size-2.5 shrink-0 text-muted-foreground/50" />
+            {browseParts.kind === 'drive' && (
+              <ChevronRight className="size-2.5 shrink-0 text-muted-foreground/50" />
+            )}
             <button
               type="button"
-              onClick={() => navigate(browseParts.driveRoot)}
+              onClick={() => navigate(anchorRoot)}
               className={cn(
                 'truncate max-w-[120px] hover:text-foreground transition-colors cursor-pointer px-0.5',
                 pathSegments.length === 0 && 'text-foreground font-medium'
               )}
             >
-              {browseParts.driveRoot.slice(0, 2)}
+              {browseParts.kind === 'drive' ? anchorRoot.slice(0, 2) : anchorRoot.slice(0, -1)}
             </button>
           </>
         )}

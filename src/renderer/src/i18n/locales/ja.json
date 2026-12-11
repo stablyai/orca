@@ -27008,6 +27008,20 @@
       "emptyFolder": "このフォルダーにはファイルがありません",
       "combinedSearchExplanation": "ディスク上にあるファイルが検索対象です。"
     },
+    "host": {
+      "returnToProject": "ワークスペースのルートに戻る",
+      "refresh": "フォルダーを更新",
+      "browsing": "ホスト: {{host}}",
+      "parentDirectory": "親フォルダー",
+      "filter": "このフォルダーを絞り込む",
+      "clearFilter": "フィルターをクリア",
+      "enter": "ホストのファイルシステムを参照",
+      "folderOpenFailed": "このフォルダーを開けませんでした: {{error}}",
+      "unsupportedEntry": "この項目は開けません。",
+      "entryMissing": "この項目はもう存在しません。",
+      "entryUnverifiable": "この項目にアクセスできませんでした: {{error}}",
+      "unavailable": "このワークスペースではホストの参照は使用できません"
+    },
     "trashFailed": {
       "titleRecycleBin": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
       "titleTrash": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",

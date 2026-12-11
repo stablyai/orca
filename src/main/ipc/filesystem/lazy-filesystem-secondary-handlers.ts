@@ -25,6 +25,8 @@ const FILESYSTEM_GIT_PR_GENERATION_CHANNELS = [
 
 const FILESYSTEM_GIT_URL_CHANNELS = ['git:remoteFileUrl', 'git:remoteCommitUrl'] as const
 
+const FILESYSTEM_HOST_BROWSE_CHANNELS = ['fs:browseHostDir', 'fs:resolveHostBrowseEntry'] as const
+
 function clearChannels(channels: readonly string[]): void {
   for (const channel of channels) {
     ipcMain.removeHandler(channel)
@@ -65,5 +67,12 @@ export function registerLazyFilesystemSecondaryHandlers(context: FilesystemHandl
     const { registerFilesystemGitUrlHandlers } =
       await import('./source-control/filesystem-git-url-handlers')
     registerFilesystemGitUrlHandlers(context, ipc)
+  })
+
+  clearChannels(FILESYSTEM_HOST_BROWSE_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_HOST_BROWSE_CHANNELS, async (ipc) => {
+    const { registerFilesystemHostBrowseHandlers } =
+      await import('./filesystem-host-browse-handlers')
+    registerFilesystemHostBrowseHandlers(ipc)
   })
 }

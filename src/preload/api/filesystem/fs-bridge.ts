@@ -35,6 +35,7 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { PreloadApi } from '../../api-types'
+import { hostBrowseFsApi } from './host-browse-bridge'
 
 export const fsApi = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
@@ -183,6 +184,7 @@ export const fsApi = {
       permanent?: boolean
     } & SshMutationExpectation
   ): Promise<void> => ipcRenderer.invoke('fs:deletePath', args),
+  ...hostBrowseFsApi,
   stat: (args: {
     filePath: string
     connectionId?: string
