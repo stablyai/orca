@@ -8,7 +8,8 @@ import type {
 } from '../../shared/automations/history/automation-run'
 import { normalizePrWatchSubject } from '../bots/bot-pr-watch-triggers'
 import type { AutomationBotRunTarget } from './bot-run-target'
-import { AutomationRunLaunchError } from './launch/automation-launch'
+import { AutomationRunLaunchError, type AutomationLaunch } from './launch/automation-launch'
+import type { AutomationLaunchGate } from './launch/automation-launch-gate'
 import { takeOpenedPullRequest } from './automation-opened-pr-provenance'
 
 export type ReadCreatedConversation = (sessionId: string) =>
@@ -96,7 +97,11 @@ function stablePullRequestIdentity(
 export function reservePullRequestChat(
   automation: Automation,
   run: AutomationRun,
-  target: AutomationBotRunTarget
+  target: AutomationBotRunTarget,
+  observation?: {
+    gate: AutomationLaunchGate
+    sessions: { readCreatedConversation?: ReadCreatedConversation }
+  }
 ): AutomationPullRequestChat | undefined {
   // The connector attestation is one launch's only, never a persisted retry or replay.
   const identity = takeOpenedPullRequest(run.event)
@@ -117,22 +122,26 @@ export function reservePullRequestChat(
   const github = run.eventKeys?.length
     ? undefined
     : stablePullRequestIdentity(identity, pullRequest, rule)
-  return {
+  const receipt = {
     pullRequest,
     ...(github ? { github } : {}),
     botId: target.bot.id,
     sessionId: randomUUID()
   }
+  if (observation?.sessions.readCreatedConversation) {
+    const read = observation.sessions.readCreatedConversation
+    observation.gate.recordPartialStart?.(() => readPersistedPullRequestChat(receipt, target, read))
+  }
+  return receipt
 }
 
-export function failedPullRequestChat(
-  error: unknown,
+export function readPersistedPullRequestChat(
   pullRequestChat: AutomationPullRequestChat | undefined,
   target: AutomationBotRunTarget,
   read: ReadCreatedConversation | undefined
-): unknown {
+): AutomationLaunch | undefined {
   if (!pullRequestChat || !read) {
-    return error
+    return undefined
   }
   try {
     const record = read(pullRequestChat.sessionId)
@@ -142,24 +151,38 @@ export function failedPullRequestChat(
       record.location.executionHostId !== target.bot.hostId ||
       record.location.workspaceKind !== 'folder'
     ) {
-      return error
+      return undefined
     }
   } catch {
     // A failed lookup proves nothing and must not replace the original launch error.
-    return error
+    return undefined
   }
-  return new AutomationRunLaunchError(
-    error instanceof Error ? error.message : String(error),
-    {
-      sessionKind: 'chat',
-      workspaceId: target.workspaceId,
-      workspaceDisplayName: target.bot.name,
-      terminalSessionId: null,
-      chatSessionId: pullRequestChat.sessionId,
-      pullRequestChat
-    },
-    { cause: error }
-  )
+  return {
+    sessionKind: 'chat',
+    workspaceId: target.workspaceId,
+    workspaceDisplayName: target.bot.name,
+    terminalSessionId: null,
+    chatSessionId: pullRequestChat.sessionId,
+    pullRequestChat
+  }
+}
+
+export function failedPullRequestChat(
+  error: unknown,
+  pullRequestChat: AutomationPullRequestChat | undefined,
+  target: AutomationBotRunTarget,
+  read: ReadCreatedConversation | undefined
+): unknown {
+  const persisted = readPersistedPullRequestChat(pullRequestChat, target, read)
+  return persisted
+    ? new AutomationRunLaunchError(
+        error instanceof Error ? error.message : String(error),
+        persisted,
+        {
+          cause: error
+        }
+      )
+    : error
 }
 
 // Shown word for word; bounded like the chat's other recorded errors.

@@ -11,13 +11,14 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { AUTOMATION_METHODS } from '../runtime/rpc/methods/automations/automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { AutomationService } from './automation-service'
-import { bot, storeWith, TURN_ENDED } from './automation-launch.test-fixture'
+import { bot, hold, storeWith, TURN_ENDED } from './automation-launch.test-fixture'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
 import { AutomationRetryableStartError } from './launch/automation-launch'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { reservePullRequestChat } from './bot-automation-launch-facts'
 import { recordOpenedPullRequest } from './automation-opened-pr-provenance'
 import { resolveBotAutomationRunTarget } from './bot-run-target'
+import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
@@ -39,6 +40,7 @@ async function reviewAutomation(
     subjectName?: string
     github?: typeof GITHUB
     untrustedGithub?: typeof GITHUB
+    timeout?: 'late-success' | 'late-error' | 'without-chat'
     failure?:
       | 'post-create'
       | 'post-create-retry'
@@ -82,6 +84,10 @@ async function reviewAutomation(
           }
     ]
   })
+  const deadline = options.timeout ? hold(undefined) : undefined
+  const couldNotStart = vi.fn()
+  const deliver = vi.fn(async () => ({ status: 'completed' as const }))
+  const onRunNotLaunched = vi.fn()
   const send = { sessionId: SESSION, clientMessageId: 'message-1', fingerprint: 'fingerprint' }
   let durable:
     | {
@@ -91,6 +97,23 @@ async function reviewAutomation(
     | undefined
   const startConversation = vi.fn<BotAutomationSessions['startConversation']>(
     async (_bot, { sessionId }) => {
+      if (deadline) {
+        if (options.timeout !== 'without-chat' && sessionId) {
+          durable = {
+            sessionId,
+            location: {
+              workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+              executionHostId: bot.hostId,
+              workspaceKind: 'folder'
+            }
+          }
+        }
+        await deadline.held
+        if (options.timeout === 'late-error') {
+          throw new Error('a delayed optional launch step failed')
+        }
+        return { ...send, sessionId: sessionId ?? SESSION }
+      }
       if (options.failure === 'pre-create') {
         throw new AutomationRetryableStartError('provider unavailable before chat creation')
       }
@@ -132,12 +155,12 @@ async function reviewAutomation(
     },
     {
       watch: async () => ({ next: async () => TURN_ENDED, dispose: () => {} }),
-      deliver: async () => ({ status: 'completed' }),
-      couldNotStart: () => {}
+      deliver,
+      couldNotStart
     },
     options.linked ? { adopt: () => true } : undefined
   )
-  const service = new AutomationService(store, { botDispatcher: dispatcher })
+  const service = new AutomationService(store, { botDispatcher: dispatcher, onRunNotLaunched })
   try {
     const delivery = ConnectorDelivery.parse({
       kind: 'trigger',
@@ -170,7 +193,7 @@ async function reviewAutomation(
     if (delivery.kind !== 'trigger') {
       throw new Error('expected a trigger delivery')
     }
-    const tookEvent = await runTriggerDelivery(
+    const tookEvent = runTriggerDelivery(
       {
         automations: [automation],
         bots: [bot],
@@ -179,13 +202,30 @@ async function reviewAutomation(
       },
       delivery
     )
-    expect(tookEvent).toBe(true)
+    if (deadline) {
+      await vi.waitFor(() => expect(startConversation).toHaveBeenCalledOnce())
+      await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
+    }
+    expect(await tookEvent).toBe(true)
     await vi.waitFor(() => {
       expect(store.listAutomationRuns(automation.id)[0]?.status).toBe(
-        options.failure ? 'dispatch_failed' : 'completed'
+        options.failure || options.timeout ? 'dispatch_failed' : 'completed'
       )
     })
-    return { store, automation, service, startConversation, readCreatedConversation }
+    return {
+      store,
+      automation,
+      service,
+      startConversation,
+      readCreatedConversation,
+      couldNotStart,
+      deliver,
+      onRunNotLaunched,
+      releaseLate: async () => {
+        deadline?.release()
+        await vi.advanceTimersByTimeAsync(1)
+      }
+    }
   } catch (error) {
     service.stop()
     throw error
@@ -198,10 +238,61 @@ describe('PR chat run-history receipt', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
+
+  it.each(['late-success', 'late-error', 'without-chat'] as const)(
+    'preserves only a durable PR chat on dispatch timeout (%s)',
+    async (timeout) => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
+      })
+      const fixture = await reviewAutomation('pr_opened', {
+        github: GITHUB,
+        repository: `github:10:${GITHUB.repositoryId}`,
+        repositoryName: 'example/project',
+        timeout
+      })
+      const {
+        store,
+        automation,
+        service,
+        startConversation,
+        couldNotStart,
+        deliver,
+        onRunNotLaunched
+      } = fixture
+      try {
+        const [failed] = store.listAutomationRuns(automation.id)
+        const sessionId = startConversation.mock.calls[0]?.[1].sessionId
+        await fixture.releaseLate()
+        expect(store.listAutomationRuns(automation.id)).toEqual([failed])
+        expect(failed?.status).toBe('dispatch_failed')
+        expect(failed?.errorCode).toBe('chatDidNotTakeRun')
+        expect(onRunNotLaunched).toHaveBeenCalledOnce()
+        expect(couldNotStart).not.toHaveBeenCalled()
+        expect(deliver).not.toHaveBeenCalled()
+        expect(sessionId).toBeDefined()
+        if (timeout === 'without-chat') {
+          expect(failed?.pullRequestChat).toBeUndefined()
+        } else {
+          expect(failed?.pullRequestChat).toEqual({
+            sessionId,
+            botId: bot.id,
+            pullRequest: PR,
+            github: GITHUB
+          })
+        }
+      } finally {
+        await fixture.releaseLate()
+        service.stop()
+        vi.useRealTimers()
+      }
+    }
+  )
 
   it('records stable GitHub IDs from an authenticated PR opening envelope', async () => {
     const { store, automation, service } = await reviewAutomation('pr_opened', {

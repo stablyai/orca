@@ -117,6 +117,12 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     // The agent already took the prompt; only optional lookups after that were slow.
     const accepted = expired ? gate.accepted() : null
     if (!accepted) {
+      const started =
+        error instanceof AutomationRunLaunchError
+          ? error.target
+          : expired
+            ? gate.takePartialStart()
+            : undefined
       if (expired) {
         gate.withdraw()
       }
@@ -134,12 +140,10 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
-        ...(error instanceof AutomationRunLaunchError ? error.target : {}),
+        ...started,
         // A partial start produced the agent's terminal or session before failing, so it
         // counts as launched at the dispatch-start time.
-        ...(error instanceof AutomationRunLaunchError && openedAgent(error.target)
-          ? { launchedAt: dispatchedAt }
-          : {}),
+        ...(openedAgent(started) ? { launchedAt: dispatchedAt } : {}),
         ...(retryableStart
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
@@ -149,6 +153,8 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       return expired ? timedOut(ctx, failed) : failed.run
     }
     launch = accepted
+  } finally {
+    gate.discardPartialStart()
   }
   const launchRunTarget = launchRunTargetOf(launch)
   if (launch.delivery) {

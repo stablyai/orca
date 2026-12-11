@@ -175,7 +175,7 @@ export function createBotAutomationDispatcher(
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
-    const prChat = facts.reservePullRequestChat(automation, run, target)
+    const prChat = facts.reservePullRequestChat(automation, run, target, { gate, sessions })
     // A teammate's automation acts for them in every mode; the event stays content.
     const actsFor = automationActsFor(target.bot, automation.bot)
     const home = sessions.homeOf(target.bot, automation.bot)
