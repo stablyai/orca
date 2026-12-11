@@ -9,14 +9,15 @@ import {
   pluginWorkspaceContextSchema
 } from '../workers/plugin-host-api'
 import { pluginEditorTypographySchema } from '../workers/plugin-host-api-editor-typography'
-import { pluginWorkspaceIdSchema } from '../workers/plugin-host-api-workspace-methods'
+import {
+  pluginProjectSchema,
+  pluginWorkspaceIdSchema
+} from '../workers/plugin-host-api-workspace-methods'
 import { pluginAgentSessionIdSchema } from '../workers/plugin-host-api-panel-methods'
 
 /**
- * Payload contracts for the v0 plugin event set (workspace lifecycle + agent
- * status only). Payloads are bounded projections — never raw runtime
- * objects — so nothing sensitive (absolute repo paths beyond the worktree's
- * own, remotes, credentials) can leak through the event stream.
+ * Payload contracts for the plugin event set. Each is a bounded projection covered by
+ * the event domain's read grant, never raw runtime objects, remotes or credentials.
  */
 
 /** Plugins see `main`, not the `refs/heads/main` Orca tracks internally. */
@@ -96,9 +97,19 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+export const projectEventPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** The bounded row from `project.list`; on removal, its last known value. Key by hostId and id. */
+    project: pluginProjectSchema
+  })
+)
+
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
+  'project.added': projectEventPayloadSchema,
+  'project.removed': projectEventPayloadSchema,
+  'project.changed': projectEventPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
   'editor.typography.changed': pluginEditorTypographySchema
@@ -110,6 +121,12 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
     'A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
   'workspace.removed':
     'A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
+  'project.added':
+    'A project entered the catalog after subscription; `project` is its `project.list` row, identified by both `hostId` and `id`. Live events do not replay existing projects: read `project.list` when starting. Catalogs that cannot be read completely suspend notifications.',
+  'project.removed':
+    'A project left the visible catalog; `project` is its last complete `project.list` row, identified by both `hostId` and `id`. Host disconnection alone is not removal. An incomplete catalog never proves removal.',
+  'project.changed':
+    'A listed project changed name, path, kind or sidebar visibility; `project` is its current `project.list` row, identified by both `hostId` and `id`. No previous-project identity is inferred when a project is re-added.',
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':

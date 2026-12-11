@@ -30,7 +30,6 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
-import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
   pluginFrameEventPayload,
   pluginFrameWorkspaceContext
@@ -49,6 +48,8 @@ export type PluginPanelBridgeDependencies = {
   log: (pluginKey: string) => (line: string) => void
   /** For replaying the current workspace to a panel that subscribes to `workspace.changed`. */
   runtimeDelegate?: () => PluginRuntimeDelegate | null
+  /** Catalog observers seed their baseline when the first subscribed channel becomes live. */
+  onSubscriptionsChanged?: () => void
   now?: () => number
 }
 
@@ -82,10 +83,12 @@ export class PluginPanelBridge {
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
     const channel: PushChannel = { pluginKey, deliver }
     this.channels.set(caller.id, channel)
+    this.deps.onSubscriptionsChanged?.()
     void this.replay(caller.id)
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
+        this.deps.onSubscriptionsChanged?.()
       }
     }
   }
@@ -97,6 +100,7 @@ export class PluginPanelBridge {
     this.replays.delete(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
+    this.deps.onSubscriptionsChanged?.()
   }
 
   subscribe(pluginKey: string, panelId: string, event: PluginEventName): void {
@@ -110,6 +114,7 @@ export class PluginPanelBridge {
     const events = this.subscriptions.get(panelId) ?? new Set<PluginEventName>()
     events.add(event)
     this.subscriptions.set(panelId, events)
+    this.deps.onSubscriptionsChanged?.()
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
     if (event === 'workspace.changed') {
@@ -129,6 +134,7 @@ export class PluginPanelBridge {
       return
     }
     this.replays.delete(panelId)
+    const { readPluginWorkspaceChange } = await import('../runtime/plugin-runtime-binding')
     for (const event of owed) {
       const { context } = (await readPluginWorkspaceChange(delegate)).change
       const payload = { context: pluginFrameWorkspaceContext(context) }
@@ -211,7 +217,7 @@ export class PluginPanelBridge {
     }
   }
 
-  /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
+  /** A projected event, to panels that subscribed and may read its domain. */
   /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
   publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
@@ -251,6 +257,7 @@ export class PluginPanelBridge {
     }
     this.channels.clear()
     this.postBudgets.clear()
+    this.deps.onSubscriptionsChanged?.()
   }
 
   private lifetime(panelId: string): AbortController {

@@ -242,14 +242,7 @@ export function getProjectHostOperations(
 ): ProjectHostPersistenceOperations {
   const { runtime } = owner[projectCollectionOperationsContext]
   if (!runtime.projectHostOperations) {
-    const operations = createProjectHostOperations(owner)
-    // Repo writes save the `repos` domain; load and migration save everything.
-    runtime.stateWriteListeners.add((domains) => {
-      if (!domains || domains.includes('repos')) {
-        operations.invalidateRepoIndex()
-      }
-    })
-    runtime.projectHostOperations = operations
+    runtime.projectHostOperations = createProjectHostOperations(owner)
   }
   return runtime.projectHostOperations
 }

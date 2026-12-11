@@ -245,7 +245,12 @@ export async function listPluginWorkspaces(
 export async function listPluginProjects(
   call: PluginRuntimeRpc
 ): Promise<PluginHostResult<'project.list'>> {
-  const { repos } = projectListAnswer.parse(await call('repo.list', {}))
+  return projectPluginProjects(await call('repo.list', {}))
+}
+
+/** The same bounded catalog for reads and lifecycle events. */
+export function projectPluginProjects(reply: unknown): PluginHostResult<'project.list'> {
+  const { repos } = projectListAnswer.parse(reply)
   const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => ({
     id: repo.id,
     name: (repo.displayName ?? '').slice(0, LABEL_MAX),

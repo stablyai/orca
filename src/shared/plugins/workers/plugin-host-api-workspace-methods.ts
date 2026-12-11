@@ -101,26 +101,25 @@ const workspaceListResult = lazyZodSchema(() =>
 )
 
 const projectListParams = lazyZodSchema(() => z.strictObject({}).optional())
+export const pluginProjectSchema = lazyZodSchema(() =>
+  z.object({
+    /** What `workspace.list` rows name as `projectId`. */
+    id: z.string().min(1).max(ID_MAX),
+    name: z.string().max(512),
+    /** `folder`: a plain folder, with no Git repository. */
+    kind: z.enum(['git', 'folder']),
+    /** Always named: `local` for this machine, `ssh:<connection>` or `runtime:<environment>`. */
+    hostId: pluginHostIdSchema,
+    /** The path on the host that owns it, which may be WSL or an SSH machine. */
+    path: z.string().max(ID_MAX),
+    /** Hidden from Orca's sidebar on this host (`project.setHidden`); its workspaces still
+     *  run. Absent before host API 1.9. */
+    hidden: z.boolean().optional()
+  })
+)
 const projectListResult = lazyZodSchema(() =>
   z.object({
-    projects: z
-      .array(
-        z.object({
-          /** What `workspace.list` rows name as `projectId`. */
-          id: z.string().min(1).max(ID_MAX),
-          name: z.string().max(512),
-          /** `folder`: a plain folder, with no Git repository. */
-          kind: z.enum(['git', 'folder']),
-          /** Always named: `local` for this machine, `ssh:<connection>` or `runtime:<environment>`. */
-          hostId: pluginHostIdSchema,
-          /** The path on the host that owns it, which may be WSL or an SSH machine. */
-          path: z.string().max(ID_MAX),
-          /** Hidden from Orca's sidebar on this host (`project.setHidden`); its workspaces still
-           *  run. Absent before host API 1.9. */
-          hidden: z.boolean().optional()
-        })
-      )
-      .max(PLUGIN_PROJECT_LIST_LIMIT),
+    projects: z.array(pluginProjectSchema).max(PLUGIN_PROJECT_LIST_LIMIT),
     /** More projects exist than the list holds, or some were left out for an over-long id or path. */
     truncated: z.boolean()
   })

@@ -87,6 +87,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'firstPendingSaveAt'
   | 'pendingWrite'
   | 'profileMaintenancePending'
+  | 'projectHostOperations'
   | 'quitFlushStarted'
   | 'writeGeneration'
   | 'writeTimer'
@@ -205,6 +206,10 @@ function scheduleDomainSave(
   options?: StateWriteOptions
 ): void {
   const { runtime, writes } = owner[writeSchedulingOperationsContext]
+  // Observers may be the first catalog reader; invalidate before they see the committed mutation.
+  if (dirtyDomains === undefined || dirtyDomains.includes('repos')) {
+    runtime.projectHostOperations?.invalidateRepoIndex()
+  }
   notifyWorkspaceSessionWritten(
     runtime,
     dirtyDomains,
