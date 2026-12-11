@@ -21,7 +21,7 @@ import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getVirtualRowTransform } from '../viewport/virtual-rows'
+import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
 import { getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
@@ -35,6 +35,11 @@ import {
   isFolderWorkspaceCreateDisabled
 } from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
+import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
+import {
+  folderBackedProjectGroupOf,
+  folderBackedProjectGroupPathStatus
+} from './section-header-folder-group'
 import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
@@ -56,6 +61,7 @@ export function renderWorktreeSectionHeaderRow(
     vItem: VirtualItem
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
+    stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
@@ -150,20 +156,8 @@ export function renderWorktreeSectionHeaderRow(
     headerKey: row.key,
     badgeColor: row.repo?.badgeColor
   })
-  const folderBackedProjectGroup =
-    isProjectGroupHeader &&
-    !row.repo &&
-    row.projectGroup &&
-    'parentPath' in row.projectGroup &&
-    row.projectGroup.parentPath
-      ? row.projectGroup
-      : null
-  const projectGroupPathStatus = folderBackedProjectGroup
-    ? ctx.getCachedFolderWorkspacePathStatus({
-        scope: 'project-group',
-        projectGroupId: folderBackedProjectGroup.id
-      })
-    : null
+  const folderBackedProjectGroup = folderBackedProjectGroupOf(row, isProjectGroupHeader)
+  const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
   const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
@@ -203,13 +197,14 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
+      {...getStickyHeaderRowProps(isActiveStickyHeader, vItem.start, args.stickyPush)}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
-          role="button"
-          tabIndex={0}
+          // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
+          role={canToggle ? 'button' : hostContext ? 'group' : undefined}
+          tabIndex={canToggle ? 0 : undefined}
           aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
           aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
           data-root-project-header-key={rootProjectHeaderKey}
@@ -302,15 +297,16 @@ export function renderWorktreeSectionHeaderRow(
               toggleHeader(event)
             }
           }}
-          onKeyDown={(e) => {
-            if (shouldIgnoreRepoHeaderToggle(e)) {
-              return
-            }
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              toggleHeader(e)
-            }
-          }}
+          onKeyDown={
+            canToggle
+              ? (e) => {
+                  if (!shouldIgnoreRepoHeaderToggle(e) && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault()
+                    toggleHeader(e)
+                  }
+                }
+              : undefined
+          }
         >
           {/* Stretch the title’s grab area to row height; action attributes exclude buttons while padding still arms drag. */}
           <div
@@ -354,6 +350,12 @@ export function renderWorktreeSectionHeaderRow(
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
+                <FolderGroupWslBridgeOfflineIndicator
+                  group={folderBackedProjectGroup}
+                  label={label}
+                  hostId={projectGroupHostIdForHeader}
+                  onDelete={ctx.onDeleteProjectGroup}
+                />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
               </div>
             </div>
@@ -401,6 +403,7 @@ export function renderWorktreeSectionHeaderRow(
                   repo={row.repo}
                   label={label}
                   pinHost={isSingleHostProjectHeader(row)}
+                  hostLocalized={row.hostId !== undefined}
                   onCreateForRepo={ctx.projectActions.onCreateForRepo}
                 />
               ) : null}

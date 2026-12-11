@@ -3,12 +3,14 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { RateLimitService } from './rate-limit-service'
 
-const { claudeFetch, codexFetch, antigravityFetch, resolveWslDefaultDistro } = vi.hoisted(() => ({
-  claudeFetch: vi.fn(),
-  codexFetch: vi.fn(),
-  antigravityFetch: vi.fn(),
-  resolveWslDefaultDistro: vi.fn()
-}))
+const { claudeFetch, codexFetch, antigravityFetch, copilotFetch, resolveWslDefaultDistro } =
+  vi.hoisted(() => ({
+    claudeFetch: vi.fn(),
+    codexFetch: vi.fn(),
+    antigravityFetch: vi.fn(),
+    copilotFetch: vi.fn(),
+    resolveWslDefaultDistro: vi.fn()
+  }))
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: claudeFetch
@@ -19,6 +21,9 @@ vi.mock('../providers/codex/codex-fetcher', () => ({
 }))
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: antigravityFetch
+}))
+vi.mock('../providers/copilot/copilot-wsl-usage', () => ({
+  readCopilotUsageForTarget: copilotFetch
 }))
 vi.mock('../../wsl/discovery/wsl-default-distro', () => ({
   resolveWslDefaultDistro,
@@ -380,4 +385,49 @@ it('does not reuse a stale WSL default-distro snapshot for another distro and su
     debianReading,
     expect.any(AbortSignal)
   )
+})
+
+it('reads WSL Copilot as System default across selection moves, keeps errors attributed, and returns null on disable abort', async () => {
+  const copilot: ProviderRateLimits = {
+    provider: 'copilot',
+    session: null,
+    weekly: null,
+    buckets: [],
+    updatedAt: 1,
+    error: null,
+    status: 'ok'
+  }
+  copilotFetch.mockReset().mockResolvedValueOnce(copilot)
+  let selected = 'a'
+  const service = new RateLimitService()
+  const okRead = await service.readUsageForRuntimeTarget(ubuntu, ['copilot'], () => {
+    selected = selected === 'a' ? 'b' : 'a'
+    return { claude: selected, codex: null }
+  })
+  expect(okRead).toEqual({ copilot: { accountId: null, reading: copilot } })
+
+  copilotFetch.mockRejectedValueOnce(new Error('Could not read WSL (Ubuntu)'))
+  const errRead = await service.readUsageForRuntimeTarget(ubuntu, ['copilot'], () => ({
+    claude: null,
+    codex: null
+  }))
+  expect(errRead.copilot?.accountId).toBeNull()
+  expect(errRead.copilot?.reading?.status).toBe('error')
+
+  let policy: 'enabled' | 'disabled' = 'enabled'
+  service.setProviderUsagePolicyResolver(() => policy)
+  copilotFetch.mockImplementationOnce(
+    (_target: unknown, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+  )
+  const pending = service.readUsageForRuntimeTarget(ubuntu, ['copilot'], () => ({
+    claude: null,
+    codex: null
+  }))
+  await vi.waitFor(() => expect(copilotFetch).toHaveBeenCalledTimes(3))
+  policy = 'disabled'
+  service.reconcileProviderUsage()
+  expect(await pending).toEqual({ copilot: { accountId: null, reading: null } })
 })

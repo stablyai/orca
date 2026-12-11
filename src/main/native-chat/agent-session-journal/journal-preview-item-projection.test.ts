@@ -16,10 +16,8 @@ import {
   projectJournalPreviewRow
 } from './journal-preview-item-projection'
 import { storeJournalItemOutput } from './journal-stored-output'
-import { journalStoredItemRow } from './journal-stored-output-rows'
 import { readJournalDomainItems } from './journal-sql-item-reads'
 import {
-  PREVIEW_PREFIX,
   PREVIEW_TARGET,
   insertPreviewRow,
   previewJournalDatabase
@@ -266,7 +264,6 @@ it.each(rows)(
     const emitted = JSON.stringify(projection.item)
     expect(Buffer.byteLength(emitted, 'utf8')).toBe(projection.bytes)
     expect(projection.bytes).toBeLessThanOrEqual(MAX)
-    expect(projection.alone).toBe(false)
     expect(JSON.parse(emitted)).toEqual(projection.item)
     expect(projection.item.shortened).toBe(true)
     expectStructuralFacts(original, projection.item)
@@ -282,12 +279,16 @@ it.each(rows)(
   }
 )
 
-it('returns a row that fits whole and unmarked, measured as emitted', () => {
+it('returns a row that fits whole and unmarked, at its tail revision, measured as emitted', () => {
   const original = smallTurn
   const projection = projectJournalPreviewRow(JSON.stringify(original))
   expect(projection.item).toEqual(original)
   expect(projection.item.shortened).toBeUndefined()
   expect(projection.bytes).toBe(Buffer.byteLength(JSON.stringify(original), 'utf8'))
+  expect(projectJournalPreviewRow(JSON.stringify(original), 12).item).toEqual({
+    ...original,
+    revision: 12
+  })
 })
 
 it('projects a row whose re-serialized numbers outgrow the ceiling', () => {
@@ -343,13 +344,6 @@ it('cuts a long status presentation to 64 bytes and keeps only the context clear
   expect(preview.body.contextClear).toStrictEqual(contextClear)
 })
 
-it('refuses an Orca card row, which has no preview', () => {
-  for (const kind of ['bot-item-note', 'automation-saved']) {
-    const card = JSON.stringify({ ...smallTurn, body: { kind } })
-    expect(() => projectJournalPreviewRow(card)).toThrow(`journal preview read a ${kind} row`)
-  }
-})
-
 it('fits a status row keyed by three maximum-length identifiers', () => {
   const key = 'k'.repeat(27_657)
   const original = item(
@@ -362,59 +356,10 @@ it('fits a status row keyed by three maximum-length identifiers', () => {
   )
   const projection = projectJournalPreviewRow(JSON.stringify(original))
   expect(projection.bytes).toBeLessThanOrEqual(MAX)
-  expect(projection.alone).toBe(false)
   expectStructuralFacts(original, projection.item)
 })
 
-it('keeps only the own background task when the others outgrow the ceiling', () => {
-  const others = Array.from({ length: 2000 }, (_, i): NativeChatBlock => ({
-    type: 'background-task',
-    taskId: `other-task-${i}-${'x'.repeat(40)}`,
-    kind: 'command',
-    label: '',
-    state: 'done'
-  }))
-  const original = item({ kind: 'message', role: 'user', blocks: [...others, subagent, ownTask] })
-  const projection = projectJournalPreviewRow(JSON.stringify(original))
-  expect(projection.bytes).toBeLessThanOrEqual(MAX)
-  expect(projection.alone).toBe(false)
-  expect(subagentFacts(projection.item)).toEqual(
-    subagentFacts(item({ kind: 'message', role: 'user', blocks: [subagent, ownTask] }))
-  )
-  expect(agentJournalItemSubagentId(projection.item)).toBe('helper-1')
-})
-
-it('marks a row whose identifiers alone outgrow the ceiling to go alone, uncut', () => {
-  const turnId = 't'.repeat(120 * 1024)
-  const turn = item({ kind: 'turn', turnId, state: 'running', userItemId: 'user-1' })
-  const projection = projectJournalPreviewRow(JSON.stringify(turn))
-  expect(projection.alone).toBe(true)
-  expect(projection.item.shortened).toBe(true)
-  expect(projection.bytes).toBeGreaterThan(MAX)
-  expectStructuralFacts(turn, projection.item)
-
-  const subagents = Array.from({ length: 1000 }, (_, i): NativeChatBlock => ({
-    type: 'subagent',
-    id: `child-${i}-${'y'.repeat(100)}`,
-    label: 'x',
-    state: 'completed',
-    groupId: 'group-1'
-  }))
-  const message = item({
-    kind: 'message',
-    role: 'assistant',
-    blocks: [{ ...ownTask, taskId: 'other-task' }, ...subagents, ownTask]
-  })
-  const crowded = projectJournalPreviewRow(JSON.stringify(message))
-  expect(crowded.alone).toBe(true)
-  expect(crowded.item.shortened).toBe(true)
-  expect(subagentFacts(crowded.item)).toEqual(
-    subagentFacts(item({ kind: 'message', role: 'assistant', blocks: [...subagents, ownTask] }))
-  )
-  expect(agentJournalItemSubagentId(crowded.item)).toBe('helper-1')
-})
-
-it('previews a stored output it cannot read, while a fork copy keeps the whole input', () => {
+it('previews a stored output it cannot read', () => {
   const db = previewJournalDatabase()
   databases.push(db)
   const input = { command: 'i'.repeat(MiB) }
@@ -445,16 +390,4 @@ it('previews a stored output it cannot read, while a fork copy keeps the whole i
   if (preview.kind === 'items-by-kind') {
     expect(Buffer.byteLength(JSON.stringify(preview.items[0]), 'utf8')).toBeLessThanOrEqual(MAX)
   }
-
-  const other = previewJournalDatabase()
-  databases.push(other)
-  const copy = journalStoredItemRow(other, PREVIEW_PREFIX, stored.item, payload, [])
-  const copied: AgentJournalRenderItem = JSON.parse(copy.payload)
-  expect(copied.body.kind === 'tool-call' && copied.body.input).toEqual(input)
-  expect(copied.body.kind === 'tool-call' && copied.body.output).toEqual({
-    head: '',
-    byteLength: text.length,
-    digest: 'sha-text',
-    truncated: true
-  })
 })

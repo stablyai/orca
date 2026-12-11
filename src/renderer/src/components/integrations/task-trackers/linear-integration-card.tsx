@@ -4,7 +4,10 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import {
+  LinearApiKeyDialog,
+  type LinearApiKeyDialogHost
+} from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
@@ -26,18 +29,26 @@ import {
   getProviderAccountScope
 } from '../../provider-accounts/provider-account-scope'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
-import { isSameHost, type LinearCardConnection } from './linear-card-connection'
-import { useHostLinearConnection } from './use-host-linear-connection'
+import {
+  isSameHost,
+  NO_PICKED_HOST,
+  type IntegrationCardConnection
+} from './integration-card-connection'
+import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
-
-// Stands in for the picked host while the default host owns the card: nothing is read for it.
-const NO_PICKED_HOST: SettingsHostScope = { target: { kind: 'local' }, available: false }
+type LinearCardConnection = IntegrationCardConnection<
+  LinearConnectionStatus,
+  string,
+  string,
+  LinearApiKeyDialogHost
+>
 
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function LinearIntegrationCard({
@@ -55,28 +66,6 @@ export function LinearIntegrationCard({
   const ofPicked = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
   // One view for both owners: crossing between them must not remount the card's other rows.
   return <LinearIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
-}
-
-function usePickedHostLinearConnection(hostScope: SettingsHostScope): LinearCardConnection {
-  const host = useHostLinearConnection(hostScope)
-  const t = useTranslate()
-  const scope = getIntegrationHostScope(hostScope.target, host.serverName, t)
-  return {
-    // A removed host closes its open dialog like a host switch does.
-    hostKey: hostScope.available ? host.hostKey : 'unavailable',
-    status: host.status,
-    checking: host.checking,
-    connected: host.unreachableNote === null && host.status.connected,
-    scope,
-    followsHostPicker: true,
-    unreachableNote: host.unreachableNote,
-    writeBlockedNote: host.writeBlockedNote,
-    recheck: host.recheck,
-    rechecking: host.rechecking,
-    test: host.test,
-    disconnect: host.disconnect,
-    dialogHost: { label: host.hostLabel, remote: host.remote, connect: host.connect }
-  }
 }
 
 function useDefaultHostLinearConnection(
@@ -100,6 +89,7 @@ function useDefaultHostLinearConnection(
   const serverName = useScopeServerName(defaultHost)
   return {
     hostKey: 'default',
+    remote: defaultHost.kind === 'environment',
     status: linearStatus,
     checking: !contextMatches || !linearStatusChecked,
     connected: contextMatches && linearStatus.connected,

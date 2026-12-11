@@ -61,8 +61,12 @@ function tokenizeWindowsStartupCommand(
         tokenStart = index
       }
       tokenStarted = true
-      if (shell === 'powershell' && quote === '"' && (next === 'n' || next === 'r')) {
-        token += next === 'n' ? '\n' : '\r'
+      if (
+        shell === 'powershell' &&
+        quote === '"' &&
+        (next === 'n' || next === 'r' || next === 't')
+      ) {
+        token += next === 'n' ? '\n' : next === 'r' ? '\r' : '\t'
         index += 1
         continue
       }
@@ -114,8 +118,8 @@ function tokenizeWindowsStartupCommand(
               quote = null
             }
           }
-        } else if (shell === 'powershell' && quote === "'" && value[index + 1] === "'") {
-          token += "'"
+        } else if (shell === 'powershell' && value[index + 1] === quote) {
+          token += quote
           index += 1
         } else {
           quote = null

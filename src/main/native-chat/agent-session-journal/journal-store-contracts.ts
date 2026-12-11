@@ -7,6 +7,7 @@ import type {
   AgentJournalResolution,
   AgentJournalRenderItem,
   AgentJournalMessageItem,
+  AgentJournalNotAnswered,
   AgentJournalProducerLinkage,
   AgentJournalResetReason,
   AgentJournalRowAttribution,
@@ -97,6 +98,8 @@ export type ResolveDispatchInput = {
         providerIdentity: AgentJournalItemIdentity | null
         /** The running turn it joined, which another send opened; absent when it opened its own. */
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** A Stop or a close ended the turn before the agent read this steer. */
+        notAnswered?: AgentJournalNotAnswered
       }
     /** Handover scope: live root turn, otherwise thread. */
     | {

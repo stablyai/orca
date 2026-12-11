@@ -36,8 +36,18 @@ function wholeLogin(login: Buffer | null): Buffer | null | 'unreadable' {
 async function sweepTemps(folder: string): Promise<void> {
   const names = await readdir(folder).catch(() => [])
   await Promise.all(
-    names.filter((name) => TEMP.test(name)).map((name) => rm(join(folder, name), { force: true }))
+    names
+      .filter((name) => TEMP.test(name))
+      .map((name) => rm(join(folder, name), { force: true, maxRetries: 3 }))
   )
+}
+
+/** Removes any copied agy login file and its staging temps from an app-data folder. */
+export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void> {
+  await Promise.all([
+    rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
+    sweepTemps(folder)
+  ])
 }
 
 /** Keeps an Orca home holding a private copy of agy's own login file for a Google method, and none
@@ -45,12 +55,20 @@ async function sweepTemps(folder: string): Promise<void> {
  *  server never wrote this file, so whatever is there is Orca's copy. Keyring hosts have no login
  *  file and share the OS login. Never fails the launch; false when the home may not hold agy's
  *  current login. */
-export async function copyAgyLoginIntoOrcaHome(
+export function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
   google: boolean
 ): Promise<boolean | 'pending'> {
-  const folder = join(chatHome, ANTIGRAVITY_ACP_HOME)
+  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google)
+}
+
+/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method. */
+export async function copyAgyLoginIntoAppDataDir(
+  folder: string,
+  userHome: string,
+  google: boolean
+): Promise<boolean | 'pending'> {
   const file = join(folder, TOKEN_FILE)
   const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
   let recoveredFromSwitch = false

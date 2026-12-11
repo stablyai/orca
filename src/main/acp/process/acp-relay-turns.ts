@@ -1,3 +1,7 @@
+import {
+  RELAY_CUT_KEYS_MAX,
+  RELAY_CUT_KEYS_OVERFLOW
+} from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
 import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import { AcpRelayAckFloor, type AcpInheritedCut } from './acp-relay-ack-floor'
@@ -217,7 +221,23 @@ export function acpRelayFloorsBySession(childSessions: boolean) {
       },
       released: (seq) => floors.forEach((f) => f.released(seq)),
       tookCut: () => [...floors.values()].some((f) => f.tookCut()),
-      cutKeys: (through) => [...floors.values()].flatMap((f) => f.cutKeys(through)),
+      cutKeys: (through) => {
+        const keys = new Set<string>()
+        let overflow = false
+        for (const floor of floors.values()) {
+          for (const key of floor.cutKeys(through)) {
+            if (key === RELAY_CUT_KEYS_OVERFLOW) {
+              overflow = true
+            } else {
+              keys.add(key)
+            }
+          }
+        }
+        if (!overflow && keys.size <= RELAY_CUT_KEYS_MAX) {
+          return [...keys]
+        }
+        return [...[...keys].slice(0, RELAY_CUT_KEYS_MAX - 1), RELAY_CUT_KEYS_OVERFLOW]
+      },
       wake: (ack) => {
         wakeAck = ack
         floors.forEach((f) => f.wake(ack))

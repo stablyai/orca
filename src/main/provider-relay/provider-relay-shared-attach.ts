@@ -34,7 +34,7 @@ export async function attachSharedProviderRelay(
 ): Promise<RelayedProviderProcess> {
   const { channel, info } = relay
   if (
-    !keptProviderRelayAttachable(info, relay.reportsOutputEnded) ||
+    !keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) ||
     !(await connectedRelayClient(channel.client))
   ) {
     throw new KeptProviderRelayUnreachableError(launch.chatKey)
@@ -57,7 +57,7 @@ export async function attachSharedProviderRelay(
     }
     throw settled.attach || settled.notFound
       ? new KeptProviderRelayEndedError(launch.chatKey)
-      : new KeptProviderRelayUnreachableError(launch.chatKey)
+      : new KeptProviderRelayUnreachableError(launch.chatKey, 'attach-failed')
   }
   relayOf.set(child, relay)
   reattachedChildren.add(child)

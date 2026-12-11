@@ -7,10 +7,12 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
+import { useAppStore } from '@/store'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 
 afterEach(() => {
   cleanup()
+  useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
 function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
@@ -100,6 +102,7 @@ function renderHeader(args: {
         vItem,
         isActiveStickyHeader: false,
         hasStickyHost: false,
+        stickyPush: null,
         hasHeaderTopSpacing: false,
         collapsibleHeaderKeys:
           args.collapsibleHeaderKeys ?? new Set([args.row.collapseKey ?? args.row.key]),
@@ -190,6 +193,37 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(onWorkspacePinDragLeave).toHaveBeenCalledTimes(1)
   })
 
+  it("shows a bridge folder group's offline state on its header once the bridge is offline", () => {
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'group:g1',
+      label: 'notes',
+      count: 1,
+      icon: { kind: 'project' },
+      projectGroup: {
+        id: 'g1',
+        name: 'notes',
+        parentPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\notes',
+        parentGroupId: null,
+        createdFrom: 'folder-scan',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 0,
+        updatedAt: 0
+      }
+    }
+    const offlineIndicator = (offline: boolean): Element | null => {
+      useAppStore.setState({ wslBridgeOffline: offline })
+      const { container, unmount } = renderHeader({ row })
+      const found = container.querySelector('[data-repo-wsl-bridge-offline]')
+      unmount()
+      return found
+    }
+    expect(offlineIndicator(false)).toBeNull()
+    expect(offlineIndicator(true)).not.toBeNull()
+  })
+
   it('keeps the repo header chevron inside trailing header actions', () => {
     const row: GroupHeaderRow = {
       type: 'header',
@@ -213,5 +247,73 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(actions).not.toBeNull()
     expect(affordance).not.toBeNull()
     expect(actions?.contains(affordance!)).toBe(true)
+  })
+
+  it('does not expose role=button, tabIndex, or keyboard interception on empty non-collapsible headers', () => {
+    const toggleGroupWithScrollAnchor = vi.fn()
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:empty',
+      label: 'empty-repo',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'empty',
+        path: '/repos/empty',
+        displayName: 'empty-repo',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({ toggleGroupWithScrollAnchor }),
+      row,
+      collapsibleHeaderKeys: new Set()
+    })
+
+    const header = container.querySelector('[data-repo-header-id]')
+    expect(header).not.toBeNull()
+    expect(header?.getAttribute('role')).toBeNull()
+    expect(header?.getAttribute('tabindex')).toBeNull()
+    expect(container.querySelector('[role="button"]')).toBeNull()
+
+    const enterNotPrevented = fireEvent.keyDown(header!, { key: 'Enter' })
+    const spaceNotPrevented = fireEvent.keyDown(header!, { key: ' ' })
+    expect(enterNotPrevented).toBe(true)
+    expect(spaceNotPrevented).toBe(true)
+    expect(toggleGroupWithScrollAnchor).not.toHaveBeenCalled()
+  })
+
+  it('names an empty host-labelled header as a group so its aria-label stays valid without button semantics', () => {
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:empty',
+      label: 'empty-repo',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'empty',
+        path: '/repos/empty',
+        displayName: 'empty-repo',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({
+        projectHeaderHostContexts: new Map([
+          ['repo:empty', { hostId: 'runtime:env1', label: 'Build box', detail: 'Paired server' }]
+        ])
+      }),
+      row,
+      collapsibleHeaderKeys: new Set()
+    })
+
+    const header = container.querySelector('[data-repo-header-id]')
+    expect(header?.getAttribute('role')).toBe('group')
+    expect(header?.getAttribute('aria-label')).toBe('empty-repo — Build box')
+    expect(header?.getAttribute('tabindex')).toBeNull()
   })
 })
