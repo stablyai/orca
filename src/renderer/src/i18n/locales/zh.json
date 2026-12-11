@@ -25991,9 +25991,7 @@
     "delete": {
       "detachingChildren": "正在分离子工作区…",
       "nestedChildrenCannotBeKept": "此工作区内的子工作区文件夹需先移到此工作区之外，才能保留",
-      "childrenChanged": "子工作区已更改，请检查工作区列表后重试",
       "childrenChangedClearPreserve": "子工作区已更改，请取消勾选此选项以重新查看删除内容",
-      "detachFailed": "无法分离所有子工作区，父工作区未被删除。{{error}}",
       "loss": {
         "changes_one": "{{count}} 项未提交的更改",
         "changes_other": "{{count}} 项未提交的更改",

@@ -26743,9 +26743,7 @@
     "delete": {
       "detachingChildren": "Détachement des enfants…",
       "nestedChildrenCannotBeKept": "Les dossiers des espaces de travail enfants situés dans cet espace de travail doivent en être sortis avant de pouvoir être conservés.",
-      "childrenChanged": "Les espaces de travail enfants ont changé. Vérifiez la liste des espaces de travail et réessayez.",
       "childrenChangedClearPreserve": "Les espaces de travail enfants ont changé. Décochez cette option pour vérifier la suppression.",
-      "detachFailed": "Impossible de détacher tous les espaces de travail enfants. Le parent n'a pas été supprimé. {{error}}",
       "loss": {
         "changes_one": "{{count}} modification non validée",
         "changes_other": "{{count}} modifications non validées",

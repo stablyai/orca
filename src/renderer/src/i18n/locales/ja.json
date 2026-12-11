@@ -25858,9 +25858,7 @@
     "delete": {
       "detachingChildren": "子ワークスペースを切り離し中…",
       "nestedChildrenCannotBeKept": "このワークスペース内にある子ワークスペースのフォルダーは、保持する前にこのワークスペースの外へ移動する必要があります。",
-      "childrenChanged": "子ワークスペースが変更されました。ワークスペースの一覧を確認して、もう一度お試しください。",
       "childrenChangedClearPreserve": "子ワークスペースが変更されました。削除内容を確認するには、このオプションをオフにしてください。",
-      "detachFailed": "すべての子ワークスペースを切り離すことはできませんでした。親ワークスペースは削除されていません。{{error}}",
       "loss": {
         "changes_one": "未コミットの変更 {{count}} 件",
         "changes_other": "未コミットの変更 {{count}} 件",
