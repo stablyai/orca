@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -54,6 +55,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
 
+  const pinchLabel = t('settings.nativeChatText.pinchToResize', 'Pinch to resize')
+
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
     <GestureHandlerRootView style={settingsScreenStyles.container}>
@@ -74,7 +77,11 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
         <SettingsSection
           first
           title={t('settings.nativeChatText.heading', 'Text')}
-          footer={t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')}
+          footer={
+            settings.pinchToResize
+              ? t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')
+              : undefined
+          }
         >
           <StackedRow
             key="size"
@@ -112,6 +119,20 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
+          <ListRow
+            key="pinch"
+            title={pinchLabel}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={pinchLabel}
+                value={settings.pinchToResize}
+                onValueChange={(pinchToResize) =>
+                  void updateNativeChatTextSettings({ pinchToResize })
+                }
+                testID="chat-text-pinch"
+              />
+            }
+          />
         </SettingsSection>
 
         {stored ? (
