@@ -4,11 +4,13 @@ import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-p
 
 /** A bot's home route as useRouteBot reads it, listed under the host key `host-1`. */
 export function makeRouteBot() {
+  // A string, as a host may name an agent this build can't.
+  const agent: string = 'claude'
   return {
     bot: {
       id: 'bot-1',
       name: 'Helper',
-      agent: 'claude' as string,
+      agent,
       chatSessionId: 'chat-1',
       paused: false
     },
