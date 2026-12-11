@@ -132,6 +132,15 @@ function FloatingTerminalView({ ptyId }: { ptyId: string }): React.JSX.Element {
     fit.fit()
     window.api.pty.resize(ptyId, term.cols, term.rows)
 
+    void window.api.pty
+      .getMainBufferSnapshot(ptyId)
+      .then((snapshot) => {
+        if (snapshot?.data) {
+          term.write(snapshot.data)
+        }
+      })
+      .catch(() => undefined)
+
     const offData = window.api.pty.onData((payload) => {
       if (payload.id === ptyId && payload.data) {
         term.write(payload.data)

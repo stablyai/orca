@@ -13,6 +13,7 @@ import type { TabPopoutTarget } from '../../shared/app-lifecycle/windows/tab-pop
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
 import { buildEditableContextMenuTemplate } from './editing/editable-context-menu'
 import { createEditableContextMenuPopup } from './editing/editable-context-menu-popup'
 
@@ -150,7 +151,7 @@ export function createOrFocusTabPopoutWindow(
   window.webContents.on('before-input-event', (event, input) => {
     if (isMacAppPasteInput(input)) {
       event.preventDefault()
-      window.webContents.send('ui:appMenuPaste')
+      sendAppMenuPasteRequest(window.webContents)
     }
   })
 
