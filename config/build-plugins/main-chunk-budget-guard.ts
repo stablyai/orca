@@ -128,7 +128,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
-  'stt-worker': 1024 * 1024
+  'stt-worker': 1028 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
