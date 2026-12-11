@@ -743,10 +743,7 @@ it.skipIf(process.platform === 'win32')(
       refreshedCredentials: null
     })
     const h3 = await createAgyHarness({
-      accounts: [
-        storedAccount('a', SOURCE),
-        { ...storedAccount('c', THIRD), updatedAt: Date.now() - 60_000 }
-      ],
+      accounts: [storedAccount('a', SOURCE), { ...storedAccount('c', THIRD), updatedAt: 0 }],
       withRateLimits: true
     })
     const cutRejected = await h3.makeCut('chat-rejected-c', 'a', 'gemini-4-neon-high')

@@ -49,6 +49,7 @@ export type InactiveAntigravityQueueHost = {
   antigravityGeneration: () => number
   networkProxySettings: () => NetworkProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
+  clearSwitchCheck?: (accountId: string) => void
 }
 
 export const canRunPass = (
@@ -121,6 +122,7 @@ export function probeInactiveAccount(
       host.state.signInHolds.set(account.id, account.credentials)
     } else if (outcome.kind === 'ok') {
       host.state.signInHolds.delete(account.id)
+      host.clearSwitchCheck?.(account.id)
     }
     return { outcome, finishedAt }
   })().finally(() => {
@@ -274,6 +276,7 @@ async function runInactiveAntigravityPass(
       }
       if (
         AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
+        host.state.inFlightProbes.has(account.id) ||
         (!force && host.state.signInHolds.get(account.id) === account.credentials) ||
         isWithinReadFloor(null, host.state.lastReadAt.get(account.id), force, Date.now())
       ) {

@@ -177,7 +177,14 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       waitForActiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
       antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),
-      publishAccounts
+      publishAccounts,
+      clearSwitchCheck: (id) => {
+        const key = `antigravity:${id}`
+        const existing = this.switchAccountChecks.get(key)
+        if (existing?.status === 'settled' && existing.result.kind === 'rejected') {
+          this.switchAccountChecks.delete(key)
+        }
+      }
     }
   }
 

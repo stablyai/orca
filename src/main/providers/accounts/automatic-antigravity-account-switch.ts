@@ -35,8 +35,6 @@ import {
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
 import {
-  markAntigravityVaultAccountSignedOut,
-  persistRejectedSwitchAccounts,
   recordHandledSwitchCuts,
   restoreAutomaticSwitchStatePatch
 } from './automatic-switch-reason'
@@ -46,6 +44,7 @@ import {
   agyCutAccount as sourceOf,
   agyCutId as cutIdOf,
   createAgyCandidatePicker,
+  persistAgyRejectedAccounts,
   queuedAgyCooldowns,
   readAgySwitchCuts,
   saveLateAgyCooldowns,
@@ -125,10 +124,6 @@ export async function switchAntigravityAfterLimit(
     )
     const reasons: AutomaticAccountSwitchSkip[] = []
     const rejected: { id: string; signedOutAt: number }[] = []
-    const persistRejected = () =>
-      persistRejectedSwitchAccounts(rejected, (id, at) =>
-        markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
-      )
     for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
       const { cut, home, onward } = trigger
       if (
@@ -296,10 +291,10 @@ export async function switchAntigravityAfterLimit(
           console.warn('[runtime] could not persist concurrent Antigravity quota resets', error)
         })
       }
-      await persistRejected()
+      await persistAgyRejectedAccounts(service, rejected)
       return outcome
     }
-    await persistRejected()
+    await persistAgyRejectedAccounts(service, rejected)
     return reasons.length && stillValid() ? { reasons } : undefined
   })
 }

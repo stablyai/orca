@@ -16,6 +16,8 @@ import type { StoredAntigravityAccount } from '../../antigravity/native-account-
 import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
 import type { SwitchAccountCheckResult } from '../../rate-limits/service/service-types'
 import {
+  markAntigravityVaultAccountSignedOut,
+  persistRejectedSwitchAccounts,
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
@@ -274,4 +276,15 @@ export async function resolveAgySwitchCandidate(
     ...(rejected.length ? { rejected } : {}),
     ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {})
   }
+}
+
+export function persistAgyRejectedAccounts(
+  service: Parameters<typeof markAntigravityVaultAccountSignedOut>[0],
+  rejected: readonly { id: string; signedOutAt: number }[]
+): Promise<void> {
+  return persistRejectedSwitchAccounts(rejected, (id, at) =>
+    markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
+  ).catch((error: unknown) => {
+    console.warn('[runtime] could not persist rejected Antigravity switch accounts', error)
+  })
 }
