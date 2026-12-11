@@ -260,6 +260,8 @@ const WorktreeList = React.memo(function WorktreeList({
     currentSidebarWorktreeId,
     currentSidebarExecutionHostId: activeWorkspaceExecutionHostId,
     worktreeMap,
+    repoMap,
+    projectGrouping,
     worktrees: allWorktrees,
     folderWorkspaces,
     hasFilters,
