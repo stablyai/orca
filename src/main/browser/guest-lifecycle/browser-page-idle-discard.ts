@@ -21,6 +21,10 @@ import {
   subscribeSystemPowerLifecycle
 } from '../../power/system-power-lifecycle'
 
+// Keep up to 8 hidden browser guests warm for the full Memory Saver window; trim excess after 5m hidden.
+const MAX_LIVE_HIDDEN_BROWSER_GUESTS = 8
+const EXCESS_HIDDEN_GUEST_IDLE_MS = 5 * 60_000
+
 /** Clock injection keeps policy tests independent of wall time and shared clock heuristics. */
 export function createBrowserPageIdleDiscard(sources: {
   now: () => number
@@ -52,6 +56,10 @@ export function createBrowserPageIdleDiscard(sources: {
       unindex(pageId)
     }
   }
+  const effectiveIdleMs = (): number =>
+    deadlines.size + pending.size > MAX_LIVE_HIDDEN_BROWSER_GUESTS
+      ? Math.min(policy.idleMs, EXCESS_HIDDEN_GUEST_IDLE_MS)
+      : policy.idleMs
   const schedule = (): void => {
     clearTimeout(timer)
     timer = undefined
@@ -59,7 +67,7 @@ export function createBrowserPageIdleDiscard(sources: {
     if (!next || !policy.enabled || !sources.awake() || pending.size >= 4) {
       return
     }
-    timer = setTimeout(pump, Math.max(0, next.key + policy.idleMs - sources.now()))
+    timer = setTimeout(pump, Math.max(0, next.key + effectiveIdleMs() - sources.now()))
     timer.unref?.()
   }
   const dispatch = (pageId: string, episode: IdleDiscardEpisode, urgent: boolean): void => {
@@ -89,7 +97,7 @@ export function createBrowserPageIdleDiscard(sources: {
       // Acknowledgments schedule another bounded batch, never a whole-inventory sweep.
       for (let count = 0; count < 4 && pending.size < 4; count++) {
         const next = deadlines.peek()
-        if (!next || next.key + policy.idleMs > sources.now()) {
+        if (!next || next.key + effectiveIdleMs() > sources.now()) {
           break
         }
         unindex(next.pageId)
@@ -177,7 +185,7 @@ export function createBrowserPageIdleDiscard(sources: {
       }
       const now = sources.now()
       const due =
-        now >= episode.hiddenAt + policy.idleMs ||
+        now >= episode.hiddenAt + effectiveIdleMs() ||
         (episode.urgent &&
           now >= episode.hiddenAt + URGENT_HIDDEN_MS &&
           sources.memoryLevel() === 'critical')
