@@ -24,23 +24,45 @@ const releaseManager: Bot = {
   updatedAt: 1
 }
 
-function todayAt(hour: number, minute: number): number {
-  const at = new Date()
-  at.setHours(hour, minute, 0, 0)
-  return at.getTime()
-}
+const DEC_8_EVENING = new Date(2026, 11, 8, 23, 37).getTime()
+
+const LEARNED_POOL = [
+  'Owner prefers short status replies, three lines at most, with the blocker first.',
+  'Weekly report goes to the ops channel on Friday afternoons, not the team thread.',
+  'Staging deploys need a heads-up in the release thread before they start.',
+  'Use metric units in all summaries; the team is spread across three time zones.',
+  'Invoices are approved by the finance lead, never by the person who filed them.',
+  'Bug reports should link the failing run before anything else.',
+  'Mornings are for reviews; avoid booking calls before 11.',
+  'The demo workspace is reset every Sunday night, so do not store notes there.',
+  'Release notes use plain words and skip internal ticket numbers.',
+  'Design feedback goes in the shared board, one card per screen.',
+  'On-call handoff happens at 6 PM local time with a two-line summary.',
+  'Customer names stay out of public channels; use the account code instead.'
+]
+
+const LONG_FACT =
+  'Owner prefers short status replies, but when a deploy fails the reply should include the failing step, the exact command that was run, the path to the log (workspace/pipelines/nightly/run-logs/2026-12-08T23-37-11Z/stage-integration-tests/output.txt) and a one-line guess at the cause, all before any greeting or apology.'
 
 const RUN: NonNullable<BotTidyUpView['last']> = {
-  at: todayAt(3, 12),
-  tookMs: 2 * 60_000,
-  chats: 4,
+  at: DEC_8_EVENING,
+  tookMs: 60_000,
+  chats: 3,
   rowId: 'row-1',
-  learned: ['Releases go out on Tuesdays'],
-  replaced: ['Staging deploys go out on Fridays'],
-  filed: [{ topic: 'release', count: 4 }],
-  moved: 9,
-  merged: 2,
+  learned: LEARNED_POOL.slice(0, 4),
+  replaced: [],
+  filed: [],
+  moved: 0,
+  merged: 0,
   undone: false
+}
+
+const RUN_WITH_TIDIED: NonNullable<BotTidyUpView['last']> = {
+  ...RUN,
+  merged: 3,
+  replaced: ['Standup is at 9:30 (now 10:00)'],
+  filed: [{ topic: 'deploys', count: 2 }],
+  moved: 4
 }
 
 const VIEW: BotTidyUpView = {
@@ -68,15 +90,71 @@ const update = async (): Promise<Bot | null> => null
 
 export const summary = defineFixture({
   width: 640,
+  render: () => <BotTidyUpReview run={RUN} open onOpenChange={() => {}} onUndo={() => {}} />
+})
+
+export const expanded = defineFixture({
+  width: 640,
+  render: () => (
+    <BotTidyUpReview run={RUN_WITH_TIDIED} open onOpenChange={() => {}} onUndo={() => {}} />
+  ),
+  interact: () => {
+    const rows = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] ul button')
+    )
+    rows.at(0)?.click()
+    rows.at(-1)?.click()
+  }
+})
+
+export const longLine = defineFixture({
+  width: 320,
   render: () => (
     <BotTidyUpReview
-      run={RUN}
+      run={{ ...RUN, learned: [LONG_FACT, ...LEARNED_POOL.slice(1, 4)] }}
       open
       onOpenChange={() => {}}
       onUndo={() => {}}
-      onOpenHistory={() => {}}
+    />
+  ),
+  interact: () => {
+    document.querySelector<HTMLButtonElement>('[role="dialog"] ul button')?.click()
+  }
+})
+
+export const nothingLearned = defineFixture({
+  width: 480,
+  render: () => (
+    <BotTidyUpReview
+      run={{ ...RUN_WITH_TIDIED, learned: [] }}
+      open
+      onOpenChange={() => {}}
+      onUndo={() => {}}
     />
   )
+})
+
+export const undone = defineFixture({
+  width: 480,
+  render: () => (
+    <BotTidyUpReview
+      run={{ ...RUN, undone: true }}
+      open
+      onOpenChange={() => {}}
+      onUndo={() => {}}
+    />
+  )
+})
+
+export const undoConfirm = defineFixture({
+  width: 640,
+  render: () => <BotTidyUpReview run={RUN} open onOpenChange={() => {}} onUndo={() => {}} />,
+  interact: () => {
+    const buttons = document.querySelectorAll<HTMLButtonElement>(
+      '[data-slot="dialog-footer"] button'
+    )
+    buttons[0]?.click()
+  }
 })
 
 export const settings = defineFixture({
@@ -113,27 +191,15 @@ export const homeLineFocused = defineFixture({
   interact: (frame) => frame.querySelector('button')?.focus()
 })
 
-/** Ten long learned facts and ten replaced ones: the summary scrolls inside the window. */
+/** Twelve learned facts plus tidied lines: the summary scrolls cleanly inside the window. */
 export const longSummary = defineFixture({
-  width: 1280,
+  width: 640,
   render: () => (
     <BotTidyUpReview
-      run={{
-        ...RUN,
-        learned: Array.from(
-          { length: 10 },
-          (_, i) =>
-            `Release ${i + 1} goes out after the owner signs off the notes in #eng, never before the staging soak finishes`
-        ),
-        replaced: Array.from(
-          { length: 10 },
-          (_, i) => `Old staging rule ${i + 1}, from before the move`
-        )
-      }}
+      run={{ ...RUN_WITH_TIDIED, learned: LEARNED_POOL }}
       open
       onOpenChange={() => {}}
       onUndo={() => {}}
-      onOpenHistory={() => {}}
     />
   )
 })

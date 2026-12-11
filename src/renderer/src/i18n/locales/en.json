@@ -2072,7 +2072,21 @@
         "whileRunning": "Orca must be running on this computer.",
         "tidying": "Tidying…",
         "now": "Tidy now",
-        "undoStale": "A newer tidy-up ran since. Review it before undoing."
+        "undoStale": "A newer tidy-up ran since. Review it before undoing.",
+        "learnedCount_one": "Learned {{count}} thing",
+        "learnedCount_other": "Learned {{count}} things",
+        "nothingLearned": "Nothing new learned",
+        "undoneMeta": "Undone · MEMORY.md is back as it was",
+        "fromChatsAt_one": "From {{count}} chat · {{at}}",
+        "fromChatsAt_other": "From {{count}} chats · {{at}}",
+        "alsoTidied_one": "Also tidied {{count}} line",
+        "alsoTidied_other": "Also tidied {{count}} lines",
+        "tidiedCount_one": "Tidied {{count}} line",
+        "tidiedCount_other": "Tidied {{count}} lines",
+        "undoConfirmLead": "MEMORY.md goes back as it was.",
+        "cancel": "Cancel",
+        "undo": "Undo",
+        "undoTip": "Puts MEMORY.md back as it was before this tidy-up. Copies in topic files and the archive stay."
       },
       "notifyCouldNotFinishOnHostDescription": "An automation run or worker fails. Only phones paired to {{host}} hear of it.",
       "group": {
