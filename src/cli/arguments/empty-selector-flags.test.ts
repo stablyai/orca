@@ -7,8 +7,9 @@ import { RuntimeClient } from '../runtime/client'
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
-// orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope, and
-// slack find --workspace / --search and slack read --before / --download / --out were dropped.
+// orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
+// slack find --workspace / --search and slack read --before / --download / --out were dropped, and
+// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -151,6 +152,17 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
+    ['sheets read', 'tab', ['sheets', 'read'], [['ref', 's1']]],
+    [
+      'sheets append',
+      'tab',
+      ['sheets', 'append'],
+      [
+        ['ref', 's1'],
+        ['values', '[["a"]]']
+      ],
+      '   '
+    ],
     ['snapshot', 'selector', ['snapshot'], [['page', 'page-1']]],
     [
       'wait',
@@ -200,5 +212,29 @@ describe('empty selector flags', () => {
     const flags = new Map<string, string | boolean>([['page', 'page-1']])
     await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
     expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
+  })
+
+  it('drive search with empty words and an empty --page still lists the first page', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([
+      ['query', ''],
+      ['page', '']
+    ])
+    await dispatch(['drive', 'search'], { flags, client, cwd: '/tmp', json: true })
+    expect(call.mock.calls).toEqual([['google.drive.search', {}]])
+  })
+
+  it('docs comment forwards an --on quote with its spaces unchanged', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([
+      ['ref', 'd1'],
+      ['body', 'Looks good'],
+      ['on', ' quote ']
+    ])
+    await dispatch(['docs', 'comment'], { flags, client, cwd: '/tmp', json: true })
+    expect(call).toHaveBeenCalledWith(
+      'google.docs.comment',
+      expect.objectContaining({ ref: 'd1', on: ' quote ' })
+    )
   })
 })
