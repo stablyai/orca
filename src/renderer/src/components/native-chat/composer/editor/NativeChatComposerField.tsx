@@ -22,6 +22,7 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { useNativeChatComposerBoldChord } from './use-native-chat-composer-bold-chord'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -124,7 +125,11 @@ export function NativeChatComposerField({
     editorDraftRef.current = value
     onDraftChange(value, input)
   })
-  const editorSelect = useLatestHandler(onTextareaSelect)
+  const {
+    onSelect: editorSelect,
+    onFocus: editorFocus,
+    onBlur: releaseBoldChord
+  } = useNativeChatComposerBoldChord(textareaRef, onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
   const placeholderSuggestion =
@@ -161,6 +166,7 @@ export function NativeChatComposerField({
     )
   })
   const editorBlur = useLatestHandler(() => {
+    releaseBoldChord()
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
     if (compositionWasActive) {
@@ -309,6 +315,7 @@ export function NativeChatComposerField({
                 onChange={editorChange}
                 onKeyDownCapture={editorKeyDownCapture}
                 onBlur={editorBlur}
+                onFocus={editorFocus}
                 onCompositionStart={editorCompositionStart}
                 onCompositionEnd={editorCompositionEnd}
                 onPasteCapture={editorPaste}
