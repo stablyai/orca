@@ -34,7 +34,7 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, runHook } from '../../../workspace-hooks/hooks'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
@@ -239,7 +239,7 @@ export async function executeWorktreeRemoval(
     }
   }
 
-  const hooks = getEffectiveHooks(repo)
+  const hooks = await getEffectiveHooksAsync(repo)
 
   const archiveScript = hooks?.scripts.archive
 

@@ -8,7 +8,7 @@ import {
   type CheckoutRegistrationAfterTrash
 } from '../../../workspaces/removal/worktree-registration-after-trash'
 import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -71,7 +71,7 @@ export async function removeRegisteredLocalWorktree(
     args.force,
     removalHostId
   )
-  const linkedPaths = getWorktreeSharedLinkPaths(repo)
+  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,

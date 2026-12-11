@@ -33,9 +33,9 @@ export async function cleanupOwnedEphemeralVmRuntime(
   if (runtime.cleanupStatus === 'succeeded') {
     result = { ok: true as const, runtime, skipped: false }
   } else {
-    let resolved: ReturnType<typeof getRuntimeRecipeContext>
+    let resolved: Awaited<ReturnType<typeof getRuntimeRecipeContext>>
     try {
-      resolved = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+      resolved = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
     } catch (error) {
       const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
         status: 'cleanup_failed',

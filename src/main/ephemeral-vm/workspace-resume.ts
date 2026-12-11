@@ -79,7 +79,7 @@ export async function resumeEphemeralVmWorkspace(
       lifecycleLastError: ephemeralVmFailureFromError(error)
     })
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
   if (lostContact && runtime.connectionMode === 'orca-server' && !recipeContext.recipe.resume) {
     // Nothing can restart this VM, and only the user can tell whether it is gone. Retry the
     // server now, and say what is left; the record and the workspace stay as they are.

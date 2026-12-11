@@ -93,7 +93,7 @@ export async function handleEphemeralVmProvision(
   if (!repo.ok) {
     return provisionFailure(repo.failure)
   }
-  const recipe = resolveRecipeForRepo(
+  const recipe = await resolveRecipeForRepo(
     repo.repo.path,
     args.recipeId,
     await getApprovedPluginVmRecipes(pluginService)

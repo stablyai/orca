@@ -18,7 +18,7 @@ export async function suspendEphemeralVmWorkspace(
   if (!runtime) {
     return
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
   const result = await suspendEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,
