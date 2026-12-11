@@ -180,6 +180,34 @@ describe('a newly listed relayed WSL host’s project refresh', () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it('never lets a replaced stream’s late ready admit the newer one', async () => {
+    const readStatuses = vi.fn()
+    const follow = createRelayedStreamFollower(vi.fn(), readStatuses)
+    const refresh = vi.fn()
+    follow.afterAdmission(RELAYED, refresh)
+    const replaced = sentStream()
+    await follow(RELAYED, ends, replaced.open)
+    const next = sentStream()
+    await follow(RELAYED, ends, next.open)
+    // The old stream's ready arrives after its replacement opened, which is not yet admitted.
+    replaced.admit()
+    expect(refresh).not.toHaveBeenCalled()
+    expect(readStatuses).not.toHaveBeenCalled()
+    next.admit()
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('reads the host list again when a stream reports an error, then passes the error on', async () => {
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const onError = vi.fn()
+    const stream = sentStream()
+    await follow(RELAYED, { onError, onClose: () => {} }, stream.open)
+    const refusal = { code: 'runtime_unavailable', message: 'stopped' }
+    stream.fail(refusal)
+    expect(relist).toHaveBeenCalledExactlyOnceWith(RELAYED)
+    expect(onError).toHaveBeenCalledExactlyOnceWith(refusal)
+  })
+
   it('passes a stream’s close and error on to the subscriber', async () => {
     const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
     const onClose = vi.fn()
