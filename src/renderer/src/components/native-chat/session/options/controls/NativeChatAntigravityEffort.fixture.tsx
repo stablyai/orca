@@ -37,48 +37,62 @@ const MODELS: AgentSessionOptionsResult['models'] = [
   }
 ]
 
-/** The composer's state for a host answer, through the same shared functions the chat uses. */
-function optionState(current: Current, newLaunch: boolean) {
+/** A chat as the host keeps it: its saved picks, the model and level its resume cursor names (once
+ *  it ran), and whether it has started. */
+type Chat = {
+  saved: { model?: string; effort?: string }
+  cursor?: { model: string; effort: string }
+  newLaunch: boolean
+}
+
+const levelsOf = (model: string) =>
+  MODELS.find((row) => row.id === model)?.efforts.map((choice) => choice.value) ?? []
+
+/** The host's answer, as its resting read gives it: a saved level where the model offers it, else
+ *  the cursor's level while the chat is on the model it ran, shown and not sent. */
+function answer({ saved, cursor }: Chat): Current {
+  const model = saved.model ?? 'gemini-4-carbon'
+  const own = saved.effort && levelsOf(model).includes(saved.effort) ? saved.effort : undefined
+  const effort = own ?? (cursor?.model === model ? cursor.effort : undefined)
+  return {
+    model,
+    ...(effort ? { effort } : {}),
+    defaulted: [
+      ...(saved.model ? [] : ['model' as const]),
+      ...(effort && !own ? ['effort' as const] : [])
+    ],
+    acceptedInputSources: {
+      ...(saved.model ? { model: 'saved' as const } : {}),
+      ...(own ? { effort: 'saved' as const } : {})
+    }
+  }
+}
+
+/** The composer's state for the host's answer, through the same shared functions the chat uses. */
+function optionState(chat: Chat) {
   const seed = getAgentSessionOptionCatalog('antigravity')!
   return applyStructuredAgentSessionOptions(
     createStructuredAgentSessionOptionState('antigravity', seed),
     seed,
-    { models: MODELS, current, sessionNeverStarted: newLaunch },
-    { newLaunch }
+    { models: MODELS, current: answer(chat), sessionNeverStarted: chat.newLaunch },
+    { newLaunch: chat.newLaunch }
   )
 }
 
-/** A pick as the host answers it: a model-only pick saves no level, and the resume cursor's level
- *  is shown only while the chat stays on the model it ran. */
-function picked(current: Current, id: string, value: string): Current {
-  const model = id === 'model' ? value : current.model
-  const cursorLevel = id !== 'effort' && current.defaulted?.includes('effort') === true
-  const kept =
-    id === 'effort' ? value : cursorLevel && model !== current.model ? undefined : current.effort
-  // The host answers a level only under a model that lists it.
-  const effort = MODELS.find((row) => row.id === model)?.efforts.some((e) => e.value === kept)
-    ? kept
-    : undefined
-  const { effort: _dropped, ...rest } = current
-  const saved = effort !== undefined && !cursorLevel
-  return {
-    ...rest,
-    [id]: value,
-    ...(effort ? { effort } : {}),
-    defaulted: effort !== undefined && cursorLevel ? ['effort'] : [],
-    acceptedInputSources: { model: 'saved', ...(saved ? { effort: 'saved' } : {}) }
-  }
+/** A pick saves only its own key; the cursor stays until the chat runs again. */
+function picked(chat: Chat, id: string, value: string): Chat {
+  return { ...chat, saved: { ...chat.saved, [id]: value } }
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 250))
 
-function Picker({ start, newLaunch }: { start: Current; newLaunch: boolean }) {
-  const [current, setCurrent] = useState(start)
-  const snapshot = structuredAgentSessionShownSnapshot(optionState(current, newLaunch))
+function Picker({ start }: { start: Chat }) {
+  const [chat, setChat] = useState(start)
+  const snapshot = structuredAgentSessionShownSnapshot(optionState(chat))
   const pick = async (id: string, value: unknown) => {
-    const next = picked(current, id, String(value))
-    setCurrent(next)
-    return { snapshot: structuredAgentSessionShownSnapshot(optionState(next, newLaunch)) }
+    const next = picked(chat, id, String(value))
+    setChat(next)
+    return { snapshot: structuredAgentSessionShownSnapshot(optionState(next)) }
   }
   return (
     <div className="flex min-h-[420px] items-end bg-background p-4">
@@ -96,10 +110,10 @@ function Picker({ start, newLaunch }: { start: Current; newLaunch: boolean }) {
   )
 }
 
-function picker(start: Current, newLaunch: boolean) {
+function picker(start: Chat) {
   return defineFixture({
     width: 420,
-    render: () => <Picker start={start} newLaunch={newLaunch} />,
+    render: () => <Picker start={start} />,
     interact: async () => {
       const trigger = document.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')
       trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
@@ -109,24 +123,15 @@ function picker(start: Current, newLaunch: boolean) {
   })
 }
 
-const UNPICKED: Current = { model: 'gemini-4-carbon', defaulted: ['model'] }
-
 /** A new chat with no model picked starts on the settings' model and level. */
-export const unpickedSettingsDefault = picker(UNPICKED, true)
+export const unpickedSettingsDefault = picker({ saved: {}, newLaunch: true })
 
 /** An idle chat that picked Neon and ran at Medium resumes there. */
-export const restingAfterRun = picker(
-  {
-    model: 'gemini-4-neon',
-    effort: 'medium',
-    defaulted: ['effort'],
-    acceptedInputSources: { model: 'saved' }
-  },
-  false
-)
+export const restingAfterRun = picker({
+  saved: { model: 'gemini-4-neon' },
+  cursor: { model: 'gemini-4-neon', effort: 'medium' },
+  newLaunch: false
+})
 
 /** A picked model that has not started yet: agy chooses the level when it opens. */
-export const pickedNotStarted = picker(
-  { model: 'gemini-4-neon', defaulted: [], acceptedInputSources: { model: 'saved' } },
-  true
-)
+export const pickedNotStarted = picker({ saved: { model: 'gemini-4-neon' }, newLaunch: true })
