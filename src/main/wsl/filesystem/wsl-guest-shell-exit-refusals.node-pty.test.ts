@@ -30,14 +30,17 @@ async function exitsAfter(
   await pane.printed('READY')
   if (setup === 'stopped job') {
     // A signal, not Ctrl-Z: node-pty's terminal on macOS has no suspend character.
-    pane.write(shell === 'fish' ? 'sleep 300 &; kill -STOP $last_pid' : 'sleep 300 & kill -STOP $!')
-    // The shell learns of the stop only when it next reaps its jobs: ask until `jobs` shows it.
+    pane.write('sleep 300 &')
+    // A SIGSTOP that lands before the child has exec'd sleep can be lost (it keeps running), so
+    // each poll stops it again, which is a no-op once it is stopped. The shell learns of the stop
+    // only when it next reaps its jobs: ask until `jobs` shows it.
+    const stop = shell === 'fish' ? 'kill -STOP $last_pid' : 'kill -STOP $!'
     for (
       let attempt = 0;
       pane.isRunning() && !STOPPED.test(pane.output().split('JOBS<').pop() ?? '');
       attempt++
     ) {
-      pane.write(`printf 'JO%sS<' BS; jobs; printf '>DO%s${attempt}\\n' NE`)
+      pane.write(`${stop}; printf 'JO%sS<' B; jobs; printf '>DO%s${attempt}\\n' NE`)
       await pane.printed(`>DONE${attempt}`)
     }
   }
