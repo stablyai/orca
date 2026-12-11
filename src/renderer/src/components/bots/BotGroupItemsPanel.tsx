@@ -144,7 +144,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
         ? { uid: walkUid, key: botRefKey(readBot) }
         : keptKey
           ? { uid: walkUid, key: keptKey }
-          : held
+          : held?.uid === walkUid && !removed.has(walkUid)
+            ? held
+            : null
   if (nextHeld?.uid !== held?.uid || nextHeld?.key !== held?.key) {
     setHeld(nextHeld)
   }

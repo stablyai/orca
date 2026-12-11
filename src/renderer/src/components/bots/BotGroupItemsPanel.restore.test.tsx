@@ -455,6 +455,27 @@ it('closes a neighbour whose activity moved it up before it was removed', () => 
   expect(pane()).toBeNull()
 })
 
+it('releases an offline evicted paired owner when Next steps onto a removed neighbour', async () => {
+  read(local, landed([localItem, deepClosed]))
+  read(paired('env-1'), landed([pairedItem, older]))
+  const group = makeGroup()
+  openThenLeave(group, older.title)
+  hosts('offline')
+  read(paired('env-1'), evicted)
+  mount(group)
+  expect(pane()?.dataset.uid).toBe(older.uid)
+  expect(pane()?.dataset.bot).toBe('p')
+  expect(pane()?.dataset.offline).toBe('true')
+  reads(() => read(local, landed([localItem])))
+  fireEvent.click(screen.getByText('Next'))
+  expect(pane()).toBeNull()
+  expect(listDisabled()).toBe(false)
+  await act(async () => {})
+  fireEvent.click(screen.getByText(localItem.title))
+  expect(pane()?.dataset.bot).toBe('a')
+  expect(pane()?.dataset.offline).toBe('false')
+})
+
 it('closes a reopened item whose member moved computers once every read lands, for good', async () => {
   const group = makeGroup()
   openThenLeave(group, pairedItem.title)
