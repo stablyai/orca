@@ -189,9 +189,10 @@ export class PiRpcDialogCallbacks {
     }
   }
 
-  cancelAll(cause: ProviderTimelineWithdrawalCause): void {
+  /** No `cause` when Orca cannot yet tell why the dialogs end: they record `aborted`. */
+  cancelAll(cause?: ProviderTimelineWithdrawalCause): void {
     for (const [key, callback] of this.pending) {
-      this.lane.apply([{ type: 'request.withdrawn', request: key, cause }])
+      this.lane.apply([{ type: 'request.withdrawn', request: key, ...(cause ? { cause } : {}) }])
       void this.send({
         type: 'extension_ui_response',
         id: callback.presentation.id,

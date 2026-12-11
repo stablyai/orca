@@ -170,7 +170,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       return { cancelled: false }
     }
     session.turns.stop()
-    session.dialogs.cancelAll('turnEnded')
+    // Pi may still refuse the abort below and keep the turn running, so the dialogs stay aborted.
+    session.dialogs.cancelAll()
     await session.connection.request('abort', {}, { timeoutMs: 2_000 })
     return { cancelled: true, ...(turnId ? { turnId } : {}) }
   }

@@ -181,7 +181,7 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
     )
     const answering = h.dialogs.respond(itemId, { kind: 'option', optionId: 'yes' }, async () => {})
     await Promise.resolve()
-    h.dialogs.cancelAll('turnEnded')
+    h.dialogs.cancelAll()
     h.dialogs.receive({
       type: 'extension_ui_request',
       id: 'd-1',
