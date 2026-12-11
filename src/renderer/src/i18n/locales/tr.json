@@ -32112,6 +32112,14 @@
     "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
     "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "WSL ana makineleri",
+      "wslUpdatesDeferred_one": "{{count}} güncelleme ertelendi",
+      "wslUpdatesDeferred_other": "{{count}} güncelleme ertelendi",
+      "wslUpdatesDeferredTooltip": "Nedenini öğrenmek ve güncellemek için “WSL ana makineleri”ni açın."
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Git ile doğrulama yapılamadığı için temizleme tamamlanamadı",

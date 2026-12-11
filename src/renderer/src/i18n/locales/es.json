@@ -32619,6 +32619,15 @@
     "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
     "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "Hosts WSL",
+      "wslUpdatesDeferred_one": "{{count}} actualización aplazada",
+      "wslUpdatesDeferred_other": "{{count}} actualizaciones aplazadas",
+      "wslUpdatesDeferred_many": "{{count}} actualizaciones aplazadas",
+      "wslUpdatesDeferredTooltip": "Abre «Hosts WSL» para ver el motivo y actualizar."
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar",

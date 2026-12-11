@@ -32619,6 +32619,15 @@
     "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
     "working": "Aguarde o agente terminar para enviar as mensagens da fila."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "Hosts WSL",
+      "wslUpdatesDeferred_one": "{{count}} atualização adiada",
+      "wslUpdatesDeferred_other": "{{count}} atualizações adiadas",
+      "wslUpdatesDeferred_many": "{{count}} atualizações adiadas",
+      "wslUpdatesDeferredTooltip": "Abra “Hosts WSL” para ver o motivo e atualizar."
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",

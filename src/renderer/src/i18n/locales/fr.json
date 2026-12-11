@@ -32610,6 +32610,15 @@
     "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
     "working": "Attendez que l’agent ait terminé avant d’envoyer les messages en attente."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "Hôtes WSL",
+      "wslUpdatesDeferred_one": "{{count}} mise à jour reportée",
+      "wslUpdatesDeferred_other": "{{count}} mises à jour reportées",
+      "wslUpdatesDeferred_many": "{{count}} mises à jour reportées",
+      "wslUpdatesDeferredTooltip": "Ouvrez « Hôtes WSL » pour connaître la raison du report et effectuer les mises à jour."
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé",

@@ -32101,6 +32101,14 @@
     "unavailable": "Warte, bis die Unterhaltung bereit ist, bevor du die Warteschlange sendest.",
     "working": "Warte, bis der Agent fertig ist, bevor du die Warteschlange sendest."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "WSL-Hosts",
+      "wslUpdatesDeferred_one": "{{count}} Update verschoben",
+      "wslUpdatesDeferred_other": "{{count}} Updates verschoben",
+      "wslUpdatesDeferredTooltip": "Öffne „WSL-Hosts“, um den Grund zu erfahren und die Updates zu installieren."
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden",

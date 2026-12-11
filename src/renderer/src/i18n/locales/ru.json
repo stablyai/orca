@@ -33880,6 +33880,9 @@
   },
   "statusBar": {
     "attention": {
+      "actionFor": "{{action}}, {{name}}",
+      "orca": "Orca",
+      "updatesWithAttention": "{{updates}}. {{attention}}",
       "agents": "Агенты",
       "showAgents": "Показать агентов",
       "ariaWithMore": "{{headline}}, есть и другие",
