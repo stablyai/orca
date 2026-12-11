@@ -8,7 +8,7 @@ import {
   coerceWorktreeCardVisibleTitle,
   getWorktreeCardTitleDisplay
 } from '../identity/worktree-card-title-display'
-import { useWorkspaceDeleteModifierPressed } from '../../workspace-actions/deletion/workspace-delete-quick-action'
+import { useWorkspaceDeleteModifierPressedForCard } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import type { useWorktreeCardReviewDetails } from './use-worktree-card-review-details'
@@ -125,7 +125,10 @@ export function useWorktreeCardLinkedDetails({
       ? t('auto.components.sidebar.WorktreeCard.ef18787206', 'Queued for deletion')
       : t('auto.components.sidebar.WorktreeCard.691ccfd622', 'Deleting…')
     : ''
-  const deleteModifierPressed = useWorkspaceDeleteModifierPressed()
+  const deleteModifierPressed = useWorkspaceDeleteModifierPressedForCard(
+    worktree.id,
+    !worktree.isMainWorktree
+  )
 
   return {
     issueDisplay,

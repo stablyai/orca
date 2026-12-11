@@ -10,6 +10,10 @@ import {
   noteWorktreeRowHoverStart,
   noteWorktreeRowPress
 } from '../surface/worktree-row-hover-prewarm'
+import {
+  clearHoveredWorktreeCardForDeleteModifier,
+  setHoveredWorktreeCardForDeleteModifier
+} from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import type { WorktreeCardProps } from './worktree-card-model'
 import type { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import type { useWorktreeCardLinkedDetails } from '../details/use-worktree-card-linked-details'
@@ -118,6 +122,9 @@ export function useWorktreeCardActivationActions({
 
   const handlePointerEnter = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === 'mouse') {
+        setHoveredWorktreeCardForDeleteModifier(worktree.id)
+      }
       // Touch and pen have no hover intent; a disconnected SSH host cannot reattach a PTY.
       if (event.pointerType !== 'mouse' || isActive || isDeleting || isSshDisconnected) {
         return
@@ -150,10 +157,17 @@ export function useWorktreeCardActivationActions({
   )
 
   const handlePointerLeave = useCallback(() => {
+    clearHoveredWorktreeCardForDeleteModifier(worktree.id)
     noteWorktreeRowHoverEnd(worktree.id)
   }, [worktree.id])
   // A row unmounted under the pointer never receives pointerleave.
-  useEffect(() => () => noteWorktreeRowHoverEnd(worktree.id), [worktree.id])
+  useEffect(
+    () => () => {
+      clearHoveredWorktreeCardForDeleteModifier(worktree.id)
+      noteWorktreeRowHoverEnd(worktree.id)
+    },
+    [worktree.id]
+  )
 
   const handleRenameTitle = useCallback(
     // Store logging/refetch reverts failed optimistic renames; inline rename has no separate error surface.
