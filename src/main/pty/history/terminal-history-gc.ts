@@ -1,9 +1,10 @@
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import {
   getHistoryRoot,
-  listWslHistoryRoots,
+  listWslHistoryRootsAsync,
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
 import {
@@ -88,7 +89,7 @@ async function gcScanEntry(
       return
     }
 
-    if (!liveWorktreeIds.has(meta.worktreeId)) {
+    if (!liveWorktreeIds.has(physicalWorkspaceOf(meta.worktreeId))) {
       if (meta.createdAt) {
         const ageMs = now - new Date(meta.createdAt).getTime()
         if (ageMs < GC_MIN_AGE_MS) {
@@ -172,7 +173,7 @@ async function executeHistoryGc(
 
     const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
     const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
-    for (const distroRoot of listWslHistoryRoots()) {
+    for (const distroRoot of await listWslHistoryRootsAsync()) {
       if (signal.aborted) {
         break
       }
@@ -204,7 +205,7 @@ async function executeHistoryGc(
     for (const dir of liveFishHistoryDirs) {
       fishDirs.add(dir)
     }
-    const fishOrphans = sweepOrphanedFishHistoryFiles(
+    const fishOrphans = await sweepOrphanedFishHistoryFiles(
       new Set([...liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS

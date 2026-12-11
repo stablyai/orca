@@ -155,6 +155,7 @@ export function formatComputerAction(
 ): string {
   const path = result.action?.path ? ` via ${result.action.path}` : ''
   const verification = formatActionVerification(result.action)
+  const scrollPosition = formatActionScrollPosition(result.action)
   const followUpCommand = formatComputerFollowUpCommand(result, target)
   const unverified = result.action?.verification?.state !== 'verified'
   const outcome = unverified ? 'attempted' : 'completed'
@@ -162,7 +163,7 @@ export function formatComputerAction(
   const inspectTail = unverified
     ? 'Inspect with the command above or use the --json result before assuming it worked.'
     : 'Use the --json result or rerun state before choosing the next element index.'
-  return `${formatActionVerb(verb)} ${outcome}${path}${verification}; ${result.snapshot.elementCount} visible elements in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}${result.snapshot.treeText ? `\n\n${result.snapshot.treeText}` : ''}`
+  return `${formatActionVerb(verb)} ${outcome}${path}${verification}${scrollPosition}; ${result.snapshot.elementCount} visible ${result.snapshot.elementCount === 1 ? 'element' : 'elements'} in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}${result.snapshot.treeText ? `\n\n${result.snapshot.treeText}` : ''}`
 }
 
 function formatComputerFollowUpCommand(
@@ -218,6 +219,34 @@ function formatActionVerification(action: ComputerActionMetadata | undefined): s
     return `, verified ${verification.property}`
   }
   return `, unverified (${verification.reason.replaceAll('_', ' ')})`
+}
+
+function formatActionScrollPosition(action: ComputerActionMetadata | undefined): string {
+  const position = action?.scrollPosition
+  if (!position || !Number.isFinite(position.before) || !Number.isFinite(position.after)) {
+    return ''
+  }
+  const [before, after] = formatScrollPositionPair(position.before, position.after)
+  return ` (${position.axis} ${before} -> ${after})`
+}
+
+function formatScrollPositionPair(before: number, after: number): [string, string] {
+  for (let decimals = 4; decimals <= 12; decimals += 1) {
+    const formattedBefore = formatScrollPositionValue(before, decimals)
+    const formattedAfter = formatScrollPositionValue(after, decimals)
+    if (before === after || formattedBefore !== formattedAfter) {
+      return [formattedBefore, formattedAfter]
+    }
+  }
+  return [String(before), String(after)]
+}
+
+function formatScrollPositionValue(value: number, decimals: number): string {
+  if (Number.isInteger(value)) {
+    return String(value)
+  }
+  const formatted = value.toFixed(decimals).replace(/0+$/u, '').replace(/\.$/u, '')
+  return formatted === '-0' ? '0' : formatted
 }
 
 function formatComputerActionScreenshotFailure(result: ComputerActionResult): string {

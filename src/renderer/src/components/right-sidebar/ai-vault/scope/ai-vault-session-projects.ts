@@ -72,13 +72,14 @@ export function buildAiVaultProjectContext({
   }
 }
 
-/** Separate attribution from active workspace state so memoized maps survive workspace switches. */
-export function buildAiVaultSessionProjectById({
+/** Build a session-independent project resolver that caches attributions across streaming batches. */
+export function createAiVaultSessionProjectResolver({
   repos,
   worktrees,
-  projectHostSetupProjection,
-  sessions
-}: Omit<ProjectResolverArgs, 'activeRepo' | 'activeWorktree'>): Map<string, AiVaultSessionProject> {
+  projectHostSetupProjection
+}: Omit<ProjectResolverArgs, 'activeRepo' | 'activeWorktree' | 'sessions'>): {
+  buildMap: (sessions: readonly AiVaultSession[]) => Map<string, AiVaultSessionProject>
+} {
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   const setupByRepoId = buildSetupByRepoId(projectHostSetupProjection.setups)
   const projectLabelByKey = buildProjectLabelByKey(repos, projectHostSetupProjection)
@@ -88,27 +89,38 @@ export function buildAiVaultSessionProjectById({
     repoById,
     setupByRepoId
   )
-  const sessionProjectById = new Map<string, AiVaultSessionProject>()
   const projectsByHostAndCwd = new Map<
     ExecutionHostId | null,
     Map<string | null, AiVaultSessionProject>
   >()
-  for (const session of sessions) {
+  const bySession = new WeakMap<AiVaultSession, AiVaultSessionProject>()
+  const resolve = (session: AiVaultSession): AiVaultSessionProject => {
+    const cached = bySession.get(session)
+    if (cached) {
+      return cached
+    }
     const host = normalizeExecutionHostId(session.executionHostId)
-    let projectsByCwd = projectsByHostAndCwd.get(host)
-    if (!projectsByCwd) {
-      projectsByCwd = new Map()
-      projectsByHostAndCwd.set(host, projectsByCwd)
-    }
+    const projectsByCwd =
+      projectsByHostAndCwd.get(host) ?? new Map<string | null, AiVaultSessionProject>()
+    projectsByHostAndCwd.set(host, projectsByCwd)
     const cwdKey = aiVaultSessionProjectCwdKey(session)
-    let project = projectsByCwd.get(cwdKey)
-    if (!project) {
-      project = resolveSessionProject(session, candidates, projectLabelByKey)
-      projectsByCwd.set(cwdKey, project)
-    }
-    sessionProjectById.set(session.id, { ...project })
+    const project =
+      projectsByCwd.get(cwdKey) ?? resolveSessionProject(session, candidates, projectLabelByKey)
+    projectsByCwd.set(cwdKey, project)
+    const resolved = { ...project }
+    bySession.set(session, resolved)
+    return resolved
   }
-  return sessionProjectById
+  return {
+    buildMap: (sessions) => new Map(sessions.map((session) => [session.id, resolve(session)]))
+  }
+}
+
+/** Separate attribution from active workspace state so memoized maps survive workspace switches. */
+export function buildAiVaultSessionProjectById(
+  args: Omit<ProjectResolverArgs, 'activeRepo' | 'activeWorktree'>
+): Map<string, AiVaultSessionProject> {
+  return createAiVaultSessionProjectResolver(args).buildMap(args.sessions)
 }
 
 function buildSetupByRepoId(

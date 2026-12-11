@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
+import { Layers } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { GroupHookCheckResult } from '../../../../../../shared/project/groups/project-group-hooks'
 import { projectGroupHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
@@ -64,6 +69,7 @@ function GroupHooksEditor({
   const confirmedInspection = useRef<GroupHookCheckResult | null>(null)
   const pendingSave = useRef<Promise<void> | null>(null)
   const [saving, setSaving] = useState(false)
+  const [upgrading, setUpgrading] = useState(false)
   const fieldset = useRef<HTMLFieldSetElement>(null)
   const owner = projectGroupHookOwner(
     inspection ? { ...group, hookSettings: inspection.hookSettings } : group
@@ -162,25 +168,99 @@ function GroupHooksEditor({
   const yamlPresentation = groupHookYamlPresentation(support.archive)
   const inspectionReady =
     inspection !== null && !inspection.unavailable && inspection.status !== 'error'
+  const canUpgradeToMultiRepoProject =
+    group.createdFrom === 'folder-scan' &&
+    Boolean(group.parentPath) &&
+    !group.parentGroupId &&
+    !group.connectionId &&
+    hostId === LOCAL_EXECUTION_HOST_ID
+
+  const handleUpgradeToMultiRepoProject = async (): Promise<void> => {
+    if (upgrading) {
+      return
+    }
+    setUpgrading(true)
+    try {
+      const result = await window.api.projectGroups.upgradeToMultiRepoProject({
+        groupId: group.id
+      })
+      if (result.upgraded) {
+        const appState = useAppStore.getState()
+        await Promise.all([
+          appState.fetchReposForAllHosts(),
+          appState.fetchProjectGroupsForAllHosts(),
+          appState.fetchFolderWorkspacesForAllHosts()
+        ])
+        toast.success(
+          t(
+            'settings.projectGroup.upgradedToMultiRepo',
+            'Upgraded "{{name}}" to a Multi-Repo Project',
+            { name: group.name }
+          )
+        )
+      } else {
+        toast.info(
+          t(
+            'settings.projectGroup.upgradeUnavailable',
+            'This group has no local repositories to upgrade.'
+          )
+        )
+      }
+      setUpgrading(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+      setUpgrading(false)
+    }
+  }
+
   return (
-    <fieldset
-      ref={fieldset}
-      disabled={support.pending || !inspectionReady || saving}
-      className="min-w-0"
-    >
-      <RepositoryHooksSection
-        repo={owner}
-        showArchive={yamlPresentation.archive}
-        yamlPresentation={yamlPresentation}
-        yamlHooks={inspection?.hooks ?? null}
-        hasHooksFile={inspection?.hasHooks ?? false}
-        hooksInspectionReady={inspectionReady}
-        mayNeedUpdate={inspection?.mayNeedUpdate ?? false}
-        copiedTemplate={false}
-        onCopyTemplate={() => void window.api.ui.writeClipboardText(yamlPresentation.template)}
-        setupExample={example}
-        onUpdateHookSettings={updateHookSettings}
-      />
-    </fieldset>
+    <div className="min-w-0 space-y-5">
+      {canUpgradeToMultiRepoProject ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-card/50 px-4 py-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+              <Layers className="size-3.5 text-muted-foreground" />
+              <span>
+                {t('settings.projectGroup.upgradeBannerTitle', 'Upgrade to Multi-Repo Project')}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.projectGroup.upgradeBannerDescription',
+                'Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.'
+              )}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={upgrading}
+            onClick={() => void handleUpgradeToMultiRepoProject()}
+          >
+            {t('settings.projectGroup.upgradeButton', 'Upgrade to Multi-Repo Project')}
+          </Button>
+        </div>
+      ) : null}
+      <fieldset
+        ref={fieldset}
+        disabled={support.pending || !inspectionReady || saving}
+        className="min-w-0"
+      >
+        <RepositoryHooksSection
+          repo={owner}
+          showArchive={yamlPresentation.archive}
+          yamlPresentation={yamlPresentation}
+          yamlHooks={inspection?.hooks ?? null}
+          hasHooksFile={inspection?.hasHooks ?? false}
+          hooksInspectionReady={inspectionReady}
+          mayNeedUpdate={inspection?.mayNeedUpdate ?? false}
+          copiedTemplate={false}
+          onCopyTemplate={() => void window.api.ui.writeClipboardText(yamlPresentation.template)}
+          setupExample={example}
+          onUpdateHookSettings={updateHookSettings}
+        />
+      </fieldset>
+    </div>
   )
 }

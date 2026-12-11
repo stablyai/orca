@@ -58,4 +58,12 @@ export abstract class RuntimeWorktreeLineageOperations extends OrcaRuntimeWithRe
   readStoreInstallationId(): Promise<string | undefined> {
     return this.worktreeLineage.readStoreInstallationId()
   }
+
+  /** Durable bot ownership of an actor running in `workspaceId`, for paired-server creates. */
+  resolveActorBotOwner(
+    workspaceId: string,
+    callerAgentSessionId?: string
+  ): ReturnType<RuntimeWorktreeLineageController['resolveActorBotOwner']> {
+    return this.worktreeLineage.resolveActorBotOwner(workspaceId, callerAgentSessionId)
+  }
 }

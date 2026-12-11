@@ -1,8 +1,10 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,7 +15,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { grantClaudeFolderTrust, grantClaudeWorkspaceTrust } from './claude-folder-trust-file'
+import {
+  grantClaudeFolderTrust,
+  grantClaudeWorkspaceTrust,
+  resolveClaudeGlobalConfigFile,
+  shouldPreferLegacyClaudeConfig
+} from './claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
+import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
 
@@ -66,6 +75,49 @@ describe('grantClaudeFolderTrust', () => {
     }
   )
 
+  it('creates a missing config holding only the trust, unless its folder or a backup says not to', async () => {
+    const file = join(root, '.claude.json')
+    await expect(grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })).resolves.toBe(
+      'granted'
+    )
+    expect(readConfig(file)).toEqual({ projects: { '/wt': { hasTrustDialogAccepted: true } } })
+    expect(readdirSync(root)).toEqual(['.claude.json'])
+    if (process.platform !== 'win32') {
+      expect(statSync(file).mode & 0o777).toBe(0o600)
+    }
+    // A config Claude wrote after Orca's probe is never replaced.
+    await expect(createClaudeGlobalConfig(file, {})).resolves.toBe('exists')
+    expect(readConfig(file)).toEqual({ projects: { '/wt': { hasTrustDialogAccepted: true } } })
+    expect(readdirSync(root)).toEqual(['.claude.json'])
+
+    const inMissingFolder = join(root, 'absent', '.claude.json')
+    await expect(
+      grantClaudeFolderTrust({ configFile: inMissingFolder, folderKeys: ['/wt'] })
+    ).resolves.toBe('missing-config')
+    expect(existsSync(join(root, 'absent'))).toBe(false)
+
+    // Claude tells the user how to restore a lost config only while the file is missing.
+    const lost = join(root, 'lost', '.claude.json')
+    mkdirSync(join(root, 'lost', 'backups'), { recursive: true })
+    writeConfig(join(root, 'lost', 'backups', '.claude.json.backup.1796000000000'), {})
+    await expect(grantClaudeFolderTrust({ configFile: lost, folderKeys: ['/wt'] })).resolves.toBe(
+      'missing-config'
+    )
+    expect(existsSync(lost)).toBe(false)
+  })
+
+  // Claude parses a config a Windows editor saved with a BOM, and its own rewrite drops the BOM.
+  it('grants trust in a config that starts with a UTF-8 BOM', async () => {
+    const file = join(root, '.claude.json')
+    writeFileSync(file, '\uFEFF{"theme":"dark"}', { mode: 0o600 })
+    await expect(grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })).resolves.toBe(
+      'granted'
+    )
+    expect(readFileSync(file, 'utf-8')).toBe(
+      '{\n  "theme": "dark",\n  "projects": {\n    "/wt": {\n      "hasTrustDialogAccepted": true\n    }\n  }\n}\n'
+    )
+  })
+
   it('leaves a corrupt file byte-for-byte untouched', async () => {
     const file = join(root, '.claude.json')
     writeFileSync(file, '{"oauthAccount": ', { mode: 0o600 })
@@ -111,5 +163,52 @@ describe('grantClaudeWorkspaceTrust', () => {
         [real]: { hasTrustDialogAccepted: true }
       }
     })
+  })
+})
+
+describe('resolveClaudeGlobalConfigFile', () => {
+  const probe = mkdtempSync(join(tmpdir(), 'claude-trust-case-'))
+  writeFileSync(join(probe, 'a'), '')
+  const caseInsensitive = statSync(join(probe, 'A'), { throwIfNoEntry: false }) !== undefined
+  rmSync(probe, { recursive: true, force: true })
+  const style = process.platform === 'win32' ? 'win32' : 'posix'
+  const resolveSync = (env: Record<string, string | undefined>) =>
+    resolveClaudeGlobalConfigFile({
+      env,
+      homeDir: root,
+      style,
+      stat: (filePath) => statSync(filePath, { throwIfNoEntry: false }) ?? null
+    })
+  const resolveAsync = (env: Record<string, string | undefined>) =>
+    resolveClaudeGlobalConfigFileAsync({ env, homeDir: root, style })
+
+  it('matches Claude Code for 0-byte, read-only, non-empty, case-mismatched .config.json and empty CLAUDE_CONFIG_DIR', async () => {
+    const profile = join(root, 'profile')
+    mkdirSync(profile)
+    const primary = join(profile, '.claude.json')
+    const legacy = join(profile, '.config.json')
+    writeConfig(primary, { theme: 'dark' })
+    writeFileSync(legacy, '')
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+    writeConfig(legacy, { theme: 'light' })
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: profile })).toBe(legacy)
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(legacy)
+    const file = (size: number, mode = 0o600) => ({ isFile: () => true, size, mode })
+    expect(shouldPreferLegacyClaudeConfig(file(16), file(32), () => false)).toBe(false)
+    expect(shouldPreferLegacyClaudeConfig(file(0, 0o444), null, () => true)).toBe(false)
+    mkdirSync(join(root, '.claude'))
+    writeConfig(join(root, '.claude', '.config.json'), { theme: 'legacy' })
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
+  })
+
+  it.runIf(caseInsensitive)('ignores wrong-cased .CONFIG.JSON beside .claude.json', async () => {
+    const profile = join(root, 'cased-profile')
+    mkdirSync(profile)
+    const primary = join(profile, '.claude.json')
+    writeConfig(primary, { theme: 'primary' })
+    writeConfig(join(profile, '.CONFIG.JSON'), { theme: 'wrong-case' })
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
   })
 })

@@ -5,6 +5,7 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { WorkspaceRunContext } from '../../work-items/task-source-context'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
+import { windowsDriveSeparatorKey } from '../../terminal/pty/lifecycle/pty-session-id-format'
 
 export type AutomationSessionTarget = Pick<WorkspaceRunContext, 'hostId' | 'repoId' | 'path'> & {
   runtimeEnvironmentId?: string | null
@@ -65,7 +66,9 @@ export function findReusableAutomationRun<Session>(args: {
 
 function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableAutomationRun {
   return (
-    run.workspaceId === worktreeId &&
+    // Why the key: a run saved under the other drive-separator spelling is still this workspace's.
+    !!run.workspaceId &&
+    windowsDriveSeparatorKey(run.workspaceId) === windowsDriveSeparatorKey(worktreeId) &&
     run.status === 'completed' &&
     Boolean(run.terminalPaneKey) &&
     Boolean(run.terminalPtyId)

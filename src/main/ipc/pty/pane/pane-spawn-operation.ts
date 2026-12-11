@@ -1,9 +1,10 @@
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
 import { ptyBindingIsRefused } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from './spawn-reservation'
+import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
 export class PaneOwnerContentionError extends Error {
   constructor() {
@@ -18,6 +19,8 @@ export type AbsentPaneBinding = { ptyId: string; incarnationIds: readonly string
 export type PaneSpawnOperation = {
   mustExist: boolean
   absentOwner?: AbsentPaneBinding
+  /** The dead binding the fresh bind swaps out in one write (layout-owner build). */
+  replacedOwner?: ReplacedPaneOwner
   acquisition?: {
     key: string
     reservation: PaneSpawnReservation
@@ -49,6 +52,17 @@ export function excludeAbsentOwnerReplay<
     : owner
 }
 
+/** Moves the kept dead binding to the spawn that will swap it; the operation no longer owns it. */
+export function takeReplacedPaneOwner(
+  operation: PaneSpawnOperation | undefined
+): ReplacedPaneOwner | undefined {
+  const owner = operation?.replacedOwner
+  if (operation) {
+    delete operation.replacedOwner
+  }
+  return owner
+}
+
 export function assertPaneStillExists(
   store: Store | undefined,
   worktreeId: string,
@@ -59,9 +73,7 @@ export function assertPaneStillExists(
   if (!store) {
     throw new Error('terminal_pane_owner_changed')
   }
-  const session = store.getWorkspaceSession(
-    connectionId ? toSshExecutionHostId(connectionId) : undefined
-  )
+  const session = store.getWorkspaceSession(paneSessionPartition(worktreeId, connectionId))
   if (
     ptyBindingIsRefused(
       { tabId, leafId, mayCreate: false },

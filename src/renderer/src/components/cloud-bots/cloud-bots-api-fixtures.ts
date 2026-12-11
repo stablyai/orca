@@ -99,6 +99,14 @@ export const NEEDS_YOU = [
     title: 'Payments bot needs a new agent login',
     createdAt: T0,
     actions: ['use_my_login', 'ask_member']
+  }),
+  NeedsYouItem.parse({
+    kind: 'slack_grant_needed',
+    botId: BOT,
+    slackTeamId: 'T02LABS',
+    title: 'Slack setup needs a new connection from a current member',
+    createdAt: T0,
+    actions: ['open_settings']
   })
 ]
 

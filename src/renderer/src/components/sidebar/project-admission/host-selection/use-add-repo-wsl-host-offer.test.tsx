@@ -46,6 +46,7 @@ function renderOffer() {
       true,
       {
         selectedHostId: LOCAL_EXECUTION_HOST_ID,
+        requestedHostId: LOCAL_EXECUTION_HOST_ID,
         handleSelectAddProjectHost: vi.fn(async () => true),
         handleConnectAddProjectHost: vi.fn(async () => true)
       },
@@ -76,7 +77,7 @@ afterEach(() => {
   useAppStore.setState(initialState, true)
 })
 
-describe('useAddRepoWslHostOffer on a drive mapped to a distro share', () => {
+describe('useAddRepoWslHostOffer', () => {
   it('offers the distro as a host for a mapped-drive folder', async () => {
     setOfferState()
     const { result } = renderOffer()
@@ -86,6 +87,83 @@ describe('useAddRepoWslHostOffer on a drive mapped to a distro share', () => {
     })
     expect(held).toBe(true)
     expect(resolveMappedDrivePath).toHaveBeenCalledWith('W:\\home\\u\\repo')
+  })
+
+  it.each([
+    ['on', true],
+    ['unset', undefined]
+  ])('offers an unhosted distro while the setting is %s', async (_label, experimentalWslHosts) => {
+    setOfferState({ settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts } })
+    const { result } = renderOffer()
+    let held = false
+    await act(async () => {
+      held = await result.current.offer(
+        '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo',
+        'local_folder_picker'
+      )
+    })
+    expect(held).toBe(true)
+    const notice = result.current.notice(async () => undefined)
+    expect(isValidElement<{ offer: { distro: string } }>(notice)).toBe(true)
+    if (isValidElement<{ offer: { distro: string } }>(notice)) {
+      expect(notice.props.offer.distro).toBe('Ubuntu')
+    }
+  })
+
+  it('offers no new host for a distro already added as one', async () => {
+    setOfferState({
+      settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: true },
+      runtimeEnvironments: [UBUNTU_HOST]
+    })
+    const { result } = renderOffer()
+    await act(async () => {
+      await result.current.offer('\\\\wsl.localhost\\Ubuntu\\home\\u\\repo', 'local_folder_picker')
+    })
+    const notice = result.current.notice(async () => undefined)
+    expect(isValidElement<{ offer?: unknown; onAddOnHost?: unknown }>(notice)).toBe(true)
+    if (isValidElement<{ offer?: unknown; onAddOnHost?: unknown }>(notice)) {
+      expect(notice.props.offer).toBeUndefined()
+      expect(notice.props.onAddOnHost).toBeTypeOf('function')
+    }
+  })
+
+  it('keeps a dismissed offer dismissed with the setting off', async () => {
+    setOfferState({
+      settings: {
+        ...getDefaultSettings('/home/test'),
+        experimentalWslHosts: false,
+        wslHostOfferDismissed: true
+      }
+    })
+    const { result } = renderOffer()
+    let held = true
+    await act(async () => {
+      held = await result.current.offer(
+        '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo',
+        'local_folder_picker'
+      )
+    })
+    expect(held).toBe(false)
+  })
+
+  it('still offers the host after an old dismissal while the setting is on', async () => {
+    // An earlier "Add on this computer" keeps only that project on Windows, not every later add.
+    setOfferState({
+      settings: {
+        ...getDefaultSettings('/home/test'),
+        experimentalWslHosts: true,
+        wslHostOfferDismissed: true
+      }
+    })
+    const { result } = renderOffer()
+    let held = false
+    await act(async () => {
+      held = await result.current.offer(
+        '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo',
+        'local_folder_picker'
+      )
+    })
+    expect(held).toBe(true)
   })
 
   it('offers the saved host of the mapped distro with its Linux path', async () => {
@@ -99,6 +177,7 @@ describe('useAddRepoWslHostOffer on a drive mapped to a distro share', () => {
         true,
         {
           selectedHostId: LOCAL_EXECUTION_HOST_ID,
+          requestedHostId: LOCAL_EXECUTION_HOST_ID,
           handleSelectAddProjectHost: select,
           handleConnectAddProjectHost: vi.fn(async () => false)
         },
@@ -218,7 +297,7 @@ describe('useAddRepoWslHostOffer on a drive mapped to a distro share', () => {
     expect(isValidElement(notice) ? notice.key : null).toBe('W:\\home\\u\\new')
   })
 
-  it('shows no offer once the selected host changed mid-lookup', async () => {
+  it('shows no offer once the user chose another host mid-lookup', async () => {
     setOfferState()
     let finish: (share: string | null) => void = () => {}
     resolveMappedDrivePath.mockImplementationOnce(
@@ -233,6 +312,8 @@ describe('useAddRepoWslHostOffer on a drive mapped to a distro share', () => {
           true,
           {
             selectedHostId: hostId,
+            // The user chose another host: a new request, unlike the selected host settling.
+            requestedHostId: hostId,
             handleSelectAddProjectHost: vi.fn(async () => true),
             handleConnectAddProjectHost: vi.fn(async () => true)
           },

@@ -97,6 +97,9 @@ export class RuntimeTerminalPathResolver {
       connectionId,
       terminalFileUriHostname
     })
+    if (!absolutePath) {
+      return empty
+    }
     const relativePath = relativePathInsideRoot(worktree.path, absolutePath)
     // Cross-workspace retargeting is opt-in; older clients reuse their original workspace in files.open.
     const knownWorkspaceTarget =

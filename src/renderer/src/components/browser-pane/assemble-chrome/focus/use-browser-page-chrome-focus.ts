@@ -153,12 +153,16 @@ export function useBrowserPageChromeFocus({
     }
     return window.api.ui.onFocusBrowserAddressBar(({ browserPageId }) => {
       if (browserPageId === browserTabId) {
-        focusAddressBarNow()
+        startAddressBarFocusGrab()
       }
     })
-  }, [browserTabId, focusAddressBarNow, isActive])
+  }, [browserTabId, isActive, startAddressBarFocusGrab])
 
-  useBrowserAddressBarShortcut({ workspaceId, chromeShortcutScope, focusAddressBarNow })
+  useBrowserAddressBarShortcut({
+    workspaceId,
+    chromeShortcutScope,
+    focusAddressBarNow: startAddressBarFocusGrab
+  })
 
   /** Wait for guest attachment; cancellation requeues unfinished active requests unless explicitly disabled. */
   const startGuestFocusRetry = useCallback(

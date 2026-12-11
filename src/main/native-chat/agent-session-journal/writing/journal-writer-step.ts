@@ -18,9 +18,38 @@ export type JournalHistoryResolution = {
   kind: 'history-catch-up'
   expectedCursor: AgentJournalCursor
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
-  mutations: readonly JournalLifecycleIdentityMutationInput[]
+  /** Each mutation's JSON: main posts strings, not their object graph. */
+  serializedMutations: readonly string[]
   permit: Int32Array<SharedArrayBuffer>
   deadline: number
+}
+
+/** UTF-8 bytes of `{ settlementId, mutations, expectedItems? }` as JSON, from the mutations' text. */
+export function journalHistoryResolutionBytes(
+  settlementId: string,
+  serializedMutations: readonly string[],
+  expectedItems: JournalHistoryResolution['expectedItems']
+): number {
+  const envelope = JSON.stringify({
+    settlementId,
+    mutations: [],
+    ...(expectedItems.length ? { expectedItems } : {})
+  })
+  let bytes = Buffer.byteLength(envelope, 'utf8') + Math.max(0, serializedMutations.length - 1)
+  for (const serialized of serializedMutations) {
+    bytes += Buffer.byteLength(serialized, 'utf8')
+  }
+  return bytes
+}
+
+export function parseJournalHistoryMutations(
+  serializedMutations: readonly string[]
+): JournalLifecycleIdentityMutationInput[] {
+  // SAFETY: each string is JSON.stringify of a JournalLifecycleIdentityMutationInput that
+  // createHistoryCatchUpBatch staged; main and the SQL worker always ship in the same bundle.
+  return serializedMutations.map((serialized): JournalLifecycleIdentityMutationInput =>
+    JSON.parse(serialized)
+  )
 }
 
 export type JournalWriterSettlementResolution =

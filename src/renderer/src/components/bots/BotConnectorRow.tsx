@@ -1,5 +1,4 @@
-import React, { useContext, useId } from 'react'
-import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
+import React, { useContext, useId, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotConnectorSection } from './bot-connector-people'
@@ -23,7 +22,8 @@ import {
   RowName,
   type BotConnectorActions,
   type BotConnectorFix,
-  type BotConnectorRowFrameProps
+  type BotConnectorRowFrameProps,
+  type BotConnectorStatus
 } from './bot-connector-row-parts'
 import { BotConnectorPageRow } from './BotConnectorPageRow'
 
@@ -53,6 +53,7 @@ export function BotConnectorRowFrame(props: BotConnectorRowFrameProps): React.JS
 function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Element {
   const [open, setOpen] = useBotRowOpen(props.defaultOpen ?? false)
   const panelId = useId()
+  const rowButton = useRef<HTMLButtonElement>(null)
   const { actions, name } = props
   return (
     <div
@@ -69,6 +70,7 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
         <div className="min-w-0 flex-1">
           {/* Stretched over the row, so a click anywhere but the fix opens it. */}
           <button
+            ref={rowButton}
             type="button"
             aria-expanded={open}
             aria-controls={panelId}
@@ -80,12 +82,13 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
           <p className="truncate text-xs text-muted-foreground">{props.description}</p>
         </div>
         {props.notice}
-        <RowFixOrStatus props={props} onOpen={() => setOpen(true)} />
+        <RowFixOrStatus props={props} onOpen={() => setOpen(true)} fallbackFocusRef={rowButton} />
         {props.trailing}
         {actions ? (
           <BotConnectorMenu
             name={typeof name === 'string' ? name : botConnectorTitleText(name)}
             actions={actions}
+            popover={props.menuPopover}
           />
         ) : null}
         {/* Passes clicks to the stretched name button, so it folds the row too. */}
@@ -134,9 +137,11 @@ export function BotConnectorRow(props: {
   name: string | BotConnectorTitle
   description: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */
-  status: { label: string; tone: IntegrationCardStatusTone } | null
+  status: BotConnectorStatus | null
   checking?: boolean
   fix?: BotConnectorFix | null
+  /** First in the open row, under its header. */
+  lead?: React.ReactNode
   /** Translated, with the text to type in <code>; see BotHowToAsk. */
   howToAsk: string
   /** Who can ask the bot here, the owner aside. */
@@ -180,6 +185,7 @@ export function BotConnectorRow(props: {
       actions={{ add, addAccount: props.addAccount, link, update: props.update, remove }}
       narrowSpans={props.body !== undefined}
     >
+      {props.lead ? <div className="mt-2">{props.lead}</div> : null}
       {props.body ?? (
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

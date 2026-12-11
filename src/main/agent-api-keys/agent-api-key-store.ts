@@ -90,7 +90,10 @@ export class AgentApiKeyStore {
         parsed.format === 'electron-safe-storage-v1' &&
         Array.isArray(parsed.keys)
       ) {
-        return (this.cached = { ...empty, keys: parsed.keys.filter(isStoredKey) })
+        return (this.cached = {
+          ...empty,
+          keys: parsed.keys.filter(isStoredKey)
+        })
       }
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {

@@ -35,7 +35,7 @@ function summary(request: AgentApiKeySaveRequest, id: string): AgentApiKeySummar
 describe('scanSummary', () => {
   it('gives the renderer names, sources and last fours, never a value', () => {
     const saved = [
-      summary({ agent: 'gemini', envName: 'GEMINI_API_KEY', hostScope: { kind: 'all' } }, 'g')
+      summary({ agent: 'antigravity', envName: 'GEMINI_API_KEY', hostScope: { kind: 'all' } }, 'g')
     ]
     const result = scanSummary(FOUND, saved)
     expect(result).toEqual({
@@ -56,7 +56,7 @@ describe('scanSummary', () => {
         },
         {
           name: 'GEMINI_API_KEY',
-          agent: 'gemini',
+          agent: 'antigravity',
           source: 'gemini-env-file',
           hint: 'Zk19',
           alreadySaved: true
@@ -90,7 +90,7 @@ describe('parseImportNames', () => {
 describe('importLocalAgentKeys', () => {
   it('saves chosen keys for every host, pushes each to the account, and skips saved ones', async () => {
     const saved: AgentApiKeySummary[] = [
-      summary({ agent: 'gemini', envName: 'GEMINI_API_KEY', hostScope: { kind: 'all' } }, 'g')
+      summary({ agent: 'antigravity', envName: 'GEMINI_API_KEY', hostScope: { kind: 'all' } }, 'g')
     ]
     const store = {
       list: async () => saved,

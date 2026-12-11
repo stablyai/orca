@@ -27,9 +27,20 @@ import {
   withOrcaCloudSessionEnv
 } from '@/lib/orca-cloud/cloud-restart-session-env'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+export {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  isWindowsCodexRestartKeptRunning,
+  notifyWindowsCodexRestartKeptOldAccount,
+  readWindowsCodexRestartRefusal,
+  settleKeptWindowsCodexRestartPty,
+  showWindowsCodexRestartRefusal,
+  windowsCodexRestartRefusalText
+} from './windows-codex-restart-refusal'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -117,7 +128,7 @@ export function resolveAgentAccountRestartResumeStartup(
   }
 }
 
-/** Account-switch startup: Codex can relaunch fresh; Claude requires its recorded conversation. */
+/** Account-switch startup: Codex and Antigravity can relaunch fresh; Claude requires its recorded conversation. */
 export function buildPaneAccountRestartStartup(
   agent: AccountRestartAgent,
   args: AccountRestartPane
@@ -136,11 +147,19 @@ export function buildPaneAccountRestartStartup(
   ) {
     return null
   }
+  if (resume) {
+    // Orca Cloud: refresh the shell's session env first, so a renewed account reaches the agent.
+    return withOrcaCloudSessionEnv(resume, args)
+  }
   // On Orca Cloud a Claude pane with no session to resume starts a new conversation.
-  const fresh = agent === 'codex' || isOrcaCloudPane(args)
-  const startup = resume ?? (fresh ? buildFreshAccountRestartStartup(agent, args) : null)
-  // Orca Cloud: refresh the shell's session env first, so a renewed account reaches the agent.
-  return startup ? withOrcaCloudSessionEnv(startup, args) : null
+  if (agent === 'claude' && !isOrcaCloudPane(args)) {
+    return null
+  }
+  // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
+  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
+    return null
+  }
+  return withOrcaCloudSessionEnv(buildFreshAccountRestartStartup(agent, args), args)
 }
 
 /**
@@ -157,13 +176,25 @@ export function buildFreshAccountRestartCommand(
     .command
 }
 
-export function buildCodexAccountRestartStartup(
-  args: AccountRestartTarget
-): AgentAccountRestartStartup {
-  return buildFreshAccountRestartStartup('codex', args)
+function paneStillRunsAgent(agent: AccountRestartAgent, args: AccountRestartPane): boolean {
+  const state = useAppStore.getState()
+  const paneKey = makePaneKey(args.tabId, args.leafId)
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  const foreground = state.paneForegroundAgentByPaneKey[paneKey]
+  if (foreground?.shellForeground || (foreground?.agent && foreground.agent !== agent)) {
+    return false
+  }
+  if (entry) {
+    return entry.agentType === agent
+  }
+  const tab = state.tabsByWorktree[args.worktreeId]?.find(
+    (candidate) => candidate.id === args.tabId
+  )
+  return foreground?.agent === agent || tab?.launchAgent === agent
 }
 
-function buildFreshAccountRestartStartup(
+/** A fresh launch of `agent` in the pane (a new conversation); Claude only on Orca Cloud panes. */
+export function buildFreshAccountRestartStartup(
   agent: AccountRestartAgent,
   args: AccountRestartTarget,
   agentArgs?: string | null
@@ -186,7 +217,7 @@ function buildFreshAccountRestartStartup(
     throw new Error(command.error)
   }
   return {
-    command: command.command,
+    command: withPowerShellCallOperator(command.command, target.shell),
     startupCommandDelivery: 'shell-ready',
     launchAgent: agent
   }

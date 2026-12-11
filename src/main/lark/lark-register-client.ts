@@ -1,0 +1,285 @@
+// RFC 8628 QR Scan-to-Create client for Feishu/Lark (`POST /oauth/v1/app/registration`).
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
+import {
+  LARK_CALLBACKS,
+  LARK_SETUP_TENANT_SCOPES,
+  LARK_TENANT_EVENTS,
+  larkEndpoints,
+  type LarkRegion
+} from '../../shared/connector-bot-lark-contract'
+import { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
+
+const REGISTRATION_PATH = '/oauth/v1/app/registration'
+const SDK_SOURCE = 'node-sdk/orca'
+const DEFAULT_POLL_INTERVAL_SEC = 5
+const DEFAULT_EXPIRES_IN_SEC = 600
+const DEFAULT_TIMEOUT_MS = 15_000
+const gzipAsync = promisify(gzip)
+
+export type LarkRegistrationSession = {
+  deviceCode: string
+  verificationUriComplete: string
+  intervalSec: number
+  expiresAt: number
+  region: LarkRegion
+}
+
+export type LarkRegistrationPollResult =
+  | { status: 'pending'; region: LarkRegion; nextIntervalSec: number }
+  | { status: 'domain_switched'; region: LarkRegion; nextIntervalSec: number }
+  | {
+      status: 'completed'
+      clientId: string
+      clientSecret: string
+      region: LarkRegion
+      ownerOpenId?: string
+      ownerName?: string
+      tenantName?: string
+    }
+  | { status: 'expired' }
+  | { status: 'denied'; message?: string }
+  | { status: 'error'; error: string; message?: string }
+
+export type LarkRegisterOptions = {
+  accountsBaseUrlByRegion?: Partial<Record<LarkRegion, string>>
+  fetchImpl?: typeof fetch
+  now?: () => number
+  timeoutMs?: number
+}
+
+function accountsBaseUrl(region: LarkRegion, options?: LarkRegisterOptions): string {
+  const configured = options?.accountsBaseUrlByRegion?.[region]
+  return (configured ?? larkEndpoints(region).accountsBaseUrl).replace(/\/+$/, '')
+}
+
+function parseTenantBrand(raw: LarkRawRecord): LarkRegion | null {
+  const brand = (
+    asLarkString(asLarkRecord(raw.user_info)?.tenant_brand) ?? asLarkString(raw.tenant_brand)
+  )?.toLowerCase()
+  return brand === 'feishu' || brand === 'lark' ? brand : null
+}
+
+async function postRegistrationForm(
+  region: LarkRegion,
+  params: Record<string, string>,
+  options?: LarkRegisterOptions
+): Promise<{ status: number; body: LarkRawRecord }> {
+  const fetchImpl = options?.fetchImpl ?? fetch
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  timer.unref?.()
+  try {
+    const response = await fetchImpl(`${accountsBaseUrl(region, options)}${REGISTRATION_PATH}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params).toString(),
+      signal: controller.signal
+    })
+    let parsed: LarkRawRecord | null = null
+    try {
+      parsed = asLarkRecord(JSON.parse(await response.text()))
+    } catch {
+      parsed = null
+    }
+    return { status: response.status, body: parsed ?? {} }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function encodeLarkAddons(addons: {
+  preset: boolean
+  scopes: { tenant: readonly string[] }
+  events: { items: { tenant: readonly string[] } }
+  callbacks: { items: readonly string[] }
+}): Promise<string> {
+  // Fixed platform pipeline matching @larksuiteoapi/node-sdk: JSON -> gzip -> base64url (no padding).
+  const compressed = await gzipAsync(Buffer.from(JSON.stringify(addons), 'utf8'))
+  return compressed.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function buildLarkRegistrationUrl(
+  rawUrl: string,
+  input: { botName: string; botDesc?: string },
+  userCode?: string
+): Promise<string> {
+  const url = new URL(rawUrl)
+  if (userCode) {
+    url.searchParams.set('user_code', userCode)
+  }
+  url.searchParams.set('from', 'sdk')
+  url.searchParams.set('source', SDK_SOURCE)
+  url.searchParams.set('tp', 'sdk')
+  url.searchParams.set('name', input.botName)
+  url.searchParams.set('desc', input.botDesc ?? `Ask ${input.botName} from Feishu or Lark.`)
+  const encodedAddons = await encodeLarkAddons({
+    preset: false,
+    scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] },
+    events: { items: { tenant: [...LARK_TENANT_EVENTS] } },
+    callbacks: { items: [...LARK_CALLBACKS] }
+  })
+  url.searchParams.set('addons', encodedAddons)
+  url.searchParams.set('createOnly', 'true')
+  return url.toString()
+}
+
+export async function beginLarkRegistration(
+  input: {
+    region: LarkRegion
+    botName: string
+    botDesc?: string
+  },
+  options?: LarkRegisterOptions
+): Promise<LarkRegistrationSession> {
+  // Best-effort init probe per RFC 8628 registration flow; proceeds directly to begin even if skipped.
+  try {
+    await postRegistrationForm(input.region, { action: 'init' }, options)
+  } catch {
+    // Let begin surface any real network/platform error.
+  }
+
+  const { status, body } = await postRegistrationForm(
+    input.region,
+    {
+      action: 'begin',
+      archetype: 'PersonalAgent',
+      auth_method: 'client_secret',
+      request_user_info: 'open_id'
+    },
+    options
+  )
+
+  const deviceCode = asLarkString(body.device_code)
+  const rawVerificationUri =
+    asLarkString(body.verification_uri_complete) ?? asLarkString(body.verification_uri)
+  if (status >= 400 || !deviceCode || !rawVerificationUri) {
+    const errorCode = asLarkString(body.error) ?? `http_${status}`
+    const desc =
+      asLarkString(body.error_description) ?? asLarkString(body.msg) ?? 'Registration failed'
+    console.warn('[lark] startQr', { region: input.region, status: errorCode })
+    throw new Error(`Lark registration begin failed (${errorCode}): ${desc}`)
+  }
+
+  const userCode = body.verification_uri_complete ? undefined : asLarkString(body.user_code)
+  const verificationUriComplete = await buildLarkRegistrationUrl(
+    rawVerificationUri,
+    input,
+    userCode
+  )
+  const now = (options?.now ?? Date.now)()
+  const expiresInSec =
+    asLarkNumber(body.expires_in) ?? asLarkNumber(body.expire_in) ?? DEFAULT_EXPIRES_IN_SEC
+  const intervalSec = asLarkNumber(body.interval) ?? DEFAULT_POLL_INTERVAL_SEC
+  console.info('[lark] startQr', {
+    region: input.region,
+    status: 'ok',
+    expires_in: expiresInSec,
+    interval: intervalSec
+  })
+  return {
+    deviceCode,
+    verificationUriComplete,
+    intervalSec,
+    expiresAt: now + expiresInSec * 1_000,
+    region: input.region
+  }
+}
+
+export async function pollLarkRegistration(
+  session: LarkRegistrationSession,
+  options?: LarkRegisterOptions & {
+    onStatusChange?: (status: 'domain_switched', nextRegion: LarkRegion) => void
+  }
+): Promise<LarkRegistrationPollResult> {
+  const result = await pollLarkRegistrationOnce(session, options)
+  const region =
+    result.status === 'pending' ||
+    result.status === 'domain_switched' ||
+    result.status === 'completed'
+      ? result.region
+      : session.region
+  console.info('[lark] pollQr', {
+    region,
+    status: result.status,
+    ...(result.status === 'error' ? { error: result.error } : {})
+  })
+  return result
+}
+
+async function pollLarkRegistrationOnce(
+  session: LarkRegistrationSession,
+  options?: LarkRegisterOptions & {
+    onStatusChange?: (status: 'domain_switched', nextRegion: LarkRegion) => void
+  }
+): Promise<LarkRegistrationPollResult> {
+  if ((options?.now ?? Date.now)() >= session.expiresAt) {
+    return { status: 'expired' }
+  }
+
+  const { status, body } = await postRegistrationForm(
+    session.region,
+    { action: 'poll', device_code: session.deviceCode },
+    options
+  )
+
+  const earlyError = asLarkString(body.error)
+  if (earlyError === 'expired_token') {
+    return { status: 'expired' }
+  }
+  if (earlyError === 'access_denied') {
+    return {
+      status: 'denied',
+      message: asLarkString(body.error_description) ?? asLarkString(body.msg)
+    }
+  }
+  const detectedBrand = parseTenantBrand(body)
+  const clientId = asLarkString(body.client_id)
+  const clientSecret = asLarkString(body.client_secret)
+  const userInfo = asLarkRecord(body.user_info)
+  const ownerOpenId = asLarkString(userInfo?.open_id)
+  const ownerName = asLarkString(userInfo?.name)
+  const tenantName = asLarkString(userInfo?.tenant_name) ?? asLarkString(body.tenant_name)
+
+  if (detectedBrand && detectedBrand !== session.region) {
+    options?.onStatusChange?.('domain_switched', detectedBrand)
+    if (clientId && clientSecret) {
+      return {
+        status: 'completed',
+        clientId,
+        clientSecret,
+        region: detectedBrand,
+        ownerOpenId,
+        ownerName,
+        tenantName
+      }
+    }
+    return {
+      status: 'domain_switched',
+      region: detectedBrand,
+      nextIntervalSec: session.intervalSec
+    }
+  }
+
+  if (status < 400 && clientId && clientSecret) {
+    return {
+      status: 'completed',
+      clientId,
+      clientSecret,
+      region: detectedBrand ?? session.region,
+      ownerOpenId,
+      ownerName,
+      tenantName
+    }
+  }
+
+  const errorCode = asLarkString(body.error)
+  const errorDesc = asLarkString(body.error_description) ?? asLarkString(body.msg)
+  if (errorCode === 'authorization_pending') {
+    return { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec }
+  }
+  if (errorCode === 'slow_down') {
+    return { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec + 5 }
+  }
+  return { status: 'error', error: errorCode ?? `http_${status}`, message: errorDesc }
+}

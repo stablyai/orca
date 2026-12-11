@@ -4,12 +4,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { resolveWorkspaceCleanupRemovalHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { useAppStore } from '@/store'
 import { runWorktreeDelete } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
+import { canForgetWorkspaceCleanupCandidateLocally } from './workspace-cleanup-forget-eligibility'
 
 export function openWorkspaceCleanupForgetLocally(candidate: WorkspaceCleanupCandidate): void {
-  runWorktreeDelete(candidate.worktreeId, {
-    expectedHostId: resolveWorkspaceCleanupRemovalHostId(candidate) ?? undefined
-  })
+  if (!canForgetWorkspaceCleanupCandidateLocally(candidate, useAppStore.getState())) {
+    return
+  }
+  const expectedHostId = resolveWorkspaceCleanupRemovalHostId(candidate)
+  if (!expectedHostId) {
+    return
+  }
+  runWorktreeDelete(candidate.worktreeId, { expectedHostId })
 }
 
 export function WorkspaceCleanupForgetLocallyButton({

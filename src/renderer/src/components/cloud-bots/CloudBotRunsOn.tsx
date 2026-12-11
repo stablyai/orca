@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotComputerPicker } from '../bots/BotComputerPicker'
 import type { BotCreateHostChoice } from '../bots/bot-create-hosts'
 import { CloudBotAgentField } from './CloudBotAgentField'
+import { CloudBotMemberCreateNote } from './CloudBotMemberCreateNote'
 import { CloudBotNewBotFields } from './CloudBotNewBotFields'
 import type { CloudBotNewBot } from './use-cloud-bot-new-bot'
 
@@ -23,7 +24,7 @@ export function CloudBotRunsOn({
     <>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
         <div className="min-w-0 space-y-1">
-          <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+          <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
           <BotComputerPicker
             hostChoice={hostChoice}
             onAddHost={onAddHost}
@@ -32,7 +33,7 @@ export function CloudBotRunsOn({
         </div>
         <CloudBotAgentField />
       </div>
-      <CloudBotNewBotFields form={cloud.form} />
+      {cloud.admin ? <CloudBotNewBotFields form={cloud.form} /> : <CloudBotMemberCreateNote />}
     </>
   )
 }

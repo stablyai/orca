@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { useCloudChatHoldHint } from '../../agent-sign-in-strip/use-cloud-chat-hold-hint'
 import { structuredCloudHoldKey } from '@/lib/orca-cloud/cloud-structured-launch-hold'
 import { useCloudChatSendBlock } from '../../agent-sign-in-strip/use-cloud-chat-running-strip'
-import { structuredAgentSessionPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   managedRuntimeInstallCard,
@@ -16,15 +16,10 @@ import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-lau
 import { NativeChatInstallStrip } from './NativeChatInstallStrip'
 import {
   NativeChatSignInStrip,
-  nativeChatSignInTitle,
+  useAntigravityChatSignInStrip,
   type NativeChatSignInStripState
 } from './NativeChatSignInStrip'
-import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
-import {
-  antigravityChatSignInPrompt,
-  antigravityOrcaRuntimeSignsIn
-} from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
-import { useStructuredAgentSessionHostProgram } from '../session/status/structured-agent-session-status-hooks'
+import { useStructuredAgentSessionOwnLogin } from '../session/status/structured-agent-session-status-hooks'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { NativeChatAntigravityAuthTarget } from '../antigravity-auth/native-chat-antigravity-auth'
 
@@ -51,7 +46,8 @@ export function useNativeChatInstallSlot(
     'target' | 'agent' | 'isVisible' | 'sessionId' | 'tabId'
   >,
   agentLabel: string,
-  layout: ManagedRuntimeInstallLayout
+  layout: ManagedRuntimeInstallLayout,
+  sessionActive = false
 ): {
   slot: NativeChatInstallSlotState
   signIn: NativeChatSignInStripState | null
@@ -63,29 +59,23 @@ export function useNativeChatInstallSlot(
   antigravityAuth: NativeChatAntigravityAuthTarget | null
 } {
   const t = useTranslate()
-  const hostProgram = useStructuredAgentSessionHostProgram(props.sessionId, props.target)
-  // Chats on the host program follow it too: Orca's copy of agy may be what they need installed.
+  const ownLogin = useStructuredAgentSessionOwnLogin(props.sessionId, props.target)
   const observation = useManagedRuntimeInstall(props.target, props.agent, props.isVisible)
-  const slot = nativeChatInstallSlotState(observation, layout, hostProgram)
-  // Once Orca's own runtime is ready, chats still need its sign-in; the host's agy signs itself in.
-  const signsIn =
-    props.agent === 'antigravity' &&
-    props.isVisible &&
-    !hostProgram &&
-    slot.kind === 'none' &&
-    observation.kind === 'active' &&
-    antigravityOrcaRuntimeSignsIn(observation)
-  const signInView = useAntigravityChatSignIn(signsIn ? props.target : null)
-  const prompt = signsIn ? antigravityChatSignInPrompt(signInView) : null
-  const signIn =
-    prompt === null ? null : { prompt, view: signInView, agent: props.agent, host: props.target }
+  const slot = nativeChatInstallSlotState(observation, layout)
+  const antigravity = props.agent === 'antigravity' && props.isVisible
+  // Advisory, as the host's other verdicts: a login agy gets elsewhere isn't seen at once.
+  const signIn = useAntigravityChatSignInStrip(
+    antigravity && slot.kind === 'none' ? props.target : null,
+    props.agent,
+    sessionActive
+  )
   // An Orca Cloud launch held on the chat's strip has no agent to send to yet.
   const cloudHoldKey = structuredCloudHoldKey(props.sessionId)
   const cloudHoldHint = useCloudChatHoldHint(cloudHoldKey, '')
   // While its Orca Cloud account is expired, the chat takes typing but holds Send (draft kept).
   const cloudSendBlock = useCloudChatSendBlock({
     tabId: props.tabId,
-    statusKey: structuredAgentSessionPaneKey(props.tabId, props.sessionId),
+    statusKey: chatPaneKey(props.sessionId),
     holdKey: cloudHoldKey,
     agent: props.agent
   })
@@ -93,9 +83,7 @@ export function useNativeChatInstallSlot(
     cloudHoldHint ??
     (slot.kind === 'install'
       ? managedRuntimeInstallCard(slot.state, agentLabel, slot.layout, undefined, t).title
-      : signIn
-        ? nativeChatSignInTitle(agentLabel, t)
-        : undefined)
+      : undefined)
   return {
     slot,
     signIn,
@@ -103,56 +91,15 @@ export function useNativeChatInstallSlot(
       unavailableHint ?? cloudSendBlock ?? installSlotSendBlockedReason(slot, agentLabel, t),
     unavailableHint,
     heldHint: unavailableHint === undefined ? cloudSendBlock : undefined,
-    antigravityAuth: signsIn
-      ? {
-          host: props.target,
-          backend: 'managed',
-          managedVersion:
-            observation.snapshot.kind === 'known'
-              ? observation.snapshot.state.installedVersion
-              : null
-        }
-      : props.agent === 'antigravity' && props.isVisible && hostProgram
-        ? {
-            host: props.target,
-            backend: 'agy',
-            ...orcasAgy(observation),
-            // Until the host says which agy is there, or while none is, the chip names none.
-            programPending:
-              slot.kind === 'install' ||
-              observation.kind === 'pending' ||
-              (observation.kind === 'active' && observation.snapshot.kind === 'unknown')
-          }
-        : null
+    antigravityAuth: antigravity ? { host: props.target, ownLogin } : null
   }
 }
 
-/** Orca's installed agy is the one a chat on the host program runs; the person's own wins. */
-function orcasAgy(observation: ManagedRuntimeInstallObservation) {
-  const state =
-    observation.kind === 'active' && observation.snapshot.kind === 'known'
-      ? observation.snapshot.state
-      : null
-  return state?.program === 'cli' && state.source === 'managed'
-    ? { orcasAgy: true, managedVersion: state.installedVersion }
-    : {}
-}
-
-/** A chat on the host's own program needs an install only when that program is Orca's missing
- *  copy; an unanswered status never holds its sends. */
+/** An agent Orca downloads needs an install until the host reports one. */
 export function nativeChatInstallSlotState(
   observation: ManagedRuntimeInstallObservation,
-  layout: ManagedRuntimeInstallLayout,
-  hostProgram: boolean
+  layout: ManagedRuntimeInstallLayout
 ): NativeChatInstallSlotState {
-  if (hostProgram) {
-    return observation.kind === 'active' &&
-      observation.snapshot.kind === 'known' &&
-      observation.snapshot.state.program === 'cli' &&
-      observation.snapshot.state.source === null
-      ? { kind: 'install', observation, state: observation.snapshot.state, layout }
-      : NONE
-  }
   if (observation.kind === 'inactive') {
     return NONE
   }

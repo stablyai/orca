@@ -94,6 +94,7 @@ export type CodexSessionOptionCatalog = AgentSessionOptionsResult
 export type CodexModelCatalogListing = {
   models: AgentSessionModelOption[]
   complete?: boolean
+  canPersistVerification?: false
   configured?: { model?: string; effort?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
@@ -195,6 +196,9 @@ export async function fetchCodexModelCatalogListing(input: {
   return {
     models: applyCodexConfiguredLaunchDefaults(parsedModels, configured),
     complete: complete && configured !== null,
+    ...(configured?.authCredentialStore && configured.authCredentialStore !== 'file'
+      ? { canPersistVerification: false }
+      : {}),
     ...(configured
       ? {
           configured: {

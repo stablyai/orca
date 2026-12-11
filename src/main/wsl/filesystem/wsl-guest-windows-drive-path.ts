@@ -1,7 +1,12 @@
 // WSL-host orcad must ignore Windows CLI shims; identify mounts by type because the automount root is configurable.
 import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { access, readFile } from 'node:fs/promises'
+import { dirname, isAbsolute } from 'node:path'
 import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  resolveCliCommandAsync,
+  type AsyncResolveCommandOptions
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
@@ -25,6 +30,22 @@ export function isWslGuestProcess(
     return false
   }
   return Boolean(env.WSL_DISTRO_NAME?.trim() || env.WSL_INTEROP?.trim()) || interopRegistered()
+}
+
+export async function isWslGuestProcessAsync(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  if (platform !== 'linux') {
+    return false
+  }
+  if (env.WSL_DISTRO_NAME?.trim() || env.WSL_INTEROP?.trim()) {
+    return true
+  }
+  return access('/proc/sys/fs/binfmt_misc/WSLInterop').then(
+    () => true,
+    () => false
+  )
 }
 
 export function isWslHostOrcadProcess(
@@ -85,9 +106,20 @@ export function readGuestWindowsDriveMounts(): readonly string[] {
   return mounts
 }
 
-/** Stand in for /proc/mounts so call-site tests can model a Windows drive; null re-reads. */
-export function _setGuestWindowsDriveMountsForTests(mounts: readonly string[] | null): void {
+export async function readGuestWindowsDriveMountsAsync(): Promise<readonly string[]> {
+  if (cachedGuestMounts) {
+    return cachedGuestMounts
+  }
+  let mounts: string[] = []
+  if (process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())) {
+    try {
+      mounts = parseWindowsDriveMountPoints(await readFile('/proc/mounts', 'utf8'))
+    } catch {
+      // Unreadable: keep PATH as is rather than guess which entries are Windows drives.
+    }
+  }
   cachedGuestMounts = mounts
+  return mounts
 }
 
 /** Keep CLI launches consistent with detection by removing Windows drive PATH entries only in WSL-host orcad. */
@@ -129,12 +161,58 @@ export function resolveGuestNativeProgram(
   }
   const native = resolve(command, {
     ...options,
-    pathEnv: guestNativePathEnv(options.pathEnv, mounts)
+    pathEnv: guestNativePathEnv(options.pathEnv, mounts),
+    installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), mounts)
   })
-  if (isAbsolute(native)) {
+  if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), mounts)) {
     return native
   }
   return hasWindowsDriveCopy(command, options, resolve, mounts) ? null : native
+}
+
+/** Async counterpart of {@link resolveGuestNativeProgram}; null means only a Windows copy exists. */
+export async function resolveGuestNativeProgramAsync(
+  command: string,
+  options: AsyncResolveCommandOptions,
+  mounts?: readonly string[]
+): Promise<string | null> {
+  options.signal?.throwIfAborted()
+  const resolvedMounts = mounts ?? (await readGuestWindowsDriveMountsAsync())
+  options.signal?.throwIfAborted()
+  if (resolvedMounts.length === 0) {
+    return resolveCliCommandAsync(command, options)
+  }
+  const pathValue = options.pathEnv ?? process.env.PATH ?? null
+  const filteredPath =
+    pathValue === null ? undefined : withoutWindowsDriveMountDirs(pathValue, resolvedMounts)
+  const hasOpaqueFilter = Boolean(options.installDirAllowed && !options.lookupScope)
+  const mountsKey = JSON.stringify([...resolvedMounts].sort())
+  const callerScope = options.lookupScope ?? null
+  const callerInstallDirAllowed = options.installDirAllowed
+  const native = await resolveCliCommandAsync(command, {
+    ...options,
+    ...(filteredPath === undefined ? {} : { pathEnv: filteredPath }),
+    installDirAllowed: (dir) =>
+      !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts) &&
+      (callerInstallDirAllowed ? callerInstallDirAllowed(dir) : true),
+    ...(hasOpaqueFilter
+      ? {}
+      : { lookupScope: JSON.stringify(['wsl-native', mountsKey, callerScope]) })
+  })
+  if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), resolvedMounts)) {
+    return native
+  }
+  options.signal?.throwIfAborted()
+  // Partition WSL opt-in lookups from generic resolveCliCommandAsync calls inside a refresh pass.
+  const windows = await resolveCliCommandAsync(command, {
+    ...options,
+    ...(hasOpaqueFilter
+      ? {}
+      : { lookupScope: JSON.stringify(['wsl-windows-copy', mountsKey, callerScope]) })
+  })
+  return isAbsolute(windows) && isUnderWindowsDriveMount(dirname(windows), resolvedMounts)
+    ? null
+    : native
 }
 
 function hasWindowsDriveCopy(
@@ -166,8 +244,4 @@ function hasWindowsDriveCopy(
   }
   verdicts.set(key, { windowsOnly, checkedAt: now })
   return windowsOnly
-}
-
-export function _resetWindowsCopyVerdictsForTests(): void {
-  windowsCopyVerdicts = new WeakMap()
 }

@@ -1,4 +1,5 @@
 import { deleteHostDeviceToken } from '../host-credentials/host-device-token-store'
+import { deleteHostDeviceKey } from '../host-credentials/host-device-key-store'
 import {
   clearHostCredentialWriteRevision,
   getHostCredentialWriteRevision
@@ -38,6 +39,11 @@ export function createUnpairedHostCredentialDeletion(dependencies: DeletionDepen
     }
     assertWriteRevisionUnchanged(hostId, writeRevision)
     await deleteHostDeviceToken(hostId)
+    if (await shouldSkip(hostId, writeRevision)) {
+      return
+    }
+    assertWriteRevisionUnchanged(hostId, writeRevision)
+    await deleteHostDeviceKey(hostId)
     if (await shouldSkip(hostId, writeRevision)) {
       return
     }

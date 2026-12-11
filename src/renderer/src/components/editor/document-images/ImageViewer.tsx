@@ -1,22 +1,30 @@
 import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
-import { type JSX, type SyntheticEvent, useMemo, useState } from 'react'
+import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
-import PdfViewer from '../pdf/PdfViewer'
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
-import { PanZoomImageDialog } from './PanZoomImageDialog'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
+import { copyImageAsPng, PanZoomImageDialog } from './PanZoomImageDialog'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useSvgObjectUrl } from './use-svg-object-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
+import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
 import {
   decodeSvgBase64,
   readSvgIntrinsicSize
 } from '../../../../../shared/file-preview/svg-document'
 
+const LazyPdfViewer = lazyWithRetry(() => import('../pdf/PdfViewer'))
 const FALLBACK_IMAGE_MIME_TYPE = 'image/png'
 const SVG_MIME_TYPE = 'image/svg+xml'
 
@@ -39,16 +47,6 @@ type ImageViewerProps = {
   /** A writable tab's id; only then can a PDF's form fields be filled in and saved. */
   editFileId?: string | null
   focusPane?: ViewerFocusPane | null
-}
-
-function formatByteSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export default function ImageViewer({
@@ -95,26 +93,39 @@ export default function ImageViewer({
   const imageSize = svgSize ?? (loaded && loaded.key === loadedKey ? loaded.size : null)
   const estimatedSize = useMemo(() => {
     if (svgMarkup !== null) {
-      return formatByteSize(new Blob([svgMarkup]).size)
+      return formatBytesOneDecimal(new Blob([svgMarkup]).size)
     }
     if (src && byteSize === undefined) {
       return ''
     }
-    return formatByteSize(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
+    return formatBytesOneDecimal(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
   }, [byteSize, cleanedContent, src, svgMarkup])
 
   if (isPdf) {
     return (
-      <PdfViewer
-        content={cleanedContent}
-        src={src}
-        byteSize={byteSize}
-        filePath={filePath}
-        preferenceKey={preferenceKey}
-        scrollCacheKey={scrollCacheKey}
-        editFileId={editFileId}
-        focusPane={focusPane}
-      />
+      <Suspense
+        fallback={
+          <div
+            className={cn(
+              'flex items-center justify-center text-sm text-muted-foreground',
+              layout === 'intrinsic' ? 'min-h-64' : 'h-full'
+            )}
+          >
+            {t('auto.components.editor.ImageViewer.3ef9551ba2', 'Loading preview...')}
+          </div>
+        }
+      >
+        <LazyPdfViewer
+          content={cleanedContent}
+          src={src}
+          byteSize={byteSize}
+          filePath={filePath}
+          preferenceKey={preferenceKey}
+          scrollCacheKey={scrollCacheKey}
+          editFileId={editFileId}
+          focusPane={focusPane}
+        />
+      </Suspense>
     )
   }
 
@@ -211,17 +222,28 @@ function FilledImage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="relative min-h-0 flex-1">
-        <PanZoomImageSurface
-          panZoom={panZoom}
-          src={previewSrc}
-          alt={filename}
-          content={imageSize}
-          className="absolute inset-0 bg-muted/20"
-          onLoad={onLoad}
-          onError={onError}
-        />
-      </div>
+      <ContextMenu>
+        <ContextMenuTrigger asChild disabled={!imageSize}>
+          <div className="relative min-h-0 flex-1">
+            <PanZoomImageSurface
+              panZoom={panZoom}
+              src={previewSrc}
+              alt={filename}
+              content={imageSize}
+              className="absolute inset-0 bg-muted/20"
+              onLoad={onLoad}
+              onError={onError}
+            />
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            onSelect={() => imageSize && void copyImageAsPng(previewSrc, imageSize, undefined)}
+          >
+            {t('auto.components.browser.pane.BrowserPane.copyImage', 'Copy Image')}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
       <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <button

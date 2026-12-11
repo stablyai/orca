@@ -31,7 +31,8 @@ export type CloudSetupStartResult =
   | { status: 'unconfigured' }
   | { status: 'signed-out' }
   | { status: 'cancelled' }
-  | { status: 'failed'; error: string }
+  /** `accountSwitchRefused`: the sign-in's account wasn't taken (see ConnectCurrentOrcaProfileResult). */
+  | { status: 'failed'; error: string; accountSwitchRefused?: true }
 
 export type CloudSetupStepState = 'done' | 'needed' | 'active' | 'pending' | 'failed' | 'optional'
 

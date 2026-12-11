@@ -12,6 +12,7 @@ import { providerLaunchFailed } from '../../provider-process/provider-executable
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
@@ -71,6 +72,27 @@ export async function runAgentModelCatalogListing(
   launch: AgentModelCatalogListingLaunch,
   options: AgentModelCatalogRunnerOptions
 ): Promise<string> {
+  const attempt = await runAgentModelCatalogListingOnce(launch, options)
+  if (attempt.ok) {
+    return attempt.output
+  }
+  if (!options.signal?.aborted && attempt.spawnError !== undefined) {
+    const recoveredCwd = await recoverHiddenProbeCwd(launch.cwd, attempt.spawnError)
+    if (recoveredCwd !== null) {
+      const retry = await runAgentModelCatalogListingOnce({ ...launch, cwd: recoveredCwd }, options)
+      if (retry.ok) {
+        return retry.output
+      }
+      throw retry.error
+    }
+  }
+  throw attempt.error
+}
+
+async function runAgentModelCatalogListingOnce(
+  launch: AgentModelCatalogListingLaunch,
+  options: AgentModelCatalogRunnerOptions
+): Promise<{ ok: true; output: string } | { ok: false; error: unknown; spawnError?: Error }> {
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, launch.command)
@@ -91,9 +113,10 @@ export async function runAgentModelCatalogListing(
   const stderrDetail = (): string => managed.stderrTail().trim().slice(0, STDERR_DETAIL_MAX_CHARS)
   let timer: ReturnType<typeof setTimeout> | undefined
   let partialTimer: ReturnType<typeof setTimeout> | undefined
+  let spawnError: Error | undefined
   let onAbort = (): void => {}
   try {
-    return await new Promise<string>((resolve, reject) => {
+    const text = await new Promise<string>((resolve, reject) => {
       const fail = (
         message: string,
         reason: AgentModelCatalogProbeFailure,
@@ -160,6 +183,7 @@ export async function runAgentModelCatalogListing(
       child.stdin.on('error', () => {})
       child.on('error', (error) => {
         if (child.pid === undefined || providerLaunchFailed(error)) {
+          spawnError ??= error
           fail(`${launch.command} could not start: ${error.message}`, 'spawn')
         }
       })
@@ -187,6 +211,9 @@ export async function runAgentModelCatalogListing(
         child.stdin.end(launch.stdin ?? '')
       } catch {}
     })
+    return { ok: true, output: text }
+  } catch (error) {
+    return { ok: false, error, spawnError }
   } finally {
     clearTimeout(timer)
     clearTimeout(partialTimer)

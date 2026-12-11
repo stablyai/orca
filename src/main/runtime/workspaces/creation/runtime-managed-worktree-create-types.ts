@@ -6,6 +6,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
+  WorkspaceBotOwner,
   WorkspaceLinkedItem,
   WorkspaceAttachment,
   Worktree
@@ -23,6 +24,8 @@ import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
 
 export type RuntimeManagedWorktreeCreateArgs = {
+  /** Its caller gave up: no startup agent spawns and no startup prompt is sent after this aborts. */
+  signal?: AbortSignal
   /** A create someone asked for (UI, CLI, agent or paired client): its terminals may start a stopped WSL distro. */
   wslUserAct?: true
   repoSelector: RuntimeRepoSelector
@@ -30,6 +33,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   nameWasGenerated?: boolean
   navigation?: RuntimeNavigationTarget
   baseBranch?: string
+  memberBaseBranches?: Record<string, string>
   compareBaseRef?: string
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
@@ -80,6 +84,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   startupPrompt?: string
   /** Main-only: caller delivers any uncarried startupPrompt through a compatible typed line and receives delivery status. */
   onStartupPromptCarry?: (carried: boolean) => void
+  /** Main-only: keep startupPrompt on the full launch line at any size; onStartupPromptCarry still reports one the plan cannot carry. */
+  startupPromptCarry?: 'force-line'
   /** Main-only completed startup creation; never projected onto the worktree RPC result. */
   onStartupTerminalCreated?: (terminal: RuntimeTerminalCreate) => void
   /** Per-launch inputs used when `startupAgent` is the created terminal surface. */
@@ -103,6 +109,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   allowLocalBaseFallback?: boolean
   cliProvenance?: CliWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']
+  botOwner?: WorkspaceBotOwner
   startup?: WorktreeStartupLaunch
   startupDraft?: string
   /** Reuse the launch-selected draft agent without changing caller-requested createdWithAgent. */

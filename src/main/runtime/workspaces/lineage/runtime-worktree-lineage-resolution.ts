@@ -6,6 +6,7 @@ import type {
   WorktreeLineage,
   WorktreeLineageWarning
 } from '../../../../shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { crossStoreCreateLineage } from './runtime-worktree-lineage-recording'
 import type { CrossStoreLineageResolution } from './runtime-worktree-lineage-recording'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
@@ -30,7 +31,7 @@ export type ResolvedWorkspaceParent =
       instanceId: string | null
     }
 
-export type WorktreeLineageResolution =
+export type WorktreeLineageResolution = (
   | {
       kind: 'lineage'
       parent: ResolvedWorkspaceParent
@@ -43,6 +44,7 @@ export type WorktreeLineageResolution =
     }
   | CrossStoreLineageResolution
   | { kind: 'none'; warnings: WorktreeLineageWarning[] }
+) & { botOwner?: WorkspaceBotOwner }
 
 export type WorktreeLineageCandidate = {
   source: 'env-workspace' | 'cwd-context' | 'terminal-context' | 'orchestration-context'

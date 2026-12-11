@@ -1,38 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { getThinSeamGrabSegments } from './thin-seam-grab-segments'
+import { getThinSeamGrabSegments, sameGrabSegments } from './thin-seam-grab-segments'
 
-const seam = { top: 100, bottom: 1000, left: 400, right: 401 }
-const row = (
-  top: number,
-  left = 401
-): { top: number; bottom: number; left: number; right: number } => ({
-  top,
-  bottom: top + 32,
-  left,
-  right: left + 300
-})
+const seam = { top: 100, bottom: 500, left: 300, right: 301 }
 
 describe('getThinSeamGrabSegments', () => {
-  it('leaves a gap at every rendered row on the seam, including deep rows whose position no ratio predicts', () => {
-    // Six nested 15/85 splits put the last row where each 1px seam in flow has shifted it.
-    expect(getThinSeamGrabSegments(seam, [row(100), row(235.5), row(941.5)], 7)).toEqual([
-      { top: 33, height: 101.5 },
-      { top: 168.5, height: 672 },
-      { top: 874.5, height: 25.5 }
-    ])
+  it('keeps the whole seam when no tab row reaches the grab band', () => {
+    const farRow = { top: 100, bottom: 136, left: 320, right: 600 }
+    expect(getThinSeamGrabSegments(seam, [farRow], 7)).toEqual([{ top: 0, height: 400 }])
   })
 
-  it('keeps a row beside a narrow nested column, which starts a few px past the seam', () => {
-    // A 3px inner column puts the lower strip 4px right of the outer seam, inside its 7px reach.
-    expect(getThinSeamGrabSegments(seam, [row(300, 405)], 7)).toEqual([
-      { top: 0, height: 199 },
-      { top: 233, height: 667 }
-    ])
+  it('cuts the tab row (plus 1px slack) out of the grab area', () => {
+    const row = { top: 100, bottom: 136, left: 301, right: 600 }
+    expect(getThinSeamGrabSegments(seam, [row], 7)).toEqual([{ top: 37, height: 363 }])
   })
 
-  it('ignores rows beyond the grab reach', () => {
-    expect(getThinSeamGrabSegments(seam, [row(300, 408), row(500, 700)], 7)).toEqual([
-      { top: 0, height: 900 }
+  it('never grows a segment past the seam for a row that starts below it', () => {
+    const belowRow = { top: 600, bottom: 636, left: 301, right: 600 }
+    expect(getThinSeamGrabSegments(seam, [belowRow], 7)).toEqual([{ top: 0, height: 400 }])
+  })
+
+  it('cuts every row of nested groups and merges overlapping gaps', () => {
+    const rows = [
+      { top: 300, bottom: 336, left: 304, right: 600 },
+      { top: 100, bottom: 136, left: 301, right: 600 },
+      { top: 330, bottom: 340, left: 301, right: 600 }
+    ]
+    expect(getThinSeamGrabSegments(seam, rows, 7)).toEqual([
+      { top: 37, height: 162 },
+      { top: 241, height: 159 }
     ])
+  })
+})
+
+describe('sameGrabSegments', () => {
+  it('compares segment lists by value', () => {
+    expect(sameGrabSegments([{ top: 0, height: 4 }], [{ top: 0, height: 4 }])).toBe(true)
+    expect(sameGrabSegments([{ top: 0, height: 4 }], [{ top: 1, height: 4 }])).toBe(false)
+    expect(sameGrabSegments([], [{ top: 0, height: 4 }])).toBe(false)
   })
 })

@@ -139,15 +139,6 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
         return { statusBarCompactChangeNoticeDismissed: true }
       }),
-    pluginsAlphaNoticeDismissed: false,
-    dismissPluginsAlphaNotice: () =>
-      set((s) => {
-        if (s.pluginsAlphaNoticeDismissed) {
-          return s
-        }
-        window.api.ui.set({ pluginsAlphaNoticeDismissed: true }).catch(console.error)
-        return { pluginsAlphaNoticeDismissed: true }
-      }),
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {
@@ -176,15 +167,6 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ codexSharedSettingsNoticeSeen: true }).catch(console.error)
         return { codexSharedSettingsNoticeSeen: true }
       }),
-    worktreeCardsUpdateNoticeSeen: true,
-    markWorktreeCardsUpdateNoticeSeen: () =>
-      set((s) => {
-        if (s.worktreeCardsUpdateNoticeSeen) {
-          return s
-        }
-        window.api.ui.set({ worktreeCardsUpdateNoticeSeen: true }).catch(console.error)
-        return { worktreeCardsUpdateNoticeSeen: true }
-      }),
     worktreeCardsIntroNoticeSeen: true,
     markWorktreeCardsIntroNoticeSeen: () =>
       set((s) => {
@@ -194,8 +176,29 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ worktreeCardsIntroNoticeSeen: true }).catch(console.error)
         return { worktreeCardsIntroNoticeSeen: true }
       }),
+    worktreeCardsV2IntroNoticeSeen: true,
+    markWorktreeCardsV2IntroNoticeSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsV2IntroNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsV2IntroNoticeSeen: true }).catch(console.error)
+        return { worktreeCardsV2IntroNoticeSeen: true }
+      }),
+    worktreeCardsMinimalDisplayIntroSeen: true,
+    markWorktreeCardsMinimalDisplayIntroSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsMinimalDisplayIntroSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsMinimalDisplayIntroSeen: true }).catch(console.error)
+        return { worktreeCardsMinimalDisplayIntroSeen: true }
+      }),
     worktreeCardsIntroChoice: null,
     setWorktreeCardsIntroChoice: (choice) => set({ worktreeCardsIntroChoice: choice }),
+    worktreeCardsMinimalDisplayIntroOpen: false,
+    setWorktreeCardsMinimalDisplayIntroOpen: (open) =>
+      set({ worktreeCardsMinimalDisplayIntroOpen: open }),
     worktreeCardsIntroKeptHintOpen: false,
     setWorktreeCardsIntroKeptHintOpen: (open) => set({ worktreeCardsIntroKeptHintOpen: open }),
     claudeDiffPanelNoticeSeen: true,

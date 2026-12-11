@@ -6,6 +6,7 @@ import {
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
 import { defineMethod } from '../../../core'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
@@ -23,18 +24,59 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { ContinuationContextParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-identifiers'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
   clientReadsOptionsWithoutModel
 } from '../structured-agent-session-policy'
-import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionCommandsResult,
+  AgentSessionModelCatalogResult,
+  AgentSessionSlashCommand
+} from '../../../../../../shared/agent-session/agent-session-wire'
+import {
+  boundPickerText,
+  PICKER_ARGUMENT_HINT_MAX_CHARS
+} from '../../../../../../shared/native-chat/input/composer/bound-picker-text'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+
+function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
+  const {
+    description: rawDescription,
+    argumentHint: rawHint,
+    unavailableReason: rawUnavailable,
+    path,
+    ...rest
+  } = command
+  const description = boundPickerText(rawDescription)
+  const argumentHint = boundPickerText(rawHint, PICKER_ARGUMENT_HINT_MAX_CHARS)
+  const unavailableReason = boundPickerText(rawUnavailable)
+  const keepPath =
+    command.kind === 'skill' ||
+    (command.name.startsWith('skill:') && command.name.length > 'skill:'.length)
+  return {
+    ...rest,
+    ...(description ? { description } : {}),
+    ...(argumentHint ? { argumentHint } : {}),
+    ...(keepPath && path ? { path } : {}),
+    ...(unavailableReason ? { unavailableReason } : {})
+  }
+}
+
+function projectCommandsReplyForMobile(
+  reply: AgentSessionCommandsResult
+): AgentSessionCommandsResult {
+  return reply.commands
+    ? { ...reply, commands: reply.commands.map(projectCommandForMobile) }
+    : reply
+}
 
 export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
     name: 'agentSession.continuationContext',
     permission: 'workspace',
+    share: 'not-shared',
     params: ContinuationContextParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).continuationContext(params)
@@ -42,6 +84,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
     name: 'agentSession.handoffStatus',
     permission: 'workspace',
+    share: 'not-shared',
     params: HandoffStatusParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).handoffStatus(params.sessionId)
@@ -49,16 +92,19 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
     name: 'agentSession.commands',
     permission: 'workspace',
+    share: 'not-shared',
     params: OptionsParams,
-    handler: async (params, ctx) =>
-      (await requireInstalledStructuredHost(ctx, params.sessionId)).readCommands(
-        params.sessionId,
-        clientRequestsCommands(ctx)
-      )
+    handler: async (params, ctx) => {
+      const reply = await (
+        await requireInstalledStructuredHost(ctx, params.sessionId)
+      ).readCommands(params.sessionId, clientRequestsCommands(ctx))
+      return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
+    }
   }),
   defineMethod({
     name: 'agentSession.options',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: OptionsParams,
     handler: async (params, ctx) => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
@@ -82,6 +128,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
     name: 'agentSession.modelCatalog',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async ({ worktree, ...params }, ctx) => {
@@ -115,6 +162,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
+          agent: optionCatalogAgent(params.agent),
           ...scope,
           progress:
             ctx.clientKind === undefined ||

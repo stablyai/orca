@@ -4,7 +4,7 @@
 // treat its absence as "none"; their reports are accepted and ignored).
 //   POST /v1/assign             relay JWT  -> {v, cellUrl, assignmentEpoch, lease}
 //   POST /v1/resolve            resume     -> {v, cellUrl, assignmentEpoch, leaseExpiresAt}
-//   GET  /v1/regions                       -> {v, regions: [{region, probeOrigins}]}
+//   GET  /v1/regions (and HEAD)            -> {v, regions: [{region, probeOrigins}]}
 //   WS   /v1/connect/<host>     invite     -> relay-moved {v, cellUrl, assignmentEpoch}
 // Lease: an opaque random string. Shipped desktops only check it is a string of 1..8192 chars and
 // the edge never reads it (the legacy director's HS256 lease is verified by the legacy cells only, and
@@ -18,7 +18,7 @@ import { ASSIGNMENT_LIMITS } from '../../../packages/relay-contract/src/assignme
 import { hashCredential } from '../../relay/src/credentials/credential-store'
 import type { VerifyBody } from './admin'
 import { b64url } from './bytes'
-import { REGION_LOCATION_HINT, directorCellUrl, directorRegionCatalog, type DirectorConfig } from './director-config'
+import { directorCellUrl, directorLocationHint, directorRegionCatalog, type DirectorConfig } from './director-config'
 import type { DirectorAsk } from './director-assign'
 import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay-director'
 import { HOST_ID, readBearer, type RelayJwtResult } from './jwt'
@@ -42,15 +42,15 @@ export type DirectorContext = {
 }
 
 // Shipped desktops send regionCorrection reports; they are accepted whatever their shape and ignored.
-const AssignBodySchema = AssignmentRequestSchema.extend({ regionCorrection: z.unknown().optional() })
-const ASSIGN_BODY_MAX = 4 * 1024
-const RETRY_AFTER_S = 5
-const RESOLVE_LIMITED_RETRY_AFTER_S = 10
+export const AssignBodySchema = AssignmentRequestSchema.extend({ regionCorrection: z.unknown().optional() })
+export const ASSIGN_BODY_MAX = 4 * 1024
+export const RETRY_AFTER_S = 5
+export const RESOLVE_LIMITED_RETRY_AFTER_S = 10
 // Long enough for the legacy director to finish a move away, short enough to notice a backfill.
 const ELSEWHERE_RETRY_AFTER_S = 30
-const TOO_LARGE = Symbol('too_large')
+export const TOO_LARGE = Symbol('too_large')
 
-function fail(status: number, error: string, retryAfter?: number): Response {
+export function fail(status: number, error: string, retryAfter?: number): Response {
   return Response.json({ error }, { status, headers: retryAfter === undefined ? undefined : { 'retry-after': String(retryAfter) } })
 }
 
@@ -84,7 +84,7 @@ async function readBounded(request: Request, max: number): Promise<string | null
   return new TextDecoder().decode(bytes)
 }
 
-async function readJson(request: Request, max: number): Promise<unknown> {
+export async function readJson(request: Request, max: number): Promise<unknown> {
   const raw = await readBounded(request, max)
   if (raw === null) { return TOO_LARGE }
   try {
@@ -103,7 +103,10 @@ export async function handleDirector(request: Request, path: string, ctx: Direct
 }
 
 async function routeDirector(request: Request, path: string, ctx: DirectorContext): Promise<Response> {
-  if (path === '/v1/regions' && request.method === 'GET') { return Response.json(directorRegionCatalog(ctx.config.hostname)) }
+  // HEAD for uptime checkers; the runtime drops the body.
+  if (path === '/v1/regions' && (request.method === 'GET' || request.method === 'HEAD')) {
+    return Response.json(directorRegionCatalog(ctx.config.hostname))
+  }
   if (path === '/v1/assign' && request.method === 'POST') { return assign(request, ctx) }
   if (path === '/v1/resolve' && request.method === 'POST') { return resolve(request, ctx) }
   const connect = /^\/v1\/connect\/([^/]+)$/.exec(path)
@@ -126,7 +129,7 @@ async function assign(request: Request, ctx: DirectorContext): Promise<Response>
   const { claims } = verified
   if (body.data.relayHostId !== claims.relayHostId) { return fail(403, 'host_identity_mismatch') }
   const cellUrl = directorCellUrl(ctx.config, ctx.country)
-  const hint = body.data.preferredRegion ? REGION_LOCATION_HINT[body.data.preferredRegion] : undefined
+  const hint = directorLocationHint(ctx.config, cellUrl, body.data.preferredRegion)
   let answer: DirectorAssignAnswer
   try {
     answer = await ctx.host(claims.relayHostId, hint).directorAssign({ userId: claims.userId, relayHostId: claims.relayHostId, cellUrl })

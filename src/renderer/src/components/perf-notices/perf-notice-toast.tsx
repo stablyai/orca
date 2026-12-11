@@ -4,12 +4,16 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/guest-lifecycle/browser-memory-saver'
-import { withPerfNoticeOff } from '../../../../shared/perf-notices/perf-notice-settings'
+import { formatBytes } from '../../../../shared/text/format-bytes'
+import { getDeleteOrcaChatsSearchEntry } from '../settings/agents/behavior/delete-agent-history-search'
+import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
+import { setPerfNoticeOff } from './perf-notice-opt-out'
 
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
-  | { id: 'disk-almost-full' }
+  | { id: 'disk-almost-full'; freeBytes: number }
+  | { id: 'orca-chat-history'; bytes: number }
 
 type Copy = {
   title: string
@@ -63,24 +67,38 @@ function copyFor(notice: PerfNotice): Copy {
       return {
         title: translate('perfNotices.disk.title', 'Your disk is almost full'),
         description: translate(
-          'perfNotices.disk.description',
-          'Find workspaces you no longer need in Settings > Workspace Cleanup.'
+          'perfNotices.disk.descriptionWithFreeSpace',
+          'Your disk has {{size}} left. Delete workspaces you no longer need to free up space.',
+          { size: formatBytes(notice.freeBytes) }
         ),
         action: {
-          // Why: the arrow marks a button that opens another page, as Orca's other "go to" buttons do.
+          label: translate('perfNotices.disk.reviewWorkspaces', 'Review workspaces'),
+          onClick: () => useAppStore.getState().openModal('workspace-cleanup')
+        }
+      }
+    case 'orca-chat-history':
+      return {
+        title: translate('perfNotices.orcaChatHistory.title', 'Free up space from old chats'),
+        description: translate(
+          'perfNotices.orcaChatHistory.description',
+          'Your saved chats use {{size}}. Delete chats from deleted workspaces to free space.',
+          { size: formatBytes(notice.bytes) }
+        ),
+        action: {
           label: (
             <span className="inline-flex items-center gap-1.5">
-              {translate('perfNotices.disk.reviewOld', 'Review old workspaces')}
+              {translate('perfNotices.orcaChatHistory.review', 'Review setting')}
               <ArrowRight className="size-3.5" aria-hidden />
             </span>
           ),
           onClick: () => {
             const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-            // Why: the full disk is this machine's, even when Settings last showed a remote host.
             openSettingsTarget({
-              pane: 'workspace-cleanup',
+              pane: 'agents',
               repoId: null,
-              hostScope: { kind: 'local' }
+              hostScope: { kind: 'local' },
+              sectionId: getSettingsTitleTargetId(getDeleteOrcaChatsSearchEntry().title),
+              focusFirstControl: true
             })
             openSettingsPage()
           }
@@ -107,10 +125,7 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     action: copy.action,
     cancel: {
       label: translate('perfNotices.dontShowAgain', "Don't show again"),
-      onClick: () => {
-        const { settings, updateSettings } = useAppStore.getState()
-        void updateSettings({ perfNoticesOff: withPerfNoticeOff(settings, id, true) })
-      }
+      onClick: () => setPerfNoticeOff(id, true)
     },
     // Why: the close button is "not now": the notice stays quiet for its snooze window.
     onDismiss: () => snoozePerfNotice(id, Date.now())

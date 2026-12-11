@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 
 // One rhythm for every cloud screen: 24 between sections, 8 from a heading to its card, 6 to a caption.
@@ -11,7 +11,7 @@ export function cloudScrollBottomPadding(bottomInset: number): number {
   return ACTION_BAR_HEIGHT + Math.max(bottomInset, spacing.md) + spacing.lg
 }
 
-export const cloudWorkspaceScreenStyles = themedStyleSheet(() => ({
+export const cloudWorkspaceScreenStylesSheet = themedStyleSheet((colors) => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
   flex: { flex: 1 },
   scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },

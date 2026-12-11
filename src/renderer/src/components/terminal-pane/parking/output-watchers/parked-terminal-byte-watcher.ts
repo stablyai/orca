@@ -1,22 +1,15 @@
 /** Keep mounted-pane bell/title/completion/PR-link policy active while parking unmounts TerminalPane. */
-import { isClaudeIdleEdge } from '@/components/terminal-pane/agent-status/agent-idle-edge'
-import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import {
-  AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
-  AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS,
-  isAgentTaskCompleteOsNotificationEnabledFromState,
-  isAgentTaskCompleteTrackingEnabledFromState
-} from '../../notifications/agent-task-complete-policy'
 import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/agent-status/output/command-code-output-status'
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
   createParkedTerminalCommandStatusPolicy,
-  readInFlightCommandCodeTurn
+  readInFlightCommandCodeTurn,
+  resolveParkedPaneOwnerAgent
 } from './parked-terminal-command-status'
 import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
@@ -25,24 +18,13 @@ import {
   isMainTerminalSideEffectAuthorityForPty,
   registerTerminalSideEffectFactConsumer
 } from '../../pty-transport/output/terminal-side-effect-facts-handler'
-import { dispatchTerminalNotification } from '../../notifications/dispatch-terminal-notification'
-import { hasPendingHookLaneCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { hookLaneTitleTurnEndEvidence } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
 import { acquireHiddenRendererPtyDeliveryClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-
-// Why: keep the live path's BEL-vs-completion race window so notification behavior is identical whether a tab is parked or mounted.
-const PARKED_NOTIFICATION_GRACE_MS = AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS
-
-type StoreState = ReturnType<typeof useAppStore.getState>
-
-function isAgentTaskCompleteOsNotificationEnabled(state: StoreState): boolean {
-  return isAgentTaskCompleteOsNotificationEnabledFromState(state)
-}
-
-function isAgentTaskCompleteTrackingEnabled(state: StoreState): boolean {
-  return isAgentTaskCompleteTrackingEnabledFromState(state)
-}
+import {
+  registerParkedByteWatcherOwner,
+  type ActiveParkedByteWatcherCycle
+} from './parked-terminal-byte-watcher-ownership'
+import { createParkedTerminalSideEffectCallbacks } from './parked-terminal-side-effect-callbacks'
 
 export type ParkedTerminalByteWatcherOptions = {
   workspaceOwner?: NotificationWorkspaceOwner
@@ -61,165 +43,44 @@ export type ParkedTerminalByteWatcherOptions = {
   restoreTitleOnRegister?: boolean
 }
 
-const parkedWatcherDisposersByPtyId = new Map<string, () => void>()
-
-export function startParkedTerminalByteWatcher(
-  options: ParkedTerminalByteWatcherOptions
-): () => void {
+function startActiveParkedByteWatcherCycle(
+  options: ParkedTerminalByteWatcherOptions,
+  context: {
+    promoted: boolean
+    tookOverFromOtherTab: boolean
+    handoffTitle?: string
+    markRuntimeTitleWritten: () => void
+  }
+): ActiveParkedByteWatcherCycle {
   const { ptyId, tabId, worktreeId, paneId } = options
   const remoteRuntimePty = isRemoteRuntimePtyId(ptyId)
   const drivesTabTitle = options.drivesTabTitle ?? true
   const paneKey = makePaneKey(tabId, options.leafId)
+  const state = useAppStore.getState()
   const workspaceOwner =
     options.workspaceOwner ??
-    resolveTerminalNotificationOwner(useAppStore.getState(), worktreeId, { paneKey, ptyId }) ??
+    resolveTerminalNotificationOwner(state, worktreeId, { paneKey, ptyId }) ??
     undefined
+  // Prefer the bucket’s verified live title over an incoming tab’s initialTitle; fall back to initialTitle only on non-promoted registration when the bucket has no title yet.
+  const initialTitle = context.promoted
+    ? context.handoffTitle
+    : (context.handoffTitle ?? options.initialTitle)
 
-  // Why: one watcher per PTY — a stale watcher from a previous park cycle would double-fire bell/completion for the same bytes.
-  parkedWatcherDisposersByPtyId.get(ptyId)?.()
+  let cycleActive = true
+  let stopped = false
+  let detachedForHandoff = false
 
-  let disposed = false
-  let pendingBellNotification = false
-  // Track exact title writes: no mounted pane can replace them, and stale working titles pin status.
-  let wroteRuntimeTitleSlot = false
-  let bellNotificationTimer: ReturnType<typeof setTimeout> | null = null
-  let agentTaskCompleteTimer: ReturnType<typeof setTimeout> | null = null
-  let ownedIdleTimer: ReturnType<typeof setTimeout> | null = null
-
-  const clearBellNotificationTimer = (): void => {
-    if (bellNotificationTimer !== null) {
-      clearTimeout(bellNotificationTimer)
-      bellNotificationTimer = null
-    }
-  }
-
-  const clearAgentTaskCompleteTimer = (): void => {
-    if (agentTaskCompleteTimer !== null) {
-      clearTimeout(agentTaskCompleteTimer)
-      agentTaskCompleteTimer = null
-    }
-    if (ownedIdleTimer !== null) {
-      clearTimeout(ownedIdleTimer)
-      ownedIdleTimer = null
-    }
-  }
-
-  // Why: a BEL OS notification only yields when the pending completion would itself produce an OS notification (live-path parity).
-  const hasPendingAgentTaskCompleteNotification = (): boolean =>
-    agentTaskCompleteTimer !== null &&
-    isAgentTaskCompleteOsNotificationEnabled(useAppStore.getState())
-
-  const scheduleTerminalBellNotification = (): void => {
-    if (bellNotificationTimer !== null) {
-      return
-    }
-    bellNotificationTimer = setTimeout(() => {
-      bellNotificationTimer = null
-      if (disposed) {
-        pendingBellNotification = false
-        return
-      }
-      if (hasPendingAgentTaskCompleteNotification()) {
-        return
-      }
-      pendingBellNotification = false
-      // Why: the hook lane's pending Done announces this burst's turn end, superseding the BEL as a pane completion does.
-      if (
-        hasPendingHookLaneCompletion(paneKey, ptyId) &&
-        isAgentTaskCompleteOsNotificationEnabled(useAppStore.getState())
-      ) {
-        return
-      }
-      dispatchTerminalNotification(worktreeId, {
-        source: 'terminal-bell',
-        paneKey,
-        ptyId,
-        workspaceOwner
-      })
-    }, PARKED_NOTIFICATION_GRACE_MS)
-  }
-
-  // Byte mode and fact mode share policy so switching authority preserves behavior.
-  const sideEffectCallbacks = {
-    onTitleChange: (title: string): void => {
-      wroteRuntimeTitleSlot = true
-      useAppStore
-        .getState()
-        .setRuntimePaneTitle(tabId, paneId, title, { alsoTabTitle: drivesTabTitle })
-    },
-    onBell: (): void => {
-      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey })
-      // Why: agents emit BEL in the same burst as working→idle, so delay only the OS notification to let the richer completion notification win.
-      pendingBellNotification = true
-      if (!hasPendingAgentTaskCompleteNotification()) {
-        scheduleTerminalBellNotification()
-      }
-    },
-    onAgentBecameIdle: (title: string, meta?: AgentIdleEdgeMeta): void => {
-      // Stale-title expiry clears state without granting unobserved completion to a paused agent.
-      if (meta?.staleWorkingTitleClear) {
-        useAppStore.getState().setCacheTimerStartedAt(paneKey, null)
-        return
-      }
-      const state = useAppStore.getState()
-      // Why: null settings means "not hydrated yet"; a spurious timestamp is harmless while a dropped one loses the timer.
-      if (
-        isClaudeIdleEdge(title, state.agentStatusByPaneKey.get(paneKey)) &&
-        (state.settings === null || state.settings.promptCacheTimerEnabled)
-      ) {
-        state.setCacheTimerStartedAt(paneKey, Date.now())
-      }
-      if (!isAgentTaskCompleteTrackingEnabled(state)) {
-        return
-      }
-      clearAgentTaskCompleteTimer()
-      agentTaskCompleteTimer = setTimeout(() => {
-        agentTaskCompleteTimer = null
-        if (disposed) {
-          return
-        }
-        // Why: completion supersedes a concurrent BEL so each burst yields exactly one OS notification (live-path parity).
-        pendingBellNotification = false
-        clearBellNotificationTimer()
-        const evidence = (): 'identified' | 'ambiguous' | null => {
-          const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]?.agent
-          return hookLaneTitleTurnEndEvidence(paneKey, ptyId, title, foreground ?? null)
-        }
-        const dispatchIdleCompletion = (): void => {
-          dispatchTerminalNotification(worktreeId, {
-            source: 'agent-task-complete',
-            terminalTitle: title,
-            paneKey,
-            ptyId,
-            workspaceOwner
-          })
-        }
-        if (evidence() !== 'identified') {
-          dispatchIdleCompletion()
-          return
-        }
-        // Why: as on a mounted pane, an end the host then calls ambiguous keeps main's title completion.
-        ownedIdleTimer = setTimeout(() => {
-          ownedIdleTimer = null
-          if (!disposed && evidence() === 'ambiguous') {
-            dispatchIdleCompletion()
-          }
-        }, AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS - PARKED_NOTIFICATION_GRACE_MS)
-      }, PARKED_NOTIFICATION_GRACE_MS)
-    },
-    onAgentBecameWorking: (): void => {
-      // Why: a new API call refreshes the prompt-cache TTL, so clear the running countdown; it restarts when the agent next becomes idle.
-      useAppStore.getState().setCacheTimerStartedAt(paneKey, null)
-      clearAgentTaskCompleteTimer()
-      if (pendingBellNotification) {
-        scheduleTerminalBellNotification()
-      }
-    },
-    onAgentExited: (): void => {
-      // Why: title reverting to a plain shell means the agent session ended; clear the countdown so it doesn't survive in the sidebar while parked.
-      useAppStore.getState().setCacheTimerStartedAt(paneKey, null)
-    }
-  }
+  const sideEffects = createParkedTerminalSideEffectCallbacks({
+    ptyId,
+    tabId,
+    worktreeId,
+    paneId,
+    paneKey,
+    drivesTabTitle,
+    workspaceOwner,
+    isCycleActive: () => cycleActive,
+    markRuntimeTitleWritten: context.markRuntimeTitleWritten
+  })
 
   // Keep store-level command policy here; foreground confirmation and input-intent inference stay with mounted panes.
   const commandStatusPolicy = createParkedTerminalCommandStatusPolicy({
@@ -234,20 +95,19 @@ export function startParkedTerminalByteWatcher(
   const mainSideEffectAuthority =
     !remoteRuntimePty &&
     isMainTerminalSideEffectAuthorityForPty({
-      settings: useAppStore.getState().settings,
+      settings: state.settings,
       runtimeEnvironmentId: null
     })
   const factSideEffectAuthority = mainSideEffectAuthority || remoteRuntimePty
   const hiddenDeliveryGateActive =
-    mainSideEffectAuthority &&
-    isRendererHiddenPtyDeliveryGateEnabled(useAppStore.getState().settings)
+    mainSideEffectAuthority && isRendererHiddenPtyDeliveryGateEnabled(state.settings)
 
   // Reuse live-path parsing and seed working identity for completion after park.
   const processor = factSideEffectAuthority
     ? null
     : createPtyOutputProcessor({
-        ...(options.initialTitle !== undefined ? { initialAgentTitle: options.initialTitle } : {}),
-        ...sideEffectCallbacks
+        ...(initialTitle !== undefined ? { initialAgentTitle: initialTitle } : {}),
+        ...sideEffects.callbacks
       })
   // In byte mode, scan PR links; main-authority mode already receives them as facts.
   const observeTerminalGitHubPRLink = factSideEffectAuthority
@@ -256,34 +116,66 @@ export function startParkedTerminalByteWatcher(
   // Byte mode uses the same shared parsers as mounted panes; main mode receives equivalent facts.
   const commandFinishedScanner = factSideEffectAuthority
     ? null
-    : createOsc133CommandFinishedScanner(commandStatusPolicy.onCommandFinished)
+    : createOsc133CommandFinishedScanner((exitCode) => {
+        if (cycleActive) {
+          commandStatusPolicy.onCommandFinished(exitCode)
+        }
+      })
   // Seed Command Code’s in-flight turn: the banner is gone and the recreated detector otherwise misses return to idle.
   const commandCodeOutputStatusDetector = factSideEffectAuthority
     ? null
     : createCommandCodeOutputStatusDetector({
         inFlightTurn: readInFlightCommandCodeTurn(paneKey),
-        onWorking: commandStatusPolicy.onCommandCodeWorking,
-        onDone: commandStatusPolicy.onCommandCodeDone
+        onWorking: (prompt) => {
+          if (cycleActive) {
+            commandStatusPolicy.onCommandCodeWorking(prompt)
+          }
+        },
+        onDone: (prompt) => {
+          if (cycleActive) {
+            commandStatusPolicy.onCommandCodeDone(prompt)
+          }
+        }
       })
   const unregisterFactConsumer = factSideEffectAuthority
     ? registerTerminalSideEffectFactConsumer({
         ptyId,
-        // Why: ordinary park already has a pane-owned title; the flag below requests a snapshot only when no pane did.
+        getOwnerAgentType: () => resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey),
+        // Why: ordinary park already has a pane-owned title; the flag below requests a snapshot only when no pane did or after shared handoff.
         callbacks: {
-          ...sideEffectCallbacks,
-          onCommandFinished: commandStatusPolicy.onCommandFinished,
-          onCommandCodeWorking: commandStatusPolicy.onCommandCodeWorking,
-          onCommandCodeDone: commandStatusPolicy.onCommandCodeDone,
-          onPrLink: (link) =>
+          ...sideEffects.callbacks,
+          onCommandFinished: (exitCode) => {
+            if (cycleActive) {
+              commandStatusPolicy.onCommandFinished(exitCode)
+            }
+          },
+          onCommandCodeWorking: (prompt) => {
+            if (cycleActive) {
+              commandStatusPolicy.onCommandCodeWorking(prompt)
+            }
+          },
+          onCommandCodeDone: (prompt) => {
+            if (cycleActive) {
+              commandStatusPolicy.onCommandCodeDone(prompt)
+            }
+          },
+          onPrLink: (link) => {
+            if (!cycleActive) {
+              return
+            }
             useAppStore.getState().observeTerminalGitHubPullRequestLink(worktreeId, link, {
               tabId,
               paneKey,
               ptyId,
               executionHostId: workspaceOwner?.executionHostId ?? undefined
             })
+          }
         },
-        // Only activation-deferred panes need an initial title snapshot; ordinary parks already have a pane title.
-        restoreTitleOnRegister: options.restoreTitleOnRegister === true
+        // Request a title snapshot after any shared-PTY handoff (promotion or cross-tab takeover), or on cold-start registration.
+        restoreTitleOnRegister:
+          context.promoted ||
+          context.tookOverFromOtherTab ||
+          options.restoreTitleOnRegister === true
       })
     : null
 
@@ -293,7 +185,7 @@ export function startParkedTerminalByteWatcher(
     : null
 
   const processLiveData = (data: string): void => {
-    if (!processor) {
+    if (!cycleActive || !processor) {
       return
     }
     processor.processData(data, {})
@@ -314,33 +206,55 @@ export function startParkedTerminalByteWatcher(
   const unsubscribeByteParsers =
     processor === null ? null : subscribeToPtyData(ptyId, processLiveData)
 
-  const dispose = (): void => {
-    if (disposed) {
-      return
-    }
-    disposed = true
-    // Drop the per-cycle processor gauge before store/IPC cleanup can throw and strand it.
-    processor?.disposePendingSideEffectGauge()
-    // Unhide before reveal remount registers handlers so main resumes delivery and emits its restore marker.
-    releaseHiddenDeliveryClaim?.()
-    unsubscribeByteParsers?.()
-    unregisterFactConsumer?.()
-    // Dispose old policy state before the revealed pane’s parsers take over.
-    processor?.clearAccumulatedState()
-    commandFinishedScanner?.reset()
-    commandStatusPolicy.dispose()
-    clearBellNotificationTimer()
-    clearAgentTaskCompleteTimer()
-    pendingBellNotification = false
-    // Store merge cannot delete title slots; clear this watcher’s exact writes so stale working status cannot survive reveal.
-    if (wroteRuntimeTitleSlot) {
-      wroteRuntimeTitleSlot = false
-      useAppStore.getState().clearRuntimePaneTitle(tabId, paneId)
-    }
-    if (parkedWatcherDisposersByPtyId.get(ptyId) === dispose) {
-      parkedWatcherDisposersByPtyId.delete(ptyId)
+  return {
+    detachForHandoff: () => {
+      if (stopped || detachedForHandoff) {
+        return
+      }
+      detachedForHandoff = true
+      cycleActive = false
+      unsubscribeByteParsers?.()
+      unregisterFactConsumer?.({ deferFlush: true })
+    },
+    stop: () => {
+      if (stopped) {
+        return
+      }
+      stopped = true
+      try {
+        // Drop the per-cycle processor gauge before store/IPC cleanup can throw and strand it.
+        processor?.disposePendingSideEffectGauge()
+        try {
+          // Unhide before reveal remount registers handlers so main resumes delivery and emits its restore marker.
+          releaseHiddenDeliveryClaim?.()
+        } finally {
+          if (!detachedForHandoff) {
+            unsubscribeByteParsers?.()
+          }
+          // Solo dispose flushes queued burst facts while callbacks stay active; aborted handoff flushes into the open handoff buffer.
+          unregisterFactConsumer?.()
+        }
+      } finally {
+        cycleActive = false
+        // Dispose old policy state before the revealed pane’s parsers take over.
+        processor?.clearAccumulatedState()
+        commandFinishedScanner?.reset()
+        commandStatusPolicy.dispose()
+        sideEffects.clearTimers()
+      }
     }
   }
-  parkedWatcherDisposersByPtyId.set(ptyId, dispose)
-  return dispose
+}
+
+export function startParkedTerminalByteWatcher(
+  options: ParkedTerminalByteWatcherOptions
+): () => void {
+  return registerParkedByteWatcherOwner({
+    ptyId: options.ptyId,
+    tabId: options.tabId,
+    paneId: options.paneId,
+    drivesTabTitle: options.drivesTabTitle ?? true,
+    initialTitle: options.initialTitle,
+    startCycle: (context) => startActiveParkedByteWatcherCycle(options, context)
+  })
 }

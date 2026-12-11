@@ -32,7 +32,8 @@ export async function readSettingsWithRuntimeEnvironmentPreference(
     // An unavailable registry cannot prove the selected host was removed.
     environments = await listEnvironments(userDataPath, { requireStoreFile: true })
   } catch {
-    return settings
+    // Why: the lookup waited, so the settings may have changed since they were read above.
+    return store.getSettings()
   }
   return reconcileRuntimeEnvironmentPreference(store, environments)
 }
@@ -73,13 +74,15 @@ export function watchRuntimeEnvironmentPreference(
 export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
-  owner: string
+  owner: string,
+  options?: { deferInitialBind?: boolean }
 ): () => void {
   // Watch the file: macOS directory watches recursively stream Orca's own userData writes.
   const registryWatch = watchFileAcrossReplacement(
     getEnvironmentStorePath(userDataPath),
     onChanged,
-    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error)
+    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+    options
   )
   const sweep = setInterval(() => void registryWatch.refresh(), REGISTRY_REBIND_SWEEP_MS)
   sweep.unref?.()

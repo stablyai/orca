@@ -10,17 +10,17 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { CloudErrorBanner } from './CloudErrorBanner'
 import { CloudStatusDot } from './CloudStatusDot'
 import { CloudReadSnapshotSessions } from './CloudReadSnapshotSessions'
 import { CloudReadSnapshotRefusedError, type CloudReadSnapshotResult } from './cloud-read-snapshot'
-import { readSnapshotStyles as styles } from './cloud-read-snapshot-styles'
+import { readSnapshotStylesSheet } from './cloud-read-snapshot-styles'
 import { readSnapshotRefusedMessage } from './cloud-workspace-copy'
 import { cloudStatusLabel } from './cloud-workspace-display'
-import { cloudWorkspaceScreenStyles as screen } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 
 const GIT_PATHS_SHOWN = 5
 
@@ -39,7 +39,7 @@ function formatReadSnapshotAbsolute(at: number): string {
 export function formatReadSnapshotAsOf(at: number, now: number, t: Translate): string {
   return now - at < 60_000
     ? t('cloud.snapshot.asOfJustNow', 'As of just now')
-    : t('cloud.snapshot.asOf', 'As of {{ago}} ago', { ago: formatTimeAgo(at, now) })
+    : t('cloud.snapshot.asOf', 'As of {{ago}} ago', { ago: formatTimeAgo(at, now, t) })
 }
 
 /**
@@ -55,7 +55,8 @@ export function CloudReadSnapshotSection(props: {
   waking: boolean
   onRetry: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(readSnapshotStylesSheet)
+  const screen = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const { result } = props
   // Gone or not openable: the screen itself says so; this area has nothing to add.
@@ -113,6 +114,7 @@ export function CloudReadSnapshotSection(props: {
 }
 
 function Notice({ text }: { text: string }) {
+  const styles = useThemedStyles(readSnapshotStylesSheet)
   return (
     <View style={styles.notice} accessible accessibilityRole="text">
       <Text style={styles.noticeText}>{text}</Text>
@@ -121,6 +123,7 @@ function Notice({ text }: { text: string }) {
 }
 
 function SnapshotSkeleton() {
+  const styles = useThemedStyles(readSnapshotStylesSheet)
   const t = useMobileTranslation()
   const reducedMotion = useReducedMotionEnabled() !== false
   const pulse = useRef(new Animated.Value(1)).current
@@ -163,6 +166,7 @@ function SnapshotSkeleton() {
 }
 
 function SnapshotBody({ snapshot, now }: { snapshot: ReadSnapshot; now: number }) {
+  const styles = useThemedStyles(readSnapshotStylesSheet)
   const t = useMobileTranslation()
   const [absolute, setAbsolute] = useState(false)
   const exact = formatReadSnapshotAbsolute(snapshot.capturedAt)
@@ -232,6 +236,9 @@ function prChecksLabel(pr: ReadSnapshotPr, t: Translate): string | null {
 }
 
 function PrCard({ pr }: { pr: ReadSnapshotPr }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(readSnapshotStylesSheet)
+  const screen = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const failing = /fail/i.test(pr.checksStatus ?? '')
   const meta = [prStateLabel(pr, t), prChecksLabel(pr, t)].filter(Boolean).join(' · ')
@@ -263,6 +270,8 @@ function PrCard({ pr }: { pr: ReadSnapshotPr }) {
 }
 
 function GitCard({ git }: { git: ReadSnapshotGit }) {
+  const styles = useThemedStyles(readSnapshotStylesSheet)
+  const screen = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const count = git.changeCount
   const files =

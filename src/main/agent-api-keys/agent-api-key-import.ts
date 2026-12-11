@@ -21,7 +21,7 @@ import {
 const AGENT_BY_NAME: Record<SwappableAgentKeyName, TuiAgent> = {
   ANTHROPIC_API_KEY: 'claude',
   OPENAI_API_KEY: 'codex',
-  GEMINI_API_KEY: 'gemini',
+  GEMINI_API_KEY: 'antigravity',
   GOOGLE_GENERATIVE_AI_API_KEY: 'opencode',
   CURSOR_API_KEY: 'cursor',
   AI_GATEWAY_API_KEY: 'opencode'
@@ -30,9 +30,6 @@ const AGENT_BY_NAME: Record<SwappableAgentKeyName, TuiAgent> = {
 function importAgentFor(key: Pick<LocalAgentKey, 'name' | 'source'>): TuiAgent {
   if (key.source === 'opencode-auth') {
     return 'opencode'
-  }
-  if (key.source === 'gemini-env-file') {
-    return 'gemini'
   }
   return AGENT_BY_NAME[key.name]
 }
