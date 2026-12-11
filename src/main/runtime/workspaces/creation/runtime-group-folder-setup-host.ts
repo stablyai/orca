@@ -101,6 +101,7 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
     }
     return {
       canSpawn: Boolean(this.ptyController?.spawn),
+      autoCloses: () => this.isSetupTabAutoCloseEnabled(),
       provisionInBackground: () => this.shouldProvisionWorktreeInBackground(args.navigation),
       createTerminal: (selector, options) =>
         worktree

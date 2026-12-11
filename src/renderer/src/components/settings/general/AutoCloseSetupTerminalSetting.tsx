@@ -1,0 +1,60 @@
+import type React from 'react'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+
+/** The host that runs a workspace's Setup decides whether its tab closes, so this reads and writes that host. */
+export function AutoCloseSetupTerminalSetting({
+  hostScope,
+  settings,
+  updateSettings
+}: {
+  hostScope: SettingsHostScope
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const { setting, update } = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'autoCloseSetupTerminalOnSuccess',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const title = t('settings.general.autoCloseSetupTerminal.title', 'Close Setup tab on success')
+  const description = t(
+    'settings.general.autoCloseSetupTerminal.description',
+    'Automatically close the Setup terminal tab after a setup script succeeds. Failed or interacted-with tabs stay open.'
+  )
+  const checked = setting.state === 'ready' && setting.value
+  return (
+    <SearchableSetting
+      id={GENERAL_SETTING_ANCHORS.autoCloseSetupTerminal}
+      title={title}
+      description={description}
+      keywords={['setup', 'terminal', 'tab', 'close', 'script', 'success']}
+    >
+      <SettingsSwitchRow
+        label={title}
+        description={
+          setting.state === 'unsupported'
+            ? getHostSettingUnsupportedNote(hostLabel, t)
+            : description
+        }
+        checked={checked}
+        disabled={setting.state !== 'ready' || !hostScope.available}
+        onChange={() => void update(!checked)}
+      />
+    </SearchableSetting>
+  )
+}

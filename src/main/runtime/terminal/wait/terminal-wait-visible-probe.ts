@@ -21,10 +21,21 @@ import {
 import { outputClockOf } from './tui-idle-evidence-source'
 import { hasTerminalAgentPainted, isShellInFront } from '../input/terminal-command-paint-record'
 import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
+import type { SetupTabAutoClose } from '../../workspaces/startup/setup-tab-auto-close'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 const TUI_IDLE_VISIBLE_PROBE_SETTLE_MARGIN_MS = 10
 
 export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRuntimeWithCreateAgentPromptRenderGate {
+  /** Closes a finished Setup tab on success; the runtime's closing layer owns it. */
+  protected abstract readonly setupTabAutoClose: SetupTabAutoClose
+  /** `deferToWaiter`: a caller awaits this Setup, so the close follows that wait. */
+  abstract armSetupTabAutoClose(
+    ptyId: string,
+    completionToken: string,
+    options?: { deferToWaiter?: boolean }
+  ): void
+  abstract isSetupTabAutoCloseEnabled(): boolean
+
   /** One bounded readiness read for adopted PTYs with lost metadata; later working-to-idle transitions belong to the poll. */
   protected startTuiIdleVisibleReadProbe(
     waiter: TerminalWaiter,
@@ -145,7 +156,7 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
         exitAbort.abort()
         signal?.removeEventListener('abort', onAbort)
       }
-      const finish = (exitCode: number | null): void => {
+      const finish = (exitCode: number | null, markerSeen = false): void => {
         if (settled) {
           return
         }
@@ -153,6 +164,10 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
         cleanup()
         this.setupCompletionTokenByPtyId.delete(ptyId)
         resolve({ exitCode })
+        // Only the setup's own marker says it finished; a PTY exit leaves its tab to the exit path.
+        if (markerSeen) {
+          this.setupTabAutoClose.onWaiterSettled(ptyId, exitCode)
+        }
       }
       const fail = (error: unknown): void => {
         if (settled) {
@@ -167,7 +182,9 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
         return
       }
       signal?.addEventListener('abort', onAbort, { once: true })
-      const scanner = completionToken ? createSetupCompletionScanner(completionToken, finish) : null
+      const scanner = completionToken
+        ? createSetupCompletionScanner(completionToken, (code) => finish(code, true))
+        : null
 
       if (scanner) {
         unsubscribe = this.subscribeToTerminalData(ptyId, scanner.scan)

@@ -174,6 +174,8 @@ import {
   buildSetupRunnerCommand,
   getSetupRunnerCommandPlatformForPath
 } from '../../../shared/agent-launch/startup/setup-runner-command'
+import { buildObservedSetupCommand } from '../../../shared/agent-launch/startup/observed-setup-command'
+import { SETUP_COMPLETION_TOKEN_ENV } from '../../../shared/agent-launch/startup/setup-completion-marker'
 import { createSequencedSetupAgentCommands } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   createWorktreeCreateTimingRecorder,
@@ -446,6 +448,8 @@ async function spawnLocalStartupAndSetupTerminals(args: {
 
   let sequencedStartup = startup
   let wrappedSetupCommandStr: string | undefined
+  // Setup prints its completion line so the runtime can close its tab on success.
+  const setupCompletionToken = runtime.isSetupTabAutoCloseEnabled() ? randomUUID() : undefined
   if (startup && setup?.waitForAgentStartup === true) {
     const platform = getSetupRunnerCommandPlatformForLaunch(
       setup,
@@ -455,7 +459,8 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
       platform,
-      shell: setup.shell
+      shell: setup.shell,
+      ...(setupCompletionToken ? { completionToken: setupCompletionToken } : {})
     })
     sequencedStartup = {
       ...startup,
@@ -502,22 +507,34 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   let didSpawnSetup = false
   if (setup) {
     try {
+      const setupPlatform = getSetupRunnerCommandPlatformForLaunch(
+        setup,
+        process.platform === 'win32' ? 'windows' : 'posix'
+      )
+      const observed =
+        !wrappedSetupCommandStr && setupCompletionToken
+          ? buildObservedSetupCommand(
+              setup.runnerScriptPath,
+              setupPlatform,
+              setupCompletionToken,
+              setup.shell
+            )
+          : null
       const setupCommand =
         wrappedSetupCommandStr ??
-        buildSetupRunnerCommand(
-          setup.runnerScriptPath,
-          getSetupRunnerCommandPlatformForLaunch(
-            setup,
-            process.platform === 'win32' ? 'windows' : 'posix'
-          ),
-          setup.shell
-        )
+        observed?.command ??
+        buildSetupRunnerCommand(setup.runnerScriptPath, setupPlatform, setup.shell)
       await runtime.createTerminal(
         `id:${worktree.id}`,
         {
           title: runtime.getSetupTerminalTitle(),
           command: setupCommand,
-          env: setup.envVars,
+          // The runtime strips the token before the shell starts and watches for it.
+          env: {
+            ...setup.envVars,
+            ...observed?.env,
+            ...(setupCompletionToken ? { [SETUP_COMPLETION_TOKEN_ENV]: setupCompletionToken } : {})
+          },
           activate: false,
           surfaceOwner: false,
           ...userAct

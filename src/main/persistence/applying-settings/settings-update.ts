@@ -91,6 +91,10 @@ export function updateSettings(
   if ('linuxTilingWindowMode' in updates) {
     sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
   }
+  if ('autoCloseSetupTerminalOnSuccess' in updates) {
+    sanitizedUpdates.autoCloseSetupTerminalOnSuccess =
+      updates.autoCloseSetupTerminalOnSuccess === true
+  }
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }

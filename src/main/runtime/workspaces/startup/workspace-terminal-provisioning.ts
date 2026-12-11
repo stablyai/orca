@@ -71,7 +71,9 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       getSetupTerminalTitle: () => this.getSetupTerminalTitle(),
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
+        this.setupCompletionTokenByPtyId.set(ptyId, token),
+      isSetupAutoCloseEnabled: () => this.isSetupTabAutoCloseEnabled(),
+      armSetupAutoClose: (ptyId, token, options) => this.armSetupTabAutoClose(ptyId, token, options)
     }
   }
 
@@ -132,7 +134,9 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       },
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
-        this.setupCompletionTokenByPtyId.set(ptyId, token)
+        this.setupCompletionTokenByPtyId.set(ptyId, token),
+      isSetupAutoCloseEnabled: () => this.isSetupTabAutoCloseEnabled(),
+      armSetupAutoClose: (ptyId, token, options) => this.armSetupTabAutoClose(ptyId, token, options)
     }
   }
 

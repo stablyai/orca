@@ -65,6 +65,19 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.general.search.93f6ec5e70', 'directory')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.autoCloseSetupTerminal, {
+    title: translate('settings.general.autoCloseSetupTerminal.title', 'Close Setup tab on success'),
+    description: translate(
+      'settings.general.autoCloseSetupTerminal.description',
+      'Automatically close the Setup terminal tab after a setup script succeeds. Failed or interacted-with tabs stay open.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.autoCloseSetupTerminal.keywordSetup', 'setup'),
+      ...translateSearchKeyword('settings.general.autoCloseSetupTerminal.keywordClose', 'close'),
+      ...translateSearchKeyword('settings.general.autoCloseSetupTerminal.keywordTab', 'tab'),
+      ...translateSearchKeyword('settings.general.autoCloseSetupTerminal.keywordScript', 'script')
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.openIn, {
     title: translate('auto.components.settings.general.search.da5c42780e', 'Open in apps'),
     description: translate(
@@ -240,6 +253,12 @@ export function getGeneralPaneSearchEntries(
 
 export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() =>
   getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry)
+)
+
+export const getAutoCloseSetupTerminalSearchEntries = createLocalizedCatalog(() =>
+  getGeneralWorkspaceSearchDescriptors()
+    .filter(({ sectionId }) => sectionId === GENERAL_SETTING_ANCHORS.autoCloseSetupTerminal)
+    .map(({ entry }) => entry)
 )
 
 export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [

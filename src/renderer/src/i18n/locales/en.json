@@ -1908,6 +1908,14 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "autoCloseSetupTerminal": {
+        "title": "Close Setup tab on success",
+        "description": "Automatically close the Setup terminal tab after a setup script succeeds. Failed or interacted-with tabs stay open.",
+        "keywordSetup": "setup",
+        "keywordClose": "close",
+        "keywordTab": "tab",
+        "keywordScript": "script"
       }
     },
     "openInApp": {
