@@ -9,6 +9,7 @@ import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-row
 import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
 import { MobileNativeChatSubagentSheetStop } from './MobileNativeChatSubagentSheetStop'
+import { MobileNativeChatSubagentNeedsYouLine } from './MobileNativeChatSubagentNeedsYouLine'
 import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import {
   MobileNativeChatSubagentSheetList,
@@ -29,6 +30,7 @@ export function MobileNativeChatSubagentSheet({
   promptCard,
   prompt,
   needsYou,
+  waitingLine,
   backgroundTasks,
   visible,
   onClose,
@@ -52,6 +54,8 @@ export function MobileNativeChatSubagentSheet({
   prompt?: string | null
   /** The open subagent's own prompt waits on the person. */
   needsYou: boolean
+  /** Another agent's prompt waits on the person: pinned under the header, with Show when the drawer can open it. */
+  waitingLine: { label: string | null; onShow?: () => void } | null
   /** The structured session's background tasks, whose agents-strip row gives the open subagent's Stop. */
   backgroundTasks?: MobileStructuredBackgroundTasks | null
   /** False slides the drawer away; it keeps showing this child until onAfterClose. */
@@ -106,6 +110,13 @@ export function MobileNativeChatSubagentSheet({
           onClose={onClose}
           onOpen={onOpen}
         />
+        {waitingLine ? (
+          <MobileNativeChatSubagentNeedsYouLine
+            label={waitingLine.label}
+            onShow={waitingLine.onShow}
+            fontScale={fontScale}
+          />
+        ) : null}
         <MobileNativeChatSubagentSheetList
           key={chain[chain.length - 1]}
           history={history}
