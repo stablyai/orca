@@ -26,6 +26,7 @@ import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-ans
 const MAX_KEPT = 20
 const askAnswers = new Map<string, Record<string, MobileNativeChatAskDraft>>()
 const declineWords = new Map<string, string>()
+const askSteps = new Map<string, number>()
 
 function keep<T>(store: Map<string, T>, key: string, value: T): void {
   store.delete(key)

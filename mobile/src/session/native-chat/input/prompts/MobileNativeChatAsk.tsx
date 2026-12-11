@@ -78,8 +78,8 @@ type Props = {
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
   files?: MobileNativeChatAskFiles | null
-  /** Optional voice dictation for the free-text / "Other…" input. */
-  dictation?: AskDictation | null
+  /** The step the card opens on, for a card that moved between the chat and the drawer. */
+  initialStep?: number
   onStepChange?: (index: number) => void
   /** Footer text by answered count, instead of the step position, where Send closes open questions. */
   progressLabel?: (answered: number, total: number) => string
@@ -101,9 +101,8 @@ export function MobileNativeChatAsk({
   answerLines,
   autoFocus = true,
   files: askFiles = null,
-  dictation: askDictation = null,
-  onStepChange,
-  progressLabel
+  initialStep = 0,
+  onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()

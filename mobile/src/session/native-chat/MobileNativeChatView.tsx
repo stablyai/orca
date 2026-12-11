@@ -372,7 +372,7 @@ export function MobileNativeChatView({
     permission,
     question,
     surfaceId: sendSurfaceId,
-    collapsed: Boolean(collapsed)
+    collapsed
   })
   const promptCard = (
     <MobileNativeChatPromptCard
