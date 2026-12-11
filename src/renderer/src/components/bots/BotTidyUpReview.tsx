@@ -139,7 +139,7 @@ function BotTidyUpReviewBody({
   const [expandedLearned, setExpandedLearned] = useState<ReadonlySet<string>>(() => new Set())
   const [tidiedExpanded, setTidiedExpanded] = useState(false)
   const [confirmingUndo, setConfirmingUndo] = useState(false)
-  const pendingFocusRef = useRef<'cancel' | 'undo' | null>(null)
+  const pendingFocusRef = useRef<'cancel' | 'undo' | 'done' | null>(null)
 
   const learned = keyedLines(run.learned)
   const learnedCount = learned.length
@@ -172,7 +172,7 @@ function BotTidyUpReviewBody({
           count: tidiedCount,
           defaultValue_one: 'Also tidied {{count}} line'
         })
-      : t('settings.bots.tidyUp.tidiedCount', 'Tidied {{count}} lines', {
+      : t('settings.bots.memoryHistory.tidied', 'Tidied {{count}} lines', {
           count: tidiedCount,
           defaultValue_one: 'Tidied {{count}} line'
         })
@@ -218,7 +218,7 @@ function BotTidyUpReviewBody({
               {tidiedExpanded ? (
                 <ul
                   id={tidiedListId}
-                  className="mb-1 grid gap-1 pr-2 pl-7 text-[13px] leading-normal text-foreground"
+                  className="mb-1 grid gap-1 pe-2 ps-7 text-[13px] leading-normal text-foreground"
                 >
                   {tidied.map(({ key, text }) => (
                     <li key={key} className="min-w-0 break-words [overflow-wrap:anywhere]">
@@ -254,17 +254,18 @@ function BotTidyUpReviewBody({
               setConfirmingUndo(false)
             }}
           >
-            {t('settings.bots.tidyUp.cancel', 'Cancel')}
+            {t('common.cancel', 'Cancel')}
           </Button>
           <Button
             type="button"
             size="sm"
             onClick={() => {
+              pendingFocusRef.current = 'done'
               setConfirmingUndo(false)
               onUndo()
             }}
           >
-            {t('settings.bots.tidyUp.undo', 'Undo')}
+            {t('common.undo', 'Undo')}
           </Button>
         </DialogFooter>
       ) : (
@@ -288,7 +289,7 @@ function BotTidyUpReviewBody({
                     setConfirmingUndo(true)
                   }}
                 >
-                  {t('settings.bots.tidyUp.undo', 'Undo')}
+                  {t('common.undo', 'Undo')}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4} wrap="normal" className="max-w-56">
@@ -299,7 +300,18 @@ function BotTidyUpReviewBody({
               </TooltipContent>
             </Tooltip>
           ) : null}
-          <Button ref={doneRef} type="button" size="sm" onClick={onClose}>
+          <Button
+            ref={(node) => {
+              doneRef.current = node
+              if (node && pendingFocusRef.current === 'done') {
+                pendingFocusRef.current = null
+                node.focus()
+              }
+            }}
+            type="button"
+            size="sm"
+            onClick={onClose}
+          >
             {t('settings.bots.tidyUp.done', 'Done')}
           </Button>
         </DialogFooter>
@@ -329,7 +341,7 @@ export function BotTidyUpReview({
         // Done, not Undo: opening the summary should never leave a whole-run Undo one key away.
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          doneRef.current?.focus()
+          doneRef.current?.focus({ preventScroll: true })
         }}
       >
         <BotTidyUpReviewBody
