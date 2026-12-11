@@ -37,15 +37,8 @@ export const COMMAND_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   // `cmd acp` is present by 1.93.0; 1.96.1 is the release verified against Orca.
   minimumVersions: ['1.93.0'],
-  // Command Code enforces its own modes, and its saved mode applies until one is set.
-  permissionModeConfig: {
-    values: {
-      ask: 'default',
-      'accept-edits': 'auto-accept',
-      auto: 'dont-ask',
-      'full-access': 'bypass'
-    }
-  },
+  // Its ACP server reports session modes but no mode config option, so Orca answers Ask and Full
+  // access permission requests itself. Accept Edits, Don't Ask, and Bypass remain CLI-only.
   // Only a session lists models; `--no-session` keeps the throwaway listing out of user history.
   modelDiscovery: {
     kind: 'session',
