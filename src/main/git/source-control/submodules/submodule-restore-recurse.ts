@@ -6,6 +6,7 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 
 /** Plain `git restore` recurses into submodules when submodule.recurse is on, so those gitlinks stay discardable. */
 export async function markRecursiveSubmoduleRestores(
@@ -24,10 +25,37 @@ export async function markRecursiveSubmoduleRestores(
   )
 }
 
+function parseStampedGitBool(value: string | undefined): boolean | null {
+  if (value === undefined) {
+    return false
+  }
+  const normalized = value.trim().toLowerCase()
+  if (normalized === 'true' || normalized === 'yes' || normalized === 'on' || normalized === '1') {
+    return true
+  }
+  if (
+    normalized === 'false' ||
+    normalized === 'no' ||
+    normalized === 'off' ||
+    normalized === '0' ||
+    normalized === ''
+  ) {
+    return false
+  }
+  return null
+}
+
 async function readSubmoduleRecurse(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<boolean> {
+  const stamped = await readStampedGitConfig(worktreePath, options)
+  if (stamped) {
+    const parsed = parseStampedGitBool(stamped.values.get('submodule.recurse'))
+    if (parsed !== null) {
+      return parsed
+    }
+  }
   try {
     const { stdout } = await gitExecFileAsync(
       ['config', '--bool', '--get', 'submodule.recurse'],
