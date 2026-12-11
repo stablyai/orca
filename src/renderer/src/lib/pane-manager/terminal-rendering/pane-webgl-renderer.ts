@@ -286,6 +286,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
         livePaneManagers: census.managers
       })
       // Use DOM until resume/settled reveal; the shared loss window bounds unstable retries.
+      // Re-evaluate Auto GPU policy on context loss so Windows RDP attach/detach detects adapter switches (#23316).
+      resetTerminalWebglAutoDecision()
       pane.webglDisabledAfterContextLoss = true
       disposeWebgl(pane, { refreshDimensions: true })
     })
