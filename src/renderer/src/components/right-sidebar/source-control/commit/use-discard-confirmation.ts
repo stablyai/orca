@@ -8,7 +8,9 @@ import { bulkUnstageRuntimeGitPaths } from '@/runtime/source-control/git/runtime
 import { translate } from '@/i18n/i18n'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
+  discardPathsWithFallback,
   getDiscardAllPaths,
+  getEntryMutationPaths,
   runDiscardAllForArea,
   type DiscardAllArea
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -21,6 +23,28 @@ import {
 import type { PendingDiscardConfirmation } from './discard-dialog'
 import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
 import { runWithFinally } from '@/lib/run-with-finally'
+
+// A rename discards two paths in steps, so a rejected bulk call can leave one of them done.
+async function discardEntryPaths(
+  entry: GitStatusEntry,
+  discardMany: (paths: string[]) => Promise<void>,
+  discardOne: (path: string) => Promise<void>
+): Promise<void> {
+  const paths = getEntryMutationPaths(entry)
+  if (paths.length === 1) {
+    await discardOne(entry.path)
+    return
+  }
+  const errors: unknown[] = []
+  const result = await discardPathsWithFallback(paths, {
+    discardMany,
+    discardOne,
+    onError: (error) => errors.push(error)
+  })
+  if (result.failed.length > 0) {
+    throw errors[0]
+  }
+}
 
 export function useSourceControlDiscardConfirmation({
   activeRepoTarget,
@@ -58,7 +82,7 @@ export function useSourceControlDiscardConfirmation({
     async (entry: GitStatusEntry): Promise<void> => {
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardSingle(entry.path)
+        await discardEntryPaths(entry, discardMany, discardSingle)
       } catch (error) {
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.
@@ -70,12 +94,20 @@ export function useSourceControlDiscardConfirmation({
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null
         })
+        // A failed discard can still have changed files, so the rows must not stay stale.
+        await refreshActiveGitStatusAfterMutation()
         return
       }
       dismissSourceControlEntryFailureToast(activeWorktreeId)
       await refreshActiveGitStatusAfterMutation()
     },
-    [activeWorktreeId, discardSingle, refreshActiveGitStatusAfterMutation, worktreePath]
+    [
+      activeWorktreeId,
+      discardMany,
+      discardSingle,
+      refreshActiveGitStatusAfterMutation,
+      worktreePath
+    ]
   )
 
   // Bulk discard preserves unresolved/local resolutions; shared sequencing also supports older SSH per-file fallback.

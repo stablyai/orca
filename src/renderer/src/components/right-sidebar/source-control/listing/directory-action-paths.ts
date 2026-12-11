@@ -2,8 +2,8 @@ import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
-  getUnstageAllPaths,
-  isStageableStatusEntry
+  getStageablePaths,
+  getUnstageAllPaths
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   collectSourceControlTreeFileEntries,
@@ -36,7 +36,7 @@ export function getSourceControlDirectoryActionPaths(
 ): SourceControlDirectoryActionPaths {
   const entries = collectSourceControlTreeFileEntries(node)
   return {
-    stagePaths: entries.filter(isStageableStatusEntry).map((entry) => entry.path),
+    stagePaths: getStageablePaths(entries),
     unstagePaths: getUnstageAllPaths(entries),
     discardPaths:
       node.area === 'unstaged' || node.area === 'untracked'
