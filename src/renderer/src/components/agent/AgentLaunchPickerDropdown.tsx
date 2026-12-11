@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
@@ -71,6 +72,8 @@ export type AgentLaunchPickerDropdownProps = {
   blankTerminal?: AgentPickerChoice
   /** Visual variant; `switcher` matches the in-chat switcher mock with a fixed whole-row list. */
   variant?: AgentPickerRailVariant
+  /** True when mounted inside a popover instead of `DropdownMenuContent`, so fallback avoids menu items. */
+  inPopover?: boolean
   effortDefault?: boolean
   /** Returns why a rail agent is locked out, or null when selectable. */
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
@@ -121,12 +124,28 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     if (!props.selectAgentOnTab) {
       return null
     }
-    if (isSwitcher) {
+    if (props.inPopover) {
       return (
         <>
-          <div role="status" className="px-2.5 py-2 text-xs text-muted-foreground">
-            {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
-          </div>
+          {props.choices?.length ? (
+            props.choices.map((choice) => (
+              <Button
+                key={choice.id}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={choice.onSelect}
+              >
+                {choice.icon}
+                {choice.label}
+              </Button>
+            ))
+          ) : (
+            <div role="status" className="px-2.5 py-2 text-xs text-muted-foreground">
+              {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
+            </div>
+          )}
           {props.footer}
         </>
       )
