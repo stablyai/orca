@@ -129,20 +129,28 @@ export function registerProjectGroupHandlers(
     async (
       _event,
       rawArgs: unknown
-    ): Promise<{ upgraded: boolean; projectId?: string; repoId?: string }> => {
+    ): Promise<{
+      upgraded: boolean
+      projectId?: string
+      repoId?: string
+      migratedWorktreeIds?: readonly (readonly [string, string])[]
+    }> => {
       const args = parseProjectGroupIpcArgs(
         ProjectGroupSelectorArgs,
         rawArgs,
         'invalid_project_group_upgrade_args'
       )
-      const { migratedWorktreeIds, ...result } = store.upgradeProjectGroupToMultiRepoProject({
+      const result = store.upgradeProjectGroupToMultiRepoProject({
         groupId: args.groupId
       })
       if (result.upgraded) {
-        if (migratedWorktreeIds?.length) {
-          await runtime.rekeyMigratedWorkspaceSessions(migratedWorktreeIds)
+        try {
+          if (result.migratedWorktreeIds?.length) {
+            await runtime.rekeyMigratedWorkspaceSessions(result.migratedWorktreeIds)
+          }
+        } finally {
+          notifyReposChanged(mainWindow)
         }
-        notifyReposChanged(mainWindow)
       }
       return result
     }

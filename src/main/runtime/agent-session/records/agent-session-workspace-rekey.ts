@@ -9,6 +9,7 @@ export type AgentSessionWorkspaceRekey = {
   toWorkspaceId: string
   toWorkspaceKind: AgentSessionWorkspaceKind
   executionHostId?: ExecutionHostId
+  toWslDistro?: string | null
 }
 
 export function rekeyAgentSessionRecordWorkspaces(
@@ -44,7 +45,8 @@ export function rekeyAgentSessionRecordWorkspaces(
       location: {
         ...record.location,
         workspaceId: target.toWorkspaceId,
-        workspaceKind: target.toWorkspaceKind
+        workspaceKind: target.toWorkspaceKind,
+        ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
       }
     })
     updated.push(sessionId)

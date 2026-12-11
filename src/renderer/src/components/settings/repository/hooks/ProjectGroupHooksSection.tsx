@@ -17,6 +17,7 @@ import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces
 import { projectGroupSetupExample } from '../../../../../../shared/project/groups/project-group-setup-example'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { shallow } from 'zustand/shallow'
@@ -185,12 +186,7 @@ function GroupHooksEditor({
         groupId: group.id
       })
       if (result.upgraded) {
-        const appState = useAppStore.getState()
-        await Promise.all([
-          appState.fetchReposForAllHosts(),
-          appState.fetchProjectGroupsForAllHosts(),
-          appState.fetchFolderWorkspacesForAllHosts()
-        ])
+        await applyMultiRepoProjectUpgradeResult(result)
         toast.success(
           t(
             'settings.projectGroup.upgradedToMultiRepo',

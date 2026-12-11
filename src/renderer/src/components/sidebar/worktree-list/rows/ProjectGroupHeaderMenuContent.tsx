@@ -2,7 +2,7 @@ import React from 'react'
 import { Layers, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import {
@@ -44,12 +44,7 @@ export function ProjectGroupHeaderMenuContent({
       .upgradeToMultiRepoProject({ groupId })
       .then(async (result) => {
         if (result.upgraded) {
-          const appState = useAppStore.getState()
-          await Promise.all([
-            appState.fetchReposForAllHosts(),
-            appState.fetchProjectGroupsForAllHosts(),
-            appState.fetchFolderWorkspacesForAllHosts()
-          ])
+          await applyMultiRepoProjectUpgradeResult(result)
           toast.success(
             t(
               'settings.projectGroup.upgradedToMultiRepo',

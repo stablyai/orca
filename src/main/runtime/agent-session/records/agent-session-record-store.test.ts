@@ -634,4 +634,89 @@ describe('workspace location rekey', () => {
     expect(reopened.getRecord('session-folder')?.location).toEqual(migratedLocation)
     expect(reopened.getRecord('session-unrelated')?.location).toEqual(NATIVE)
   })
+
+  it('updates wslDistro when specified and isolates journal_chat_state rekeys by executionHostId', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    const wslFolder: AgentSessionExecutionLocation = {
+      ...WSL,
+      workspaceId: 'folder:ws-wsl',
+      workspaceKind: 'folder'
+    }
+    const sshSameId: AgentSessionExecutionLocation = {
+      ...SSH,
+      workspaceId: 'folder:ws-wsl',
+      workspaceKind: 'folder'
+    }
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-wsl-folder',
+        location: wslFolder,
+        spawnToken: 'spawn-wsl',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-wsl' }
+      })
+    )
+    await db.openSession(
+      {
+        sessionId: 'session-wsl-folder',
+        workspaceId: wslFolder.workspaceId,
+        hostId: wslFolder.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      },
+      NOW
+    )
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-ssh-folder',
+        location: sshSameId,
+        spawnToken: 'spawn-ssh',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-ssh' }
+      })
+    )
+    await db.openSession(
+      {
+        sessionId: 'session-ssh-folder',
+        workspaceId: sshSameId.workspaceId,
+        hostId: sshSameId.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      },
+      NOW
+    )
+
+    const migratedWsl: AgentSessionExecutionLocation = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'repo-wsl::/mnt/c/proj::workspace:ws-wsl',
+      workspaceKind: 'git-worktree'
+    }
+    const rekeyed = await store.rekeyWorkspaceLocations([
+      {
+        fromWorkspaceId: wslFolder.workspaceId,
+        toWorkspaceId: migratedWsl.workspaceId,
+        toWorkspaceKind: migratedWsl.workspaceKind,
+        executionHostId: 'local',
+        toWslDistro: null
+      }
+    ])
+
+    expect(rekeyed).toEqual(['session-wsl-folder'])
+    expect(store.listWorkspaceSessions(migratedWsl)).toEqual({
+      sessionIds: ['session-wsl-folder'],
+      hasUnreadable: false
+    })
+    expect(store.getRecord('session-ssh-folder')?.location).toEqual(sshSameId)
+
+    await closeTestAgentSessionDatabase(directory)
+    const chatStateRows = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare('SELECT session_id, workspace_id FROM journal_chat_state ORDER BY session_id')
+        .all()
+    )
+    expect(chatStateRows).toEqual([
+      { session_id: 'session-ssh-folder', workspace_id: sshSameId.workspaceId },
+      { session_id: 'session-wsl-folder', workspace_id: migratedWsl.workspaceId }
+    ])
+  })
 })

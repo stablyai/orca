@@ -97,7 +97,8 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
         fromWorkspaceId,
         toWorkspaceId,
         toWorkspaceKind: target?.workspaceKind ?? 'git-worktree',
-        executionHostId: target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+        executionHostId: target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+        ...(target ? { toWslDistro: target.wslDistro } : {})
       })
     }
     const updatedSessionIds = await store.rekeyWorkspaceLocations(rekeys)

@@ -214,9 +214,12 @@ export type ProjectGroupsApi = {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
   delete: (args: { groupId: string }) => Promise<boolean>
-  upgradeToMultiRepoProject: (args: {
-    groupId: string
-  }) => Promise<{ upgraded: boolean; projectId?: string; repoId?: string }>
+  upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
+    upgraded: boolean
+    projectId?: string
+    repoId?: string
+    migratedWorktreeIds?: readonly (readonly [string, string])[]
+  }>
   moveProject: (args: {
     projectId: string
     groupId: string | null

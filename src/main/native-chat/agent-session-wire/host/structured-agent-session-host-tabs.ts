@@ -5,6 +5,7 @@ import type {
   AgentSessionRecord,
   AgentSessionExecutionLocation
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -89,20 +90,42 @@ export function createStructuredAgentSessionTabSurface(
   sessions: TabSessions,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'forgetStatus' | 'publishStatus' | 'publishSavedStatusGroup' | 'removeStatus'
+    | 'forgetStatus'
+    | 'publishStatus'
+    | 'publishSavedStatusGroup'
+    | 'readStatusSummary'
+    | 'removeStatus'
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
   hostWorkspaceRekeys.set(host, (sessionIds) => {
+    const atRestConversations: AgentSessionConversationView[] = []
     for (const sessionId of sessionIds) {
-      const session = sessions.get(sessionId)
       const updated = host.deps.store.getRecord(sessionId)
-      if (!session || !updated) {
+      if (!updated) {
         continue
       }
-      session.params = { ...session.params, location: updated.location }
-      session.journal.identity.workspaceId = updated.location.workspaceId
-      delivery.publishStatus(sessionId)
+      const session = sessions.get(sessionId)
+      if (session) {
+        session.params = { ...session.params, location: updated.location }
+        session.journal.identity.workspaceId = updated.location.workspaceId
+        delivery.publishStatus(sessionId)
+        continue
+      }
+      if (delivery.readStatusSummary(sessionId)) {
+        const conversation = host.deps.store.getConversation(sessionId)
+        delivery.forgetStatus(sessionId)
+        if (conversation && host.deps.store.isSessionTabVisible(sessionId)) {
+          atRestConversations.push(conversation)
+        }
+      }
+    }
+    if (atRestConversations.length > 0) {
+      delivery.publishSavedStatusGroup((publish) => {
+        for (const conversation of atRestConversations) {
+          publish(conversation)
+        }
+      })
     }
   })
   return {
