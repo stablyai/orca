@@ -100,9 +100,10 @@ export function secretRequestScopeLabel(scope: SecretRequestScope, t: Translate)
     case 'thread':
       return t('secretRequest.scope.thread', 'This workspace')
     case 'project':
+    case 'repo':
       return cloudSecretScopeLabel('repo', t)
-    default:
-      return cloudSecretScopeLabel(scope, t)
+    case 'personal':
+      return cloudSecretScopeLabel('personal', t)
   }
 }
 
