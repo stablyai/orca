@@ -3,7 +3,10 @@ import { useAppStore } from '@/store/index'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { PluginPanelsFetchStatus } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
-import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
+import {
+  pickRightSidebarKeptTab,
+  resolveRightSidebarEffectiveTab
+} from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
@@ -12,6 +15,8 @@ import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made there (open a bot's Connectors) is still new when the panel mounts again.
 let seenRouteRequestId: number | null = null
+// The tab last on screen, which a workspace switch keeps when that setting is on.
+let lastDisplayedTab: ActiveRightSidebarTab | null = null
 
 export type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
@@ -38,6 +43,9 @@ export function useRightSidebarTabRouting({
   const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
   const showRightSidebarFiles = useAppStore((s) => s.showRightSidebarFiles)
   const setRightSidebarEffectiveTab = useAppStore((s) => s.setRightSidebarEffectiveTab)
+  const keepActiveTabAcrossWorkspaces = useAppStore(
+    (s) => s.settings?.keepRightSidebarTabAcrossWorkspaces === true
+  )
 
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId ?? rightSidebarRouteRequestId)
@@ -50,17 +58,21 @@ export function useRightSidebarTabRouting({
   const rememberedFolderTab = activeFolderWorkspaceKey
     ? rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey]
     : null
+  const isNewRouteRequest = rightSidebarRouteRequestId !== lastRightSidebarRouteRequestIdRef.current
   const requestedFolderTab =
-    activeFolderWorkspaceKey &&
-    rightSidebarRouteRequestId !== lastRightSidebarRouteRequestIdRef.current
-      ? normalizedActiveTab
-      : null
+    activeFolderWorkspaceKey && isNewRouteRequest ? normalizedActiveTab : null
   const effectiveTab = resolveRightSidebarEffectiveTab({
     normalizedActiveTab,
     visibleItems,
     activeFolderWorkspaceKey,
     rememberedFolderTab: requestedFolderTab ?? rememberedFolderTab,
-    leadWithFirstTab: isBotPage
+    leadWithFirstTab: isBotPage,
+    keptTab: pickRightSidebarKeptTab({
+      enabled: keepActiveTabAcrossWorkspaces,
+      isNewRouteRequest,
+      normalizedActiveTab,
+      lastDisplayedTab
+    })
   })
 
   useInstalledPluginRouteReconciliation({
@@ -73,6 +85,7 @@ export function useRightSidebarTabRouting({
 
   // Watch the displayed panel, including fallbacks for hidden stored tabs.
   useEffect(() => {
+    lastDisplayedTab = effectiveTab
     setRightSidebarEffectiveTab(effectiveTab)
   }, [effectiveTab, setRightSidebarEffectiveTab])
   useEffect(() => () => setRightSidebarEffectiveTab(null), [setRightSidebarEffectiveTab])

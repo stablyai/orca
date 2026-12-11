@@ -17,6 +17,7 @@ import {
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
+import { KeepRightSidebarTabSetting } from './KeepRightSidebarTabSetting'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
   getUsagePercentageDisplayEntry,
@@ -333,6 +334,8 @@ export function AppearanceWindowSidebarSection({
                   }
                 />
               </SearchableSetting>
+
+              <KeepRightSidebarTabSetting settings={settings} updateSettings={updateSettings} />
             </SettingsGroupSubsection>
           ) : null}
 
