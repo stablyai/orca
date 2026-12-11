@@ -126,7 +126,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
-  /** One bounded pass at host start to close finished task and quiet side chats. */
+  /** One bounded pass at host start to close finished task and quiet side chats, then the
+   *  detached wake of bot chats a restart held. */
   closeFinishedBotChatsOnStart?: () => void
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
