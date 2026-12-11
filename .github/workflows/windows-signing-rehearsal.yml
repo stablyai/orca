@@ -1207,7 +1207,7 @@ jobs:
             throw "Embedded uninstaller receipt '$receiptSha' !== signed uninstaller SHA-256 '$expectedUninstallerSha'."
           }
 
-          $7za = (node config/scripts/desktop-distribution/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+          $7za = (node config/scripts/archives/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($7za) -or -not (Test-Path -LiteralPath $7za -PathType Leaf)) {
             throw "Failed to resolve 7za for pre-submit installer inspection: $7za"
           }
