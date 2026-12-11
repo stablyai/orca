@@ -16,7 +16,7 @@ import type {
 
 import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import { ACP_SUBSTANTIVE_UPDATES } from './acp-session-update'
+import { ACP_SUBSTANTIVE_UPDATES, isAcpSubstantiveUpdate } from './acp-session-update'
 import {
   AcpProvisionalFailureNotices,
   type PendingAcpFailureNotice
@@ -29,14 +29,25 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
+function isEmptyAcpTextChunk(update: SessionUpdate): boolean {
+  return (
+    (update.sessionUpdate === 'agent_message_chunk' ||
+      update.sessionUpdate === 'agent_thought_chunk') &&
+    update.content.type === 'text' &&
+    update.content.text.length === 0
+  )
+}
+
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
+  private readonly substantiveOutputListeners = new Set<() => void>()
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
+  private retryActivityActive = false
   private lost?: Error
 
   constructor(
@@ -115,6 +126,64 @@ export class AcpTurnFailures {
           failureDetail: extension.failureDetail ?? extension.failure?.failureDetail
         })
       : []
+  }
+
+  /** Apply an extension-reported live activity update and track whether a retry banner is active. */
+  activityUpdate(
+    extension: AcpDialectNotification | undefined,
+    compacting: boolean
+  ): ProviderTimelineEvent[] {
+    if (compacting || extension?.disposition !== 'map' || extension.activity === undefined) {
+      return []
+    }
+    if (extension.activity === null) {
+      if (!this.retryActivityActive) {
+        return []
+      }
+      this.retryActivityActive = false
+      return [{ type: 'activity', text: null }]
+    }
+    this.retryActivityActive = Boolean(extension.activity.retry)
+    return [
+      {
+        type: 'activity',
+        text: extension.activity.text,
+        ...(extension.activity.retry ? { retry: extension.activity.retry } : {})
+      }
+    ]
+  }
+
+  onSubstantiveOutput(listener: () => void): () => void {
+    this.substantiveOutputListeners.add(listener)
+    return () => {
+      this.substantiveOutputListeners.delete(listener)
+    }
+  }
+
+  /** Clear active live retry activity once substantive non-retry turn output resumes. */
+  clearRetryActivityOnUpdate(update: SessionUpdate | undefined): ProviderTimelineEvent[] {
+    if (
+      update === undefined ||
+      update.sessionUpdate === 'user_message_chunk' ||
+      !isAcpSubstantiveUpdate(update, this.dialect) ||
+      isEmptyAcpTextChunk(update) ||
+      this.dialect.providerRetry?.(update) !== undefined
+    ) {
+      return []
+    }
+    for (const listener of this.substantiveOutputListeners) {
+      listener()
+    }
+    if (!this.retryActivityActive) {
+      return []
+    }
+    this.retryActivityActive = false
+    return [{ type: 'activity', text: null }]
+  }
+
+  clearTurn(turn: string): void {
+    this.retryActivityActive = false
+    this.provisional.clearTurn(turn)
   }
 
   /** Revise one retrying row per run of retry notices; any other turn content ends the run. */

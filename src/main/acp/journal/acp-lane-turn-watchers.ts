@@ -1,5 +1,5 @@
 export class AcpLaneTurnWatchers {
-  private readonly watchers = new Set<(opened: boolean) => void>()
+  private readonly watchers = new Set<(opened: boolean, turnId: string | null) => void>()
   private lastTurnId: string | null = null
   private closed = false
 
@@ -12,6 +12,22 @@ export class AcpLaneTurnWatchers {
         queueMicrotask(notify)
       }
     })
+  }
+
+  onChange(listener: (turnId: string | null) => void): () => void {
+    let last: string | null | undefined
+    const check = (_opened: boolean, turnId: string | null): void => {
+      if (turnId === last) {
+        return
+      }
+      last = turnId
+      listener(turnId)
+    }
+    this.watchers.add(check)
+    check(false, this.closed ? null : this.openTurnId())
+    return () => {
+      this.watchers.delete(check)
+    }
   }
 
   whenLeaves(turnId: string, signal?: AbortSignal): Promise<void> {
@@ -37,14 +53,14 @@ export class AcpLaneTurnWatchers {
     const opened = turnId !== null && turnId !== this.lastTurnId
     this.lastTurnId = turnId
     for (const check of this.watchers) {
-      check(opened)
+      check(opened, turnId)
     }
   }
 
   close(): void {
     this.closed = true
     for (const check of this.watchers) {
-      check(false)
+      check(false, null)
     }
     this.watchers.clear()
   }

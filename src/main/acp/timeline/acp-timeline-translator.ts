@@ -334,7 +334,7 @@ export class AcpTimelineTranslator {
   }
 
   private end(turn: string): void {
-    this.failures.provisional.clearTurn(turn)
+    this.failures.clearTurn(turn)
     this.ownership.end(turn)
     this.context.clearEmitted()
     if (this.activeTurn === turn) {

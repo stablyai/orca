@@ -19,7 +19,10 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionOptionChoice,
+  AgentSessionTurnRetryActivity
+} from '../../../shared/agent-session/agent-session-wire'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -171,6 +174,8 @@ export type AcpDialectNotification =
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
       threadGoal?: AcpThreadGoalReport
+      /** Live turn activity update (e.g. provider retry backoff); null clears it. */
+      activity?: { text: string; retry?: AgentSessionTurnRetryActivity } | null
     }
 
 /** Hook denial completes the turn rather than recording a user Stop. */

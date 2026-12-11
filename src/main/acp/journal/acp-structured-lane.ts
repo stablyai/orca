@@ -169,6 +169,9 @@ export class AcpStructuredLane {
     this.turnWatchers.onOpened(notify)
   }
 
+  onTurnChange = (listener: (turnId: string | null) => void): (() => void) =>
+    this.turnWatchers.onChange(listener)
+
   /** Resolves when the turn leaves or further writes become impossible. */
   whenTurnLeaves(turnId: string, signal?: AbortSignal): Promise<void> {
     return this.turnWatchers.whenLeaves(turnId, signal)
