@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
-const storeState = vi.hoisted(() => ({
-  current: { tabsByWorktree: {}, unifiedTabsByWorktree: {} } as Record<string, unknown>
+const storeState: { current: Record<string, unknown> } = vi.hoisted(() => ({
+  current: { tabsByWorktree: {}, unifiedTabsByWorktree: {} }
 }))
 vi.mock('@/store/index', () => ({
   useAppStore: { getState: () => storeState.current }
