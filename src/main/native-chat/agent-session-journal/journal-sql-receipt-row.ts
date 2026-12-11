@@ -15,6 +15,7 @@ export function receiptRow(operation: JournalSqlStoreOperation): JournalReceiptS
     case 'queue-resume':
     case 'queue-reopen':
     case 'queue-reopen-mark':
+    case 'queue-restart-release':
       return 'tombstone'
     case 'queue-insert':
     case 'queue-update':

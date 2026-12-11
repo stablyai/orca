@@ -121,6 +121,31 @@ export function replaceJournalDomainQueueRow(
   }
 }
 
+/**
+ * A person's card queued to steer a turn before a restart goes as an ordinary next message: the
+ * turn it meant is gone, and it must not join another, such as a mail turn. Like a hold reason the
+ * delivery mode is neither content nor state, so the revision and edit holds survive it.
+ */
+export function downgradeJournalDomainRestartSteers(
+  db: Database.Database,
+  target: Target,
+  since: number
+): string[] {
+  // Same terms as queuedBefore: no cursor, another epoch, or before the boundary.
+  return db
+    .prepare(`UPDATE journal_queue_cards SET payload_json=json_set(payload_json,'$.deliveryMode','queue')
+      WHERE session_id=?1 AND epoch=?2 AND state='waiting'
+        AND json_extract(payload_json,'$.deliveryMode')='steer'
+        AND COALESCE(json_extract(payload_json,'$.unattended'),0)=0
+        AND json_extract(payload_json,'$.body.from') IS NULL
+        AND (json_extract(payload_json,'$.queuedAt') IS NULL
+          OR json_extract(payload_json,'$.queuedAt.epoch')<>?2
+          OR json_extract(payload_json,'$.queuedAt.sequence')<?3)
+      RETURNING message_id`)
+    .all(target.sessionId, target.epoch, since)
+    .map((row) => String(row.message_id))
+}
+
 /** A hold reason is neither content nor state, so edit holds survive it. */
 export function holdJournalDomainQueueRow(
   db: Database.Database,

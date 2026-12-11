@@ -110,14 +110,19 @@ export async function wakeStructuredMailQueue(
   try {
     // Opened before the lane: an open takes the lane itself, and the lane is not re-entrant.
     const { journal } = await host.conversation(sessionId)
-    const lift = async (): Promise<void> => {
+    const lift = async (
+      options: Parameters<typeof liftStructuredQueueRestartHold>[2]
+    ): Promise<void> => {
       const fence = host.deps.store.getConversation(sessionId)?.currentFence
       if (fence !== undefined) {
-        await liftStructuredQueueRestartHold(journal, fence)
+        await liftStructuredQueueRestartHold(journal, fence, options)
       }
     }
     if (evictedIdle) {
-      await lift()
+      // With "Resume work after a restart" off, only other agents' mail goes on its own.
+      await lift(
+        host.deps.resumeWorkOnRestart?.() === true ? { automatic: true } : { onlyUnattended: true }
+      )
     } else {
       const lifted = await host.serialize(sessionId, async () => {
         // Rechecked on the lane: bots, the bot, or the workspace may have changed during the open.
@@ -127,7 +132,8 @@ export async function wakeStructuredMailQueue(
         ) {
           return false
         }
-        await lift()
+        // The writer refuses if a person's card is held after all.
+        await lift({ onlyUnattended: true })
         return true
       })
       if (!lifted) {

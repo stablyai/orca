@@ -222,6 +222,8 @@ export type StructuredAgentSessionHostDeps = {
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
+  /** "Resume work after a restart": on, Orca sends what a restart held once nothing else holds it. */
+  resumeWorkOnRestart?: () => boolean
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

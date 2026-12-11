@@ -232,7 +232,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     fence: (id) => deps.store.getConversation(id)?.currentFence,
     settle: async (id, open, fence, openedSince) => {
       await settleGoneStructuredAgentSessionGeneration(deps, id, open)
-      await recoverStructuredAgentSessionKeptOpen(open.journal, fence, openedSince)
+      await recoverStructuredAgentSessionKeptOpen(open.journal, fence, openedSince, deps)
     },
     logger: deps.logger
   })

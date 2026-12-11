@@ -185,6 +185,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       idleCompaction: {
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
+      resumeWorkOnRestart: () =>
+        context.requireStore().getSettings().nativeChatResumeWorkOnRestart === true,
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },

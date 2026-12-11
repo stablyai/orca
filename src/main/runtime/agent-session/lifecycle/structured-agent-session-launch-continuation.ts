@@ -15,6 +15,7 @@ import {
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
+import { releaseRestartHeldQueuesAtLaunch } from './structured-agent-session-launch-release-sweep'
 
 export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
   'trusted-local:launch-continuation'
@@ -60,6 +61,8 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
   /** Chats whose detached agent the terminal host idle-stopped after its work ended: not cut. */
   finishedWhileDetached?: () => ReadonlySet<string>
   rebindKeptAgent?: (sessionId: string) => Promise<KeptAgentRebind>
+  /** With the setting on, release what a restart alone held in every chat not skipped. */
+  releaseRestartHolds?: (skip: ReadonlySet<string>) => Promise<void>
 }
 
 function isExplicitlyClosedSession(
@@ -198,6 +201,12 @@ async function continueColdChats(
       )
     )
     const cut = await cutByLastRun(handedOff)
+    // A continued chat's own continuation releases it; a cut one left uncontinued, and one whose
+    // continuation was refused, unknown or pending, waits for the person.
+    const tried = answer.continued.map((outcome) => outcome.sessionId)
+    await deps.releaseRestartHolds?.(new Set([...kept, ...cut, ...tried])).catch((error) => {
+      console.warn('[agent-session] releasing queues a restart held failed', error)
+    })
     return { continued, answer, automatic: true, cutByLastRun: cut, ...unknownCut() }
   } finally {
     // Only this launch continues on its own what the last run cut; later launches leave it to a
@@ -239,7 +248,8 @@ export function structuredAgentSessionLaunchContinuationDeps(
           return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))
         },
         finishedWhileDetached: providerRelayChatsIdleStoppedThisRun,
-        rebindKeptAgent: host.mutations.rebindKeptAgent
+        rebindKeptAgent: host.mutations.rebindKeptAgent,
+        releaseRestartHolds: (skip) => releaseRestartHeldQueuesAtLaunch(host, skip)
       }
     : undefined
 }

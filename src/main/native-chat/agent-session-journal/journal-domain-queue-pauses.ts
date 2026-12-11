@@ -13,6 +13,7 @@ import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-input
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { downgradeJournalDomainRestartSteers } from './journal-domain-queue-rows'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
@@ -138,14 +139,15 @@ export function readJournalDomainQueuePauseContext(
 
 /** The command appends its own reopen event before the admission event. Every cause raises the
  *  reopen boundary, which older builds read; a close or split also raises the held one, which a
- *  restart release never lifts. */
+ *  restart release never lifts. A restart also makes earlier steers ordinary messages; their ids
+ *  are returned for the mark's event. */
 export function writeJournalDomainQueueReopenMark(
   db: Database.Database,
   target: Target,
   sequence: number,
   since: number,
   cause: JournalQueueReopenCause
-): void {
+): string[] {
   if (!db.isTransaction) {
     throw new Error('journal queue reopen requires its writer transaction')
   }
@@ -160,4 +162,5 @@ export function writeJournalDomainQueueReopenMark(
     throw new Error('journal queue reopen targets a retired chat epoch')
   }
   invalidateJournalDomainQueue(db, target, sequence)
+  return cause === 'restart' ? downgradeJournalDomainRestartSteers(db, target, start) : []
 }
