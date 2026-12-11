@@ -5,6 +5,11 @@ import {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 import {
+  recoverInterruptedGuardedFileOperation,
+  writeFileAtomicallyIfUnchanged
+} from '../../../filesystem/atomic-file-publication'
+import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
+import {
   grantCodexProjectTrust,
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
@@ -28,6 +33,25 @@ export function handleCodexProjectTrustRequest(
       case 'grant':
         grantCodexProjectTrust(request.configFiles, request.workspacePath, request.ledgerPath)
         return { id: request.id, ok: true }
+      case 'recoverSqliteHome':
+        recoverInterruptedGuardedFileOperation(request.configPath)
+        return { id: request.id, ok: true }
+      case 'guardDaemonSocket':
+        ensureCodexDaemonSocketGuard(request.runtimeHomePath)
+        return { id: request.id, ok: true }
+      case 'publishSqliteHome':
+        return {
+          id: request.id,
+          ok: true,
+          published: writeFileAtomicallyIfUnchanged(
+            request.configPath,
+            request.current,
+            request.next,
+            {
+              mode: 0o600
+            }
+          )
+        }
       case 'listOwnedConfigs':
         return {
           id: request.id,

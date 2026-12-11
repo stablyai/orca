@@ -26,10 +26,15 @@ export function runExclusivelyForCodexTrustConfig<T>(
     () => undefined
   )
   tailByTomlPath.set(key, tail)
-  void tail.then(() => {
+  return result.finally(() => {
     if (tailByTomlPath.get(key) === tail) {
       tailByTomlPath.delete(key)
     }
   })
-  return result
+}
+
+/** Synchronous callers defer while another task can write this config on a worker. */
+export function isCodexTrustConfigMutationBusy(tomlPath: string): boolean {
+  const key = normalizeRuntimePathForComparison(tomlPath)
+  return tailByTomlPath.has(key) && !heldKeys.getStore()?.has(key)
 }

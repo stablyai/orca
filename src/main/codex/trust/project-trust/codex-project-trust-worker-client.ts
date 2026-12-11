@@ -1,7 +1,13 @@
 import { join } from 'node:path'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
-import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
+import {
+  isCodexTrustConfigMutationBusy,
+  runExclusivelyForCodexTrustConfig
+} from '../toml/codex-trust-config-mutation-queue'
+import { writeSharedSqliteHome } from '../../history/shared-store/codex-account-sqlite-home-config'
+import { getGuardedOperationHeldPath } from '../../../filesystem/atomic-file-publication'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { spawnCodexProjectTrustWorker } from './codex-project-trust-worker-spawn'
 import { getAntigravityTrustLedgerPath } from '../../../agent-launch/trust/antigravity-workspace-trust-ownership'
 import type {
@@ -98,6 +104,57 @@ export async function runCodexHookPassOnTrustWorker(
           config: 'error' in result.config ? { error: toError(result.config.error) } : result.config
         }
       : {})
+  }
+}
+
+export function writeSharedSqliteHomeOffMain(
+  accountHome: string,
+  sqliteHome: string | null
+): Promise<void> {
+  const configPath = join(accountHome, 'config.toml')
+  return runExclusivelyForCodexTrustConfig(configPath, async () => {
+    try {
+      await writeSharedSqliteHome(
+        accountHome,
+        sqliteHome,
+        async (path, current, next) => {
+          const response = await request((id) => ({
+            id,
+            kind: 'publishSqliteHome',
+            configPath: path,
+            current,
+            next
+          }))
+          return response.published === true
+        },
+        recoverSqliteHomeIfHeld
+      )
+    } catch (error) {
+      await recoverSqliteHomeIfHeld(configPath)
+      throw error
+    }
+  })
+}
+
+export function deferCodexDaemonSocketGuardIfBusy(
+  runtimeHomePath: string
+): Promise<void> | undefined {
+  const configPath = join(runtimeHomePath, 'config.toml')
+  if (!isCodexTrustConfigMutationBusy(configPath)) {
+    return undefined
+  }
+  return runExclusivelyForCodexTrustConfig(configPath, async () => {
+    try {
+      await request((id) => ({ id, kind: 'guardDaemonSocket', runtimeHomePath }))
+    } catch (error) {
+      console.warn('[codex-config] Failed to apply the Codex daemon socket guard:', error)
+    }
+  })
+}
+
+async function recoverSqliteHomeIfHeld(configPath: string): Promise<void> {
+  if (await lstatIfPresent(getGuardedOperationHeldPath(configPath))) {
+    await request((id) => ({ id, kind: 'recoverSqliteHome', configPath }))
   }
 }
 

@@ -9,6 +9,7 @@ import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-acco
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
+import { deferCodexDaemonSocketGuardIfBusy } from '../../trust/project-trust/codex-project-trust-worker-client'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   getOrcaManagedCodexHomePath,
@@ -90,7 +91,12 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     if (!isSystemHome) {
       await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
       // Hook repair may skip or fail before its config mirror applies the guard.
-      ensureCodexDaemonSocketGuard(home)
+      const deferredGuard = deferCodexDaemonSocketGuardIfBusy(home)
+      if (deferredGuard) {
+        await deferredGuard
+      } else {
+        ensureCodexDaemonSocketGuard(home)
+      }
     }
   }
 
