@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import type { WorkerRequestTransport } from '../../worker-threads/worker-thread-transport'
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
 
+// Spawns and kills a real node child; a cold process start can exceed the default under load.
 it(
   'kills helper processes the worker still owns when the worker is terminated',
   { timeout: 10_000 },
