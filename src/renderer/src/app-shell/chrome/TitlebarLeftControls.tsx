@@ -167,6 +167,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </Tooltip>
           </>
         ) : (
+          // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client
+          // controls stay aligned with rail pages and the open sidebar.
           <div className="pl-2" />
         )}
         {showSidebar && !hasCustomTitleBar && showTitlebarAppName && (

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { forceDeleteLocalBranch } from './worktree-branch-removal'
+import { deleteBranchAfterWorktreeRemoval, forceDeleteLocalBranch } from './worktree-branch-removal'
 import { deleteBranchOfUnregisteredWorktree, removeWorktree } from './worktree-removal'
 
 const execFileAsync = promisify(execFile)
@@ -189,5 +189,144 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
 
     expect(await git(['branch', '--list', 'alias-branch'], repoPath)).toBe('')
     expect((await git(['rev-parse', 'refs/heads/target-branch'], repoPath)).trim()).toBe(head)
+  })
+
+  // Older clients classify these exact refusal bytes; the branch must survive each refusal.
+  it('refuses to force-delete a branch checked out in another worktree', async () => {
+    const head = (await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()
+
+    await expect(forceDeleteLocalBranch(repoPath, 'feature', head)).rejects.toHaveProperty(
+      'message',
+      'Local branch "feature" is checked out in another worktree.'
+    )
+    expect((await git(['rev-parse', '--verify', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('refuses to force-delete a branch that moved past its preserved commit', async () => {
+    const preservedHead = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'moved'], repoPath)
+    await git(['commit', '--allow-empty', '-qm', 'later'], repoPath)
+    await git(['branch', '-f', 'moved', 'HEAD'], repoPath)
+    const movedHead = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+
+    await expect(forceDeleteLocalBranch(repoPath, 'moved', preservedHead)).rejects.toThrow(
+      new Error(
+        'Local branch "moved" changed after the workspace was deleted. Review it before deleting it.'
+      )
+    )
+    expect((await git(['rev-parse', '--verify', 'refs/heads/moved'], repoPath)).trim()).toBe(
+      movedHead
+    )
+  })
+
+  it('deletes a squash-merged branch when live HEAD matches verifiedMergedBranch even when git merge proof fails', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-squash.git')
+    await git(['config', 'branch.feature.base', `refs/remotes/origin/${defaultBranch}`], repoPath)
+
+    await writeFile(join(worktreePath, 'shared.txt'), 'branch version\n')
+    await git(['add', 'shared.txt'], worktreePath)
+    await git(['commit', '-qm', 'feature commit'], worktreePath)
+    const prHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    // Simulate a squash commit on main with edits/conflict resolution so Git tree/patch proof cannot prove merge.
+    await writeFile(join(repoPath, 'shared.txt'), 'squashed and tweaked on main\n')
+    await git(['add', 'shared.txt'], repoPath)
+    await git(['commit', '-qm', 'squash PR (#42)'], repoPath)
+    await git(['push', '-q', 'origin', defaultBranch], repoPath)
+
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      verifiedMergedBranch: { branchName: 'feature', headOid: prHead }
+    })
+
+    expect(result).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
+    expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
+  })
+
+  it('preserves a squash-merged branch when a new local commit landed after the verified PR head', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-squash-moved.git')
+    await git(['config', 'branch.feature.base', `refs/remotes/origin/${defaultBranch}`], repoPath)
+
+    await writeFile(join(worktreePath, 'feature.txt'), 'in PR\n')
+    await git(['add', 'feature.txt'], worktreePath)
+    await git(['commit', '-qm', 'in PR'], worktreePath)
+    const prHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    await writeFile(join(worktreePath, 'extra.txt'), 'unpushed follow-up\n')
+    await git(['add', 'extra.txt'], worktreePath)
+    await git(['commit', '-qm', 'post-merge commit'], worktreePath)
+    const newHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    const result = await removeWorktree(repoPath, worktreePath, false, {
+      verifiedMergedBranch: { branchName: 'feature', headOid: prHead }
+    })
+
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head: newHead }
+    })
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(newHead)
+  })
+
+  it('preserves a branch when verifiedMergedBranch is absent or names a different branch', async () => {
+    await writeFile(join(worktreePath, 'wip.txt'), 'unmerged\n')
+    await git(['add', 'wip.txt'], worktreePath)
+    await git(['commit', '-qm', 'wip'], worktreePath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    await git(['worktree', 'remove', worktreePath], repoPath)
+
+    const noVerified = await deleteBranchAfterWorktreeRemoval(repoPath, 'feature', head, {})
+    expect(noVerified).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
+
+    const wrongBranch = await deleteBranchAfterWorktreeRemoval(repoPath, 'feature', head, {
+      verifiedMergedBranch: { branchName: 'other-branch', headOid: head }
+    })
+    expect(wrongBranch).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('never deletes default or protected branches even when passed a matching verifiedMergedBranch OID', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-protected.git')
+    // Detach the main worktree so the default branch is not checked out anywhere.
+    await git(['checkout', '-q', '--detach', 'HEAD'], repoPath)
+    const defaultHead = (await git(['rev-parse', `refs/heads/${defaultBranch}`], repoPath)).trim()
+    const assertProtected = async (branchName: string): Promise<void> => {
+      const result = await deleteBranchAfterWorktreeRemoval(repoPath, branchName, defaultHead, {
+        verifiedMergedBranch: { branchName, headOid: defaultHead }
+      })
+      expect(result).toEqual({
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
+        preservedBranch: { branchName, head: defaultHead }
+      })
+      expect((await git(['rev-parse', `refs/heads/${branchName}`], repoPath)).trim()).toBe(
+        defaultHead
+      )
+    }
+
+    await assertProtected(defaultBranch)
+
+    // init.defaultBranch must be protected even when main/master also exists.
+    await git(['branch', 'develop', defaultHead], repoPath)
+    await git(['config', 'init.defaultBranch', 'develop'], repoPath)
+    await assertProtected('develop')
+
+    // Slash-named remote HEAD (`my/fork/HEAD -> my/fork/trunk`) must also protect `trunk`.
+    await git(['branch', 'trunk', defaultHead], repoPath)
+    await git(['update-ref', 'refs/remotes/my/fork/trunk', defaultHead], repoPath)
+    await git(['symbolic-ref', 'refs/remotes/my/fork/HEAD', 'refs/remotes/my/fork/trunk'], repoPath)
+    await assertProtected('trunk')
   })
 })

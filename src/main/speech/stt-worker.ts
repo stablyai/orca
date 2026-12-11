@@ -4,6 +4,9 @@ import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-
 import { createTranscribeCppRecognizer } from './stt-transcribe-cpp-recognizer'
 import { connectSttWorkerParentPort } from './stt-worker-parent-port'
 import type { SttWorkerRequest } from './stt-worker-process'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+
+stripElectronJsFlagsFromExecArgv()
 
 // A desktop renderer's audio for one stream, posted straight here instead of through main.
 type AudioPortInput = {

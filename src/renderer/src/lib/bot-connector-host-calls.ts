@@ -22,6 +22,24 @@ import type {
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
 } from '../../../shared/connector-bot-github-contract'
+import type {
+  ConnectorDiscordDisconnectResponse,
+  ConnectorDiscordGuildsResponse,
+  ConnectorDiscordInstallResponse,
+  ConnectorDiscordJoinGuildResponse,
+  ConnectorDiscordPeopleResponse,
+  ConnectorDiscordState
+} from '../../../shared/connector-bot-discord-contract'
+import type {
+  ConnectorTelegramCheckPrivacyResult,
+  ConnectorTelegramClaimResult,
+  ConnectorTelegramDiagnosticsResult,
+  ConnectorTelegramFinishConnectResult,
+  ConnectorTelegramPairingPollResult,
+  ConnectorTelegramPairingStartResult,
+  ConnectorTelegramPeopleResult,
+  ConnectorTelegramState
+} from '../../../shared/connector-bot-telegram-contract'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource
@@ -45,6 +63,8 @@ export type ConnectorTripWait =
 const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
+
+export { call as connectorHostCall }
 
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
@@ -152,6 +172,55 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
     unlink: (args: { userId?: string } = {}) => call<undefined>(hostId, 'bots.github.unlink', args),
     setDefaultBot: (args: { botId: string | null; userId?: string }) =>
       call<undefined>(hostId, 'bots.github.setDefaultBot', args)
+  }
+}
+
+export function botDiscordCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call<ConnectorDiscordState>(hostId, 'bots.discord.state'),
+    install: () => call<ConnectorDiscordInstallResponse>(hostId, 'bots.discord.install'),
+    guilds: () => call<ConnectorDiscordGuildsResponse>(hostId, 'bots.discord.guilds'),
+    join: (args: { guildId: string }) =>
+      call<ConnectorDiscordJoinGuildResponse>(hostId, 'bots.discord.join', args),
+    people: (args: { guildId: string; query: string }) =>
+      call<ConnectorDiscordPeopleResponse>(hostId, 'bots.discord.people', args),
+    setDefaultBot: (args: { botId: string | null; guildId?: string; userId?: string }) =>
+      call<undefined>(hostId, 'bots.discord.setDefaultBot', args),
+    disconnect: (args: { guildId: string }) =>
+      call<ConnectorDiscordDisconnectResponse>(hostId, 'bots.discord.disconnect', args),
+    unlink: (args: { userId: string }) => call<undefined>(hostId, 'bots.discord.unlink', args)
+  }
+}
+
+export function botTelegramCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call<ConnectorTelegramState>(hostId, 'bots.telegram.state'),
+    startPairing: (args: { botId: string; replaceTelegramBotId?: string }) =>
+      call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
+    pollPairing: (args: { pairingId: string }) =>
+      call<ConnectorTelegramPairingPollResult>(hostId, 'bots.telegram.pollPairing', args),
+    cancelPairing: (args: { pairingId: string }) =>
+      call<undefined>(hostId, 'bots.telegram.cancelPairing', args),
+    clearWebhookAndConnect: (args: { pairingId: string }) =>
+      call<ConnectorTelegramFinishConnectResult>(
+        hostId,
+        'bots.telegram.clearWebhookAndConnect',
+        args
+      ),
+    connectToken: (args: { botId: string; token: string; replaceTelegramBotId?: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.connectToken', args),
+    claimState: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.claimState', args),
+    checkPrivacy: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramCheckPrivacyResult>(hostId, 'bots.telegram.checkPrivacy', args),
+    retry: (args: { telegramBotId: string }) =>
+      call<undefined>(hostId, 'bots.telegram.retry', args),
+    people: (args: { telegramBotId: string; query: string }) =>
+      call<ConnectorTelegramPeopleResult>(hostId, 'bots.telegram.people', args),
+    disconnect: (args: { botId: string; telegramBotId: string }) =>
+      call<undefined>(hostId, 'bots.telegram.disconnect', args),
+    exportDiagnostics: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramDiagnosticsResult>(hostId, 'bots.telegram.exportDiagnostics', args)
   }
 }
 
