@@ -16,5 +16,5 @@ export type StructuredAgentSessionModPanes = {
 }
 
 export type StructuredAgentSessionAdapterModPanes = {
-  modPanes?: StructuredAgentSessionModPanes
+  modPanes?: () => StructuredAgentSessionModPanes | undefined
 }

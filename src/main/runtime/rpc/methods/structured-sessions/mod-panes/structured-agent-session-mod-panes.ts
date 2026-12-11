@@ -28,7 +28,7 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
       // asked, and each says the current roster at once.
       const stops = host.deps.agents
         .registrations()
-        .flatMap(({ adapter }) => (adapter.modPanes ? [adapter.modPanes] : []))
+        .flatMap(({ adapter }) => adapter.modPanes?.() ?? [])
         .map((panes) => panes.subscribe(sessionId, emit))
       dispose = () => {
         for (const stop of stops) {
@@ -48,7 +48,7 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionModPaneResult> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const saved = host.deps.store.getRecord(sessionId)
-      const panes = saved && host.deps.agents.registration(saved.provider)?.adapter.modPanes
+      const panes = saved && host.deps.agents.registration(saved.provider)?.adapter.modPanes?.()
       return panes ? panes.act(sessionId, operation) : { status: 'unsupported' }
     }
   })

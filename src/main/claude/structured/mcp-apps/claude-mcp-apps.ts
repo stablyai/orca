@@ -3,11 +3,18 @@ import {
   type AgentJournalMcpApp
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
-import { claudeMcpToolIndex } from './claude-mcp-tool-index'
+import type { ClaudeSession } from '../claude-structured-session-state'
+import { claudeMcpToolIndex, claudeMcpToolName } from './claude-mcp-tool-index'
 
 // Without these the CLI lists no `_meta.ui` and can't read the app's document.
 const CLAUDE_MCP_APP_CAPABILITIES = ['mcp_tool_ui_meta_v1', 'mcp_read_resource_v1']
+// Without these an app's call would skip Claude's permission check or reach the model.
+const CLAUDE_MCP_APP_CALL_CAPABILITIES = [
+  'mcp_call_result_not_for_model_v1',
+  'mcp_call_check_permissions_v1'
+]
 export type ClaudeMcpAppSource = { mcp: ClaudeMcpControls; capabilities: readonly string[] }
 
 // Captures already made or under way, by tool use: a kept agent replays results it sent before.
@@ -96,5 +103,46 @@ export class ClaudeMcpAppCapture {
     )
     this.queue = run.catch(() => null).finally(() => this.queued--)
     return run
+  }
+}
+
+function liveMcp(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  sessionId: string
+): ClaudeMcpAppSource {
+  const session = sessions.get(sessionId)
+  const mcp = session?.connection.closed ? undefined : session?.connection.mcp
+  if (!session || !mcp) {
+    throw new Error('Claude is not running in this chat. Send a message to start it again.')
+  }
+  return { mcp, capabilities: session.capabilities }
+}
+
+/** An app reaches only its own server, through the Claude process that ran its tool. */
+export function createClaudeMcpApps(
+  sessions: ReadonlyMap<string, ClaudeSession>
+): StructuredAgentSessionMcpApps {
+  return {
+    callTool: async (sessionId, call) => {
+      const { mcp, capabilities } = liveMcp(sessions, sessionId)
+      if (!claudeSupportsMcpApps(capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)) {
+        throw new Error(
+          'This Claude Code version cannot run tools for apps. Update it to use this.'
+        )
+      }
+      const qualified = claudeMcpToolName(call.server, call.tool)
+      const entry = await claudeMcpToolIndex(mcp).lookup(qualified, true)
+      // Tool names fold to one Claude name (`foo.bar`, `foo_bar`), so the listed name must match too.
+      if (entry?.server !== call.server || entry.tool !== call.tool || !entry.callableByApp) {
+        throw new Error(`The app cannot call ${call.tool}.`)
+      }
+      const result = readMcpAppToolResult(await mcp.callTool(qualified, call.arguments))
+      if (!result) {
+        throw new Error(`${call.tool} returned no result.`)
+      }
+      return result
+    },
+    readResource: (sessionId, read) =>
+      liveMcp(sessions, sessionId).mcp.readResource(read.server, read.uri)
   }
 }
