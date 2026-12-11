@@ -475,6 +475,7 @@ orca linear comment edit <commentId> --body "Investigating the regression" --jso
 orca linear comment delete <commentId> --json
 orca linear attach --current --url https://example.com/repro --title "Repro" --json
 orca linear create --title "Flaky login test" --team ENG --priority high --json
+orca linear project create --name "Launch" --team ENG --target-date 2026-09-30 --json
 ```
 
 `comment edit` and `comment delete` target the exact Linear comment ID; `comment rm` is an alias for delete. Use `--body-file <path|->` with edit when the replacement text comes from a file or standard input.

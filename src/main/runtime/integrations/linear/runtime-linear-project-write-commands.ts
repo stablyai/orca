@@ -1,6 +1,6 @@
-import { LINEAR_SEARCH_MAX_LIMIT } from '../../../../shared/linear/agent-access'
 import { isLinearUuid } from '../../../../shared/linear/uuid'
 import {
+  createProjectForAgent as createLinearProjectForAgent,
   getProject as getLinearProject,
   listProjectsByExactName as listLinearProjectsByExactName,
   listProjects as listLinearProjects
@@ -9,9 +9,79 @@ import { listProjectTeams as listLinearProjectTeams } from '../../../linear/proj
 import { getViewerForWorkspaceOrThrow as getLinearViewerForWorkspaceOrThrow } from '../../../linear/teams/linear-team-queries'
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import type { LinearProjectSummary } from '../../../../shared/linear/project-types'
+import {
+  LINEAR_SEARCH_MAX_LIMIT,
+  LINEAR_WRITE_BODY_CAP,
+  type LinearProjectCreateRequest
+} from '../../../../shared/linear/agent-access'
+import type { LinearProjectCreateResult } from '../../../../shared/linear/agent-result-types'
+import { quotePosixShellUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { RuntimeLinearTeamWriteCommands } from './runtime-linear-team-write-commands'
 
 export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCommands {
+  async linearProjectCreateForAgents(
+    params: LinearProjectCreateRequest,
+    cancellation?: AbortSignal
+  ): Promise<LinearProjectCreateResult> {
+    if ((params.content?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
+      throw linearError('linear_body_too_large', 'Linear project body is too large.')
+    }
+    const name = params.name.trim()
+    const { result: project } = await this.runLinearAgentAction(
+      async (signal) => {
+        const teams = await Promise.all(
+          params.teamInputs.map((input) =>
+            this.resolveLinearTeamInput(input.trim(), params.workspaceId, signal)
+          )
+        )
+        const workspaceId = teams[0].workspaceId
+        if (teams.some((team) => team.workspaceId !== workspaceId)) {
+          throw linearError(
+            'linear_workspace_ambiguous',
+            "A project's teams must all be in one Linear workspace."
+          )
+        }
+        return { teamIds: [...new Set(teams.map((team) => team.id))], workspaceId }
+      },
+      ({ teamIds, workspaceId }, options) =>
+        createLinearProjectForAgent(
+          {
+            name,
+            description: params.description?.trim() || undefined,
+            content: params.content?.trim() || undefined,
+            teamIds,
+            priority: params.priority,
+            startDate: params.startDate,
+            targetDate: params.targetDate
+          },
+          workspaceId,
+          options
+        ),
+      ({ workspaceId }, cause) =>
+        linearError(
+          'linear_write_unconfirmed',
+          'Linear may have created the project, but Orca could not confirm it.',
+          {
+            nextSteps: [
+              `Run \`orca linear project list --query ${quotePosixShellUnlessPlain(name)} --workspace ${quotePosixShellUnlessPlain(workspaceId)} --json\` before retrying.`
+            ],
+            ...(cause ? { cause } : {})
+          }
+        ),
+      cancellation
+    )
+    return {
+      project: {
+        id: project.id,
+        name: project.name,
+        ...(project.url ? { url: project.url } : {}),
+        ...(project.workspaceId ? { workspaceId: project.workspaceId } : {}),
+        ...(project.workspaceName ? { workspaceName: project.workspaceName } : {}),
+        ...(project.teams ? { teams: project.teams } : {})
+      }
+    }
+  }
+
   public async resolveLinearCreateProject(
     input: string,
     team: { id: string; workspaceId: string },

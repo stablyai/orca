@@ -239,6 +239,10 @@ export type LinearAgentProjectSummary = {
   }[]
 }
 
+export type LinearProjectCreateResult = {
+  project: LinearAgentProjectSummary
+}
+
 export type LinearProjectListResult = {
   projects: LinearAgentProjectSummary[]
   truncated?: boolean

@@ -1,6 +1,7 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { LINEAR_MCP_COMMAND_SPECS } from './linear-mcp'
+import { LINEAR_PROJECT_COMMAND_SPECS } from './linear-project'
 
 export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
   ...LINEAR_MCP_COMMAND_SPECS,
@@ -81,17 +82,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'team', 'workspace'],
     examples: ['orca linear team labels --team ENG --json']
   },
-  {
-    path: ['linear', 'project', 'list'],
-    summary: 'List connected Linear projects',
-    usage:
-      'orca linear project list [--query <text>] [--limit <n>] [--workspace <id>|all] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'query', 'limit', 'workspace'],
-    examples: [
-      'orca linear project list --query launch --json',
-      'orca linear project list --workspace all --json'
-    ]
-  },
+  ...LINEAR_PROJECT_COMMAND_SPECS,
   {
     path: ['linear', 'list'],
     summary: 'List Linear issues for task triage',
