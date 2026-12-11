@@ -1,6 +1,8 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import type { StructuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
+import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 import { useMobileBackgroundTaskStops } from './use-mobile-background-task-stops'
 
 vi.mock('../../../../platform/haptics/haptics', () => ({ triggerSelection: vi.fn() }))
@@ -8,13 +10,21 @@ vi.mock('../../../../platform/haptics/haptics', () => ({ triggerSelection: vi.fn
 describe('useMobileBackgroundTaskStops', () => {
   it('keeps one session pending stop out of another session', async () => {
     let settle: () => void = () => {}
-    const stop = vi.fn(
+    const stop = vi.fn<MobileStructuredBackgroundTasks['stop']>(
       () => new Promise((resolve) => (settle = () => resolve({ status: 'rejected' })))
     )
     let latest!: ReturnType<typeof useMobileBackgroundTaskStops>
-    const view = { rows: [] } as never
+    const view: StructuredSessionBackgroundTasksView = {
+      show: true,
+      isMonitoring: false,
+      tasks: [],
+      settledTasks: [],
+      supportsStop: true,
+      offersStopAll: true,
+      incomplete: false
+    }
     function Probe({ sessionKey }: { sessionKey: string }): null {
-      latest = useMobileBackgroundTaskStops({ sessionKey, view, stop: stop as never })
+      latest = useMobileBackgroundTaskStops({ sessionKey, view, stop })
       return null
     }
     let renderer!: ReturnType<typeof create>
