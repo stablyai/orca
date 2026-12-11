@@ -16,6 +16,7 @@ import { structuredAgentSessionFirstFrameOptionState } from '../../../../shared/
 import { structuredAgentSessionOptionSnapshot } from '../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   structuredAgentSessionMessageSelection,
+  structuredAgentSessionMessageSendControl,
   structuredAgentSessionOptionView,
   structuredAgentSessionShownSnapshot
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
@@ -331,7 +332,16 @@ it('holds the settings level, carried to its model, for an unstarted Antigravity
   ).toMatchObject({ model: 'seeded', effort: 'seeded' })
   expect(antigravityCarriedLevel('ultra', ['low', 'high'])).toBeUndefined()
   // An answered, unstarted chat whose model is saved holds it too.
-  expect(shownEffort(await agySettingsState({ model: 'gemini-4-carbon' }))?.value).toBe('high')
+  const answered = structuredAgentSessionOptionView(
+    await agySettingsState({ model: 'gemini-4-carbon' }),
+    undefined,
+    {}
+  )
+  expect(shownEffort(answered)?.value).toBe('high')
+  // Created empty, it saved no level; its first message sends the one shown with its model.
+  expect(structuredAgentSessionMessageSendControl(answered, false)).toEqual({
+    selection: { model: 'gemini-4-carbon', effort: 'high' }
+  })
 })
 
 it('keeps the literal effort pick across model picks and shows it only under a model that lists it', async () => {
