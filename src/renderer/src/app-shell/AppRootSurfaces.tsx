@@ -110,6 +110,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
+  const blockingSurfaceVisible = useAppStore((s) => s.contextualToursBlockingSurfaceVisible)
 
   return (
     <>
@@ -270,7 +271,15 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
-        automaticAccountSwitchingCardOpen={onboardingGate.automaticAccountSwitchingCardOpen}
+        // Held, not dropped, while any dialog or tour is up, so it never mounts behind one.
+        automaticAccountSwitchingCardOpen={
+          onboardingGate.automaticAccountSwitchingCardOpen &&
+          activeModal === 'none' &&
+          !blockingSurfaceVisible &&
+          !hasSshCredentialRequest &&
+          !remoteServerUpdateDialogOpen &&
+          !activeContextualTourId
+        }
         onAutomaticAccountSwitchingCardClose={() =>
           onboardingGate.setAutomaticAccountSwitchingCardOpen(false)
         }

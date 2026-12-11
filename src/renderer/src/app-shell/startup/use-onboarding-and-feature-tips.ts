@@ -37,7 +37,6 @@ export function useOnboardingAndFeatureTips() {
   const featureInteractions = useAppStore((s) => s.featureInteractions)
   const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant)
   const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
-  const blockingSurfaceVisible = useAppStore((s) => s.contextualToursBlockingSurfaceVisible)
   const botsEnabled = useBotsEnabled()
   const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
   const actions = useAppStore(
@@ -147,10 +146,6 @@ export function useOnboardingAndFeatureTips() {
     }
 
     if (featureTipsDecision.kind === 'open-automatic-account-switching-card') {
-      // Confirmations outside activeModal publish this instead; the effect reruns once they close.
-      if (blockingSurfaceVisible) {
-        return
-      }
       promptedThisSessionRef.current = true
       // The card marks itself seen when it mounts, so a launch that never shows it doesn't use it up.
       setAutomaticAccountSwitchingCardOpen(true)
@@ -192,7 +187,6 @@ export function useOnboardingAndFeatureTips() {
   }, [
     activeModal,
     actions,
-    blockingSurfaceVisible,
     botsEnabled,
     chatUiLaunchTipVariant,
     featureTipCliInstalled,
