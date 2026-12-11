@@ -4,7 +4,7 @@ import {
   darkColors as paperDark,
   lightColors as paperLight,
   type UiColors
-} from '../ui/theme/tokens'
+} from '../ui/theme/color-tokens'
 
 // One palette per scheme; keep mobile on these instead of introducing inline colors.
 
