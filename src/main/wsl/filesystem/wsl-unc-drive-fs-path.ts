@@ -26,6 +26,22 @@ export function windowsFsPath(path: string, platform: NodeJS.Platform = process.
 }
 
 /**
+ * `windowsFsPath`, also for a drive mount spelled with an uppercase letter (`\mnt\C`): the
+ * bridge's movable test treats it as a drive mount case-insensitively, so it must map to `C:\`
+ * too, never fall back to the share. Host-side search and watching read drive mounts through this.
+ */
+export function windowsFsPathAnyDriveCase(
+  path: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const folded = path.replace(
+    /^([\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
+    (_match, prefix: string, letter: string) => `${prefix}${letter.toLowerCase()}`
+  )
+  return wslUncDriveFsPath(folded, platform) ?? path
+}
+
+/**
  * realpath that resolves a UNC drive-mount path through its drive and answers in the caller's UNC
  * spelling, so allow-list checks against UNC roots are unchanged.
  */

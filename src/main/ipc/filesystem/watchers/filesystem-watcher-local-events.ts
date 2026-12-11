@@ -20,7 +20,7 @@ import {
   subscribeViaWatcherProcess
 } from '../watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath, rebaseWatcherEvents } from './filesystem-watcher-paths'
-import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { windowsFsPathAnyDriveCase } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
@@ -109,7 +109,7 @@ async function tryStatIsDirectory(
         return undefined
       }
       // A drive-mount spelling (`\\wsl.localhost\<d>\mnt\c\x`) is statted through its drive.
-      return (await statWithoutArchiveLock(windowsFsPath(filePath))).isDirectory()
+      return (await statWithoutArchiveLock(windowsFsPathAnyDriveCase(filePath))).isDirectory()
     } finally {
       release()
     }
