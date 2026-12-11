@@ -11,22 +11,16 @@ import {
 } from './rust-pty-host-endpoint'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
 import {
-  getLastRustPtyHostLaunchStatus,
   isRustPtyHostStartupTimeoutError,
   recordRustPtyHostLaunchStatus,
-  resetRustPtyHostLaunchStatus,
-  setRustPtyHostLaunchObserver,
-  type RustPtyHostLaunchReason,
-  type RustPtyHostLaunchStatus
+  resetRustPtyHostLaunchStatus
 } from './rust-pty-launch-status'
 
 export {
   getLastRustPtyHostLaunchStatus,
-  setRustPtyHostLaunchObserver,
-  type RustPtyHostLaunchReason,
-  type RustPtyHostLaunchStatus
-}
-
+  setRustPtyHostLaunchObserver
+} from './rust-pty-launch-status'
+export type { RustPtyHostLaunchReason, RustPtyHostLaunchStatus } from './rust-pty-launch-status'
 export type { DetachedRustPtyHostOptions }
 export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
@@ -132,10 +126,10 @@ export async function getSharedRustPtyHostClient(options?: {
       try {
         if (detachedRuntimeDir) {
           const endpoint = resolveDetachedRustPtyHostEndpoint(detachedRuntimeDir)
-          await ensureDetachedRustPtyHostServer(endpoint, binaryPath, {
-            wrapLaunch: detachedHostOptions.wrapLaunch
-          })
           try {
+            await ensureDetachedRustPtyHostServer(endpoint, binaryPath, {
+              wrapLaunch: detachedHostOptions.wrapLaunch
+            })
             client = await RustPtyHostClient.connectDetached({
               endpoint,
               binaryPath,
@@ -143,21 +137,24 @@ export async function getSharedRustPtyHostClient(options?: {
               onClosed: () => clearSharedClient(client)
             })
           } catch (error) {
+            if (options?.skipPrivateFallback) {
+              return noClient(true)
+            }
             if (
               !(error instanceof Error) ||
               !error.message.includes('controller_already_connected')
             ) {
-              throw error
-            }
-            if (options?.skipPrivateFallback) {
-              return noClient(true)
+              console.warn(
+                '[rust-pty-host] Detached host unavailable; falling back to private Rust host:',
+                error instanceof Error ? error.message : String(error)
+              )
             }
             client = new RustPtyHostClient(binaryPath, () => clearSharedClient(client))
           }
         } else {
           client = new RustPtyHostClient(binaryPath, () => clearSharedClient(client))
         }
-        const ok = await client.ping(3_000)
+        const ok = await client.ping(5_000)
         if (!ok || epoch !== shutdownEpoch) {
           sawTimeout ||= !ok
           await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: !ok }))
@@ -284,9 +281,9 @@ export async function shutdownSharedRustPtyHostClient(options?: {
       if (!(await target.shutdownIfIdle()) && !target.isClosed) {
         await target.detach()
       }
-      return
+    } else {
+      await target.shutdown()
     }
-    await target.shutdown()
   })
 }
 

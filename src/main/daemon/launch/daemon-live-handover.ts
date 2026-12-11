@@ -19,8 +19,8 @@ import type { DaemonProcessHandle } from './daemon-spawner'
 
 export { liveHandoverDeclineReason }
 
-const HANDOVER_CONNECT_TIMEOUT_MS = 3_000
-const HANDOVER_RPC_TIMEOUT_MS = 10_000
+const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
+const HANDOVER_RPC_TIMEOUT_MS = 15_000
 
 function trackHandover(outcome: 'handover_succeeded' | 'fallback_node'): void {
   trackRustNativeDaemonLaunch({
