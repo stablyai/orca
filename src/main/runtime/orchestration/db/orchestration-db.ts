@@ -99,7 +99,7 @@ class OrchestrationDbCore {
       PRAGMA synchronous = NORMAL;
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
-      PRAGMA cache_size = -32768;
+      PRAGMA cache_size = -8192;
     `)
     createTables.call(this as unknown as OrchestrationDb)
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
