@@ -106,6 +106,10 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
       if (!current) {
         return null
       }
+      // A redraw moved it to another slot: what the asked-for slot last showed is still this.
+      if (image.slot) {
+        latest.set(image.slot, current)
+      }
       // An image that failed to load is not stepped to, but one that fails while open keeps its place so the reader can step away.
       const images = drawn.filter((other) => other === current || !failed(other))
       const at = images.indexOf(current)

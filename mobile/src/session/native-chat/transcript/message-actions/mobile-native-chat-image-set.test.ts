@@ -124,5 +124,22 @@ it('follows an open image through a redraw of its row, but never swaps it for th
   removeBesideAgain()
   removeOpenAgain()
   expect(set.place(open)).toBeNull()
-  expect(set.latest(open)).toBe(open)
+  expect(set.latest(open)).toBe(openAgain)
+})
+
+it('keeps bytes that arrived after a redraw when the row is then trimmed', () => {
+  const set = createMobileNativeChatImageSet()
+  const reading = { uri: null, label: 'shot', slot: { occurrence: 'row-1:/host/shot.png' } }
+  set.add(reading, nodeAt(1))()
+  const read = {
+    uri: 'data:image/png;base64,BB',
+    label: 'shot',
+    slot: { occurrence: 'row-1:/host/shot.png' }
+  }
+  const removeRead = set.add(read, nodeAt(1))
+  expect(set.place(reading)?.current).toBe(read)
+
+  removeRead()
+  expect(set.place(reading)).toBeNull()
+  expect(set.latest(reading)).toBe(read)
 })
