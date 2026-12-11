@@ -1,4 +1,7 @@
-import { pickTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  isChatOnlyTuiAgent,
+  pickTuiAgent
+} from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { newAgentLaunchesMayOpenChats } from '@/runtime/native-chat/local-sessions/local-structured-chats'
 import { acquireAgentLaunchChoices } from '../../../agent-session/launch/inventory/host-chat-program-acquisition'
 import { useAppStore } from '@/store/index'
@@ -33,7 +36,11 @@ function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost |
   const preferences = readAgentLaunchPreferencesForWorktree(state, worktreeId)
   const chosen = preferences.defaultTuiAgent
   // Why: only a saved agent asks for a chat here; Auto must not turn catalog order into a launch (#36594).
-  if (!chosen || chosen === 'blank' || !newAgentLaunchesMayOpenChats(state.settings)) {
+  if (
+    !chosen ||
+    chosen === 'blank' ||
+    (!newAgentLaunchesMayOpenChats(state.settings) && !isChatOnlyTuiAgent(chosen))
+  ) {
     return undefined
   }
   // Why: an unresolved owner is an unknown host, not the local machine.

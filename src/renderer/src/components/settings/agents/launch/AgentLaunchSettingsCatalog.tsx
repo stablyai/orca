@@ -5,6 +5,7 @@ import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpda
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
 import {
   agentChatPermissionModes,
+  isNativeChatAgent,
   savedChatPermissionMode
 } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
@@ -41,7 +42,10 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  isChatOnlyTuiAgent,
+  isTuiAgentEnabled
+} from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   readChatProgram,
@@ -59,6 +63,8 @@ import { AgentDetectionCatalog } from '@/components/settings/agents/launch/Agent
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from '@/components/agent/launch-settings/codex-session-source-home-control'
+import { CustomAcpAgentIdentityInputs } from './CustomAcpAgentIconInput'
+import { pinAssistant } from '@/components/assistants/assistant-actions'
 import { buildAgentOpensAs } from '@/lib/agent-session/launch/native-chat-provider-choice'
 import {
   AgentChatRuntimeArea,
@@ -215,9 +221,10 @@ export function AgentLaunchSettingsCatalog({
     agent: (typeof catalog)[number],
     isDetected: boolean
   ): AgentCatalogRowProps => ({
-    cliUpdate: isDetected ? (
-      <AgentCliUpdateButton detectionTarget={detectionTarget} agent={agent.id} />
-    ) : undefined,
+    cliUpdate:
+      isDetected && !isChatOnlyTuiAgent(agent.id) ? (
+        <AgentCliUpdateButton detectionTarget={detectionTarget} agent={agent.id} />
+      ) : undefined,
     agentId: agent.id,
     label: agent.label,
     homepageUrl: agent.homepageUrl,
@@ -294,25 +301,40 @@ export function AgentLaunchSettingsCatalog({
     sessionSourceHome:
       local && isDetected && agent.id === 'codex'
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
-        : undefined
+        : undefined,
+    onPinAsAssistant:
+      // An agent whose chat runs without its CLI can be pinned too.
+      local && (isDetected || chatOnly.has(agent.id)) && isNativeChatAgent(agent.id)
+        ? () => void pinAssistant(agent.id)
+        : undefined,
+    nameControl:
+      local && agent.id === 'custom-acp' ? (
+        <CustomAcpAgentIdentityInputs settings={local.settings} />
+      ) : undefined
   })
   const rowProps = (
     agent: (typeof catalog)[number],
     listedInstalled: boolean
   ): AgentCatalogRowProps => {
-    const isDetected = listedInstalled && detectedIds?.has(agent.id) === true
+    // A chat-only agent has no CLI to detect; once its program runs, it edits like a detected one.
+    const isDetected =
+      listedInstalled &&
+      (detectedIds?.has(agent.id) === true ||
+        (isChatOnlyTuiAgent(agent.id) && chatOnly.has(agent.id)))
     return {
       ...cliRowProps(agent, isDetected),
-      opensAs: local
-        ? buildAgentOpensAs({
-            agent: agent.id,
-            cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
-            chatProgramHere: chatOnly.has(agent.id),
-            settings: local.settings,
-            updateSettings: local.updateSettings,
-            includeDisabled: true
-          })
-        : undefined,
+      // A chat-only agent has nothing to choose between.
+      opensAs:
+        local && !isChatOnlyTuiAgent(agent.id)
+          ? buildAgentOpensAs({
+              agent: agent.id,
+              cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
+              chatProgramHere: chatOnly.has(agent.id),
+              settings: local.settings,
+              updateSettings: local.updateSettings,
+              includeDisabled: true
+            })
+          : undefined,
       reserveOpensAsSlot: Boolean(local),
       chatRuntime:
         chatAgents.includes(agent.id) &&

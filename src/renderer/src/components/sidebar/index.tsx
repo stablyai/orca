@@ -1,3 +1,4 @@
+import { SidebarAssistantsSection } from '@/components/assistants/SidebarAssistantsSection'
 import React, { useEffect, useMemo } from 'react'
 import {
   DndContext,
@@ -336,6 +337,7 @@ function Sidebar({
                 <SidebarContentViewport>
                   {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
                   {activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />}
+                  {sidebarBody === 'agents' ? null : <SidebarAssistantsSection />}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}
                 </SidebarContentViewport>
                 <SidebarSectionDragOverlay sidebarStyle={leftSidebarStyle} />

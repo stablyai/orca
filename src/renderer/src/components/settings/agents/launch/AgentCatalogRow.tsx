@@ -58,6 +58,10 @@ export type AgentCatalogRowProps = {
   onSaveArgs: (value: string) => void | Promise<void>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
   sessionSourceHome?: AgentSessionSourceHomeControl
+  /** Shown first in a detected agent's details, e.g. the Custom ACP agent's name. */
+  nameControl?: React.ReactNode
+  /** Pins this chat agent to the sidebar's Assistants; absent where it can't run as a chat. */
+  onPinAsAssistant?: () => void
   environmentNames?: readonly string[]
   /** Absent for agents without a configurable permission mode on this host. */
   permission?: AgentRowPermission
@@ -99,6 +103,8 @@ export function AgentCatalogRow({
   onSaveArgs,
   onSaveEnv,
   sessionSourceHome,
+  nameControl,
+  onPinAsAssistant,
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
@@ -271,6 +277,11 @@ export function AgentCatalogRow({
                   <ExternalLink className="ml-auto size-3" />
                 </a>
               </DropdownMenuItem>
+              {onPinAsAssistant ? (
+                <DropdownMenuItem onSelect={onPinAsAssistant}>
+                  {t('assistants.pin', 'Pin to sidebar…')}
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
           <AgentRowDetailsToggle
@@ -317,6 +328,7 @@ export function AgentCatalogRow({
           )}
           {isDetected && (
             <div>
+              {nameControl && <div className="mb-2">{nameControl}</div>}
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
                 defaultCmd={defaultCmd}

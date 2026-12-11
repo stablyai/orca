@@ -1,3 +1,4 @@
+import { noteCustomAcpAgentInfo } from '../../../custom-acp/custom-acp-agent-name-sync'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
@@ -85,6 +86,7 @@ export async function initializeAcpStructuredSession(
   const initialized = await connection.initialize()
   assertStarting()
   observeAcpForkSupport(spec.agent, initialized)
+  noteCustomAcpAgentInfo(spec.agent, initialized.agentInfo)
   const sessionMetaRefused = Boolean(
     launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
   )

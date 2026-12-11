@@ -82,6 +82,8 @@ export type TuiAgentConfig = {
   ctrlEnterEncoding?: 'csi-u'
   /** Agent paints early OSC 10/11 color replies as composer text (#12112, #51192). */
   suppressOscColorQueryReplies?: true
+  /** No terminal CLI: never probed on PATH, offered only as a native chat. */
+  chatOnly?: true
 }
 
 /** Authoring form: `launchCmd` and `expectedProcess` default to `detectCmd` (true for most agents). */

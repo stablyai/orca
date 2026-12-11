@@ -1,4 +1,16 @@
 {
+  "assistants": {
+    "actionFailed": "Assistant action failed",
+    "toggleChats": "Show {{name}} chats",
+    "newChat": "New chat with {{name}}",
+    "actions": "{{name}} actions",
+    "unpin": "Remove from sidebar",
+    "noChats": "No chats yet",
+    "chatsFailed": "Couldn't load chats. Retry",
+    "untitledChat": "New chat",
+    "title": "Assistants",
+    "pin": "Pin to sidebar…"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -1497,6 +1509,16 @@
       "chatUnavailableOnWindows": "{{value0}} Chat isn't available on Windows yet, so {{value0}} opens in a terminal on this host. Chats on a macOS or Linux host still work.",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "chatCommandTerminalOnly": "The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.",
+      "customAcpName": "Name",
+      "customAcpNameFailed": "Couldn't save the name",
+      "customAcpIcon": "Icon",
+      "customAcpIconChoose": "Choose image…",
+      "customAcpIconRemove": "Remove",
+      "customAcpIconFailed": "Couldn't save the icon",
+      "customAcpIconErrors": {
+        "unsupported": "Agent icons must be PNG, JPEG, SVG or WebP files.",
+        "tooLarge": "Agent icon image must be 256KB or smaller."
+      },
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
@@ -3493,7 +3515,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "custom_acp_label": "Custom ACP agent"
         },
         "skill": {
           "cli": {

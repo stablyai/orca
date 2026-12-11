@@ -21,7 +21,7 @@ import type { StructuredAgentCreateSupportReason } from '../../shared/agent-sess
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import { chatSurfaceRefusal, refuseChatOnlyTerminal } from './agent-launch-surface-refusal'
 import {
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
@@ -83,7 +83,13 @@ const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunc
   }
 
 /** Apply shared feasibility policy to facts available before resolving the workspace. */
-export function decideAgentLaunchMode(args: {
+export function decideAgentLaunchMode(
+  args: Parameters<typeof decideLaunchMode>[0]
+): AgentLaunchModeReceipt {
+  return refuseChatOnlyTerminal(args.placement.agent, () => decideLaunchMode(args))
+}
+
+function decideLaunchMode(args: {
   placement: AgentLaunchModePlacement
   settings: AgentLaunchModeSettings | null | undefined
   terminalOnly?: boolean
@@ -197,7 +203,10 @@ export async function resolveAgentLaunchModeOnHost(
   const support = await readStructuredCreateSupport(runtime, place, agent, lineage)
   const settlement = context ? { ...context, agent } : undefined
   try {
-    return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
+    // An unknown or refused host must not hand a chat-only agent to a terminal.
+    return refuseChatOnlyTerminal(agent, () =>
+      downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
+    )
   } catch (error) {
     throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
   }
@@ -245,17 +254,20 @@ export function downgradeAgentLaunchModeForStructuredRefusal(
   vocabulary: AgentLaunchModeVocabulary,
   context?: AgentLaunchModeSettlement
 ): AgentLaunchModeReceipt {
-  const preference = chatPreferenceOf(receipt)
-  const fallback = unavailableLaunchMode(
-    'structured_unsupported_on_host',
-    vocabulary,
-    preference,
-    context
-  )
-  return {
-    ...fallback,
-    detail: `${preferenceLead(preference)}, but the host refused to create one here; started ${vocabulary.terminal} instead.`
-  }
+  // A chat-only agent the host refused to start as a chat gets no terminal either.
+  return refuseChatOnlyTerminal(context?.agent, () => {
+    const preference = chatPreferenceOf(receipt)
+    const fallback = unavailableLaunchMode(
+      'structured_unsupported_on_host',
+      vocabulary,
+      preference,
+      context
+    )
+    return {
+      ...fallback,
+      detail: `${preferenceLead(preference)}, but the host refused to create one here; started ${vocabulary.terminal} instead.`
+    }
+  })
 }
 
 /** Phase is derived from successful materialization, never from a support lookup's availability. */
@@ -285,10 +297,7 @@ function unavailableLaunchMode(
   detailOverride?: string
 ): AgentLaunchModeReceipt {
   if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
-    throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
-      reason
-    )
+    throw chatSurfaceRefusal(context.agent, detailOverride ?? DOWNGRADE_DETAIL[reason], reason)
   }
   return downgraded(reason, vocabulary, preference, detailOverride)
 }
