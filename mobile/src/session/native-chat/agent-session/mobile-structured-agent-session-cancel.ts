@@ -14,6 +14,8 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
+import { structuredStateOwner } from '../transcript/persistence/mobile-native-chat-transcript-writer'
+import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
@@ -24,11 +26,21 @@ export function pendingStructuredPromptIdentity(
   return prompt ? { itemId: prompt.itemId, expectedRevision: prompt.revision } : undefined
 }
 
+function reducedFor(
+  state: StructuredAgentSessionState,
+  key: string | null,
+  client: RpcClient | null
+): boolean {
+  const owner = structuredStateOwner(state)
+  return owner !== undefined && owner.key === key && owner.client === client
+}
+
 export async function requestMobileStructuredAgentSessionCancel(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
   stateRef: { readonly current: StructuredAgentSessionState }
+  sessionKey?: string | null
   promptCancelSupported: boolean | null
   prompt?: PromptIdentity
   /** Whether the host answers a repeated Stop of a turn quietly; null until the status probe answers. */
@@ -46,6 +58,19 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
   const turnId = runningStructuredAgentSessionTurnId(current)
   // Check the capability before fields enter the fingerprint.
   const prompt = args.prompt && args.promptCancelSupported === true ? args.prompt : undefined
+  if (
+    args.prompt &&
+    awaitingCurrentRequestsAuthority(current) &&
+    (!prompt ||
+      current.requestMarker?.sessionId !== sessionId ||
+      (args.sessionKey !== undefined && !reducedFor(current, args.sessionKey, client)) ||
+      !actionableStructuredPrompts(current).some(
+        (item) => item.itemId === prompt.itemId && item.revision === prompt.expectedRevision
+      ))
+  ) {
+    onSendError('Stop not sent')
+    return false
+  }
   // Conversation Stop also covers un-echoed sends; card Cancel must still name its originating turn.
   const unnamed = args.hostStopsConversation === true && !args.prompt
   // A card with no running turn names only itself; the host routes it.
@@ -114,10 +139,11 @@ export function useMobileStructuredRequestCancel(args: {
   sessionId: string | null
   enabled: boolean
   hostSupport: StructuredAgentSessionHostSupport | null
+  sessionKey: string | null
   stateRef: { readonly current: StructuredAgentSessionState }
   onSendError: (message: string) => void
 }): (prompt?: PromptIdentity) => Promise<boolean> {
-  const { client, enabled, hostSupport, onSendError, sessionId, stateRef } = args
+  const { client, enabled, hostSupport, onSendError, sessionId, sessionKey, stateRef } = args
   const promptCancelSupported = hostSupport?.promptCancel ?? null
   const hostAnswersRepeatedStops = hostSupport?.quietRepeatedStop ?? null
   const hostStopsConversation = hostSupport?.conversationStop ?? null
@@ -137,6 +163,7 @@ export function useMobileStructuredRequestCancel(args: {
         prompt,
         promptCancelSupported,
         sessionId,
+        sessionKey,
         stateRef
       }),
     [
@@ -148,6 +175,7 @@ export function useMobileStructuredRequestCancel(args: {
       onSendError,
       promptCancelSupported,
       sessionId,
+      sessionKey,
       stateRef
     ]
   )

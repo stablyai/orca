@@ -6,6 +6,7 @@ import {
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
 } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { currentRequestsRetained } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import {
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS
@@ -244,14 +245,43 @@ export function reduceStructuredChatState(
     savedAt !== undefined && live
       ? { ...previous, working: undefined, latestTurn: undefined, actionablePromptIds: undefined }
       : previous
-  const next = reduceStructuredAgentSession(base, action, receivedAt)
-  if (next === base) {
+  const reduced = reduceStructuredAgentSession(base, action, receivedAt)
+  if (reduced === base) {
     return previous
   }
+  // Disk-restored rows were never confirmed by this host and must not stand in for currentRequests until replaced.
+  const fromDisk = savedAt !== undefined || diskRowStates.has(previous)
+  const next =
+    fromDisk && currentRequestsRetained(reduced) ? { ...reduced, currentRequests: [] } : reduced
   if (savedAt !== undefined && !live) {
     unconfirmedStates.set(next, savedAt)
   }
+  const replacesRows =
+    action.type === 'history-page' ||
+    (action.type === 'event' && (action.event.type === 'snapshot' || action.event.type === 'reset'))
+  if (fromDisk && !replacesRows) {
+    diskRowStates.add(next)
+  }
   return next
+}
+
+const diskRowStates = new WeakSet<StructuredAgentSessionState>()
+
+const stateOwners = new WeakMap<StructuredAgentSessionState, { key: string; client: unknown }>()
+
+export function keyedStructuredState(
+  state: StructuredAgentSessionState,
+  key: string,
+  client: unknown
+): StructuredAgentSessionState {
+  stateOwners.set(state, { key, client })
+  return state
+}
+
+export function structuredStateOwner(
+  state: StructuredAgentSessionState
+): { key: string; client: unknown } | undefined {
+  return stateOwners.get(state)
 }
 
 /** The copy a live structured state is stored as: its journal, saved now. */

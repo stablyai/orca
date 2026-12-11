@@ -39,6 +39,7 @@ import {
 } from '../transcript/ingestion/use-mobile-older-page-loader'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import {
+  keyedStructuredState,
   reduceStructuredChatState,
   noteChatTranscript,
   storedStructuredSessionState,
@@ -125,7 +126,7 @@ export function useMobileStructuredAgentState(
         }
         const updated = new Map(current)
         updated.delete(sessionKey)
-        updated.set(sessionKey, next)
+        updated.set(sessionKey, keyedStructuredState(next, sessionKey, client))
         while (updated.size > MAX_RETAINED_SESSION_STATES) {
           const oldest = updated.keys().next().value
           if (oldest === undefined) {
@@ -136,7 +137,7 @@ export function useMobileStructuredAgentState(
         return updated
       })
     },
-    [sessionKey]
+    [client, sessionKey]
   )
   useEffect(() => {
     supersede()

@@ -21,7 +21,7 @@ import { structuredAgentSessionStopControl } from '../../../../../../shared/agen
 import type { AgentSessionPromptResponse } from '../../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import {
   respondToStructuredAgentSessionPrompt,
-  cancelStructuredAgentSessionPrompt
+  structuredPromptCancel
 } from '../../prompts/structured-agent-session-prompt-response'
 import {
   pendingStructuredSessionPrompts,
@@ -307,8 +307,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendsQueue: structuredAgentSessionSendQueues(queue),
     /** What a plain send does now, and whether its alternate would send any differently. */
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
-    cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>
-      cancelStructuredAgentSessionPrompt(admit(), turnId, prompt),
+    cancel: structuredPromptCancel({ admit, sessionId, target, capturePresentation }),
     stopBackgroundTask: (taskId?: string) =>
       stopStructuredAgentSessionBackgroundTask(mutate, taskId),
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
