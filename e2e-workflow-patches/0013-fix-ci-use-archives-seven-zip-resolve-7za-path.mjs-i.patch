@@ -1,0 +1,26 @@
+From 7c8daf2cfb80e7b6b358f882db4be80e32f8b329 Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 15:27:33 -0800
+Subject: [PATCH] fix(ci): use archives/seven-zip/resolve-7za-path.mjs in
+ rehearsal pre-submit check
+
+---
+ .github/workflows/windows-signing-rehearsal.yml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/.github/workflows/windows-signing-rehearsal.yml b/.github/workflows/windows-signing-rehearsal.yml
+index 6acc27b944a..64d62e05d8f 100644
+--- a/.github/workflows/windows-signing-rehearsal.yml
++++ b/.github/workflows/windows-signing-rehearsal.yml
+@@ -1207,7 +1207,7 @@ jobs:
+             throw "Embedded uninstaller receipt '$receiptSha' !== signed uninstaller SHA-256 '$expectedUninstallerSha'."
+           }
+ 
+-          $7za = (node config/scripts/desktop-distribution/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
++          $7za = (node config/scripts/archives/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+           if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($7za) -or -not (Test-Path -LiteralPath $7za -PathType Leaf)) {
+             throw "Failed to resolve 7za for pre-submit installer inspection: $7za"
+           }
+-- 
+2.55.0.windows.3
+
