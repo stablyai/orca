@@ -39,6 +39,8 @@ export function createPureClientDesktopOverlaySync(
     })
 
   let lastSeenPages: AppState['browserPagesByWorkspace'] | null = null
+  let lastSeenHandles: AppState['remoteBrowserPageHandlesByPageId'] | null = null
+  let lastSeenAnnotations: AppState['browserAnnotationsByPageId'] | null = null
   let lastSeenBrowserTabs: AppState['browserTabsByWorktree'] | null = null
   let lastSeenOpenFiles: AppState['openFiles'] | null = null
   let lastSeenDrafts: AppState['editorDrafts'] | null = null
@@ -105,11 +107,15 @@ export function createPureClientDesktopOverlaySync(
     if (
       pendingState !== null ||
       state.browserPagesByWorkspace !== flushedPages ||
+      state.remoteBrowserPageHandlesByPageId !== flushedHandles ||
+      state.browserAnnotationsByPageId !== flushedAnnotations ||
       state.browserTabsByWorktree !== flushedBrowserTabs ||
       state.openFiles !== flushedOpenFiles ||
       state.editorDrafts !== flushedDrafts
     ) {
       lastSeenPages = state.browserPagesByWorkspace
+      lastSeenHandles = state.remoteBrowserPageHandlesByPageId
+      lastSeenAnnotations = state.browserAnnotationsByPageId
       lastSeenBrowserTabs = state.browserTabsByWorktree
       lastSeenOpenFiles = state.openFiles
       lastSeenDrafts = state.editorDrafts
@@ -136,6 +142,8 @@ export function createPureClientDesktopOverlaySync(
       if (
         !force &&
         state.browserPagesByWorkspace === lastSeenPages &&
+        state.remoteBrowserPageHandlesByPageId === lastSeenHandles &&
+        state.browserAnnotationsByPageId === lastSeenAnnotations &&
         state.browserTabsByWorktree === lastSeenBrowserTabs &&
         state.openFiles === lastSeenOpenFiles &&
         state.editorDrafts === lastSeenDrafts
@@ -143,6 +151,8 @@ export function createPureClientDesktopOverlaySync(
         return
       }
       lastSeenPages = state.browserPagesByWorkspace
+      lastSeenHandles = state.remoteBrowserPageHandlesByPageId
+      lastSeenAnnotations = state.browserAnnotationsByPageId
       lastSeenBrowserTabs = state.browserTabsByWorktree
       lastSeenOpenFiles = state.openFiles
       lastSeenDrafts = state.editorDrafts

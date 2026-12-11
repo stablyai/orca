@@ -1,5 +1,6 @@
 // Step 2 of a workspace transfer (§4.3): ask each live source window to hold input for the moving workspaces.
 
+import { randomUUID } from 'node:crypto'
 import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
@@ -8,18 +9,23 @@ import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
+export type QuiescedTransferRecord = {
+  readonly sourceKey: string
+  readonly transferId: string
+  readonly workspaces: readonly WorkspaceIdentity[]
+}
+
 export async function quiesceAffectedSources(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly diff: WorkspaceOwnerDiff
-  readonly transferId: string
   readonly quiesceTimeoutMs: number
   readonly skipWindows?: ReadonlySet<string>
 }): Promise<{
   readonly heldInputByPty: Map<string, string>
-  readonly quiescedWorkspacesBySource: Map<string, WorkspaceIdentity[]>
+  readonly quiescedTransfers: QuiescedTransferRecord[]
 }> {
-  const { state, ports, diff, transferId, quiesceTimeoutMs, skipWindows } = params
+  const { state, ports, diff, quiesceTimeoutMs, skipWindows } = params
   const workspacesBySource = new Map<string, WorkspaceIdentity[]>()
   for (const change of diff.changes) {
     // Only quiesce changes whose target can actually receive them now.
@@ -39,11 +45,14 @@ export async function quiesceAffectedSources(params: {
     }
   }
   const heldInputByPty = new Map<string, string>()
+  const quiescedTransfers: QuiescedTransferRecord[] = []
   if (workspacesBySource.size === 0) {
-    return { heldInputByPty, quiescedWorkspacesBySource: workspacesBySource }
+    return { heldInputByPty, quiescedTransfers }
   }
   await Promise.all(
     [...workspacesBySource.entries()].map(async ([sourceWindowKey, workspaces]) => {
+      const transferId = randomUUID()
+      quiescedTransfers.push({ sourceKey: sourceWindowKey, transferId, workspaces })
       try {
         const response = await ports.windows.requestRelease(
           sourceWindowKey,
@@ -76,5 +85,5 @@ export async function quiesceAffectedSources(params: {
       }
     })
   )
-  return { heldInputByPty, quiescedWorkspacesBySource: workspacesBySource }
+  return { heldInputByPty, quiescedTransfers }
 }

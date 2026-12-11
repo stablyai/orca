@@ -31,7 +31,7 @@ function isWorktreeKeyedField(field: SessionRelevantField): boolean {
   )
 }
 
-const repoHostCache = new WeakMap<AppState['repos'], ReadonlyMap<string, ExecutionHostId>>()
+const repoHostCache = new WeakMap<AppState['repos'], ReadonlyMap<string, ExecutionHostId | null>>()
 const tabWorktreeCache = new WeakMap<Record<string, unknown>, ReadonlyMap<string, string>>()
 
 function worktreeByTabId(
@@ -59,15 +59,17 @@ function worktreeByTabId(
   return cached
 }
 
-function runtimeHostByRepoId(repos: AppState['repos']): ReadonlyMap<string, ExecutionHostId> {
+function runtimeHostByRepoId(
+  repos: AppState['repos']
+): ReadonlyMap<string, ExecutionHostId | null> {
   let cached = repoHostCache.get(repos)
   if (!cached) {
-    const map = new Map<string, ExecutionHostId>()
+    const map = new Map<string, ExecutionHostId | null>()
     for (const repo of repos) {
       const hostId = getRepoExecutionHostId(repo)
-      if (parseExecutionHostId(hostId)?.kind === 'runtime') {
-        map.set(repo.id, hostId)
-      }
+      const existing = map.get(repo.id)
+      // Repo IDs can collide across hosts; ambiguous repo-only owners must not mark local worktrees frozen.
+      map.set(repo.id, existing === undefined ? hostId : existing === hostId ? hostId : null)
     }
     cached = map
     repoHostCache.set(repos, cached)
@@ -79,7 +81,7 @@ function isFrozenPureClientKey(
   field: SessionRelevantField,
   key: string,
   state: AppState,
-  runtimeRepos: ReadonlyMap<string, ExecutionHostId>
+  runtimeRepos: ReadonlyMap<string, ExecutionHostId | null>
 ): boolean {
   if (field === LAST_VISITED_KEYED_FIELD && isWorktreeHostIdentity(key)) {
     const hostId = parseExecutionHostId(key.slice(0, key.indexOf('|')))?.id
@@ -144,7 +146,7 @@ function tabIdBelongsToFrozenPureClient(
   state: AppState,
   currentTabs: Record<string, unknown> | null,
   prevTabs: Record<string, unknown> | null,
-  runtimeRepos: ReadonlyMap<string, ExecutionHostId>
+  runtimeRepos: ReadonlyMap<string, ExecutionHostId | null>
 ): boolean {
   const worktreeId =
     worktreeByTabId(currentTabs)?.get(tabId) ?? worktreeByTabId(prevTabs)?.get(tabId)
