@@ -7858,7 +7858,8 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
-        "intercom": "Search conversations, contacts and articles"
+        "intercom": "Search conversations, contacts and articles",
+        "iskra": "Review code and drafts with an AI agent"
       },
       "webhooks": {
         "line": "Events from any tool or script"

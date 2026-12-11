@@ -1,5 +1,4 @@
-// The servers "Add an MCP server" lists on desktop and phone: the vendors' MCP apps bots use, plus
-// the two that bots reach through Orca's own connectors instead (GitHub, Linear).
+// Desktop and phone share the bot apps, plus GitHub, Linear and servers that need a token header.
 import { BOT_MCP_APPS, type BotMcpApp } from '../bots/bot-mcp-apps'
 
 export type McpServerCatalogCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'more'
@@ -28,6 +27,16 @@ const GITHUB: McpServerCatalogEntry = {
   category: 'coding'
 }
 
+const ISKRA: McpServerCatalogEntry = {
+  id: 'iskra',
+  name: 'Iskra (Искра)',
+  line: 'Review code and drafts with an AI agent',
+  url: 'https://cloud.iskrabot.ru/mcp',
+  signIn: 'none',
+  headers: [{ key: 'Authorization', value: 'Bearer ' }],
+  category: 'chat'
+}
+
 const LINEAR: McpServerCatalogEntry = {
   id: 'linear',
   name: 'Linear',
@@ -47,6 +56,7 @@ function catalogEntry({ category, composio: _composio, ...app }: BotMcpApp): Mcp
 
 export const MCP_SERVER_CATALOG: readonly McpServerCatalogEntry[] = [
   GITHUB,
+  ISKRA,
   ...BOT_MCP_APPS.map(catalogEntry).flatMap((entry) =>
     entry.id === 'atlassian' ? [LINEAR, entry] : [entry]
   )

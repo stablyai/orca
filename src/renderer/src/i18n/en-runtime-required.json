@@ -1746,6 +1746,7 @@
         "gitlab": "Read and update issues and merge requests",
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
+        "iskra": "Review code and drafts with an AI agent",
         "neon": "Run SQL and manage Postgres branches",
         "netlify": "Deploy sites and check their builds",
         "notion": "Search, read and edit pages",

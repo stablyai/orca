@@ -32,6 +32,7 @@ import zapierLogo from '@/assets/connector-brands/zapier.svg'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { GoogleIcon } from '../../icons/GoogleIcon'
+import { IskraIcon } from '../../icons/IskraIcon'
 import { LarkIcon } from '../../icons/LarkIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
@@ -60,6 +61,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
   github: { Icon: GitHubIcon },
+  iskra: { Icon: IskraIcon },
   vercel: { logo: vercelLogo, whiteMark: true },
   sentry: { logo: sentryLogo, whiteMark: true },
   datadog: { logo: datadogLogo, darkLogo: datadogDarkLogo },
