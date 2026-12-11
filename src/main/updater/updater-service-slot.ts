@@ -1,5 +1,4 @@
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
-import type * as UpdaterServiceModule from './updater-service'
 import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
 
 export type RegisteredUpdaterService = {
@@ -16,9 +15,7 @@ export function registerUpdaterService(service: RegisteredUpdaterService): void 
   registered = service
 }
 
-export const loadUpdaterService: () => Promise<typeof UpdaterServiceModule> = memoizeSuccessfulLoad(
-  () => import('./updater-service')
-)
+export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))
 
 export function getLoadedUpdateStatus(): UpdateStatus {
   return registered ? registered.getUpdateStatus() : { state: 'idle' }

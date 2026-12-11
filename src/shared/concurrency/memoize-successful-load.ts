@@ -1,4 +1,4 @@
-export type MemoizedLoad<T> = (() => Promise<T>) & {
+type MemoizedLoad<T> = (() => Promise<T>) & {
   /** The load under way or done, without starting one; null before the first call or after a failure. */
   peek: () => Promise<T> | null
 }

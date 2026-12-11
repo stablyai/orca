@@ -80,10 +80,7 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
 
   it('reruns setup before a menu check when the first service load failed', async () => {
     const calls: string[] = []
-    const updaterService = {
-      setupAutoUpdater: () => calls.push('setup'),
-      checkForUpdatesFromMenu: () => calls.push('check')
-    }
+    const updaterService = { setupAutoUpdater: () => calls.push('setup') }
     loadUpdaterService
       .mockRejectedValueOnce(new Error('simulated chunk load failure'))
       .mockResolvedValue(updaterService)
@@ -95,10 +92,7 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
 
     const { ensureAutoUpdaterConfigured } = await import('./main-window-updater')
     await ensureAutoUpdaterConfigured()
-    await loadUpdaterService()
-    updaterService.checkForUpdatesFromMenu()
-
-    expect(calls).toEqual(['setup', 'check'])
+    expect(calls).toEqual(['setup'])
     warn.mockRestore()
   })
 })
