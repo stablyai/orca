@@ -145,6 +145,7 @@ export function AgentKanbanBoard({
   const { lanes, visibleCards, hasRelativeTimestamps } = projectBoard(
     snapshot.cards,
     snapshot.showIdle === true,
+    snapshot.showSleeping === true,
     query,
     filters
   )

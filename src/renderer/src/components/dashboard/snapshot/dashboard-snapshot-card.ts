@@ -148,6 +148,7 @@ export function buildDashboardSnapshotCard(args: {
         state.unifiedTabsByWorktree
       )
     ),
+    ...(row.entry.paneSleep !== undefined ? { sleeping: true } : {}),
     ...(terminalInput ? { terminalInput } : {})
   }
   return card
