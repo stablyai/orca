@@ -100,7 +100,7 @@ export function FeedbackUpdatePromptDialog({
           <DialogDescription>
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstDescription',
-              'Version {{version}} is out and may already fix this.',
+              'New version {{version}} is out and may already fix this.',
               { version: shownVersion }
             )}
           </DialogDescription>

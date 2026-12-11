@@ -7925,7 +7925,7 @@
           "imagesRejected": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemeyecek kadar büyük olduğundan eklenmedi.",
           "imagesNotIncluded": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemediği için eklenmedi.",
           "updateFirstTitle": "Önce Orca güncellensin mi?",
-          "updateFirstDescription": "{{version}} sürümü çıktı ve bu sorunu zaten düzeltmiş olabilir.",
+          "updateFirstDescription": "Yeni sürüm {{version}} çıktı ve bu sorunu zaten düzeltmiş olabilir.",
           "updateFirstScreenshotsLost": "Ekran görüntüleri yeniden başlatmadan sonra korunmaz.",
           "sendAnyway": "Yine de gönder",
           "updateFirstStopped": "Güncelleme tamamlanamadı.",

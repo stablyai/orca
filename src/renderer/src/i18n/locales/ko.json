@@ -7114,7 +7114,7 @@
           "imagesNotIncluded": "피드백을 보냈습니다. 스크린샷을 업로드하지 못해 포함되지 않았습니다.",
           "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다.",
           "updateFirstTitle": "Orca를 먼저 업데이트할까요?",
-          "updateFirstDescription": "{{version}} 버전이 출시되었으며 이미 해결되었을 수 있습니다.",
+          "updateFirstDescription": "새 버전 {{version}}이(가) 출시되었으며 이미 해결되었을 수 있습니다.",
           "updateFirstScreenshotsLost": "다시 시작하면 스크린샷은 유지되지 않습니다.",
           "sendAnyway": "그래도 보내기",
           "updateFirstStopped": "업데이트를 완료하지 못했습니다.",

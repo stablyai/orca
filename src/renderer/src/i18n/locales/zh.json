@@ -7057,7 +7057,7 @@
           "imagesNotIncluded": "反馈已发送，你的截图无法上传，未包含在内",
           "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内",
           "updateFirstTitle": "先更新 Orca？",
-          "updateFirstDescription": "{{version}} 版本已发布，可能已修复此问题。",
+          "updateFirstDescription": "新版本 {{version}} 已发布，可能已修复此问题。",
           "updateFirstScreenshotsLost": "重启后截图不会保留。",
           "sendAnyway": "仍然发送",
           "updateFirstStopped": "更新未完成。",

@@ -7286,7 +7286,7 @@
           "imagesNotIncluded": "Comentarios enviados. No se pudieron subir tus capturas de pantalla y no se incluyeron.",
           "imagesRejected": "Comentarios enviados. Tus capturas de pantalla eran demasiado grandes para subirlas y no se incluyeron.",
           "updateFirstTitle": "¿Actualizar Orca primero?",
-          "updateFirstDescription": "La versión {{version}} ya está disponible y quizá ya lo solucione.",
+          "updateFirstDescription": "La nueva versión {{version}} ya está disponible y quizá ya lo solucione.",
           "updateFirstScreenshotsLost": "Las capturas de pantalla no se conservarán tras el reinicio.",
           "sendAnyway": "Enviar de todos modos",
           "updateFirstStopped": "La actualización no se completó.",

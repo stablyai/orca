@@ -7921,7 +7921,7 @@
           "imagesRejected": "Feedback gesendet. Die Screenshots waren für den Upload zu groß und wurden nicht beigefügt.",
           "imagesNotIncluded": "Feedback gesendet. Die Screenshots konnten nicht hochgeladen werden und wurden nicht beigefügt.",
           "updateFirstTitle": "Orca zuerst aktualisieren?",
-          "updateFirstDescription": "Version {{version}} ist verfügbar und behebt das vielleicht schon.",
+          "updateFirstDescription": "Neue Version {{version}} ist verfügbar und behebt das vielleicht schon.",
           "updateFirstScreenshotsLost": "Screenshots gehen beim Neustart verloren.",
           "sendAnyway": "Trotzdem senden",
           "updateFirstStopped": "Das Update wurde nicht abgeschlossen.",
