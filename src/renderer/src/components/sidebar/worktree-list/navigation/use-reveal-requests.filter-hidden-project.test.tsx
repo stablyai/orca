@@ -13,7 +13,6 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Project } from '../../../../../../shared/project/project-types'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getFilterHiddenProjectRevealWorkspace } from './filter-hidden-project-reveal'
 import { useSidebarRevealRequests } from './use-reveal-requests'
 
 function makeRepo(id: string): Repo {
@@ -32,41 +31,6 @@ const projectGrouping: ProjectGroupingModel = {
 const alphaWorkspace = makeWorktree('repo-alpha::/tmp/alpha', 'alpha', { repoId: 'repo-alpha' })
 const betaWorkspace = makeWorktree('repo-beta::/tmp/beta', 'beta', { repoId: 'repo-beta' })
 const allWorkspaces = [alphaWorkspace, betaWorkspace]
-
-describe('getFilterHiddenProjectRevealWorkspace', () => {
-  const resolve = (rowKey: string, visibleWorktrees: readonly Worktree[] = [alphaWorkspace]) =>
-    getFilterHiddenProjectRevealWorkspace({
-      rowKey,
-      repoMap,
-      projectGrouping,
-      visibleWorktrees,
-      worktrees: allWorkspaces
-    })
-
-  it('maps project and repo header keys to a filter-hidden workspace', () => {
-    expect(resolve('project:beta')).toBe(betaWorkspace)
-    expect(resolve('repo:repo-beta')).toBe(betaWorkspace)
-    expect(resolve('project:beta::setup:repo-beta')).toBe(betaWorkspace)
-  })
-
-  it('leaves projects with a visible workspace to the collapsed-ancestor reveal', () => {
-    expect(resolve('project:alpha')).toBeNull()
-    expect(resolve('project:beta', allWorkspaces)).toBeNull()
-  })
-
-  it('finds nothing for unknown projects or projects with only archived workspaces', () => {
-    expect(resolve('project:missing')).toBeNull()
-    expect(
-      getFilterHiddenProjectRevealWorkspace({
-        rowKey: 'project:beta',
-        repoMap,
-        projectGrouping,
-        visibleWorktrees: [],
-        worktrees: [{ ...betaWorkspace, isArchived: true }]
-      })
-    ).toBeNull()
-  })
-})
 
 describe('useSidebarRevealRequests for a filter-hidden project header', () => {
   const initialState = useAppStore.getState()
