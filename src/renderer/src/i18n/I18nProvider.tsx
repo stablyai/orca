@@ -1,32 +1,31 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazyWithRetry as lazy } from '../app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../store'
-import {
-  i18n,
-  setRendererPluginLanguagePacks,
-  loadRendererUiLanguage,
-  RendererLanguageLoadError
-} from './i18n'
-import { usePluginLanguagePacks } from '../store/plugins/localization/plugin-language-packs'
+import { i18n, loadRendererUiLanguage, RendererLanguageLoadError } from './i18n'
+import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import { isPluginUiLanguage } from '../../../shared/i18n/ui-language'
 import { initializeLanguageDetection, useLanguageReadiness } from './language-readiness'
 import { TranslationScopeProvider } from './translation-scope-provider'
 
+const LazyPluginLanguagePackSync = lazy(() =>
+  import('./PluginLanguagePackSync').then((module) => ({
+    default: module.PluginLanguagePackSync
+  }))
+)
+
 export function I18nProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const uiLanguage = useAppStore((state) => state.settings?.uiLanguage ?? null)
-  const packs = usePluginLanguagePacks()
   const retryCount = useLanguageReadiness((state) => state.retryCount)
   const systemLocale = useLanguageReadiness((state) =>
     uiLanguage === 'system' ? state.detection?.locale : null
   )
   const generation = useRef(0)
+  const [pluginActivePack, setPluginActivePack] = useState<
+    PluginLanguagePackRegistration | undefined
+  >(undefined)
   // The store keeps unchanged packs by reference, so this changes only when the selected pack's content does.
-  const activePack = isPluginUiLanguage(uiLanguage)
-    ? packs.find((pack) => pack.id === uiLanguage)
-    : undefined
-
-  useEffect(() => {
-    setRendererPluginLanguagePacks(packs)
-  }, [packs])
+  const isPluginLanguage = isPluginUiLanguage(uiLanguage)
+  const activePack = isPluginLanguage ? pluginActivePack : undefined
 
   useEffect(() => {
     if (uiLanguage === null) {
@@ -74,5 +73,17 @@ export function I18nProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [uiLanguage, activePack, retryCount, systemLocale])
 
   // initReactI18next already binds useTranslation to this instance.
-  return <TranslationScopeProvider>{children}</TranslationScopeProvider>
+  return (
+    <TranslationScopeProvider>
+      {isPluginLanguage ? (
+        <Suspense fallback={null}>
+          <LazyPluginLanguagePackSync
+            uiLanguage={uiLanguage}
+            onActivePackChange={setPluginActivePack}
+          />
+        </Suspense>
+      ) : null}
+      {children}
+    </TranslationScopeProvider>
+  )
 }

@@ -5,7 +5,6 @@ import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync
 import { TerminalSessionNameSyncGate } from '../lib/agent-session/history/session-names/TerminalSessionNameSyncGate'
 import { WorkspacePortScanner } from '../components/ports/WorkspacePortScanner'
 import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/listing/SavedHostScopeWidenGate'
-import { MacosTccPromptNoticeHost } from '../hooks/MacosTccPromptNoticeHost'
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
 import { useAppStore } from '../store/index'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
@@ -14,7 +13,14 @@ import { StructuredAgentSessionStatusBridge } from '../components/native-chat/se
 import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
 import { useBotSlackIcons } from '../components/bots/use-bot-slack-icons'
+import { isMac } from './chrome/app-window-chrome'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
+
+const MacosTccPromptNoticeHost = lazy(() =>
+  import('../hooks/MacosTccPromptNoticeHost').then((module) => ({
+    default: module.MacosTccPromptNoticeHost
+  }))
+)
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -42,8 +48,12 @@ export function AppBackgroundServices(): React.JSX.Element {
       <NativeChatVisualGuestThemePublisher />
       <WorkspacePortScanner enabled={workspaceSessionReady} />
       <ActiveWorkspaceSyncGate />
-      {/* Keep permission notices available across app surfaces. */}
-      <MacosTccPromptNoticeHost />
+      {/* Keep permission notices available across app surfaces on macOS. */}
+      {isMac || Boolean(window.api?.macosTccPrompts) ? (
+        <Suspense fallback={null}>
+          <MacosTccPromptNoticeHost />
+        </Suspense>
+      ) : null}
       <RemoteHostBrowserControlNoticeHost />
       {/* Keep agent-status retention subscriptions out of the App render tree. */}
       <AiVaultTabTitleSyncGate />
