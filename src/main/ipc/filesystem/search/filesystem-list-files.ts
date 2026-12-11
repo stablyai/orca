@@ -13,7 +13,7 @@ import {
   serializedQuickOpenPathBytes
 } from '../../../../shared/quick-open/quick-open-transport-budget'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
-import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import {
   isDroppableIgnoredPassFailure,
   quickOpenListingExcludePrefixes,
@@ -24,7 +24,6 @@ import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isTransientRipgrepSpawnError,
   killSpawnedRipgrepProcess,
@@ -56,6 +55,8 @@ export async function listQuickOpenFiles(
   listingCancellation.throwIfFileListingCancelled(signal)
   await assertBundledRipgrepRootDistroRunning(rootPath)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
+  // A mapped drive can realpath to its share: refuse it as offline here, before any probe.
+  const hostRootPath = bundledRipgrepHostRoot(authorizedRootPath)
 
   // Exclude nested linked worktrees so listing the main repo root cannot traverse every checkout.
   const excludePathPrefixes = quickOpenListingExcludePrefixes(
@@ -139,11 +140,11 @@ export async function listQuickOpenFiles(
       let child: ReturnType<typeof spawnBundledRipgrep>
       try {
         child = spawnBundledRipgrep(args, {
-          cwd: authorizedRootPath,
+          cwd: hostRootPath,
           stdio: ['ignore', 'pipe', 'pipe']
         })
       } catch (error) {
-        void classifySynchronousRipgrepSpawnFailure(error, authorizedRootPath).then(reject, reject)
+        void classifySynchronousRipgrepSpawnFailure(error, hostRootPath).then(reject, reject)
         return
       }
       let timer: ReturnType<typeof setTimeout>
@@ -170,23 +171,16 @@ export async function listQuickOpenFiles(
           // ENOENT may mean missing cwd; detach close first so its synchronous failure cannot race the async probe.
           child.off('close', handleClose)
           // A failed cwd probe must not strand the listing; preserve the prior classification.
-          void isRipgrepSpawnCwdUsable(authorizedRootPath)
+          void isRipgrepSpawnCwdUsable(hostRootPath)
             .catch(() => true)
             .then((usable) => {
-              finish(
-                usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(authorizedRootPath)
-              )
+              finish(usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(hostRootPath))
             })
           return
         }
         finish(new Error('rg failed to start'))
       }
       const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-        // WSL missing-cwd codes exceed rg's 0/1/2; classify before the generic unavailable branch.
-        if (isRipgrepMissingCwdExit(code)) {
-          finish(ripgrepMissingCwdError(authorizedRootPath))
-          return
-        }
         if (
           isRipgrepUnavailableExit(child, code, signal, {
             classifyNativeLauncherExit: true

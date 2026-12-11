@@ -1,6 +1,8 @@
-// rg never runs in a WSL distro: a `\\wsl.localhost` root (a project opened through the retired
-// bridge) is refused before wsl.exe, a spawn, or a stat of the share that would boot the distro.
+// rg never runs in a WSL distro. A bridge root (a `\\wsl.localhost` folder, or a drive letter
+// mapped to one) is refused as offline before wsl.exe, a spawn, or a stat of the share that would
+// boot the distro. A distro's drive mount is a Windows folder that host rg reads through its drive.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
 
 const spawned = vi.hoisted(() => vi.fn())
 vi.mock('../git/command-runner/host-routing/wsl-aware-spawn', () => ({ wslAwareSpawn: spawned }))
@@ -10,11 +12,22 @@ vi.mock('../../shared/ripgrep/ripgrep-process-availability', async (importOrigin
   isRipgrepSpawnCwdUsable: statted
 }))
 
-import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
+import { stat } from 'node:fs/promises'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { listMarkdownDocuments } from '../ipc/filesystem/search/markdown-documents'
 import { WslBridgeOfflineError } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { lastKnownWslMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { classifySynchronousRipgrepSpawnFailure } from '../../shared/ripgrep/ripgrep-process-availability'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return { ...actual, stat: vi.fn(actual.stat) }
+})
 
 const BRIDGE_ROOT = '\\\\wsl.localhost\\Ubuntu\\home\\qa\\proj'
+const DRIVE_MOUNT_ROOT = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\proj'
+const MAPPED_ROOT = 'W:\\home\\qa\\proj'
+const PIPES = ['ignore', 'pipe', 'pipe'] as const
 const platform = process.platform
 
 beforeEach(() => {
@@ -23,15 +36,33 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
+  lastKnownWslMappedDrives.clear()
   vi.clearAllMocks()
 })
 
 describe('bundled rg on Windows', () => {
   it('refuses a WSL share cwd as offline instead of routing rg into the distro', () => {
-    expect(() =>
-      spawnBundledRipgrep(['--files'], { cwd: BRIDGE_ROOT, stdio: ['ignore', 'pipe', 'pipe'] })
-    ).toThrow(WslBridgeOfflineError)
+    expect(() => spawnBundledRipgrep(['--files'], { cwd: BRIDGE_ROOT, stdio: [...PIPES] })).toThrow(
+      WslBridgeOfflineError
+    )
     expect(spawned).not.toHaveBeenCalled()
+  })
+
+  it('refuses a drive letter last known to map into a distro as offline', () => {
+    lastKnownWslMappedDrives.set('W', {
+      share: '\\\\wsl.localhost\\Ubuntu\\home',
+      at: 1,
+      lookup: 'read'
+    })
+    expect(() => bundledRipgrepHostRoot(MAPPED_ROOT)).toThrow(WslBridgeOfflineError)
+  })
+
+  it("reads a distro's drive mount through its Windows drive, not the distro", () => {
+    spawnBundledRipgrep(['--files'], { cwd: DRIVE_MOUNT_ROOT, stdio: [...PIPES] })
+    expect(spawned).toHaveBeenCalledWith(expect.any(String), ['--files'], {
+      cwd: 'C:\\src\\proj',
+      stdio: [...PIPES]
+    })
   })
 
   it('refuses a bridge markdown listing without probing the share for a missing root', async () => {
@@ -40,11 +71,19 @@ describe('bundled rg on Windows', () => {
     expect(statted).not.toHaveBeenCalled()
   })
 
+  it('keeps an offline refusal typed instead of statting its cwd', async () => {
+    const offline = new WslBridgeOfflineError('Ubuntu')
+    await expect(classifySynchronousRipgrepSpawnFailure(offline, BRIDGE_ROOT)).resolves.toBe(
+      offline
+    )
+    expect(stat).not.toHaveBeenCalled()
+  })
+
   it('spawns host rg for a drive root, with no distro or guest command', () => {
-    spawnBundledRipgrep(['--files'], { cwd: 'C:\\src\\proj', stdio: ['ignore', 'pipe', 'pipe'] })
+    spawnBundledRipgrep(['--files'], { cwd: 'C:\\src\\proj', stdio: [...PIPES] })
     expect(spawned).toHaveBeenCalledWith(expect.any(String), ['--files'], {
       cwd: 'C:\\src\\proj',
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: [...PIPES]
     })
   })
 })

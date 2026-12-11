@@ -25,7 +25,7 @@ import {
 } from '../access/local-file-access-resolution'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { listMarkdownDocuments } from '../search/markdown-documents'
-import { assertBundledRipgrepRootOnHost } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -34,10 +34,7 @@ import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/med
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { explainRefusedReadDir } from './refused-read-dir-error'
-import {
-  assertWslUncPathRunning,
-  guardWslUncPathAccess
-} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/remote-file-preview-address'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
@@ -174,9 +171,8 @@ export function registerFilesystemReadHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
-      // rg runs on the host only: refuse a bridge root before any probe of its distro.
-      assertBundledRipgrepRootOnHost(args.rootPath)
-      await assertWslUncPathRunning(args.rootPath)
+      // The same gate as every other rg surface: bridge roots are offline, mapped drives wait.
+      await assertBundledRipgrepRootDistroRunning(args.rootPath)
       const isFolderRoot = store
         .getFolderWorkspaces?.()
         .some((workspace) => workspace.folderPath === args.rootPath)
