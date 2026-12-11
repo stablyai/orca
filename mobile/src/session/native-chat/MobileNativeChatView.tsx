@@ -1,8 +1,7 @@
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
-import { mobileNativeChatOtherBotCard } from './transcript/bot-cards/mobile-native-chat-bot-cards'
-import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { useMobileNativeChatSendSurface } from './use-mobile-native-chat-send-surface'
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -50,7 +49,10 @@ import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobi
 import { MobileNativeChatDeliveryContext } from './transcript/notices/mobile-native-chat-delivery'
 import { useMobileNativeChatRefusedSends } from './transcript/notices/use-mobile-native-chat-refused-sends'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
-import { MobileNativeChatSubagentSheetHost } from './transcript/rows/MobileNativeChatSubagentSheetHost'
+import {
+  MobileNativeChatSubagentSheetHost,
+  mobileNativeChatSubagentWaitingPrompt
+} from './transcript/rows/MobileNativeChatSubagentSheetHost'
 import { MobileNativeChatDockMotion } from './lower-region/MobileNativeChatDockMotion'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
@@ -238,30 +240,13 @@ export function MobileNativeChatView({
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
-  // Typed card fallbacks still need the host's refusal. Never add them to a member's queue.
-  const sendMessage = member ? sendToHost : offlineQueue.send
-  const handleSend = useCallback(
-    async (...send: Parameters<typeof onSend>): Promise<boolean> => {
-      // Retire the previous notice before this action can report a new one.
-      onClearSendError?.()
-      return sendWithPin(() => sendMessage(...send))
-    },
-    [sendMessage, onClearSendError, sendWithPin]
-  )
-
-  const delivery = useMobileNativeChatRefusedSends({
-    pending,
-    send: waitingOnYou || offlineQueue.composerLock.disabled ? null : handleSend,
-    withdraw: onWithdrawPending
+  const { handleSend, sendFromCard, drawReplyCard } = useMobileNativeChatSendSurface({
+    send: offlineQueue.send,
+    onClearSendError,
+    jumpToTail,
+    sessionId,
+    fontScale
   })
-
-  const dictating = Boolean(micActive || micStarting || micProcessing)
-  const questionAnswer = useMobileBotQuestionAnswering(
-    handleSend,
-    { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
-    !promptOwnsInput && !offlineQueue.composerHidden
-  )
-
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
   const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
   const onScroll = useCallback(
@@ -381,6 +366,26 @@ export function MobileNativeChatView({
     <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
   )
 
+  // The open subagent's own prompt is answered in its drawer, so the chat must not draw it too.
+  const drawerPrompt = mobileNativeChatSubagentWaitingPrompt(subagents?.openId ?? null, {
+    permission,
+    question
+  })
+  const drawerPromptCard = drawerPrompt !== null
+  const promptCard = (
+    <MobileNativeChatPromptCard
+      key={promptKey ?? undefined}
+      answering={!drawerPromptCard && promptOwnsInput && keyboardInset > 0}
+      {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
+      {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
+      requiresTerminal={askRequiresTerminal}
+      {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
+      questionAttachTo={questionAttachTo}
+      {...{ onAnswerInTerminal, notice }}
+      collapsedPrompt={collapsed}
+    />
+  )
+
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
@@ -492,7 +497,13 @@ export function MobileNativeChatView({
         <MobileNativeChatSubagentSheetHost
           subagents={subagents}
           fontScale={fontScale}
-          prompts={{ receipts, actionablePromptIds, permission, question }}
+          prompts={{
+            receipts,
+            actionablePromptIds,
+            permission,
+            question,
+            promptCard: drawerPromptCard ? promptCard : null
+          }}
           history={{ header, onLoadEarlier: loadEarlierNearTop }}
         />
         {status === 'loading' && messages.length === 0 ? (

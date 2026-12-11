@@ -8,7 +8,6 @@ import type {
 import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-rows'
 import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
-import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
 import {
   MobileNativeChatSubagentSheetList,
   type MobileNativeChatSubagentSheetHistory
@@ -26,7 +25,7 @@ export function MobileNativeChatSubagentSheet({
   available,
   receipts,
   actionablePromptIds,
-  waitingPrompt,
+  promptCard,
   visible,
   onClose,
   onAfterClose,
@@ -44,7 +43,8 @@ export function MobileNativeChatSubagentSheet({
   available: ReadonlySet<string>
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
-  waitingPrompt: { kind: 'permission' | 'question' } | null
+  /** The shown child's open prompt card, answered here under the transcript. */
+  promptCard?: React.ReactNode
   /** False slides the drawer away; it keeps showing this child until onAfterClose. */
   visible: boolean
   onClose: () => void
@@ -86,11 +86,6 @@ export function MobileNativeChatSubagentSheet({
           onClose={onClose}
           onOpen={onOpen}
         />
-        <MobileNativeChatSubagentSheetBanner
-          waitingPrompt={waitingPrompt}
-          childLabel={title}
-          onShowParent={onClose}
-        />
         <MobileNativeChatSubagentSheetList
           key={chain[chain.length - 1]}
           history={history}
@@ -99,6 +94,7 @@ export function MobileNativeChatSubagentSheet({
           available={available}
           onOpen={onOpen}
         />
+        {promptCard ? <View style={styles.prompt}>{promptCard}</View> : null}
       </View>
     </BottomDrawer>
   )
@@ -113,5 +109,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minHeight: 0,
     backgroundColor: colors.chatCanvas
+  },
+  // As desktop: at most half the drawer, scrolling inside the card.
+  prompt: {
+    flexShrink: 0,
+    maxHeight: '50%',
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle
   }
 }))
