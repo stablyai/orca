@@ -27,7 +27,7 @@ export type FileExplorerRowProps = {
   loadError?: string | null
   isSelected: boolean
   isFlashing: boolean
-  selectedPaths: Set<string>
+  getDragPaths: (nodePath: string) => string[]
   nodeStatus: GitFileStatus | null
   statusColor: string | null
   isIgnored: boolean
@@ -44,20 +44,20 @@ export type FileExplorerRowProps = {
   targetDir: string
   targetDepth: number
   selectionSize: number
-  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
-  onDoubleClick: () => void
-  onViewFile: () => void
-  onContextMenuSelect: () => void
-  onCopyPaths: (pathKind: 'absolute' | 'relative') => void
+  onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
+  onDoubleClick: (node: TreeNode) => void
+  onViewFile: (node: TreeNode) => void
+  onContextMenuSelect: (node: TreeNode) => void
+  onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
-  onAddFolderAsProject: () => void
+  onAddFolderAsProject: (node: TreeNode) => void
   canAddAsProject: boolean
-  onOpenInTerminal: () => void
-  onRequestDelete: () => void
-  onCollapseFolderSubtree: () => void
-  onFindInFolder: () => void
+  onOpenInTerminal: (node: TreeNode) => void
+  onRequestDelete: (node: TreeNode) => void
+  onCollapseFolderSubtree: (node: TreeNode) => void
+  onFindInFolder: (node: TreeNode) => void
   onMoveDrop: (sourcePath: string, destDir: string) => void
   onDragTargetChange: (dir: string | null) => void
   onDragSourceChange: (path: string | null) => void
@@ -67,7 +67,7 @@ export type FileExplorerRowProps = {
 }
 
 /** Offsets visual indentation for a scoped tree without changing the node paths passed to file actions. */
-export function FileExplorerRow({
+export const FileExplorerRow = React.memo(function FileExplorerRow({
   node,
   displayDepthOffset = 0,
   isExpanded,
@@ -75,7 +75,7 @@ export function FileExplorerRow({
   loadError = null,
   isSelected,
   isFlashing,
-  selectedPaths,
+  getDragPaths,
   nodeStatus,
   statusColor,
   isIgnored,
@@ -133,7 +133,7 @@ export function FileExplorerRow({
           return
         }
         window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
-        onContextMenuSelect()
+        onContextMenuSelect(node)
       }}
     >
       <ContextMenuTrigger asChild>
@@ -154,10 +154,7 @@ export function FileExplorerRow({
           data-explorer-draggable="true"
           draggable
           onDragStart={(event) => {
-            const paths =
-              selectedPaths.has(node.path) && selectedPaths.size > 1
-                ? [...selectedPaths]
-                : [node.path]
+            const paths = getDragPaths(node.path)
             writeWorkspaceFileDragPaths(event.dataTransfer, paths, node.path)
             const sourceOwner = resolveDragSourceOwner?.(paths)
             writeWorkspaceFileDragSourceIfResolved(
@@ -184,8 +181,8 @@ export function FileExplorerRow({
           onDragEnter={handleDragEnter}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          onClick={(e) => onClick(e)}
-          onDoubleClick={onDoubleClick}
+          onClick={(e) => onClick(node, e)}
+          onDoubleClick={() => onDoubleClick(node)}
         >
           {node.isDirectory ? (
             <>
@@ -286,4 +283,4 @@ export function FileExplorerRow({
       />
     </ContextMenu>
   )
-}
+})

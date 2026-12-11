@@ -1,5 +1,9 @@
-import { useTerminalPaneTabState } from '../controller/use-terminal-pane-tab-state'
-import { useCallback, useEffect, useRef } from 'react'
+import {
+  readLiveTitlesForTerminalTab,
+  useTerminalPaneTabState
+} from '../controller/use-terminal-pane-tab-state'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '../../../store/index'
 import { resolveNativeChatLeafTitleAgent } from './native-chat-leaf-title-agent'
 import { useTerminalPaneStoreActions } from '../controller/use-terminal-pane-store-actions'
@@ -40,10 +44,11 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
   const {
     unifiedTabId,
     isChatViewMode,
-    unifiedTabLabel,
+    baselineUnifiedTabLabel,
     isTabPinned,
     effectiveChatViewMode,
-    runtimePaneTitlesByPaneId,
+    baselineRuntimePaneTitles,
+    liveTitleAgentKey,
     tabAgentTypeByLeaf,
     savedLayout,
     terminalTab,
@@ -75,25 +80,37 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     }
     setTabWideAgentHintLeafId(leafIds.length === 1 ? leafIds[0] : null)
   }, [getNativeChatLeafIds, paneCount, tabWideAgentHintLeafId, setTabWideAgentHintLeafId])
-  const resolveTitleAgentForLeaf = useCallback(
-    (leafId: string | null) => {
-      const hasSingleKnownLeaf =
-        getNativeChatLeafIds().length === 1 && getTabWideAgentHintLeafId() === leafId
-      return resolveNativeChatLeafTitleAgent({
-        leafId,
-        panes: managerRef.current?.getPanes() ?? [],
-        runtimePaneTitlesByPaneId,
-        tabLabel: hasSingleKnownLeaf ? unifiedTabLabel : null,
-        terminalTitle: hasSingleKnownLeaf ? terminalTab?.title : null
-      })
-    },
+  const resolveTitleAgentForLeaf = useMemo(
+    () =>
+      recomputeOn([liveTitleAgentKey], () => (leafId: string | null) => {
+        const { runtimePaneTitlesByPaneId, unifiedTabLabel, terminalTitle } =
+          readLiveTitlesForTerminalTab(
+            tabId,
+            unifiedTabId,
+            baselineRuntimePaneTitles,
+            baselineUnifiedTabLabel,
+            terminalTab?.title
+          )
+        const hasSingleKnownLeaf =
+          getNativeChatLeafIds().length === 1 && getTabWideAgentHintLeafId() === leafId
+        return resolveNativeChatLeafTitleAgent({
+          leafId,
+          panes: managerRef.current?.getPanes() ?? [],
+          runtimePaneTitlesByPaneId,
+          tabLabel: hasSingleKnownLeaf ? unifiedTabLabel : null,
+          terminalTitle: hasSingleKnownLeaf ? terminalTitle : null
+        })
+      }),
     [
+      baselineRuntimePaneTitles,
+      baselineUnifiedTabLabel,
       getNativeChatLeafIds,
       getTabWideAgentHintLeafId,
-      runtimePaneTitlesByPaneId,
+      liveTitleAgentKey,
+      managerRef,
+      tabId,
       terminalTab?.title,
-      unifiedTabLabel,
-      managerRef
+      unifiedTabId
     ]
   )
   const isChatEligibleForLeaf = useCallback(
@@ -244,9 +261,7 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     unifiedTabId,
     isChatViewMode,
     effectiveChatViewMode,
-    unifiedTabLabel,
     isTabPinned,
-    runtimePaneTitlesByPaneId,
     tabAgentTypeByLeaf,
     setTabViewMode,
     savedLayout,

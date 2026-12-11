@@ -170,7 +170,7 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.98a79948b3', 'Copy')}
         </ContextMenuItem>
       )}
-      <ContextMenuItem onSelect={() => onCopyPaths('absolute')}>
+      <ContextMenuItem onSelect={() => onCopyPaths(node, 'absolute')}>
         <Copy />
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.f9d7ca753d', 'Copy Paths')
@@ -179,7 +179,7 @@ export function FileExplorerRowContextMenu({
           <ContextMenuShortcut>{copyPathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={() => onCopyPaths('relative')}>
+      <ContextMenuItem onSelect={() => onCopyPaths(node, 'relative')}>
         <Copy />
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.42e10cbf57', 'Copy Relative Paths')
@@ -195,19 +195,19 @@ export function FileExplorerRowContextMenu({
         </ContextMenuItem>
       )}
       {canAddAsProject && (
-        <ContextMenuItem onSelect={onAddFolderAsProject}>
+        <ContextMenuItem onSelect={() => onAddFolderAsProject(node)}>
           <FolderPlus />
           {t('auto.components.right.sidebar.FileExplorerRow.1bb9be455c', 'Add as Project...')}
         </ContextMenuItem>
       )}
       {shouldShowOpenInTerminalAction(node) && (
-        <ContextMenuItem onSelect={onOpenInTerminal}>
+        <ContextMenuItem onSelect={() => onOpenInTerminal(node)}>
           <SquareTerminal />
           {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
         </ContextMenuItem>
       )}
       {shouldShowViewFileAction(node) && (
-        <ContextMenuItem onSelect={onViewFile}>
+        <ContextMenuItem onSelect={() => onViewFile(node)}>
           <File />
           {t('auto.components.right.sidebar.FileExplorerRow.1d8e182c32', 'View File')}
         </ContextMenuItem>
@@ -242,13 +242,13 @@ export function FileExplorerRowContextMenu({
         </ContextMenuItem>
       )}
       {canCollapseFolderSubtree && shouldShowCollapseFolderAction(node, isExpanded) && (
-        <ContextMenuItem onSelect={onCollapseFolderSubtree}>
+        <ContextMenuItem onSelect={() => onCollapseFolderSubtree(node)}>
           <ListCollapse />
           {t('auto.components.right.sidebar.FileExplorerRow.d6a25618aa', 'Collapse Folder')}
         </ContextMenuItem>
       )}
       {shouldShowFindInFolderAction(node) && (
-        <ContextMenuItem onSelect={onFindInFolder}>
+        <ContextMenuItem onSelect={() => onFindInFolder(node)}>
           <Search />
           {t('auto.components.right.sidebar.FileExplorerRow.0df0e5abac', 'Find in Folder')}
           {findInFolderShortcutLabel !== 'Unassigned' ? (
@@ -273,7 +273,11 @@ export function FileExplorerRowContextMenu({
           {isMac ? '↩' : t('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
         </ContextMenuShortcut>
       </ContextMenuItem>
-      <ContextMenuItem variant="destructive" disabled={writesBlocked} onSelect={onRequestDelete}>
+      <ContextMenuItem
+        variant="destructive"
+        disabled={writesBlocked}
+        onSelect={() => onRequestDelete(node)}
+      >
         <Trash2 />
         {t('auto.components.right.sidebar.FileExplorerRow.addc01145f', 'Delete')}
         <ContextMenuShortcut>{deleteShortcutLabel}</ContextMenuShortcut>

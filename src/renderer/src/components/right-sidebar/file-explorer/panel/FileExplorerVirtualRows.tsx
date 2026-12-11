@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback, useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
@@ -153,9 +153,26 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
   } = props
 
   const visibleSelectionCount = rowProjection.countVisiblePaths(selectedPaths)
-  // Resolve only at dragstart; row virtualization renders on every scroll frame.
-  const resolveSourceOwner = (paths: readonly string[]) =>
-    resolveDragSourceOwner(rowProjection, dirCache, paths)
+  const dragContextRef = useRef({ rowProjection, dirCache, selectedPaths })
+  useLayoutEffect(() => {
+    dragContextRef.current = { rowProjection, dirCache, selectedPaths }
+  }, [rowProjection, dirCache, selectedPaths])
+  // Keep drag helpers referentially stable across scroll frames and selection clicks so memoized rows skip renders.
+  const getDragPaths = useCallback((nodePath: string): string[] => {
+    const currentSelected = dragContextRef.current.selectedPaths
+    return currentSelected.has(nodePath) && currentSelected.size > 1
+      ? [...currentSelected]
+      : [nodePath]
+  }, [])
+  const resolveSourceOwner = useCallback(
+    (paths: readonly string[]) =>
+      resolveDragSourceOwner(
+        dragContextRef.current.rowProjection,
+        dragContextRef.current.dirCache,
+        paths
+      ),
+    []
+  )
 
   return (
     <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
@@ -228,7 +245,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
               loadError={n.isDirectory ? (dirCache?.[n.path]?.error ?? null) : null}
               isSelected={selectedPaths.has(n.path) || activeFileId === n.path}
-              selectedPaths={selectedPaths}
+              getDragPaths={getDragPaths}
               isFlashing={flashingPath === n.path}
               nodeStatus={nodeStatus}
               statusColor={nodeStatus ? STATUS_COLORS[nodeStatus] : null}
@@ -243,20 +260,20 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               targetDir={n.isDirectory ? n.path : dirname(n.path)}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
               selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
-              onClick={(event) => onClick(n, event)}
-              onDoubleClick={() => onDoubleClick(n)}
-              onViewFile={() => onViewFile(n)}
-              onContextMenuSelect={() => onContextMenuSelect(n)}
-              onCopyPaths={(pathKind) => onCopyPaths(n, pathKind)}
+              onClick={onClick}
+              onDoubleClick={onDoubleClick}
+              onViewFile={onViewFile}
+              onContextMenuSelect={onContextMenuSelect}
+              onCopyPaths={onCopyPaths}
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}
-              onAddFolderAsProject={() => onAddFolderAsProject(n)}
+              onAddFolderAsProject={onAddFolderAsProject}
               canAddAsProject={canAddFolderAsProject(n)}
-              onOpenInTerminal={() => onOpenInTerminal(n)}
-              onRequestDelete={() => onRequestDelete(n)}
-              onCollapseFolderSubtree={() => onCollapseFolderSubtree(n)}
-              onFindInFolder={() => onFindInFolder(n)}
+              onOpenInTerminal={onOpenInTerminal}
+              onRequestDelete={onRequestDelete}
+              onCollapseFolderSubtree={onCollapseFolderSubtree}
+              onFindInFolder={onFindInFolder}
               onMoveDrop={onMoveDrop}
               onDragTargetChange={onDragTargetChange}
               onDragSourceChange={onDragSourceChange}

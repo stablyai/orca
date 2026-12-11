@@ -198,15 +198,15 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
             targetDir={dirname(node.path)}
             targetDepth={node.depth}
             selectionSize={1}
-            onViewFile={() => rowActions.open(node, false)}
-            onCopyPaths={(pathKind) => rowActions.copyPaths(node, pathKind)}
+            onViewFile={(targetNode) => rowActions.open(targetNode, false)}
+            onCopyPaths={rowActions.copyPaths}
             onStartNew={rowActions.startNew}
             onStartRename={rowActions.startRename}
             onDuplicate={rowActions.duplicate}
             onAddFolderAsProject={noop}
             canAddAsProject={false}
             onOpenInTerminal={noop}
-            onRequestDelete={() => rowActions.requestDelete(node)}
+            onRequestDelete={rowActions.requestDelete}
             onCollapseFolderSubtree={noop}
             onFindInFolder={noop}
           />
