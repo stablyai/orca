@@ -1,3 +1,10 @@
+import { randomUUID } from 'node:crypto'
+import { readdir, rename, stat, symlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
+import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { readCopiedResourceSource } from '../../../codex/configuration/homes/codex-managed-home-resource-copy-marker'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -23,6 +30,42 @@ import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-e
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
 
+const skillsRepairs = new Map<string, Promise<void>>()
+
+async function repairManagedSkills(home: string): Promise<void> {
+  const target = join(home, 'skills')
+  const source = join(getSystemCodexHomePath(), 'skills')
+  try {
+    const existing = await lstatIfPresent(target)
+    if (!existing?.isDirectory() || (await readCopiedResourceSource(home, 'skills'))) {
+      return
+    }
+    const shared = await stat(source, { bigint: true })
+    if (!shared.isDirectory() || (shared.dev === existing.dev && shared.ino === existing.ino)) {
+      return
+    }
+    const [entry, ...others] = await readdir(target, { withFileTypes: true })
+    if (entry?.name !== '.system' || !entry.isDirectory() || others.length) {
+      console.warn('[codex-home] Keeping managed skills directory: not a bundled-only directory')
+      return
+    }
+    const backup = join(home, `skills.orca-kept-${randomUUID()}`)
+    await rename(target, backup)
+    try {
+      await symlink(source, target, process.platform === 'win32' ? 'junction' : 'dir')
+    } catch (error) {
+      if (!(await lstatIfPresent(target))) {
+        await rename(backup, target)
+      }
+      throw error
+    }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      console.warn('[codex-home] Could not repair managed skills:', error)
+    }
+  }
+}
+
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   protected initializeLastSyncedState(): void {
     const settings = this.store.getSettings()
@@ -37,20 +80,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Prepare the launch home without waiting for background history bridging. */
-  prepareForCodexLaunch(
+  private async prepareHostCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
-  ): string | null {
-    if (target?.runtime === 'wsl') {
-      const wslTarget = this.resolveWslDefaultTarget(target)
-      const homePath = this.getWslCodexHomePathForSelection(wslTarget)
-      this.startLegacyWslAuthDrain(wslTarget)
-      // No caller prepares a WSL launch synchronously; the async path awaits this sync.
-      void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
-      void this.prepareWslAccountHistory(wslTarget, homePath)
-      return homePath
-    }
+  ): Promise<string | null> {
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
@@ -59,6 +93,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         options?.deferConfigSync
       )
       if (perAccountHome) {
+        await dedupeInFlightRun(skillsRepairs, perAccountHome, () =>
+          repairManagedSkills(perAccountHome)
+        )
         return perAccountHome
       }
     }
@@ -136,7 +173,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       }
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunch(target, launchEnv, options)
+      return this.prepareHostCodexLaunch(target, launchEnv, options)
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
@@ -13,6 +14,7 @@ import {
   getRuntimeCodexHomePath,
   getSharedRuntimeAuthProvenancePath,
   getSystemCodexAuthPath,
+  getSystemCodexHomePath,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -46,6 +48,38 @@ describe('CodexRuntimeHomeService', () => {
 
   afterEach(() => {
     teardownRuntimeHomeTest()
+  })
+
+  it('links shared Codex skills without discarding account data', async () => {
+    const email = 'user@example.com'
+    const auth = createCodexAuthJson(email, 'acct-1', 'managed')
+    const home = createManagedAuth(testState.userDataDir, 'account-1', auth)
+    const skills = join(home, 'skills')
+    const shared = join(getSystemCodexHomePath(), 'skills')
+    mkdirSync(join(skills, '.system'), { recursive: true })
+    mkdirSync(shared)
+    writeFileSync(join(getSystemCodexHomePath(), 'config.toml'), '')
+    writeFileSync(join(skills, '.system', 'builtin'), 'bundled')
+    writeFileSync(join(skills, 'local'), 'account skill')
+    writeFileSync(join(shared, 'shared'), 'shared skill')
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [createCodexAccountRecord('account-1', email, 'acct-1', home)],
+        activeCodexManagedAccountId: 'account-1',
+        activeCodexManagedAccountIdsByRuntime: { host: 'account-1', wsl: {} }
+      })
+    )
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+    expect(await service.prepareForCodexLaunchAsync()).toBe(home)
+    expect(readFileSync(join(skills, 'local'), 'utf8')).toBe('account skill')
+    expect(existsSync(join(skills, 'shared'))).toBe(false)
+
+    rmSync(join(skills, 'local'))
+    expect(await service.prepareForCodexLaunchAsync()).toBe(home)
+    expect(readFileSync(join(skills, 'shared'), 'utf8')).toBe('shared skill')
+    const backup = (await readdir(home)).find((entry) => entry.startsWith('skills.orca-kept-'))
+    expect(readFileSync(join(home, backup ?? '', '.system', 'builtin'), 'utf8')).toBe('bundled')
   })
 
   it('refuses to read runtime auth back into a duplicate account while a home is unreadable', async () => {

@@ -35,11 +35,6 @@ export abstract class CodexRuntimeHomeState {
   protected constructor(protected readonly store: Store) {}
 
   protected abstract initializeLastSyncedState(): void
-  abstract prepareForCodexLaunch(
-    target?: CodexAccountSelectionTarget,
-    launchEnv?: NodeJS.ProcessEnv,
-    options?: CodexHomeLaunchOptions
-  ): string | null
   abstract prepareForCodexLaunchAsync(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
