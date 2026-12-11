@@ -1,6 +1,6 @@
-From 7c8daf2cfb80e7b6b358f882db4be80e32f8b329 Mon Sep 17 00:00:00 2001
+From d6c92bbd5021874c0cca0241475f82d70317922c Mon Sep 17 00:00:00 2001
 From: Orca Worker <orca-worker@localhost>
-Date: Fri, 11 Dec 2026 15:27:33 -0800
+Date: Fri, 11 Dec 2026 15:28:05 -0800
 Subject: [PATCH] fix(ci): use archives/seven-zip/resolve-7za-path.mjs in
  rehearsal pre-submit check
 

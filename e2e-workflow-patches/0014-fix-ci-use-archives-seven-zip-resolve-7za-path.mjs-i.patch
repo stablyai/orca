@@ -1,38 +1,17 @@
-From bd394411ee49aeeacc1cc18342cfb97d3991a533 Mon Sep 17 00:00:00 2001
+From 266c559664b6dbcdf263a442497b639d60e45894 Mon Sep 17 00:00:00 2001
 From: Orca Worker <orca-worker@localhost>
-Date: Fri, 11 Dec 2026 15:27:36 -0800
+Date: Fri, 11 Dec 2026 15:28:08 -0800
 Subject: [PATCH] fix(ci): use archives/seven-zip/resolve-7za-path.mjs in
  rehearsal reconstruction dry-run
 
 ---
- .github/workflows/win-update-e2e-bridge.yml | 8 ++++----
- 1 file changed, 4 insertions(+), 4 deletions(-)
+ .github/workflows/win-update-e2e-bridge.yml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/.github/workflows/win-update-e2e-bridge.yml b/.github/workflows/win-update-e2e-bridge.yml
-index c2c5a856138..594540e6900 100644
+index c2c5a856138..21d69f237aa 100644
 --- a/.github/workflows/win-update-e2e-bridge.yml
 +++ b/.github/workflows/win-update-e2e-bridge.yml
-@@ -1,4 +1,4 @@
--name: Windows signing bridge E2E update suite
-+﻿name: Windows signing bridge E2E update suite
- 
- # Branch-runnable E2E harness for proving the Windows signing bridge (PR #63803) on clean isolated
- # GitHub-hosted Windows VMs (windows-2022 for x64, windows-11-arm for ARM64). Zero secrets required.
-@@ -34,12 +34,12 @@ on:
-         type: string
-         default: ''
-       signpath_rehearsal_run_id:
--        description: Part B only — Run ID of windows-signing-rehearsal.yml containing SignPath-signed test bridge
-+        description: Part B only â€” Run ID of windows-signing-rehearsal.yml containing SignPath-signed test bridge
-         required: false
-         type: string
-         default: ''
-       signpath_rehearsal_artifact_name:
--        description: Part B only — Artifact name from windows-signing-rehearsal.yml
-+        description: Part B only â€” Artifact name from windows-signing-rehearsal.yml
-         required: false
-         type: string
-         default: ''
 @@ -850,7 +850,7 @@ jobs:
              throw "Embedded uninstaller receipt mismatch: $actualUSha !== $expectedUSha"
            }
