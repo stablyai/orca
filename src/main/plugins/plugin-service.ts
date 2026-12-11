@@ -73,7 +73,10 @@ export class PluginService {
   constructor(options: PluginServiceOptions) {
     this.options = options
     this.contentPacks = createPluginContentPacks(this.contentVerifier, options)
-    this.reconciled = new PluginReconciledRevisions(this.contentPacks, options)
+    this.reconciled = new PluginReconciledRevisions(this.contentPacks, options, {
+      stopWorkers: () => this.workerController.reconcile(new Map()),
+      notifyChanged: () => !this.disposed && this.notifyChanged(false)
+    })
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     const resolveApproved = (pluginKey: string, allowRefreshPause = false) =>
       this.findApprovedPlugin(pluginKey, allowRefreshPause)

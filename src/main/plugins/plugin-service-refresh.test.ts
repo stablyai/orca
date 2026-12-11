@@ -13,6 +13,7 @@ import {
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
+import { installPluginResidentWorkerWarmer } from './workers/worker-admission/plugin-resident-worker'
 import type * as DeclarativeContentIntegrity from './artifacts/plugin-declarative-content-integrity'
 
 type VerificationHold = { entered: () => void; release: Promise<void> }
@@ -112,9 +113,14 @@ function createRuntimeDelegate(): PluginRuntimeDelegate {
 function createFakeWorkerFactory(): {
   factory: PluginWorkerFactory
   deliverEvent: ReturnType<typeof vi.fn>
+  dispose: ReturnType<typeof vi.fn>
+  starts: () => number
 } {
   const deliverEvent = vi.fn()
+  const dispose = vi.fn(async () => undefined)
+  let starts = 0
   const factory: PluginWorkerFactory = async () => {
+    starts += 1
     const handle: PluginWorkerHandle = {
       commands: [],
       invokeCommand: async () => undefined,
@@ -124,13 +130,13 @@ function createFakeWorkerFactory(): {
       notifyDataChanged: () => undefined,
       lastActivityAt: () => 0,
       inFlightCount: () => 0,
-      dispose: async () => undefined,
+      dispose,
       kill: () => undefined,
       onExit: () => undefined
     }
     return handle
   }
-  return { factory, deliverEvent }
+  return { factory, deliverEvent, dispose, starts: () => starts }
 }
 
 function pauseNextContentPackReconcile(service: PluginService): {
@@ -432,6 +438,92 @@ describe('PluginService refresh approval continuity', () => {
     } finally {
       release()
       await refreshing
+      await service.dispose()
+    }
+  })
+})
+
+describe('PluginService failed content-pack pass', () => {
+  const triggers = ['refresh', 'reconcileActivationState'] as const
+
+  it.each(triggers)('stops a disabled plugin worker when %s() fails', async (trigger) => {
+    const { factory, dispose } = createFakeWorkerFactory()
+    let disabled: string[] = []
+    const { service, alpha } = await createApprovedService(() => ({
+      workerFactory: factory,
+      getDisabledPlugins: () => disabled
+    }))
+    try {
+      service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
+      await vi.waitFor(() => expect(service.workerState(alpha.pluginKey).state).toBe('running'))
+
+      disabled = [alpha.pluginKey]
+      const boom = new Error('reconcile boom')
+      vi.spyOn(service.contentPacks, 'reconcile').mockRejectedValueOnce(boom)
+      await expect(service[trigger]()).rejects.toBe(boom)
+      expect(dispose).toHaveBeenCalledTimes(1)
+      expect(service.workerState(alpha.pluginKey).state).not.toBe('running')
+    } finally {
+      await service.dispose()
+    }
+  })
+
+  it.each(triggers)(
+    'keeps a lazy worker stopped while failed and restarts it on the next event after %s()',
+    async (trigger) => {
+      const { factory, starts } = createFakeWorkerFactory()
+      const { service, alpha } = await createApprovedService(() => ({ workerFactory: factory }))
+      try {
+        service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
+        await vi.waitFor(() => expect(starts()).toBe(1))
+
+        vi.spyOn(service.contentPacks, 'reconcile').mockRejectedValueOnce(new Error('boom'))
+        await expect(service[trigger]()).rejects.toThrow('boom')
+        service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
+        expect(service.workerState(alpha.pluginKey).state).toBe('inactive')
+
+        await service[trigger]()
+        expect(starts()).toBe(1)
+        service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
+        await vi.waitFor(() => expect(starts()).toBe(2))
+        expect(service.workerState(alpha.pluginKey).state).toBe('running')
+      } finally {
+        await service.dispose()
+      }
+    }
+  )
+
+  it.each(triggers)('restarts a resident worker after a failed %s() recovers', async (trigger) => {
+    const { factory, starts } = createFakeWorkerFactory()
+    const userDataPath = await createUserDataPath()
+    const alpha = await installTestPlugin(
+      userDataPath,
+      {
+        id: 'alpha',
+        main: 'worker.js',
+        contributes: { statusBarItems: [{ id: 'mode', text: 'Mode' }] },
+        capabilities: [{ kind: 'storage:own' }]
+      },
+      { 'worker.js': 'export default async function () {}' }
+    )
+    const service = createService(userDataPath, {
+      workerFactory: factory,
+      getPluginConsents: () => ({ [alpha.pluginKey]: alpha.consentFingerprint })
+    })
+    installPluginResidentWorkerWarmer(service)
+    try {
+      await service.initialize()
+      await vi.waitFor(() => expect(service.workerState(alpha.pluginKey).state).toBe('running'))
+
+      const boom = new Error('reconcile boom')
+      vi.spyOn(service.contentPacks, 'reconcile').mockRejectedValueOnce(boom)
+      await expect(service[trigger]()).rejects.toBe(boom)
+      expect(service.workerState(alpha.pluginKey).state).toBe('inactive')
+
+      await service[trigger]()
+      await vi.waitFor(() => expect(service.workerState(alpha.pluginKey).state).toBe('running'))
+      expect(starts()).toBe(2)
+    } finally {
       await service.dispose()
     }
   })
