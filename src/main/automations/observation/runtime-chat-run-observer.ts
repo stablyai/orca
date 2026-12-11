@@ -182,9 +182,13 @@ export async function observeAutomationChatRun(
             continue
           }
           if (submission) {
+            const prevTurnItemId = turnItemId
             submissionId = submission.clientMessageId
             providerItemId = submission.providerItemId
             turnItemId = turnItem?.itemId ?? null
+            if (turnItemId && turnItemId !== prevTurnItemId) {
+              noticeWatcher?.onTurnChanged()
+            }
           }
           const semantic = interest()
           const recorded = observed

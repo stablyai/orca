@@ -1,5 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { pendingStructuredAgentSessionPrompt } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
@@ -18,6 +19,7 @@ export type ChatRunNoticeHost = {
     working(): boolean
     actionablePrompts?(): readonly AgentJournalRenderItem[]
     activeTurnId?(): string | null
+    scope?: Parameters<typeof pendingStructuredAgentSessionPrompt>[0]
   } | null>
   readStatusSummary?(
     sessionId: string
@@ -31,6 +33,7 @@ export type ChatRunNoticeWatcher = {
       | { items: readonly { body: { kind: string } }[]; removedItemIds?: readonly string[] }
       | undefined
   ) => void
+  onTurnChanged: () => void
   dispose: () => void
 }
 
@@ -98,7 +101,19 @@ export function createAutomationChatRunNoticeWatcher(input: {
         if (disposed || !work) {
           return
         }
-        const prompts = work.actionablePrompts?.() ?? []
+        const runTurnId = input.getTurnItemId()
+        if (!runTurnId) {
+          hasPendingPrompt = false
+          clearQuiet()
+          continue
+        }
+        const isPendingInRunTurn = pendingStructuredAgentSessionPrompt(work.scope)
+        const prompts = (work.actionablePrompts?.() ?? []).filter(
+          (item) =>
+            item.turnScope?.kind === 'turn' &&
+            item.turnScope.turnItemId === runTurnId &&
+            isPendingInRunTurn(item)
+        )
         if (prompts.length > 0) {
           hasPendingPrompt = true
           clearQuiet()
@@ -112,22 +127,24 @@ export function createAutomationChatRunNoticeWatcher(input: {
         }
         hasPendingPrompt = false
         const summary = input.host.readStatusSummary?.(input.sessionId)
-        if (!work.working() || hasAutomationRunBackgroundWork(summary)) {
+        const activeTurnId = work.activeTurnId?.() ?? null
+        if (
+          !work.working() ||
+          (activeTurnId !== null && activeTurnId !== runTurnId) ||
+          hasAutomationRunBackgroundWork(summary)
+        ) {
           clearQuiet()
           continue
         }
         if (quietElapsed && checkQuietGeneration === quietGeneration) {
-          const activeTurnId = input.getTurnItemId() ?? work.activeTurnId?.() ?? null
-          if (activeTurnId) {
-            notifyAutomationRunQuiet(
-              input.deps,
-              recipient,
-              input.run,
-              automationName,
-              activeTurnId,
-              Math.max(quietMs, Date.now() - quietArmedAt)
-            )
-          }
+          notifyAutomationRunQuiet(
+            input.deps,
+            recipient,
+            input.run,
+            automationName,
+            runTurnId,
+            Math.max(quietMs, Date.now() - quietArmedAt)
+          )
         } else if (!quietElapsed) {
           rearmQuiet()
         }
@@ -167,6 +184,9 @@ export function createAutomationChatRunNoticeWatcher(input: {
       } else {
         rearmQuiet()
       }
+    },
+    onTurnChanged: () => {
+      schedule()
     },
     dispose: () => {
       disposed = true

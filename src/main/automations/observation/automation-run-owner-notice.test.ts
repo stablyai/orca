@@ -90,11 +90,16 @@ function runningSnapshot(messageId: string, turnId = 'turn-1'): AgentJournalSnap
   } as unknown as AgentJournalSnapshot
 }
 
-function approvalPrompt(itemId: string, title: string): AgentJournalRenderItem {
+function approvalPrompt(
+  itemId: string,
+  title: string,
+  turnItemId = 'turn-1'
+): AgentJournalRenderItem {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: approval item fixture
   return {
     itemId,
     observedAt: NOW,
+    turnScope: { kind: 'turn', turnItemId },
     body: {
       kind: 'approval',
       title,
@@ -108,6 +113,7 @@ type ObserverHarness = {
   db: OrchestrationDb
   notified: { handle: string; type: string }[]
   prompts: AgentJournalRenderItem[]
+  stalePromptIds: Set<string>
   working: boolean
   statusSummary?: Pick<AgentSessionStatusSummary, 'backgroundTasks' | 'children'>
   emit: (hint: unknown) => void
@@ -122,6 +128,7 @@ function createHarness(): ObserverHarness {
     db,
     notified,
     prompts: [],
+    stalePromptIds: new Set(),
     working: true,
     statusSummary: undefined,
     emit: (hint) => observerNext?.(hint),
@@ -136,7 +143,8 @@ function createHarness(): ObserverHarness {
           working: () => harness.working,
           hasActionablePrompt: () => harness.prompts.length > 0,
           actionablePrompts: () => harness.prompts,
-          activeTurnId: () => 'turn-1'
+          activeTurnId: () => 'turn-1',
+          scope: { isCurrentItem: (id: string) => !harness.stalePromptIds.has(id) }
         }),
         readStatusSummary: () => harness.statusSummary,
         subscribeTurnCompletions: () => () => {},
@@ -292,6 +300,46 @@ describe('automation run owner notices', () => {
       expect(harness.notified).toHaveLength(2)
 
       afterRestart.abort()
+    } finally {
+      harness.db.close()
+    }
+  })
+
+  it('ignores prompts from another turn or ended generation in a shared chat', async () => {
+    const harness = createHarness()
+    try {
+      const otherTurnPrompt = approvalPrompt('prompt-other', 'Other turn tool', 'turn-other')
+      const staleGenPrompt = approvalPrompt('prompt-stale', 'Stale generation tool', 'turn-1')
+      harness.stalePromptIds.add('prompt-stale')
+      harness.prompts = [otherTurnPrompt, staleGenPrompt]
+
+      const attached = harness.attach()
+      await flushMicrotasks()
+
+      expect(
+        harness.db.getMessageById(automationRunPromptNoticeId('run-42', 'prompt-other'))
+      ).toBeUndefined()
+      expect(
+        harness.db.getMessageById(automationRunPromptNoticeId('run-42', 'prompt-stale'))
+      ).toBeUndefined()
+      expect(harness.notified).toEqual([])
+
+      // Once a current prompt appears in the run's own turn, it mails once.
+      const ownPrompt = approvalPrompt('prompt-own', 'Run own tool', 'turn-1')
+      harness.prompts = [otherTurnPrompt, staleGenPrompt, ownPrompt]
+      harness.emit({
+        kind: 'commit',
+        source: 'local',
+        journal: null,
+        commit: { publication: { items: [ownPrompt], cards: [] } }
+      })
+      await flushMicrotasks()
+
+      expect(
+        harness.db.getMessageById(automationRunPromptNoticeId('run-42', 'prompt-own'))
+      ).toBeDefined()
+      expect(harness.notified).toEqual([{ handle: STARTER_ADDRESS, type: 'escalation' }])
+      attached.abort()
     } finally {
       harness.db.close()
     }
