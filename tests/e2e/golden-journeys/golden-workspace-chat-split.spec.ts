@@ -146,20 +146,29 @@ async function createBotHome(page: Page, name: string): Promise<string> {
   return `folder:${z.object({ bot: z.object({ folderWorkspaceId: z.string() }) }).parse(reply.result).bot.folderWorkspaceId}`
 }
 
-test('shows two bots chats side by side from the bot row menu @golden', async ({
+test('adds bot chats from the bot row menu and preserves their drafts @golden', async ({
   orcaPage: page
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await waitForSessionReady(page)
   await dismissSetupScriptPrompts(page)
   await configureGoldenStubAgent(page, { agent: 'claude' })
-  await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'en' }))
-  const homes = [await createBotHome(page, 'Jesus'), await createBotHome(page, 'Edith')]
+  await page.evaluate(() =>
+    window.__store!.getState().updateSettings({
+      uiLanguage: 'en',
+      hostSettingOverrides: { local: { displayLabel: 'Local test host' } }
+    })
+  )
+  const names = ['Jesus', 'Edith', 'Pepper']
+  const homes: string[] = []
+  for (const name of names) {
+    homes.push(await createBotHome(page, name))
+  }
   // Bots are listed in the Bots section, not as workspace rows.
   const botRow = (name: string) =>
     page.locator('[data-bot-sidebar-entry]').getByText(name, { exact: true }).first()
   const tabIds: string[] = []
-  for (const [index, name] of ['Jesus', 'Edith'].entries()) {
+  for (const [index, name] of names.entries()) {
     const tabId = await createChat(page, homes[index]!)
     tabIds.push(tabId)
     await botRow(name).click()
@@ -186,6 +195,19 @@ test('shows two bots chats side by side from the bot row menu @golden', async ({
   await expect(chats).toHaveCount(2)
   await expect(editor(0)).toHaveText('Jesus draft')
   await expect(editor(1)).toHaveText('Edith draft')
+  await page.screenshot({ path: testInfo.outputPath('two-bot-chat-split.png') })
+
+  await botRow('Pepper').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Add chat to split view', exact: true }).click()
+  await expect(chats).toHaveCount(3)
+  await expect(page.locator('[data-workspace-chat-split]')).toHaveAttribute(
+    'data-workspace-chat-split',
+    'grid'
+  )
+  await editor(2).fill('Pepper draft')
+  await expect(editor(0)).toHaveText('Jesus draft')
+  await expect(editor(1)).toHaveText('Edith draft')
+  await page.screenshot({ path: testInfo.outputPath('three-bot-chat-grid.png') })
 
   // A workspace outside the split hides it, as for workspace rows.
   const split = page.locator('[data-workspace-chat-split]')
@@ -193,5 +215,6 @@ test('shows two bots chats side by side from the bot row menu @golden', async ({
   await expect(split).toHaveCount(0)
   await botRow('Edith').click()
   await expect(split).toBeVisible()
-  await expect(chats).toHaveCount(2)
+  await expect(chats).toHaveCount(3)
+  await expect(editor(2)).toHaveText('Pepper draft')
 })
