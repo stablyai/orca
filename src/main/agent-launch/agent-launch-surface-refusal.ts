@@ -31,9 +31,10 @@ export function chatOnlyLaunchRefusal(
 export class AgentLaunchSurfaceRefusedAfterEffectsError extends OrchestrationError {
   constructor(
     message: string,
-    readonly reason?: string
+    readonly reason?: string,
+    data?: Record<string, unknown>
   ) {
-    super(AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE, message, { chatOnly: true })
+    super(AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE, message, { chatOnly: true, ...data })
   }
 }
 
