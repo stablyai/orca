@@ -106,6 +106,7 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
   | OpenCodeStoredSessionIdsRequest
+  | { id: number; kind: 'antigravity-usage'; dbPath: string; fallback: string }
   | AntigravitySummaryWorkspacesRequest
   | AntigravitySummaryWorkspacesCloseRequest
   | AntigravitySummaryTitlesRequest

@@ -165,6 +165,10 @@ export function createUsageProviderSlice<
                     if (ended(current)) {
                       throw new Error('Usage disconnected.')
                     }
+                    if (config.name === 'Antigravity' && completed?.isScanning) {
+                      // Publish local totals now, then join the ongoing WSL scan for its final snapshot.
+                      queueIntent(1)
+                    }
                     if (
                       completed?.enabled &&
                       !completed.isScanning &&

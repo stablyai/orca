@@ -1,3 +1,6 @@
+import { configureOpenCodeWslReaders } from '../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { scanAntigravityUsage, type CachedConversation } from '../../antigravity-usage/scanner'
+import { conversationRoots } from '../../antigravity-usage/conversation-sources'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -129,6 +132,25 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'opencode',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'antigravity': {
+      configureOpenCodeWslReaders(request.wsl.readers)
+      // Raw meter readings are attributed against the current worktrees on every scan.
+      const sourceCache = { ...request.sourceCache, worktreeFingerprint: null }
+      const result = await scanAntigravityUsage(
+        await conversationRoots(request.userData, request.wsl.homes),
+        request.worktrees,
+        await readUsageSourceCache<CachedConversation>(sourceCache),
+        onFilesScanned,
+        (sources) => checkpointSourceCache(() => writeUsageSourceCache(sourceCache, sources))
+      )
+      await persistSourceCache(sourceCache, result.sources)
+      return {
+        operation: 'scan',
+        providerId: 'antigravity',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

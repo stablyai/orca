@@ -1,3 +1,4 @@
+import { readConversationDatabase } from '../../../../antigravity-usage/conversation-database'
 import {
   closeCachedAntigravitySummaryDb,
   queryCachedAntigravitySummaryTitles,
@@ -79,6 +80,13 @@ export async function handleOpenCodeSqliteRequest(
     if (request.kind === 'stored-session-ids') {
       const value = readStoredOpenCodeSessionIds(request.dbPath, request.sessionIds)
       return { id: request.id, ok: true, value }
+    }
+    if (request.kind === 'antigravity-usage') {
+      return {
+        id: request.id,
+        ok: true,
+        value: readConversationDatabase(request.dbPath, request.fallback)
+      }
     }
     if (request.kind === 'antigravity-summary-workspaces') {
       const value = queryCachedAntigravitySummaryWorkspaces(request.dbPath, request.conversationIds)

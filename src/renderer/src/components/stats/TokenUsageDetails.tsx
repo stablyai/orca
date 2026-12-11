@@ -1,23 +1,24 @@
 import type {
-  MuseUsageBreakdownRow,
-  MuseUsageDailyPoint,
-  MuseUsageSessionRow,
-  MuseUsageSummary
-} from '../../../../shared/agent-usage/analytics/muse-usage-types'
+  TokenUsageBreakdownRow,
+  TokenUsageDailyPoint,
+  TokenUsageSessionRow,
+  TokenUsageSummary
+} from '../../../../shared/agent-usage/analytics/token-usage-types'
 import { CodexUsageDailyChart } from './CodexUsageDailyChart'
 import { UsageBreakdownSection, type UsageBreakdownRow } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 import { useTranslate } from '@/i18n/use-translate'
 
-type MuseUsageDetailsProps = {
-  daily: MuseUsageDailyPoint[]
-  modelBreakdown: MuseUsageBreakdownRow[]
-  projectBreakdown: MuseUsageBreakdownRow[]
-  recentSessions: MuseUsageSessionRow[]
-  summary: MuseUsageSummary | null | undefined
+type TokenUsageDetailsProps = {
+  provider: string
+  daily: TokenUsageDailyPoint[]
+  modelBreakdown: TokenUsageBreakdownRow[]
+  projectBreakdown: TokenUsageBreakdownRow[]
+  recentSessions: TokenUsageSessionRow[]
+  summary: TokenUsageSummary | null | undefined
 }
 
-function toBreakdownRows(rows: MuseUsageBreakdownRow[]): UsageBreakdownRow[] {
+function toBreakdownRows(rows: TokenUsageBreakdownRow[]): UsageBreakdownRow[] {
   return rows.map((row) => ({
     key: row.key,
     label: row.label,
@@ -27,13 +28,14 @@ function toBreakdownRows(rows: MuseUsageBreakdownRow[]): UsageBreakdownRow[] {
   }))
 }
 
-export function MuseUsageDetails({
+export function TokenUsageDetails({
+  provider,
   daily,
   modelBreakdown,
   projectBreakdown,
   recentSessions,
   summary
-}: MuseUsageDetailsProps): React.JSX.Element {
+}: TokenUsageDetailsProps): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
@@ -59,8 +61,9 @@ export function MuseUsageDetails({
       <UsageRecentSessionsTable
         title={t('auto.components.stats.OpenCodeUsagePane.4799177b1c', 'Recent sessions')}
         description={t(
-          'auto.components.stats.MuseUsagePane.recentSessionsDescription',
-          'Most recent local Muse sessions in this scope.'
+          'usage.measured.recentSessionsDescription',
+          'Most recent local {{provider}} sessions in this scope.',
+          { provider }
         )}
         headings={[
           t('auto.components.stats.OpenCodeUsagePane.d97bdf6e27', 'Last active'),

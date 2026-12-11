@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
@@ -88,6 +89,25 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.claudeProfileDirs') {
       return claudeProfileTranscriptDirs()
+    }
+    if (method === 'usage.antigravityWslSources') {
+      if (process.platform !== 'win32') {
+        return { homes: [], readers: [] }
+      }
+      const { listRunningWslHomeDirsUnlessStopped } =
+        await import('../wsl/discovery/wsl-home-unless-stopped')
+      const homes = await listRunningWslHomeDirsUnlessStopped()
+      if (!homes.length) {
+        return { homes, readers: [] }
+      }
+      const { prepareOpenCodeWslReaders } =
+        await import('../ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation')
+      const readers = await prepareOpenCodeWslReaders(
+        homes,
+        homes.map((home) => join(home, '.gemini')),
+        { waitForReady: params === true, signal }
+      )
+      return { homes, readers }
     }
     if (method === 'usage.openCodeAccountDataDirs') {
       return managedOpenCodeAccountDataDirs()

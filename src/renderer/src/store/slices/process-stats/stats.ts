@@ -2,9 +2,12 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { StatsSummary } from '../../../../../shared/diagnostics/process-stats-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { USAGE_ANALYTICS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
+import {
+  ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY,
+  USAGE_ANALYTICS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '../../../runtime/rpc/compatibility/runtime-capability-proof'
+import { runtimeEnvironmentSupportsCapabilities } from '../../../runtime/rpc/compatibility/runtime-capability-proof'
 import { usageHostKey } from '../usage/usage-host'
 import { clearUsageProviderData } from '../usage/usage-provider-slices'
 
@@ -17,6 +20,7 @@ export type StatsSlice = {
   statsHost: RuntimeClientTarget
   /** Bumped on every new view (host switch, shown again, regained contact); work started under an older value stops and is dropped. */
   statsHostEpoch: number
+  statsHostSupportsAntigravity: boolean
   statsHostUsageSupport: StatsHostUsageSupport
   setStatsHost: (host: RuntimeClientTarget) => void
   /** Shown again, or contact came back: read the host again, keeping its numbers meanwhile. */
@@ -33,7 +37,7 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       statsHostEpoch: epoch,
       // A renewed view keeps a real answer so the panes stay up while the host is asked again.
       ...(host.kind === 'local'
-        ? { statsHostUsageSupport: 'supported' }
+        ? { statsHostUsageSupport: 'supported', statsHostSupportsAntigravity: true }
         : get().statsHostUsageSupport === 'unknown'
           ? { statsHostUsageSupport: 'checking' }
           : {})
@@ -41,24 +45,32 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
     if (host.kind === 'local') {
       return
     }
-    void runtimeEnvironmentSupportsCapability(
+    void runtimeEnvironmentSupportsCapabilities(
       host.environmentId,
-      USAGE_ANALYTICS_RUNTIME_CAPABILITY
-    )
-      .then(
-        (supported): StatsHostUsageSupport => (supported ? 'supported' : 'unsupported'),
-        (): StatsHostUsageSupport => 'unknown'
-      )
-      .then((support) => {
+      [USAGE_ANALYTICS_RUNTIME_CAPABILITY, ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY],
+      undefined,
+      [ANTIGRAVITY_ANALYTICS_RUNTIME_CAPABILITY]
+    ).then(
+      ([usage, antigravity]) => {
         if (get().statsHostEpoch === epoch) {
-          set({ statsHostUsageSupport: support })
+          set({
+            statsHostUsageSupport: usage ? 'supported' : 'unsupported',
+            statsHostSupportsAntigravity: antigravity === true
+          })
         }
-      })
+      },
+      () => {
+        if (get().statsHostEpoch === epoch) {
+          set({ statsHostUsageSupport: 'unknown' })
+        }
+      }
+    )
   }
   return {
     statsSummary: null,
     statsHost: { kind: 'local' },
     statsHostEpoch: 0,
+    statsHostSupportsAntigravity: true,
     statsHostUsageSupport: 'supported',
 
     setStatsHost: (host) => {
@@ -68,6 +80,7 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       startView(host, {
         statsSummary: null,
         statsHostUsageSupport: 'checking',
+        statsHostSupportsAntigravity: false,
         ...clearUsageProviderData()
       })
     },

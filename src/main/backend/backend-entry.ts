@@ -24,7 +24,7 @@ import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
 import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
-import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
+import type { AntigravityWslSources, UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
@@ -217,6 +217,11 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
         openCodeAccountDataDirs: async () => {
           const dirs = await call('usage.openCodeAccountDataDirs')
           return Array.isArray(dirs) ? dirs.filter((dir) => typeof dir === 'string') : []
+        },
+        antigravityWslSources: async (waitForReady = false) => {
+          const sources = await call('usage.antigravityWslSources', waitForReady)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The desktop owns discovery and returns its typed WSL reader configuration over private IPC.
+          return sources as AntigravityWslSources
         },
         telemetry: {
           isEnabled: async () => (await call('usage.telemetry.enabled')) === true,

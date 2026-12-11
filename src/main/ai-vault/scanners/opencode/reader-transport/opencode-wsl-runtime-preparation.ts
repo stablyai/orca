@@ -28,7 +28,7 @@ type WslPreparationEntry = {
   value: OpenCodeWslRuntime
   expires: number
   extraPaths: Set<string>
-  inFlight: boolean
+  inFlight: Promise<void> | null
   pendingExtraPaths: Set<string> | null
 }
 
@@ -37,54 +37,41 @@ const downloads = new Map<ServerTarget, Promise<string>>()
 const PREPARATION_TIMEOUT_MS = 180_000
 const SQLITE_PROBE = `const sqlite=require('node:sqlite');if(!(${NODE_SQLITE_READER_API_SOURCE})(sqlite))throw Error('SQLite reader API missing');const db=new sqlite.DatabaseSync(':memory:');db.prepare('SELECT 1').get();db.close();process.stdout.write(process.execPath)`
 
-function startPreparation(key: string, distro: string, entry: WslPreparationEntry): void {
-  entry.inFlight = true
-  void prepare(distro, [...entry.extraPaths]).then(
-    (runtime) => {
-      if (preparation.get(key) !== entry) {
-        return
-      }
-      entry.inFlight = false
-      if (runtime.executable) {
-        entry.pendingExtraPaths = null
-        entry.expires = Date.now() + 10 * 60_000
-        entry.value = runtime
-        return
-      }
-      if (entry.pendingExtraPaths && entry.pendingExtraPaths.size > 0) {
-        for (const path of entry.pendingExtraPaths) {
-          entry.extraPaths.add(path)
-        }
-        entry.pendingExtraPaths = null
-        startPreparation(key, distro, entry)
-        return
-      }
-      entry.expires = Date.now() + 30_000
-      entry.value = runtime
-    },
-    (error: unknown) => {
-      if (preparation.get(key) !== entry) {
-        return
-      }
-      entry.inFlight = false
-      if (entry.pendingExtraPaths && entry.pendingExtraPaths.size > 0) {
-        for (const path of entry.pendingExtraPaths) {
-          entry.extraPaths.add(path)
-        }
-        entry.pendingExtraPaths = null
-        startPreparation(key, distro, entry)
-        return
-      }
-      entry.expires = Date.now() + 30_000
-      entry.value = { distro, error: error instanceof Error ? error.message : String(error) }
+async function startPreparation(
+  key: string,
+  distro: string,
+  entry: WslPreparationEntry
+): Promise<void> {
+  for (;;) {
+    const runtime = await prepare(distro, [...entry.extraPaths]).catch(
+      (error: unknown): OpenCodeWslRuntime => ({
+        distro,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    )
+    if (preparation.get(key) !== entry) {
+      return
     }
-  )
+    if (!runtime.executable && entry.pendingExtraPaths?.size) {
+      for (const path of entry.pendingExtraPaths) {
+        entry.extraPaths.add(path)
+      }
+      entry.pendingExtraPaths = null
+      continue
+    }
+    entry.inFlight = null
+    entry.pendingExtraPaths = null
+    entry.value = runtime
+    entry.expires = Date.now() + (runtime.executable ? 10 * 60_000 : 30_000)
+    return
+  }
 }
 
 /** Prepare running distros without letting a slow first install block local history. */
 export async function prepareOpenCodeWslReaders(
   roots: readonly string[],
-  extraDatabasePaths: readonly string[] = []
+  extraDatabasePaths: readonly string[] = [],
+  { waitForReady = false, signal }: { waitForReady?: boolean; signal?: AbortSignal } = {}
 ): Promise<OpenCodeWslRuntime[]> {
   if (process.platform !== 'win32') {
     return []
@@ -120,12 +107,12 @@ export async function prepareOpenCodeWslReaders(
     return extraPathsByDistro.get(key) ?? []
   }
 
-  return [...distros].map(([key, distro]) => {
+  const entries = [...distros].map(([key, distro]) => {
     const previous = preparation.get(key)
     const previousActive = previous !== undefined && previous.expires > now
     // Fast path: a valid ready executable needs no extra path parsing.
     if (previousActive && previous.value.executable) {
-      return previous.value
+      return previous
     }
     const extraGuestPaths = extraPathsForDistro(key)
     if (previousActive && previous.inFlight) {
@@ -135,10 +122,10 @@ export async function prepareOpenCodeWslReaders(
           previous.pendingExtraPaths.add(path)
         }
       }
-      return previous.value
+      return previous
     }
     if (previousActive && extraGuestPaths.every((path) => previous.extraPaths.has(path))) {
-      return previous.value
+      return previous
     }
     const mergedExtraPaths = new Set([
       ...(previousActive ? previous.extraPaths : []),
@@ -147,7 +134,7 @@ export async function prepareOpenCodeWslReaders(
     const entry: WslPreparationEntry = {
       expires: Number.POSITIVE_INFINITY,
       extraPaths: mergedExtraPaths,
-      inFlight: false,
+      inFlight: null,
       pendingExtraPaths: null,
       value: previous?.value.executable
         ? previous.value
@@ -157,9 +144,16 @@ export async function prepareOpenCodeWslReaders(
           }
     }
     preparation.set(key, entry)
-    startPreparation(key, distro, entry)
-    return entry.value
+    entry.inFlight = startPreparation(key, distro, entry)
+    return entry
   })
+  if (waitForReady) {
+    await waitForPromiseWithSignal(
+      Promise.all(entries.map((entry) => entry.inFlight).filter((task) => task !== null)),
+      signal
+    )
+  }
+  return entries.map((entry) => entry.value)
 }
 
 async function prepare(
@@ -203,6 +197,7 @@ async function prepare(
   }
   const hasDatabase = await run({
     script: [
+      'for home in "$@"; do case "$home" in */.gemini) for db in "$home"/antigravity*/conversations/*.db "$home"/sessions/*/conversations/*.db "$home"/antigravity*/conversation_summaries.db "$home"/sessions/*/conversation_summaries.db; do if [ -f "$db" ]; then printf present; exit 0; fi; done ;; esac; done',
       'for db in "$@"; do if [ -f "$db" ]; then case "$db" in */conversation_summaries.db) brain="${db%/*}/brain"; if [ -d "$brain" ] && [ -n "$(cd "$brain" 2>/dev/null && find . -maxdepth 6 \\( -path "./*/*" ! -path "./*/.system_generated" ! -path "./*/.system_generated/*" -prune \\) -o \\( -path "./*/.system_generated/*" ! -path "./*/.system_generated/logs" ! -path "./*/.system_generated/logs/*" -prune \\) -o \\( -path "./*/.system_generated/logs/*" -type d ! -path "./*/.system_generated/logs/chunks" ! -path "./*/.system_generated/logs/chunks/*" -prune \\) -o \\( -path "./*/.system_generated/logs/chunks/*" -type d ! -path "./*/.system_generated/logs/chunks/transcript" ! -path "./*/.system_generated/logs/chunks/transcript/*" ! -path "./*/.system_generated/logs/chunks/transcript_full" ! -path "./*/.system_generated/logs/chunks/transcript_full/*" -prune \\) -o \\( -type f \\( -path "./*/.system_generated/logs/transcript.jsonl" -o -path "./*/.system_generated/logs/transcript_full.jsonl" -o \\( \\( -path "./*/.system_generated/logs/chunks/transcript/*" -o -path "./*/.system_generated/logs/chunks/transcript_full/*" \\) -iname "?*.jsonl" \\) \\) -print -quit \\) 2>/dev/null)" ]; then printf present; exit 0; fi ;; *) printf present; exit 0 ;; esac; fi; done',
       'data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"',
       'if [ -f "$HOME/.zcode/cli/db/db.sqlite" ] || [ -f "$HOME/.local/share/devin/cli/sessions.db" ]; then printf present; exit 0; fi',
