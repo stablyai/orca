@@ -3049,7 +3049,12 @@
     "groupProjects_one": "群組 · {{count}} 個專案",
     "groupProjects_other": "群組 · {{count}} 個專案",
     "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。",
-    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。"
+    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。",
+    "errors": {
+      "connectBeforeCreate": "建立工作區前請先連線至 {{repo}}。",
+      "sshConnectFailed": "無法連線至 SSH 存放庫。",
+      "sshStateReadFailed": "無法讀取 SSH 連線狀態。"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -5440,7 +5445,37 @@
       "moreActions": "更多操作",
       "mergeConflicts": "GitHub 回報有合併衝突。",
       "mergeMergeRequest": "合併 MR",
-      "mergePullRequest": "合併 PR"
+      "mergePullRequest": "合併 PR",
+      "addCommentFailed": "新增留言失敗",
+      "addLinearCommentFailed": "新增 Linear 留言失敗",
+      "addReviewCommentFailed": "新增審查留言失敗",
+      "copyLinkFailed": "複製連結失敗",
+      "copyTextFailed": "複製文字失敗",
+      "createLinearSubIssueFailed": "建立 Linear 子議題失敗",
+      "createSubIssueFailed": "建立子議題失敗",
+      "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
+      "linearSubIssueNotFound": "找不到子議題",
+      "loadAssigneesFailed": "載入指派對象失敗",
+      "loadFileContentsFailed": "載入檔案內容失敗",
+      "loadFileContentsUnavailable": "無法載入此 PR 的檔案內容。",
+      "loadLabelsFailed": "載入標籤失敗",
+      "loadLinearSubIssueFailed": "載入 Linear 子議題失敗",
+      "mergeFailed": "合併失敗",
+      "missingPrHeadSha": "缺少 PR 來源分支最新提交的 SHA，無法發表留言。",
+      "refreshChecksFailed": "重新整理檢查失敗",
+      "reopenThreadFailed": "重新開啟討論串失敗",
+      "replyFailed": "回覆失敗",
+      "requestReviewersFailed": "要求審查者失敗",
+      "rerunChecksFailed": "無法重新執行檢查",
+      "resolveThreadFailed": "解決討論串失敗",
+      "syncViewedStateFailed": "無法與 GitHub 同步已檢視狀態。",
+      "syncViewedStateUnavailable": "無法同步此 PR 的已檢視狀態。",
+      "updateGitHubIssueFailed": "更新 GitHub 議題失敗",
+      "updateGitHubPullRequestFailed": "更新 GitHub PR 失敗",
+      "updateGitLabItemFailed": "更新 GitLab 項目失敗",
+      "updateLinearIssueFailed": "更新 Linear 議題失敗",
+      "updateReviewThreadFailed": "更新審查討論串失敗",
+      "updateViewedStateFailed": "更新已檢視狀態失敗"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -5830,7 +5865,8 @@
       "storageHint": "你的權杖儲存在此主機上，並在其系統支援時加密。",
       "createToken": "建立 API 權杖",
       "failed": "連線失敗",
-      "serverNeedsUpdate": "此伺服器需要先更新 Orca。請改為在 Orca 桌面版中連線 Jira。"
+      "serverNeedsUpdate": "此伺服器需要先更新 Orca。請改為在 Orca 桌面版中連線 Jira。",
+      "updateHost": "請更新此主機上的 Orca，才能在行動版上瀏覽 Jira。"
     },
     "github": {
       "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",
@@ -5839,6 +5875,54 @@
     "trackerAccount": {
       "destinationChanged": "儲存此帳戶的電腦已變更。請重新開啟設定以確認新目標。",
       "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳戶。請重新連線後再試一次。"
+    },
+    "commentSend": {
+      "failed": "未傳送。請再試一次。",
+      "unconfirmed": "尚未確認送出。再次傳送前請先檢查討論串。"
+    },
+    "itemDetail": {
+      "loadFailed": "無法載入詳細資訊",
+      "notFound": "找不到詳細資訊"
+    },
+    "listErrors": {
+      "connectJiraFailed": "連線至 Jira 失敗",
+      "connectLinearFailed": "連線至 Linear 失敗",
+      "createLinearIssueFailed": "建立 Linear 議題失敗",
+      "createProviderIssueFailed": "建立 {{provider}} 議題失敗",
+      "createTaskFailed": "建立任務失敗",
+      "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
+      "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
+      "loadLinearContextFailed": "載入 Linear 資訊失敗",
+      "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
+      "loadTasksFailed": "載入任務失敗",
+      "updateIssueSourceFailed": "更新議題來源失敗"
+    },
+    "projectBoard": {
+      "addProjectFailed": "新增專案失敗。",
+      "addRepoBeforeCreateWorkspace": "建立工作區前，請先將該專案項目的存放庫新增至 Orca。",
+      "commentNotDeletableOnMobile": "此專案留言無法從行動版刪除。",
+      "commentNotEditableOnMobile": "此專案留言無法從行動版編輯。",
+      "deleteCommentFailed": "刪除留言失敗",
+      "editCommentFailed": "編輯留言失敗",
+      "expectedProjectUrlOrOwnerNumber": "請輸入專案 URL 或 owner/number。",
+      "issueTypeNotEditableOnMobile": "此專案議題類型無法從行動版編輯。",
+      "itemNotEditableOnMobile": "此專案項目無法從行動版編輯。",
+      "loadIssueTypesFailed": "載入議題類型失敗",
+      "loadProjectViewFailed": "載入專案檢視失敗",
+      "mergePullRequestFailed": "合併 PR 失敗",
+      "noSupportedViews": "此專案沒有支援的檢視。",
+      "selectProjectFailed": "選擇專案失敗",
+      "updateGitHubItemFailed": "更新 GitHub 項目失敗",
+      "updateGitHubStatusFailed": "更新 GitHub 狀態失敗",
+      "updateIssueTypeFailed": "更新議題類型失敗",
+      "updateItemFailed": "更新項目失敗",
+      "updateProjectFieldFailed": "無法更新專案欄位",
+      "updateStatusFailed": "更新狀態失敗"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "載入稀疏預設失敗。",
+      "saveSparsePresetFailed": "儲存稀疏預設失敗。",
+      "searchBranchesFailed": "搜尋分支失敗。"
     }
   },
   "terminal": {
