@@ -1,7 +1,5 @@
 import { PDFDataRangeTransport } from 'pdfjs-dist'
-
-// Main's per-call bound for preview range reads; pdf.js may merge neighbouring chunks past it.
-const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
+import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../../../../shared/file-preview/preview-range-read-limit'
 
 /**
  * pdf.js only fetches ranges over http(s); this reads an orca-media grant's ranges over IPC, which

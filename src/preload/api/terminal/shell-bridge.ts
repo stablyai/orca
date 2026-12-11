@@ -31,6 +31,7 @@ export const shellApi = {
     ipcRenderer.invoke('shell:openInExternalEditor', request),
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
+  downloadUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:downloadUrl', url),
 
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),

@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { renderImagePngDataUrl } from './image-png-export'
+import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../../../../shared/file-preview/preview-range-read-limit'
 
 const EXTENSION_BY_TYPE: Record<string, string> = {
   'image/png': 'png',
@@ -31,13 +32,39 @@ function imageDownloadFileName(title: string, type: string): string {
   return `${base.replace(IMAGE_EXTENSION, '')}.${extension}`
 }
 
+// orca-media has no fetch support; main reads it only for the renderer that minted the URL.
+async function readPreviewImageBlob(src: string): Promise<Blob> {
+  const pieces: Uint8Array<ArrayBuffer>[] = []
+  for (let offset = 0; ;) {
+    const piece = await window.api.fs.readPreviewRange({
+      url: src,
+      offset,
+      length: PREVIEW_RANGE_READ_MAX_BYTES
+    })
+    pieces.push(new Uint8Array(piece))
+    offset += piece.byteLength
+    if (piece.byteLength < PREVIEW_RANGE_READ_MAX_BYTES) {
+      return new Blob(pieces)
+    }
+  }
+}
+
+/** The original bytes, or null when the renderer may not read them (e.g. no CORS headers). */
 async function fetchImageBlob(src: string): Promise<Blob | null> {
+  if (src.startsWith('orca-media:')) {
+    // A revoked grant can still be on screen; the PNG fallback saves what is shown.
+    return readPreviewImageBlob(src).catch(() => null)
+  }
+  let response: Response
   try {
-    const response = await fetch(src)
-    return response.ok ? await response.blob() : null
+    response = await fetch(src)
   } catch {
     return null
   }
+  if (!response.ok) {
+    throw new Error(`${response.status} ${response.statusText}`.trim())
+  }
+  return response.blob()
 }
 
 function saveAs(href: string, fileName: string): void {
@@ -51,7 +78,7 @@ function saveAs(href: string, fileName: string): void {
 export async function downloadImage(
   src: string,
   title: string,
-  size: PanZoomSize | null,
+  size: PanZoomSize,
   background: string | undefined
 ): Promise<void> {
   try {
@@ -63,10 +90,13 @@ export async function downloadImage(
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       return
     }
-    if (!size) {
-      throw new Error('Could not load image')
+    const downloadUrl = window.api.shell.downloadUrl
+    if (/^https?:/i.test(src) && downloadUrl) {
+      // A server without CORS headers still displays; main downloads it without them.
+      await downloadUrl(src)
+      return
     }
-    // Sources fetch can't read (e.g. orca-media://) save the same PNG that Copy makes.
+    // Other sources fetch can't read save the same PNG that Copy makes.
     const png = await renderImagePngDataUrl(src, size, background ?? null, false)
     saveAs(png, imageDownloadFileName(title, 'image/png'))
   } catch (error) {

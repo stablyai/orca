@@ -46,6 +46,15 @@ const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
 }
 
+function httpUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null
+  } catch {
+    return null
+  }
+}
+
 async function openInFileManager(
   store: ShellHandlerStore,
   pathValue: string,
@@ -180,18 +189,16 @@ export function registerShellHandlers(
   registerForwardedUrlOpenHandler(ipc)
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
-    let parsed: URL
-    try {
-      parsed = new URL(rawUrl)
-    } catch {
-      return
-    }
+    const url = httpUrl(rawUrl)
+    return url ? shell.openExternal(url) : undefined
+  })
 
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return
+  // Electron's download reads the URL without the renderer's CORS rules and keeps its bytes.
+  ipc.handle('shell:downloadUrl', (event, rawUrl: string) => {
+    const url = httpUrl(rawUrl)
+    if (url) {
+      event.sender.downloadURL(url)
     }
-
-    return shell.openExternal(parsed.toString())
   })
 
   ipc.handle(
