@@ -14,7 +14,11 @@ function useAgentAge(at: number): string {
 /** An agent row's age: the only part of a row the 30 s clock redraws. */
 export function AgentRelativeTime(props: { at: number; style?: StyleProp<TextStyle> }) {
   const age = useAgentAge(props.at)
-  return <Text style={props.style}>{age}</Text>
+  return (
+    <Text style={props.style} numberOfLines={1}>
+      {age}
+    </Text>
+  )
 }
 
 type AgedLabel = { at: number; spokenLabel: (age: string) => string }

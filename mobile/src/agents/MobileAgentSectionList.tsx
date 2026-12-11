@@ -20,6 +20,7 @@ import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import type { AgentListGroupBy } from './agent-list-model'
 import {
@@ -67,6 +68,7 @@ export function MobileAgentSectionList(props: {
   contentContainerStyle: StyleProp<ViewStyle>
 }) {
   const t = useMobileTranslation()
+  const colorScheme = useMobileColorScheme()
   const styles = useThemedStyles(stylesSheet)
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const viewability = useAgentListViewability(Platform.OS !== 'web')
@@ -179,6 +181,7 @@ export function MobileAgentSectionList(props: {
         {...props.tabTitle.scrollProps}
         {...viewability.listProps}
         sections={listWindow.sections}
+        extraData={colorScheme}
         keyExtractor={(item) => item.key}
         renderItem={renderItem}
         renderSectionHeader={renderSectionHeader}
