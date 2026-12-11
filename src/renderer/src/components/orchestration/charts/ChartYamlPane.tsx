@@ -32,6 +32,7 @@ function ChartYamlPaneInner({
   const dirtyLocal = yamlEdit !== null && yamlEdit.base === serialized
   const draftText = dirtyLocal ? yamlEdit.text : serialized
   const errors = dirtyLocal ? yamlEdit.errors : []
+  const isUnapplied = dirtyLocal && yamlEdit.unapplied === true
 
   const handleChange = (nextRaw: string) => {
     const parsed = parseChartFromYaml(nextRaw, {
@@ -61,7 +62,7 @@ function ChartYamlPaneInner({
           <span className="text-xs font-semibold text-foreground">
             {t('orchestrationCharts.yaml.heading', 'Chart YAML')}
           </span>
-          {errors.length === 0 ? (
+          {errors.length === 0 && !isUnapplied ? (
             <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
               <Check className="size-3" />
               {t('orchestrationCharts.yaml.synced', 'Synced')}
@@ -87,7 +88,7 @@ function ChartYamlPaneInner({
           value={draftText}
           onChange={(e) => handleChange(e.target.value)}
           onBlur={() => {
-            if (errors.length === 0 && yamlEdit !== null) {
+            if (errors.length === 0 && yamlEdit !== null && !yamlEdit.unapplied) {
               onYamlEditChange(null)
             }
           }}

@@ -8,14 +8,15 @@ import {
   type ChartShape,
   type OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
-import { normalizeChartSlug } from '../../../../../shared/orchestration/charts/chart-slug'
 import { autoLayoutChartBlueprint } from './chart-auto-layout'
 import {
   applyDraftUpdate,
+  buildTemplateSeat,
   makeInitialChartDraft,
   reconcileSavedDraft,
   setDraftYamlEdit,
   stepDraftHistory,
+  updateBlueprintMetaFields,
   type ChartYamlDraftEdit,
   type ShapeDraftState
 } from './chart-editor-draft-state'
@@ -23,7 +24,6 @@ import type { ChartSetupProgressState } from './chart-rpc-client'
 import {
   blueprintSignature,
   convertChartBlueprintShape,
-  nextSeatId,
   type ChartRoleTemplate
 } from './orchestration-chart-defaults'
 
@@ -37,6 +37,7 @@ export type OrchestrationChartEditorState = {
   viewMode: 'edit' | 'live'
   yamlOpen: boolean
   savedCharts: OrchestrationChartBlueprint[]
+  savedChartsScopeKey: string | null
   chartsLoading: boolean
   setupState: ChartSetupProgressState | null
 
@@ -70,7 +71,11 @@ export type OrchestrationChartEditorState = {
   setSelection: (seatId: string | null, edgeId: string | null) => void
   setViewMode: (mode: 'edit' | 'live') => void
   setYamlOpen: (open: boolean) => void
-  setSavedCharts: (charts: OrchestrationChartBlueprint[], loading?: boolean) => void
+  setSavedCharts: (
+    charts: OrchestrationChartBlueprint[],
+    scopeKey?: string | null,
+    loading?: boolean
+  ) => void
   setSetupState: (next: ChartSetupProgressState | null) => void
 }
 
@@ -100,6 +105,7 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
       viewMode: 'edit',
       yamlOpen: false,
       savedCharts: [],
+      savedChartsScopeKey: null,
       chartsLoading: false,
       setupState: null,
 
@@ -121,10 +127,16 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
         })),
 
       applyBlueprint: (next, options) =>
-        set((state) => ({
-          activeShape: next.shape,
-          draftsByShape: applyDraftUpdate(state.draftsByShape, next.shape, next, options)
-        })),
+        set((state) => {
+          const drafts =
+            options?.yamlEdit && state.activeShape !== next.shape
+              ? setDraftYamlEdit(state.draftsByShape, state.activeShape, null)
+              : state.draftsByShape
+          return {
+            activeShape: next.shape,
+            draftsByShape: applyDraftUpdate(drafts, next.shape, next, options)
+          }
+        }),
 
       setYamlEdit: (yamlEdit) =>
         set((state) => ({
@@ -168,18 +180,12 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
       updateMeta: (patch) =>
         set((state) => {
           const bp = state.draftsByShape[state.activeShape].blueprint
-          const name = patch.name ?? bp.name
-          const autoSlug =
-            patch.name !== undefined && bp.slug === normalizeChartSlug(bp.name)
-              ? normalizeChartSlug(name)
-              : bp.slug
           return {
-            draftsByShape: applyDraftUpdate(state.draftsByShape, state.activeShape, {
-              ...bp,
-              ...patch,
-              name,
-              slug: patch.slug ?? autoSlug
-            })
+            draftsByShape: applyDraftUpdate(
+              state.draftsByShape,
+              state.activeShape,
+              updateBlueprintMetaFields(bp, patch)
+            )
           }
         }),
 
@@ -196,28 +202,16 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
 
       addSeat: (template, position) => {
         const bp = get().draftsByShape[get().activeShape].blueprint
-        const id = nextSeatId(bp, template.role)
-        const fallback = {
-          x: 80 + (bp.seats.length % 4) * 240,
-          y: 80 + Math.floor(bp.seats.length / 4) * 150
-        }
-        const newSeat: ChartSeat = {
-          id,
-          role: template.role,
-          agentId: template.agentId,
-          brief: template.brief,
-          workspaceMode: template.workspaceMode,
-          position: position ?? fallback
-        }
+        const newSeat = buildTemplateSeat(bp, template, position)
         set((prev) => ({
-          selectedSeatId: id,
+          selectedSeatId: newSeat.id,
           selectedEdgeId: null,
           draftsByShape: applyDraftUpdate(prev.draftsByShape, prev.activeShape, {
             ...bp,
             seats: [...bp.seats, newSeat]
           })
         }))
-        return id
+        return newSeat.id
       },
 
       removeSeat: (seatId) =>
@@ -281,18 +275,16 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
       moveSeats: (positions, recordHistory = true) =>
         set((state) => {
           const bp = state.draftsByShape[state.activeShape].blueprint
+          const seats = bp.seats.map((s) =>
+            Object.hasOwn(positions, s.id) && positions[s.id]
+              ? { ...s, position: positions[s.id]! }
+              : s
+          )
           return {
             draftsByShape: applyDraftUpdate(
               state.draftsByShape,
               state.activeShape,
-              {
-                ...bp,
-                seats: bp.seats.map((s) =>
-                  Object.hasOwn(positions, s.id) && positions[s.id]
-                    ? { ...s, position: positions[s.id]! }
-                    : s
-                )
-              },
+              { ...bp, seats },
               { recordHistory }
             )
           }
@@ -309,11 +301,11 @@ export const useOrchestrationChartEditorStore = create<OrchestrationChartEditorS
 
       undo: () => applyHistoryStep('undo'),
       redo: () => applyHistoryStep('redo'),
-
       setSelection: (seatId, edgeId) => set({ selectedSeatId: seatId, selectedEdgeId: edgeId }),
       setViewMode: (viewMode) => set({ viewMode }),
       setYamlOpen: (yamlOpen) => set({ yamlOpen }),
-      setSavedCharts: (savedCharts, chartsLoading = false) => set({ savedCharts, chartsLoading }),
+      setSavedCharts: (savedCharts, savedChartsScopeKey = null, chartsLoading = false) =>
+        set({ savedCharts, savedChartsScopeKey, chartsLoading }),
       setSetupState: (setupState) => set({ setupState })
     }
   }

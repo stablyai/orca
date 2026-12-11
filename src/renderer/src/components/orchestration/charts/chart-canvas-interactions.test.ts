@@ -5,6 +5,8 @@ import type {
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import {
   buildCommittedSeatPositions,
+  deriveSingleCanvasSelection,
+  extractSettledSeatMoves,
   reconcileChartFlowEdges,
   reconcileChartFlowNodes
 } from './chart-canvas-interactions'
@@ -156,5 +158,38 @@ describe('orchestration chart canvas reconciliation invariants', () => {
 
     expect(Object.keys(committed)).toEqual(['implementer'])
     expect(committed['implementer']).toEqual({ x: 313, y: 149 })
+  })
+
+  it('extracts settled seat moves once for pointer drag stops and keyboard nudges while ignoring in-progress or non-position changes', () => {
+    const moves = extractSettledSeatMoves([
+      { id: 'director', type: 'select', selected: true },
+      { id: 'director', type: 'position', dragging: true, position: { x: 260, y: 60 } },
+      { id: 'director', type: 'position', dragging: false, position: { x: 300, y: 80 } },
+      { id: 'implementer', type: 'position', dragging: true, position: { x: 120, y: 210 } },
+      { id: 'implementer', type: 'position', dragging: false, position: { x: 140, y: 210 } }
+    ])
+
+    expect(moves).toEqual([
+      { id: 'director', position: { x: 300, y: 80 } },
+      { id: 'implementer', position: { x: 140, y: 210 } }
+    ])
+  })
+
+  it('derives single seat/edge selection and deselection across keyboard and pointer selection updates', () => {
+    expect(
+      deriveSingleCanvasSelection([{ id: 'director' }, { id: 'implementer' }], [], {
+        seatId: 'director',
+        edgeId: null
+      })
+    ).toEqual({ seatId: 'implementer', edgeId: null })
+
+    expect(
+      deriveSingleCanvasSelection([], [{ id: 'e_di' }], { seatId: 'implementer', edgeId: null })
+    ).toEqual({ seatId: null, edgeId: 'e_di' })
+
+    expect(deriveSingleCanvasSelection([], [], { seatId: null, edgeId: 'e_di' })).toEqual({
+      seatId: null,
+      edgeId: null
+    })
   })
 })

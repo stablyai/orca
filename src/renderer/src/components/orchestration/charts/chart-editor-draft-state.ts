@@ -1,12 +1,20 @@
 import type {
+  ChartPosition,
+  ChartSeat,
   ChartShape,
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
+import { normalizeChartSlug } from '../../../../../shared/orchestration/charts/chart-slug'
 import {
   serializeChartToYaml,
   type ChartYamlParseError
 } from '../../../../../shared/orchestration/charts/chart-yaml-codec'
-import { blueprintSignature, createDefaultChartBlueprint } from './orchestration-chart-defaults'
+import {
+  blueprintSignature,
+  createDefaultChartBlueprint,
+  nextSeatId,
+  type ChartRoleTemplate
+} from './orchestration-chart-defaults'
 
 export const CHART_EDITOR_MAX_HISTORY = 50
 
@@ -14,6 +22,7 @@ export type ChartYamlDraftEdit = {
   base: string
   text: string
   errors: ChartYamlParseError[]
+  unapplied?: boolean
 }
 
 export type ShapeDraftState = {
@@ -98,9 +107,16 @@ export function hasUnappliedYamlErrors(draft: Pick<ShapeDraftState, 'yamlEdit'>)
   return draft.yamlEdit !== null && draft.yamlEdit.errors.length > 0
 }
 
+export function hasUnappliedYamlBuffer(draft: Pick<ShapeDraftState, 'yamlEdit'>): boolean {
+  return (
+    draft.yamlEdit !== null &&
+    (draft.yamlEdit.errors.length > 0 || draft.yamlEdit.unapplied === true)
+  )
+}
+
 export function isShapeDraftDirty(draft: ShapeDraftState): boolean {
   const reference = draft.savedSignature ?? draft.baselineSignature
-  return blueprintSignature(draft.blueprint) !== reference || hasUnappliedYamlErrors(draft)
+  return blueprintSignature(draft.blueprint) !== reference || hasUnappliedYamlBuffer(draft)
 }
 
 export function isActiveChartDirty(state: {
@@ -122,7 +138,7 @@ export function reconcileSavedDraft(
     return applyDraftUpdate(draftsByShape, shape, savedBlueprint, {
       recordHistory: false,
       markSaved: true,
-      yamlEdit: hasUnappliedYamlErrors(draft) ? draft.yamlEdit : null
+      yamlEdit: hasUnappliedYamlBuffer(draft) ? draft.yamlEdit : null
     })
   }
   return {
@@ -164,5 +180,36 @@ export function stepDraftHistory(
     past: [...draft.past.slice(-(CHART_EDITOR_MAX_HISTORY - 1)), draft.blueprint],
     future: draft.future.slice(1),
     yamlEdit: null
+  }
+}
+
+export function updateBlueprintMetaFields(
+  bp: OrchestrationChartBlueprint,
+  patch: Partial<Pick<OrchestrationChartBlueprint, 'name' | 'slug' | 'scope' | 'projectId'>>
+): OrchestrationChartBlueprint {
+  const name = patch.name ?? bp.name
+  const autoSlug =
+    patch.name !== undefined && bp.slug === normalizeChartSlug(bp.name)
+      ? normalizeChartSlug(name)
+      : bp.slug
+  return { ...bp, ...patch, name, slug: patch.slug ?? autoSlug }
+}
+
+export function buildTemplateSeat(
+  bp: OrchestrationChartBlueprint,
+  template: ChartRoleTemplate,
+  position?: ChartPosition
+): ChartSeat {
+  const fallback = {
+    x: 80 + (bp.seats.length % 4) * 240,
+    y: 80 + Math.floor(bp.seats.length / 4) * 150
+  }
+  return {
+    id: nextSeatId(bp, template.role),
+    role: template.role,
+    agentId: template.agentId,
+    brief: template.brief,
+    workspaceMode: template.workspaceMode,
+    position: position ?? fallback
   }
 }

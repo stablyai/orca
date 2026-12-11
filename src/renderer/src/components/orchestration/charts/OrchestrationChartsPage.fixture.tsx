@@ -11,6 +11,7 @@ import { makeInitialChartDraft } from './chart-editor-draft-state'
 import { createDefaultChartBlueprint } from './orchestration-chart-defaults'
 import { useOrchestrationChartEditorStore } from './orchestration-chart-editor-store'
 import OrchestrationChartsPage from './OrchestrationChartsPage'
+import { chartCatalogScopeKey } from './use-chart-catalog'
 
 const NOW_ISO = '2026-12-08T21:30:00.000Z'
 
@@ -132,6 +133,7 @@ function resetEditorFixture(
       pipeline: makeInitialChartDraft('pipeline')
     },
     savedCharts: [SAVED_HIERARCHY, SAVED_PIPELINE],
+    savedChartsScopeKey: chartCatalogScopeKey({ kind: 'local' }, undefined),
     selectedSeatId: null,
     selectedEdgeId: null,
     viewMode: 'edit',

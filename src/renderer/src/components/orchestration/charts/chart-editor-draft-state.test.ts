@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { serializeChartToYaml } from '../../../../../shared/orchestration/charts/chart-yaml-codec'
 import {
   CHART_EDITOR_MAX_HISTORY,
+  hasUnappliedYamlBuffer,
   isShapeDraftDirty,
   makeInitialChartDraft
 } from './chart-editor-draft-state'
 import { blueprintSignature } from './orchestration-chart-defaults'
 import { useOrchestrationChartEditorStore } from './orchestration-chart-editor-store'
+import { chartCatalogScopeKey } from './use-chart-catalog'
 
 function resetStore(): void {
   useOrchestrationChartEditorStore.setState({
@@ -20,6 +22,7 @@ function resetStore(): void {
     viewMode: 'edit',
     yamlOpen: false,
     savedCharts: [],
+    savedChartsScopeKey: null,
     setupState: null
   })
 }
@@ -187,5 +190,67 @@ describe('orchestration chart draft state invariants', () => {
     const afterCleanSave = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
     expect(afterCleanSave.yamlEdit).toBeNull()
     expect(isShapeDraftDirty(afterCleanSave)).toBe(false)
+  })
+
+  it('keeps unapplied cross-shape YAML until confirmed and clears source yamlEdit when applied to destination shape', () => {
+    resetStore()
+    const store = useOrchestrationChartEditorStore.getState()
+    const sourceBp = store.draftsByShape.hierarchy.blueprint
+    const destBp = {
+      ...store.draftsByShape.pipeline.blueprint,
+      name: 'Edited Pipeline Team'
+    }
+
+    // Pending cross-shape YAML kept on source shape while confirmation dialog is open.
+    store.setYamlEdit({
+      base: serializeChartToYaml(sourceBp),
+      text: serializeChartToYaml({ ...sourceBp, shape: 'pipeline' }),
+      errors: [],
+      unapplied: true
+    })
+    const pendingSource = useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy
+    expect(hasUnappliedYamlBuffer(pendingSource)).toBe(true)
+    expect(isShapeDraftDirty(pendingSource)).toBe(true)
+
+    // In-flight save on source keeps the unapplied buffer until user resolves the confirmation.
+    store.reconcileSavedChart('hierarchy', pendingSource.revision, blueprintSignature(sourceBp), {
+      ...sourceBp,
+      updatedAt: '2026-12-11T00:00:00.000Z'
+    })
+    expect(
+      useOrchestrationChartEditorStore.getState().draftsByShape.hierarchy.yamlEdit?.unapplied
+    ).toBe(true)
+
+    // Once user confirms applying to pipeline, source unapplied yamlEdit clears and pipeline updates.
+    store.applyBlueprint(destBp, {
+      yamlEdit: {
+        base: serializeChartToYaml(destBp),
+        text: serializeChartToYaml(destBp),
+        errors: []
+      }
+    })
+    const finalState = useOrchestrationChartEditorStore.getState()
+    expect(finalState.activeShape).toBe('pipeline')
+    expect(finalState.draftsByShape.hierarchy.yamlEdit).toBeNull()
+    expect(finalState.draftsByShape.pipeline.blueprint.name).toBe('Edited Pipeline Team')
+  })
+
+  it('associates savedCharts with explicit target and workspace scope keys', () => {
+    resetStore()
+    const scopeA = chartCatalogScopeKey({ kind: 'local' }, 'ws_a')
+    const scopeB = chartCatalogScopeKey(
+      { kind: 'environment', environmentId: 'env_remote' },
+      'ws_a'
+    )
+    const scopeC = chartCatalogScopeKey({ kind: 'local' }, 'ws_b')
+    expect(scopeA).not.toBe(scopeB)
+    expect(scopeA).not.toBe(scopeC)
+
+    const store = useOrchestrationChartEditorStore.getState()
+    const chartA = { ...store.draftsByShape.hierarchy.blueprint, id: 'c_a' }
+    store.setSavedCharts([chartA], scopeA)
+    const afterSet = useOrchestrationChartEditorStore.getState()
+    expect(afterSet.savedCharts).toEqual([chartA])
+    expect(afterSet.savedChartsScopeKey).toBe(scopeA)
   })
 })

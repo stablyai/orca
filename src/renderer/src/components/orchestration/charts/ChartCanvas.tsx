@@ -19,10 +19,11 @@ import {
   type EdgeMouseHandler,
   type NodeMouseHandler,
   type OnConnectStartParams,
-  type OnNodeDrag
+  type OnNodeDrag,
+  type OnNodesChange,
+  type OnSelectionChangeParams
 } from '@xyflow/react'
 import type {
-  ChartEdgeLiveState,
   ChartRunSnapshot,
   ChartSeatLiveState
 } from '../../../../../shared/orchestration/charts/chart-live-types'
@@ -33,9 +34,14 @@ import type {
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
   buildCommittedSeatPositions,
+  deriveSingleCanvasSelection,
+  extractSettledSeatMoves,
+  indexByKey,
+  isCanvasEditableTarget,
   parseDroppedChartRoleTemplate,
   reconcileChartFlowEdges,
-  reconcileChartFlowNodes
+  reconcileChartFlowNodes,
+  resolveChartCanvasKeyAction
 } from './chart-canvas-interactions'
 import { ChartConnectionEdge, type ChartConnectionFlowEdge } from './ChartConnectionEdge'
 import { ChartSeatNode, type ChartSeatFlowNode } from './ChartSeatNode'
@@ -46,15 +52,6 @@ const EDGE_TYPES = { chartConnection: ChartConnectionEdge }
 const FIT_VIEW_OPTIONS = { padding: 0.34, maxZoom: 0.92 }
 const EMPTY_POSITION_MAP: ReadonlyMap<string, ChartPosition> = new Map()
 export const CHART_ROLE_DND_MIME = 'application/x-orca-chart-role'
-
-function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
-  return Boolean(
-    target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')
-  )
-}
 
 type ChartCanvasProps = {
   blueprint: OrchestrationChartBlueprint
@@ -104,53 +101,63 @@ function ChartCanvasInner({
   const selectionRef = useRef({ seatId: selectedSeatId, edgeId: selectedEdgeId })
   const liveRunId = liveSnapshot?.runId ?? ''
 
-  const seatPositionById = useMemo(() => {
-    const map = new Map<string, ChartPosition>()
-    for (const s of blueprint.seats) {
-      map.set(s.id, s.position)
-    }
-    return map
-  }, [blueprint.seats])
+  const seatPositionById = useMemo(
+    () =>
+      indexByKey(
+        blueprint.seats,
+        (s) => s.id,
+        (s) => s.position
+      ),
+    [blueprint.seats]
+  )
+  const liveSeatById = useMemo(
+    () => indexByKey(liveSnapshot?.seats ?? [], (s) => s.seatId),
+    [liveSnapshot]
+  )
+  const liveEdgeById = useMemo(
+    () => indexByKey(liveSnapshot?.edges ?? [], (e) => e.edgeId),
+    [liveSnapshot]
+  )
 
-  const liveSeatById = useMemo(() => {
-    const map = new Map<string, ChartSeatLiveState>()
-    for (const s of liveSnapshot?.seats ?? []) {
-      map.set(s.seatId, s)
-    }
-    return map
-  }, [liveSnapshot])
-
-  const liveEdgeById = useMemo(() => {
-    const map = new Map<string, ChartEdgeLiveState>()
-    for (const e of liveSnapshot?.edges ?? []) {
-      map.set(e.edgeId, e)
-    }
-    return map
-  }, [liveSnapshot])
-
-  const [initialNodes] = useState<ChartSeatFlowNode[]>(() =>
-    reconcileChartFlowNodes([], {
+  const nodeBaseInput = useMemo(
+    () => ({
       blueprint,
       selectedSeatId,
       isLiveMode,
       liveRunId,
-      connectSourceId: null,
+      connectSourceId,
       liveSeatById,
-      livePositionsByKey: EMPTY_POSITION_MAP,
       onJumpSeat,
       onRebindSeat,
       onPromoteSeat,
       onResolveGate
+    }),
+    [
+      blueprint,
+      connectSourceId,
+      isLiveMode,
+      liveRunId,
+      liveSeatById,
+      onJumpSeat,
+      onPromoteSeat,
+      onRebindSeat,
+      onResolveGate,
+      selectedSeatId
+    ]
+  )
+  const edgeInput = useMemo(
+    () => ({ blueprint, selectedEdgeId, isLiveMode, liveEdgeById }),
+    [blueprint, isLiveMode, liveEdgeById, selectedEdgeId]
+  )
+  const [initialNodes] = useState<ChartSeatFlowNode[]>(() =>
+    reconcileChartFlowNodes([], {
+      ...nodeBaseInput,
+      connectSourceId: null,
+      livePositionsByKey: EMPTY_POSITION_MAP
     })
   )
-
   const [initialEdges] = useState<ChartConnectionFlowEdge[]>(() =>
-    reconcileChartFlowEdges([], {
-      blueprint,
-      selectedEdgeId,
-      isLiveMode,
-      liveEdgeById
-    })
+    reconcileChartFlowEdges([], edgeInput)
   )
 
   useEffect(() => {
@@ -160,43 +167,15 @@ function ChartCanvasInner({
   useEffect(() => {
     setNodes((prev) =>
       reconcileChartFlowNodes(prev, {
-        blueprint,
-        selectedSeatId,
-        isLiveMode,
-        liveRunId,
-        connectSourceId,
-        liveSeatById,
-        livePositionsByKey: livePositionsByKeyRef.current,
-        onJumpSeat,
-        onRebindSeat,
-        onPromoteSeat,
-        onResolveGate
+        ...nodeBaseInput,
+        livePositionsByKey: livePositionsByKeyRef.current
       })
     )
-  }, [
-    blueprint,
-    connectSourceId,
-    isLiveMode,
-    liveRunId,
-    liveSeatById,
-    onJumpSeat,
-    onPromoteSeat,
-    onRebindSeat,
-    onResolveGate,
-    selectedSeatId,
-    setNodes
-  ])
+  }, [nodeBaseInput, setNodes])
 
   useEffect(() => {
-    setEdges((prev) =>
-      reconcileChartFlowEdges(prev, {
-        blueprint,
-        selectedEdgeId,
-        isLiveMode,
-        liveEdgeById
-      })
-    )
-  }, [blueprint, isLiveMode, liveEdgeById, selectedEdgeId, setEdges])
+    setEdges((prev) => reconcileChartFlowEdges(prev, edgeInput))
+  }, [edgeInput, setEdges])
 
   const selectSeatTransition = useCallback(
     (seatId: string | null, edgeId: string | null) => {
@@ -211,16 +190,8 @@ function ChartCanvasInner({
     [onSelect]
   )
 
-  const handleNodeDragStart = useCallback<OnNodeDrag<ChartSeatFlowNode>>(
-    (_event, node) => {
-      selectSeatTransition(node.id, null)
-    },
-    [selectSeatTransition]
-  )
-
-  const handleNodeDragStop = useCallback<OnNodeDrag<ChartSeatFlowNode>>(
-    (_event, node, draggedNodes) => {
-      const targets = draggedNodes.length > 0 ? draggedNodes : [node]
+  const commitSeatPositions = useCallback(
+    (targets: readonly { id: string; position: ChartPosition }[]) => {
       if (isLiveMode) {
         for (const target of targets) {
           livePositionsByKeyRef.current.set(`${liveRunId}:${target.id}`, {
@@ -236,6 +207,31 @@ function ChartCanvasInner({
       }
     },
     [isLiveMode, liveRunId, onMoveSeats, seatPositionById]
+  )
+
+  const handleNodeDragStart = useCallback<OnNodeDrag<ChartSeatFlowNode>>(
+    (_event, node) => {
+      selectSeatTransition(node.id, null)
+    },
+    [selectSeatTransition]
+  )
+
+  const handleNodesChange = useCallback<OnNodesChange<ChartSeatFlowNode>>(
+    (changes) => {
+      const settledMoves = extractSettledSeatMoves(changes)
+      if (settledMoves.length > 0) {
+        commitSeatPositions(settledMoves)
+      }
+    },
+    [commitSeatPositions]
+  )
+
+  const handleSelectionChange = useCallback(
+    ({ nodes, edges }: OnSelectionChangeParams<ChartSeatFlowNode, ChartConnectionFlowEdge>) => {
+      const next = deriveSingleCanvasSelection(nodes, edges, selectionRef.current)
+      selectSeatTransition(next.seatId, next.edgeId)
+    },
+    [selectSeatTransition]
   )
 
   const handleNodeClick = useCallback<NodeMouseHandler<ChartSeatFlowNode>>(
@@ -309,36 +305,39 @@ function ChartCanvasInner({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isLiveMode || isEditableEventTarget(event.target)) {
+      if (isLiveMode || isCanvasEditableTarget(event.target)) {
         return
       }
-      const isMac = getShortcutPlatform() === 'darwin'
-      const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-      if (mod && event.key.toLowerCase() === 'z') {
+      const action = resolveChartCanvasKeyAction({
+        key: event.key,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        shiftKey: event.shiftKey,
+        isMac: getShortcutPlatform() === 'darwin'
+      })
+      if (!action) {
+        return
+      }
+      if (action === 'undo' || action === 'redo') {
         event.preventDefault()
-        if (event.shiftKey) {
+        if (action === 'redo') {
           onRedo()
         } else {
           onUndo()
         }
         return
       }
-      if (!isMac && mod && event.key.toLowerCase() === 'y') {
+      const { seatId: currentSeatId, edgeId: currentEdgeId } = selectionRef.current
+      if (currentSeatId || currentEdgeId) {
         event.preventDefault()
-        onRedo()
-        return
-      }
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (selectedSeatId) {
-          event.preventDefault()
-          onRemoveSeat(selectedSeatId)
-        } else if (selectedEdgeId) {
-          event.preventDefault()
-          onRemoveEdge(selectedEdgeId)
+        if (currentSeatId) {
+          onRemoveSeat(currentSeatId)
+        } else if (currentEdgeId) {
+          onRemoveEdge(currentEdgeId)
         }
       }
     },
-    [isLiveMode, onRedo, onRemoveEdge, onRemoveSeat, onUndo, selectedEdgeId, selectedSeatId]
+    [isLiveMode, onRedo, onRemoveEdge, onRemoveSeat, onUndo]
   )
 
   return (
@@ -354,8 +353,9 @@ function ChartCanvasInner({
         defaultEdges={initialEdges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
+        onNodesChange={handleNodesChange}
+        onSelectionChange={handleSelectionChange}
         onNodeDragStart={handleNodeDragStart}
-        onNodeDragStop={handleNodeDragStop}
         onNodeClick={handleNodeClick}
         onEdgeClick={handleEdgeClick}
         onPaneClick={handlePaneClick}

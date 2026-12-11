@@ -5,7 +5,7 @@ import type {
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ShapeDraftState } from './chart-editor-draft-state'
+import type { ChartYamlDraftEdit, ShapeDraftState } from './chart-editor-draft-state'
 import { DescribeChartDialog } from './DescribeChartDialog'
 import { FloatingChartSetupCard } from './FloatingChartSetupCard'
 import { NewChartDialog } from './NewChartDialog'
@@ -13,6 +13,14 @@ import { OpenChartConfirmDialog } from './OpenChartConfirmDialog'
 import { StartTeamConfirmDialog } from './StartTeamConfirmDialog'
 import type { ActiveChartWorkspaceContext, ChartSetupProgressState } from './chart-rpc-client'
 import { createEmptyChartBlueprint } from './orchestration-chart-defaults'
+
+export type PendingChartReplacement =
+  | { kind: 'open'; blueprint: OrchestrationChartBlueprint }
+  | {
+      kind: 'apply-yaml'
+      blueprint: OrchestrationChartBlueprint
+      yamlEdit: ChartYamlDraftEdit
+    }
 
 type ChartPageOverlaysProps = {
   activeShape: ChartShape
@@ -23,13 +31,16 @@ type ChartPageOverlaysProps = {
   newDialogOpen: boolean
   describeDialogOpen: boolean
   startDialogOpen: boolean
-  pendingOpenChart: OrchestrationChartBlueprint | null
+  pendingReplacement: PendingChartReplacement | null
   setupState: ChartSetupProgressState | null
   onNewDialogOpenChange: (open: boolean) => void
   onDescribeDialogOpenChange: (open: boolean) => void
   onStartDialogOpenChange: (open: boolean) => void
-  onClearPendingOpenChart: () => void
-  onApplyBlueprint: (next: OrchestrationChartBlueprint) => void
+  onClearPendingReplacement: () => void
+  onApplyBlueprint: (
+    next: OrchestrationChartBlueprint,
+    options?: { yamlEdit?: ChartYamlDraftEdit | null }
+  ) => void
   onSetShape: (shape: ChartShape) => void
   onLoadSavedChart: (blueprint: OrchestrationChartBlueprint) => void
   onSaveChart: (scope: ChartScope, shape?: ChartShape) => Promise<boolean>
@@ -47,12 +58,12 @@ export function ChartPageOverlays({
   newDialogOpen,
   describeDialogOpen,
   startDialogOpen,
-  pendingOpenChart,
+  pendingReplacement,
   setupState,
   onNewDialogOpenChange,
   onDescribeDialogOpenChange,
   onStartDialogOpenChange,
-  onClearPendingOpenChart,
+  onClearPendingReplacement,
   onApplyBlueprint,
   onSetShape,
   onLoadSavedChart,
@@ -63,13 +74,22 @@ export function ChartPageOverlays({
 }: ChartPageOverlaysProps): React.JSX.Element {
   const [pendingAiName, setPendingAiName] = useState<string>('')
   const openOpTokenRef = useRef(0)
-  const replacedBlueprint = pendingOpenChart
-    ? draftsByShape[pendingOpenChart.shape].blueprint
+  const replacedBlueprint = pendingReplacement
+    ? draftsByShape[pendingReplacement.blueprint.shape].blueprint
     : blueprint
 
   const cancelPendingOpen = () => {
     openOpTokenRef.current += 1
-    onClearPendingOpenChart()
+    onClearPendingReplacement()
+  }
+
+  const commitReplacement = (target: PendingChartReplacement) => {
+    if (target.kind === 'apply-yaml') {
+      onApplyBlueprint(target.blueprint, { yamlEdit: target.yamlEdit })
+    } else {
+      onLoadSavedChart(target.blueprint)
+    }
+    onClearPendingReplacement()
   }
 
   return (
@@ -88,19 +108,18 @@ export function ChartPageOverlays({
       />
 
       <OpenChartConfirmDialog
-        targetChart={pendingOpenChart}
+        targetChart={pendingReplacement?.blueprint ?? null}
         currentName={replacedBlueprint.name}
         onCancel={cancelPendingOpen}
         onDiscardAndLoad={() => {
           openOpTokenRef.current += 1
-          if (pendingOpenChart) {
-            onLoadSavedChart(pendingOpenChart)
-            onClearPendingOpenChart()
+          if (pendingReplacement) {
+            commitReplacement(pendingReplacement)
           }
         }}
         onSaveAndLoad={() => {
-          const targetChart = pendingOpenChart
-          if (!targetChart) {
+          const target = pendingReplacement
+          if (!target) {
             return
           }
           const token = ++openOpTokenRef.current
@@ -108,8 +127,7 @@ export function ChartPageOverlays({
             if (!ok || openOpTokenRef.current !== token) {
               return
             }
-            onLoadSavedChart(targetChart)
-            onClearPendingOpenChart()
+            commitReplacement(target)
           })
         }}
       />

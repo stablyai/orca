@@ -1,6 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { useMemo, useState } from 'react'
 import { validateChartBlueprint } from '../../../../../shared/orchestration/charts/chart-graph-validation'
 import type { ChartRunSummary } from '../../../../../shared/orchestration/charts/chart-live-types'
 import type {
@@ -8,6 +7,7 @@ import type {
   ChartShape,
   OrchestrationChartBlueprint
 } from '../../../../../shared/orchestration/charts/chart-schema'
+import { serializeChartToYaml } from '../../../../../shared/orchestration/charts/chart-yaml-codec'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useShallow } from 'zustand/react/shallow'
 import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
@@ -17,23 +17,19 @@ import { ChartCanvas } from './ChartCanvas'
 import { ChartInspectorPanel } from './ChartInspectorPanel'
 import { ChartLiveMapOverlay, createLiveSeatActionHandlers } from './ChartLiveMapOverlay'
 import { ChartPageHeader } from './ChartPageHeader'
-import { ChartPageOverlays } from './ChartPageOverlays'
+import { ChartPageOverlays, type PendingChartReplacement } from './ChartPageOverlays'
 import { ChartPresetsRail } from './ChartPresetsRail'
 import { ChartYamlPane } from './ChartYamlPane'
-import {
-  resolveActiveChartWorkspace,
-  rpcDeleteChart,
-  rpcListChartRuns,
-  rpcListCharts,
-  type ActiveChartWorkspaceContext
-} from './chart-rpc-client'
+import { resolveActiveChartWorkspace, type ActiveChartWorkspaceContext } from './chart-rpc-client'
 import {
   isActiveChartDirty,
   isShapeDraftDirty,
-  selectActiveChartDraft
+  selectActiveChartDraft,
+  type ChartYamlDraftEdit
 } from './chart-editor-draft-state'
 import { performChartSave, performChartStartTeam } from './chart-page-actions'
 import { useOrchestrationChartEditorStore } from './orchestration-chart-editor-store'
+import { useChartCatalog } from './use-chart-catalog'
 import { useChartRunSubscription } from './use-chart-run-subscription'
 
 const LOCAL_RPC_TARGET: RuntimeClientTarget = { kind: 'local' }
@@ -99,7 +95,6 @@ export default function OrchestrationChartsPage({
       selectedEdgeId: s.selectedEdgeId,
       viewMode: s.viewMode,
       yamlOpen: s.yamlOpen,
-      savedCharts: s.savedCharts,
       setupState: s.setupState,
       setShape: s.setShape,
       convertShape: s.convertShape,
@@ -131,48 +126,21 @@ export default function OrchestrationChartsPage({
   const [newDialogOpen, setNewDialogOpen] = useState(false)
   const [describeDialogOpen, setDescribeDialogOpen] = useState(false)
   const [startDialogOpen, setStartDialogOpen] = useState(false)
-  const [pendingOpenChart, setPendingOpenChart] = useState<OrchestrationChartBlueprint | null>(null)
-  const [liveRuns, setLiveRuns] = useState<readonly ChartRunSummary[]>(fixtureRuns ?? [])
+  const [pendingReplacement, setPendingReplacement] = useState<PendingChartReplacement | null>(null)
   const [rebindPromptSeatId, setRebindPromptSeatId] = useState<string | null>(null)
 
-  const refreshSavedCharts = useCallback(async () => {
-    try {
-      const res = await rpcListCharts(rpcTarget, workspaceId)
-      useOrchestrationChartEditorStore.getState().setSavedCharts(res.charts)
-      if (selectedChartId) {
-        const match = res.charts.find((c) => c.id === selectedChartId)
-        if (match) {
-          useOrchestrationChartEditorStore.getState().loadSavedChart(match)
-        }
-        setSelectedChartId(null)
-      }
-    } catch {
-      // Offline/fixture fallback keeps local catalog unchanged.
-    }
-  }, [rpcTarget, selectedChartId, setSelectedChartId, workspaceId])
-
-  const refreshLiveRuns = useCallback(async () => {
-    if (fixtureRuns) {
-      setLiveRuns(fixtureRuns)
-      return
-    }
-    try {
-      const res = await rpcListChartRuns(rpcTarget, 25)
-      setLiveRuns(res.runs)
-      if (!activeRunId && res.runs[0]) {
-        setActiveRunId(res.runs[0].runId)
-      }
-    } catch {
-      // Offline/fixture fallback keeps runs empty without toast spam.
-    }
-  }, [activeRunId, fixtureRuns, rpcTarget, setActiveRunId])
-
-  useEffect(() => {
-    if (activeView === 'orchestration') {
-      void refreshSavedCharts()
-      void refreshLiveRuns()
-    }
-  }, [activeView, refreshLiveRuns, refreshSavedCharts])
+  const { savedCharts, liveRuns, refreshSavedCharts, refreshLiveRuns, deleteSavedChart } =
+    useChartCatalog({
+      activeView,
+      rpcTarget,
+      workspaceId,
+      selectedChartId,
+      setSelectedChartId,
+      activeRunId,
+      setActiveRunId,
+      fixtureRuns,
+      t
+    })
 
   const liveSub = useChartRunSubscription({
     enabled:
@@ -209,25 +177,34 @@ export default function OrchestrationChartsPage({
 
   const handleSelectSavedChart = (chart: OrchestrationChartBlueprint) => {
     if (isShapeDraftDirty(editor.draftsByShape[chart.shape])) {
-      setPendingOpenChart(chart)
+      setPendingReplacement({ kind: 'open', blueprint: chart })
       return
     }
     editor.loadSavedChart(chart)
   }
 
-  const handleDeleteSavedChart = async (chart: OrchestrationChartBlueprint) => {
-    try {
-      await rpcDeleteChart(rpcTarget, {
-        id: chart.id,
-        slug: chart.slug,
-        scope: chart.scope,
-        worktreeId: workspace?.workspaceId
-      })
-      await refreshSavedCharts()
-      toast.success(t('orchestrationCharts.deletedToast', 'Chart deleted.'))
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+  const handleApplyYaml = (
+    nextBlueprint: OrchestrationChartBlueprint,
+    nextYamlEdit: ChartYamlDraftEdit
+  ) => {
+    if (
+      nextBlueprint.shape === editor.activeShape ||
+      !isShapeDraftDirty(editor.draftsByShape[nextBlueprint.shape])
+    ) {
+      editor.applyBlueprint(nextBlueprint, { yamlEdit: nextYamlEdit })
+      return
     }
+    editor.setYamlEdit({
+      base: serializeChartToYaml(blueprint),
+      text: nextYamlEdit.text,
+      errors: [],
+      unapplied: true
+    })
+    setPendingReplacement({
+      kind: 'apply-yaml',
+      blueprint: nextBlueprint,
+      yamlEdit: nextYamlEdit
+    })
   }
 
   const handleConfirmStartTeam = async (objective: string) => {
@@ -287,10 +264,10 @@ export default function OrchestrationChartsPage({
         <ChartPresetsRail
           activeShape={editor.activeShape}
           activeChartId={displayBlueprint.id}
-          savedCharts={editor.savedCharts}
+          savedCharts={savedCharts}
           isLiveMode={isLiveMode}
           onSelectChart={handleSelectSavedChart}
-          onDeleteChart={(c) => void handleDeleteSavedChart(c)}
+          onDeleteChart={(c) => void deleteSavedChart(c)}
           onOpenNewChart={() => setNewDialogOpen(true)}
           onOpenDescribeAi={() => setDescribeDialogOpen(true)}
           onAddSeatTemplate={(tpl) => editor.addSeat(tpl)}
@@ -342,9 +319,7 @@ export default function OrchestrationChartsPage({
             readOnly={isLiveMode}
             yamlEdit={isLiveMode ? null : activeDraft.yamlEdit}
             onYamlEditChange={editor.setYamlEdit}
-            onApplyYaml={(bp, nextYamlEdit) =>
-              editor.applyBlueprint(bp, { yamlEdit: nextYamlEdit })
-            }
+            onApplyYaml={handleApplyYaml}
             onClose={() => editor.setYamlOpen(false)}
           />
         ) : null}
@@ -373,12 +348,12 @@ export default function OrchestrationChartsPage({
         newDialogOpen={newDialogOpen}
         describeDialogOpen={describeDialogOpen}
         startDialogOpen={startDialogOpen}
-        pendingOpenChart={pendingOpenChart}
+        pendingReplacement={pendingReplacement}
         setupState={editor.setupState}
         onNewDialogOpenChange={setNewDialogOpen}
         onDescribeDialogOpenChange={setDescribeDialogOpen}
         onStartDialogOpenChange={setStartDialogOpen}
-        onClearPendingOpenChart={() => setPendingOpenChart(null)}
+        onClearPendingReplacement={() => setPendingReplacement(null)}
         onApplyBlueprint={editor.applyBlueprint}
         onSetShape={editor.setShape}
         onLoadSavedChart={editor.loadSavedChart}

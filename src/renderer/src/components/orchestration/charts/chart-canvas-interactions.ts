@@ -1,3 +1,4 @@
+import type { NodeChange } from '@xyflow/react'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { canConnectChartSeats } from '../../../../../shared/orchestration/charts/chart-graph-validation'
 import type {
@@ -74,10 +75,7 @@ export function reconcileChartFlowNodes(
   prevNodes: ChartSeatFlowNode[],
   input: ReconcileChartFlowNodesInput
 ): ChartSeatFlowNode[] {
-  const prevById = new Map<string, ChartSeatFlowNode>()
-  for (const node of prevNodes) {
-    prevById.set(node.id, node)
-  }
+  const prevById = indexByKey(prevNodes, (node) => node.id)
 
   let changed = prevNodes.length !== input.blueprint.seats.length
   const nextNodes = input.blueprint.seats.map((seat, idx): ChartSeatFlowNode => {
@@ -167,10 +165,7 @@ export function reconcileChartFlowEdges(
   prevEdges: ChartConnectionFlowEdge[],
   input: ReconcileChartFlowEdgesInput
 ): ChartConnectionFlowEdge[] {
-  const prevById = new Map<string, ChartConnectionFlowEdge>()
-  for (const edge of prevEdges) {
-    prevById.set(edge.id, edge)
-  }
+  const prevById = indexByKey(prevEdges, (edge) => edge.id)
 
   let changed = prevEdges.length !== input.blueprint.edges.length
   const nextEdges = input.blueprint.edges.map((edge, idx): ChartConnectionFlowEdge => {
@@ -241,4 +236,78 @@ export function buildCommittedSeatPositions(
     }
   }
   return commit
+}
+
+export function extractSettledSeatMoves(
+  changes: Iterable<NodeChange>
+): { id: string; position: ChartPosition }[] {
+  const moves: { id: string; position: ChartPosition }[] = []
+  for (const change of changes) {
+    if (change.type === 'position' && change.dragging === false && change.position) {
+      moves.push({ id: change.id, position: change.position })
+    }
+  }
+  return moves
+}
+
+export function isCanvasEditableTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))
+  )
+}
+
+export function indexByKey<T>(items: readonly T[], getKey: (item: T) => string): Map<string, T>
+export function indexByKey<T, V>(
+  items: readonly T[],
+  getKey: (item: T) => string,
+  getValue: (item: T) => V
+): Map<string, V>
+export function indexByKey<T, V>(
+  items: readonly T[],
+  getKey: (item: T) => string,
+  getValue?: (item: T) => V
+): Map<string, T | V> {
+  const map = new Map<string, T | V>()
+  for (const item of items) {
+    map.set(getKey(item), getValue ? getValue(item) : item)
+  }
+  return map
+}
+
+export function resolveChartCanvasKeyAction(args: {
+  key: string
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  isMac: boolean
+}): 'undo' | 'redo' | 'delete' | null {
+  const mod = args.isMac ? args.metaKey && !args.ctrlKey : args.ctrlKey && !args.metaKey
+  const lower = args.key.toLowerCase()
+  if (mod && lower === 'z') {
+    return args.shiftKey ? 'redo' : 'undo'
+  }
+  if (!args.isMac && mod && lower === 'y') {
+    return 'redo'
+  }
+  if (args.key === 'Delete' || args.key === 'Backspace') {
+    return 'delete'
+  }
+  return null
+}
+
+export function deriveSingleCanvasSelection(
+  selectedNodes: readonly { id: string }[],
+  selectedEdges: readonly { id: string }[],
+  current: { seatId: string | null; edgeId: string | null }
+): { seatId: string | null; edgeId: string | null } {
+  if (selectedNodes.length > 0) {
+    const chosen = selectedNodes.find((n) => n.id !== current.seatId) ?? selectedNodes[0]!
+    return { seatId: chosen.id, edgeId: null }
+  }
+  if (selectedEdges.length > 0) {
+    const chosen = selectedEdges.find((e) => e.id !== current.edgeId) ?? selectedEdges[0]!
+    return { seatId: null, edgeId: chosen.id }
+  }
+  return { seatId: null, edgeId: null }
 }
