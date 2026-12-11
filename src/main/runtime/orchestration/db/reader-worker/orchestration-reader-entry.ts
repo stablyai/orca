@@ -27,8 +27,8 @@ installWorkerSendLedger('orca-orchestration-reader')
 
 // Main's own lock wait; a longer one is the client's timeout to report.
 const BUSY_TIMEOUT_MS = 5000
-// Active reader cache (4 MiB) bounds main-process native RSS under 10s connector polling; released on idle by idleShrink.
-const ACTIVE_READER_CACHE_SIZE_KIB = -4096
+// Active reader cache (16 MiB) reduces random page faults against checkpoint fsyncs; released on idle by idleShrink.
+const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
