@@ -444,7 +444,20 @@
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
-      "doneReordering": "Done reordering"
+      "doneReordering": "Done reordering",
+      "predictiveEchoOff": "Off",
+      "predictiveEchoOffDetail": "Wait for the host to echo every keystroke.",
+      "predictiveEchoAuto": "Auto",
+      "predictiveEchoAutoDetail": "Predict typing automatically on high-latency links.",
+      "predictiveEchoAlways": "Always",
+      "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
+      "predictiveEchoStyleUnderline": "Underline",
+      "predictiveEchoStyleDim": "Dim",
+      "predictiveEchoStyleNone": "None",
+      "typingHeading": "Typing",
+      "predictiveEchoFooter": "Predictive local echo shows typed characters immediately on slow connections. Passwords and hidden-cursor screens stay hidden.",
+      "predictiveEcho": "Predictive local echo",
+      "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
@@ -1527,7 +1540,8 @@
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
       "offlineSameWifiOnly": "Offline · same Wi-Fi only",
-      "tapToPairAgain": "Tap to pair again"
+      "tapToPairAgain": "Tap to pair again",
+      "serverTooLarge": "{{name}}: too many workspaces to list"
     },
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
@@ -1941,6 +1955,8 @@
         "planSwitch": "Switch to Plan mode"
       },
       "steer": {
+        "notAnswered": "Not answered",
+        "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
       }
     },
@@ -3777,6 +3793,7 @@
       "terminalExplanation": "Answer this OMP question in the terminal.",
       "answerInTerminal": "Answer in terminal",
       "asks": "{{name}} asks",
+      "collapse": "Collapse",
       "queue": "{{position}} of {{total}}",
       "queueLabel": "{{position}} of {{total}} waiting",
       "stop": "Stop"
@@ -3939,6 +3956,8 @@
       "compaction": "Context compacted",
       "idleCompaction": "Context compacted while idle",
       "contextCleared": "Context cleared",
+      "automaticSwitchMoved": "Moved to {{account}}",
+      "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
       "plan": "Plan",
       "botCreated": "Bot created",
       "permissionDenied": "{{agent}} denied permission. View details.",
@@ -6809,9 +6828,7 @@
       "showMoreBots_one": "Show {{count}} more bot",
       "showMoreBots_other": "Show {{count}} more bots",
       "paused": "Paused",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
-      "chatCount_one": "{{count}} chat",
-      "chatCount_other": "{{count}} chats"
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you"
     },
     "chats": {
       "replying": "Replying…",
@@ -6982,6 +6999,9 @@
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
         "noComments": "No comments yet.",
+        "answeredSummary": "{{summary}} · {{count}} questions",
+        "expandAnsweredAsk": "Show answered question: {{summary}}",
+        "expandPreviousAsk": "Show previous question: {{summary}}",
         "snoozed": "snoozed this until {{when}}",
         "snoozedBare": "snoozed this",
         "unsnoozed": "unsnoozed this",
@@ -7037,6 +7057,7 @@
         "links": "Links",
         "activity": "Activity",
         "showEarlier": "Show earlier",
+        "showEarlierCount": "Show {{count}} earlier",
         "showLess": "Show less",
         "showMore": "Show more",
         "placeOf": "{{index}} of {{total}}",
@@ -7131,7 +7152,8 @@
         "skipped": "Skipped",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
-        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
+        "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again.",
+        "sending": "Sending…"
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
@@ -7148,6 +7170,7 @@
       "pairedAsk": "{{from}} wants to message {{name}}",
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
+      "questionWithCount": "{{question}} · {{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
       "listSeparator": ", ",
       "sent": "Sent “{{answer}}”",
@@ -7623,7 +7646,7 @@
       "hide": "Hide",
       "nameTaken": "A tool named {{name}} already exists. Choose another name.",
       "useName": "Use {{name}}",
-      "checkUnfinished": "The native check did not finish. Check again to retry.",
+      "checkUnfinished": "The check did not finish. Check again to retry.",
       "input": {
         "invalid": "Enter a valid server name and URL or executable.",
         "namesRepeat": "Each header or environment name must be unique.",
@@ -8538,7 +8561,8 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
-    }
+    },
+    "newAgentChatUnavailable": "Unavailable"
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
@@ -8654,6 +8678,7 @@
       "keepEditing": "Keep editing",
       "on": "On",
       "repeats": "Repeats",
+      "once": "Once",
       "moreActions": "More actions",
       "noRunsYet": "No runs yet",
       "nextRunToday": "Next run today at {{time}}",
@@ -8746,6 +8771,7 @@
         "unsupported": "The selected automation host does not support this project."
       },
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
@@ -8796,7 +8822,8 @@
       "label": "Events",
       "editInChat": "Edit in chat",
       "editDraft": "Change the automation “{{name}}”: ",
-      "addDraft": "Change the automation “{{name}}” so it also runs when "
+      "addDraft": "Change the automation “{{name}}” so it also runs when ",
+      "nextRun": "Runs on events"
     },
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
     "wontFire": "Won’t run: needs the {{connectors}} connector"

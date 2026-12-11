@@ -50,3 +50,21 @@ it('saves an unedited front-matter-only file without adding a newline at EOF', (
   const lf = frontMatterRichEditing(extractFrontMatter('---\ntitle: X\n---')!)
   expect(lf.join('Text')).toBe('---\ntitle: X\n---\nText')
 })
+
+it('reads a fence line with trailing spaces or tabs as front matter, as the Markdown parser does', () => {
+  for (const [raw, inner] of [
+    ['--- \ntitle: Draft\n---\n', 'title: Draft'],
+    ['---\ntitle: Draft\n---\t\n', 'title: Draft'],
+    ['+++ \ntitle = "Draft"\n+++\n', 'title = "Draft"']
+  ]) {
+    const frontMatter = extractFrontMatter(`${raw}# Body\n`)
+    expect(frontMatter).toEqual({ raw, body: '# Body\n' })
+    expect(markdownFrontMatterInner(frontMatter)).toBe(inner)
+  }
+})
+
+it.each(['---\n---\n', '+++ \r\n+++\t\r\n'])('returns no content for adjacent fences %j', (raw) => {
+  const frontMatter = extractFrontMatter(`${raw}# Body\n`)
+  expect(frontMatter).toEqual({ raw, body: '# Body\n' })
+  expect(markdownFrontMatterInner(frontMatter)).toBe('')
+})

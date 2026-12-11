@@ -48,7 +48,9 @@ export function useDetachWorktreeDeleteChildren({
   const t = useTranslate()
   const [preserveChildren, setPreserve] = useState(false)
   const [isDetachingChildren, setIsDetachingChildren] = useState(false)
-  const [detachError, setDetachError] = useState<string | null>(null)
+  const [detachError, setDetachError] = useState<{ message: string; rawMessage: string } | null>(
+    null
+  )
   const canPreserveChildren =
     !!parent &&
     lineage.descendants.length > 0 &&
@@ -71,13 +73,7 @@ export function useDetachWorktreeDeleteChildren({
     if (!confirmedTargets) {
       return
     }
-    const changedError = () =>
-      new Error(
-        t(
-          'worktree.delete.childrenChanged',
-          'Child workspaces changed. Review the workspace list and try again.'
-        )
-      )
+    const childrenChanged = new Error('Child workspaces changed')
     const assertCurrentTargets = (detached: boolean) => {
       const targets = resolveConfirmedTargets(confirmedIdentities, confirmedTargets.length, {
         includeMainWorktrees: true
@@ -95,7 +91,7 @@ export function useDetachWorktreeDeleteChildren({
           isFolderWorkspace
         )
       ) {
-        throw changedError()
+        throw childrenChanged
       }
       const currentLineage = getWorkspaceDeleteLineage(
         currentParent,
@@ -106,7 +102,7 @@ export function useDetachWorktreeDeleteChildren({
         !workspaceDeleteTargetsMatch(confirmedTargets, currentLineage.descendants) ||
         (detached && currentLineage.descendants.length > 0)
       ) {
-        throw changedError()
+        throw childrenChanged
       }
       return currentLineage
     }
@@ -134,7 +130,7 @@ export function useDetachWorktreeDeleteChildren({
                 currentParent.instanceId !== parent.instanceId ||
                 !canPreserveWorkspaceDeleteChildren(currentParent, [current], isFolderWorkspace)
               ) {
-                throw changedError()
+                throw childrenChanged
               }
               const edge = getWorkspaceDeleteLineageRecord(current, state.worktreeLineageById)
               return edge && isValidResolvedWorktreeLineageEdge(current, currentParent, edge)
@@ -145,13 +141,21 @@ export function useDetachWorktreeDeleteChildren({
           )
           onDetached()
         } catch (error) {
-          setDetachError(
-            t(
-              'worktree.delete.detachFailed',
-              'Could not detach all child workspaces. The parent was not deleted. {{error}}',
-              { error: error instanceof Error ? error.message : String(error) }
+          if (error === childrenChanged) {
+            const message = t(
+              'worktree.delete.notDeletedChildrenChanged',
+              'Workspace not deleted: its child workspaces changed while this was open. Try again.'
             )
-          )
+            setDetachError({ message, rawMessage: message })
+          } else {
+            setDetachError({
+              message: t(
+                'worktree.delete.notDeletedChildrenUpdateFailed',
+                "Workspace not deleted: couldn't update its child workspaces. Try again."
+              ),
+              rawMessage: error instanceof Error ? error.message : String(error)
+            })
+          }
         }
       },
       () => setIsDetachingChildren(false)

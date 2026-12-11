@@ -21,6 +21,8 @@ import {
 } from './connector-replies/journal-connector-replies-read'
 import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
 import { readJournalSqlUsageLimitChats } from './journal-sql-usage-limit-lookup'
+import { journalRowSizeExpression } from './journal-domain-import-discard'
+import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
 import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
@@ -226,6 +228,8 @@ function read(
       return { kind: 'deleted-chats', chats: readDeletedChats(db) }
     case 'message-chats':
       return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'chat-bytes':
+      return { kind: 'chat-bytes', bytes: readJournalDomainChatBytes(db, operation.sessionIds) }
     case 'stored-output-prepare-oversized':
       return prepareOversizedStoredOutputRow(db, operation.rowid)
     case 'usage-limit-chats':
@@ -234,6 +238,32 @@ function read(
         sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
       }
   }
+}
+
+/** Measures the same rows as background discard without reading their overflow payload pages. */
+function readJournalDomainChatBytes(
+  db: Database.Database,
+  sessionIds: readonly string[]
+): [string, number][] {
+  const totals = new Map(sessionIds.map((sessionId) => [sessionId, 0]))
+  const parameters = sessionIds.map(() => '?').join(',')
+  for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
+    const sizes = journalRowSizeExpression([
+      'session_id',
+      'epoch',
+      ...(key ? key.split(',') : []),
+      ...(payload ?? [])
+    ])
+    const rows = db
+      .prepare(`SELECT session_id,SUM(${sizes}) AS bytes FROM ${name}
+        WHERE session_id IN (${parameters}) GROUP BY session_id`)
+      .all(...sessionIds)
+    for (const row of rows) {
+      const id = String(row.session_id)
+      totals.set(id, (totals.get(id) ?? 0) + Number(row.bytes))
+    }
+  }
+  return [...totals]
 }
 
 /** Chats whose current history holds a message by this id, sent or queued. No index leads with it:
