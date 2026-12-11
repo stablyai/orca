@@ -20,7 +20,9 @@ import {
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
+import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
@@ -200,4 +202,44 @@ export function mergeSessionEnvironment(
     env: { ...filtered, ...agentEnv },
     inheritedEnvToDelete: [...deletedKeys]
   }
+}
+
+/** Merge project env, apply selected non-Codex CODEX_HOME, and seal the child process env. */
+export async function sealStructuredLaunchChildAsync(input: {
+  agent: string
+  sessionId: string
+  spawnToken: string
+  env: Record<string, string>
+  inheritedEnvToDelete: readonly string[]
+  explicitLaunchEnv: Readonly<Record<string, string>>
+  sessionEnv: Readonly<Record<string, string>> | null
+  cliRuntimeCommand?: string
+  prepareSelectedCodexHomeForChat?: () => Promise<string | null>
+  logger?: Pick<StructuredAgentSessionLogger, 'warn'>
+}): Promise<SealedStructuredSessionChild> {
+  // Enforce scrubbed keys and Windows case precedence when project env merges after part().
+  const merged = mergeSessionEnvironment(input.sessionEnv, input.env, input.inheritedEnvToDelete)
+  const withCodexHome = await withSelectedCodexHomeForOtherAgent({
+    agent: input.agent,
+    env: merged.env,
+    envBeforeSessionMerge: input.env,
+    inheritedEnvToDelete: merged.inheritedEnvToDelete,
+    explicitLaunchEnv: input.explicitLaunchEnv,
+    sessionEnv: input.sessionEnv,
+    prepareSelectedCodexHomeForChat: input.prepareSelectedCodexHomeForChat,
+    onPreparationError: (error) => {
+      input.logger?.warn('selected Codex account home could not be prepared for chat launch', {
+        scope: 'structured-launch-codex-home',
+        agent: input.agent,
+        error
+      })
+    }
+  })
+  return sealStructuredSessionChildAsync({
+    sessionId: input.sessionId,
+    spawnToken: input.spawnToken,
+    env: withCodexHome.env,
+    inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
+    ...(input.cliRuntimeCommand ? { cliRuntimeCommand: input.cliRuntimeCommand } : {})
+  })
 }

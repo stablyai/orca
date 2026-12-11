@@ -24,9 +24,14 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { translate } from '@/i18n/i18n'
 
-const SSH_OWNER_CHANGED_MESSAGE =
-  "Couldn't verify the SSH connection. Reconnect the host and try again."
+function sshOwnerChangedMessage(): string {
+  return translate(
+    'files.fileMutationOwnership.sshOwnerChanged',
+    "Couldn't verify the SSH connection. Reconnect the host and try again."
+  )
+}
 
 type WebFileMutationMethod = Pick<
   NonNullable<PreloadApi['fs']>,
@@ -60,7 +65,7 @@ async function captureWebFileMutationProvenance(
 ): Promise<WebFileMutationProvenance> {
   const host = parseExecutionHostId(file.worktree.hostId)
   if (file.worktree.hostId !== undefined && !host) {
-    throw new Error(SSH_OWNER_CHANGED_MESSAGE)
+    throw new Error(sshOwnerChangedMessage())
   }
   if (!host || host.kind === 'local' || host.kind === 'runtime') {
     return { expectedExecutionHostId: 'local' }
@@ -68,7 +73,7 @@ async function captureWebFileMutationProvenance(
 
   const state = await getSshState(host.targetId)
   if (state?.targetId !== host.targetId || state.connectionGeneration === undefined) {
-    throw new Error(SSH_OWNER_CHANGED_MESSAGE)
+    throw new Error(sshOwnerChangedMessage())
   }
   return {
     expectedExecutionHostId: host.id,

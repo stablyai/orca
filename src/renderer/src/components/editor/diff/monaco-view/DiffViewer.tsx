@@ -387,6 +387,7 @@ export default function DiffViewer({
             original={originalContent}
             modified={modifiedContent}
             theme={monacoTheme}
+            loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
             onMount={handleMount}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.
             originalModelPath={currentDiffModelPaths.originalModelPath}
