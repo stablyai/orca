@@ -63,7 +63,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest.on('did-create-window', handleDidCreateWindow)
     guest.setWindowOpenHandler(({ url, frameName, disposition, postBody, features, referrer }) => {
       // Spend activation even on popups so it cannot fund a later tab.
-      const { observed, desktopUserActivation } = gesture.consumeWindowOpen()
+      const { observed, desktopUserActivation } = gesture.consume()
       const request = { url, frameName, disposition, postBody }
       const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
       const externalUrl = normalizeExternalBrowserUrl(url)

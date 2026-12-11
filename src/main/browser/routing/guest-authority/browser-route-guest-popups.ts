@@ -215,7 +215,7 @@ export function createBrowserRouteGuestPopupController(input: {
     gesture: BrowserGuestInputGesture
   ): (details?: PopupRequest) => Electron.WindowOpenHandlerResponse {
     return (details) => {
-      const { observed, desktopUserActivation } = gesture.consumeWindowOpen()
+      const { observed, desktopUserActivation } = gesture.consume()
       const normalized = normalizeBrowserPopupUrl(details?.url)
       const permitted = routePermits(normalized)
       const request: NewBrowserTabPopupRequest = {

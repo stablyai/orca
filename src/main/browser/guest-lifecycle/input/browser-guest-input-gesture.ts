@@ -24,9 +24,13 @@ const ACTIVATING_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
 export const BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS = 1_000
 
 /** Whether activation observed at `observedAt` still lets the page act on it. */
-export function isRecentBrowserGuestInput(observedAt: number, now: number): boolean {
+export function isRecentBrowserGuestInput(
+  observedAt: number,
+  now: number,
+  windowMs = BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+): boolean {
   const elapsed = now - observedAt
-  return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+  return elapsed >= 0 && elapsed <= windowMs
 }
 
 // Matches Blink's transient user activation lifespan (`UserActivation::kActivationLifespan`).
@@ -114,8 +118,6 @@ export function onBrowserInputPress(
   )
 }
 
-export { isSystemBrowserLinkChord }
-
 export type LastBrowserGuestInput = {
   at: number
   startedAt: number
@@ -196,10 +198,8 @@ export function forgetBrowserGuestInputGestures(guest: WebContents): void {
 }
 
 export type BrowserGuestInputGesture = {
-  /** Single-use: one observed click cannot be replayed into a second window or tab. */
-  consume: () => ObservedBrowserGuestGesture | null
-  /** Single-use: consumes the observed click for a window-open decision, keeping desktop transient activation. */
-  consumeWindowOpen: () => ObservedBrowserGuestWindowOpen
+  /** Single-use: consumes the last click, separating 1s recency from 5s desktop transient activation. */
+  consume: () => ObservedBrowserGuestWindowOpen
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
   consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
   hasRestrictedSandbox: NoOpenerNavigationTracker['hasRestrictedSandbox']
@@ -294,7 +294,7 @@ export function trackBrowserGuestInputGesture(
     stopInput?.()
     // Fail closed: an unobservable input stream never counts as a gesture.
   }
-  const consumeWindowOpen = (): ObservedBrowserGuestWindowOpen => {
+  const consume = (): ObservedBrowserGuestWindowOpen => {
     const observedAt = lastGestureAt
     const systemBrowserChord = lastGestureSystemBrowserChord
     const hasDesktopUserActivation = lastGestureDesktopUserActivation
@@ -309,8 +309,8 @@ export function trackBrowserGuestInputGesture(
     ) {
       return { observed: null, desktopUserActivation: false }
     }
-    const elapsed = now() - observedAt
-    const recent = elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+    const consumedAt = now()
+    const recent = isRecentBrowserGuestInput(observedAt, consumedAt)
     const observed = recent
       ? {
           byAgent: lastGestureByAgent,
@@ -319,12 +319,12 @@ export function trackBrowserGuestInputGesture(
         }
       : null
     const desktopUserActivation =
-      hasDesktopUserActivation && elapsed >= 0 && elapsed <= BROWSER_GUEST_USER_ACTIVATION_WINDOW_MS
+      hasDesktopUserActivation &&
+      isRecentBrowserGuestInput(observedAt, consumedAt, BROWSER_GUEST_USER_ACTIVATION_WINDOW_MS)
     return { observed, desktopUserActivation }
   }
   return {
-    consume: () => consumeWindowOpen().observed,
-    consumeWindowOpen,
+    consume,
     consumeNoOpenerNavigation: (request) => (unsubscribe ? noOpener.consume(request) : null),
     hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
