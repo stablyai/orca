@@ -262,6 +262,10 @@ export class RendererStatusReplica {
     }
   }
 
+  memberWorktreeId(paneKey: string): string | undefined {
+    return this.members.get(paneKey)?.worktreeId
+  }
+
   hasActiveRow(paneKey: string): boolean {
     return this.active.has(paneKey)
   }

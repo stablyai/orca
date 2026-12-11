@@ -1,5 +1,5 @@
-// Per-window RendererStatusReplica pool with O(1) merged pane lookup so every full window's
-// status batches reach phones without scanning N windows or resetting another window's replica.
+// Per-window RendererStatusReplica pool so every full window's status batches reach phones
+// without resetting another window's replica.
 
 import type { OrcaRuntimeWithRuntimeId } from '../construction/runtime-identity-state'
 import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -9,20 +9,10 @@ import type {
 } from '../../../shared/agent-status/renderer-status-publication'
 import { RendererStatusReplica, type RendererStatusMember } from './renderer-status-replica'
 
-type ActivePaneOwner = { windowId: number; order: number }
-
 export class WindowStatusReplicaPool {
   private readonly byWindow = new Map<number, RendererStatusReplica>()
-  private readonly activePanesByWindow = new Map<number, Set<string>>()
-  private readonly memberPanesByWindow = new Map<number, Map<string, string>>()
-  /** Pane key → newest window holding an active status row for that pane (O(1) lookup). */
-  private readonly primaryActiveByPane = new Map<string, ActivePaneOwner>()
-  /** Only populated when >1 live window holds an active status row for the same pane. */
-  private readonly overflowActiveByPane = new Map<string, Map<number, number>>()
-  /** Pane key → a window whose replica tracks membership for that pane (fallback when no active row). */
-  private readonly primaryMemberByPane = new Map<string, number>()
-  private readonly overflowMemberByPane = new Map<string, Set<number>>()
-  private order = 0
+  /** Pane key → the window that last reported an active status row for it; it wins a merged read. */
+  private readonly lastActiveWindowByPane = new Map<string, number>()
 
   ensureReplica(windowId: number): RendererStatusReplica {
     let replica = this.byWindow.get(windowId)
@@ -34,26 +24,19 @@ export class WindowStatusReplicaPool {
   }
 
   hasWorktree(windowId: number, worktreeId: string): boolean {
-    const memberWorktrees = this.memberPanesByWindow.get(windowId)
-    if (!memberWorktrees) {
+    const replica = this.byWindow.get(windowId)
+    if (!replica) {
       return false
     }
-    for (const candidate of memberWorktrees.values()) {
-      if (candidate === worktreeId) {
-        return true
-      }
+    for (const _paneKey of replica.memberPaneKeysForWorktree(worktreeId)) {
+      return true
     }
     return false
   }
 
   clear(): void {
     this.byWindow.clear()
-    this.activePanesByWindow.clear()
-    this.memberPanesByWindow.clear()
-    this.primaryActiveByPane.clear()
-    this.overflowActiveByPane.clear()
-    this.primaryMemberByPane.clear()
-    this.overflowMemberByPane.clear()
+    this.lastActiveWindowByPane.clear()
   }
 
   apply(
@@ -66,18 +49,12 @@ export class WindowStatusReplicaPool {
       return result
     }
     if (batch.type === 'snapshot') {
-      this.clearWindowActivePanes(windowId)
-      for (const paneKey of replica.activePaneKeys()) {
-        this.markPaneActive(windowId, paneKey)
-      }
-    } else {
-      for (const record of batch.rows) {
-        if (replica.hasActiveRow(record.paneKey)) {
-          this.markPaneActive(windowId, record.paneKey)
-        } else {
-          this.clearPaneActive(windowId, record.paneKey)
-        }
-      }
+      this.forgetWindow(windowId)
+    }
+    const paneKeys =
+      batch.type === 'snapshot' ? replica.activePaneKeys() : batch.rows.map((row) => row.paneKey)
+    for (const paneKey of paneKeys) {
+      this.noteActive(windowId, replica, paneKey)
     }
     return result
   }
@@ -89,31 +66,20 @@ export class WindowStatusReplicaPool {
     worktrees: ReadonlySet<string>
   ): Set<string> {
     const replica = this.ensureReplica(windowId)
-    const epochChanged = replica.currentEpoch() !== epoch
-    replica.beginEpoch(epoch)
-    if (epochChanged) {
-      this.clearWindowActivePanes(windowId)
+    if (replica.currentEpoch() !== epoch) {
+      this.forgetWindow(windowId)
     }
+    replica.beginEpoch(epoch)
     const previousPanes: string[] = []
     for (const worktreeId of worktrees) {
-      for (const paneKey of replica.memberPaneKeysForWorktree(worktreeId)) {
-        previousPanes.push(paneKey)
-      }
+      previousPanes.push(...replica.memberPaneKeysForWorktree(worktreeId))
     }
     const changed = replica.reconcileGraph(incoming, worktrees)
     for (const paneKey of previousPanes) {
-      if (!incoming.has(paneKey)) {
-        this.clearPaneActive(windowId, paneKey)
-        this.clearPaneMember(windowId, paneKey)
-      }
+      this.noteActive(windowId, replica, paneKey)
     }
-    for (const [paneKey, member] of incoming) {
-      this.markPaneMember(windowId, paneKey, member.worktreeId)
-      if (replica.hasActiveRow(paneKey)) {
-        this.markPaneActive(windowId, paneKey)
-      } else {
-        this.clearPaneActive(windowId, paneKey)
-      }
+    for (const paneKey of incoming.keys()) {
+      this.noteActive(windowId, replica, paneKey)
     }
     return changed
   }
@@ -132,23 +98,17 @@ export class WindowStatusReplicaPool {
   /** Drops a closing or failed window's status replica; returns worktrees whose shown status may have changed. */
   dropWindow(windowId: number): Set<string> {
     const affectedWorktrees = new Set<string>()
-    const activePanes = this.activePanesByWindow.get(windowId)
-    const memberWorktrees = this.memberPanesByWindow.get(windowId)
-    if (activePanes) {
-      for (const paneKey of activePanes) {
-        const worktreeId = memberWorktrees?.get(paneKey)
-        if (worktreeId) {
-          affectedWorktrees.add(worktreeId)
-        }
+    const replica = this.byWindow.get(windowId)
+    if (!replica) {
+      return affectedWorktrees
+    }
+    for (const paneKey of replica.activePaneKeys()) {
+      const worktreeId = replica.memberWorktreeId(paneKey)
+      if (worktreeId) {
+        affectedWorktrees.add(worktreeId)
       }
     }
-    this.clearWindowActivePanes(windowId)
-    if (memberWorktrees) {
-      for (const paneKey of Array.from(memberWorktrees.keys())) {
-        this.clearPaneMember(windowId, paneKey)
-      }
-      this.memberPanesByWindow.delete(windowId)
-    }
+    this.forgetWindow(windowId)
     this.byWindow.delete(windowId)
     return affectedWorktrees
   }
@@ -179,130 +139,46 @@ export class WindowStatusReplicaPool {
     return worktrees
   }
 
-  /** O(1) merged lookup across all live windows: active status wins, else any window tracking the pane. */
+  /** Merged lookup across the open windows: an active status row wins, else any window tracking the pane. */
   get(paneKey: string): { row: AgentStatusEntry | undefined } | undefined {
-    const activeOwner = this.primaryActiveByPane.get(paneKey)
-    if (activeOwner) {
-      const value = this.byWindow.get(activeOwner.windowId)?.get(paneKey)
+    const lastActive = this.byWindow.get(this.lastActiveWindowByPane.get(paneKey) ?? -1)
+    if (lastActive?.hasActiveRow(paneKey)) {
+      const value = lastActive.get(paneKey)
       if (value) {
         return value
       }
     }
-    const memberOwner = this.primaryMemberByPane.get(paneKey)
-    if (memberOwner !== undefined) {
-      return this.byWindow.get(memberOwner)?.get(paneKey)
+    for (const replica of this.byWindow.values()) {
+      if (replica.hasActiveRow(paneKey)) {
+        const value = replica.get(paneKey)
+        if (value) {
+          return value
+        }
+      }
+    }
+    for (const replica of this.byWindow.values()) {
+      const value = replica.get(paneKey)
+      if (value) {
+        return value
+      }
     }
     return undefined
   }
 
-  private markPaneActive(windowId: number, paneKey: string): void {
-    let windowPanes = this.activePanesByWindow.get(windowId)
-    if (!windowPanes) {
-      windowPanes = new Set()
-      this.activePanesByWindow.set(windowId, windowPanes)
-    }
-    windowPanes.add(paneKey)
-    const order = ++this.order
-    const current = this.primaryActiveByPane.get(paneKey)
-    if (!current || current.windowId === windowId) {
-      this.primaryActiveByPane.set(paneKey, { windowId, order })
-      return
-    }
-    let overflow = this.overflowActiveByPane.get(paneKey)
-    if (!overflow) {
-      overflow = new Map()
-      this.overflowActiveByPane.set(paneKey, overflow)
-    }
-    overflow.delete(windowId)
-    overflow.set(current.windowId, current.order)
-    this.primaryActiveByPane.set(paneKey, { windowId, order })
-  }
-
-  private clearPaneActive(windowId: number, paneKey: string): void {
-    this.activePanesByWindow.get(windowId)?.delete(paneKey)
-    const current = this.primaryActiveByPane.get(paneKey)
-    if (!current) {
-      return
-    }
-    const overflow = this.overflowActiveByPane.get(paneKey)
-    if (current.windowId !== windowId) {
-      overflow?.delete(windowId)
-      if (overflow && overflow.size === 0) {
-        this.overflowActiveByPane.delete(paneKey)
-      }
-      return
-    }
-    let best: ActivePaneOwner | undefined
-    for (const [candidateWindowId, candidateOrder] of overflow ?? []) {
-      if (!best || candidateOrder > best.order) {
-        best = { windowId: candidateWindowId, order: candidateOrder }
+  private forgetWindow(windowId: number): void {
+    for (const [paneKey, owner] of this.lastActiveWindowByPane) {
+      if (owner === windowId) {
+        this.lastActiveWindowByPane.delete(paneKey)
       }
     }
-    if (!best) {
-      this.primaryActiveByPane.delete(paneKey)
-      this.overflowActiveByPane.delete(paneKey)
-      return
-    }
-    overflow?.delete(best.windowId)
-    if (overflow && overflow.size === 0) {
-      this.overflowActiveByPane.delete(paneKey)
-    }
-    this.primaryActiveByPane.set(paneKey, best)
   }
 
-  private clearWindowActivePanes(windowId: number): void {
-    const panes = this.activePanesByWindow.get(windowId)
-    if (!panes) {
-      return
+  private noteActive(windowId: number, replica: RendererStatusReplica, paneKey: string): void {
+    if (replica.hasActiveRow(paneKey)) {
+      this.lastActiveWindowByPane.set(paneKey, windowId)
+    } else if (this.lastActiveWindowByPane.get(paneKey) === windowId) {
+      this.lastActiveWindowByPane.delete(paneKey)
     }
-    for (const paneKey of Array.from(panes)) {
-      this.clearPaneActive(windowId, paneKey)
-    }
-    this.activePanesByWindow.delete(windowId)
-  }
-
-  private markPaneMember(windowId: number, paneKey: string, worktreeId: string): void {
-    let members = this.memberPanesByWindow.get(windowId)
-    if (!members) {
-      members = new Map()
-      this.memberPanesByWindow.set(windowId, members)
-    }
-    members.set(paneKey, worktreeId)
-    const current = this.primaryMemberByPane.get(paneKey)
-    if (current === undefined || current === windowId) {
-      this.primaryMemberByPane.set(paneKey, windowId)
-      return
-    }
-    let overflow = this.overflowMemberByPane.get(paneKey)
-    if (!overflow) {
-      overflow = new Set()
-      this.overflowMemberByPane.set(paneKey, overflow)
-    }
-    overflow.add(windowId)
-  }
-
-  private clearPaneMember(windowId: number, paneKey: string): void {
-    this.memberPanesByWindow.get(windowId)?.delete(paneKey)
-    const current = this.primaryMemberByPane.get(paneKey)
-    const overflow = this.overflowMemberByPane.get(paneKey)
-    if (current !== windowId) {
-      overflow?.delete(windowId)
-      if (overflow && overflow.size === 0) {
-        this.overflowMemberByPane.delete(paneKey)
-      }
-      return
-    }
-    const next = overflow?.values().next().value
-    if (next === undefined) {
-      this.primaryMemberByPane.delete(paneKey)
-      this.overflowMemberByPane.delete(paneKey)
-      return
-    }
-    overflow!.delete(next)
-    if (overflow!.size === 0) {
-      this.overflowMemberByPane.delete(paneKey)
-    }
-    this.primaryMemberByPane.set(paneKey, next)
   }
 }
 
