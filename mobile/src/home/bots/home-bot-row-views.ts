@@ -152,9 +152,10 @@ function botDot(agents: readonly HomeAgentEntry[], paused: boolean, now: number)
   return foldBotStatus(status, paused)
 }
 
-/** Where a row runs, kept apart from which paired computer reached it. */
-export function placeKey(computer: BotComputerAnswer): string {
-  return computer.executionHost !== LOCAL_EXECUTION_HOST_ID && computer.installationId
+/** Where a row runs, kept apart from which paired computer reached it; when copies of its store are
+ *  listed together, by its own route. */
+export function placeKey(computer: BotComputerAnswer, copies: boolean): string {
+  return computer.executionHost !== LOCAL_EXECUTION_HOST_ID && computer.installationId && !copies
     ? `install:${computer.installationId}`
     : computer.key
 }

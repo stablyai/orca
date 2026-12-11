@@ -128,12 +128,11 @@ describe('Home WSL host agents', () => {
     for (const picked of listed([copy('a', 'rt-1'), copy('b'), copy('c', 'rt-1')])) {
       expect(picked).toHaveLength(1)
     }
-    // Two copies (rt-1, rt-2) and a desktop naming neither: its host is either copy, so it is
-    // listed only alone, and is never the one a WSL host matching both copies replaces.
+    // Two copies (rt-1, rt-2) and a desktop naming neither: its host could be either copy, so in
+    // every order both copies list and it does not, even as a WSL host.
     for (const old of [copy('b'), copy('b', undefined, true)]) {
       for (const picked of listed([copy('a', 'rt-1'), old, copy('c', 'rt-2')])) {
-        expect(picked.length === 1 || !picked.includes(undefined)).toBe(true)
-        expect(new Set(picked).size).toBe(picked.length)
+        expect([...picked].sort()).toEqual(['rt-1', 'rt-2'])
       }
     }
     // A host skipped as a copy already listed leaves no mark: the other copy after it still lists.
