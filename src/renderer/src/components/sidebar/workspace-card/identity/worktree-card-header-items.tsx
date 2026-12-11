@@ -101,6 +101,7 @@ export function WorktreeCardProjectNameBadge({
             data-worktree-card-project-name=""
             data-worktree-card-identity-indicator=""
             onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
             onPointerMove={(event) => {
               if (editorOpen) {
                 event.stopPropagation()
