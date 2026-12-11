@@ -109,6 +109,7 @@ export function TabBarQuickCommandItem({
           type="button"
           disabled={!canCopy}
           onPointerDown={stopRowSelect}
+          onPointerUp={stopRowSelect}
           onClick={(event) => {
             stopRowSelect(event)
             void copyText()
@@ -126,6 +127,7 @@ export function TabBarQuickCommandItem({
         <button
           type="button"
           onPointerDown={stopRowSelect}
+          onPointerUp={stopRowSelect}
           onClick={(event) => {
             stopRowSelect(event)
             onEdit()
@@ -142,6 +144,7 @@ export function TabBarQuickCommandItem({
         <button
           type="button"
           onPointerDown={stopRowSelect}
+          onPointerUp={stopRowSelect}
           onClick={(event) => {
             stopRowSelect(event)
             onDelete()
