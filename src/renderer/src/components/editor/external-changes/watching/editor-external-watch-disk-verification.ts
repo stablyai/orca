@@ -12,7 +12,7 @@ import {
   getRecentSelfWrite,
   type RecentSelfWrite
 } from '@/components/editor/external-changes/editor-self-write-registry'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -49,7 +49,7 @@ export function scheduleDebouncedEditorExternalReload(
   }, EXTERNAL_RELOAD_DEBOUNCE_MS)
 }
 
-type EchoVerificationRead = ReturnType<typeof readRuntimeFileContent>
+type EchoVerificationRead = ReturnType<typeof readEditorRuntimeFileContent>
 type EchoVerificationSlot = {
   current: EchoVerificationRead
   /** Payloads in the task that issued `current` were emitted before the read reached disk. */
@@ -93,7 +93,7 @@ function readFileForEchoVerification(args: {
     args.filePath
   ].join('::')
   const read = (): EchoVerificationRead =>
-    readRuntimeFileContent({
+    readEditorRuntimeFileContent({
       target: runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId ?? null),
       filePath: args.filePath,
       relativePath: args.relativePath,

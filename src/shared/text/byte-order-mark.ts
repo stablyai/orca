@@ -15,6 +15,15 @@ export function parseJsonWithoutByteOrderMark(content: string): unknown {
   return JSON.parse(withoutByteOrderMark(content))
 }
 
+/** A UTF-16 BOM marks text that the NUL-byte binary heuristic would otherwise reject.
+ *  UTF-32LE starts FF FE 00 00 and is not UTF-16; TextDecoder cannot read it either. */
+export function hasUtf16ByteOrderMark(bytes: Uint8Array): boolean {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return !(bytes.length >= 4 && bytes[2] === 0 && bytes[3] === 0)
+  }
+  return bytes[0] === 0xfe && bytes[1] === 0xff
+}
+
 /** For text files and stdin: Windows PowerShell 5.1 writes UTF-16 with a BOM by default.
  *  Sniffs the BOM, then strips it; no BOM means UTF-8. Undefined for UTF-32, which TextDecoder
  *  cannot read and whose FF FE 00 00 signature would otherwise pass as UTF-16LE. */

@@ -5,6 +5,10 @@ import {
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import {
+  decodeTextWithByteOrderMark,
+  hasUtf16ByteOrderMark
+} from '../../../shared/text/byte-order-mark'
+import {
   fileTooLargeError,
   openLocalRegularFile,
   readImageFileSignature,
@@ -30,7 +34,12 @@ export type LocalFileContent = {
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
 export async function readLocalFileContent(
   filePath: string,
-  options: { imageBySignature?: boolean } = {}
+  options: {
+    imageBySignature?: boolean
+    /** Only the text editor asks for decoded UTF-16. Every other reader keeps the stored bytes, so
+     *  an explorer undo, download or bot-home editor can never write the file back as UTF-8. */
+    decodeUtf16Bom?: boolean
+  } = {}
 ): Promise<LocalFileContent> {
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
@@ -54,14 +63,25 @@ export async function readLocalFileContent(
         mimeType
       }
     }
-    // Probe large unknown binaries before allocating their whole body.
-    if (
-      stats.size > BINARY_PROBE_BYTES &&
-      isBinaryBuffer(await readLocalFilePrefix(handle, BINARY_PROBE_BYTES))
-    ) {
-      return { content: '', isBinary: true }
+    // Probe large unknown binaries before allocating their whole body. A BOM-marked UTF-16 text
+    // only passes when the caller replaces the file's bytes with UTF-8 text (the editor refuses
+    // otherwise), so the default stays binary.
+    if (stats.size > BINARY_PROBE_BYTES) {
+      const probe = await readLocalFilePrefix(handle, BINARY_PROBE_BYTES)
+      if (
+        isBinaryBuffer(probe) &&
+        !(options.decodeUtf16Bom === true && hasUtf16ByteOrderMark(probe))
+      ) {
+        return { content: '', isBinary: true }
+      }
     }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
+    if (options.decodeUtf16Bom === true) {
+      const utf16 = hasUtf16ByteOrderMark(buffer) ? decodeTextWithByteOrderMark(buffer) : undefined
+      if (utf16 !== undefined) {
+        return { content: utf16, isBinary: false }
+      }
+    }
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
     }

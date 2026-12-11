@@ -62,6 +62,8 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+    decodeUtf16Bom?: boolean
   }): Promise<{
     content: string
     isBinary: boolean
