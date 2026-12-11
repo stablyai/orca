@@ -75,7 +75,7 @@ export function noteStructuredAgentSessionRuntimeOptions(
     childRuns.set(child, { ...previous, reportedModel: reported.model })
   }
   if ('fallbackModel' in reported) {
-    childRuns.set(child, { ...previous, fallbackModel: reported.fallbackModel })
+    childRuns.set(child, { ...childRuns.get(child), fallbackModel: reported.fallbackModel })
   }
   if (
     reported.reportedPermissionMode !== undefined &&
