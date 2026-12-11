@@ -527,6 +527,24 @@ describe('two conversations writing one MEMORY.md', () => {
     expect(read()).toBe('# Memory\n')
   })
 
+  it('lets a turn after a Forget add the line again when a launch read landed it meanwhile', async () => {
+    const files = new Map([[MEMORY, `# Memory\n${TUESDAY}\n`]])
+    const record = createBotMemoryRecord({
+      readText: async (path) => files.get(path) ?? null,
+      writeText: async () => false,
+      replaceText: async (path, _expected, text) => {
+        files.set(path, text)
+        record.started('bot-1', text)
+        return true
+      }
+    })
+    expect(
+      await record.forget('bot-1', FOLDER, 'releases go out Tuesdays', { kind: 'owner' })
+    ).toBe(true)
+
+    expect(record.removedSince('bot-1', record.version('bot-1'), [TUESDAY])).toEqual([])
+  })
+
   it('a Forget whose write keeps losing fails and leaves the fact recorded', async () => {
     const { conversation, failReplaces, forget, read, write } = bot(`# Memory\n${TUESDAY}\n`)
     const chat = conversation('chat')

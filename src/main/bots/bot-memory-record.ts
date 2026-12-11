@@ -50,28 +50,19 @@ const unknownRecord = (text: string | null): Recorded => ({
  *  written again since (dated anew, say) differs. */
 const removalKey = (line: string): string => line.replace(/\s+/g, ' ').trim()
 
-/** Notes `lines` as taken out at the version the running change makes. A removal that leaves the
- *  record's text as it was (a line only the file had) still makes one, by `writer`, so a turn that
- *  starts after it may add the line again. */
-function noteRemoved(
-  entry: Recorded,
-  lines: readonly BotMemoryLine[],
-  writer: string,
-  recordKept: boolean
-): void {
-  if (lines.length === 0) {
-    return
-  }
-  const { removedAt } = entry
-  const at = entry.version + 1
-  if (recordKept) {
-    entry.version = at
-    entry.writers.set(writer, at)
-  }
+/** The record as `text`, a new version written by `writer`. */
+function commit(entry: Recorded, text: string | null, writer: string): void {
+  entry.text = text
+  entry.version += 1
+  entry.writers.set(writer, entry.version)
+}
+
+/** Notes `lines` as taken out at the record's version. */
+function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemoryLine[]): void {
   for (const { line } of lines) {
     const key = removalKey(line)
     removedAt.delete(key)
-    removedAt.set(key, at)
+    removedAt.set(key, version)
   }
   for (const key of removedAt.keys()) {
     if (removedAt.size <= REMOVALS_KEPT) {
@@ -106,9 +97,7 @@ export function createBotMemoryRecord(
     const run = recorded.settled.then(async () => {
       const text = await step(recorded.text)
       if (text !== undefined && text !== recorded.text) {
-        recorded.text = text
-        recorded.version += 1
-        recorded.writers.set(by ?? '', recorded.version)
+        commit(recorded, text, by ?? '')
       }
     })
     recorded.settled = run.catch(() => {})
@@ -167,12 +156,14 @@ export function createBotMemoryRecord(
             if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
               // Both wordings, where the file's and the record's differ (a source tag dropped).
-              noteRemoved(
-                owner,
-                [...fromFile.removed, ...fromRecord.removed],
-                writer ?? '',
-                recorded === text
-              )
+              const removed = [...fromFile.removed, ...fromRecord.removed]
+              if (removed.length > 0) {
+                // A version of its own, though the record's text stays (a line only the file
+                // had, or a launch read that landed it meanwhile): a turn starting after it may
+                // add the line again.
+                commit(owner, recorded, writer ?? '')
+                noteRemoved(owner, removed)
+              }
             }
             return recorded
           }
