@@ -157,18 +157,34 @@ function openedDatabase(): SessionParseCacheDatabase | null {
   return database
 }
 
+const PRUNE_STAT_CONCURRENCY = 16
+
 // Native expiry needs filesystem absence; WSL rows instead use age to avoid probing distros.
 async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Promise<void> {
   let dropped = db.sql(deleteOrphanResumePoints, false)
   dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB) || dropped
   const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
-  for (const path of stale) {
-    if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
-      db.delete(path)
-      dropped = true
-    } else {
-      db.markSeen(path, Date.now())
+  const toDelete: string[] = []
+  const toMarkSeen: string[] = []
+  for (let start = 0; start < stale.length; start += PRUNE_STAT_CONCURRENCY) {
+    const batch = stale.slice(start, start + PRUNE_STAT_CONCURRENCY)
+    const missingFlags = await Promise.all(
+      batch.map((path) => transcriptMissing(sessionParseCacheTranscriptPath(path)))
+    )
+    for (let i = 0; i < batch.length; i += 1) {
+      if (missingFlags[i]) {
+        toDelete.push(batch[i])
+      } else {
+        toMarkSeen.push(batch[i])
+      }
     }
+  }
+  if (toDelete.length > 0) {
+    db.deleteMany(toDelete)
+    dropped = true
+  }
+  if (toMarkSeen.length > 0) {
+    db.markSeenMany(toMarkSeen, Date.now())
   }
   if (dropped) {
     db.reclaimSpace()
