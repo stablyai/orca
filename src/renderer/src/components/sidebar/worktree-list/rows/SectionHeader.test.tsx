@@ -28,7 +28,12 @@ function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
       onHandlePointerDown: vi.fn()
     },
     repoDrag: {
-      state: { draggingRepoId: null, dropIndex: null, dropIndicatorY: null },
+      state: {
+        draggingRepoId: null,
+        dropIndex: null,
+        dropIndicatorY: null,
+        dropTargetGroupId: null
+      },
       onHandlePointerDown: vi.fn()
     },
     projectGroupDrag: {

@@ -25,6 +25,7 @@ import {
   getRootProjectHeaderCountByOccurrenceKey,
   getSidebarRootProjectHeaderKeys
 } from './root-project-header-drop'
+import { useProjectHeaderGroupMove } from './use-project-header-group-move'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -193,7 +194,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [sidebarProjectGroupHeaderIdsByBucket]
   )
   const commitProjectGroupOrder = useCallback(
-    (project: Repo, projectGroupId: string | null, order: number) => {
+    (project: Repo, projectGroupId: string | null, order?: number) => {
       void moveProjectToGroup(project, projectGroupId, order)
     },
     [moveProjectToGroup]
@@ -235,13 +236,22 @@ export function useWorktreeSidebarHeaderDrag(args: {
     },
     [onScrollIntent]
   )
-  // Drag applies only in manual order; still construct the controller inert for stable hook order.
+  const groupMove = useProjectHeaderGroupMove(canReorderProjectGroupHeaders, {
+    renderRows,
+    sidebarRepoHeaderIdsByBucket,
+    projectGroupOwnerHostIdByGroupId,
+    onCommitRootProjectOrder: commitRootProjectOrder,
+    onScrollIntent
+  })
+  // Drag applies in manual order or between groups; still construct the controller inert for stable hook order.
   const repoDrag = useRepoHeaderDrag({
     orderedRepoIds: allRepoIds,
     sidebarRepoHeaderIdsByBucket,
     repoById: repoMap,
     getLiveRepos: readLiveRepos,
     usesProjectGroupOrdering: hasProjectGroups,
+    canReorder: canReorderRepoHeaders,
+    groupMove,
     onCommitRepoOrder: commitRepoReorder,
     onCommitProjectGroupOrder: commitProjectGroupOrder,
     rootProjectHeaderKeys,
