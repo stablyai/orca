@@ -794,7 +794,6 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     await store.ready()
 
     expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [basePage] } })).toBe(true)
-    store.flushSync()
 
     const note1 = makeNote('ann-1', 'first note')
     const pageWithNote1: PersistedBrowserPage = { ...basePage, annotations: [note1] }
