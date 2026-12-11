@@ -1067,6 +1067,7 @@ import { ContinuationContextParams } from './structured-agent-session/structured
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppModelContextParams,
   AgentSessionMcpAppReadResourceParams
 } from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
@@ -1358,6 +1359,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,
   'agentSession.mcpAppDocument': AgentSessionMcpAppDocumentParams,
   'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
+  'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modPane': AgentSessionModPaneParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
