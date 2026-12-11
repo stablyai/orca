@@ -10,7 +10,7 @@ import { releaseSelectionPolicy } from './updater-release-policy'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { UpdaterInstallExecution } from '../lifecycle/updater-install-execution'
-import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { getPinnedReleaseUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   protected clearPrereleaseFallbackContextIfSettled(): void {
@@ -282,7 +282,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       `[updater] prerelease manifest missing for ${primaryTag}; retrying once against ${url}`
     )
     const autoUpdater = this.getAutoUpdater()
-    autoUpdater.setFeedURL(getGenericUpdateFeedOptions(url))
+    autoUpdater.setFeedURL(getPinnedReleaseUpdateFeedOptions(url))
     this.userInitiatedCheck = Boolean(userInitiated)
     this.backgroundCheckLaunchPending = !userInitiated
     this.armUpdateCheckStallTimer(attemptId)

@@ -1,11 +1,19 @@
 import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../shared/updater/release-channel'
 import { isWindowsArm64 } from '../windows-arm64'
+import { getMacArm64ZipMirror } from './mac-arm64-zip-mirror'
 
 type GenericUpdateFeedOptions = {
   provider: 'generic'
   url: string
   channel?: string
   useMultipleRangeRequest: false
+  resolveMacZipMirror?: ReturnType<typeof getMacArm64ZipMirror>
+}
+
+export function getPinnedReleaseUpdateFeedOptions(url: string): GenericUpdateFeedOptions {
+  const options = getGenericUpdateFeedOptions(url)
+  const resolveMacZipMirror = getMacArm64ZipMirror(url)
+  return resolveMacZipMirror ? { ...options, resolveMacZipMirror } : options
 }
 
 /** electron-updater reads `latest.yml` on every Windows arch; native ARM64 must read its own manifest. */
