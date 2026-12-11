@@ -58,7 +58,8 @@ export function PullRequestPageTabs({
   statusStrip,
   fixChecksRequested,
   onFixChecksRequestHandled,
-  onFixingChecksChange
+  onFixingChecksChange,
+  canStartReview
 }: {
   tab: ItemDialogTab
   onTabChange: (value: ItemDialogTab) => void
@@ -91,6 +92,7 @@ export function PullRequestPageTabs({
   fixChecksRequested: boolean
   onFixChecksRequestHandled: () => void
   onFixingChecksChange: (fixing: boolean) => void
+  canStartReview: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const brokenChecksCount = getBrokenChecks(checks).length
@@ -256,6 +258,7 @@ export function PullRequestPageTabs({
               pendingViewedPaths={pendingViewedPaths}
               onCommentAdded={appendOptimisticComment}
               onViewedChange={handlePRFileViewedChange}
+              canStartReview={canStartReview}
             />
           )}
         </TabsContent>

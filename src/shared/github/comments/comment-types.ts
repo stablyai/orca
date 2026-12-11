@@ -92,3 +92,55 @@ export type GitHubPRReviewCommentInput = {
   startLine?: number
   body: string
 }
+
+export const GITHUB_PR_REVIEW_EVENTS = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'] as const
+export type GitHubPRReviewEvent = (typeof GITHUB_PR_REVIEW_EVENTS)[number]
+
+/** Most pending line comments one submitted review may carry. */
+export const GITHUB_PR_REVIEW_MAX_COMMENTS = 200
+
+export type GitHubPRReviewDraftComment = {
+  path: string
+  line: number
+  startLine?: number
+  body: string
+}
+
+export type GitHubPRReviewSubmitInput = {
+  repoPath: string
+  prRepo?: GitHubRepositoryIdentity | null
+  prNumber: number
+  commitId: string
+  event: GitHubPRReviewEvent
+  body: string
+  comments: GitHubPRReviewDraftComment[]
+}
+
+export type GitHubPRReviewSubmitResult =
+  | {
+      ok: true
+      reviewId: number
+      url: string
+      /** The review was one already pending on GitHub, so it also carried those drafts. */
+      includedGitHubDrafts?: true
+    }
+  | { ok: false; error: string }
+
+/** Null when the review is valid; otherwise why GitHub would refuse it. */
+export function getPRReviewSubmitProblem(input: {
+  event: GitHubPRReviewEvent
+  body: string
+  commentCount: number
+}): 'bodyRequired' | 'emptyReview' | 'tooManyComments' | null {
+  if (input.commentCount > GITHUB_PR_REVIEW_MAX_COMMENTS) {
+    return 'tooManyComments'
+  }
+  const hasBody = input.body.trim().length > 0
+  if (input.event === 'REQUEST_CHANGES' && !hasBody) {
+    return 'bodyRequired'
+  }
+  if (input.event === 'COMMENT' && !hasBody && input.commentCount === 0) {
+    return 'emptyReview'
+  }
+  return null
+}

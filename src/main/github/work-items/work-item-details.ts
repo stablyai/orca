@@ -300,6 +300,7 @@ export async function getWorkItemDetails(
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,
+        viewerDidAuthor: viewedStates?.viewerDidAuthor,
         checks,
         files: files === null ? undefined : mergePRFileViewedStates(files, viewedStates),
         filesUnavailable: files === null,

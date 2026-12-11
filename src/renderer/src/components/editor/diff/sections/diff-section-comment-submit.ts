@@ -7,6 +7,7 @@ import { translate } from '@/i18n/i18n'
 type DiffSectionCommentTarget = {
   lineNumber: number
   startLine?: number
+  actionId?: string
 }
 
 export async function submitDiffSectionComment({
@@ -27,6 +28,7 @@ export async function submitDiffSectionComment({
       lineNumber: number
       startLine?: number
       body: string
+      actionId?: string
     }
   ) => Promise<boolean>
   target: DiffSectionCommentTarget
@@ -37,7 +39,8 @@ export async function submitDiffSectionComment({
     return onAddLineComment(section, {
       lineNumber: target.lineNumber,
       startLine: target.startLine,
-      body
+      body,
+      ...(target.actionId !== undefined ? { actionId: target.actionId } : {})
     })
   }
   if (!worktreeId || !owner) {

@@ -142,6 +142,9 @@ export class LazyRuntimeGitHubIssueCommentCommands implements IssueCommentSurfac
   addRepoPRReviewCommentReply: IssueCommentSurface['addRepoPRReviewCommentReply'] = async (
     ...args
   ) => (await this.load()).addRepoPRReviewCommentReply(...args)
+
+  submitRepoPRReview: IssueCommentSurface['submitRepoPRReview'] = async (...args) =>
+    (await this.load()).submitRepoPRReview(...args)
 }
 
 export class LazyRuntimeGitHubProjectCommands implements ProjectSurface {

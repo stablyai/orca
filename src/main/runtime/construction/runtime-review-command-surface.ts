@@ -35,6 +35,7 @@ type GitHubIssueCommentName =
   | 'addRepoIssueComment'
   | 'addRepoPRReviewComment'
   | 'addRepoPRReviewCommentReply'
+  | 'submitRepoPRReview'
 
 export type RuntimeReviewCommandSurface = {} & Pick<RuntimeGitLabQueryCommands, GitLabQueryName> &
   Pick<RuntimeGitLabMutationCommands, GitLabMutationName> &
@@ -109,6 +110,7 @@ export function installRuntimeReviewCommandSurface(
     addRepoIssueComment: comments.addRepoIssueComment.bind(comments),
     addRepoPRReviewComment: comments.addRepoPRReviewComment.bind(comments),
     addRepoPRReviewCommentReply: comments.addRepoPRReviewCommentReply.bind(comments),
+    submitRepoPRReview: comments.submitRepoPRReview.bind(comments),
     listGitHubProjects: projects.listGitHubProjects.bind(projects),
     listGitHubLabelsBySlug: projects.listGitHubLabelsBySlug.bind(projects),
     listGitHubAssignableUsersBySlug: projects.listGitHubAssignableUsersBySlug.bind(projects),

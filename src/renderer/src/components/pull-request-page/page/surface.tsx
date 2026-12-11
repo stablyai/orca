@@ -24,6 +24,9 @@ import { usePullRequestStateActions } from '../actions/pull-request-state-action
 import { PRStatusStrip } from '../actions/status-strip'
 import { PullRequestPageHeader } from './header'
 import { PullRequestPageTabs } from './tabs-shell'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { SubmitReviewPopover } from '../review/submit-review-popover'
+import { pendingReviewKey } from '../review/pending-review-store'
 
 export default function PullRequestPage(props: PullRequestPageProps): React.JSX.Element {
   const { workItem, sourceContext } = props
@@ -249,6 +252,32 @@ function PullRequestPageItem({
   const [fixChecksRequested, setFixChecksRequested] = useState(false)
   const [fixingChecks, setFixingChecks] = useState(false)
   const showStatusStrip = workItem.type === 'pr' && !error
+  const prRepo = resolvePullRequestRepo(statusItem, projectOrigin)
+  const canSubmitReview =
+    workItem.type === 'pr' &&
+    canUseDetailsRepoContext &&
+    Boolean(repoPath) &&
+    (localState === 'open' || localState === 'draft')
+  const reviewControl = canSubmitReview ? (
+    <SubmitReviewPopover
+      reviewKey={pendingReviewKey({
+        repoId: effectiveRepoId,
+        repoPath,
+        sourceContext,
+        prRepo,
+        prNumber: workItem.number
+      })}
+      isDraft={localState === 'draft'}
+      viewerIsAuthor={details?.viewerDidAuthor === true}
+      headSha={details?.headSha}
+      repoPath={repoPath ?? ''}
+      repoId={effectiveRepoId}
+      sourceContext={sourceContext}
+      prNumber={workItem.number}
+      prRepo={prRepo}
+      onSubmitted={invalidateCurrentDetailsCache}
+    />
+  ) : null
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">
@@ -265,6 +294,7 @@ function PullRequestPageItem({
         localState={localState}
         Icon={Icon}
         stateActions={stateActions}
+        reviewControl={reviewControl}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
       />
@@ -340,6 +370,7 @@ function PullRequestPageItem({
             fixChecksRequested={fixChecksRequested}
             onFixChecksRequestHandled={() => setFixChecksRequested(false)}
             onFixingChecksChange={setFixingChecks}
+            canStartReview={canSubmitReview}
           />
         )}
       </div>

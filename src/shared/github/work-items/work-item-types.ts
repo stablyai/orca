@@ -75,6 +75,8 @@ export type GitHubWorkItemDetails = {
   baseSha?: string
   /** GraphQL node ID required by GitHub's file-viewed mutations. Only set for PRs. */
   pullRequestId?: string
+  /** PRs only: the reading account opened it, so GitHub refuses its Approve and Request changes. */
+  viewerDidAuthor?: boolean
   checks?: PRCheckDetail[]
   files?: GitHubPRFile[]
   /** Only set for PRs. True when the file fetch failed (rate limit, auth,

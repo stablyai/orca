@@ -28,6 +28,15 @@ export const CODE_HOST_FAILURE_COPY = {
     "You don't have permission to edit this pull request. Check your GitHub token scopes.",
   'github.pullRequestNotFound': 'Pull request not found — it may have been deleted.',
   'github.pullRequestUpdateFailed': 'Failed to update pull request: {{detail}}',
+  'github.reviewOwnPullRequest':
+    "GitHub doesn't let you approve or request changes on your own pull request.",
+  'github.reviewPendingElsewhere':
+    'You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.',
+  'github.reviewPendingOnOtherCommit':
+    'Your review in progress on GitHub is on a different commit than the one shown here. Refresh the pull request, or submit or discard that review on GitHub.',
+  'github.reviewBodyRequired': 'Explain what needs to change before requesting changes.',
+  'github.reviewEmpty': 'Add a summary or a line comment to submit a comment review.',
+  'github.reviewTooManyComments': 'This review has too many pending comments to submit at once.',
   'github.autoMergeEnableFailed': 'Failed to enable auto-merge for pull request: {{detail}}',
   'github.autoMergeDisableFailed': 'Failed to disable auto-merge for pull request: {{detail}}',
   'github.mergeQueueAddFailed': 'Failed to add pull request to the merge queue: {{detail}}',

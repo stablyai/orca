@@ -36,6 +36,21 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     ),
   'github.reviewerRequired': () =>
     translate('codeHost.errors.github.reviewerRequired', EN['github.reviewerRequired']),
+  'github.reviewOwnPullRequest': () =>
+    translate('codeHost.errors.github.reviewOwnPullRequest', EN['github.reviewOwnPullRequest']),
+  'github.reviewPendingElsewhere': () =>
+    translate('codeHost.errors.github.reviewPendingElsewhere', EN['github.reviewPendingElsewhere']),
+  'github.reviewPendingOnOtherCommit': () =>
+    translate(
+      'codeHost.errors.github.reviewPendingOnOtherCommit',
+      EN['github.reviewPendingOnOtherCommit']
+    ),
+  'github.reviewBodyRequired': () =>
+    translate('codeHost.errors.github.reviewBodyRequired', EN['github.reviewBodyRequired']),
+  'github.reviewEmpty': () =>
+    translate('codeHost.errors.github.reviewEmpty', EN['github.reviewEmpty']),
+  'github.reviewTooManyComments': () =>
+    translate('codeHost.errors.github.reviewTooManyComments', EN['github.reviewTooManyComments']),
   'github.stackAutoMergeUnsupported': () =>
     translate(
       'codeHost.errors.github.stackAutoMergeUnsupported',

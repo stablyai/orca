@@ -50,7 +50,10 @@ export function DiffSectionItem({
   onAddLineComment,
   addLineCommentLabel,
   addLineCommentPlaceholder,
+  addLineCommentActions,
   inlineComments,
+  onDeleteInlineComment,
+  onUpdateInlineComment,
   getCommentableLineNumbers,
   setSectionHeights,
   setSections,
@@ -111,18 +114,20 @@ export function DiffSectionItem({
     async ({
       lineNumber,
       startLine,
-      body
+      body,
+      actionId
     }: {
       lineNumber: number
       startLine?: number
       body: string
+      actionId?: string
     }): Promise<boolean> => {
       return submitDiffSectionComment({
         owner: commentOwner,
         addDiffComment,
         body,
         onAddLineComment,
-        target: { lineNumber, startLine },
+        target: { lineNumber, startLine, actionId },
         section,
         worktreeId
       })
@@ -145,16 +150,23 @@ export function DiffSectionItem({
     onCreateComment: handleCreateComment,
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
+    draftActions: addLineCommentActions,
     canOpenDraft: !isLargeDiffLimited && (commentOwner !== null || Boolean(onAddLineComment)),
     onDeleteComment: (id) => {
+      if (onDeleteInlineComment) {
+        onDeleteInlineComment(id)
+        return
+      }
       if (worktreeId) {
         void (commentOwner && deleteDiffComment(commentOwner, id))
       }
     },
-    onUpdateComment: worktreeId
-      ? (id, body) =>
-          commentOwner ? updateDiffComment(commentOwner, id, body) : Promise.resolve(false)
-      : undefined,
+    onUpdateComment:
+      onUpdateInlineComment ??
+      (worktreeId
+        ? (id, body) =>
+            commentOwner ? updateDiffComment(commentOwner, id, body) : Promise.resolve(false)
+        : undefined),
     pendingScrollCommentId: pendingScrollForThisSection,
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })

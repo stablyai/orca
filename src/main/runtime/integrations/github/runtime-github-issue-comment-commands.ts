@@ -4,7 +4,10 @@ import type {
   GitHubIssueUpdate
 } from '../../../../shared/work-items/issue-mutation-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRReviewCommentInput } from '../../../../shared/github/comments/comment-types'
+import type {
+  GitHubPRReviewCommentInput,
+  GitHubPRReviewSubmitInput
+} from '../../../../shared/github/comments/comment-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { addIssueComment } from '../../../github/issues/issue-comment'
@@ -12,6 +15,7 @@ import {
   addPRReviewComment,
   addPRReviewCommentReply
 } from '../../../github/client/create/add-pr-review-comment'
+import { submitPRReview } from '../../../github/client/create/submit-pr-review'
 import { createIssue } from '../../../github/issues/issue-create'
 import { updateIssue } from '../../../github/issues/issue-update'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -148,6 +152,19 @@ export class RuntimeGitHubIssueCommentCommands {
   ): Promise<Awaited<ReturnType<typeof addPRReviewComment>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return addPRReviewComment({
+      repoPath: repo.path,
+      connectionId: getRepoRoutingConnectionId(repo),
+      localGitOptions: this.deps.getLocalGitArgs(repo)[0],
+      ...args
+    })
+  }
+
+  async submitRepoPRReview(
+    repoSelector: string,
+    args: Omit<GitHubPRReviewSubmitInput, 'repoPath'>
+  ): Promise<Awaited<ReturnType<typeof submitPRReview>>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    return submitPRReview({
       repoPath: repo.path,
       connectionId: getRepoRoutingConnectionId(repo),
       localGitOptions: this.deps.getLocalGitArgs(repo)[0],

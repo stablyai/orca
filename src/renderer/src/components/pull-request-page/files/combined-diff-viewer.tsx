@@ -36,10 +36,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
 import { PRFilesDiffToolbar, useUserFileTreeToggle } from './toolbar'
 import { usePRViewedFold } from './viewed-toggle'
-import { addPullRequestLineComment } from './line-comment'
 import { usePRFileSectionLoader } from './section-loader'
 import { usePRFilesDiffViewPersistence } from './view-restore'
-import { buildInlineReviewComments } from './inline-comments'
+import { usePullRequestLineComments } from './review-line-comments'
 import { usePRFileSectionHeights } from './section-heights'
 import { usePRFileActiveSection } from './active-section'
 import { openPullRequestFileOnGitHub } from './github-file-link'
@@ -57,7 +56,8 @@ export function PRFilesCombinedDiffViewer({
   baseSha,
   pendingViewedPaths,
   onCommentAdded,
-  onViewedChange
+  onViewedChange,
+  canStartReview = true
 }: PRFilesCombinedDiffViewerProps): React.JSX.Element {
   const t = useTranslate()
   const isDark = useDocumentDarkTheme()
@@ -88,10 +88,17 @@ export function PRFilesCombinedDiffViewer({
       fileByPath.get(section.path)?.reviewCommentLineNumbers,
     [fileByPath]
   )
-  const inlineReviewComments = useMemo(
-    () => buildInlineReviewComments(comments, repoId, prNumber),
-    [comments, prNumber, repoId]
-  )
+  const lineComments = usePullRequestLineComments({
+    comments,
+    repoPath,
+    repoId,
+    sourceContext,
+    prNumber,
+    prRepo,
+    headSha,
+    canStartReview,
+    onCommentAdded
+  })
   // Why: section contents are fetched through sourceContext, so local and remote hosts must not share cache entries.
   const sourceScope = sourceContext?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const entrySignature = useMemo(
@@ -292,35 +299,6 @@ export function PRFilesCombinedDiffViewer({
     [prUrl]
   )
 
-  const handleAddLineComment = useCallback(
-    async (
-      section: DiffSection,
-      {
-        lineNumber,
-        startLine,
-        body
-      }: {
-        lineNumber: number
-        startLine?: number
-        body: string
-      }
-    ) =>
-      addPullRequestLineComment({
-        headSha,
-        section,
-        lineNumber,
-        startLine,
-        body,
-        repoPath,
-        repoId,
-        sourceContext,
-        prNumber,
-        prRepo,
-        onCommentAdded
-      }),
-    [headSha, onCommentAdded, prNumber, prRepo, repoId, repoPath, sourceContext]
-  )
-
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesDiffToolbar
@@ -376,7 +354,7 @@ export function PRFilesCombinedDiffViewer({
                     isDark={isDark}
                     sectionHeight={sectionHeights[virtualItem.index]}
                     worktreeId={`github-pr:${repoId}:${prNumber}`}
-                    inlineComments={inlineReviewComments}
+                    inlineComments={lineComments.inlineComments}
                     loadSection={loadSection}
                     retrySection={retrySection}
                     toggleSection={toggleSection}
@@ -395,11 +373,11 @@ export function PRFilesCombinedDiffViewer({
                         prRepo
                       })
                     }
-                    onAddLineComment={handleAddLineComment}
-                    addLineCommentLabel={t(
-                      'auto.components.GitHubItemDialog.bf43425540',
-                      'Comment'
-                    )}
+                    onAddLineComment={lineComments.onAddLineComment}
+                    addLineCommentLabel={lineComments.primaryLabel}
+                    addLineCommentActions={lineComments.actions}
+                    onDeleteInlineComment={lineComments.onDeleteInlineComment}
+                    onUpdateInlineComment={lineComments.onUpdateInlineComment}
                     addLineCommentPlaceholder={t(
                       'auto.components.GitHubItemDialog.86d84a17ca',
                       'Add a review comment'

@@ -4,6 +4,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot } from 'react-dom/client'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
+import type { DiffCommentDraftActions } from './DiffCommentDraftCard'
 import {
   resizeDiffCommentZone,
   snapshotDiffCommentDraft,
@@ -19,28 +20,25 @@ export type DiffCommentDraft = {
   startLine?: number
 }
 
+type AddCommentClick = (args: { lineNumber: number; startLine?: number; top: number }) => void
+
 export type UseDiffCommentDraftZoneArgs = {
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
   canOpenDraft?: boolean
   captureCreateComment?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string
-  onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
+  draftActions?: DiffCommentDraftActions
+  onAddCommentClick?: AddCommentClick
 }
 
 export type DiffCommentDraftZoneHandle = {
   disposeDraftZone: (focusEditor?: boolean) => void
   isDraftOpen: () => boolean
-  onAddCommentClickRef: React.RefObject<
-    (args: { lineNumber: number; startLine?: number; top: number }) => void
-  >
+  onAddCommentClickRef: React.RefObject<AddCommentClick>
 }
 
 export function useDiffCommentDraftZone({
@@ -52,6 +50,7 @@ export function useDiffCommentDraftZone({
   imageUploadAddress,
   draftPlaceholder,
   draftSubmitLabel,
+  draftActions,
   onAddCommentClick
 }: UseDiffCommentDraftZoneArgs): DiffCommentDraftZoneHandle {
   const draftZoneRef = useRef<DraftZoneEntry | null>(null)
@@ -59,9 +58,7 @@ export function useDiffCommentDraftZone({
   const pendingDraftRef = useRef<CarriedDiffCommentDraft | null>(null)
   const previousModelIdentityRef = useRef(monacoModelIdentity)
   const reanchorFrameRef = useRef<number | null>(null)
-  const onAddCommentClickRef = useRef<
-    (args: { lineNumber: number; startLine?: number; top: number }) => void
-  >(() => {})
+  const onAddCommentClickRef = useRef<AddCommentClick>(() => {})
 
   // A save settling after unmount must not restore an undisposable retry card.
   const unmountedRef = useRef(false)
@@ -178,6 +175,7 @@ export function useDiffCommentDraftZone({
           imageUploadAddress,
           placeholder: draftPlaceholder,
           submitLabel: draftSubmitLabel,
+          actions: draftActions,
           initialBody,
           onBodyChange: (body) => {
             if (draftZoneRef.current === entry) {
@@ -190,7 +188,7 @@ export function useDiffCommentDraftZone({
             }
           },
           onCancel: () => disposeDraftZone(true),
-          onSubmit: async (body) => {
+          onSubmit: async (body, actionId) => {
             const createComment = captureCreateComment
               ? entry.createComment
               : onCreateCommentRef.current
@@ -203,7 +201,8 @@ export function useDiffCommentDraftZone({
               const result = await createComment({
                 lineNumber: draft.lineNumber,
                 startLine: draft.startLine,
-                body
+                body,
+                actionId
               })
               succeeded = result !== false
               return result
@@ -231,6 +230,7 @@ export function useDiffCommentDraftZone({
       imageUploadAddress,
       draftPlaceholder,
       draftSubmitLabel,
+      draftActions,
       editor,
       restoreFailedSubmit
     ]

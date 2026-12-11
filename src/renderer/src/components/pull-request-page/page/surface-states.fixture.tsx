@@ -8,7 +8,16 @@ import type {
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { ItemDialogTab } from '@/components/github/github-work-item-identity'
+import {
+  resolvePullRequestRepo,
+  type ItemDialogTab
+} from '@/components/github/github-work-item-identity'
+import {
+  addPendingReviewComment,
+  clearPendingReview,
+  pendingReviewKey,
+  setPendingReviewSummary
+} from '../review/pending-review-store'
 
 // Synthetic data only: invented repo, authors, branches and link.
 const baseItem: GitHubWorkItem = {
@@ -82,12 +91,50 @@ type Scenario = {
   files?: GitHubPRFile[]
   checks?: PRCheckDetail[]
   filesUnavailable?: boolean
+  reviewInProgress?: boolean
+}
+
+function seedPendingReview(item: GitHubWorkItem, enabled: boolean): void {
+  const key = pendingReviewKey({
+    repoId: 'fixture-repo',
+    prRepo: resolvePullRequestRepo(item),
+    prNumber: item.number
+  })
+  clearPendingReview(key)
+  if (!enabled) {
+    return
+  }
+  addPendingReviewComment(
+    key,
+    {
+      path: 'src/shared/chip-types.ts',
+      line: 2,
+      body: 'Could the icon come from the same lookup as the label?',
+      snippet: {
+        startLine: 1,
+        lines: ['const label = getStateLabel(item)', 'const Icon = getStateIcon(item)']
+      }
+    },
+    'a41c9e2'
+  )
+  addPendingReviewComment(
+    key,
+    {
+      path: 'src/sidebar/card-status.tsx',
+      line: 1,
+      body: 'Nice, this reads much better than the raw state.',
+      snippet: { startLine: 1, lines: ['const label = getStateLabel(item)'] }
+    },
+    'a41c9e2'
+  )
+  setPendingReviewSummary(key, 'Looks good overall, two small notes.')
 }
 
 function seedGitHub(scenario: Scenario): () => void {
   return () => {
     workItemDetailsCache.clear()
     const item = { ...baseItem, ...scenario.item }
+    seedPendingReview(item, scenario.reviewInProgress === true)
     const { repoId: _repoId, ...detailsItem } = item
     const details: GitHubWorkItemDetails = {
       item: detailsItem,
@@ -145,15 +192,17 @@ function seedGitHub(scenario: Scenario): () => void {
 function Page({
   scenario,
   tab = 'files',
-  repoPath = '/fixture/sample-repo'
+  repoPath = '/fixture/sample-repo',
+  height = 'h-[560px]'
 }: {
   scenario: Scenario
   tab?: ItemDialogTab
   repoPath?: string | null
+  height?: string
 }): React.JSX.Element {
   return (
     <ConfirmationDialogProvider>
-      <div className="h-[560px] bg-background text-foreground">
+      <div className={`${height} bg-background text-foreground`}>
         <PullRequestPage
           workItem={{ ...baseItem, ...scenario.item }}
           repoPath={repoPath}
@@ -196,6 +245,7 @@ const scenarios = {
       isBinary: false
     }))
   },
+  reviewInProgress: { reviewInProgress: true },
   loadFailure: { files: [], filesUnavailable: true },
   empty: { files: [] }
 } satisfies Record<string, Scenario>
@@ -209,6 +259,13 @@ function at(width: number, scenario: Scenario, tab?: ItemDialogTab, repoPath?: s
 }
 
 export const openWide = at(900, scenarios.open)
+// Why: taller, and given time for the diff rows to grow around the pending comment cards.
+export const reviewInProgressWide = defineFixture({
+  width: 900,
+  setup: seedGitHub(scenarios.reviewInProgress),
+  render: () => <Page scenario={scenarios.reviewInProgress} height="h-[760px]" />,
+  interact: () => new Promise((resolve) => setTimeout(resolve, 1500))
+})
 export const openNarrow = at(420, scenarios.open)
 export const longWide = at(900, scenarios.long)
 export const longNarrow = at(420, scenarios.long)

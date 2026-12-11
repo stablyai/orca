@@ -4,6 +4,7 @@ import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import type { DecoratedDiffComment } from '../../../diff-comments/decorated-diff-comment'
+import type { DiffCommentDraftActions } from '../../../diff-comments/DiffCommentDraftCard'
 import type { DiffSection } from './diff-section-types'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
 
@@ -32,11 +33,15 @@ export type DiffSectionItemProps = {
   imageUploadAddress?: GitHubImageIntake['address']
   onAddLineComment?: (
     section: DiffSection,
-    args: { lineNumber: number; startLine?: number; body: string }
+    args: { lineNumber: number; startLine?: number; body: string; actionId?: string }
   ) => Promise<boolean>
   addLineCommentLabel?: string
   addLineCommentPlaceholder?: string
+  addLineCommentActions?: DiffCommentDraftActions
   inlineComments?: readonly DecoratedDiffComment[]
+  /** Deletes an inline comment the caller owns; inline comments opt in with canDelete. */
+  onDeleteInlineComment?: (commentId: string) => void
+  onUpdateInlineComment?: (commentId: string, body: string) => Promise<boolean>
   getCommentableLineNumbers?: (section: DiffSection) => readonly number[] | undefined
   setSectionHeights: Dispatch<SetStateAction<Record<number, number>>>
   setSections: Dispatch<SetStateAction<DiffSection[]>>
