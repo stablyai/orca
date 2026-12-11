@@ -136,14 +136,12 @@ describe('bot asks', () => {
     await asksOf([ask('claude-prompt:s:1', 'Ship it?', resolved)], 20, db)
     const sql = prepare.mock.calls.map(([text]) => text).find((text) => text.includes("'question'"))
     const binds = Array.from({ length: sql?.split('?').length ?? 1 }, () => 0).slice(1)
-    const plan = db
-      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-      .all(...binds)
-      .map((step) => (step as { detail: string }).detail)
-    expect(plan).toEqual([
-      expect.stringMatching(
-        /USING INDEX journal_items_kind \(session_id=\? AND epoch=\? AND kind=\? AND ordinal<\?\)/
-      )
+    expect(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...binds)).toEqual([
+      expect.objectContaining({
+        detail: expect.stringMatching(
+          /USING INDEX journal_items_kind \(session_id=\? AND epoch=\? AND kind=\? AND ordinal<\?\)/
+        )
+      })
     ])
   })
 
