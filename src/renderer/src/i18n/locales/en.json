@@ -33466,6 +33466,50 @@
         "outsiders": "Anyone else gets a polite reply to ask you.",
         "notYet": "Reconnect Telegram to add people."
       }
+    },
+    "lark": {
+      "setup": {
+        "pendingBody": "{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.",
+        "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
+        "pendingStatus": "Waiting for approval in {{org}}…",
+        "copyAdminLink": "Copy admin approval link",
+        "checkAgain": "Check again",
+        "useQrInstead": "Use QR code instead",
+        "step1Title": "Choose Feishu or Lark",
+        "step2Title": "Scan QR code in {{service}}",
+        "manualShort": "Set up manually",
+        "openInBrowser": "Open in browser",
+        "showQr": "Show QR code",
+        "yourOrg": "Your organization",
+        "scanLead": "Scan with the {{service}} app, or open it in your browser.",
+        "linkExpiredLead": "Link expired,",
+        "getNewLink": "get a new one",
+        "waitingShort": "Waiting for scan…",
+        "copyLink": "Copy link"
+      },
+      "manual": {
+        "devConsole": "Open {{service}} Developer Console",
+        "step1Tail": "and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>.",
+        "step2": "In <strong>Add Features</strong>, enable <strong>Bot</strong>. In <strong>Permissions & Scopes</strong>, batch-import this permissions JSON:",
+        "copyPermissions": "Copy permissions JSON",
+        "step3": "In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.",
+        "back": "Back",
+        "appId": "App ID",
+        "appSecret": "App Secret",
+        "secretPlaceholder": "Paste App Secret",
+        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
+        "connect": "Connect",
+        "appIdPlaceholder": "cli_…"
+      },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
+      "error": {
+        "generic": "Could not connect to {{service}}. Try again or set up manually.",
+        "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
+        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
+      }
     }
   },
   "plugins": {
