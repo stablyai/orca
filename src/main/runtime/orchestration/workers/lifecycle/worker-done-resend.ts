@@ -19,7 +19,7 @@ export function workerDoneResendCommand(
   const ids = open
     ? `--task-id ${open.task_id} --dispatch-id ${open.id}`
     : '--task-id <task id> --dispatch-id <dispatch id>'
-  return `\`orchestration send --from ${address} --type worker_done --subject "<short status>" --body "<summary>" ${ids} --outcome <succeeded|failed>\``
+  return `\`orchestration send --from ${address} --type worker_done --subject "<short status>" --body "<text>" ${ids} --outcome <succeeded|failed>\``
 }
 
 // The open Dispatch is only a hint: the resent report must name its ids itself (#9650).
