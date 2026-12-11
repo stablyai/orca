@@ -220,6 +220,8 @@ Silence, a timeout, or `unverifiable` liveness supplies no proof of exit; a sett
 
 Use `orca orchestration send` for a one-way message to another agent. For ordinary mail, a chat receives the whole message with its sender header (a message too large for one chat message gets a note to run `orca orchestration check` instead), Orca never types your words into a terminal agent's input (it reads mail through `check`), and the receipt means the mail was stored, not read. A send to a finished worker's `dispatch:<id>` can instead start a follow-up Task on local Orca or a paired server with `orchestration.remote-owned-workers.v1`; the receipt says which (do not pass `--on` for a Dispatch follow-up). Only legacy paired-server attachments refuse `send` with `dispatch_inactive`; on that refusal, start new work with `worker-start --on <server>`. Use `orca terminal send` for shells, dev servers and REPLs, never to message an agent.
 
+For a short question after a worker reports, send to its original terminal handle while its agent is still running. This keeps the same conversation and avoids repeating the assignment brief. Wait for a reply to confirm delivery. Closing the terminal can strand unread mail. If the agent has exited or another supervised result is needed, send to `dispatch:<dispatch_id>`. See the examples in `orca skills get orchestration --reference references/worker-teardown.md`.
+
 Use `orca orchestration worker-start` (or `dispatch --inject`) when a worker must report `worker_done`, ask questions through the coordinator, and be tracked by task ID.
 
 Use `orca orchestration run-create` + tasks + workers when you want a durable Run namespace and supervised multi-agent loop — not the retired `orchestration run` command.
