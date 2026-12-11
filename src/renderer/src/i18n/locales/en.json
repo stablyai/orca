@@ -26781,7 +26781,7 @@
       "dismiss": "Dismiss",
       "enable": "Enable",
       "doneTitle": "Automatic switching is on",
-      "changeInSettings": "Change it anytime in <link>Settings › Accounts</link>."
+      "changeInSettings": "Change it anytime in <settings>Settings › Accounts</settings>."
     },
     "chatUiHere": {
       "title": "Chat UI is here",

@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react'
+import { Trans } from 'react-i18next'
 import { ArrowLeftRight, Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
@@ -13,7 +15,6 @@ import {
   openAutomaticAccountSwitchingSettings,
   trackAutomaticAccountSwitchingCard
 } from './automatic-account-switching-card-actions'
-import { FeatureTipSettingsLine } from './FeatureTipDialogFrame'
 
 const AUTO_DISMISS_MS = 12_000
 const EXIT_ANIMATION_MS = 150
@@ -147,13 +148,20 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
               {t('featureTips.automaticAccountSwitching.doneTitle', 'Automatic switching is on')}
             </h3>
           </div>
-          <p className="text-sm">
-            <FeatureTipSettingsLine
-              text={t(
-                'featureTips.automaticAccountSwitching.changeInSettings',
-                'Change it anytime in <link>Settings › Accounts</link>.'
-              )}
-              onClick={handleOpenSettings}
+          <p className="text-sm text-muted-foreground">
+            <Trans
+              i18n={i18n}
+              i18nKey="featureTips.automaticAccountSwitching.changeInSettings"
+              defaults="Change it anytime in <settings>Settings › Accounts</settings>."
+              components={{
+                settings: (
+                  <button
+                    type="button"
+                    onClick={handleOpenSettings}
+                    className="inline appearance-none border-0 bg-transparent p-0 font-medium text-foreground underline decoration-foreground/30 underline-offset-2 transition-colors hover:decoration-foreground focus-visible:outline-none focus-visible:decoration-foreground"
+                  />
+                )
+              }}
             />
           </p>
         </div>
