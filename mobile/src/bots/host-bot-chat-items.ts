@@ -1,5 +1,5 @@
 // A bot's chats in the host list, from the model the desktop sidebar draws: each chat that replies,
-// waits on the owner or is unread, and Home Chat once it has workers (the bot's row opens Home
+// waits on the owner, is unread or has its tab open, and Home Chat once it has workers (the bot's row opens Home
 // itself), then (while it is open) its workers' lines and their paging.
 import {
   botChatFoldKey,
@@ -14,13 +14,13 @@ import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
 
-/** A chat the list shows under its bot: one that needs a look now, or Home Chat holding workers,
+/** A chat the list shows under its bot: one that needs a look now or is open as a tab, or Home Chat holding workers,
  *  which fold under it as any chat's do. Home alone is the bot's own row. */
 function listsUnderBot(chat: BotChatTreeChat, hasWorkers: boolean): boolean {
   if (chat.origin === 'home') {
     return hasWorkers && !chat.closed
   }
-  return chatIsGoing(chat) || chat.unread || chat.unseen === true
+  return chatIsGoing(chat) || chat.unread || chat.unseen === true || chat.tab === true
 }
 
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
