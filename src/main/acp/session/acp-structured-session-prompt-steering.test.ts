@@ -272,6 +272,27 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
   }
 }
 
+describe('ACP Stop with a card open', () => {
+  it('records that the turn ended for a card its Stop withdrew', async () => {
+    const chat = await openAntigravityChat()
+    const asked = chat.ask(1)
+    const { itemId } = await chat.pendingCard()
+    const stop = chat.rig.stop()
+    expect(await asked).toMatchObject({ result: { outcome: { outcome: 'cancelled' } } })
+    await chat.request(CANCEL)
+    chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
+    const history = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    const card = history.ok ? history.page.items.find((item) => item.itemId === itemId) : null
+    expect(card?.body).toMatchObject({
+      resolution: { state: 'cancelled', resolvedBy: null, cancelCause: 'turnEnded' }
+    })
+  })
+})
+
 describe('ACP concurrent session/prompt steering', () => {
   it('draws messages sent mid-reply where the agent reads them, in the order sent', async () => {
     const chat = await openAntigravityChat()
