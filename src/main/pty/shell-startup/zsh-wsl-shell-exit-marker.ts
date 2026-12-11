@@ -16,7 +16,6 @@ export const ZSH_WSL_SHELL_EXIT_MARKER_BLOCK = `__orca_wsl_exit() {
   if (( ! ZSH_SUBSHELL && ! \${#jobstates} )) && [[ $__orca_status == <-> ]]; then
     builtin ${wslShellExitMarkerPrintf('"$__orca_status"')}
   fi
-  (( $# )) && builtin exit "$@"
   builtin exit "$__orca_status"
 }`
 

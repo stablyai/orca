@@ -43,12 +43,18 @@ export class WslShellExitMarkerScanner {
 
 /** The last complete marker in `text` with a 0-255 status, and the index just past it. */
 function findMarker(text: string): { status: number; end: number } | undefined {
-  const at = text.lastIndexOf(PREFIX)
-  const terminator = at === -1 ? -1 : text.indexOf(TERMINATOR, at + PREFIX.length)
-  const digits = terminator === -1 ? '' : text.slice(at + PREFIX.length, terminator)
-  return /^\d{1,3}$/.test(digits) && Number(digits) <= 255
-    ? { status: Number(digits), end: terminator + 1 }
-    : undefined
+  // A later malformed or unfinished candidate must not hide a valid one, or chunking would decide.
+  for (let at = text.lastIndexOf(PREFIX); at !== -1; at = text.lastIndexOf(PREFIX, at - 1)) {
+    const terminator = text.indexOf(TERMINATOR, at + PREFIX.length)
+    const digits = terminator === -1 ? '' : text.slice(at + PREFIX.length, terminator)
+    if (/^\d{1,3}$/.test(digits) && Number(digits) <= 255) {
+      return { status: Number(digits), end: terminator + 1 }
+    }
+    if (at === 0) {
+      break
+    }
+  }
+  return undefined
 }
 
 /**

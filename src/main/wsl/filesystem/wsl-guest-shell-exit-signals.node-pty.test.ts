@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import * as pty from 'node-pty'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildLocalShellReadyWrapperFiles } from '../../providers/local-pty/local-pty-shell-ready-wrapper-fileset'
 import { getWslFishInitCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 
@@ -29,6 +29,15 @@ beforeAll(() => {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, content)
   }
+})
+
+// A test that times out mid-wait never reaches its own kill.
+const livePtys = new Set<pty.IPty>()
+afterEach(() => {
+  for (const proc of livePtys) {
+    proc.kill('SIGKILL')
+  }
+  livePtys.clear()
 })
 
 afterAll(() => {
@@ -72,6 +81,7 @@ function startShell(shell: string, wsl: boolean) {
       ...(wsl ? { WSL_DISTRO_NAME: 'Ubuntu' } : {})
     }
   })
+  livePtys.add(proc)
   let output = ''
   let ended: Ended | undefined
   const waiters = new Set<() => void>()
@@ -85,6 +95,7 @@ function startShell(shell: string, wsl: boolean) {
     wake()
   })
   proc.onExit(({ exitCode, signal }) => {
+    livePtys.delete(proc)
     ended = {
       exitCode,
       signal: signal || undefined,
@@ -161,6 +172,19 @@ const IDLE_PROMPT_AFTER_FAILURE: Record<string, string> = {
   fish: `function fish_prompt; printf 'PR%sMPT> ' O; end; false`
 }
 
+const STOP_A_JOB: Record<string, string> = {
+  bash: 'sleep 60 & kill -STOP $!',
+  sh: 'sleep 60 & kill -STOP $!',
+  zsh: 'sleep 60 & kill -STOP $!',
+  fish: 'sleep 60 &; kill -STOP $last_pid'
+}
+const STOPPED_JOB_STATE: Record<string, string> = {
+  bash: 'Stopped',
+  sh: 'Stopped',
+  zsh: 'suspended',
+  fish: 'stopped'
+}
+
 const SHELLS = Object.keys(LAUNCHES).filter((shell) => has(LAUNCHES[shell](true).file))
 
 describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
@@ -198,6 +222,27 @@ describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
     async () => {
       const pane = startShell(shell, true)
       pane.write('exit 1 2')
+      pane.write("printf 'AF%sER\\n' T")
+      await pane.printed('AFTER')
+      expect(pane.isRunning()).toBe(true)
+      pane.kill()
+      expect((await pane.ended()).markers).toEqual([])
+    },
+    // Starts real shells on a PTY, which is slow on a loaded host.
+    SHELL_TEST_TIMEOUT_MS
+  )
+
+  // The shell warns and stays open; a second builtin call would close it.
+  it(
+    'refuses `exit 7` with a stopped job as without the hook, and reports nothing',
+    async () => {
+      const pane = startShell(shell, true)
+      pane.write(STOP_A_JOB[shell])
+      pane.write('jobs')
+      await pane.printed(STOPPED_JOB_STATE[shell])
+      // zsh exits without the warning when the previous command was `jobs`.
+      pane.write('true')
+      pane.write('exit 7')
       pane.write("printf 'AF%sER\\n' T")
       await pane.printed('AFTER')
       expect(pane.isRunning()).toBe(true)
@@ -256,3 +301,22 @@ describe.each(SHELLS.filter((shell) => shell !== 'sh'))('%s with a user exit fun
     SHELL_TEST_TIMEOUT_MS
   )
 })
+
+// bash expands an alias in a `name() {` header while parsing, which broke the rest of the rcfile.
+it.runIf(SHELLS.includes('bash'))(
+  "bash keeps a user's exit alias and still runs the rest of its startup",
+  async () => {
+    writeFileSync(join(home, '.bash_profile'), "alias exit='builtin exit'\n")
+    try {
+      const pane = startShell('bash', true)
+      pane.write('exit 2')
+      const ended = await pane.ended()
+      expect(ended.output).not.toContain('syntax error')
+      expect(ended).toMatchObject({ exitCode: 2, markers: [] })
+    } finally {
+      rmSync(join(home, '.bash_profile'), { force: true })
+    }
+  },
+  // Starts a real shell on a PTY, which is slow on a loaded host.
+  SHELL_TEST_TIMEOUT_MS
+)

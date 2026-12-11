@@ -3,7 +3,9 @@ import type * as DistroCatalog from './distro-catalog'
 import {
   isWslDistroRunningForBackgroundWork,
   noteWslDistroMayHaveStopped,
+  onWslDistroGateNote,
   settledWslRunningReadAnchor,
+  type WslDistroGateNote,
   WSL_STOP_CONFIRM_MAX_WAIT_MS,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
@@ -268,6 +270,19 @@ describe('a list naming a distro right after a link into it died', () => {
     await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
     expect(answer()).toBe(true)
     expect(wsl.lists).toBe(1)
+  })
+
+  // The session scanner worker replays these notes into its own gate.
+  it('tells note listeners which stop was a reported shell exit', () => {
+    const notes: WslDistroGateNote[] = []
+    const unsubscribe = onWslDistroGateNote((note) => notes.push(note))
+    noteWslDistroMayHaveStopped('Noted', { shellExit: true })
+    noteWslDistroMayHaveStopped('Noted')
+    unsubscribe()
+    expect(notes).toEqual([
+      { kind: 'stopped', distro: 'Noted', shellExit: true },
+      { kind: 'stopped', distro: 'Noted' }
+    ])
   })
 
   it('keeps an earlier unreported stop in force across a later shell exit', async () => {

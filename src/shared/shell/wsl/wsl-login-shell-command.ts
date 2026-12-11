@@ -68,7 +68,6 @@ const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid; and not functions -q exi
         if not status is-command-substitution; and not jobs -q; and string match -qr '^[0-9]+$' -- $__orca_status
             ${wslShellExitMarkerPrintf('$__orca_status')}
         end
-        set -q argv[1]; and builtin exit $argv
         builtin exit $__orca_status
     end
 end`

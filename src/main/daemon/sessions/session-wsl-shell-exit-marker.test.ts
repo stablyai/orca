@@ -73,6 +73,13 @@ describe('a WSL bridge session exit', () => {
     ).toMatchObject({ wslShellReportedExit: true })
   })
 
+  it.each([
+    ['one chunk', [`${marker(3)}\x1b]777;orca-shell-exit:bad\x07`]],
+    ['two chunks', [marker(3), '\x1b]777;orca-shell-exit:bad\x07']]
+  ])('keeps a valid marker behind a malformed one in %s', (_layout, chunks) => {
+    expect(exitCause(chunks, 3, 'Ubuntu')).toMatchObject({ wslShellReportedExit: true })
+  })
+
   it('takes a split status as a whole, never just its last digits', () => {
     const whole = marker(12)
     const split = whole.indexOf('12') + 1

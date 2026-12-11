@@ -68,7 +68,8 @@ export async function readConfirmedRunningWslDistros(
   }
 }
 
-export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string }
+// `shellExit`: the stop was a guest shell's own reported exit, so only the settle applies.
+export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
 function ensureStopSubscription(): void {
@@ -107,7 +108,11 @@ export function noteWslDistroMayHaveStopped(
   options: { shellExit?: boolean } = {}
 ): void {
   recordWslDistroMayHaveStopped(distro, options)
-  notifyGateNoteListeners({ kind: 'stopped', distro })
+  notifyGateNoteListeners({
+    kind: 'stopped',
+    distro,
+    ...(options.shellExit ? { shellExit: true } : {})
+  })
 }
 
 /**

@@ -245,7 +245,7 @@ ${getBashStartupCommandPromptBlock()}
 # stopping. Ctrl-D, signals and a terminate never run it. A user's own \`exit\` function or alias stays.
 if [[ -n "\${WSL_DISTRO_NAME:-}" ]] && ! declare -F exit >/dev/null && ! alias exit >/dev/null 2>&1; then
 ${POSIX_WSL_SHELL_EXIT_FUNCTION}
-  exit() { __orca_wsl_exit "$@"; }
+  function exit { __orca_wsl_exit "$@"; }
 fi
 __orca_had_functrace=""
 [[ -o functrace ]] && __orca_had_functrace=1

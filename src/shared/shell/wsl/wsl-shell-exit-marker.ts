@@ -31,6 +31,5 @@ export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit() {
         *) ${wslShellExitMarkerPrintf('"$__orca_wsl_exit_status"')} ;;
       esac
     fi
-    [ "$#" -eq 0 ] || builtin exit "$@"
     builtin exit "$__orca_wsl_exit_status"
   }`
