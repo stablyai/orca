@@ -212,16 +212,20 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
-  // Load interrupted deletion records before listings so first paint shows Deleting.
-  await prepareWorktreeRemovalsForStore(store)
+  // Load interrupted deletion records before runtime listings; overlap with observer and account init.
+  const removalsReady = prepareWorktreeRemovalsForStore(store)
+  removalsReady.catch(() => {})
   native.startObservers()
   startCoreObservers(core, store, deps)
-  await initializeMainProcessAccountServices(core, {
-    store,
-    homePath: paths.home,
-    isQuitting: native.isQuitting,
-    openExternal: native.openExternal
-  })
+  await Promise.all([
+    removalsReady,
+    initializeMainProcessAccountServices(core, {
+      store,
+      homePath: paths.home,
+      isQuitting: native.isQuitting,
+      openExternal: native.openExternal
+    })
+  ])
   const runtime = initializeMainProcessRuntime(core, {
     store,
     stats: core.stats!,
