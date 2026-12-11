@@ -118,9 +118,15 @@ export function useMonacoMarkdownAnnotations(params: {
       ? scrollToDiffCommentId
       : null
   }, [markdownComments, scrollToDiffCommentId, shouldShowMarkdownAnnotations])
+  const contentRef = useRef(content)
+  useEffect(() => {
+    contentRef.current = content
+  }, [content])
+  // Keep formatMarkdownCommentPrompt stable across edits so useDiffCommentDecorator does not rebuild view zones on every keystroke.
   const formatMarkdownCommentPrompt = useCallback(
-    (comment: DiffComment) => formatMarkdownReviewNotes([comment as MarkdownReviewNote], content),
-    [content]
+    (comment: DiffComment) =>
+      formatMarkdownReviewNotes([comment as MarkdownReviewNote], contentRef.current),
+    []
   )
 
   useDiffCommentDecorator({
@@ -186,21 +192,45 @@ export function useMonacoMarkdownAnnotations(params: {
       setSelectionAnnotationTarget(null)
       return
     }
-    const update = (): void => {
+    let frameId: number | null = null
+    const runUpdate = (): void => {
+      frameId = null
+      const selection = mountedEditor.getSelection()
+      if (!selection || selection.isEmpty()) {
+        setSelectionAnnotationTarget((prev) => (prev === null ? prev : null))
+        return
+      }
       const left = getDiffCommentPopoverLeft(mountedEditor, editorContainerRef.current)
-      setSelectionAnnotationTarget(
-        getMonacoMarkdownSelectionAnnotationTarget(
-          mountedEditor,
-          mountedEditor.getSelection(),
-          left ?? undefined
-        )
+      const next = getMonacoMarkdownSelectionAnnotationTarget(
+        mountedEditor,
+        selection,
+        left ?? undefined
+      )
+      setSelectionAnnotationTarget((prev) =>
+        prev &&
+        next &&
+        prev.lineNumber === next.lineNumber &&
+        prev.startLine === next.startLine &&
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.selectedText === next.selectedText
+          ? prev
+          : next
       )
     }
-    update()
-    const selectionSub = mountedEditor.onDidChangeCursorSelection(update)
-    const scrollSub = mountedEditor.onDidScrollChange(update)
-    const layoutSub = mountedEditor.onDidLayoutChange(update)
+    const scheduleUpdate = (): void => {
+      if (frameId === null) {
+        frameId = window.requestAnimationFrame(runUpdate)
+      }
+    }
+    runUpdate()
+    const selectionSub = mountedEditor.onDidChangeCursorSelection(scheduleUpdate)
+    const scrollSub = mountedEditor.onDidScrollChange(scheduleUpdate)
+    const layoutSub = mountedEditor.onDidLayoutChange(scheduleUpdate)
     return () => {
+      if (frameId !== null) {
+        window.cancelAnimationFrame(frameId)
+      }
       selectionSub.dispose()
       scrollSub.dispose()
       layoutSub.dispose()
