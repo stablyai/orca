@@ -29,7 +29,6 @@ export type LarkReplyDrainerDeps = {
 export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
   private readonly retryBaseMs: number
-  private readonly inFlight = new Set<string>()
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -43,7 +42,6 @@ export class LarkReplyDrainer {
 
   stop(): void {
     this.drainTokens.clear()
-    this.inFlight.clear()
     this.again.clear()
     for (const timer of this.retryTimers.values()) {
       clearTimeout(timer)
@@ -98,59 +96,53 @@ export class LarkReplyDrainer {
     const account = larkReplyAccount(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)
-    let page: JournalConnectorReplyRow[]
-    try {
-      page = await journal.readOwed(account, null, OUTBOX_PAGE_SIZE)
-    } catch (error) {
-      console.warn('[lark-bridge] could not read reply outbox', error)
-      if (this.drainTokens.get(appId) === token) {
-        this.scheduleRetry(appId)
-      }
-      return
-    }
-    const groups = new Map<string, FilledRow[]>()
-    for (const row of page) {
-      if (row.conversation.source !== 'lark' || !row.fill || this.inFlight.has(row.deliveryId)) {
-        continue
-      }
-      const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
-      groups.set(key, [...(groups.get(key) ?? []), { ...row, fill: row.fill }])
-    }
-    const claimed: { head: FilledRow; ids: string[] }[] = []
-    for (const group of groups.values()) {
-      const ids = group.map((r) => r.deliveryId)
-      ids.forEach((id) => this.inFlight.add(id))
-      claimed.push({ head: group[0]!, ids })
-    }
+    // Page with a cursor so rows that keep failing don't hide the rows behind them.
+    let after: string | null = null
     let hadFailure = false
-    let sentCount = 0
-    for (const { head, ids } of claimed) {
-      if (this.drainTokens.get(appId) !== token) {
-        ids.forEach((id) => this.inFlight.delete(id))
-        continue
-      }
+    for (;;) {
+      let page: JournalConnectorReplyRow[]
       try {
-        await this.sendGroup(client, appId, head)
-        await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
-        sentCount += 1
+        page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
       } catch (error) {
-        hadFailure = true
-        console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
-      } finally {
-        ids.forEach((id) => this.inFlight.delete(id))
+        console.warn('[lark-bridge] could not read reply outbox', error)
+        if (this.drainTokens.get(appId) === token) {
+          this.scheduleRetry(appId)
+        }
+        return
       }
-    }
-    if (this.drainTokens.get(appId) !== token) {
-      return
+      after = page.at(-1)?.deliveryId ?? after
+      const groups = new Map<string, FilledRow[]>()
+      for (const row of page) {
+        if (row.conversation.source !== 'lark' || !row.fill) {
+          continue
+        }
+        const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
+        groups.set(key, [...(groups.get(key) ?? []), { ...row, fill: row.fill }])
+      }
+      for (const group of groups.values()) {
+        if (this.drainTokens.get(appId) !== token) {
+          break
+        }
+        try {
+          await this.sendGroup(client, appId, group[0]!)
+          await journal.sent(group.map(({ deliveryId }) => ({ account, deliveryId })))
+        } catch (error) {
+          hadFailure = true
+          console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
+        }
+      }
+      if (this.drainTokens.get(appId) !== token) {
+        return
+      }
+      if (page.length < OUTBOX_PAGE_SIZE) {
+        break
+      }
     }
     if (hadFailure) {
       this.scheduleRetry(appId)
       return
     }
     this.retryAttempts.delete(appId)
-    if (page.length >= OUTBOX_PAGE_SIZE && sentCount > 0) {
-      this.again.add(appId)
-    }
   }
 
   private async sendGroup(client: LarkRestClient, appId: string, row: FilledRow): Promise<void> {
