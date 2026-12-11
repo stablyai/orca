@@ -122,8 +122,6 @@ export function makeDeferredPartitionLoad(
   pending: PendingPartitionMerge
 ): PartitionLoad {
   let materialized: LoadedWorkspaceLayoutRead | null = null
-  let pendingMerge: PendingPartitionMerge | undefined = pending
-  let partitionRefs: PartitionRefs | undefined = refs
   const load: PartitionLoad = {
     refs,
     pending,
@@ -131,8 +129,8 @@ export function makeDeferredPartitionLoad(
       if (materialized) {
         return materialized
       }
-      const merge = pendingMerge!
-      const currentRefs = partitionRefs!
+      const merge = load.pending!
+      const currentRefs = load.refs!
       const { keys, slice } = assemblePendingSlice(merge.byKey)
       const allSubsumed =
         currentRefs.subsumedByKey.size === 0
@@ -159,8 +157,6 @@ export function makeDeferredPartitionLoad(
       })
       materialized = merged
       load.pending = undefined
-      pendingMerge = undefined
-      partitionRefs = undefined
       return merged
     }
   }

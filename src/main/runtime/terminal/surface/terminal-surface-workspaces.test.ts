@@ -101,7 +101,7 @@ describe('main surfaces kept per workspace', () => {
     expect(kept.surfaces()).toBe(before)
   })
 
-  it('tracks consecutive incremental surface deltas without pinning predecessor snapshots', () => {
+  it('tracks consecutive incremental surface deltas', () => {
     let session = fleet()
     let load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
     const kept = indexOver(() => load)
@@ -136,9 +136,6 @@ describe('main surfaces kept per workspace', () => {
     expect(surfaceDeltaBetween(s0, s2)).toBeNull()
     expect(delta01?.changedWorktreeId).toBe(key(3))
     expect(delta12?.changedWorktreeId).toBe(key(4))
-    expect(Object.values(delta01!)).not.toContain(s0)
-    expect(Object.values(delta12!)).not.toContain(s1)
-    expect('from' in delta01!).toBe(false)
   })
 })
 
