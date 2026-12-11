@@ -1349,12 +1349,12 @@
     "pairedServerAsk": {
       "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
       "once": "1 回だけ許可",
+      "alwaysAllow": "常に許可",
       "always": "{{server}} を常に許可",
       "deny": "拒否",
       "thisServer": "このサーバー",
       "onThisServer": "このサーバー",
       "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
-      "allow": "許可",
       "notNow": "今はしない"
     },
     "tidyUpOff": {

@@ -23200,9 +23200,9 @@
         "always": "{{server}} için her zaman izin ver",
         "deny": "Reddet",
         "once": "Bir kez izin ver",
+        "alwaysAllow": "Her zaman izin ver",
         "thisServer": "bu sunucu",
         "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
-        "allow": "İzin ver",
         "notNow": "Şimdi değil",
         "serverTitle": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
         "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"

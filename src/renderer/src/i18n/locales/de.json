@@ -23164,9 +23164,9 @@
         "always": "{{server}} immer zulassen",
         "deny": "Ablehnen",
         "once": "Einmal zulassen",
+        "alwaysAllow": "Immer zulassen",
         "thisServer": "diesen Server",
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
-        "allow": "Erlauben",
         "notNow": "Nicht jetzt",
         "serverTitle": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
         "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots hier Nachrichten zu senden?"

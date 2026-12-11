@@ -62,6 +62,36 @@ type HostCards = {
 }
 
 const hostCards = new Map<ExecutionHostId, HostCards>()
+const NO_HOST_IDS: readonly ExecutionHostId[] = []
+const NO_HOST_CARDS: ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> = new Map()
+const hostIdsByKey = new Map<string, readonly ExecutionHostId[]>()
+let hostCardsSnapshot: ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> = NO_HOST_CARDS
+
+function publishHostCards(): void {
+  hostCardsSnapshot = new Map([...hostCards].map(([id, entry]) => [id, entry.cards]))
+}
+
+function stableHostList(hostIds: readonly ExecutionHostId[]): readonly ExecutionHostId[] {
+  if (hostIds.length === 0) {
+    return NO_HOST_IDS
+  }
+  const key = hostIds.join('\u0000')
+  let cached = hostIdsByKey.get(key)
+  if (!cached) {
+    if (hostIdsByKey.size > 64) {
+      hostIdsByKey.clear()
+    }
+    cached = [...hostIds]
+    hostIdsByKey.set(key, cached)
+  }
+  return cached
+}
+
+const readHostCardsSnapshot = (): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> =>
+  hostCardsSnapshot
+const readNoHostCards = (): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> =>
+  NO_HOST_CARDS
+const subscribeToNothing = (): (() => void) => () => {}
 
 function hostCardsOf(hostId: ExecutionHostId): HostCards {
   let entry = hostCards.get(hostId)
@@ -90,6 +120,7 @@ function readHostCards(hostId: ExecutionHostId): void {
   entry.reading = callRuntimeRpc(botHostTarget(hostId), 'pairedServerAsks.list', {})
     .then((read) => {
       entry.cards = PairedServerAskList.parse(read).cards
+      publishHostCards()
       entry.listeners.forEach((listener) => listener())
     })
     .catch((error: unknown) => {
@@ -138,4 +169,26 @@ export function useHeldPairedServerAsk(
   )
   const cards = useSyncExternalStore(subscribeHost, readHost, readHost)
   return messageId !== undefined && isPairedServerAskHeld(cards, messageId)
+}
+
+/** Held prompts across a chat's receiving agent hosts; subscribes to nothing when empty. */
+export function usePairedServerCardsForHosts(
+  hostIds: readonly ExecutionHostId[]
+): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> {
+  const stableHostIds = stableHostList(hostIds)
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = stableHostIds.map((hostId) => subscribeHostCards(hostId, listener))
+      return () => {
+        stops.forEach((stop) => stop())
+      }
+    },
+    [stableHostIds]
+  )
+  const active = stableHostIds.length > 0
+  return useSyncExternalStore(
+    active ? subscribe : subscribeToNothing,
+    active ? readHostCardsSnapshot : readNoHostCards,
+    active ? readHostCardsSnapshot : readNoHostCards
+  )
 }

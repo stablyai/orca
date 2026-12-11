@@ -22640,9 +22640,9 @@
         "always": "Permitir siempre {{server}}",
         "deny": "Denegar",
         "once": "Permitir una vez",
+        "alwaysAllow": "Permitir siempre",
         "thisServer": "este servidor",
         "title": "{{from}} quiere enviar un mensaje a {{to}} en este equipo",
-        "allow": "Permitir",
         "notNow": "Ahora no",
         "serverTitle": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
         "serverTitlePills": "¿Permitir que los agentes de <server>{{server}}</server> envíen mensajes a los bots de aquí?"

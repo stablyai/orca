@@ -1395,12 +1395,12 @@
     "pairedServerAsk": {
       "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
       "once": "Permitir uma vez",
+      "alwaysAllow": "Sempre permitir",
       "always": "Sempre permitir {{server}}",
       "deny": "Negar",
       "thisServer": "este servidor",
       "onThisServer": "este servidor",
       "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para os bots daqui?",
-      "allow": "Permitir",
       "notNow": "Agora não"
     },
     "tidyUpOff": {

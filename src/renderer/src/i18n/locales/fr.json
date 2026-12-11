@@ -23095,9 +23095,9 @@
         "always": "Toujours autoriser {{server}}",
         "deny": "Refuser",
         "once": "Autoriser une fois",
+        "alwaysAllow": "Toujours autoriser",
         "thisServer": "ce serveur",
         "title": "{{from}} veut envoyer un message à {{to}} sur cet ordinateur",
-        "allow": "Autoriser",
         "notNow": "Pas maintenant",
         "serverTitle": "Autoriser les agents de {{server}} à écrire aux bots d’ici ?",
         "serverTitlePills": "Autoriser les agents de <server>{{server}}</server> à écrire aux bots d’ici ?"

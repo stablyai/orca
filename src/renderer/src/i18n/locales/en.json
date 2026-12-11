@@ -24302,9 +24302,9 @@
         "always": "Always allow {{server}}",
         "deny": "Deny",
         "once": "Allow once",
+        "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "allow": "Allow",
         "notNow": "Not now",
         "serverTitle": "Let agents on {{server}} message bots here?",
         "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"

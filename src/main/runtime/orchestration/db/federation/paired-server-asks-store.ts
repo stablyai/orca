@@ -32,7 +32,7 @@ CREATE INDEX IF NOT EXISTS idx_paired_server_allowances_environment
 CREATE TABLE IF NOT EXISTS paired_server_access (
   server_key             TEXT PRIMARY KEY,
   environment_id         TEXT NOT NULL,
-  -- 'dismissed': a person chose Not now or turned it off; no row: the first ask asks once.
+  -- 'dismissed': turned off in Settings (or Not now on an earlier build); no row: asks once.
   state                  TEXT NOT NULL CHECK(state IN ('allowed', 'dismissed')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );

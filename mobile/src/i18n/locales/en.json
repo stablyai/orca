@@ -4804,12 +4804,12 @@
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",
       "once": "Allow once",
+      "alwaysAllow": "Always allow",
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server",
       "onThisServer": "this server",
       "serverAccess": "Let agents on {{server}} message bots here?",
-      "allow": "Allow",
       "notNow": "Not now"
     },
     "sharedHeld": {

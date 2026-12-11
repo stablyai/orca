@@ -542,18 +542,26 @@ describe("a teammate's bots and the agent shared with them", () => {
     await vi.waitFor(() => expect(rangerHears()).toContain('Approved.'))
   })
 
-  it('Not now declines what waited and later messages, telling the shared agent where access is turned on', async () => {
+  it('Not now declines only that ask and leaves the switch unset; turning the switch off blocks later messages', async () => {
     await danaListens()
     const first = await ask('Review this PR?')
     await vi.waitFor(async () => expect(await prompts()).toHaveLength(1))
 
     await call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'not_now' })
 
-    await vi.waitFor(() => expect(rangerHears()).toEqual([BLOCKED_HERE]))
-    expect((await serverRows())[0]?.access).toBe('dismissed')
-    await ask('And this one?')
-    await vi.waitFor(() => expect(rangerHears()).toEqual([BLOCKED_HERE, BLOCKED_HERE]))
+    await vi.waitFor(() => expect(rangerHears()).toEqual(["Declined on Dana's Mac."]))
+    expect((await serverRows())[0]?.access).toBeNull()
     expect(dana.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(await prompts()).toEqual([])
+
+    // A later message still prompts until Dana turns the switch off in Settings.
+    const second = await ask('And this one?')
+    await vi.waitFor(async () =>
+      expect((await prompts()).map((card) => card.messageId)).toEqual([second.message.id])
+    )
+    await setSwitch(SHARED_ENVIRONMENT, false)
+    await vi.waitFor(() => expect(rangerHears()).toEqual(["Declined on Dana's Mac.", BLOCKED_HERE]))
+    expect((await serverRows())[0]?.access).toBe('dismissed')
     expect(await prompts()).toEqual([])
 
     // Turned on later in Settings, the next message goes in.

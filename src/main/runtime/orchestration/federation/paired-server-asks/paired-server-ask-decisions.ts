@@ -1,7 +1,7 @@
-// A person's choice about a paired server: let its agents message agents here, or not. Allowing
-// admits every ask waiting behind the server's prompt; Not now (or turning it off) declines them and
-// every later one without asking again. An older phone's "Allow once" delivers that one message and
-// leaves the switch as it was; its always counts as allow, deny as Not now.
+// A person's choice about a paired server: Allow once delivers that one ask and leaves the switch
+// unset; Always allow (or turning the switch on) admits every waiting ask and all future ones; Not
+// now (or an older client's deny) declines that one ask and leaves the switch unset so later asks
+// prompt again. Turning the switch off in Settings declines held and later asks until turned on.
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
@@ -22,9 +22,6 @@ export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'de
 
 export type PairedServerRoute = { serverKey: string; environmentId: string }
 
-const allows = (decision: Exclude<PairedServerDecision, 'once'>): boolean =>
-  decision === 'allow' || decision === 'always'
-
 /** The server's name as this computer's own catalog has it, for the decline its askers read. */
 export async function pairedServerName(
   runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>,
@@ -37,6 +34,10 @@ export async function pairedServerName(
   return name || 'this server'
 }
 
+function writeDecision<T>(runtime: OrcaRuntimeService, fn: () => T): T {
+  return runLifecycleWriteTransaction(runtime.getOrchestrationDb().db, 'paired_server_decision', fn)
+}
+
 /** Writes the choice and settles what waits behind it, in one write; `stillWaiting` refuses it when
  *  another answer settled the prompt first. */
 function applyAccess(
@@ -47,7 +48,7 @@ function applyAccess(
   stillWaiting?: () => boolean
 ): boolean {
   const db = runtime.getOrchestrationDb()
-  const applied = runLifecycleWriteTransaction(db.db, 'paired_server_decision', () => {
+  const applied = writeDecision(runtime, () => {
     if (stillWaiting && !stillWaiting()) {
       return false
     }
@@ -119,10 +120,27 @@ export async function decidePairedServerAsk(
     admitPairedServerAsksNow(runtime, card.environment_id)
     return true
   }
+  if (decision === 'not_now' || decision === 'deny') {
+    // One-shot decline: drops this held ask only, leaving the per-server switch unset.
+    const declined = writeDecision(runtime, () => {
+      const waiting = getPairedServerAsk(db, messageId)
+      if (waiting?.state !== 'card') {
+        return false
+      }
+      declineHeldPairedServerAsk(runtime, waiting, { kind: 'declined' })
+      return true
+    })
+    if (!declined) {
+      return false
+    }
+    notifyPairedServerCardsChanged(runtime)
+    runtime.ensureOrchestrationPeerMailRelay(card.environment_id)
+    return true
+  }
   return applyAccess(
     runtime,
     { serverKey: card.server_key, environmentId: card.environment_id },
-    allows(decision),
+    true,
     serverName,
     () => getPairedServerAsk(db, messageId)?.state === 'card'
   )

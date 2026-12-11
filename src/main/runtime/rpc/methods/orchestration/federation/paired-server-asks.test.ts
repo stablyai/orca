@@ -7,7 +7,8 @@ import {
 import {
   getPairedServerAccess,
   getPairedServerAsk,
-  holdPairedServerAsk
+  holdPairedServerAsk,
+  setPairedServerAccess
 } from '../../../../orchestration/db/federation/paired-server-asks-store'
 import type { PairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-asks-pull'
 import { activePairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-asks-loop'
@@ -263,30 +264,113 @@ describe('agents on a paired server messaging an agent on this computer', () => 
   })
 
   it.each(['not_now', 'deny'])(
-    '%s declines every waiting ask and every later one, pointing at Settings, and never asks again',
+    '%s declines only the held ask with "Declined on <computer>.", leaves the switch unset, and the next ask prompts again',
     async (decision) => {
       await listening()
       const first = await ask()
       const second = await ask({ to: 'bot:notes', subject: 'Second' })
       await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
 
-      await call('pairedServerAsks.decide', { messageId: first.message.id, decision })
+      expect(
+        await call('pairedServerAsks.decide', { messageId: first.message.id, decision })
+      ).toEqual({ decided: true })
 
-      await vi.waitFor(() => expect(askerMail()).toEqual([BLOCKED, BLOCKED]))
-      expect(access()).toBe('dismissed')
+      await vi.waitFor(() => expect(askerMail()).toEqual(["Declined on Alice's Mac."]))
+      expect(access()).toBeNull()
       expect(awaiting(first.message.id)).toBeNull()
-      expect(readClientAskOutcome(rig.server.db, second.message.id)).toMatchObject({
+      expect(readClientAskOutcome(rig.server.db, first.message.id)).toMatchObject({
         outcome: 'dropped',
-        answer: BLOCKED
+        answer: "Declined on Alice's Mac."
       })
+      // The second queued ask stays held and becomes the next prompt.
+      expect((await cards()).map((card) => card.messageId)).toEqual([second.message.id])
 
-      await ask({ subject: 'Again' })
-      await vi.waitFor(() => expect(askerMail()).toHaveLength(3))
-      expect(askerMail()[2]).toBe(BLOCKED)
-      expect(await cards()).toEqual([])
+      // A later ask also queues behind the prompt rather than being permanently blocked.
+      const third = await ask({ subject: 'Again' })
+      await vi.waitFor(async () =>
+        expect((await cards())[0]?.waitingMessageIds).toEqual([second.message.id, third.message.id])
+      )
       expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
     }
   )
+
+  it('first answer wins when two windows answer the same prompt at once', async () => {
+    const Decided = z.object({ decided: z.boolean() })
+    await listening()
+    const first = await ask()
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+
+    const [a, b] = (
+      await Promise.all([
+        call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'once' }),
+        call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'allow' })
+      ])
+    ).map((result) => Decided.parse(result))
+    expect([a.decided, b.decided].sort()).toEqual([false, true])
+    // Whichever won settled the card; if once won, the switch stayed unset.
+    if (a.decided) {
+      expect(access()).toBeNull()
+    } else {
+      expect(access()).toBe('allowed')
+    }
+    expect(await cards()).toEqual([])
+
+    // Also verify a concurrent Not now vs Always allow race settles cleanly.
+    await setAccess(false)
+    rig.computer.db.db.prepare('DELETE FROM paired_server_access').run()
+    const second = await ask({ subject: 'Race not_now' })
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+
+    const [c, d] = (
+      await Promise.all([
+        call('pairedServerAsks.decide', { messageId: second.message.id, decision: 'not_now' }),
+        call('pairedServerAsks.decide', { messageId: second.message.id, decision: 'allow' })
+      ])
+    ).map((result) => Decided.parse(result))
+    expect([c.decided, d.decided].sort()).toEqual([false, true])
+    expect(await cards()).toEqual([])
+  })
+
+  it('keeps a held ask across a relay restart so a person can answer after restart', async () => {
+    await listening()
+    const sent = await ask({ subject: 'Held across restart' })
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+
+    // Stop the relay/pull loop as on shutdown, then bring it back up.
+    rig.computer.runtime.stopOrchestrationFederationRelay()
+    await vi.waitFor(() =>
+      expect(activePairedServerAsks(rig.computer.runtime, 'env_s')).toBeUndefined()
+    )
+
+    // The held card is still listed from SQLite and can be answered once the relay restarts.
+    expect((await cards()).map((card) => card.messageId)).toEqual([sent.message.id])
+    expect(
+      await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'once' })
+    ).toEqual({ decided: true })
+    await vi.waitFor(() =>
+      expect(rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([
+        sent.message.id
+      ])
+    )
+    expect(access()).toBeNull()
+    expect(await cards()).toEqual([])
+  })
+
+  it('keeps an existing OFF (dismissed) server off without migrating it', async () => {
+    setPairedServerAccess(rig.computer.db, {
+      serverKey: 'fingerprint_s',
+      environmentId: 'env_s',
+      state: 'dismissed'
+    })
+    await listening()
+    await ask({ subject: 'Blocked from earlier Not now' })
+
+    await vi.waitFor(() => expect(askerMail()).toEqual([BLOCKED]))
+    expect(await cards()).toEqual([])
+    expect(await call('pairedServerAsks.servers', {})).toMatchObject({
+      servers: [{ environmentId: 'env_s', access: 'dismissed' }]
+    })
+  })
 
   it('turning the switch off in Settings declines what waits and later asks, with no prompt', async () => {
     await allowed()
