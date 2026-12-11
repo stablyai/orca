@@ -15236,7 +15236,7 @@
           "placeholder": {
             "provider": "プロバイダー名",
             "plan": "プラン (Codex)",
-            "windows": "ウィンドウごとの使用率",
+            "windows": "時間枠ごとの使用率",
             "reset": "リセットまでの時間 (例: 3h 15m)",
             "resetAt": "リセット時刻 (例: 20:50)",
             "optional": "内側のプレースホルダーが空の場合は省略されます",
@@ -22883,7 +22883,7 @@
         "turnWorking": "このターンの完了を待ってください。",
         "worktree": "ワークツリー"
       },
-      "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。再試行すると、メッセージを入力した状態でチャットを開きます。",
+      "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。メッセージを含めてチャットを開くには、再試行してください。",
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
       "fork": {
         "action": "この応答から分岐",
@@ -22975,13 +22975,13 @@
         "account": "このチャットで使用するアカウント",
         "retry": "再試行",
         "resetFailed": "Codex の制限をリセットできませんでした。もう一度お試しください。",
-        "confirmReset": "{{account}} の Codex レート制限リセットクレジットを 1 回分使用し、対象となる使用量の時間枠をただちにリセットします。",
+        "confirmReset": "{{account}} の Codex レート制限リセット枠を 1 回使用し、現在の使用量制限を直ちにリセットします。",
         "sharedAccount": "現在の共有アカウント",
         "outcome": {
           "reset": "Codex の制限をリセットしました。",
           "nothingToReset": "現在リセットできるものはありません。",
-          "noCredit": "このアカウントには Codex のリセットクレジットが残っていません。",
-          "alreadyRedeemed": "そのリセットクレジットはすでに使用されています。"
+          "noCredit": "このアカウントには Codex のリセット枠が残っていません。",
+          "alreadyRedeemed": "そのリセット枠はすでに使用されています。"
         }
       },
       "cardKindHidden": {
@@ -29197,7 +29197,7 @@
       "titleOne": "1 個のプロジェクトを {{distro}} ホストに移動",
       "titleMany": "{{n}} 個のプロジェクトを {{distro}} ホストに移動",
       "why": "Git とターミナルがより速く、より安定します。",
-      "waits": "実行中の作業があるプロジェクトは、完了するまで移動できません。Orca が自動で停止することはありません。",
+      "waits": "実行中の作業があるプロジェクトは、完了するまで移動できません。Orca がその作業を自動で停止することはありません。",
       "move": "移動…",
       "notNow": "後で",
       "dontAskAgain": "今後表示しない",
@@ -29687,7 +29687,7 @@
       "suspendExitedWithoutCode": "一時停止の処理が不明なコードで終了しました。",
       "resumeExited": "再開の処理がコード {{exitCode}} で終了しました。",
       "resumeExitedWithoutCode": "再開の処理が不明なコードで終了しました。",
-      "recipeTimedOut": "レシピの {{mode}} ステップが {{timeout}} 以内に完了しなかったため、Orca が停止しました。レシピの出力を確認するか、さらに時間が必要な場合は orca.yaml の timeoutSeconds を増やしてください。",
+      "recipeTimedOut": "レシピの {{mode}} ステップが {{timeout}} 以内に完了しなかったため、Orca がそのステップを停止しました。レシピの出力を確認するか、さらに時間が必要な場合は orca.yaml の timeoutSeconds を増やしてください。",
       "provisionInterrupted": "この VM の作成中に Orca が停止しました。プロバイダーのリソースを解放するには、この VM を破棄してください。"
     }
   },
