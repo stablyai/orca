@@ -105,6 +105,8 @@ function automationCommands(automationId: string, runId: string): string {
   ].join('\n')
 }
 
+export type AutomationRunNoticeSendResult = 'sent' | 'duplicate' | 'failed'
+
 function sendNotice(
   deps: AutomationRunOwnerNoticeDeps,
   recipientSessionId: OrcaSessionId,
@@ -114,11 +116,14 @@ function sendNotice(
     body: string
     payload: Record<string, unknown>
   }
-): boolean {
+): AutomationRunNoticeSendResult {
   try {
     const db = deps.getDb()
-    if (!db || db.getMessageById(notice.id)) {
-      return false
+    if (!db) {
+      return 'failed'
+    }
+    if (db.getMessageById(notice.id)) {
+      return 'duplicate'
     }
     const message = db.insertMessage({
       id: notice.id,
@@ -131,10 +136,10 @@ function sendNotice(
       payload: stringifyRedactedPayload(notice.payload)
     })
     deps.notify(message.to_handle, message.type)
-    return true
+    return 'sent'
   } catch (error) {
     console.warn('[automations] failed to send run owner notice', notice.id, error)
-    return false
+    return 'failed'
   }
 }
 
@@ -144,7 +149,7 @@ export function notifyAutomationRunPrompt(
   run: Pick<AutomationRun, 'id' | 'automationId' | 'title' | 'chatSessionId'>,
   automationName: string,
   prompt: AutomationRunPromptSummary
-): boolean {
+): AutomationRunNoticeSendResult {
   const label = prompt.kind === 'question' ? 'question' : 'permission prompt'
   const where = run.chatSessionId ? ` in chat ${run.chatSessionId}` : ''
   const detail = prompt.what ? `\n\nPrompt: ${prompt.what}` : ''
@@ -173,19 +178,21 @@ export function notifyAutomationRunQuiet(
 ): boolean {
   const minutes = Math.max(1, Math.round(waitedMs / 60_000))
   const where = run.chatSessionId ? ` in chat ${run.chatSessionId}` : ''
-  return sendNotice(deps, recipientSessionId, {
-    id: automationRunQuietNoticeId(run.id, turnItemId),
-    subject: `Automation "${automationName}" has had no output for ${minutes} min`,
-    body: `Automation "${automationName}" (run ${run.id}) has had no output${where} for ${minutes} min. It is still running; nothing was stopped.\n\n${automationCommands(run.automationId, run.id)}`,
-    payload: {
-      automationId: run.automationId,
-      runId: run.id,
-      ...(run.chatSessionId ? { chatSessionId: run.chatSessionId } : {}),
-      notice: 'quiet',
-      turnItemId,
-      waitedMs
-    }
-  })
+  return (
+    sendNotice(deps, recipientSessionId, {
+      id: automationRunQuietNoticeId(run.id, turnItemId),
+      subject: `Automation "${automationName}" has had no output for ${minutes} min`,
+      body: `Automation "${automationName}" (run ${run.id}) has had no output${where} for ${minutes} min. It is still running; nothing was stopped.\n\n${automationCommands(run.automationId, run.id)}`,
+      payload: {
+        automationId: run.automationId,
+        runId: run.id,
+        ...(run.chatSessionId ? { chatSessionId: run.chatSessionId } : {}),
+        notice: 'quiet',
+        turnItemId,
+        waitedMs
+      }
+    }) === 'sent'
+  )
 }
 
 export function notifyAutomationRunTerminalBlocked(
@@ -197,19 +204,21 @@ export function notifyAutomationRunTerminalBlocked(
   error: string
 ): boolean {
   const detail = cleanNoticeText(error)
-  return sendNotice(deps, recipientSessionId, {
-    id: automationRunBlockedNoticeId(run.id, blockedReason),
-    subject: `Automation "${automationName}" is blocked`,
-    body: `Automation "${automationName}" (run ${run.id}) stopped because its terminal agent is blocked (${blockedReason})${detail ? `: ${detail}` : '.'}\n\n${automationCommands(run.automationId, run.id)}`,
-    payload: {
-      automationId: run.automationId,
-      runId: run.id,
-      ...(run.terminalPaneKey ? { terminalPaneKey: run.terminalPaneKey } : {}),
-      notice: 'blocked',
-      blockedReason,
-      ...(detail ? { what: detail } : {})
-    }
-  })
+  return (
+    sendNotice(deps, recipientSessionId, {
+      id: automationRunBlockedNoticeId(run.id, blockedReason),
+      subject: `Automation "${automationName}" is blocked`,
+      body: `Automation "${automationName}" (run ${run.id}) stopped because its terminal agent is blocked (${blockedReason})${detail ? `: ${detail}` : '.'}\n\n${automationCommands(run.automationId, run.id)}`,
+      payload: {
+        automationId: run.automationId,
+        runId: run.id,
+        ...(run.terminalPaneKey ? { terminalPaneKey: run.terminalPaneKey } : {}),
+        notice: 'blocked',
+        blockedReason,
+        ...(detail ? { what: detail } : {})
+      }
+    }) === 'sent'
+  )
 }
 
 export function runtimeNoticeDeps(runtime: {

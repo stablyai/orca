@@ -59,6 +59,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
   let quietArmedAt = 0
   let quietGeneration = 0
   let hasPendingPrompt = false
+  const sentPromptIds = new Set<string>()
   let checking = false
   let dirty = false
   let quietPending = false
@@ -97,15 +98,15 @@ export function createAutomationChatRunNoticeWatcher(input: {
         const quietElapsed = quietPending
         const checkQuietGeneration = quietGeneration
         quietPending = false
-        const work = await input.host.currentWork(input.sessionId)
-        if (disposed || !work) {
-          return
-        }
         const runTurnId = input.getTurnItemId()
         if (!runTurnId) {
           hasPendingPrompt = false
           clearQuiet()
           continue
+        }
+        const work = await input.host.currentWork(input.sessionId)
+        if (disposed || !work) {
+          return
         }
         const isPendingInRunTurn = pendingStructuredAgentSessionPrompt(work.scope)
         const prompts = (work.actionablePrompts?.() ?? []).filter(
@@ -118,9 +119,21 @@ export function createAutomationChatRunNoticeWatcher(input: {
           hasPendingPrompt = true
           clearQuiet()
           for (const prompt of prompts) {
+            if (sentPromptIds.has(prompt.itemId)) {
+              continue
+            }
             const described = describeAutomationPrompt(prompt)
-            if (described) {
-              notifyAutomationRunPrompt(input.deps, recipient, input.run, automationName, described)
+            if (
+              described &&
+              notifyAutomationRunPrompt(
+                input.deps,
+                recipient,
+                input.run,
+                automationName,
+                described
+              ) !== 'failed'
+            ) {
+              sentPromptIds.add(prompt.itemId)
             }
           }
           continue
@@ -175,14 +188,15 @@ export function createAutomationChatRunNoticeWatcher(input: {
         kind !== 'commit' ||
         Boolean(
           publication?.items.some(
-            (item) => item.body.kind === 'approval' || item.body.kind === 'question'
-          ) ||
-          publication?.removedItemIds?.length ||
-          hasPendingPrompt
+            (item) =>
+              item.body.kind === 'approval' ||
+              item.body.kind === 'question' ||
+              item.body.kind === 'turn'
+          ) || publication?.removedItemIds?.length
         )
       if (touchesPrompt) {
         schedule()
-      } else {
+      } else if (!hasPendingPrompt) {
         rearmQuiet()
       }
     },

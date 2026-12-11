@@ -121,6 +121,7 @@ type ObserverHarness = {
   working: boolean
   statusSummary?: Pick<AgentSessionStatusSummary, 'backgroundTasks' | 'children'>
   emit: (hint: unknown) => void
+  currentWorkCalls: number
   attach: (run?: AutomationRun, automation?: Partial<Automation>) => AbortController
 }
 
@@ -135,6 +136,7 @@ function createHarness(): ObserverHarness {
     stalePromptIds: new Set(),
     working: true,
     statusSummary: undefined,
+    currentWorkCalls: 0,
     emit: (hint) => observerNext?.(hint),
     attach: (run = makeRun(), automation?: Partial<Automation>) => {
       const messageId = automationRunOperationId(run, 'run-message')
@@ -143,14 +145,17 @@ function createHarness(): ObserverHarness {
       setStructuredAgentSessionHost({
         automationRun: async () => snapshot,
         queuedSendAnswer: async () => null,
-        currentWork: async () => ({
-          working: () => harness.working,
-          hasActionablePrompt: () => harness.prompts.length > 0,
-          actionablePrompts: () => harness.prompts,
-          activeTurnId: () => 'provider-turn-1',
-          turnScope: () => ({ kind: 'turn', turnItemId: 'turn-item-1' }),
-          scope: { isCurrentItem: (id: string) => !harness.stalePromptIds.has(id) }
-        }),
+        currentWork: async () => {
+          harness.currentWorkCalls += 1
+          return {
+            working: () => harness.working,
+            hasActionablePrompt: () => harness.prompts.length > 0,
+            actionablePrompts: () => harness.prompts,
+            activeTurnId: () => 'provider-turn-1',
+            turnScope: () => ({ kind: 'turn', turnItemId: 'turn-item-1' }),
+            scope: { isCurrentItem: (id: string) => !harness.stalePromptIds.has(id) }
+          }
+        },
         readStatusSummary: () => harness.statusSummary,
         subscribeTurnCompletions: () => () => {},
         observeConversationPublications: (
@@ -345,6 +350,63 @@ describe('automation run owner notices', () => {
         harness.db.getMessageById(automationRunPromptNoticeId('run-42', 'prompt-own'))
       ).toBeDefined()
       expect(harness.notified).toEqual([{ handle: STARTER_ADDRESS, type: 'escalation' }])
+      attached.abort()
+    } finally {
+      harness.db.close()
+    }
+  })
+
+  it('avoids repeated currentWork and SQLite lookups across streaming commits while a prompt is pending', async () => {
+    const harness = createHarness()
+    const getByIdSpy = vi.spyOn(harness.db, 'getMessageById')
+    try {
+      harness.prompts = [approvalPrompt('prompt-1', 'Run build')]
+      const attached = harness.attach()
+      await flushMicrotasks()
+
+      expect(harness.currentWorkCalls).toBe(1)
+      expect(getByIdSpy).toHaveBeenCalledTimes(1)
+
+      for (let i = 0; i < 100; i += 1) {
+        harness.emit({
+          kind: 'commit',
+          source: 'local',
+          journal: null,
+          commit: {
+            publication: {
+              items: [
+                { itemId: `msg-${i}`, body: { kind: 'message', role: 'assistant', blocks: [] } }
+              ],
+              cards: []
+            }
+          }
+        })
+      }
+      await flushMicrotasks()
+      expect(harness.currentWorkCalls).toBe(1)
+      expect(getByIdSpy).toHaveBeenCalledTimes(1)
+
+      // Control: resolving the prompt clears hasPendingPrompt and re-arms the quiet timer.
+      harness.prompts = []
+      harness.emit({
+        kind: 'commit',
+        source: 'local',
+        journal: null,
+        commit: {
+          publication: {
+            items: [
+              { itemId: 'prompt-1', body: { kind: 'approval', resolution: { state: 'approved' } } }
+            ],
+            cards: []
+          }
+        }
+      })
+      await flushMicrotasks()
+      await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS)
+      await flushMicrotasks()
+      expect(
+        harness.db.getMessageById(automationRunQuietNoticeId('run-42', 'turn-item-1'))
+      ).toBeDefined()
       attached.abort()
     } finally {
       harness.db.close()
