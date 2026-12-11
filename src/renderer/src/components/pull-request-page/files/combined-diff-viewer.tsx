@@ -1,8 +1,4 @@
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
-import {
-  combinedDiffViewportAttributes,
-  combinedDiffRowAttributes
-} from '@/components/editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import React, {
   useCallback,
   useEffect,
@@ -14,9 +10,7 @@ import React, {
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
-import { useTranslate } from '@/i18n/use-translate'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
-import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionItem'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import { useCombinedDiffSectionIndexMap } from '../../editor/combined-diff/resolve-changes/use-combined-diff-section-index-map'
 import { handleCombinedDiffFileTreeNavigation } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-navigation'
@@ -43,6 +37,7 @@ import { buildInlineReviewComments } from './inline-comments'
 import { usePRFileSectionHeights } from './section-heights'
 import { usePRFileActiveSection } from './active-section'
 import { openPullRequestFileOnGitHub } from './github-file-link'
+import { PRFilesCombinedDiffSectionList } from './section-list'
 
 export function PRFilesCombinedDiffViewer({
   files,
@@ -59,7 +54,6 @@ export function PRFilesCombinedDiffViewer({
   onCommentAdded,
   onViewedChange
 }: PRFilesCombinedDiffViewerProps): React.JSX.Element {
-  const t = useTranslate()
   const isDark = useDocumentDarkTheme()
   const diffEntrySignature = useMemo(
     () =>
@@ -321,6 +315,18 @@ export function PRFilesCombinedDiffViewer({
     [headSha, onCommentAdded, prNumber, prRepo, repoId, repoPath, sourceContext]
   )
 
+  const imageUploadAddress = useCallback(
+    () =>
+      githubCommentImageUploadAddress({
+        repoPath,
+        repoId,
+        sourceContext,
+        type: 'pr',
+        prRepo
+      }),
+    [prRepo, repoId, repoPath, sourceContext]
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesDiffToolbar
@@ -348,73 +354,29 @@ export function PRFilesCombinedDiffViewer({
             onNavigate={handleTreeNavigate}
           />
         </div>
-        <div
-          {...combinedDiffViewportAttributes}
-          ref={scrollContainerRef}
-          className="min-w-0 flex-1 overflow-auto scrollbar-editor"
-        >
-          <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-            {virtualizer.getVirtualItems().map((virtualItem) => {
-              const section = sections[virtualItem.index]
-              if (!section) {
-                return null
-              }
-              return (
-                <div
-                  key={virtualItem.key}
-                  {...combinedDiffRowAttributes}
-                  data-index={virtualItem.index}
-                  ref={virtualizer.measureElement}
-                  className="absolute left-0 top-0 w-full"
-                  style={{ top: `${virtualItem.start}px` }}
-                >
-                  <DiffSectionItem
-                    section={section}
-                    index={virtualItem.index}
-                    isBranchMode={false}
-                    sideBySide={sideBySide}
-                    isDark={isDark}
-                    sectionHeight={sectionHeights[virtualItem.index]}
-                    worktreeId={`github-pr:${repoId}:${prNumber}`}
-                    inlineComments={inlineReviewComments}
-                    loadSection={loadSection}
-                    retrySection={retrySection}
-                    toggleSection={toggleSection}
-                    openSection={openFileOnGitHub}
-                    openSectionTitle={t(
-                      'auto.components.PullRequestPage.openFileOnGitHub',
-                      'Open file on GitHub'
-                    )}
-                    renderHeaderTrailingContent={renderViewedCheckbox}
-                    imageUploadAddress={() =>
-                      githubCommentImageUploadAddress({
-                        repoPath,
-                        repoId,
-                        sourceContext,
-                        type: 'pr',
-                        prRepo
-                      })
-                    }
-                    onAddLineComment={handleAddLineComment}
-                    addLineCommentLabel={t(
-                      'auto.components.GitHubItemDialog.bf43425540',
-                      'Comment'
-                    )}
-                    addLineCommentPlaceholder={t(
-                      'auto.components.GitHubItemDialog.86d84a17ca',
-                      'Add a review comment'
-                    )}
-                    getCommentableLineNumbers={getCommentableLineNumbers}
-                    setSectionHeights={setSectionHeights}
-                    setSections={setSections}
-                    modifiedEditorsRef={modifiedEditorsRef}
-                    handleSectionSaveRef={handleSectionSaveRef}
-                  />
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        <PRFilesCombinedDiffSectionList
+          scrollContainerRef={scrollContainerRef}
+          virtualizer={virtualizer}
+          sections={sections}
+          sectionHeights={sectionHeights}
+          sideBySide={sideBySide}
+          isDark={isDark}
+          repoId={repoId}
+          prNumber={prNumber}
+          inlineReviewComments={inlineReviewComments}
+          loadSection={loadSection}
+          retrySection={retrySection}
+          toggleSection={toggleSection}
+          openFileOnGitHub={openFileOnGitHub}
+          renderViewedCheckbox={renderViewedCheckbox}
+          imageUploadAddress={imageUploadAddress}
+          handleAddLineComment={handleAddLineComment}
+          getCommentableLineNumbers={getCommentableLineNumbers}
+          setSectionHeights={setSectionHeights}
+          setSections={setSections}
+          modifiedEditorsRef={modifiedEditorsRef}
+          handleSectionSaveRef={handleSectionSaveRef}
+        />
       </div>
     </div>
   )

@@ -131,8 +131,13 @@ export default function CombinedDiffViewer({
     sections
   })
   const { hasDirectScrollInput, markDirectScrollInput } = useCombinedDiffDirectScrollInput()
-  const { cleanupActiveScrollbarDrag, handleScrollbarPointerDown, scrollThumb, updateScrollbar } =
-    useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
+  const {
+    cleanupActiveScrollbarDrag,
+    handleScrollbarPointerDown,
+    scrollbarTrackRef,
+    scrollbarThumbRef,
+    updateScrollbar
+  } = useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
   const virtualizer = useCombinedDiffVirtualizer({
     generation,
     programmaticScrollMarks,
@@ -373,7 +378,8 @@ export default function CombinedDiffViewer({
           openSection={openSection}
           openSectionPreview={openSectionPreview}
           retrySection={retrySection}
-          scrollThumb={scrollThumb}
+          scrollbarTrackRef={scrollbarTrackRef}
+          scrollbarThumbRef={scrollbarThumbRef}
           sectionHeights={sectionHeights}
           sections={sections}
           setScrollContainerRef={setScrollContainerRef}
