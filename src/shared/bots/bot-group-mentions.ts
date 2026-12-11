@@ -35,14 +35,18 @@ const UNADDRESSED_PROSE =
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
 // A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
 // closing quote or backtick.
+const ROOTED_FILE_REFERENCE = /@(?:[\\/~]|[a-zA-Z]:[\\/])\S*/gmu
 const withFileReferences = (unaddressed: RegExp) =>
-  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+  new RegExp(`${ROOTED_FILE_REFERENCE.source}|${unaddressed.source}`, 'gmu')
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const blank = (span: string) => ' '.repeat(span.length)
 
-export function blankBotGroupQuotedReply(text: string): string {
-  return text.replace(QUOTED_ROOM_HISTORY, blank).replace(UNADDRESSED_REPLY, blank)
+export function blankBotGroupReplyReferences(text: string): string {
+  return text
+    .replace(QUOTED_ROOM_HISTORY, blank)
+    .replace(QUOTED_FILE_REFERENCES, blank)
+    .replace(ROOTED_FILE_REFERENCE, blank)
 }
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,

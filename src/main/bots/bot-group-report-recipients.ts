@@ -1,5 +1,5 @@
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
-import { blankBotGroupQuotedReply } from '../../shared/bots/bot-group-mentions'
+import { blankBotGroupReplyReferences } from '../../shared/bots/bot-group-mentions'
 import { blankBotGroupMarkdown } from './bot-group-mention-handoffs'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isGroupTurnStopped } from './bot-group-stopped-turn'
@@ -14,10 +14,68 @@ export async function addressedBotGroupReportRecipients(
     return []
   }
   const author = message.author.id
-  const text = blankBotGroupQuotedReply(await blankBotGroupMarkdown(message.text))
+  const text = blankReportQuotes(
+    blankBotGroupReplyReferences(await blankBotGroupMarkdown(message.text))
+  )
   return roster
     .filter(({ id, name }) => id !== author && name.length > 0 && explicitlyAsked(text, name))
     .map(({ id }) => id)
+}
+
+const QUOTE_CLOSERS = new Map([
+  ['"', '"'],
+  ["'", "'"],
+  ['“', '”'],
+  ['‘', '’'],
+  ['「', '」'],
+  ['『', '』']
+])
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u
+
+function blankReportQuotes(text: string): string {
+  const characters = [...text]
+  for (let start = 0; start < characters.length; start++) {
+    const opener = characters[start]
+    const closer = QUOTE_CLOSERS.get(opener)
+    if (!closer || (opener === "'" && WORD_CHARACTER.test(characters[start - 1] ?? ''))) {
+      continue
+    }
+    const end = reportQuoteEnd(characters, start, opener, closer)
+    characters.fill(' ', start, end)
+    start = end - 1
+  }
+  return characters.join('')
+}
+
+function reportQuoteEnd(
+  characters: readonly string[],
+  start: number,
+  opener: string,
+  closer: string
+): number {
+  let depth = 1
+  for (let index = start + 1; index < characters.length; index++) {
+    const character = characters[index]
+    if (character === '\\' && opener === closer) {
+      index++
+    } else if (character === opener && opener !== closer) {
+      depth++
+    } else if (character === closer) {
+      const followedByWord = WORD_CHARACTER.test(characters[index + 1] ?? '')
+      // A quote opening a word can start a nested excerpt, even with the same delimiter.
+      if (opener === closer && followedByWord && !WORD_CHARACTER.test(characters[index - 1])) {
+        depth++
+        continue
+      }
+      if ((closer === "'" || closer === '’') && followedByWord) {
+        continue
+      }
+      if (--depth === 0) {
+        return index + 1
+      }
+    }
+  }
+  return characters.length
 }
 
 function explicitlyAsked(text: string, name: string): boolean {

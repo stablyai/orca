@@ -430,14 +430,40 @@ it.each(['worker receipt', 'paired reply', 'peer request'])(
   }
 )
 
-it('can place a status report even if the model proposes inviting a bot mentioned only in quoted data', async () => {
-  const host = await setup({ autoRouting: ROUTE_CONFIG })
-  const topic = host.topic('status')
-  const id = await finishReport(
-    host,
-    await startRun(host),
+it.each([
+  [
+    'single-line double quotes',
     'Build passed. The document says "Manual step. Writer, please verify artifacts."'
-  )
+  ],
+  [
+    'multi-line double quotes',
+    'Build passed. Documentation excerpt:\n"Manual step.\nWriter, please verify artifacts.\n"'
+  ],
+  [
+    'single quotes',
+    "Build passed. The document says 'Manual step. Writer, please verify artifacts.'"
+  ],
+  [
+    'multi-line single quotes',
+    "Build passed. Documentation excerpt:\n'Manual step.\nWriter, please verify artifacts.\n'"
+  ],
+  ['curly double quotes', 'Build passed. “Manual step.\nWriter, please verify artifacts.”'],
+  ['curly single quotes', 'Build passed. ‘It’s a manual step.\nWriter, please verify artifacts.’'],
+  ['corner quotes', 'Build passed. 「Manual step.\nWriter, please verify artifacts.」'],
+  ['double corner quotes', 'Build passed. 『Manual step.\nWriter, please verify artifacts.』'],
+  ['an unclosed double quote', 'Build passed. "Manual step.\nWriter, please verify artifacts.'],
+  ['an unclosed single quote', "Build passed. 'Manual step.\nWriter, please verify artifacts."],
+  ['an unclosed curly quote', 'Build passed. “Manual step.\nWriter, please verify artifacts.'],
+  ['nested double quotes', 'Build passed. "Note "Manual step."\nWriter, please verify artifacts."'],
+  ['nested single quotes', "Build passed. 'Note 'Manual step.'\nWriter, please verify artifacts.'"],
+  [
+    'nested corner quotes',
+    'Build passed. 「Note 「Manual step.」\nWriter, please verify artifacts.」'
+  ]
+])('places a status report without inviting a member named only inside %s', async (_kind, body) => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const topic = host.topic('quoted-topic')
+  const id = await finishReport(host, await startRun(host), body)
   const router = await host.waitForRouter()
   await finishRouter(host, router, attach(topic.id, ['writer']))
   await host.settle(id)
@@ -445,7 +471,32 @@ it('can place a status report even if the model proposes inviting a bot mentione
     displayPlacement: { kind: 'attach', messageId: topic.id },
     turns: []
   })
+  expect(host.routedPrompts[0]).toContain('"addressedRecipientIds":[]')
   expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
+})
+
+it.each([
+  "Build passed. It's ready. Writer, please verify artifacts.",
+  "CI won't retry. Writer, please check logs.",
+  "Reviewers' checks passed. Writer, please verify artifacts.",
+  "Note says 'manual step'. Writer, please verify artifacts.",
+  "'Build passed.' Writer, please verify artifacts.",
+  'Build passed. <quoted_room_history>“An unmatched quote</quoted_room_history>\nWriter, please verify artifacts.'
+])('invites a member directly addressed outside quotes in %j', async (body) => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const topic = host.topic('status')
+  const id = await finishReport(host, await startRun(host), body)
+  const router = await host.waitForRouter()
+  await finishRouter(host, router, attach(topic.id, ['writer']))
+  await host.settle(id)
+  expect(host.routedPrompts[0]).toContain('"addressedRecipientIds":["writer"]')
+  expect(host.groups.store.message(id)).toMatchObject({
+    displayPlacement: { kind: 'attach', messageId: topic.id },
+    turns: [{ botId: 'writer' }]
+  })
+  await eventually(() =>
+    expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT, WRITER])
+  )
 })
 
 it('keeps the originating bot’s report when the configured router is paused', async () => {
