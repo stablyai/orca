@@ -17,14 +17,13 @@ import {
 import {
   absorbPendingRipgrepSpawnError,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isRipgrepUnavailableExit,
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
 } from '../../shared/ripgrep/ripgrep-process-availability'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
-import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
 // NTFS permits POSIX-created names/types Windows rg cannot open (1/2/1920); skip them without truncating the search.
@@ -48,6 +47,8 @@ export function runBundledRipgrepTextSearch({
   onSpawn: (child: ChildProcess) => () => void
 }): Promise<SearchResult> {
   throwIfSignalAborted(signal)
+  // rg reads the host folder; results keep the caller's spelling through `resultRootPath`.
+  const hostRootPath = bundledRipgrepHostRoot(rootPath)
   const maxResults = Math.max(
     1,
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
@@ -109,11 +110,11 @@ export function runBundledRipgrepTextSearch({
     let nextChild: ReturnType<typeof spawnBundledRipgrep>
     try {
       nextChild = spawnBundledRipgrep(rgArgs, {
-        cwd: rootPath,
+        cwd: hostRootPath,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
-      void classifySynchronousRipgrepSpawnFailure(error, rootPath).then(
+      void classifySynchronousRipgrepSpawnFailure(error, hostRootPath).then(
         rejectPromise,
         rejectPromise
       )
@@ -148,7 +149,7 @@ export function runBundledRipgrepTextSearch({
       if (child && isRipgrepUnavailableExit(child, null, null)) {
         // Distinguish a missing workspace from a missing binary before close can settle.
         child.off('close', handleClose)
-        void isRipgrepSpawnCwdUsable(rootPath)
+        void isRipgrepSpawnCwdUsable(hostRootPath)
           .catch(() => true)
           .then((usable) => {
             // A late rejected promise must not escape after close settles the search.
@@ -157,7 +158,7 @@ export function runBundledRipgrepTextSearch({
             }
             finish(
               Promise.reject(
-                usable ? bundledRipgrepUnavailableError() : ripgrepMissingCwdError(rootPath)
+                usable ? bundledRipgrepUnavailableError() : ripgrepMissingCwdError(hostRootPath)
               )
             )
           })
@@ -169,11 +170,6 @@ export function runBundledRipgrepTextSearch({
       }
     }
     const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      // Diagnose missing cwd before rg availability or users would be told to reinstall for moved workspaces.
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(Promise.reject(ripgrepMissingCwdError(rootPath)))
-        return
-      }
       if (
         child &&
         isRipgrepUnavailableExit(child, code, signal, {

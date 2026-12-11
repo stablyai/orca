@@ -18,7 +18,6 @@ import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isTransientRipgrepSpawnError,
   killSpawnedRipgrepProcess,
@@ -31,7 +30,7 @@ import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../../shared/file-listing/f
 import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
-import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 
 export type QuickOpenFilePathSearchResult = {
@@ -57,6 +56,8 @@ export async function searchQuickOpenFilePaths(
   }
   await assertBundledRipgrepRootDistroRunning(rootPath)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
+  // A mapped drive can realpath to its share: refuse it as offline here, before any probe.
+  const hostRootPath = bundledRipgrepHostRoot(authorizedRootPath)
 
   const excludePathPrefixes = [
     ...new Set([
@@ -76,6 +77,7 @@ export async function searchQuickOpenFilePaths(
     await scanRipgrepPaths({
       args: args.includeIgnored === false ? primary : ignoredPass,
       authorizedRootPath,
+      hostRootPath,
       excludePathPrefixes,
       ranker,
       signal: args.signal
@@ -106,6 +108,7 @@ export async function searchQuickOpenFilePaths(
 function scanRipgrepPaths(args: {
   args: string[]
   authorizedRootPath: string
+  hostRootPath: string
   excludePathPrefixes: readonly string[]
   ranker: QuickOpenPathRanker
   signal?: AbortSignal
@@ -125,15 +128,12 @@ function scanRipgrepPaths(args: {
     let child: ReturnType<typeof spawnBundledRipgrep>
     try {
       child = spawnBundledRipgrep(args.args, {
-        cwd: args.authorizedRootPath,
+        cwd: args.hostRootPath,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
       // Classify synchronous failures too, including file-shaped roots returning ENOTDIR.
-      void classifySynchronousRipgrepSpawnFailure(error, args.authorizedRootPath).then(
-        reject,
-        reject
-      )
+      void classifySynchronousRipgrepSpawnFailure(error, args.hostRootPath).then(reject, reject)
       return
     }
     let timer: ReturnType<typeof setTimeout>
@@ -211,20 +211,13 @@ function scanRipgrepPaths(args: {
       // ENOENT may mean missing cwd; detach close first so its synchronous failure cannot race the async probe.
       child.off('close', handleClose)
       // A failed cwd probe must not strand the search; preserve the prior classification.
-      void isRipgrepSpawnCwdUsable(args.authorizedRootPath)
+      void isRipgrepSpawnCwdUsable(args.hostRootPath)
         .catch(() => true)
         .then((usable) => {
-          finish(
-            usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(args.authorizedRootPath)
-          )
+          finish(usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(args.hostRootPath))
         })
     }
     const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      // WSL missing-cwd code 97 would otherwise be classified as a broken install.
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(ripgrepMissingCwdError(args.authorizedRootPath))
-        return
-      }
       if (
         isRipgrepUnavailableExit(child, code, signal, {
           classifyNativeLauncherExit: true

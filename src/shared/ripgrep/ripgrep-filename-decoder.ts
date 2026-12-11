@@ -13,10 +13,7 @@ export class RipgrepFilenameDecoder {
   private pending = Buffer.alloc(0)
   private warnedSkippedName = false
 
-  constructor(
-    private readonly onError: (error: Error) => void = throwFilenameError,
-    private readonly rejectBackslash = false
-  ) {}
+  constructor(private readonly onError: (error: Error) => void = throwFilenameError) {}
 
   /** Returns the complete names in `chunk`; a trailing partial name waits for the next chunk. */
   decode(chunk: Buffer | string): string | null {
@@ -36,14 +33,14 @@ export class RipgrepFilenameDecoder {
         : bytes.subarray(0, end)
     // Why: copying keeps a short partial name from retaining the whole read buffer.
     this.pending = Buffer.from(bytes.subarray(end))
-    return this.accept(this.decodeNames(names))
+    return this.decodeNames(names)
   }
 
   /** Returns a final name that had no trailing NUL ('' when there is none). */
   finish(): string | null {
     const last = this.pending
     this.pending = Buffer.alloc(0)
-    return this.accept(this.decodeNames(last))
+    return this.decodeNames(last)
   }
 
   private decodeNames(bytes: Buffer): string {
@@ -75,15 +72,6 @@ export class RipgrepFilenameDecoder {
         JSON.stringify(name.toString('utf8').replace('\0', ''))
       )
     }
-  }
-
-  private accept(decoded: string): string | null {
-    if (this.rejectBackslash && decoded.includes('\\')) {
-      return this.fail(
-        'WSL filenames containing a backslash cannot be opened through Windows paths'
-      )
-    }
-    return decoded
   }
 
   private fail(message: string): null {
