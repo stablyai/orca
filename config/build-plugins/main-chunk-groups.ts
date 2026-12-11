@@ -36,9 +36,9 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 24
+export const MAX_UNPACKED_MAIN_CHUNKS = 25
 export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 44
+export const MAX_TOTAL_MAIN_CHUNKS = 45
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -197,6 +197,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             zodIsolatedWorkerIds.has(id))
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
+        } else if (sessionScannerIds.has(id) && zodFreeWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}scanner-zodfree`)
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(
             id,

@@ -1,6 +1,6 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
-import { app, net } from 'electron'
+import { app } from 'electron'
 import os from 'node:os'
 import { join } from 'node:path'
 import { maybeRedirectCliLaunch } from './cli-launch/cli-launch-redirect'
@@ -23,8 +23,8 @@ import {
   installUncaughtExceptionQuitGuard,
   installUnhandledRejectionLogging
 } from './process-failure/main-process-error-guards'
-import { configureRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
-import { isQuittingForUpdate, loadUpdaterService } from '../updater/updater-service-slot'
+import { configureMainRemoteServerUpdater } from './main-process-remote-server-updater'
+import { isQuittingForUpdate } from '../updater/updater-service-slot'
 import {
   getDevInstanceIdentity,
   shouldApplyPreReadyAppName
@@ -44,7 +44,6 @@ import {
 import { setSpawnObserver } from '@orca/process-host/spawn-observer'
 import { setDefaultProcessLauncher } from '@orca/process-host'
 import { launchPlainProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { settledDiffCache } from '../git/source-control/git-read-cache-invalidation'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
 import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
 import {
@@ -69,7 +68,7 @@ import '../orca-profiles/profile-index-store'
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
 import { initStatsPath } from '../stats/collector'
-import { registerDocPreviewSchemePrivileges } from '../browser/document-preview/doc-preview-protocol'
+import { registerDocPreviewSchemePrivileges } from '../browser/document-preview/doc-preview-scheme-privileges'
 import { PRIVILEGED_CUSTOM_SCHEMES } from './chromium-policy/privileged-custom-schemes'
 import { startCrashpadCapture } from '../crash-reporting/capture/crashpad-capture'
 import { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
@@ -162,21 +161,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   process.env.ORCA_APP_VERSION = app.getVersion()
-  configureRemoteServerUpdater(
-    {
-      getSnapshot: async (runtimeId) =>
-        (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
-      check: async (runtimeId, options) =>
-        (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
-      download: async (runtimeId) =>
-        (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-      install: async (runtimeId, options) =>
-        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
-    },
-    state.isServeMode ? 'unsupported-headless-serve' : 'interactive',
-    true,
-    (input, init) => net.fetch(input, init)
-  )
+  configureMainRemoteServerUpdater(state.isServeMode)
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {
@@ -237,15 +222,18 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   if (isMainThreadDiagnosticsEnabled()) {
     // Include process-host spawns too; Git-only probe sites miss rg/ps/PTY helpers.
     setSpawnObserver(recordSubprocessSpawn)
+    void import('../git/source-control/git-read-cache-invalidation').then(({ settledDiffCache }) =>
+      startMainThreadChurnProbe({ extraStats: () => ({ diffCache: settledDiffCache.stats() }) })
+    )
   }
   // posix_spawn blocks its caller; under memory/disk pressure a launch on main froze the window for minutes.
   if (process.platform !== 'win32' && process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
     setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
   }
-  startMainThreadChurnProbe({ extraStats: () => ({ diffCache: settledDiffCache.stats() }) })
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
-  const bypass = shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
-  const skip = shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
+  const { isServeMode } = state
+  const bypass = shouldBypassSingleInstanceLock({ isDev, isServeMode })
+  const skip = shouldSkipSingleInstanceLock({ isDev, isServeMode })
   if (bypass) {
     // Allow diagnosis of false macOS lock loss before ordinary logs exist.
     logSingleInstanceLockBypass()
@@ -291,8 +279,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Use captured userData for the next-launch press-and-hold record.
   applyMacPressAndHoldDefaultAtStartup(getCanonicalUserDataPath())
   // Late app.getPath may change across restarts; persistence needs canonical userData.
+  const userData = getCanonicalUserDataPath()
   configureSessionParseCachePersistence({
-    filePath: join(getCanonicalUserDataPath(), 'ai-vault', 'session-parse-cache.json'),
+    filePath: join(userData, 'ai-vault', 'session-parse-cache.json'),
     appVersion: app.getVersion()
   })
   initOrcaProfilePaths()
