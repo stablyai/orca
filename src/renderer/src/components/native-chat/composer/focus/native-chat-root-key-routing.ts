@@ -1,5 +1,6 @@
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findNativeChatPasteField } from '@/components/native-chat/paste/native-chat-paste-request'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import {
   shouldFocusNativeChatComposerFromEditingKey,
@@ -40,6 +41,11 @@ export function routeNativeChatRootKeyToInput(
       field.focus({ preventScroll: true })
     } else {
       ;(composer ?? questionAnswerInput)?.focus()
+    }
+    // macOS has no menu owner for Cmd+Shift+V, so paste the redirected chord as plain text (#64102).
+    if (platform === 'darwin' && event.shiftKey && !isWebClientLocation()) {
+      event.preventDefault()
+      window.api.ui.performNativePaste({ mode: 'paste-and-match-style' })
     }
     return
   }
