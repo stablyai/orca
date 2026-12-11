@@ -45,7 +45,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  openFiles: FileExplorerDeletionEditor[]
+  openFiles?: FileExplorerDeletionEditor[]
   closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
@@ -100,9 +100,10 @@ export function useFileDeletion({
             }
 
             const operationRoute = operationGuard.assertCurrent()
+            const currentStoreState = useAppStore.getState()
             const filesToClose = getFileExplorerDeletionEditors(
-              useAppStore.getState(),
-              openFiles,
+              currentStoreState,
+              openFiles ?? currentStoreState.openFiles,
               node.path,
               operationRoute
             )

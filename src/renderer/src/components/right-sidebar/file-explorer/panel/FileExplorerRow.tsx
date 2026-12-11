@@ -67,7 +67,7 @@ export type FileExplorerRowProps = {
 }
 
 /** Offsets visual indentation for a scoped tree without changing the node paths passed to file actions. */
-export function FileExplorerRow({
+export const FileExplorerRow = React.memo(function FileExplorerRow({
   node,
   displayDepthOffset = 0,
   isExpanded,
@@ -286,4 +286,4 @@ export function FileExplorerRow({
       />
     </ContextMenu>
   )
-}
+})
