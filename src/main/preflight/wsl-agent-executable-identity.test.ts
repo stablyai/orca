@@ -18,14 +18,15 @@ const STEP_CODE_HELP =
   'step - AI coding assistant with read, bash, edit, write tools\n  ~/.stepcode/config.toml\n'
 const SMALLSTEP_HELP = 'NAME\n  step -- plumbing for distributed systems\n'
 
-function wslResult(stdout: string): WslProcessResult {
+function wslResult(stdout: string, overrides: Partial<WslProcessResult> = {}): WslProcessResult {
   return {
     environmentResolved: true,
     code: 0,
     stdout,
     stderr: '',
     timedOut: false,
-    outputTruncated: false
+    outputTruncated: false,
+    ...overrides
   }
 }
 
@@ -75,6 +76,56 @@ describe('WSL Step Code executable identity probe', () => {
     await expect(staleProbe).resolves.toBe(false)
     await expect(
       probeWslAgentExecutableIdentity('step', probe, { distro: 'Ubuntu' }, 'step', probe.args, '')
+    ).resolves.toBe(true)
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not negatively cache unresolved WSL environment failures and recovers immediately', async () => {
+    const probe = getAgentExecutableIdentityProbe('step')
+    if (!probe) {
+      throw new Error('Expected Step Code identity probe')
+    }
+    vi.mocked(runPreflightScriptInWsl)
+      .mockResolvedValueOnce(wslResult('', { environmentResolved: false, code: 127 }))
+      .mockResolvedValueOnce(wslResult(STEP_CODE_HELP, { environmentResolved: true, code: 0 }))
+
+    await expect(
+      probeWslAgentExecutableIdentity('step', probe, { distro: 'Ubuntu' }, 'step', probe.args, '')
+    ).resolves.toBe(false)
+
+    // Once the WSL environment recovers, the very next probe re-runs and detects Step Code immediately.
+    await expect(
+      probeWslAgentExecutableIdentity('step', probe, { distro: 'Ubuntu' }, 'step', probe.args, '')
+    ).resolves.toBe(true)
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
+  })
+
+  it('caches definitive failures when environmentResolved is true and caches positive proofs even when unresolved', async () => {
+    const probe = getAgentExecutableIdentityProbe('step')
+    if (!probe) {
+      throw new Error('Expected Step Code identity probe')
+    }
+    vi.mocked(runPreflightScriptInWsl).mockResolvedValueOnce(
+      wslResult(SMALLSTEP_HELP, { environmentResolved: true, code: 0 })
+    )
+
+    await expect(
+      probeWslAgentExecutableIdentity('step', probe, { distro: 'Ubuntu' }, 'step', probe.args, '')
+    ).resolves.toBe(false)
+    await expect(
+      probeWslAgentExecutableIdentity('step', probe, { distro: 'Ubuntu' }, 'step', probe.args, '')
+    ).resolves.toBe(false)
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(1)
+
+    // Positive proof with environmentResolved: false is still cacheable.
+    vi.mocked(runPreflightScriptInWsl).mockResolvedValueOnce(
+      wslResult(STEP_CODE_HELP, { environmentResolved: false, code: 0 })
+    )
+    await expect(
+      probeWslAgentExecutableIdentity('step', probe, { distro: 'Debian' }, 'step', probe.args, '')
+    ).resolves.toBe(true)
+    await expect(
+      probeWslAgentExecutableIdentity('step', probe, { distro: 'Debian' }, 'step', probe.args, '')
     ).resolves.toBe(true)
     expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
   })
