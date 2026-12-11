@@ -25650,6 +25650,15 @@
       "sshPage": {
         "stored": "已存储到 {{host}} 的浏览器",
         "googleCookiesSkipped": "未导入 Google Cookie。请打开一个通过 {{host}} 浏览的页面，然后登录 Google"
+      },
+      "agentPrompt": {
+        "titleSingle": "代理请求使用你的 {{site}} 登录状态",
+        "titleMany": "代理请求使用 {{count}} 个网站的登录状态",
+        "importSingle": "从 {{source}} 导入 {{site}} 的 Cookie 到此配置文件。不会影响其他网站。",
+        "importMany": "从 {{source}} 导入 {{sites}} 的 Cookie 到此配置文件。不会影响其他网站。",
+        "refreshSingle": "从 {{source}} 刷新此配置文件中 {{site}} 的 Cookie。不会影响其他网站。",
+        "refreshMany": "从 {{source}} 刷新此配置文件中 {{sites}} 的 Cookie。不会影响其他网站。",
+        "deny": "不允许"
       }
     },
     "googleCookieClear": {

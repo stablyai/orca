@@ -167,7 +167,9 @@ export const ProfileCookieRefreshSource = lazyZodSchema(() =>
 export const ProfileRefreshCookies = lazyZodSchema(() =>
   z.object({
     profileId: requiredString('Missing required --profile'),
-    includeChanged: z.boolean().optional()
+    includeChanged: z.boolean().optional(),
+    browserPageId: OptionalString,
+    agentApproval: z.literal(true).optional()
   })
 )
 
@@ -177,6 +179,8 @@ export const ProfileImportSitesFromBrowser = lazyZodSchema(() =>
     profileId: requiredString('Missing required --profile'),
     browserFamily: requiredString('Missing required --browser-family'),
     browserProfile: OptionalString,
+    browserPageId: OptionalString,
+    agentApproval: z.literal(true).optional(),
     supportsPartitionSkippedCookies: z.literal(true).optional(),
     sites: z.array(z.string().max(253)).min(1, 'Choose at least one site to import.').max(1000)
   })

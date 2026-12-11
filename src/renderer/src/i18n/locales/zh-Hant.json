@@ -601,6 +601,15 @@
       "sshPage": {
         "stored": "已儲存到 {{host}} 的瀏覽器。",
         "googleCookiesSkipped": "未匯入 Google Cookie。請開啟一個透過 {{host}} 瀏覽的頁面，然後登入 Google。"
+      },
+      "agentPrompt": {
+        "titleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+        "titleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+        "importSingle": "從 {{source}} 匯入 {{site}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "importMany": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "refreshSingle": "從 {{source}} 重新整理此設定檔中 {{site}} 的 Cookie。不會影響其他網站。",
+        "refreshMany": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+        "deny": "不允許"
       }
     },
     "passwords": {

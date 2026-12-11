@@ -1,6 +1,5 @@
 import type { BrowserCookieSourceSitesResult } from '../../../../shared/browser/cookies/browser-cookie-source-sites'
 import type { BrowserCookieRefreshSource } from '../../../../shared/browser/cookies/browser-cookie-refresh'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { RuntimeProfileCookieImportParams } from './browser-profile-cookie-import'
 import type {
   BrowserDetectProfilesResult,
@@ -288,17 +287,13 @@ export class RuntimeBrowserProfiles {
   async browserProfileRefreshCookies(params: {
     profileId: string
     includeChanged?: boolean
+    browserPageId?: string
+    agentApproval?: true
   }): Promise<BrowserProfileImportFromBrowserResult> {
-    const { refreshBrowserCookies } =
-      await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
-    const result = await refreshBrowserCookies(
-      { profileId: params.profileId },
-      params.includeChanged === true,
-      async () => false
+    return (await import('./browser-profile-cookie-import')).refreshCookiesInRuntimeProfile(
+      params,
+      this.host.getRuntimeId()
     )
-    return result?.ok
-      ? { ...result, executorRuntimeId: this.host.getRuntimeId() }
-      : (result ?? browserCookieImportFailure('noRefreshSource'))
   }
 
   async browserProfileImportFromBrowser(

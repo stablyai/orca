@@ -299,6 +299,15 @@
       "sshPage": {
         "stored": "Enregistré dans le navigateur de {{host}}.",
         "googleCookiesSkipped": "Les cookies Google n’ont pas été importés. Ouvrez une page qui navigue via {{host}}, puis connectez-vous à Google."
+      },
+      "agentPrompt": {
+        "titleSingle": "Un agent demande votre connexion {{site}}",
+        "titleMany": "Un agent demande des connexions pour {{count}} sites",
+        "importSingle": "Importez les cookies de {{site}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "importMany": "Importez les cookies pour {{sites}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "refreshSingle": "Actualisez les cookies de {{site}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "refreshMany": "Actualisez les cookies pour {{sites}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "deny": "Ne pas autoriser"
       }
     },
     "passwords": {
