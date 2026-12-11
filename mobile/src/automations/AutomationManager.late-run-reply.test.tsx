@@ -167,9 +167,11 @@ describe('AutomationManager late Run now reply', () => {
       rooted?: { leave: () => void; openRuns: (automationId: string) => void }
       /** An earlier visit's list, read before the automation existed, and a refresh that fails. */
       staleList?: boolean
+      /** A list cached on an earlier visit, shown before the screen has its client. */
+      cachedBeforeClient?: boolean
     } = {}
   ) {
-    const { staleList, ...props } = focus
+    const { staleList, cachedBeforeClient, ...props } = focus
     const client = createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
     const runsScopes: (string | undefined)[] = []
     let pendingRunNow: { resolve: (run: MobileAutomationRun) => void } | null = null
@@ -230,31 +232,48 @@ describe('AutomationManager late Run now reply', () => {
         epoch: 'earlier'
       })
     }
+    if (cachedBeforeClient) {
+      queryClient.setQueryData(hostQueryKey('host-1', 'automation.list', { exec: 'local' }, {}), {
+        rows: [
+          {
+            automation: AUTO_A,
+            item: { automationId: 'auto-a', selector: { kind: 'self' }, usageSummary: null }
+          }
+        ],
+        capabilities: [],
+        epoch: 'earlier'
+      })
+    }
 
-    await act(async () => {
-      renderer = create(
-        createElement(
-          QueryClientProvider,
-          { client: queryClient! },
-          createElement(AutomationManager, {
-            client,
-            hostId: 'host-1',
-            ...props,
-            renderHeader: (tabs, bar) =>
-              createElement(
-                'Header',
-                { testID: 'automation-header', pageTitle: bar.page?.title ?? null },
-                bar.page
-                  ? createElement('Pressable', {
-                      testID: `back:${bar.page.title}`,
-                      onPress: bar.page.onBack
-                    })
-                  : tabs
-              )
-          })
-        )
+    const tree = (withClient: typeof client | null) =>
+      createElement(
+        QueryClientProvider,
+        { client: queryClient! },
+        createElement(AutomationManager, {
+          client: withClient,
+          hostId: 'host-1',
+          ...props,
+          renderHeader: (tabs, bar) =>
+            createElement(
+              'Header',
+              { testID: 'automation-header', pageTitle: bar.page?.title ?? null },
+              bar.page
+                ? createElement('Pressable', {
+                    testID: `back:${bar.page.title}`,
+                    onPress: bar.page.onBack
+                  })
+                : tabs
+            )
+        })
       )
+    await act(async () => {
+      renderer = create(tree(cachedBeforeClient ? null : client))
     })
+    if (cachedBeforeClient) {
+      await act(async () => {
+        renderer!.update(tree(client))
+      })
+    }
     await act(async () => {
       await flushMicrotasks()
     })
@@ -441,6 +460,17 @@ describe('AutomationManager late Run now reply', () => {
     await harness.pressByLabel(`back:${RUN_A_NEW.title}`)
 
     expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('opens on its run when a cached list shows the automation before the client arrives', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      startOnRun: 'run-a-new',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() },
+      cachedBeforeClient: true
+    })
+
     expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
   })
 
