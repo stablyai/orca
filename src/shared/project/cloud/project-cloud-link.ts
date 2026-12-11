@@ -10,7 +10,12 @@ import type {
   CloudProjectView
 } from '../../hosted-sandbox/cloud-project-wire'
 import type { Repo } from '../../repository/repo-types'
-import type { Project, ProjectConfig, ProjectSecretDeclaration } from '../project-types'
+import type {
+  Project,
+  ProjectConfig,
+  ProjectMember,
+  ProjectSecretDeclaration
+} from '../project-types'
 import type { ProjectCloudTarget } from './project-cloud-target-types'
 
 /**
@@ -67,29 +72,36 @@ function cloudRepoKey(repo: { url: string; fullName?: string | null }): string |
   return repo.fullName?.toLowerCase() ?? gitHubRepo(repo.url)?.fullName ?? null
 }
 
+const remoteOf = (repos: RepoLookup, repoId: string | undefined): string | undefined =>
+  repoId ? repos.find((repo) => repo.id === repoId)?.gitRemoteIdentity?.remoteUrl : undefined
+
+/** A git member's GitHub repository (its remote, its linked repo's, or its provider identity), else null. */
+export function projectMemberCloudRepo(
+  member: ProjectMember,
+  repos: RepoLookup
+): CloudProjectRepo | null {
+  const identity = member.providerIdentity
+  const fromProvider =
+    identity?.provider === 'github' && !identity.host
+      ? `https://github.com/${identity.owner}/${identity.repo}`
+      : undefined
+  return gitHubRepo(
+    member.gitRemoteIdentity?.remoteUrl ?? remoteOf(repos, member.repoId) ?? fromProvider,
+    member.defaultBaseBranch
+  )
+}
+
 /** The project's GitHub repositories, or why Orca Cloud refuses it. The one multi-repo check for Cloud. */
 export function orcaCloudProjectRepos(
   project: Pick<Project, 'members' | 'sourceRepoIds'>,
   repos: RepoLookup,
   options: OrcaCloudProjectOptions = {}
 ): { ok: true; repos: CloudProjectRepo[] } | { ok: false; refusal: OrcaCloudProjectRefusal } {
-  const remoteOf = (repoId: string | undefined): string | undefined =>
-    repoId ? repos.find((repo) => repo.id === repoId)?.gitRemoteIdentity?.remoteUrl : undefined
   const gitMembers = (project.members ?? []).filter((member) => member.kind === 'git')
   const found =
     gitMembers.length > 0
-      ? gitMembers.map((member) => {
-          const identity = member.providerIdentity
-          const fromProvider =
-            identity?.provider === 'github' && !identity.host
-              ? `https://github.com/${identity.owner}/${identity.repo}`
-              : undefined
-          return gitHubRepo(
-            member.gitRemoteIdentity?.remoteUrl ?? remoteOf(member.repoId) ?? fromProvider,
-            member.defaultBaseBranch
-          )
-        })
-      : project.sourceRepoIds.map((repoId) => gitHubRepo(remoteOf(repoId)))
+      ? gitMembers.map((member) => projectMemberCloudRepo(member, repos))
+      : project.sourceRepoIds.map((repoId) => gitHubRepo(remoteOf(repos, repoId)))
   const unique = new Map<string, CloudProjectRepo | null>()
   found.forEach((repo, index) => unique.set(repo?.fullName ?? `#${index}`, repo))
   if (unique.size > 1) {

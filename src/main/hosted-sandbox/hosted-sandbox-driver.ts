@@ -142,7 +142,8 @@ export function hostedCreateBody(
     ...(spec.workspaceName?.trim() ? { title: spec.workspaceName.trim().slice(0, 120) } : {}),
     ...(spec.region ? { region: spec.region } : {}),
     ...(spec.repo ? { repo: spec.repo } : {}),
-    ...(spec.cloudProjectId ? { cloudProjectId: spec.cloudProjectId } : {})
+    ...(spec.cloudProjectId ? { cloudProjectId: spec.cloudProjectId } : {}),
+    ...(spec.repos ? { repos: spec.repos } : {})
   }
 }
 

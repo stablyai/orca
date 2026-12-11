@@ -15,6 +15,11 @@ import {
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
 import {
+  cloudTaskFolderPlan,
+  cloudTaskFolderSetupArgs,
+  registerCloudTaskFolderMembers
+} from './ephemeral-vm-cloud-task-folder'
+import {
   beginCloudCreate,
   cloudCreateIdempotency,
   cloudEnvironmentCheckContext,
@@ -62,6 +67,8 @@ async function prepareEphemeralVmRecipeRequest(
     appendProvisioningLog(creationId, event.chunk)
   })
   let preparedTarget: Awaited<ReturnType<typeof prepareEphemeralVmWorkspaceTarget>>
+  // A multi-repo project: the sandbox holds every repository; its folder becomes a task folder of them.
+  const taskFolder = cloudTaskFolderPlan(recipe)
   try {
     const sourceRepo = store.repos.find((repo) => repo.id === recipe.sourceRepoId)
     preparedTarget = await prepareEphemeralVmWorkspaceTarget({
@@ -83,10 +90,15 @@ async function prepareEphemeralVmRecipeRequest(
           useAppStore.getState().projects.find((project) => project.id === args.projectId)
             ?.displayName ?? sourceRepo?.displayName
         // Why: the user picked an existing project; the VM's checkout joining it is not a new project.
+        const setupArgs = taskFolder ? cloudTaskFolderSetupArgs(taskFolder, args) : args
         const setup = await store.setupProjectExistingFolder(
-          displayName ? { ...args, displayName } : args,
+          displayName ? { ...setupArgs, displayName } : setupArgs,
           { quiet: true }
         )
+        if (setup && taskFolder) {
+          // Throws into the create's failure path (the sandbox is cleaned up there).
+          await registerCloudTaskFolderMembers(args, taskFolder)
+        }
         if (setup) {
           // Why: until the create adopts it, the VM's primary checkout is not a workspace; the pending row stands for it.
           hideVmCreateCheckout(creationId, { repoId: setup.repo.id, path: setup.repo.path })

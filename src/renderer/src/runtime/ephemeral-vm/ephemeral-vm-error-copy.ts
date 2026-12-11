@@ -134,7 +134,11 @@ const COPY: Record<EphemeralVmFailureCode, (params: Params | undefined) => strin
     translate('ephemeralVm.errors.cloudGithubNotConnected', EN.cloudGithubNotConnected),
   cloudNoGithubRemote: () =>
     translate('ephemeralVm.errors.cloudNoGithubRemote', EN.cloudNoGithubRemote),
-  cloudCloneFailed: () => translate('ephemeralVm.errors.cloudCloneFailed', EN.cloudCloneFailed)
+  cloudCloneFailed: () => translate('ephemeralVm.errors.cloudCloneFailed', EN.cloudCloneFailed),
+  cloudMultiRepoUnavailable: () =>
+    translate('ephemeralVm.errors.cloudMultiRepoUnavailable', EN.cloudMultiRepoUnavailable),
+  cloudMultiRepoNotGithub: () =>
+    translate('ephemeralVm.errors.cloudMultiRepoNotGithub', EN.cloudMultiRepoNotGithub)
 }
 
 function isEphemeralVmFailureCode(code: string): code is EphemeralVmFailureCode {

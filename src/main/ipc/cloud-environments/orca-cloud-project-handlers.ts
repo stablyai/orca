@@ -20,6 +20,7 @@ import {
   type CloudProjectStore
 } from '../../hosted-sandbox/cloud-projects/cloud-project-service'
 import { setCloudProjectChangeListener } from '../../hosted-sandbox/cloud-projects/cloud-project-change-hook'
+import { setCloudProjectStartSupport } from '../../hosted-sandbox/cloud-projects/cloud-project-multi-repo-start'
 import { setCloudProjectLinkSource } from '../../hosted-sandbox/cloud-projects/cloud-project-create-link'
 import { notifyReposChanged } from '../repos/repos-changed-notification'
 import { sendToTrustedUIRenderer } from '../ui'
@@ -111,6 +112,12 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
   })
   setCloudProjectChangeListener((projectId) => service.scheduleSync(projectId))
   setCloudProjectLinkSource(store)
+  setCloudProjectStartSupport({
+    getProjects: () => store.getProjects(),
+    getRepos: () => store.getRepos(),
+    multiRepoAvailable: () => service.multiRepoAvailable(),
+    link: (projectId) => service.link(projectId)
+  })
   for (const channel of CHANNELS) {
     ipcMain.removeHandler(channel)
   }

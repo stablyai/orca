@@ -30951,7 +30951,9 @@
       "cloudGithubNotConnected": "Connect GitHub to your Orca account so Orca Cloud can clone this repository.",
       "cloudNoGithubRemote": "Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.",
       "cloudCloneFailed": "Orca Cloud couldn’t clone this repository, so it deleted the sandbox. Try again.",
-      "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again."
+      "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again.",
+      "cloudMultiRepoUnavailable": "Orca Cloud can’t run multi-repo projects yet.",
+      "cloudMultiRepoNotGithub": "Orca Cloud clones every repository of this project from GitHub, up to 10 of them. Give each one a GitHub remote, then try again."
     }
   },
   "installDirAcl": {
