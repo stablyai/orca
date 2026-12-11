@@ -1,4 +1,3 @@
-import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import React, { useMemo } from 'react'
 import {
   DropdownMenuCheckboxItem,
@@ -18,6 +17,7 @@ import {
   toggleVisibleHostRow
 } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import { getSidebarHostHealthLabel, type SidebarHostOption } from './sidebar-host-options'
+import { relayedWslHostMetadata } from './sidebar-relayed-wsl-host-metadata'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
@@ -52,23 +52,9 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
         : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.projectSshHost', 'Project SSH')
     return `${presenceLabel} · ${healthLabel}`
   }
-  const relayed = relayedWslHostOf(host.id)
-  if (relayed?.needsUpdate) {
-    // The only fix is on the machine that runs it: say so instead of showing no projects.
-    return t(
-      'hosts.relayedWsl.needsUpdate',
-      'Update Orca on {{distro}} to open its projects here',
-      { distro: relayed.distro }
-    )
-  }
-  if (relayed?.idle && host.health === 'suspended') {
-    return t('hosts.relayedWsl.asleep', 'Asleep on {{machine}}', { machine: relayed.pairedName })
-  }
-  if (relayed?.stopped) {
-    // Only its machine starts it: say where, not just that it is unreachable.
-    return t('hosts.relayedWsl.stopped', 'Stopped. Start it in Orca on {{machine}}', {
-      machine: relayed.pairedName
-    })
+  const relayed = relayedWslHostMetadata(host, t)
+  if (relayed !== null) {
+    return relayed
   }
   const presenceLabel =
     host.presence === 'active'
