@@ -74,7 +74,10 @@ export async function writeChatExport(
     try {
       await link(completed, destination)
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
+      const code =
+        error instanceof Error && 'code' in error && typeof error.code === 'string'
+          ? error.code
+          : undefined
       if (code && ['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'].includes(code)) {
         throw Object.assign(
           new Error(
