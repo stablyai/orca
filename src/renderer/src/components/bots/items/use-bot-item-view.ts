@@ -1,7 +1,7 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -11,7 +11,14 @@ import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
-import { showBotItem } from './use-bot-items'
+import { showBotItem, type BotItemShow } from './use-bot-items'
+
+/** Recheck a scoped miss before declaring deletion. Null means the panel handled the result. */
+export type RecoverMissingBotItem = (
+  bot: BotRef,
+  uid: string,
+  stillCurrent: () => boolean
+) => Promise<BotItemShow | null>
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -58,7 +65,12 @@ export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
 }
 
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
-export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
+export function useBotItemView(
+  bot: BotRef,
+  uid: string,
+  listed?: BotItem,
+  recoverMissing?: RecoverMissingBotItem
+): BotItemViewRead {
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -75,6 +87,12 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     current.current = loaded
     keepShown(key, deleted ? null : loaded)
   }, [key, loaded, deleted])
+  const recover = useEffectEvent((error: unknown, ref: BotRef, stillCurrent: () => boolean) => {
+    if (!recoverMissing) {
+      throw error
+    }
+    return recoverMissing(ref, uid, stillCurrent)
+  })
 
   useEffect(() => {
     let live = true
@@ -82,6 +100,25 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     // Only one read runs at a time; a change during it reads once more after.
     let running = false
     let again = false
+    const acceptNewest = (page: BotItemShow): void => {
+      setLoaded({
+        item: page.item,
+        events: page.events,
+        earlierCursor: page.earlierCursor ?? null,
+        eventsRead: true
+      })
+    }
+    const reportError = (error: unknown): void => {
+      if (!live || again) {
+        return
+      }
+      if (isItemGone(error)) {
+        setDeleted(true)
+      } else {
+        console.warn('[bots] items: reading an item failed', error)
+        setFailed(true)
+      }
+    }
     const read = async (): Promise<void> => {
       if (running) {
         again = true
@@ -93,12 +130,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           if (live) {
-            setLoaded({
-              item: page.item,
-              events: page.events,
-              earlierCursor: page.earlierCursor ?? null,
-              eventsRead: true
-            })
+            acceptNewest(page)
           }
         } else {
           // Changes since: only the events after the newest one shown.
@@ -126,13 +158,19 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           }
         }
       } catch (error) {
-        if (live && isItemGone(error)) {
-          setDeleted(true)
-        } else {
-          console.warn('[bots] items: reading an item failed', error)
-          if (live) {
-            setFailed(true)
+        if (live && !again && isItemGone(error)) {
+          try {
+            const page = await recover(error, ref, () => live && !again)
+            if (live && !again && page) {
+              acceptNewest(page)
+              setFailed(false)
+              setRefreshed(true)
+            }
+          } catch (recoveryError) {
+            reportError(recoveryError)
           }
+        } else {
+          reportError(error)
         }
       }
       // After the catch, so no error skips it (no finally: the React Compiler can't take one).

@@ -8,6 +8,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
@@ -19,6 +20,7 @@ import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
+import type { RecoverMissingBotItem } from './use-bot-item-view'
 
 const PENDING_NOTICE_DELAY_MS = 400
 
@@ -38,6 +40,7 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
+  recoverMissing,
   named = false
 }: {
   bot: Bot
@@ -47,6 +50,7 @@ export function BotItemPane({
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
+  recoverMissing?: RecoverMissingBotItem
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
 }): React.JSX.Element {
@@ -54,7 +58,7 @@ export function BotItemPane({
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
         <BotItemView
-          key={uid}
+          key={`${botRefKey(bot)}\0${uid}`}
           bot={bot}
           uid={uid}
           listed={listed}
@@ -64,6 +68,7 @@ export function BotItemPane({
           onShown={slots.onShown}
           onLoading={slots.onLoading}
           onGone={walk.markGone}
+          recoverMissing={recoverMissing}
         />
       )}
     </BotItemPaneFrame>

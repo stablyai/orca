@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -84,7 +85,7 @@ export function BotItemsFilterButton({
   const orderBots = (): void =>
     setBotOrder(
       (group?.bots ?? [])
-        .map(({ bot }) => bot.id)
+        .map(({ bot }) => botRefKey(bot))
         .toSorted(
           (a, b) =>
             Number(filter.botIds?.includes(b) ?? false) -
@@ -92,7 +93,9 @@ export function BotItemsFilterButton({
         )
     )
   const bots = group
-    ? group.bots.toSorted((a, b) => botOrder.indexOf(a.bot.id) - botOrder.indexOf(b.bot.id))
+    ? group.bots.toSorted(
+        (a, b) => botOrder.indexOf(botRefKey(a.bot)) - botOrder.indexOf(botRefKey(b.bot))
+      )
     : []
   const toggleBot = (id: string, checked: boolean): void => {
     const rest = (filter.botIds ?? []).filter((entry) => entry !== id)
@@ -137,10 +140,10 @@ export function BotItemsFilterButton({
             <div className="scrollbar-sleek max-h-[12.5rem] overflow-y-auto">
               {bots.map(({ bot, count }) => (
                 <DropdownMenuCheckboxItem
-                  key={bot.id}
-                  checked={filter.botIds?.includes(bot.id) ?? false}
+                  key={botRefKey(bot)}
+                  checked={filter.botIds?.includes(botRefKey(bot)) ?? false}
                   onSelect={(event) => event.preventDefault()}
-                  onCheckedChange={(checked) => toggleBot(bot.id, checked === true)}
+                  onCheckedChange={(checked) => toggleBot(botRefKey(bot), checked === true)}
                 >
                   <BotAvatar bot={bot} className="size-4 shrink-0 rounded-full text-[9px]" />
                   <span className="min-w-0 flex-1 truncate">{bot.name}</span>
