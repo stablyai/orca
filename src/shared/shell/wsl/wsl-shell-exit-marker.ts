@@ -16,7 +16,7 @@ export function wslShellExitMarkerPrintf(statusExpression: string): string {
  * `exit` command calls it: Ctrl-D, a hangup, TERM or a terminate never do, so those keep the full
  * stop wait, and no signal's handling changes. A subshell's `exit` reports nothing, nor does one
  * the shell would refuse (jobs still running or stopped, or more than one argument); a non-numeric
- * status reports nothing.
+ * status reports nothing. Register `__orca_wsl_exit_tick` to run before each prompt.
  */
 export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit() {
     __orca_wsl_exit_status=$?
@@ -25,11 +25,24 @@ export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit() {
       return
     fi
     [ "$#" -eq 0 ] || __orca_wsl_exit_status=$1
-    if [ "\${BASHPID:-}" = "$$" ] && [ -z "$(jobs -p)" ]; then
+    local __orca_wsl_exit_jobs
+    __orca_wsl_exit_jobs=$(jobs -p)
+    if [ "\${BASHPID:-}" = "$$" ] && [ -z "$__orca_wsl_exit_jobs" ]; then
       case $__orca_wsl_exit_status in
         ''|*[!0-9]*) ;;
         *) ${wslShellExitMarkerPrintf('"$__orca_wsl_exit_status"')} ;;
       esac
+    elif [ -n "$__orca_wsl_exit_jobs" ]; then
+      # With stopped jobs bash exits only if the builtin just before was exit or jobs; this function's
+      # own commands come between, so on the attempt right after a refused one, jobs runs last.
+      [ "\${__orca_wsl_exit_refused:-}" != 1 ] || builtin jobs >/dev/null
+      __orca_wsl_exit_refused=2
     fi
     builtin exit "$__orca_wsl_exit_status"
+  }
+  __orca_wsl_exit_tick() {
+    case \${__orca_wsl_exit_refused:-} in
+      2) __orca_wsl_exit_refused=1 ;;
+      *) __orca_wsl_exit_refused= ;;
+    esac
   }`

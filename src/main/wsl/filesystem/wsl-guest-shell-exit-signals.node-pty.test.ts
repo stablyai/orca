@@ -232,9 +232,9 @@ describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
     SHELL_TEST_TIMEOUT_MS
   )
 
-  // The shell warns and stays open; a second builtin call would close it.
+  // As without the hook: the shell warns and stays open, unless the attempt right before was refused.
   it(
-    'refuses `exit 7` with a stopped job as without the hook, and reports nothing',
+    'refuses `exit 7` with a stopped job as without the hook, takes it right after, and reports nothing',
     async () => {
       const pane = startShell(shell, true)
       pane.write(STOP_A_JOB[shell])
@@ -242,12 +242,15 @@ describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
       await pane.printed(STOPPED_JOB_STATE[shell])
       // zsh exits without the warning when the previous command was `jobs`.
       pane.write('true')
+      for (const after of ['AFTER1', 'AFTER2']) {
+        pane.write('exit 7')
+        pane.write(`printf '%s\\n' ${after.split('').join("''")}`)
+        await pane.printed(after)
+        expect(pane.isRunning()).toBe(true)
+      }
       pane.write('exit 7')
-      pane.write("printf 'AF%sER\\n' T")
-      await pane.printed('AFTER')
-      expect(pane.isRunning()).toBe(true)
-      pane.kill()
-      expect((await pane.ended()).markers).toEqual([])
+      pane.write('exit 7')
+      expect(await pane.ended()).toMatchObject({ exitCode: 7, markers: [] })
     },
     // Starts real shells on a PTY, which is slow on a loaded host.
     SHELL_TEST_TIMEOUT_MS

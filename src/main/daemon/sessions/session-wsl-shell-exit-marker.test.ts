@@ -80,6 +80,17 @@ describe('a WSL bridge session exit', () => {
     expect(exitCause(chunks, 3, 'Ubuntu')).toMatchObject({ wslShellReportedExit: true })
   })
 
+  it('finds a valid marker behind a run of unterminated prefixes', () => {
+    // Within the 1 KB a marker stays in force for.
+    const prefixes = '\x1b]777;orca-shell-exit:'.repeat(40)
+    expect(exitCause([`${marker(3)}${prefixes}x\x07`], 3, 'Ubuntu')).toMatchObject({
+      wslShellReportedExit: true
+    })
+    expect(
+      exitCause([`${marker(3)}x\x1b]777;orca-shell-exit:1234\x07`], 3, 'Ubuntu')
+    ).toMatchObject({ wslShellReportedExit: true })
+  })
+
   it('takes a split status as a whole, never just its last digits', () => {
     const whole = marker(12)
     const split = whole.indexOf('12') + 1

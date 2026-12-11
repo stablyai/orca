@@ -55,6 +55,7 @@ if [ -n "\${WSL_DISTRO_NAME:-}" ]; then
   if [ -n "\${BASH_VERSION:-}" ] && ! alias exit >/dev/null 2>&1; then
 ${POSIX_WSL_SHELL_EXIT_FUNCTION.replace(/^/gm, '  ')}
     alias exit=__orca_wsl_exit
+    PROMPT_COMMAND="__orca_wsl_exit_tick\${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
   fi
 fi
 `

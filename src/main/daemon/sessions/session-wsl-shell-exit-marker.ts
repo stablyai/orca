@@ -45,10 +45,12 @@ export class WslShellExitMarkerScanner {
 function findMarker(text: string): { status: number; end: number } | undefined {
   // A later malformed or unfinished candidate must not hide a valid one, or chunking would decide.
   for (let at = text.lastIndexOf(PREFIX); at !== -1; at = text.lastIndexOf(PREFIX, at - 1)) {
-    const terminator = text.indexOf(TERMINATOR, at + PREFIX.length)
-    const digits = terminator === -1 ? '' : text.slice(at + PREFIX.length, terminator)
+    // The terminator follows at most 3 digits; looking further would make bare prefixes quadratic.
+    const start = at + PREFIX.length
+    const terminator = text.slice(start, start + 4).indexOf(TERMINATOR)
+    const digits = terminator === -1 ? '' : text.slice(start, start + terminator)
     if (/^\d{1,3}$/.test(digits) && Number(digits) <= 255) {
-      return { status: Number(digits), end: terminator + 1 }
+      return { status: Number(digits), end: start + terminator + 1 }
     }
     if (at === 0) {
       break
