@@ -32,6 +32,12 @@ import { useTerminalTabActivity } from './use-terminal-tab-activity'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
+import {
+  captureChatRenameTarget,
+  isChatContextMenuPress,
+  type ChatRenameTarget
+} from '../session-actions/chat-rename-target'
+import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
 
 import {
@@ -116,6 +122,7 @@ export default function SortableTab({
     onComplete
   } = useSortableTabContextMenu()
   const hasOpenedMenu = useLatchedOpen(menuOpen)
+  const [chatMenuTarget, setChatMenuTarget] = React.useState<ChatRenameTarget | null>(null)
   const {
     isEditing,
     renameValue,
@@ -186,7 +193,20 @@ export default function SortableTab({
     onActivate: handleActivate,
     disabled: isEditing
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const changeMenuOpen = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = (open: boolean) => {
+    const { unifiedTabsByWorktree } = useAppStore.getState()
+    const chat =
+      open &&
+      nativeChat &&
+      structuredChatTabById(unifiedTabsByWorktree, tab.worktreeId, unifiedTabId)
+    setChatMenuTarget(
+      chat && chat.entityId === nativeChat?.sessionId
+        ? captureChatRenameTarget(chat, document.activeElement)
+        : null
+    )
+    changeMenuOpen(open)
+  }
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
@@ -215,6 +235,11 @@ export default function SortableTab({
       }}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
+        if (nativeChat && isChatContextMenuPress(e)) {
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
         onPointerDown(
           e,
           dragListeners?.onPointerDown as ((event: React.PointerEvent<Element>) => void) | undefined
@@ -379,6 +404,7 @@ export default function SortableTab({
             onCloseToLeft={onCloseToLeft}
             onCloseSplitPane={onCloseSplitPane}
             onRenameOpen={handleRenameOpen}
+            chatMenuTarget={chatMenuTarget}
             onSetTabColor={onSetTabColor}
             onTogglePin={onTogglePin}
             canToggleViewMode={canToggleViewMode}

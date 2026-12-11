@@ -23585,6 +23585,7 @@
           "confirm": "关闭标签页"
         },
         "chatRename": {
+          "label": "重命名聊天",
           "empty": "聊天名称不能为空",
           "failed": "无法重命名此聊天",
           "hostUnreachable": "Orca 无法确认此聊天的主机是否支持保存名称。请在连接后重试。",

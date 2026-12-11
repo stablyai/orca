@@ -24541,6 +24541,7 @@
           "confirm": "Fermer les onglets"
         },
         "chatRename": {
+          "label": "Renommer la discussion",
           "empty": "Le nom du chat ne peut pas être vide",
           "failed": "Impossible de renommer ce chat",
           "hostUnreachable": "Orca n’a pas pu confirmer que l’hôte de ce chat peut enregistrer les noms. Réessayez une fois connecté.",

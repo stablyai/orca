@@ -24632,6 +24632,7 @@
           "confirm": "Sekmeleri kapat"
         },
         "chatRename": {
+          "label": "Sohbeti yeniden adlandır",
           "empty": "Sohbet adı boş olamaz",
           "failed": "Bu sohbet yeniden adlandırılamadı",
           "hostUnreachable": "Orca, bu sohbetin ana makinesinin adları kaydedebildiğini doğrulayamadı. Bağlantı kurulduğunda yeniden deneyin.",

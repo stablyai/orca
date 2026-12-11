@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +31,8 @@ import {
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import { ChatRenameDialog } from '@/components/tab-bar/session-actions/ChatRenameDialog'
+import type { ChatRenameTarget } from '@/components/tab-bar/session-actions/chat-rename-target'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
@@ -37,10 +40,12 @@ import {
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  openedFromAgentRow,
+  chatTarget
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  chatTarget: ChatRenameTarget | null
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -79,6 +84,7 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  const [renamingChat, setRenamingChat] = useState<ChatRenameTarget | null>(null)
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -126,8 +132,16 @@ export function WorktreeContextMenuPopup({
           }}
           onMouseUpCapture={suppressOpeningPointerEvent}
           onClickCapture={suppressOpeningPointerEvent}
-          onCloseAutoFocus={handleCloseAutoFocus}
+          onCloseAutoFocus={(event) =>
+            renamingChat ? event.preventDefault() : handleCloseAutoFocus(event)
+          }
         >
+          {chatTarget && (
+            <DropdownMenuItem onSelect={() => setRenamingChat(chatTarget)}>
+              <Pencil className="size-3.5" />
+              {t('components.tab.bar.chatRename.label', 'Rename chat')}
+            </DropdownMenuItem>
+          )}
           {/* Why: the highlighted card already names a single worktree. */}
           {isMultiContext && (
             <DropdownMenuLabel>
@@ -233,6 +247,9 @@ export function WorktreeContextMenuPopup({
         </DropdownMenuContent>
       </DropdownMenu>
       <WorktreeContextMenuOverlays model={model} />
+      {renamingChat && (
+        <ChatRenameDialog target={renamingChat} onClose={() => setRenamingChat(null)} />
+      )}
     </>
   )
 }

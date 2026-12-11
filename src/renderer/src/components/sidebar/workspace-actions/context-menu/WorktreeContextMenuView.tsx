@@ -12,6 +12,12 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { worktreeRowChatRenameTarget } from './worktree-row-chat-rename-target'
+import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import {
+  isChatContextMenuPress,
+  type ChatRenameTarget
+} from '@/components/tab-bar/session-actions/chat-rename-target'
 
 const LazyWorktreeContextMenuPopup = lazyWithRetry(
   () =>
@@ -38,6 +44,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [chatTarget, setChatTarget] = useState<ChatRenameTarget | null>(null)
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
@@ -47,10 +54,15 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
-    setContextWorktrees(
-      fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
-    )
+    const agentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
+    setOpenedFromAgentRow(agentRow)
+    const chat =
+      agentRow && event.target instanceof Element
+        ? worktreeRowChatRenameTarget(worktree, event.target)
+        : null
+    setChatTarget(chat)
+    const selection = !fromPortal && !chat ? onContextMenuSelect?.(event) : undefined
+    setContextWorktrees(fromPortal ? [worktree] : (selection ?? effectiveSelectedWorktrees))
     const bounds = event.currentTarget.getBoundingClientRect()
     setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
     setMenuOpenState(true)
@@ -61,6 +73,15 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       ref={scopeRef}
       className="relative"
       {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'worktree' }}
+      onMouseDownCapture={(event) => {
+        if (
+          isChatContextMenuPress(event) &&
+          event.target instanceof Element &&
+          event.target.closest(`[data-workspace-agent-row^="${CHAT_PANE_ADDRESS_PREFIX}"]`)
+        ) {
+          event.preventDefault()
+        }
+      }}
       onContextMenuCapture={(event) => {
         if (
           !isEventTargetInsideCurrentTarget(event.currentTarget, event.target) ||
@@ -90,7 +111,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       </WorktreeContextMenuPortalScope.Provider>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup model={model} openedFromAgentRow={openedFromAgentRow} />
+          <LazyWorktreeContextMenuPopup
+            model={model}
+            openedFromAgentRow={openedFromAgentRow}
+            chatTarget={chatTarget}
+          />
         </React.Suspense>
       ) : null}
     </div>

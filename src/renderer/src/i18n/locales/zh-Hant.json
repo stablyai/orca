@@ -24982,6 +24982,7 @@
           "confirm": "關閉分頁"
         },
         "chatRename": {
+          "label": "重新命名聊天",
           "empty": "聊天名稱不可空白",
           "failed": "無法重新命名此聊天",
           "hostUnreachable": "Orca 無法確認此聊天的主機是否能儲存名稱。請在連線後再試一次。",

@@ -1,4 +1,5 @@
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
@@ -78,6 +79,22 @@ export function structuredChatTabBySessionId(
 ): Tab | undefined {
   const tabs = workspaceTabs(tabsByWorkspace, workspaceId)
   return indexedTab(tabs, 'bySessionId', sessionId)
+}
+
+/** Status rows may carry a conversation address after that chat reopens in a different tab. */
+export function structuredChatTabForAgentRow(
+  tabsByWorkspace: TabsByWorkspace,
+  workspaceId: string,
+  tabId: string,
+  sessionId: string | null
+): Tab | undefined {
+  const tab = structuredChatTabById(tabsByWorkspace, workspaceId, tabId)
+  if (sessionId === null || tab?.entityId === sessionId) {
+    return tab
+  }
+  return tabId === chatPaneAddressTabId(sessionId)
+    ? structuredChatTabBySessionId(tabsByWorkspace, workspaceId, sessionId)
+    : undefined
 }
 
 type WorkspaceTab = Pick<Tab, 'id'> & Partial<Pick<Tab, 'contentType' | 'entityId'>>

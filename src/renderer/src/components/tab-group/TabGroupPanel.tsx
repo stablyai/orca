@@ -154,9 +154,15 @@ export default function TabGroupPanel({
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
-  const focusGroup = useCallback(() => {
-    useAppStore.getState().focusGroup(worktreeId, groupId)
-  }, [groupId, worktreeId])
+  const focusGroup = useCallback(
+    (event: React.SyntheticEvent<HTMLDivElement>) => {
+      // Portalled tab menus and dialogs can edit an unfocused split without selecting it.
+      if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+        useAppStore.getState().focusGroup(worktreeId, groupId)
+      }
+    },
+    [groupId, worktreeId]
+  )
 
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
@@ -223,7 +229,7 @@ export default function TabGroupPanel({
       onPointerDown={(event) => {
         // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
         if (!isFocusKeepingPress(event.target)) {
-          focusGroup()
+          focusGroup(event)
         }
       }}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
