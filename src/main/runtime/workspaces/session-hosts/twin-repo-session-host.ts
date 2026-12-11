@@ -56,11 +56,6 @@ export function partitionHoldsWorktree(
   return false
 }
 
-const listedHostsByWorktreeCache = new WeakMap<
-  readonly CachedWorktreeHost[],
-  Map<string, ExecutionHostId[]>
->()
-
 function listedHostsForWorktree(
   cachedWorktrees: readonly CachedWorktreeHost[] | null,
   worktreeId: string
@@ -68,26 +63,17 @@ function listedHostsForWorktree(
   if (!cachedWorktrees || cachedWorktrees.length === 0) {
     return []
   }
-  let index = listedHostsByWorktreeCache.get(cachedWorktrees)
-  if (!index) {
-    index = new Map()
-    for (const worktree of cachedWorktrees) {
-      const hostId = cachedWorktreeHostId(worktree)
-      if (!hostId) {
-        continue
-      }
-      let hosts = index.get(worktree.id)
-      if (!hosts) {
-        hosts = [hostId]
-        index.set(worktree.id, hosts)
-      } else {
-        hosts.push(hostId)
-      }
+  const hosts: ExecutionHostId[] = []
+  for (const worktree of cachedWorktrees) {
+    if (worktree.id !== worktreeId) {
+      continue
     }
-    listedHostsByWorktreeCache.set(cachedWorktrees, index)
+    const hostId = cachedWorktreeHostId(worktree)
+    if (hostId) {
+      hosts.push(hostId)
+    }
   }
-  const hosts = index.get(worktreeId)
-  return hosts ? contestedPartitionHosts(hosts) : []
+  return hosts.length > 0 ? contestedPartitionHosts(hosts) : []
 }
 
 /** Match window save routing for same-id repos: prefer holding partitions unless listing contradicts them, use shared primary for duplicates, then runtime owner or local fallback. */

@@ -17,6 +17,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { MAX_INCREMENTAL_ROUTE_KEYS } from '../../workspaces/session-hosts/twin-repo-route-token'
 import type { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 
 export type TerminalSurfaceIndexDeps = {
@@ -155,7 +156,7 @@ export function collectRuntimeSpillCandidates(
   return candidates
 }
 
-/** Keys present in both maps whose routed home changed (capped at 64 so bulk re-routes rebuild once). */
+/** Keys present in both maps whose routed home changed (capped so bulk re-routes rebuild once). */
 export function diffChangedRoutes(
   previous: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
   next: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
@@ -168,7 +169,7 @@ export function diffChangedRoutes(
   for (const [key, prevHome] of previous) {
     if (next.has(key) && next.get(key) !== prevHome) {
       changed.add(key)
-      if (changed.size > 64) {
+      if (changed.size > MAX_INCREMENTAL_ROUTE_KEYS) {
         return null
       }
     }
@@ -176,7 +177,7 @@ export function diffChangedRoutes(
   return changed
 }
 
-/** Add a key (and its workspace key alias) to the stale-route set, returning `'all'` once past the 64-key cap. */
+/** Add a key (and its workspace key alias) to the stale-route set, returning `'all'` once past the cap. */
 export function addStaleRouteKeys(
   staleRouteKeys: Set<string> | 'all',
   keys: Iterable<string>
@@ -190,7 +191,7 @@ export function addStaleRouteKeys(
     if (wsKey !== key) {
       staleRouteKeys.add(wsKey)
     }
-    if (staleRouteKeys.size > 64) {
+    if (staleRouteKeys.size > MAX_INCREMENTAL_ROUTE_KEYS) {
       return 'all'
     }
   }

@@ -23,7 +23,8 @@ export function cachedWorktreeHostId(worktree: CachedWorktreeHost): ExecutionHos
 const NO_TWIN_LISTINGS_ROUTE_TOKEN = 'no-twin-listings'
 const EMPTY_TWIN_REPOS: ReadonlySet<string> = new Set()
 const EMPTY_TWIN_HOSTS: ReadonlyMap<string, string> = new Map()
-const MAX_INCREMENTAL_TWIN_ROUTE_DIFF = 64
+/** Cap incremental route-invalidation/diff sets so bulk catalog churn falls back to one whole rebuild. */
+export const MAX_INCREMENTAL_ROUTE_KEYS = 64
 
 type TwinRouteListingToken = {
   readonly kind: 'twin-route-listing'
@@ -67,7 +68,7 @@ export function diffTwinRouteListingTokens(
   for (const [id, hosts] of prevMap) {
     if (nextMap.get(id) !== hosts) {
       changed.add(id)
-      if (changed.size > MAX_INCREMENTAL_TWIN_ROUTE_DIFF) {
+      if (changed.size > MAX_INCREMENTAL_ROUTE_KEYS) {
         return null
       }
     }
@@ -75,7 +76,7 @@ export function diffTwinRouteListingTokens(
   for (const [id, hosts] of nextMap) {
     if (!prevMap.has(id) || prevMap.get(id) !== hosts) {
       changed.add(id)
-      if (changed.size > MAX_INCREMENTAL_TWIN_ROUTE_DIFF) {
+      if (changed.size > MAX_INCREMENTAL_ROUTE_KEYS) {
         return null
       }
     }

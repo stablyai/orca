@@ -73,7 +73,6 @@ export class TerminalSurfaceIndex {
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
   private projectedHostIds: WorkspaceSessionPartitionId[] = []
-  private projectedHomes: ReadonlyMap<string, WorkspaceSessionPartitionId | null> = new Map()
   private projectedTitles: boolean | null = null
   private projectedListingToken: unknown = undefined
   /** Workspace key → its home partition, as of the last projection. */
@@ -176,7 +175,6 @@ export class TerminalSurfaceIndex {
       samePartitions,
       canIncrementalDiff: Boolean(this.current && this.incremental),
       routes: this.routes,
-      projectedHomes: this.projectedHomes,
       homeOf: (key) => this.homeOf(key)
     })
     this.staleRouteKeys = resolved.staleRouteKeys
@@ -201,7 +199,7 @@ export class TerminalSurfaceIndex {
         titles,
         projectedFrom: this.projectedFrom,
         projectedHostIds: this.projectedHostIds,
-        routes: this.projectedHomes,
+        routes: this.routes,
         routeChangedKeys: routeChangedKeys ?? undefined,
         projectedWorkspaces: this.projectedWorkspaces,
         projectedPartitionByWorktree: this.projectedPartitionByWorktree,
@@ -217,7 +215,6 @@ export class TerminalSurfaceIndex {
         } else if (updated.routes) {
           this.routes = updated.routes
         }
-        this.projectedHomes = this.routes
         this.incremental.shareIndexByKey = updated.shareIndexByKey
         this.incremental.spillIndexByKey = updated.spillIndexByKey
         if (updated.current !== this.current) {
@@ -241,7 +238,6 @@ export class TerminalSurfaceIndex {
     this.projectedTitles = titles
     this.projectedFrom = [...loaded]
     this.projectedHostIds = [...hostIds]
-    this.projectedHomes = this.routes
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
     this.projectedPartitionByWorktree = projectedPartitionsByWorktree(loaded, hostIds, this.routes)
     this.revisions?.recordFull()

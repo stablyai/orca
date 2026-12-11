@@ -94,7 +94,6 @@ export function resolveStaleSurfaceRoutes(args: {
   samePartitions: boolean
   canIncrementalDiff: boolean
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-  projectedHomes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
   homeOf: (key: string) => WorkspaceSessionPartitionId | null
 }): {
   staleRouteKeys: Set<string> | 'all'
@@ -110,7 +109,6 @@ export function resolveStaleSurfaceRoutes(args: {
     samePartitions,
     canIncrementalDiff,
     routes,
-    projectedHomes,
     homeOf
   } = args
   let staleRouteKeys = args.staleRouteKeys
@@ -124,10 +122,10 @@ export function resolveStaleSurfaceRoutes(args: {
   if (staleRouteKeys === 'all') {
     recordLayoutFallback('surface_index.routes_rebuild')
     const rebuiltRoutes = buildPartitionRoutes(loaded, homeOf)
-    const routesUnchanged = sameRoutes(rebuiltRoutes, projectedHomes)
+    const routesUnchanged = sameRoutes(rebuiltRoutes, routes)
     const routeChangedKeys =
       !routesUnchanged && canIncrementalDiff
-        ? diffChangedRoutes(projectedHomes, rebuiltRoutes, samePartitions)
+        ? diffChangedRoutes(routes, rebuiltRoutes, samePartitions)
         : null
     return {
       staleRouteKeys: new Set(),

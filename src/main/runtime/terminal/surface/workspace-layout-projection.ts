@@ -5,7 +5,10 @@ import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { diffTwinRouteListingTokens } from '../../workspaces/session-hosts/twin-repo-session-host'
+import {
+  diffTwinRouteListingTokens,
+  MAX_INCREMENTAL_ROUTE_KEYS
+} from '../../workspaces/session-hosts/twin-repo-route-token'
 import { verifyIncrementalProjectionRoutes } from './partition-reload-oracle'
 import {
   projectFreshStorePartitions,
@@ -105,7 +108,7 @@ export class WorkspaceLayoutProjection {
       if (wsKey !== key) {
         this.dirtyRouteKeys.add(wsKey)
       }
-      if (this.dirtyRouteKeys.size > 64) {
+      if (this.dirtyRouteKeys.size > MAX_INCREMENTAL_ROUTE_KEYS) {
         this.routesDirty = true
         this.dirtyRouteKeys.clear()
         return

@@ -42,6 +42,8 @@ export type PartitionRefs = {
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
   /** Saved workspaces holding at least one transient content tab (diff/conflict/check-details/git-graph/html-preview). */
   transientTabKeys: Set<string>
+  /** True when `loaded.layout.workspaces` carries unranked lone-chooser keys after ranked keys. */
+  hasUnrankedWorkspaces: boolean
 }
 
 export type PendingPartitionMerge = {

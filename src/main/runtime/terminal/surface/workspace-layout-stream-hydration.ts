@@ -17,6 +17,11 @@ import {
   browserTabsFromPartitionLoad,
   editorDraftsFromPartitionLoad
 } from './deferred-partition-merge'
+import { diffJsonValues } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  failMainLayoutCacheOracle,
+  isMainLayoutCacheOracleEnabled
+} from './layout-cache-oracle-gate'
 import type { ProjectedPartition } from './projected-layout-partition'
 import { workspaceFromPartitionLoad } from './workspace-layout-partition-reload'
 
@@ -81,36 +86,57 @@ function buildBrowserHydration(
   }
 }
 
+function readPartitionWorkspaceAndBase(partition: ProjectedPartition | undefined, key: string) {
+  if (!partition) {
+    return null
+  }
+  const ready = partition.cachedLoaded() ?? partition.overlay?.fallbackLoaded
+  if (ready) {
+    return { ready }
+  }
+  const baseLoad = partition.baseLoad
+  if (!baseLoad) {
+    return null
+  }
+  const baseWorkspace = workspaceFromPartitionLoad(baseLoad, key)
+  const workspace = partition.overlay
+    ? (partition.overlay.overlayWorkspace(key, baseWorkspace) ?? baseWorkspace)
+    : baseWorkspace
+  return { baseLoad, workspace }
+}
+
 /** Read single-workspace browser hydration without forcing full-partition map materialization. */
 export function readProjectedPartitionBrowserHydration(
   partition: ProjectedPartition | undefined,
   key: string,
   session?: WorkspaceSessionState | null
 ): WorkspaceBrowserHydration | undefined {
-  if (!partition) {
+  const resolved = readPartitionWorkspaceAndBase(partition, key)
+  if (!resolved) {
     return undefined
   }
-  const cached = partition.cachedLoaded()
-  if (cached) {
-    return readPartitionBrowserHydration(cached, key, session)
+  if (resolved.ready) {
+    return readPartitionBrowserHydration(resolved.ready, key, session)
   }
-  const fallback = partition.overlay?.fallbackLoaded
-  if (fallback) {
-    return readPartitionBrowserHydration(fallback, key, session)
+  const tabs = resolved.workspace?.browserTabs
+  const result =
+    tabs && tabs.length > 0
+      ? buildBrowserHydration(tabs, browserTabsFromPartitionLoad(resolved.baseLoad, key), session)
+      : undefined
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
+    const diffs = diffJsonValues(
+      'browserHydration',
+      result,
+      readPartitionBrowserHydration(partition!.loaded, key, session)
+    )
+    if (diffs.length > 0) {
+      failMainLayoutCacheOracle('main-browser-hydration-parity', `key=${key}`, diffs)
+    }
   }
-  const baseLoad = partition.baseLoad
-  if (!baseLoad) {
-    return undefined
-  }
-  const baseWorkspace = workspaceFromPartitionLoad(baseLoad, key)
-  const workspace = partition.overlay
-    ? (partition.overlay.overlayWorkspace(key, baseWorkspace) ?? baseWorkspace)
-    : baseWorkspace
-  const tabs = workspace?.browserTabs
-  if (!tabs || tabs.length === 0) {
-    return undefined
-  }
-  return buildBrowserHydration(tabs, browserTabsFromPartitionLoad(baseLoad, key), session)
+  return result
 }
 
 export type StreamBrowserHydrationSource = {
@@ -156,36 +182,16 @@ export function readPartitionEditorDrafts(
   partition: ProjectedPartition | undefined,
   key: string
 ): Record<string, EditorDraft> | undefined {
-  if (!partition) {
-    return undefined
-  }
   // Read single-workspace files and drafts without forcing full-partition map materialization.
-  const cached = partition.cachedLoaded()
-  if (cached) {
-    const workspace = cached.layout.workspaces[key]
-    return workspace
-      ? publishEditorDrafts(workspace.editorFiles, cached.desktopView.editorDrafts[key])
-      : undefined
-  }
-  const fallback = partition.overlay?.fallbackLoaded
-  if (fallback) {
-    const workspace = fallback.layout.workspaces[key]
-    return workspace
-      ? publishEditorDrafts(workspace.editorFiles, fallback.desktopView.editorDrafts[key])
-      : undefined
-  }
-  const baseLoad = partition.baseLoad
-  if (!baseLoad) {
+  const resolved = readPartitionWorkspaceAndBase(partition, key)
+  const workspace = resolved?.ready ? resolved.ready.layout.workspaces[key] : resolved?.workspace
+  if (!resolved || !workspace) {
     return undefined
   }
-  const baseWorkspace = workspaceFromPartitionLoad(baseLoad, key)
-  const workspace = partition.overlay
-    ? (partition.overlay.overlayWorkspace(key, baseWorkspace) ?? baseWorkspace)
-    : baseWorkspace
-  if (!workspace) {
-    return undefined
-  }
-  return publishEditorDrafts(workspace.editorFiles, editorDraftsFromPartitionLoad(baseLoad, key))
+  const drafts = resolved.ready
+    ? resolved.ready.desktopView.editorDrafts[key]
+    : editorDraftsFromPartitionLoad(resolved.baseLoad, key)
+  return publishEditorDrafts(workspace.editorFiles, drafts)
 }
 
 export function addDirtyPartition(
