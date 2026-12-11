@@ -208,6 +208,13 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
+const commitPub = (items: unknown[]) => ({
+  kind: 'commit',
+  source: 'local',
+  journal: null,
+  commit: { publication: { items, cards: [] } }
+})
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
 })
@@ -260,19 +267,11 @@ describe('automation run owner notices', () => {
       harness.statusSummary = {
         backgroundTasks: [{ id: 'bg-1', kind: 'command', state: 'working', description: 'build' }]
       }
-      harness.emit({
-        kind: 'commit',
-        source: 'local',
-        journal: null,
-        commit: {
-          publication: {
-            items: [
-              { itemId: 'prompt-1', body: { kind: 'approval', resolution: { state: 'approved' } } }
-            ],
-            cards: []
-          }
-        }
-      })
+      harness.emit(
+        commitPub([
+          { itemId: 'prompt-1', body: { kind: 'approval', resolution: { state: 'approved' } } }
+        ])
+      )
       await flushMicrotasks()
       await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS + 60_000)
       expect(
@@ -281,17 +280,9 @@ describe('automation run owner notices', () => {
 
       // Background work finishes; publication re-arms the 10-minute quiet timer.
       harness.statusSummary = undefined
-      harness.emit({
-        kind: 'commit',
-        source: 'local',
-        journal: null,
-        commit: {
-          publication: {
-            items: [{ itemId: 'msg-2', body: { kind: 'message', role: 'assistant', blocks: [] } }],
-            cards: []
-          }
-        }
-      })
+      harness.emit(
+        commitPub([{ itemId: 'msg-2', body: { kind: 'message', role: 'assistant', blocks: [] } }])
+      )
       await flushMicrotasks()
       await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS - 1_000)
       expect(
@@ -338,12 +329,7 @@ describe('automation run owner notices', () => {
       // Once a current prompt appears in the run's own turn, it mails once.
       const ownPrompt = approvalPrompt('prompt-own', 'Run own tool', 'turn-item-1')
       harness.prompts = [otherTurnPrompt, staleGenPrompt, ownPrompt]
-      harness.emit({
-        kind: 'commit',
-        source: 'local',
-        journal: null,
-        commit: { publication: { items: [ownPrompt], cards: [] } }
-      })
+      harness.emit(commitPub([ownPrompt]))
       await flushMicrotasks()
 
       expect(
@@ -368,19 +354,11 @@ describe('automation run owner notices', () => {
       expect(getByIdSpy).toHaveBeenCalledTimes(1)
 
       for (let i = 0; i < 100; i += 1) {
-        harness.emit({
-          kind: 'commit',
-          source: 'local',
-          journal: null,
-          commit: {
-            publication: {
-              items: [
-                { itemId: `msg-${i}`, body: { kind: 'message', role: 'assistant', blocks: [] } }
-              ],
-              cards: []
-            }
-          }
-        })
+        harness.emit(
+          commitPub([
+            { itemId: `msg-${i}`, body: { kind: 'message', role: 'assistant', blocks: [] } }
+          ])
+        )
       }
       await flushMicrotasks()
       expect(harness.currentWorkCalls).toBe(1)
@@ -388,19 +366,11 @@ describe('automation run owner notices', () => {
 
       // Control: resolving the prompt clears hasPendingPrompt and re-arms the quiet timer.
       harness.prompts = []
-      harness.emit({
-        kind: 'commit',
-        source: 'local',
-        journal: null,
-        commit: {
-          publication: {
-            items: [
-              { itemId: 'prompt-1', body: { kind: 'approval', resolution: { state: 'approved' } } }
-            ],
-            cards: []
-          }
-        }
-      })
+      harness.emit(
+        commitPub([
+          { itemId: 'prompt-1', body: { kind: 'approval', resolution: { state: 'approved' } } }
+        ])
+      )
       await flushMicrotasks()
       await vi.advanceTimersByTimeAsync(AUTOMATION_RUN_QUIET_MS)
       await flushMicrotasks()
