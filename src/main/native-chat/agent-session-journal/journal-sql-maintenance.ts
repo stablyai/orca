@@ -40,12 +40,19 @@ import {
   discardJournalDomainImportPage,
   type JournalDomainImportDiscard
 } from './journal-domain-import-discard'
-import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
+import {
+  discardForgottenJournalChatPage,
+  readForgottenJournalChats
+} from './journal-forgotten-chats'
+import { readDeletedChats } from './journal-deleted-chats'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
-import { settleJournalLegacyCompare } from './database/journal-legacy-compare'
+import {
+  pendingJournalLegacyCompares,
+  settleJournalLegacyCompare
+} from './database/journal-legacy-compare'
 import { recordJournalLegacyCopyFailure } from './database/journal-legacy-copies'
 import {
   cutJournalConnectorReplies,
@@ -197,12 +204,23 @@ export function applyJournalSqlMaintenance(
       return rekeyWslDriveUncChats(db, operation.worktreeIds)
     case 'records-install': {
       const records = installAgentSessionStoreRows(db)
+      const deletedChats = readDeletedChats(db)
+      const emptyForStartupMaintenance =
+        records.records.size === 0 &&
+        records.unreadableRecords.size === 0 &&
+        deletedChats.length === 0 &&
+        db.prepare('SELECT 1 FROM journal_retire_pending LIMIT 1').get() === undefined &&
+        db.prepare('SELECT 1 FROM journal_chat_state LIMIT 1').get() === undefined &&
+        readForgottenJournalChats(db, null).length === 0 &&
+        pendingJournalLegacyCompares(db, null).length === 0
       return {
         kind: 'records',
         records: {
           ...records,
           sessionTabs: records.sessionTabs?.entries() ?? null,
-          backgroundSessions: storedAgentSessionBackground(records.sessionTabs)
+          backgroundSessions: storedAgentSessionBackground(records.sessionTabs),
+          deletedChats,
+          emptyForStartupMaintenance
         }
       }
     }

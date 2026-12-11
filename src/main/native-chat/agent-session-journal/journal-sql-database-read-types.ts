@@ -19,6 +19,10 @@ import type { JournalStoredOutputPreparedRow } from './journal-stored-output-ove
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  /** Populated by `records-install` on the open writer so startup avoids spawning a reader utility process. */
+  deletedChats?: DeletedChat[]
+  /** True when the domain DB has zero conversations, tombstones, retired heads, forgotten chats, or legacy compares. */
+  emptyForStartupMaintenance?: boolean
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */

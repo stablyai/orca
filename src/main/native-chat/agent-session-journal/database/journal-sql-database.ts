@@ -1,6 +1,7 @@
 import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
+import type { DeletedChat } from '../../chat-deletion/deleted-chats'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
@@ -17,6 +18,7 @@ import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
+import * as journalEmptyImport from './journal-empty-import-header'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
@@ -36,6 +38,8 @@ export class JournalSqlDatabase {
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
   private closing: Promise<void> | undefined
   private closed = false
+  private installedDeletedChats: DeletedChat[] | undefined
+  private emptyAtInstall = false
 
   private constructor(
     private readonly writer: JournalSqlOwner,
@@ -97,9 +101,16 @@ export class JournalSqlDatabase {
     this.writer.fault(error)
   }
 
-  /** The installed record-store slot owns maintenance, including before chat-host construction. */
   startMaintenance(): Promise<void> {
-    return this.readOnly || this.closed ? Promise.resolve() : this.maintenance.start()
+    return this.readOnly || this.closed
+      ? Promise.resolve()
+      : this.maintenance.start(this.emptyAtInstall ? { skipInitialSweep: true } : undefined)
+  }
+
+  consumeInstalledDeletedChats(): DeletedChat[] | null {
+    const cached = this.installedDeletedChats
+    this.installedDeletedChats = undefined
+    return cached ?? null
   }
 
   stopMaintenance(): void {
@@ -176,7 +187,15 @@ export class JournalSqlDatabase {
   }
 
   private restoreRecordTabs(stored: JournalSqlStoredRecords): LoadedAgentSessionStoreState {
-    const { backgroundSessions, sessionTabs, ...records } = stored
+    const {
+      backgroundSessions,
+      sessionTabs,
+      deletedChats,
+      emptyForStartupMaintenance,
+      ...records
+    } = stored
+    this.installedDeletedChats = deletedChats ?? this.installedDeletedChats
+    this.emptyAtInstall = emptyForStartupMaintenance ?? this.emptyAtInstall
     return {
       ...records,
       sessionTabs: sessionTabs && agentSessionTabTableFromStored(sessionTabs, backgroundSessions)
@@ -230,21 +249,7 @@ export class JournalSqlDatabase {
       if (epoch === null) {
         const founded = await this.writer.maintain({
           kind: 'import-finish',
-          header: {
-            sessionId: identity.sessionId,
-            workspaceId: identity.workspaceId,
-            epoch: randomUUID(),
-            head: {
-              lastSequence: 0,
-              highestFence: 0,
-              contextBoundary: 0,
-              lastActivityAt: 0,
-              derivedTurnItemId: null,
-              historyOrigin: null,
-              queueFailureBoundary: 0,
-              queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
-            }
-          }
+          header: journalEmptyImport.createEmptyJournalImportHeader(identity)
         })
         if (typeof founded !== 'string') {
           throw new Error('founded journal has no physical epoch')
@@ -263,16 +268,10 @@ export class JournalSqlDatabase {
           throw error
         }
       }
-      const head = await this.readers.point({
-        sessionId: identity.sessionId,
-        operation: { kind: 'metadata' }
-      })
-      if (head.kind !== 'metadata') {
-        throw new Error('journal reader returned no opening head')
+      return {
+        target,
+        commit: await journalEmptyImport.readPendingOpenHeadCommit(this.readers, identity.sessionId)
       }
-      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
-      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
-      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
     })
   }
 
