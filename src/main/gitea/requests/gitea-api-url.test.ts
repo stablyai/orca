@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from './gitea-api-url'
 import { giteaGetJsonAtBase, resolveGiteaAuth } from './gitea-request'
 import { parseGiteaRepoRef } from '../repository-ref'
+import { setMainHttpClient } from '../../network/http-client'
 
 const { serverForRepo } = vi.hoisted(() => ({ serverForRepo: vi.fn() }))
 vi.mock('../servers/gitea-server-store', () => ({
@@ -10,7 +11,7 @@ vi.mock('../servers/gitea-server-store', () => ({
 
 afterEach(() => {
   vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.clearAllMocks()
 })
 
@@ -137,19 +138,19 @@ describe('Gitea credential destinations', () => {
 
   it('refuses redirects when sending a token', async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ login: 'tester' }))
-    vi.stubGlobal('fetch', fetchMock)
+    setMainHttpClient({ fetch: fetchMock, proxySession: () => null })
     await giteaGetJsonAtBase('https://git.example.com/api/v1', '/user', { token: 'test-token' })
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(URL),
+      expect.any(String),
       expect.objectContaining({ redirect: 'error' })
     )
   })
 
   it('surfaces permission failures for task reads while preserving optional lookups', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(async () => new Response('', { status: 403 }))
-    )
+    setMainHttpClient({
+      fetch: vi.fn().mockImplementation(async () => new Response('', { status: 403 })),
+      proxySession: () => null
+    })
     await expect(
       giteaGetJsonAtBase('https://git.example.com/api/v1', '/user', {}, true)
     ).rejects.toThrow('HTTP 403')
