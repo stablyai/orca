@@ -47,9 +47,6 @@ function tabIdRule(kind: string): 'terminal' | 'kept' {
   return rule
 }
 
-/** The handle session.tabs gives a server terminal tab's pane; null while it has none. */
-export type ServerTerminalHandleOf = (hostTabId: string, leafId: string) => string | null
-
 /** Whether a bound pane without a handle still waits for one; false once that wait ran out. */
 export type AwaitsServerPaneHandle = (hostTabId: string, leafId: string) => boolean
 
@@ -117,9 +114,7 @@ function desktopPane(
   pane: PublishedPane,
   hostTabId: string,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf,
-  awaitsHandle: AwaitsServerPaneHandle,
-  usesFrameHandles: boolean
+  awaitsHandle: AwaitsServerPaneHandle
 ): PublishedPane {
   const { ptyId, ptyGeneration, terminalHandle, ...rest } = pane
   if (terminalHandle) {
@@ -134,22 +129,8 @@ function desktopPane(
   }
   // Bounded wait when a live/bind-first PTY has ptyId without a handle yet; expires after SERVER_HANDLE_WAIT_MS
   // so dead persisted PTYs after reboot still become startable without spawning duplicates on live PTYs.
-  if (usesFrameHandles) {
-    if (rest.status !== undefined) {
-      return rest
-    }
-    return awaitsHandle(hostTabId, pane.leafId) ? { status: 'starting', ...rest } : rest
-  }
-  const handle = handleOf(hostTabId, pane.leafId)
-  // Why starting: the server's terminal exists, so the pane waits for its handle (holding typed keys) instead of
-  // creating one. The server's own status (a sleeping pane whose terminal died) wins: it says how the pane starts.
-  // The wait is bounded so a terminal that died without a status cannot hold the pane forever.
-  if (handle) {
-    return {
-      ...rest,
-      ptyId: toRemoteRuntimePtyId(handle, environmentId),
-      ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
-    }
+  if (rest.status !== undefined) {
+    return rest
   }
   return awaitsHandle(hostTabId, pane.leafId) ? { status: 'starting', ...rest } : rest
 }
@@ -159,9 +140,7 @@ function desktopTab(
   layout: PublishedWorkspaceLayout,
   host: ExecutionHostId,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf,
-  awaitsHandle: AwaitsServerPaneHandle,
-  usesFrameHandles: boolean
+  awaitsHandle: AwaitsServerPaneHandle
 ): PublishedTab {
   const terminal = tabIdRule(tab.kind) === 'terminal'
   return {
@@ -189,14 +168,7 @@ function desktopTab(
           terminal: {
             ...tab.terminal,
             panes: tab.terminal.panes.map((pane) =>
-              desktopPane(
-                pane,
-                tab.entityId,
-                environmentId,
-                handleOf,
-                awaitsHandle,
-                usesFrameHandles
-              )
+              desktopPane(pane, tab.entityId, environmentId, awaitsHandle)
             )
           }
         }
@@ -208,9 +180,7 @@ function desktopTab(
 export function serverLayoutForDesktop(
   layout: PublishedWorkspaceLayout,
   environmentId: string,
-  handleOf: ServerTerminalHandleOf = () => null,
-  awaitsHandle: AwaitsServerPaneHandle = () => true,
-  usesFrameHandles = false
+  awaitsHandle: AwaitsServerPaneHandle = () => true
 ): PublishedWorkspaceLayout {
   const host = toRuntimeExecutionHostId(environmentId)
   const terminalEntityByTabId = new Map(
@@ -225,9 +195,7 @@ export function serverLayoutForDesktop(
   return {
     ...layout,
     groups: layout.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
-    tabs: layout.tabs.map((tab) =>
-      desktopTab(tab, layout, host, environmentId, handleOf, awaitsHandle, usesFrameHandles)
-    ),
+    tabs: layout.tabs.map((tab) => desktopTab(tab, layout, host, environmentId, awaitsHandle)),
     editorFiles: layout.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
     browserTabs: layout.browserTabs
   }

@@ -1,13 +1,12 @@
 // Translate server layout IDs into existing mirror IDs without remount; layout.apply uses the inverse rules.
-// layout.remoteClient.v1 frames supply terminalHandle directly; older servers bind each (host tab, leaf) from session.tabs.
+// layout.remoteClient.v1 frames supply terminalHandle directly.
 
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
   serverLayoutForDesktop,
-  serverTabIdOf,
-  type ServerTerminalHandleOf
+  serverTabIdOf
 } from '../../../../../shared/workspace-layout/published-layout/server-layout-ids'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
@@ -22,7 +21,7 @@ import type {
   WorkspaceLayoutRecordsFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
-export { serverLayoutForDesktop, serverTabIdOf, type ServerTerminalHandleOf }
+export { serverLayoutForDesktop, serverTabIdOf }
 
 /** One server stream's frames under desktop ids, and the changes a new terminal handle makes. */
 export type ServerLayoutFrameTranslator = {
@@ -44,11 +43,8 @@ export type ServerLayoutFrameTranslator = {
 /** Retain server workspace copies and re-diff under desktop IDs; group/tab references depend on records a single delta may omit. */
 export function createServerLayoutFrameTranslator(
   environmentId: string,
-  handleOf: (worktreeId: string) => ServerTerminalHandleOf,
-  now: () => number = Date.now,
-  options?: { readonly usesFrameHandles?: boolean }
+  now: () => number = Date.now
 ): ServerLayoutFrameTranslator {
-  const usesFrameHandles = options?.usesFrameHandles === true
   const server = new Map<string, PublishedWorkspaceLayout>()
   const handleWaits = createServerHandleWaits(now)
   /** The server's copy without the tabs this desktop never draws, which `desktop` maps one to one. */
@@ -60,13 +56,7 @@ export function createServerLayoutFrameTranslator(
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
     const drawn = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
     const wait = handleWaits.begin(key)
-    const translated = serverLayoutForDesktop(
-      drawn,
-      environmentId,
-      handleOf(layout.worktreeId),
-      wait.awaitsHandle,
-      usesFrameHandles
-    )
+    const translated = serverLayoutForDesktop(drawn, environmentId, wait.awaitsHandle)
     wait.end()
     const entry = { layout: translated, index: indexPublishedLayout(translated) }
     server.set(key, layout)

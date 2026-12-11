@@ -40,7 +40,6 @@ import {
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { mirroredTerminalHandle } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 
 type FramesStore = {
   getState: () => AppState
@@ -60,13 +59,7 @@ function openServerFrames(
   inherited: ReadonlySet<string>,
   onRefused: () => void
 ): ServerLayoutStreamHandle {
-  const translator = createServerLayoutFrameTranslator(
-    environmentId,
-    (worktreeId) => (hostTabId, leafId) =>
-      mirroredTerminalHandle(environmentId, worktreeId, hostTabId, leafId),
-    Date.now,
-    { usesFrameHandles: true }
-  )
+  const translator = createServerLayoutFrameTranslator(environmentId)
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
   let gated = inherited
@@ -160,12 +153,7 @@ function openServerFrames(
     }
   }
 
-  const handleWaitTimer = followServerHandles(
-    environmentId,
-    translator,
-    (frame) => sync.receive(frame),
-    { listenMirroredHandles: false }
-  )
+  const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'local' },
     positionKey: environmentId,

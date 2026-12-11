@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { serverLayoutApplyFor } from './server-layout-apply'
@@ -27,9 +27,8 @@ function desktopPanes(layout: PublishedWorkspaceLayout | undefined) {
 
 describe('server layout frames: a bound server pane whose handle has not arrived', () => {
   // Shown unbound, the pane would create its own terminal and drop the keys typed into it (C5-L312).
-  it('waits as starting, then binds the handle session.tabs gives it', () => {
-    let handle: string | null = null
-    const translator = createServerLayoutFrameTranslator(ENV, () => () => handle)
+  it('waits as starting, then binds the terminalHandle the server frame delivers', () => {
+    const translator = createServerLayoutFrameTranslator(ENV)
     const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
     const snapshot: WorkspaceLayoutChangeFrame = {
       type: 'snapshot',
@@ -42,16 +41,23 @@ describe('server layout frames: a bound server pane whose handle has not arrived
       { leafId: LEAF_ID, status: 'starting' }
     ])
 
-    handle = 'term_1'
-    expect(translator.rebind(WT)).not.toBeNull()
-    const next = translator.translate({ type: 'workspace', key: WT, layout: server })
+    const bound = serverLayout([
+      {
+        ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty'),
+        terminal: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          panes: [{ leafId: LEAF_ID, ptyId: 'server-pty', terminalHandle: 'term_1' }]
+        }
+      }
+    ])
+    const next = translator.translate({ type: 'workspace', key: WT, layout: bound })
     expect(next.type === 'workspace' && desktopPanes(next.layout)).toEqual([
       { leafId: LEAF_ID, ptyId: toRemoteRuntimePtyId('term_1', ENV) }
     ])
   })
 
   it('keeps the server status of a pane whose saved terminal died', () => {
-    const translator = createServerLayoutFrameTranslator(ENV, () => () => null)
+    const translator = createServerLayoutFrameTranslator(ENV)
     const tab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')
     const sleeping = {
       ...tab,
@@ -72,11 +78,7 @@ describe('server layout frames: a bound server pane whose handle has not arrived
 
   it('stops waiting once a slept or exited terminal never gets a handle', () => {
     let clock = 1_000
-    const translator = createServerLayoutFrameTranslator(
-      ENV,
-      () => () => null,
-      () => clock
-    )
+    const translator = createServerLayoutFrameTranslator(ENV, () => clock)
     const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
     const drawn = translator.translate({ type: 'workspace', key: WT, layout: server })
     expect(drawn.type === 'workspace' && desktopPanes(drawn.layout)).toEqual([
@@ -93,11 +95,7 @@ describe('server layout frames: a bound server pane whose handle has not arrived
 
   it('still reports the deadline of a wait that ran out before anything redrew it', () => {
     let clock = 1_000
-    const translator = createServerLayoutFrameTranslator(
-      ENV,
-      () => () => null,
-      () => clock
-    )
+    const translator = createServerLayoutFrameTranslator(ENV, () => clock)
     const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
     translator.translate({ type: 'workspace', key: WT, layout: server })
     // The timer is rescheduled (a handle change elsewhere) only after the deadline passed.
@@ -194,11 +192,7 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
   })
   it('expires an unbound dead-PTY server pane to startable after SERVER_HANDLE_WAIT_MS on an old desktop', () => {
     let clock = 1_000
-    const translator = createServerLayoutFrameTranslator(
-      ENV,
-      () => () => null,
-      () => clock
-    )
+    const translator = createServerLayoutFrameTranslator(ENV, () => clock)
     const rebootLayout = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-ghost')])
     const snap = translator.translate({
       type: 'snapshot',
@@ -226,13 +220,7 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
 
   it('consumes PublishedPane.terminalHandle directly and uses a bounded wait when ptyId has no handle yet on layout.remoteClient.v1 frames (S3)', () => {
     let clock = 5_000
-    const handleLookup = vi.fn(() => 'should-not-be-called')
-    const translator = createServerLayoutFrameTranslator(
-      ENV,
-      () => handleLookup,
-      () => clock,
-      { usesFrameHandles: true }
-    )
+    const translator = createServerLayoutFrameTranslator(ENV, () => clock)
     const withHandle = serverLayout([
       {
         ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
@@ -254,7 +242,6 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
         { leafId: LEAF_ID, ptyId: toRemoteRuntimePtyId('live-handle-1', ENV) }
       ])
     }
-    expect(handleLookup).not.toHaveBeenCalled()
     expect(translator.handleWaitDeadline()).toBeNull()
 
     // S3: pane with ptyId but no terminalHandle yet draws starting (preventing duplicate terminal spawn)
@@ -272,7 +259,6 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
         { leafId: LEAF_ID, status: 'starting' }
       ])
     }
-    expect(handleLookup).not.toHaveBeenCalled()
     expect(translator.handleWaitDeadline()).toBe(5_000 + SERVER_HANDLE_WAIT_MS)
 
     clock += SERVER_HANDLE_WAIT_MS

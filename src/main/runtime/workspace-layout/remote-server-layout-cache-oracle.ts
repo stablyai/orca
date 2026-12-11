@@ -45,13 +45,7 @@ export function verifyRemoteDesktopTranslation(
       formatOracleMismatch('RemoteServerLayoutCache.desktop', key, ['missing raw layout'])
     )
   }
-  const expectedPublished = serverLayoutForDesktop(
-    raw,
-    cache.environmentId,
-    () => null,
-    () => false,
-    true
-  )
+  const expectedPublished = serverLayoutForDesktop(raw, cache.environmentId, () => false)
   const expected: DesktopTranslatedLayout = {
     published: expectedPublished,
     layout: workspaceLayoutFromPublished(expectedPublished)

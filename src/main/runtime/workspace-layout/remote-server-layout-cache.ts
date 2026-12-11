@@ -142,13 +142,7 @@ export class RemoteServerLayoutCache {
     }
     let cached = this.desktop.get(key)
     if (!cached) {
-      const published = serverLayoutForDesktop(
-        raw,
-        this.environmentId,
-        () => null,
-        () => false,
-        true
-      )
+      const published = serverLayoutForDesktop(raw, this.environmentId, () => false)
       cached = { published, layout: workspaceLayoutFromPublished(published) }
       this.desktop.set(key, cached)
     }

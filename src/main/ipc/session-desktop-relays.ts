@@ -137,24 +137,12 @@ function fenceRelayHostWrite(
   }
 }
 
-/** The desktop window's relay ids go through main, which changes only the keys the window owns.
- *  Returns the per-call applier the entries patch uses for relay ids that ride with it. */
+/** The desktop window's relay ids go through main, which changes only the keys the window owns. */
 export function registerDesktopRelayHandlers(
   store: RelayStore,
   isFenced: (hostId: string) => boolean,
   ownership?: DesktopRelayOwnershipGate
-): (hostIds: readonly ExecutionHostId[]) => DesktopRelayHostApply {
-  const applyRelayHost: DesktopRelayHostApply = (hostId, host, base) => {
-    const { patch, refused, changedTabIds } = applyDesktopRelayWrite(base, host, () => ({}))
-    // Never materialize a partition just to record that it holds nothing.
-    const kept =
-      patch && (patch.remoteSessionIdsByTabId || store.hasWorkspaceSessionHost(hostId))
-        ? patch
-        : null
-    return { patch: kept, changedTabIds, refused, stored: () => {} }
-  }
-  const relayApplier = (_hostIds: readonly ExecutionHostId[]): DesktopRelayHostApply =>
-    applyRelayHost
+): void {
   // Answering proves this main registered the apply handler; older mains reject the probe.
   ipcMain.handle('session:desktop-relays-version', () => DESKTOP_RELAY_WRITE_VERSION)
 
@@ -180,7 +168,6 @@ export function registerDesktopRelayHandlers(
         result.skipped.push(...hostIds)
         return result
       }
-      const apply = relayApplier(hostIds)
       for (const [index, { hostId: _rawHostId, ...rawHost }] of hosts.entries()) {
         const hostId = hostIds[index]!
         if (isFenced(hostId)) {
@@ -189,13 +176,21 @@ export function registerDesktopRelayHandlers(
         }
         const storedSession = store.getWorkspaceSession(hostId)
         const host = fenceRelayHostWrite(storedSession, hostId, rawHost, senderWindowKey, ownership)
-        const { patch, refused, changedTabIds, stored } = apply(hostId, host, storedSession)
+        const { patch, refused, changedTabIds } = applyDesktopRelayWrite(
+          storedSession,
+          host,
+          () => ({})
+        )
+        // Never materialize a partition just to record that it holds nothing.
+        const kept =
+          patch && (patch.remoteSessionIdsByTabId || store.hasWorkspaceSessionHost(hostId))
+            ? patch
+            : null
         if (refused) {
           result.refused.push(hostId)
         }
-        if (patch) {
-          store.patchWorkspaceSessionRelays(patch, hostId, changedTabIds)
-          stored()
+        if (kept) {
+          store.patchWorkspaceSessionRelays(kept, hostId, changedTabIds)
           result.applied.push(hostId)
         } else {
           result.unchanged.push(hostId)
@@ -204,5 +199,4 @@ export function registerDesktopRelayHandlers(
       return result
     }
   )
-  return relayApplier
 }

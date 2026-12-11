@@ -73,7 +73,7 @@ export function applyWebSessionTabsSnapshotWithContext(
     )
     return identityPatch.agentSenderPublicationsByHost ? { ...patch, ...identityPatch } : patch
   }
-  // Interim (ledger L240): from here on only for a server without `layout.intents.v1`, until the
+  // Interim (ledger L240): from here on only for a server without `layout.remoteClient.v1`, until the
   // Phase 2 server cutoff retires the mirror's tab ids, close and focus intents.
   const base = prepareWebSessionTabsSnapshotBase(
     state,
