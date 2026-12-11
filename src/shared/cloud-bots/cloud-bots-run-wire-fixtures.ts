@@ -145,7 +145,8 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
   MergeTaskRequest: [req({ when: 'checks_pass' }), req({ when: 'now' })],
   MergeTaskResponse: [
     { intent: mergeIntent },
-    { intent: { ...mergeIntent, state: 'merged', blockers: [], mergeSha: SHA_BASE } }
+    { intent: { ...mergeIntent, state: 'merged', blockers: [], mergeSha: SHA_BASE } },
+    { intent: { ...mergeIntent, source: 'app' } }
   ],
   ReverifyMergeRequest: [req()],
   ReverifyMergeResponse: [{ intent: { ...mergeIntent, state: 'pending', blockers: [] } }],
