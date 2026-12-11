@@ -96,7 +96,9 @@ export function formatWorkerRead(
   const output =
     value.source === 'terminal'
       ? value.terminal.tail.join('\n')
-      : value.transcript.messages.map(formatWorkerTranscriptMessage).join('\n\n')
+      : value.transcript.messages
+          .flatMap((message) => formatWorkerTranscriptMessage(message) ?? [])
+          .join('\n\n')
   if (output) {
     return `${details}\n\n${output}`
   }

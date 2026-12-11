@@ -169,13 +169,13 @@ export type WslMoveProjectUpdate = Readonly<Record<string, unknown>> & {
   readonly lastActivityAt?: number
 }
 
-// Activity/read clears are passive; bare isUnread:true is an explicit user edit.
+// Activity stamps and read clears are passive; an unread raise must refuse, never vanish.
 export function isPassiveWorkspaceUpdate(updates: WslMoveProjectUpdate): boolean {
   const keys = Object.keys(updates)
   if (keys.length === 0 || !keys.every((key) => PASSIVE_WORKSPACE_UPDATE_KEYS.has(key))) {
     return false
   }
-  return 'lastActivityAt' in updates || updates.isUnread === false
+  return updates.isUnread !== true && ('lastActivityAt' in updates || updates.isUnread === false)
 }
 
 /** Only local projects move; same-ID remote projects are independent. */
@@ -349,6 +349,11 @@ export function wslMoveHostDistro(ref: WslMoveProjectRef | null): string | null 
 
 export function isWslMoveWorkspaceHostOwned(workspaceId: string): boolean {
   return wslMoveHostDistro(wslMoveProjectRefForWorkspace(workspaceId)) !== null
+}
+
+/** A retained local row of a project a committed move gave to its WSL host; its Git runs there. */
+export function isWslMoveRepoHostOwned(repo: HostedRow & { id: string }): boolean {
+  return isLocalWslMoveRow(repo) && wslMoveHostDistro({ repoId: repo.id }) !== null
 }
 
 export function isLocalWslMoveRow(row: HostedRow): boolean {

@@ -1,6 +1,6 @@
-// Indexed open-item reads by chat so handover never scans closed history or unrelated chats.
+// Indexed item reads by chat so handover and finished-chat close never scan unrelated chats.
 import type SyncDatabase from '../sqlite/sync-database'
-import { itemRecordOf } from './bot-items-rows'
+import { itemRecordOf, optionalInteger, text } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
 const COLS = 'owner_bot_id, chat_id, last_activity_at, number, uid'
@@ -76,4 +76,40 @@ export function readOpenChatBotItems(
     ? `SELECT i.* FROM open_chat_items AS o JOIN items AS i ON i.uid = o.uid WHERE o.owner_bot_id = ? AND o.chat_id IN (SELECT value FROM json_each(?)) ORDER BY o.last_activity_at DESC, o.number DESC LIMIT ?`
     : `SELECT * FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled') ORDER BY last_activity_at DESC, number DESC LIMIT ?`
   return { items: db.prepare(pageSql).all(botId, cj, limit).map(itemRecordOf), total }
+}
+
+/** Which of `chatIds` hold an open item of `botId`'s (by `idx_items_owner_chat`), and when each
+ *  one's newest closed item closed. */
+export function readChatsHoldingItems(
+  db: SyncDatabase,
+  canMutate: boolean,
+  botId: string,
+  chatIds: readonly string[]
+): { withOpenItems: string[]; lastClosedAt: Record<string, number> } {
+  if (chatIds.length === 0) {
+    return { withOpenItems: [], lastClosedAt: {} }
+  }
+  const cj = JSON.stringify(chatIds)
+  const openSql = ensureOpenChatItems(db, canMutate)
+    ? `SELECT DISTINCT chat_id FROM open_chat_items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))`
+    : `SELECT DISTINCT chat_id FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled')`
+  const closed = db
+    .prepare(
+      `SELECT chat_id, MAX(closed_at) AS closed_at FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) GROUP BY chat_id`
+    )
+    .all(botId, cj)
+  const lastClosedAt: Record<string, number> = {}
+  for (const row of closed) {
+    const at = optionalInteger(row, 'closed_at')
+    if (at !== null) {
+      lastClosedAt[text(row, 'chat_id')] = at
+    }
+  }
+  return {
+    withOpenItems: db
+      .prepare(openSql)
+      .all(botId, cj)
+      .map((row) => text(row, 'chat_id')),
+    lastClosedAt
+  }
 }

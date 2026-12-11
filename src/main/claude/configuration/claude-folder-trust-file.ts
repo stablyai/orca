@@ -6,7 +6,15 @@ import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/wind
 import { runSerializedForClaudeConfig, underClaudeConfigLock } from './claude-global-config-lock'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+
+export {
+  claudeGlobalConfigCandidates,
+  resolveClaudeGlobalConfigFile,
+  shouldPreferLegacyClaudeConfig,
+  type ClaudeConfigFileStat
+} from './claude-folder-trust-file-async'
 
 export type ClaudeTrustPathStyle = 'posix' | 'win32'
 
@@ -17,11 +25,6 @@ export type ClaudeFolderTrustOutcome =
   | 'locked'
   | 'unreadable'
 
-type ClaudeConfigEnv = {
-  CLAUDE_CONFIG_DIR?: string
-  CLAUDE_CODE_CUSTOM_OAUTH_URL?: string
-}
-
 function pathApi(style: ClaudeTrustPathStyle): typeof posix {
   return style === 'win32' ? win32 : posix
 }
@@ -30,23 +33,6 @@ function pathApi(style: ClaudeTrustPathStyle): typeof posix {
 export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle): string {
   const normalized = pathApi(style).normalize(folderPath.normalize('NFC'))
   return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
-}
-
-/** Claude prefers legacy .config.json, then .claude.json under CLAUDE_CONFIG_DIR or home. */
-export function resolveClaudeGlobalConfigFile(args: {
-  env: ClaudeConfigEnv
-  homeDir: string
-  style: ClaudeTrustPathStyle
-  exists: (filePath: string) => boolean
-}): string {
-  const { join } = pathApi(args.style)
-  const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
-  const legacyFile = join(legacyDir, '.config.json')
-  if (args.exists(legacyFile)) {
-    return legacyFile
-  }
-  const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''
-  return join(args.env.CLAUDE_CONFIG_DIR || args.homeDir, `.claude${suffix}.json`)
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -115,7 +101,7 @@ async function readConfigAt(
 
 async function readConfigObject(target: string): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(target, 'utf-8'))
+    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(target, 'utf-8'))
     return isPlainObject(parsed) ? parsed : null
   } catch {
     return null

@@ -2,6 +2,11 @@ import { relativePathInsideRoot } from '../../../../shared/file-access/cross-pla
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { hasDotPathSegment } from '../../../../shared/agent-task-groups/agent-task-group-folder-path'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  isLocalBotHomeDirectory,
+  lookupFolderWorkspace
+} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 
 /** A floating workspace, or a create that names a folder, runs where this resolves; others need no pin. */
 export async function launchDirectoryForCreate(
@@ -39,4 +44,15 @@ export function launchDirectoryInsideWorkspace(
     return floating ? workspacePath : undefined
   }
   return requested
+}
+
+/** A local bot's home folder, where its chats run when no requested folder or floating root applies. */
+export function localBotHomeLaunchDirectory(
+  store: Parameters<typeof lookupFolderWorkspace>[0],
+  worktree: string
+): string | undefined {
+  const folderId = folderIdOfSelector(worktree)
+  const folder = folderId ? lookupFolderWorkspace(store, folderId) : undefined
+  const home = folder && !folder.connectionId ? folder.folderPath : undefined
+  return isLocalBotHomeDirectory(home) ? home : undefined
 }

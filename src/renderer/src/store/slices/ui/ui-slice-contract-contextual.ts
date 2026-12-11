@@ -50,6 +50,7 @@ export type UISliceContextual = {
     | 'quick-open'
     | 'worktree-palette'
     | 'workspace-cleanup'
+    | 'workspace-cleanup-setup'
     | 'project-added'
     | 'worktree-visibility'
     | 'setup-guide'

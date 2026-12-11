@@ -139,10 +139,11 @@ export async function finalizeDeletedRollout(args: {
   protectedRoots: readonly ProtectedRoot[]
   references: CodexRolloutHistoryReferences | null
   released: RolloutWaitKey[]
+  releaseSpawn?: boolean
 }): Promise<void> {
   if ((await readNames(args.names)).length === 0) {
     const f = await args.references?.forget(args.rolloutId, args.threadId)
-    if (args.threadId && args.rolloutId === args.threadId) {
+    if (args.releaseSpawn !== false && args.threadId && args.rolloutId === args.threadId) {
       args.released.push(`spawn:${args.threadId}`)
     }
     if (f?.base) {
@@ -218,15 +219,14 @@ export async function unlinkVerifiedRolloutNames(args: {
     if (!state) {
       continue
     }
-    const targetReconciled =
-      !original.isHardLink &&
-      original.content !== null &&
-      args.reconciledContents?.has(original.content) === true
-    if (
-      targetReconciled
-        ? state.content !== null || state.entryVersion !== original.entryVersion
-        : state.version !== args.versions.get(name.path)
-    ) {
+    const unchanged =
+      state.version === args.versions.get(name.path) ||
+      (!original.isHardLink &&
+        original.content !== null &&
+        args.reconciledContents?.has(original.content) === true &&
+        state.content === null &&
+        state.entryVersion === original.entryVersion)
+    if (!unchanged) {
       return { removed, outcome: 'changedMidCheck' }
     }
     if (await args.isOpen()) {
