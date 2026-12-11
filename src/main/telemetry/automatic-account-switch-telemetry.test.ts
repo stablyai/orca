@@ -681,38 +681,42 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       provider: 'claude' | 'codex',
       cut: HostUsageLimitCut
     ) => {
+      const hostStub = {
+        store: {
+          hostId,
+          getRecord: (id: string) =>
+            id === sessionId
+              ? {
+                  provider,
+                  location: { executionHostId: hostId, workspaceId: 'ws-1', wslDistro: null }
+                }
+              : null,
+          listVisibleSessionIds: () => [sessionId],
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: (id: string) => id === sessionId,
+          isSessionInBackground: () => false
+        },
+        usageLimitAutoContinue: {
+          isEnabled: () => false,
+          isAutomaticAccountSwitchingOn: () => chatSwitchingOn,
+          isWorkspaceAsleep: () => false,
+          subscribe: () => () => {}
+        },
+        logger: { warn: vi.fn() }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal session entry for map membership check in limit_reached test.
+      const stubSession = {} as never
       const deps: UsageLimitSweepDeps = {
-        host: {
-          store: {
-            hostId,
-            getRecord: (id: string) =>
-              id === sessionId
-                ? {
-                    provider,
-                    location: { executionHostId: hostId, workspaceId: 'ws-1', wslDistro: null }
-                  }
-                : null,
-            listVisibleSessionIds: () => [sessionId],
-            listBackgroundSessionIds: () => [],
-            isSessionTabVisible: (id: string) => id === sessionId,
-            isSessionInBackground: () => false
-          },
-          usageLimitAutoContinue: {
-            isEnabled: () => false,
-            isAutomaticAccountSwitchingOn: () => chatSwitchingOn,
-            isWorkspaceAsleep: () => false,
-            subscribe: () => () => {}
-          },
-          logger: { warn: vi.fn() }
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host stub for limit_reached observation.
-        } as unknown as UsageLimitSweepDeps['host'],
-        sessions: new Map([[sessionId, {} as never]]),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host stub implementing only the methods read during limit_reached observation.
+        host: hostStub as unknown as UsageLimitSweepDeps['host'],
+        sessions: new Map([[sessionId, stubSession]]),
         readLoadedCut: async () => cut,
         readSavedCut: async () => cut,
         readUsageLimitCandidates: async () => [sessionId],
         readMigratedSavedCut: async () => ({ kind: 'read', cut }),
         serialize: async (_id, run) => run(),
         agentHasOpenWork: async () => false,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: send is never invoked when auto-continue is disabled in this test.
         send: async () => ({ ok: false, refusal: { reason: 'busy' } }) as never,
         publish: vi.fn(),
         now: () => NOW
