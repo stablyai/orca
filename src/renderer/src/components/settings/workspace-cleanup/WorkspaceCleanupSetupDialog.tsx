@@ -45,6 +45,7 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 import { workspaceCleanupRowKey } from './workspace-cleanup-workspace-line'
 
 const localOwner = { kind: 'local' } as const
+const framelessGroupClass = '-mx-1 rounded-none border-0 bg-transparent px-1 shadow-none'
 type Draft = {
   enabled: Partial<Record<WorkspaceCleanupRuleKey, boolean>>
   inactive?: WorkspaceCleanupRules['inactive']
@@ -114,16 +115,14 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
     }
   }, [kept, rows])
 
-  const toggleKeep = (row: WorkspaceCleanupPreviewRow): void => {
-    const key = workspaceCleanupRowKey(row)
+  const toggleKeep = (row: WorkspaceCleanupPreviewRow): void =>
     setKept((prev) => {
       const nextSet = new Set(prev)
-      if (!nextSet.delete(key)) {
-        nextSet.add(key)
+      if (!nextSet.delete(workspaceCleanupRowKey(row))) {
+        nextSet.add(workspaceCleanupRowKey(row))
       }
       return nextSet
     })
-  }
 
   const apply = (): void => {
     if (!applying && dirty) {
@@ -217,19 +216,18 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   }
 
   const openSettings = (): void => {
-    if (applying) {
-      return
+    if (!applying) {
+      const store = useAppStore.getState()
+      store.closeModal()
+      store.openSettingsTarget({
+        pane: 'workspace-cleanup',
+        repoId: null,
+        hostScope: localOwner,
+        sectionId: getSettingsTitleTargetId(getWorkspaceCleanupSettingsSearchParts().merged.title),
+        focusFirstControl: true
+      })
+      store.openSettingsPage()
     }
-    const store = useAppStore.getState()
-    store.closeModal()
-    store.openSettingsTarget({
-      pane: 'workspace-cleanup',
-      repoId: null,
-      hostScope: localOwner,
-      sectionId: getSettingsTitleTargetId(getWorkspaceCleanupSettingsSearchParts().merged.title),
-      focusFirstControl: true
-    })
-    store.openSettingsPage()
   }
 
   return (
@@ -264,7 +262,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 pb-4 scrollbar-sleek">
-          <SettingsGroup bodyClassName="-mx-1 rounded-none border-0 bg-transparent px-1 shadow-none">
+          <SettingsGroup bodyClassName={framelessGroupClass}>
             <WorkspaceCleanupRuleRows
               rules={next}
               botRule="hidden"
@@ -300,6 +298,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           <WorkspaceCleanupProtectionSection
             keepIgnoredFiles={next.keepWhen === 'any-local-files'}
             forceVisible
+            bodyClassName={framelessGroupClass}
             disabled={applying}
             onToggleKeepIgnoredFiles={() =>
               setDraft((prev) => ({

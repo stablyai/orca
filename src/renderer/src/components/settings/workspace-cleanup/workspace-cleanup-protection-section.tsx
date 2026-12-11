@@ -9,17 +9,22 @@ export function WorkspaceCleanupProtectionSection({
   keepIgnoredFiles,
   disabled,
   forceVisible,
+  bodyClassName,
   onToggleKeepIgnoredFiles
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
   forceVisible?: boolean
+  bodyClassName?: string
   onToggleKeepIgnoredFiles: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const search = getWorkspaceCleanupSettingsSearchParts()
   return (
-    <SettingsGroup title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}>
+    <SettingsGroup
+      title={t('components.settings.workspaceCleanup.protection.title', 'Protection')}
+      bodyClassName={bodyClassName}
+    >
       <SettingsRow
         label={t('components.settings.workspaceCleanup.protection.alwaysKeptLabel', 'Always kept')}
         description={t(
