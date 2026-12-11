@@ -2,7 +2,6 @@
 
 import { createDeltaLineage } from '../../collections/delta-lineage'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { SessionRefsIndex } from './workspace-layout-session-refs-cache'
 
 export const MAX_SESSION_PATCH_DELTA_CHAIN = 64
@@ -22,7 +21,7 @@ export function noteSlicedSessionPatch(
   keys: readonly string[],
   refs?: readonly string[]
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || next === previous) {
+  if (next === previous) {
     return
   }
   sessionPatchLineage.record(

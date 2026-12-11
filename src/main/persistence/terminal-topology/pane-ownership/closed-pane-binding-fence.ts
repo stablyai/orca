@@ -1,7 +1,6 @@
 // Layout-owner builds fence removed panes against late spawns that would recreate missing membership.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
@@ -108,9 +107,6 @@ export function fencedIfLayoutOwner<V>(
   fence: () => Fence | null,
   mutate: () => DurableProfileStateMutation<V>
 ): () => DurableProfileStateMutation<V> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return mutate
-  }
   return () => {
     const plan = fence()
     return plan ? fencingRemovedPanes(plan.sessions, plan.fences, mutate) : mutate()

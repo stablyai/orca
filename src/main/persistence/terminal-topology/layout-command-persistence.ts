@@ -34,7 +34,6 @@ import {
   isTerminalClose,
   keptOnWriteFailure
 } from './command-application/terminal-close-write-failure'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { isWriteBehindLayoutCommand } from './layout-command-write-behind'
 import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
 import { writeRestorable } from './command-application/restorable-write'
@@ -136,12 +135,11 @@ export class LayoutCommandPersistence {
         : commit()
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
-    const writeBehind =
-      ORCA_LAYOUT_OWNER_IS_MAIN && batchable && !run.durable && isWriteBehindLayoutCommand(command)
+    const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
     const applied: Promise<LayoutApplyOutcome> = writeBehind
       ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
-      : ORCA_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)
+      : context.writeLater && isTerminalClose(command)
         ? keptOnWriteFailure(
             (mutate) =>
               context.runtime.runDurableMutation(

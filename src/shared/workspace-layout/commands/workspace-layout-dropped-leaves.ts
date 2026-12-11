@@ -4,7 +4,6 @@ import {
   type ClosedTerminalPane
 } from '../terminal-surfaces/closed-terminal-panes'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { DroppedLeafReason } from '../workspace-layout-command-types'
 import { leafIdsOf } from './workspace-layout-command-steps'
 import {
@@ -107,7 +106,7 @@ export function runDroppedLeafStep(
   reason: DroppedLeafReason,
   now: number
 ): WorkspaceLayoutModel {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || before.workspaces === after.workspaces) {
+  if (before.workspaces === after.workspaces) {
     return after
   }
   return onDroppedLeaves(after, droppedLeavesOf(before, after), reason, now)

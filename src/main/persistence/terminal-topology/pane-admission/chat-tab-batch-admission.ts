@@ -5,7 +5,6 @@
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   CommandOf,
   LayoutRefusalCode
@@ -82,7 +81,7 @@ export function applyChatTabBatchToSession(
   views?: PartitionHeldLayout
 ): PaneLayoutChange<BatchedChatTabRefusal[]> {
   const testing = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
-  const forceFullLoad = !ORCA_LAYOUT_OWNER_IS_MAIN || (testing && isReplayingFullSlicedOracle())
+  const forceFullLoad = testing && isReplayingFullSlicedOracle()
   const initialCached =
     !forceFullLoad && steps.length > 1 ? cachedSessionRefsForSession(session, hostId) : null
 

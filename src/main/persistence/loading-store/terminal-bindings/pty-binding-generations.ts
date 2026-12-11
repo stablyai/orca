@@ -1,7 +1,6 @@
 // In-memory generations advance on bind, retirement or rollback, including same-ID respawns; moves/removals do not.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
 type GenerationRuntime = Pick<StoreRuntimeState, 'ptyBindingGenerations'>
@@ -23,9 +22,6 @@ export function bumpPtyBindingGeneration(
   hostId: WorkspaceSessionPartitionId,
   leafId: string
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   const key = generationKey(hostId, leafId)
   const next = (runtime.ptyBindingGenerations.get(key) ?? 0) + 1
   runtime.ptyBindingGenerations.set(key, next)

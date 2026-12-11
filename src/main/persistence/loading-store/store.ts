@@ -19,7 +19,6 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
@@ -144,7 +143,7 @@ export class Store {
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
+    if (!options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
       this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state

@@ -4,7 +4,6 @@ import {
   type WorkspaceSessionPartitionId
 } from '../../workspace-session/teammate-homes-session-partition'
 import { parseAppSshPtyId } from '../../remote-runtime/ssh/ssh-pty-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { isTerminalLeafId } from '../stable-pane-id'
 import type { TerminalPaneLayoutNode, TerminalTab } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
@@ -218,7 +217,7 @@ export function findTerminalBindingConflict(
     if (!isTerminalOwnerPartition(partition.hostId)) {
       continue
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !partitionMayHaveConflict(partition.session, binding)) {
+    if (!partitionMayHaveConflict(partition.session, binding)) {
       continue
     }
     for (const owner of collectTerminalLeafOwners(partition)) {

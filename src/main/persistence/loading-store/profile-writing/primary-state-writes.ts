@@ -29,7 +29,6 @@ import {
   shouldRetryFailedWriteBehind,
   trackAdmission
 } from './primary-state-write-behind'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
 import {
   MAX_DURABLE_MUTATION_BATCH_APPLY_MS,
@@ -106,7 +105,7 @@ export class PrimaryStateWriteOperations {
     if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && options && 'writeBehind' in options && options.writeBehind) {
+    if (options && 'writeBehind' in options && options.writeBehind) {
       return executeWriteBehindMutation({
         context,
         mutate,
@@ -121,16 +120,16 @@ export class PrimaryStateWriteOperations {
         this.runAdmittedMutationCallback(phase, callback, writtenOf),
       writeAsync: () => writePrimaryStateToDiskAsync(context)
     }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || (!options?.batchable && !keepOnWriteFailure)) {
-      const previousAdmission = ORCA_LAYOUT_OWNER_IS_MAIN ? context.admissionTail : undefined
+    if (!options?.batchable && !keepOnWriteFailure) {
+      const previousAdmission = context.admissionTail
       const write = enqueuePrimaryStateOperation(
         this,
         () => executeSingleDurableMutation(context, mutate, runner),
         previousAdmission
       )
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        trackAdmission(context, write)
-      }
+
+      trackAdmission(context, write)
+
       noteRequestWrite(write)
       return write
     }

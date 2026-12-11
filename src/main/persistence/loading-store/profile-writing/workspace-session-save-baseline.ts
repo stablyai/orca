@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isMainLayoutCacheOracleEnabled } from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
 import type {
@@ -70,7 +69,7 @@ export class WorkspaceSessionSaveBaseline {
     const previous = this.acknowledged.get(domain)
     // A whole save snapshots fresh, so an earlier in-place edit can never stay pinned in the baseline.
     const reused = mode === 'whole' ? undefined : previous
-    const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN && reused !== undefined
+    const reuseUnchanged = reused !== undefined
     const node = !isPlainContainer(value)
       ? undefined
       : content

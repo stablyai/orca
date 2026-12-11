@@ -9,7 +9,6 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { enqueueWrite, scheduleWriteBehindFlush } from './primary-state-writes'
 import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { drainProfileStateOperations, runProfileStateFlush } from './profile-state-flush-lifetime'
 import type { PendingProfileStateFlushOptions } from './profile-state-flush-lifetime'
 
@@ -150,7 +149,6 @@ export class WriteFlushBarrierOperations {
     runtime.quitPending = false
     // Re-arm write-behind persistence if an aborted quit cleared the timer while edits remained undurable.
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       !runtime.writesFrozen &&
       !runtime.profileMaintenancePending &&
       !runtime.writeTimer &&
@@ -209,9 +207,8 @@ export async function flushCurrentStateAsync(
       : null
     try {
       for (;;) {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          await writes.waitForAdmittedMutations()
-        }
+        await writes.waitForAdmittedMutations()
+
         if (signal?.aborted) {
           throw new Error('Persistence flush aborted')
         }
@@ -261,7 +258,6 @@ export async function flushCurrentStateAsync(
       }
     } catch (error) {
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         !final &&
         !runtime.quitFlushStarted &&
         !runtime.profileMaintenancePending &&

@@ -1,6 +1,5 @@
 import { isWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PersistedOpenFile,
@@ -151,7 +150,7 @@ export function projectMainOwnedSshMigrationFocus(
   scope: OrcadMigrationSourceScope,
   terminalTabIds: ReadonlySet<string>
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || scope.hostId === LOCAL_EXECUTION_HOST_ID) {
+  if (scope.hostId === LOCAL_EXECUTION_HOST_ID) {
     return
   }
   fragment.activeRepoId = null

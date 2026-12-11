@@ -1,7 +1,6 @@
 // Layout-owner commands and rollback advance generations only for changed bindings, excluding moves/removals.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
@@ -66,9 +65,7 @@ export function reboundLeafIds(
     return []
   }
   const changedTabIds = new Set<string>()
-  const deltaWorktrees = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? patchDeltaWorktreeKeysBetween(before, after)
-    : null
+  const deltaWorktrees = patchDeltaWorktreeKeysBetween(before, after)
   if (deltaWorktrees !== null) {
     for (const wt of deltaWorktrees) {
       for (const tab of before.tabsByWorktree?.[wt] ?? []) {
@@ -141,9 +138,6 @@ export function raisingBindingGenerations<T>(
   getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
   mutate: () => DurableProfileStateMutation<T>
 ): () => DurableProfileStateMutation<T> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return mutate
-  }
   return () => {
     const before = hostIds.map((hostId) => ({ hostId, session: getSession(hostId) }))
     const result = mutate()

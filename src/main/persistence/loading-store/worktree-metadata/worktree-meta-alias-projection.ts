@@ -2,7 +2,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -50,7 +49,7 @@ function derivableIdentityRows(
     return derivable
   }
   const contested = new Set<string>()
-  const indexed = ORCA_LAYOUT_OWNER_IS_MAIN ? getTrackedSingleTargetWorktreeAliases(aliases) : null
+  const indexed = getTrackedSingleTargetWorktreeAliases(aliases)
   if (indexed) {
     for (let i = 0; i < indexed.length; i++) {
       const entry = indexed[i]!
@@ -110,21 +109,6 @@ export function projectWorktreeMetaByIdentityOntoLocators(
   worktreeMetaByIdentity: Record<string, WorktreeMeta>,
   state: WorktreeMetaAliasProjectionSource
 ): Record<string, WorktreeMeta> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    let projected: Record<string, WorktreeMeta> | undefined
-    for (const [identityKey, locatorRow] of derivableIdentityRows(state)) {
-      const identityRow = worktreeMetaByIdentity[identityKey]
-      if (!isPlainRecord(identityRow)) {
-        continue
-      }
-      if (identityRow !== locatorRow && !isDeepStrictEqual(identityRow, locatorRow)) {
-        continue
-      }
-      projected ??= { ...worktreeMetaByIdentity }
-      delete projected[identityKey]
-    }
-    return projected ?? worktreeMetaByIdentity
-  }
   let omitted: Set<string> | undefined
   for (const [identityKey, locatorRow] of derivableIdentityRows(state)) {
     const identityRow = worktreeMetaByIdentity[identityKey]

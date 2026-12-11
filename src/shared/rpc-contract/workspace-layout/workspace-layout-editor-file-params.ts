@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { EditorTabView } from '../../editor/views/editor-tab-view-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../workspace-layout/layout-owner-switch'
 
 function baseEditorFileFields() {
   return {
@@ -16,17 +15,12 @@ function baseEditorFileFields() {
 
 /** An edit-mode file's restorable record, as the window saves it. */
 export const EditorFileRecord = lazyZodSchema(() =>
-  ORCA_LAYOUT_OWNER_IS_MAIN
-    ? z.object({
-        ...baseEditorFileFields(),
-        liveTail: z.literal(true).optional(),
-        isUntitled: z.literal(true).optional(),
-        deleteUntouchedOnClose: z.boolean().optional()
-      })
-    : z.object({
-        ...baseEditorFileFields(),
-        liveTail: z.literal(true).optional()
-      })
+  z.object({
+    ...baseEditorFileFields(),
+    liveTail: z.literal(true).optional(),
+    isUntitled: z.literal(true).optional(),
+    deleteUntouchedOnClose: z.boolean().optional()
+  })
 )
 
 const EDITOR_VIEW_MODES: ReadonlySet<unknown> = new Set<EditorTabView['mode']>([

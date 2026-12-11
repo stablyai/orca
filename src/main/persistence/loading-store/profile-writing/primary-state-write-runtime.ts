@@ -1,5 +1,4 @@
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   freezeAndDrainGithubCacheWrites,
   suspendGithubCachePersistence
@@ -160,7 +159,7 @@ export function areSessionBindingsDurable(
   if (isSessionDomainDurable(runtime, sessionDomain)) {
     return true
   }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || runtime.quitFlushStarted) {
+  if (runtime.quitFlushStarted) {
     return false
   }
   return (

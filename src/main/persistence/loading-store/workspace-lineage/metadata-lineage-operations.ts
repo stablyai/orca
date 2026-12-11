@@ -13,7 +13,6 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import type { SessionHostPartitionOperations } from '../workspace-sessions/session-host-partitions'
 import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../../tracking-repos/worktree-identity-migration'
@@ -171,17 +170,13 @@ export class MetadataLineageOperations {
       missingMetadata
     )
     if (removed.length > 0) {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        scheduleSave(
-          this[metadataLineageOperationsContext].scheduling,
-          saved.WORKTREE_METADATA_PRUNE_DOMAINS,
-          undefined,
-          undefined,
-          { removedWorktreeMetaIds: new Set(removed) }
-        )
-      } else {
-        saveDomains(this, saved.WORKTREE_METADATA_PRUNE_DOMAINS)
-      }
+      scheduleSave(
+        this[metadataLineageOperationsContext].scheduling,
+        saved.WORKTREE_METADATA_PRUNE_DOMAINS,
+        undefined,
+        undefined,
+        { removedWorktreeMetaIds: new Set(removed) }
+      )
     }
     return removed
   }

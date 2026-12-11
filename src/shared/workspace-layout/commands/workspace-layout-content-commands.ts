@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { applied, refuse, workspaceOrEmpty, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
 import { editorOpenFileId } from '../editor-tabs/workspace-layout-editor-open-file-id'
@@ -55,9 +54,7 @@ export function openEditorTab(
     const next = withEditorFile(drawn.model, key, command.file)
     return applied(withEditorView(next, key, command.tabId, command.view), drawn.result)
   }
-  const hasExistingGroups = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? workspace?.groups.some((entry) => entry.tabOrder.length > 0)
-    : Boolean(workspace?.groups.length)
+  const hasExistingGroups = workspace?.groups.some((entry) => entry.tabOrder.length > 0)
   if (
     command.groupId &&
     hasExistingGroups &&
@@ -252,7 +249,7 @@ export function openAgentSessionTab(
     command.tabId,
     (tab) => tab.kind === 'agent-session' && tab.entityId === command.sessionId,
     // Switch point: shipped builds still save a chat tab whose id another tab holds.
-    ORCA_LAYOUT_OWNER_IS_MAIN
+    true
   )
   if (drawn) {
     return drawn

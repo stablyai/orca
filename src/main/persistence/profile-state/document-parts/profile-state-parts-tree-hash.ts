@@ -1,5 +1,4 @@
 import { createHash, type Hash } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { StoredPartRow } from './profile-state-document-parts-storage'
 import {
   isPartsNode,
@@ -175,7 +174,6 @@ export function hashPartsTreeIncremental(
     path: string[],
     indices: number[]
   ): boolean =>
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
     emitFlatLeafNodeTail({
       node,
       keys,

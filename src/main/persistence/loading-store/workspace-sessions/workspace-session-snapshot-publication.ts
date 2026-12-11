@@ -33,7 +33,6 @@ import {
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
@@ -132,13 +131,7 @@ export function setLocalWorkspaceSession(
     uiRemapped || remappedLeases.changed || pruned
       ? undefined
       : withStoreRewrites(written, rewrites, [...migratedTabIds, ...normalized.changedTabIds])
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    prior &&
-    !bindingsReplayed &&
-    saveScope &&
-    !hasWslMoveFrozenSessions()
-  ) {
+  if (prior && !bindingsReplayed && saveScope && !hasWslMoveFrozenSessions()) {
     noteSlicedSessionPatch(
       prior,
       session,
