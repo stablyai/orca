@@ -17,20 +17,22 @@ export function cleanGeneratedCommitMessage(raw: string): string {
 
 /** `prose` (dictated text) keeps a first line, a fence and list markers that Git text would drop. */
 export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string {
-  // Scan boundaries instead of allocating newline arrays for large generated bodies.
-  let text = normalizeGeneratedCommitMessageLineFeeds(raw).trim()
+  let text = raw.trim()
 
   // Extract jcode --json text; plain mode mixes thinking and token-usage lines into stdout.
   if (text.startsWith('{')) {
     try {
       const parsed: unknown = JSON.parse(text)
       if (isJcodeJsonResult(parsed) && typeof parsed.text === 'string') {
-        text = parsed.text.trim()
+        text = parsed.text
       }
     } catch {
       // not a JSON envelope; fall through to the plain-text cleanup
     }
   }
+
+  // Scan boundaries instead of allocating newline arrays for large generated bodies.
+  text = normalizeGeneratedCommitMessageLineFeeds(text).trim()
 
   // Strip jcode’s trailing [Tokens] usage line before using the answer as a branch/commit name.
   const tokensUsageIndex = text.search(/\n\[Tokens\]\s/)
@@ -119,14 +121,17 @@ function findEnclosingCommitMessageFenceBody(text: string): string | null {
   }
 
   let headerEnd = 3
-  while (headerEnd < text.length && text.charCodeAt(headerEnd) !== 10) {
-    if (!isCommitFenceInfoCharacter(text.charCodeAt(headerEnd))) {
-      return null
-    }
+  while (headerEnd < text.length && isHorizontalWhitespace(text.charCodeAt(headerEnd))) {
+    headerEnd++
+  }
+  while (headerEnd < text.length && isCommitFenceInfoCharacter(text.charCodeAt(headerEnd))) {
+    headerEnd++
+  }
+  while (headerEnd < text.length && isHorizontalWhitespace(text.charCodeAt(headerEnd))) {
     headerEnd++
   }
 
-  if (headerEnd >= text.length) {
+  if (headerEnd >= text.length || text.charCodeAt(headerEnd) !== 10) {
     return null
   }
 
@@ -134,11 +139,23 @@ function findEnclosingCommitMessageFenceBody(text: string): string | null {
   if (closingFenceStart <= headerEnd || !text.endsWith('```')) {
     return null
   }
-  if (text.charCodeAt(closingFenceStart - 1) !== 10) {
+
+  let closingLineStart = closingFenceStart
+  while (
+    closingLineStart > headerEnd + 1 &&
+    isHorizontalWhitespace(text.charCodeAt(closingLineStart - 1))
+  ) {
+    closingLineStart--
+  }
+  if (text.charCodeAt(closingLineStart - 1) !== 10) {
     return null
   }
 
-  return text.slice(headerEnd + 1, closingFenceStart - 1)
+  return text.slice(headerEnd + 1, closingLineStart - 1)
+}
+
+function isHorizontalWhitespace(code: number): boolean {
+  return code === 32 || code === 9
 }
 
 function isCommitFenceInfoCharacter(code: number): boolean {
@@ -179,7 +196,10 @@ const FAILURE_EXCERPT_SINGLE_BUDGET = 240
 // CLI error formats drift; excerpt first/last lines without interpreting vendor wording. Callers must sanitize before display/persistence.
 export function excerptAgentFailureOutput(stdout: string, stderr: string): string | null {
   // Prefer stderr diagnostics; stdout is fallback and may echo the prompt.
-  const source = /\S/.test(stderr) ? stderr : stdout
+  return excerptFailureStream(stderr) ?? excerptFailureStream(stdout)
+}
+
+function excerptFailureStream(source: string): string | null {
   if (!/\S/.test(source)) {
     return null
   }

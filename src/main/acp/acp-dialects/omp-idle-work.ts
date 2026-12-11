@@ -151,6 +151,23 @@ function applyCoordinationDetails(
     : ['async:job:', 'async:call:']
 }
 
+// Classifies OMP async background jobs so promptRequired live-work checks ignore background progress.
+export function ompToolBackgroundState(update: ToolCallUpdate): 'running' | 'settled' | undefined {
+  if (typeof update.rawOutput !== 'object' || update.rawOutput === null) {
+    return undefined
+  }
+  const details = detailsEnvelopeSchema.safeParse(update.rawOutput).data?.details
+  if (details?.async == null) {
+    return undefined
+  }
+  const parsed = asyncDetailsSchema.safeParse(details.async)
+  if (!parsed.success) {
+    return undefined
+  }
+  const { state } = parsed.data
+  return state !== undefined && TERMINAL_ASYNC_STATES.has(state) ? 'settled' : 'running'
+}
+
 // Tracks OMP background jobs, services, and scans so idle stops spare live work and reap idle sessions.
 export function ompToolIdleWork(
   update: ToolCallUpdate,

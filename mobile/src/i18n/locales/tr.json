@@ -1653,7 +1653,8 @@
       "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
       "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
-      "tapToPairAgain": "Yeniden eşleştirmek için dokunun"
+      "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
+      "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "Sunucu uyumluluğu kontrol ediliyor"
@@ -1923,7 +1924,16 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Yeni bir sohbet başlat",
+        "compactContext": "Sohbet bağlamını sıkıştır",
+        "mcpManage": "MCP sunucularını yönet",
+        "model": "Modeli seç",
+        "effort": "Akıl yürütme düzeyini seç",
+        "planSwitch": "Plan moduna geç"
+      },
       "composer": {
+        "clearDescription": "Konuşma bağlamını temizle",
         "planMode": "Plan",
         "exitPlanMode": "Plan modundan çık",
         "pastedTextLabel": "Yapıştırılan metin",
@@ -3103,8 +3113,7 @@
       "branchRequired": "Pull request oluşturmadan önce bir branch'e geçin."
     },
     "prViewPanel": {
-      "branchUnavailable": "Geçerli branch kullanılamıyor.",
-      "githubRemoteRequired": "Bu sekmede çekme isteği ayrıntılarını görmek için bir GitHub uzak deposu gerekir. Desteklenen diğer platformlarda Değişiklikler bölümünden bir inceleme oluşturup tarayıcınızda açın."
+      "branchUnavailable": "Geçerli branch kullanılamıyor."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Kişiler yüklenemedi",
@@ -3445,6 +3454,10 @@
       "accountSwitchInProgress": "Bu ana makinede {{agent}} yapılandırması değiştiriliyor. İşlem tamamlandıktan sonra yeniden deneyin.",
       "agentCommandNotRunnable": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı, Orca'nın bulabileceği bir program yolu veya adı olmalı; argüman ya da değişken içermemelidir. Değiştirin veya sıfırlayın.",
       "agentCommandFailed": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı {{agent}} uygulamasını başlatmadı: {{detail}}. Değiştirin veya sıfırlayın.",
+      "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
+      "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
+      "antigravityApiKeyUnreadable": "Antigravity için kaydedilen Gemini API anahtarı bu bilgisayarda okunamıyor. Ayarlar → Hesaplar → Antigravity bölümünde anahtarı yeniden kaydedin.",
+      "antigravityApiKeyMissing": "Antigravity için kaydedilmiş bir Gemini API anahtarı yok ve GEMINI_API_KEY ayarlanmamış. Ayarlar → Hesaplar → Antigravity bölümünde bir anahtar ekleyin.",
       "agentCommandNotSignedIn": "Bu sohbetin çalıştığı bilgisayarda `{{loginCommand}}` komutuyla {{agent}} oturumu açın.",
       "agentNotSignedIn": "{{agent}} oturumu açın.",
       "agentStarting": "Ajan hâlâ başlatılıyor.",
@@ -5944,6 +5957,7 @@
         "unsupported": "Seçili otomasyon sunucusu bu projeyi desteklemiyor."
       },
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
+      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "botsOff": "Botlar Ayarlar’da kapalı olduğu için Orca bu çalıştırmayı atladı.",
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
@@ -7773,7 +7787,8 @@
         "skipped": "Atlandı",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} fotoğraf alır. Birkaçını kaldırıp yeniden dene.",
         "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Birkaçını kaldırıp yeniden dene.",
-        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene."
+        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
+        "sending": "Gönderiliyor…"
       }
     },
     "needs": {
@@ -8736,10 +8751,6 @@
       "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin.",
       "agentAsked": "{{bot}}, {{agent}} ajanını istedi.",
       "agentAskedUnavailableOn": "{{bot}}, {{agent}} ajanını istedi ancak {{computer}} bu ajanı çalıştıramıyor."
-    },
-    "workspaces": {
-      "show": "{{name}} için çalışma alanlarını göster",
-      "hide": "{{name}} için çalışma alanlarını gizle"
     },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",

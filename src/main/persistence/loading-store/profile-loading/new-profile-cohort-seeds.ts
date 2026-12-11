@@ -12,6 +12,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
+  nativeChatQueueFollowUps: false,
   nativeChatComposerDetails: true,
   floatingWorkspaceInSettings: false,
   workspaceBoardAvailable: false,
@@ -42,6 +43,7 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'workspaceBoardAvailable',
   'worktreeCardStyleInSettings',
   'nativeChatMarkNewMessages',
+  'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]

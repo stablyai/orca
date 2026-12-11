@@ -13,13 +13,22 @@ import {
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
+import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
+import {
+  API_SPEND_PROVIDERS,
+  isSameApiSpend,
+  readApiSpend,
+  type ApiSpendProvider
+} from './api-spend'
+import { formatLocalDay } from '../../usage/reporting/range-query/usage-calendar-range'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
   MAX_ACTIVE_FAILURE_STREAK,
   STALE_THRESHOLD_MS,
-  type ActiveRateLimitProvider
+  type ActiveRateLimitProvider,
+  type InternalRateLimitState
 } from './service-types'
 
 export function hasUsageWindows(limits: ProviderRateLimits): boolean {
@@ -100,6 +109,73 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     return withSignOutVerdict(this.mergeWithPrevious(fresh, previous), fresh, previous)
   }
 
+  private applyingApiSpend = false
+
+  // Why here: every active-slot write passes through, so inactive-account readings never start a read.
+  protected override updateState(next: InternalRateLimitState): void {
+    super.updateState(this.applyingApiSpend ? next : this.withApiSpendSlots(next))
+  }
+
+  /** API-key slots keep today's last spend while a fresh read runs; every other reading drops it. */
+  private withApiSpendSlots(next: InternalRateLimitState): InternalRateLimitState {
+    let result = next
+    for (const provider of API_SPEND_PROVIDERS) {
+      const slot = next[provider]
+      if (!slot || slot === this.state[provider]) {
+        continue
+      }
+      let settled: ProviderRateLimits
+      if (this.isApiSpendReading(provider, slot)) {
+        void this.refreshApiSpend(provider)
+        const prior = this.state[provider]?.apiSpend
+        settled = { ...slot, apiSpend: prior?.day === formatLocalDay(new Date()) ? prior : null }
+      } else if (slot.apiSpend !== undefined) {
+        const { apiSpend: _dropped, ...rest } = slot
+        settled = rest
+      } else {
+        continue
+      }
+      result = { ...result, [provider]: settled }
+    }
+    return result
+  }
+
+  private isApiSpendReading(provider: ApiSpendProvider, slot: ProviderRateLimits): boolean {
+    // A WSL login's logs live in the distro, which this host's usage stores don't scan.
+    const target =
+      provider === 'claude'
+        ? this.claudeFetchTarget
+        : provider === 'codex'
+          ? this.codexFetchTarget
+          : null
+    return Boolean(slot.usageMetadata?.apiKeyBilling) && target?.runtime !== 'wsl'
+  }
+
+  private async refreshApiSpend(provider: ApiSpendProvider): Promise<void> {
+    const read = await readApiSpend(provider)
+    const current = this.state[provider]
+    // An unknown read keeps the last spend, unless that spend is from an earlier day.
+    const apiSpend =
+      read === undefined && current?.apiSpend && current.apiSpend.day !== formatLocalDay(new Date())
+        ? null
+        : read
+    // Unknown (a failed or slow read) keeps the last spend; the slot may also have left API-key billing.
+    if (
+      apiSpend === undefined ||
+      !current ||
+      !this.isApiSpendReading(provider, current) ||
+      isSameApiSpend(current.apiSpend, apiSpend)
+    ) {
+      return
+    }
+    this.applyingApiSpend = true
+    try {
+      this.updateState({ ...this.state, [provider]: { ...current, apiSpend } })
+    } finally {
+      this.applyingApiSpend = false
+    }
+  }
+
   private mergeWithPrevious(
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
@@ -115,11 +191,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability and a rejected or usage-less Codex login clear the prior reading and its provenance.
+    // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
     if (
       fresh.status === 'unavailable' ||
+      (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
       isCodexUsageSignInRequired(fresh) ||
-      isCodexUsageUnavailable(fresh)
+      isCodexUsageUnavailable(fresh) ||
+      isClaudeNonSubscriptionUsage(fresh)
     ) {
       return fresh
     }
@@ -132,6 +210,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
     const staleThresholdMs =
       failureKind === 'rate-limited' ||
+      (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
       isClaudeUsageWaitingForClaude(fresh) ||
       isCodexUsageWaitingForCodex(fresh)
         ? LONG_STALE_THRESHOLD_MS
