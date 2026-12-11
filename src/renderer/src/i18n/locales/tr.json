@@ -1901,7 +1901,7 @@
       "agent": "Ajan",
       "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Model ve seçenek değişiklikleri mevcut Ana sohbetlere bir sonraki mesajda uygulanır.",
       "permissions": "İzinler",
-      "permissionsDescription": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
+      "permissionsDescription": "Yeni sohbetlere ve mevcut Ana sohbetlere uygulanır.",
       "active": "Etkin",
       "memoryFact": "Hafıza",
       "cancel": "İptal",
@@ -3460,7 +3460,12 @@
         "sshPlatformWithheld": "SSH cihazı işletim sistemini henüz bildirmedi. Cihaza bağlanıp yeniden deneyin.",
         "runtimePlatformWithheld": "Orca sunucusu işletim sistemini henüz bildirmedi. Yeniden bağlanıp tekrar deneyin.",
         "runtimePlatformUpdate": "Bu Orca sunucusu işletim sistemini bildirmiyor. Sunucuda ajan başlatmak için Orca’yı güncelleyin.",
-        "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi cihazda olduğunu henüz belirleyemedi."
+        "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi cihazda olduğunu henüz belirleyemedi.",
+        "relayedWslHostMachine": "WSL ana makinesinin çalıştığı bilgisayar",
+        "relayedWslHostMachineOffline": "Orca’ya bağlantı yok ({{machine}}). Belirtilen bilgisayardaki Orca’ya yeniden bağlanıp tekrar deneyin.",
+        "relayedWslHostNeedsUpdate": "Buradan bu WSL ana makinesinde ajan başlatabilmek için ana makinenin içindeki Orca’yı güncelleyin ({{machine}}).",
+        "relayedWslHostStopped": "Bu WSL ana makinesi durdurulmuş. Çalıştığı bilgisayardaki Orca’dan ({{machine}}) başlatıp tekrar deneyin.",
+        "relayedWslHostUnreachable": "Bu WSL ana makinesine çalıştığı bilgisayardan ({{machine}}) şu anda erişilemiyor. Durdurulmuşsa bu bilgisayardaki Orca’dan ({{machine}}) başlatıp tekrar deneyin."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Bu dosyanın hangi sunucuya ait olduğu doğrulanamadı. Dosyayı yeniden açıp tekrar deneyin."
@@ -5922,6 +5927,8 @@
             "8dea9b5cdf": "Etkinleştirilmiş ajan yok",
             "terminalListNeedsServerUpdate": "Terminal ajanlarını listelemek için bu sunucudaki Orca'yı güncelleyin",
             "terminalListFailed": "Bu çalışma alanındaki terminal ajanları listelenemedi",
+            "terminalListWslStopped": "Bu WSL dağıtımı durduruldu. Başlatmak ve ajanlarını listelemek için bir terminal açın.",
+            "agentListWslStopped": "Bu WSL dağıtımı durduruldu. Ajanları, çalıştığında listelenir.",
             "chatNotInstalled": "Yüklü değil",
             "chatInstallRequired": "Yükleme gerekli",
             "chatNotOverSsh": "SSH üzerinden sohbet kullanılamıyor",
@@ -7921,7 +7928,13 @@
           "attachWhileSending": "Daha fazla görsel eklemeden önce mevcut geri bildirimin gönderilmesinin tamamlanmasını bekleyin.",
           "imagesNotDelivered": "Geri bildirim gönderildi, ancak görsellerin iletildiği doğrulanamadı.",
           "imagesRejected": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemeyecek kadar büyük olduğundan eklenmedi.",
-          "imagesNotIncluded": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemediği için eklenmedi."
+          "imagesNotIncluded": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemediği için eklenmedi.",
+          "updateFirstTitle": "Önce Orca güncellensin mi?",
+          "updateFirstDescription": "Yeni sürüm {{version}} çıktı ve bu sorunu zaten düzeltmiş olabilir.",
+          "updateFirstScreenshotsLost": "Ekran görüntüleri yeniden başlatmadan sonra korunmaz.",
+          "sendAnyway": "Yine de gönder",
+          "updateFirstStopped": "Güncelleme tamamlanamadı.",
+          "updateFirstTextKept": "Bir sonraki geri bildiriminizde metniniz yerinde olacak."
         },
         "SidebarFilter": {
           "e3b3898218": "Proje ekle",
@@ -10056,7 +10069,6 @@
           "2e3dd0bc29": "Cihaz iptal edildi",
           "711231348f": "Eşleştirme kodu kopyalanamadı",
           "e3c427e020": "QR kodu oluşturulamadı",
-          "cb9067c1c1": "WebSocket aktarımı çalışmıyor",
           "d714614dbf": "Ağ arayüzleri yenilenemedi",
           "ff865419dc": "30 dakika sonra",
           "d4ba07d914": "5 dakika sonra",
@@ -13622,6 +13634,7 @@
           "updaterNotStartedHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca güncelleyicisini başlatmadı. Orca'yı orada yeniden başlatıp tekrar kontrol edin ya da sunucuda güncelleyin.",
           "headlessServeHelp": "Uzaktan güncellemeler kapalı: Bu sunucu orca serve komutunu bir güncelleme denetleyicisi olmadan çalıştırıyor, bu yüzden kendini yeni bir sürümle yeniden başlatamıyor. Orca'yı sunucuda güncelleyin, ardından hizmetini yeniden başlatın.",
           "systemPackageHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca, onu güncellemesi gereken bir sistem paketi veya başka bir yükleyiciyle kuruldu. Kurulduğu şekilde güncelleyin, örneğin .deb veya .rpm için apt ya da dnf ile.",
+          "disabledByHostPolicyHelp": "Uzaktan güncellemeler kapalı. Bu sunucunun yöneticisi Orca güncellemelerini kapattı.",
           "devBuildHelp": "Uzaktan güncellemeler kapalı: Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
           "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Orca'yı güncelleyin."
         },
@@ -14296,6 +14309,7 @@
             "update": "Güncelle",
             "rollback": "Önceki sürüme dön",
             "recover": "Kurtar",
+            "updating": "Güncelleniyor…",
             "cancelStop": "Durdurmayı iptal et",
             "confirmStop": "Sunucuyu durdur ve kaldır",
             "keep": "Çalışır durumda tut",
@@ -17300,7 +17314,6 @@
           "6a66e38943": "Eşleştirme kodu kopyalanamadı",
           "3c1f7168bb": "Eşleştirme kodu kopyalandı",
           "4c8bd11c1a": "Eşleştirme kodu oluşturulamadı",
-          "b353e18de1": "WebSocket aktarımı çalışmıyor",
           "4e1eb5d55c": "Cihaz iptal edilemedi",
           "255372e6e8": "Cihaz iptal edildi",
           "diagnosticsCopied": "Tanılama bilgileri kopyalandı",
@@ -21101,7 +21114,8 @@
         "requestedVersionUnavailable": "Sunucu güncelleyicisi istenen Orca sürümünü sunmadı.",
         "updateUnavailable": "Sunucu kullanılabilir bir güncelleme bildirmedi.",
         "downloadIncomplete": "Sunucu güncellemesinin indirilmesi tamamlanmadı.",
-        "reconnectTimeout": "Sunucu, güncellenmiş sürümde yeniden bağlanmadı."
+        "reconnectTimeout": "Sunucu, güncellenmiş sürümde yeniden bağlanmadı.",
+        "serverPolicyBlocked": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Çalışma alanı uzak bir Orca sunucusuna bağlı değil.",
@@ -24653,6 +24667,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Açık tut",
+        "badge": "Çalışan",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",
         "bannerFinished": "Tamamlandı · {{countdown}} içinde kapanır",
         "bannerFinishedStatus": "Çalışan tamamlandı · yakında kapanır",
@@ -24869,6 +24884,10 @@
         "sentNotesStillListed": "Notlar gönderildi ama hâlâ listede.",
         "removeSentNotes": "Kaldır"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Bölmeyi yeniden boyutlandır",
+      "resizeSidebar": "Kenar çubuğunu yeniden boyutlandır"
     }
   },
   "dashboardPopout": {
@@ -26264,9 +26283,7 @@
       "workspacesToReview": "İncelenecek çalışma alanları",
       "detachingChildren": "Alt öğelerin bağlantısı kesiliyor…",
       "nestedChildrenCannotBeKept": "Alt çalışma alanlarını korumak için önce klasörlerini bu çalışma alanının dışına taşımalısınız.",
-      "childrenChanged": "Alt çalışma alanları değişti. Çalışma alanı listesini inceleyip yeniden deneyin.",
       "childrenChangedClearPreserve": "Alt çalışma alanları değişti. Silinecekleri gözden geçirmek için bu seçeneğin işaretini kaldırın.",
-      "detachFailed": "Alt çalışma alanlarının tümü ayrılamadı. Üst çalışma alanı silinmedi. {{error}}",
       "showDetails": "Ayrıntıları göster",
       "workspaceCount_one": "{{count}} çalışma alanı",
       "workspaceCount_other": "{{count}} çalışma alanı",
@@ -27435,6 +27452,24 @@
       "skipOne": "{{name}} projesini atla",
       "skipMany": "{{n}} projeyi atla"
     },
+    "repair": {
+      "action": "Onar",
+      "running": "Onarılıyor…",
+      "startFirst": "WSL ana makinesini başlatın, ardından yeniden “Onar”ı seçin.",
+      "confirm": "Onarım, taşıma öncesinde bu worktree'lerin bağlantılarını Linux yollarına yönlendirir. Proje {{distro}} ana makinesine taşınana kadar Git for Windows ve bu bilgisayardaki Orca bu worktree'leri kullanamaz. Git for Windows daha sonra bunların kayıtlarını temizleyebilir. Şu anda hiçbir şey silinmez.",
+      "confirmAction": "Taşıma için onar",
+      "gitTooOld": "{{distro}} içindeki Git’i 2.31 veya daha yeni bir sürüme güncelleyin (yüklü sürüm: {{version}}), ardından yeniden “Onar”ı seçin.",
+      "windowsGitTooOld": "Git for Windows’i 2.31 veya daha yeni bir sürüme güncelleyin (yüklü sürüm: {{version}}), ardından yeniden “Onar”ı seçin.",
+      "blockedTitle": "Onarım hiçbir şeyi değiştirmedi",
+      "blockedMissing": "{{path}} (klasörü artık yok)",
+      "blockedUnreadable": "{{path}} (Orca klasörüne erişemiyor)",
+      "blockedOutOfReach": "{{path}} (bu Git kurulumu bu yola erişemiyor)",
+      "blockedOtherRepo": "{{path}} (klasöründe artık başka bir deponun worktree'si var)",
+      "blockedWindowsGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için proje dizininde Git for Windows ile git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
+      "blockedWslGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için WSL içinden proje dizininde git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
+      "done": "Worktree bağlantıları onarıldı.",
+      "failed": "Orca bu worktree'leri onaramadı. Hiçbir şey silinmedi. Bunları git worktree list ile kontrol edip tekrar deneyin."
+    },
     "title": "Projeleri {{distro}} ana makinesine taşı",
     "loading": "{{distro}} içindeki projeler kontrol ediliyor…",
     "runningTitle": "{{distro}} ana makinesine taşınıyor",
@@ -27613,7 +27648,7 @@
       "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
       "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
       "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
-      "waits": "Devam eden işi olan projeler, iş bitene kadar taşınamaz. Orca bunu sizin yerinize durdurmaz.",
+      "waits": "Bir projede devam eden bir iş varsa, o iş bitene kadar projeyi taşıyamazsınız. Orca bu işi sizin yerinize durdurmaz.",
       "move": "Taşı…",
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
@@ -27635,8 +27670,15 @@
       "wsl1": "{{distro}} WSL 1 kullanıyor ve bir Orca ana bilgisayarı çalıştıramaz. {{command}} ile dönüştürün, ardından projeleri ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "checkAgain": "Yeniden denetle"
     },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca klasörüne erişemiyor)"
+    "offline": {
+      "title": "Çevrimdışı: {{distro}} içinde Windows'tan açıldı",
+      "why": "Orca artık WSL projelerini Windows'tan açmıyor. Kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "folderWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor. Kullanmaya devam etmek için bu klasör çalışma alanlarını {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "wsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1'i kullanıyor. {{command}} ile dönüştürün, ardından bu projeyi ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "copyCommand": "{{command}} komutunu kopyala",
+      "move": "{{distro}} ana bilgisayarına taşı…",
+      "remove": "Orca'dan kaldır…",
+      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın."
     }
   },
   "automations": {
@@ -27666,6 +27708,7 @@
       "agentNoCompletion": "Otomasyon ajanı tamamlanma bildirimi göndermedi.",
       "watchTimedOut": "Orca, 6 saat boyunca tamamlanma sinyali gelmeyince bu çalıştırmayı izlemeyi durdurdu.",
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
+      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "projectSetupState": {
         "notSetUp": "Proje seçili otomasyon sunucusunda kurulu değil.",
         "settingUp": "Proje seçili otomasyon sunucusunda hâlâ kuruluyor.",
@@ -28339,9 +28382,9 @@
       "unreviewed-work": {
         "name": "İncelenmemiş ajan çalışmaları",
         "line": "Ajanların tamamladığı ve henüz kimsenin incelemediği işlerin günlük listesi.",
-        "firstChat": "Ajanın çalışmasını tamamladığı, ancak değişiklikleri henüz incelemediğiniz veya pull request'e dönüştürmediğiniz çalışma alanlarını listeler. Orca, bir ajan sizi beklediğinde zaten haber verir; burada tamamlanan işleri görürsünüz.",
+        "firstChat": "Ajanın çalışmasını tamamladığı, ancak değişiklikleri henüz ne incelediğiniz ne de pull request'e dönüştürdüğünüz çalışma alanlarını listeler. Orca, bir ajan sizi beklediğinde zaten haber verir; burada tamamlanan işleri görürsünüz.",
         "watches": "Orca çalışma alanlarınız",
-        "does": "Ajanın değişiklikleri tamamladığı ancak henüz kimsenin incelemediği veya pull request açmadığı çalışma alanlarını listeler.",
+        "does": "Ajanın işini bitirdiği ancak değişikliklerin henüz ne incelendiği ne de pull request olarak açıldığı çalışma alanlarını listeler.",
         "reports": "Hafta içi saat 09.00'da, burada",
         "example1": "mobile-pairing dün tamamlandı. 340 satırlık bir diff var; pull request açılmadı.",
         "example2": "Bu hafta iki çalışma daha tamamlandı.",
@@ -30567,7 +30610,7 @@
     },
     "tools": {
       "pasteInvalid": "Yapıştırılan içerik geçersiz.",
-      "checkUnfinished": "Yerel denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
+      "checkUnfinished": "Denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
       "signIn": {
         "notThisSignIn": "Bu adres bu oturum açma işlemine ait değil. Yönlendirildiğiniz sayfanın adresini yapıştırın."
       },
@@ -31430,19 +31473,19 @@
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
-      "prReviewChecklist": "pr-review-checklist",
-      "bugReproduction": "bug-reproduction",
-      "ciFailureTriage": "ci-failure-triage",
-      "releaseReadiness": "release-readiness",
-      "releaseNotesStyle": "release-notes-style",
-      "dependencyUpgrade": "dependency-upgrade",
-      "securityChecklist": "security-checklist",
-      "issueTriage": "issue-triage",
-      "feedbackThemes": "feedback-themes",
-      "statusBrief": "status-brief",
-      "specFormat": "spec-format",
-      "incidentTimeline": "incident-timeline",
-      "workspaceHygiene": "workspace-hygiene",
+      "prReviewChecklist": "Pull request inceleme kontrol listesi",
+      "bugReproduction": "Hatayı yeniden üretme",
+      "ciFailureTriage": "CI hatalarını sınıflandırma",
+      "releaseReadiness": "Sürüm hazırlığı",
+      "releaseNotesStyle": "Sürüm notları biçimi",
+      "dependencyUpgrade": "Bağımlılık yükseltme",
+      "securityChecklist": "Güvenlik kontrol listesi",
+      "issueTriage": "Sorunları sınıflandırma",
+      "feedbackThemes": "Geri bildirim konuları",
+      "statusBrief": "Kısa durum özeti",
+      "specFormat": "Teknik tanım biçimi",
+      "incidentTimeline": "Olay zaman çizelgesi",
+      "workspaceHygiene": "Çalışma alanı bakımı",
       "lines": {
         "pr-review-checklist": "Davranış değişikliklerini, eksik testleri ve riskli düzenlemeleri bulmak için diff'i inceleyin; her bulgunun kaynağını belirtin.",
         "bug-reproduction": "Nedenini araştırmadan önce hatayı ortaya çıkaran adımları eksiksiz yazın.",
@@ -31809,9 +31852,7 @@
       "turnOnMemorySaver": "Bellek Tasarrufu'nu aç"
     },
     "disk": {
-      "title": "Diskiniz dolmak üzere",
-      "description": "Artık ihtiyaç duymadığınız çalışma alanlarını Ayarlar > Çalışma Alanı Temizliği bölümünde bulabilirsiniz.",
-      "reviewOld": "Eski çalışma alanlarını incele"
+      "title": "Diskiniz dolmak üzere"
     },
     "dontShowAgain": "Bir daha gösterme"
   },
@@ -31977,9 +32018,11 @@
     "saveFailed": "Seçiminiz kaydedilemedi. Tekrar deneyin.",
     "notNow": "Şimdi değil",
     "global": {
-      "title": "Windows'u varsayılan çalışma ortamı yap",
-      "why": "Yeni projeler varsayılan olarak WSL'de çalışır. Orca, Windows sürücülerindeki projeler için ajanları WSL'de çalıştırma desteğini sonlandırıyor; bu yüzden yeni projeler Windows'da çalışmalı ve ajanlar için yeniden oturum açmanız gerekebilir. Şu anda WSL kullanan projeler, her biri için seçim yapana kadar WSL'yi ve ajan oturumlarını korur.",
+      "title": "Windows sürücülerindeki yeni projeleri Windows'ta çalıştır",
+      "why": "Bir Windows sürücüsüne (C:\\ gibi) eklediğiniz yeni projeler varsayılan olarak WSL'de çalışır. Orca bu desteği sonlandırıyor; bu yüzden Windows'u kullan, Windows sürücülerindeki yeni projelerin Windows'ta çalışmasını sağlar. Windows'ta ajanlar için yeniden oturum açmanız gerekebilir.",
+      "unaffected": "Mevcut projeler şu anki çalışma ortamlarını korur. WSL içindeki (\\\\wsl.localhost) projeler etkilenmez.",
       "useWindows": "Windows kullan",
+      "dontAskAgain": "Bir daha sorma",
       "movedWorkspace": "{{name}} projesinin {{from}} içindeki çalışma alanındaki ajanlar {{to}} kurulumuyla başlatılacak; terminalleri {{from}} içinde başlamaya devam eder.",
       "movedWorkspaceFix": "Bunu istemiyorsanız önce Ayarlar’da projeyi Windows’a veya kendi dağıtımına ayarlayın."
     },
@@ -31998,6 +32041,11 @@
       "wslFolder": "{{name}} projesinin bir kısmı {{distro}} içinde, bu yüzden proje bütün olarak Windows'a geçemez. Windows sürücüsündeki deposunu {{distro}} içine klonlayın veya önce WSL klasörünü projeden kaldırın.",
       "repairOneWay": "Onarım geri alınamaz: bu çalışma alanları sonrasında yalnızca Windows için Git ile çalışır."
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "{{drive}} üzerinde tut, ajanları {{distro}} içinde çalıştır",
+    "updateHost": "Bir Windows sürücüsündeki klasörde ajan çalıştırmak için {{distro}} içindeki Orca'yı güncelleyin.",
+    "warning": "Yalnızca ajanlar ve terminaller için. Kaynak denetimi, worktree'ler ve branch'ler Windows girişinde kalır. Windows'ta yapılan düzenlemeler yenilemede görünür. Büyük klasörlerde arama ve hızlı açma yavaş olabilir veya zaman aşımına uğrayabilir. Ajanların orada kendilerinin çalıştırdığı Git, yanlış satır sonu değişiklikleri bildirebilir ve yavaş olabilir."
   },
   "wslDriveUnc": {
     "label": "Konum",

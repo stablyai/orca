@@ -13,6 +13,7 @@ import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from '../viewport/fit-scale'
+import { setDocumentPredictiveInitReplaying } from './predictive-echo'
 import {
   isAltScreenActive,
   normalizeInitialData,
@@ -158,6 +159,7 @@ export function init(
   scope.initialOscLinks = Array.isArray(nextOscLinks) ? nextOscLinks : []
   scope.initialOscLinkRowOffset = 0
   scope.initialOscLinkEvictionReady = false
+  setDocumentPredictiveInitReplaying(scope, true)
   // Pre-ready engines already occupy the committed surface; only replacements need hidden replay.
   const surfaceSwap = reused ? null : beginTerminalSurfaceSwap(scope)
 
@@ -213,6 +215,7 @@ export function init(
       captureInitialOscLinkTexts(scope)
       scope.initialOscLinkRowOffset = 0
       scope.initialOscLinkEvictionReady = true
+      setDocumentPredictiveInitReplaying(scope, false)
       applyFitScale(scope, 'init-replay')
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)

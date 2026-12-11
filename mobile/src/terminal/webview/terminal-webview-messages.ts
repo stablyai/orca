@@ -1,4 +1,8 @@
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
+import type {
+  PredictiveEchoMode,
+  PredictiveEchoStyle
+} from '../../../../src/shared/terminal/predictive-echo/contracts'
 import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalOscLinkRange } from '../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 
@@ -57,4 +61,13 @@ export type TerminalWebViewCommand =
   | { type: 'clear-find'; id?: number; search?: number }
   | { type: 'set-theme'; id?: number; terminalTheme?: RuntimeMobileTerminalTheme }
   | { type: 'set-chrome'; id?: number; chrome: TerminalChromeColors }
+  | {
+      type: 'set-predictive-echo'
+      id?: number
+      mode: PredictiveEchoMode
+      style: PredictiveEchoStyle
+    }
+  | { type: 'predictive-input'; id?: number; data: string; seq?: number }
+  | { type: 'predictive-ack'; id?: number; seq: number }
+  | { type: 'predictive-reset'; id?: number }
   | ({ type: 'set-host-settings'; id?: number } & TerminalHostSettings)

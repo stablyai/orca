@@ -86,7 +86,10 @@ export function BotItemClampedText({
             <span>{label}</span>
             <ChevronRight
               aria-hidden
-              className={cn('size-3 shrink-0 transition-transform', open && 'rotate-90')}
+              className={cn(
+                'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
             />
           </button>
         ) : (

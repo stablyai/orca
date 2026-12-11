@@ -130,8 +130,7 @@ function consumeOrcaContextBlock(text: string, pos: number, end: number): number
   return first === 84 ? consumeContinuationContext(text, pos, end) : -1
 }
 
-/** True when `text.slice(0, end)` consists solely of recognized closed Orca context blocks. */
-export function isAntigravityOrcaContextPrefix(text: string, end = text.length): boolean {
+function matchesOrcaContextPrefix(text: string, end: number, allowOpenNoteTail: boolean): boolean {
   if (end <= 0 || end > text.length) {
     return false
   }
@@ -140,12 +139,29 @@ export function isAntigravityOrcaContextPrefix(text: string, end = text.length):
   while (pos < end) {
     const next = consumeOrcaContextBlock(text, pos, end)
     if (next <= pos) {
-      return false
+      return (
+        allowOpenNoteTail &&
+        (startsWithWithin(text, FIRST_RUN_PREFIX, pos, end) ||
+          startsWithWithin(text, TOOK_OVER_PREFIX, pos, end))
+      )
     }
     blocks++
     pos = skipLineBreaks(text, next, end, 2)
   }
   return blocks > 0
+}
+
+/** True when `text.slice(0, end)` consists solely of recognized closed Orca context blocks. */
+export function isAntigravityOrcaContextPrefix(text: string, end = text.length): boolean {
+  return matchesOrcaContextPrefix(text, end, false)
+}
+
+/**
+ * True when `text.slice(0, end)` consists of recognized Orca context blocks, allowing an unbounded
+ * Orca-only opener note (first-run rules or took-over notice) at the tail for reconcile matching.
+ */
+export function isAntigravityReconcileContextPrefix(text: string, end = text.length): boolean {
+  return matchesOrcaContextPrefix(text, end, true)
 }
 
 /** Strips well-delimited leading Orca context blocks from an Antigravity user prompt. */

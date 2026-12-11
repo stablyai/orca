@@ -2,6 +2,15 @@
 // fleet's recovery admitted every pass together (#52857).
 
 import { afterEach, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
+import {
+  offerMailToAnyAgent,
+  offerRestoredMailOnlyToRunningAgent,
+  restoredMailNeedsRunningAgent
+} from '../structured-pointer/restored-mail-admission'
+import { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import {
   RESTORED_MAIL_BATCH,
   RESTORED_MAIL_MAX_IN_FLIGHT,
@@ -10,11 +19,22 @@ import {
   type RestoredChatAgent
 } from './restored-mail-redrive'
 
+const openDbs = new Set<OrchestrationDb>()
+const restoredHandles = new Set<string>()
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   vi.doUnmock('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
   vi.resetModules()
+  for (const handle of restoredHandles) {
+    offerMailToAnyAgent(handle)
+  }
+  restoredHandles.clear()
+  for (const db of openDbs) {
+    db.close()
+  }
+  openDbs.clear()
 })
 
 function recover(mailboxes: number, agent: (handle: string, asked: number) => RestoredChatAgent) {
@@ -286,5 +306,161 @@ it('bounds failed probes per tick and across a persistent outage at 1,000 and 10
   expect(maxTickFaults).toBe(1)
   expect(delivered).toHaveLength(healthyCount)
   expect(control.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+// Perf contract (#62573): when an ordinary startup repoint already owns a mailbox's delivery pass,
+// coalescing restored-mail redrive onto it must hold the redrive slot until the pass and rerun settle.
+it('bounds concurrent restored coordinator wakes when an ordinary startup repoint already owns the mailbox pass', async () => {
+  const db = new OrchestrationDb(':memory:')
+  openDbs.add(db)
+
+  const mailboxCount = 16
+  const handles: string[] = []
+  for (let i = 0; i < mailboxCount; i++) {
+    const suffix = i.toString(16).padStart(12, '0')
+    const sessionId = testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-${suffix}`)
+    const run = db.createRun({
+      objective: `coordinator-${i}`,
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: sessionId
+    })
+    const mailbox = `run:${run.id}`
+    const message = db.insertMessage({
+      runId: run.id,
+      from: `worker-${i}`,
+      to: mailbox,
+      subject: 'Update',
+      body: `Queued before restart ${i}`
+    })
+    db.reserveStructuredMailSend({
+      mailbox_handle: mailbox,
+      message_id: message.id,
+      session_id: sessionId,
+      operation_id: `op-${i}`,
+      minted_at_ms: 1_000 + i
+    })
+    handles.push(mailbox)
+    restoredHandles.add(mailbox)
+  }
+
+  const pendingReads: (() => void)[] = []
+  let holdReads = true
+  const woken = new Set<string>()
+  const activeWakes: { mailbox: string; release: () => void }[] = []
+  let peakActiveWakes = 0
+
+  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => db,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (handle) => {
+      const run = handle.startsWith('run:') ? db.getRun(handle.slice(4)) : null
+      const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
+      return owner ? { sessionId: owner, dispatchId: null } : null
+    },
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'Worker', agent: null }),
+    host: {
+      send: async () => ({ kind: 'queued' }),
+      observe: async () => ({ kind: 'waiting' }),
+      observeMail: async (attempt) => {
+        if (holdReads) {
+          await new Promise<void>((resolve) => {
+            pendingReads.push(resolve)
+          })
+        }
+        return {
+          epoch: 'e1',
+          state: woken.has(attempt.mailbox_handle) ? { kind: 'accepted' } : { kind: 'waiting' },
+          body: null,
+          withdrawal: 'unknown'
+        }
+      },
+      wakeQueue: async (_sessionId, mailboxHandle) => {
+        if (!mailboxHandle || !restoredMailNeedsRunningAgent(mailboxHandle)) {
+          return
+        }
+        if (woken.has(mailboxHandle)) {
+          return
+        }
+        woken.add(mailboxHandle)
+        await new Promise<void>((resolve) => {
+          const entry = {
+            mailbox: mailboxHandle,
+            release: () => {
+              const index = activeWakes.indexOf(entry)
+              if (index !== -1) {
+                activeWakes.splice(index, 1)
+              }
+              resolve()
+            }
+          }
+          activeWakes.push(entry)
+          peakActiveWakes = Math.max(peakActiveWakes, activeWakes.length)
+        })
+      },
+      withdraw: async () => ({ kind: 'waiting' }),
+      currentFence: () => 1,
+      watchJournal: () => () => {}
+    }
+  })
+
+  // Ordinary startup repoint already owns every mailbox's pass while journal reads are still open.
+  vi.useFakeTimers()
+  for (const handle of handles) {
+    offerMailToAnyAgent(handle)
+    delivery.deliverForHandle(handle)
+  }
+  await Promise.resolve()
+  expect(pendingReads).toHaveLength(16)
+
+  const offered: string[] = []
+  const redrive = new RestoredMailRedrive({
+    agent: () => 'running',
+    deliver: (handle) => {
+      offered.push(handle)
+      offerRestoredMailOnlyToRunningAgent(handle)
+      return delivery.deliverRestoredForHandle(handle)
+    },
+    stopped: () => false,
+    now: () => Date.now()
+  })
+
+  redrive.start(handles)
+  // Advance past the entire schedule while ordinary passes are still blocked on journal reads.
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(offered).toHaveLength(8)
+  expect(redrive.active).toBe(8)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // Release the journal reads: only the first wave of 8 should lift their restart holds and wake.
+  holdReads = false
+  for (const release of pendingReads.splice(0)) {
+    release()
+  }
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(activeWakes).toHaveLength(8)
+  expect(peakActiveWakes).toBe(8)
+  expect(redrive.active).toBe(8)
+
+  // Release wave 1: its reruns settle, slots free, and wave 2 is admitted under the same cap.
+  for (const wake of activeWakes.splice(0)) {
+    wake.release()
+  }
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(activeWakes).toHaveLength(8)
+  expect(peakActiveWakes).toBe(8)
+  expect(redrive.active).toBe(8)
+
+  // Release wave 2: all 16 coordinator mailboxes finish cleanly with no timers or active slots left.
+  for (const wake of activeWakes.splice(0)) {
+    wake.release()
+  }
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(woken.size).toBe(16)
+  expect(peakActiveWakes).toBe(8)
+  expect(redrive.active).toBe(0)
+  expect(redrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })

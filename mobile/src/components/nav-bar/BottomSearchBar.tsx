@@ -1,5 +1,14 @@
-import { useEffect, useId, useState, type ComponentType } from 'react'
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { useEffect, useId, useRef, useState, type ComponentType } from 'react'
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type TextInputInstance,
+  type ViewStyle
+} from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -68,6 +77,8 @@ type BottomSearchBarProps = {
   inSheet?: boolean
   /** Over a grouped page (grey under white groups): the fade is the page's grey. */
   grouped?: boolean
+  /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
+  hidden?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -87,22 +98,31 @@ export function BottomSearchBar({
   editable,
   accessibilityLabel,
   inSheet = false,
-  grouped = false
+  grouped = false,
+  hidden = false
 }: BottomSearchBarProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useKeyboardOcclusion()
+  const rawKeyboardHeight = useKeyboardOcclusion()
+  const keyboardHeight = hidden ? 0 : rawKeyboardHeight
   const keyboardUp = keyboardHeight > 0
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
+  const searchInputRef = useRef<TextInputInstance>(null)
   const [focused, setFocused] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const coveredHeight = barHeight + (inSheet ? 0 : keyboardHeight)
   useEffect(() => {
     onCoveredHeightChange?.(coveredHeight)
   }, [coveredHeight, onCoveredHeightChange])
-  useMobileDictationClearance(coveredHeight)
+  useEffect(() => {
+    if (hidden && focused) {
+      searchInputRef.current?.blur()
+      setFocused(false)
+    }
+  }, [hidden, focused])
+  useMobileDictationClearance(hidden ? 0 : coveredHeight)
   // Close stays until the keyboard is down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
   const searching = focused || keyboardUp || (hasSearch ?? value.trim() !== '')
 
@@ -126,7 +146,12 @@ export function BottomSearchBar({
             ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
             : { paddingBottom: Math.max(bottomInset, spacing.lg) }
       ]}
-      onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
+      onLayout={(event) => {
+        const nextHeight = event.nativeEvent.layout.height
+        if (!hidden || nextHeight > 0) {
+          setBarHeight(nextHeight)
+        }
+      }}
     >
       {/* Solid fill starts at FADE_TOP_HEIGHT; web uses CSS gradient to avoid WebView SVG url(#id) collisions. */}
       {Platform.OS === 'web' ? (
@@ -163,6 +188,7 @@ export function BottomSearchBar({
         ) : null}
         <View style={styles.search}>
           <MobileSearchField
+            inputRef={searchInputRef}
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
