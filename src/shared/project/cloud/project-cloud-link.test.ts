@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CloudProjectView } from '../../hosted-sandbox/cloud-project-wire'
 import type { Project } from '../project-types'
 import {
   adoptCloudProjectConfig,
@@ -106,17 +107,16 @@ describe('desiredCloudProject', () => {
 })
 
 describe('findLinkableCloudProject', () => {
-  const view = (id: string, fullNames: string[], name = id) =>
-    ({
-      id,
-      name,
-      repos: fullNames.map((fullName) => ({ url: `https://github.com/${fullName}`, fullName })),
-      machineSize: 'standard',
-      envVars: {},
-      secrets: [],
-      revision: 1,
-      updatedAt: 1
-    }) as unknown as Parameters<typeof findLinkableCloudProject>[0][number]
+  const view = (id: string, fullNames: string[], name = id): CloudProjectView => ({
+    id,
+    name,
+    repos: fullNames.map((fullName) => ({ url: `https://github.com/${fullName}`, fullName })),
+    machineSize: 'standard',
+    envVars: {},
+    secrets: [],
+    revision: 1,
+    updatedAt: 1
+  })
 
   it('links only a Cloud project with exactly the same repositories', () => {
     const projects = [view('one', ['acme/web']), view('both', ['acme/api', 'acme/web'])]

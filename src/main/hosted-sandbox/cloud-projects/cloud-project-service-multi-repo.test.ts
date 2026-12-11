@@ -4,15 +4,18 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { CloudProjectClient } from './cloud-project-client'
 import { createCloudProjectService } from './cloud-project-service'
 
-const repo = (id: string, fullName: string) =>
-  ({
-    id,
-    gitRemoteIdentity: {
-      canonicalKey: `github.com/${fullName}`,
-      remoteName: 'origin',
-      remoteUrl: `https://github.com/${fullName}`
-    }
-  }) as Repo
+const repo = (id: string, fullName: string): Repo => ({
+  id,
+  path: `/work/${fullName}`,
+  displayName: fullName,
+  badgeColor: '#000',
+  addedAt: 1,
+  gitRemoteIdentity: {
+    canonicalKey: `github.com/${fullName}`,
+    remoteName: 'origin',
+    remoteUrl: `https://github.com/${fullName}`
+  }
+})
 
 const project: Project = {
   id: 'p1',
@@ -39,13 +42,18 @@ function setup(features: string[] | undefined) {
     revision: 1,
     updatedAt: 1
   }))
-  const client = {
+  const unused = async (): Promise<never> => {
+    throw new Error('not used here')
+  }
+  const client: CloudProjectClient = {
     list: async () => ({ projects: [], canAdmin: true, ...(features ? { features } : {}) }),
     create,
-    get: async () => {
-      throw new Error('not linked')
-    }
-  } as unknown as CloudProjectClient
+    get: unused,
+    update: unused,
+    variables: unused,
+    putVariable: unused,
+    deleteVariable: unused
+  }
   const service = createCloudProjectService({
     client: () => client,
     isConfigured: () => true,

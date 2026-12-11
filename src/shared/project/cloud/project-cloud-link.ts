@@ -98,8 +98,9 @@ export function orcaCloudProjectRepos(
     if (!options.multiRepo || unique.size > ORCA_CLOUD_MAX_PROJECT_REPOS) {
       return { ok: false, refusal: 'multi_repo' }
     }
-    return all.every((repo) => repo !== null)
-      ? { ok: true, repos: all as CloudProjectRepo[] }
+    const cloneable = all.filter((repo): repo is CloudProjectRepo => repo !== null)
+    return cloneable.length === all.length
+      ? { ok: true, repos: cloneable }
       : { ok: false, refusal: 'no_github_repo' }
   }
   const only = [...unique.values()][0]
