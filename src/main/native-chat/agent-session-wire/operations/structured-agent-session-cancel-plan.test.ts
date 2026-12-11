@@ -15,11 +15,12 @@ function envelope(sessionId: string): AgentSessionMutationEnvelope {
 // Planned before the session queue, so a completion handled while the Stop waits still reads it.
 describe('a background Stop request', () => {
   it('is recorded before its serialized mutation runs', () => {
+    const since = Date.now()
     cancelPlan({
       envelope: envelope('session-stop-before-queue'),
       scope: 'background-tasks'
     })
-    expect(backgroundStopRequestedSince('session-stop-before-queue', Date.now())).toBe(true)
+    expect(backgroundStopRequestedSince('session-stop-before-queue', since)).toBe(true)
   })
 
   it('records nothing for a Dismiss, which only settles a stale record', () => {
