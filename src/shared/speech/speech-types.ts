@@ -6,7 +6,24 @@ export type SpeechModelType =
   | 'senseVoice'
   | 'nemo-ctc'
   | 'openai'
-export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
+  | 'doubao'
+export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible' | 'doubao'
+
+export type DoubaoSpeechAuthMode = 'api-key' | 'app-token'
+
+export type DoubaoSpeechCredentials = {
+  authMode: DoubaoSpeechAuthMode
+  apiKey: string
+  appKey: string
+  accessKey: string
+  resourceId: string
+}
+
+export type DoubaoSpeechCredentialsSummary = {
+  authMode: DoubaoSpeechAuthMode
+  resourceId: string
+  configured: true
+}
 
 export type SpeechModelDownloadFile = {
   name: string

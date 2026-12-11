@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { DoubaoSpeechSettings } from './DoubaoSpeechSettings'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
@@ -77,12 +78,9 @@ export function VoicePane({
 
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
+      const nextVoiceSettings = { ...voiceSettingsRef.current, ...updates }
+      voiceSettingsRef.current = nextVoiceSettings
+      updateSettings({ voice: nextVoiceSettings })
     },
     [updateSettings]
   )
@@ -155,11 +153,14 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
-      openCompatibleDialog(modelId)
-    } else {
-      openOpenAiDialog(modelId)
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'doubao') {
+      return setPendingCloudModelId(modelId)
     }
+    if (provider === 'openai-compatible') {
+      return openCompatibleDialog(modelId)
+    }
+    openOpenAiDialog(modelId)
   }
 
   const handleCompatibleSaved = (): void => {
@@ -328,6 +329,25 @@ export function VoicePane({
                   onClear={() => void removeCompatibleProvider()}
                 />
               ) : null}
+              <DoubaoSpeechSettings
+                setupModelId={
+                  pendingCloudModelId &&
+                  catalog.find((model) => model.id === pendingCloudModelId)?.provider === 'doubao'
+                    ? pendingCloudModelId
+                    : null
+                }
+                onSelectModel={(modelId) => updateVoiceSettings({ sttModel: modelId })}
+                onClearSelectedModel={() => {
+                  const currentModel = catalog.find(
+                    (model) => model.id === voiceSettingsRef.current.sttModel
+                  )
+                  if (currentModel?.provider === 'doubao') {
+                    updateVoiceSettings({ sttModel: '' })
+                  }
+                }}
+                onRefreshModelStates={refreshModelStates}
+                onSetupConsumed={() => setPendingCloudModelId(null)}
+              />
             </>
           }
         />

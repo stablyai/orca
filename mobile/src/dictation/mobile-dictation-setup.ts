@@ -21,6 +21,10 @@ import type { MobileSpeechModelReply, MobileSpeechSetupReply } from './dictation
 export type MobileSpeechSetup = MobileSpeechSetupReply
 export type MobileSpeechModel = MobileSpeechModelReply
 
+export function cloudServiceLabel(model: MobileSpeechModel): string | undefined {
+  return model.provider === 'openai' ? model.cloudService || 'OpenAI API' : undefined
+}
+
 // Map setup errors to the setup sheet instead of leaving the mic entry point at a toast.
 const SETUP_REQUIRED_CODES = new Set(['voice_dictation_disabled', 'voice_model_not_selected'])
 

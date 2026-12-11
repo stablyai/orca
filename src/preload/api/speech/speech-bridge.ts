@@ -3,6 +3,8 @@ import type { DictationCleanupResult } from '../../../shared/speech/dictation/di
 import { ipcRenderer } from 'electron'
 import type {
   DictationContext,
+  DoubaoSpeechCredentials,
+  DoubaoSpeechCredentialsSummary,
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary,
   SpeechAudioPortMessage,
@@ -35,6 +37,22 @@ export const speechApi = {
     ipcRenderer.invoke('speech:saveOpenAiCompatibleProvider', provider),
   clearOpenAiCompatibleProvider: (): Promise<void> =>
     ipcRenderer.invoke('speech:clearOpenAiCompatibleProvider'),
+  getDoubaoCredentials: (): Promise<{
+    provider: DoubaoSpeechCredentialsSummary | null
+    protection: SecretAtRestProtection | null
+    exists: boolean
+    readable: boolean
+  }> => ipcRenderer.invoke('speech:getDoubaoCredentials'),
+  saveDoubaoCredentials: (
+    credentials: DoubaoSpeechCredentials
+  ): Promise<{
+    provider: DoubaoSpeechCredentialsSummary | null
+    protection: SecretAtRestProtection | null
+  }> => ipcRenderer.invoke('speech:saveDoubaoCredentials', credentials),
+  clearDoubaoCredentials: (): Promise<{
+    provider: null
+    protection: null
+  }> => ipcRenderer.invoke('speech:clearDoubaoCredentials'),
   downloadModel: (modelId: string): Promise<void> =>
     ipcRenderer.invoke('speech:downloadModel', modelId),
   cancelDownload: (modelId: string): Promise<void> =>

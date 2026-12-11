@@ -2,6 +2,8 @@ import type { SecretAtRestProtection } from '../../../shared/secure-storage/secr
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import type {
   DictationContext,
+  DoubaoSpeechCredentials,
+  DoubaoSpeechCredentialsSummary,
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary,
   SpeechErrorEvent,
@@ -26,6 +28,21 @@ export type SpeechApi = {
   /** A blank key keeps the saved one while the base URL is unchanged. */
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider) => Promise<void>
   clearOpenAiCompatibleProvider: () => Promise<void>
+  /** Returns only the auth mode, resource ID and configured state, never credential values. */
+  getDoubaoCredentials: () => Promise<{
+    provider: DoubaoSpeechCredentialsSummary | null
+    protection: SecretAtRestProtection | null
+    exists: boolean
+    readable: boolean
+  }>
+  saveDoubaoCredentials: (credentials: DoubaoSpeechCredentials) => Promise<{
+    provider: DoubaoSpeechCredentialsSummary | null
+    protection: SecretAtRestProtection | null
+  }>
+  clearDoubaoCredentials: () => Promise<{
+    provider: null
+    protection: null
+  }>
   downloadModel: (modelId: string) => Promise<void>
   cancelDownload: (modelId: string) => Promise<void>
   deleteModel: (modelId: string) => Promise<void>

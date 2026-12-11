@@ -10,6 +10,10 @@ import {
   hasOpenAiCompatibleSpeechProvider,
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
+import {
+  canReadDoubaoSpeechCredentials,
+  hasDoubaoSpeechCredentials
+} from './doubao-speech-credential-store'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
@@ -28,18 +32,24 @@ export type CloudTranscriptionTarget = {
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
+  if (provider === 'doubao') {
+    return hasDoubaoSpeechCredentials()
+  }
   return provider === 'openai-compatible'
     ? await hasOpenAiCompatibleSpeechProvider()
-    : await hasOpenAiSpeechApiKey()
+    : provider === 'openai' && (await hasOpenAiSpeechApiKey())
 }
 
 /** Headless hosts can't raise keychain prompts, so their readiness verifies decryption. */
 export async function canReadCloudSpeechCredentials(
   provider: SpeechModelProvider
 ): Promise<boolean> {
+  if (provider === 'doubao') {
+    return canReadDoubaoSpeechCredentials()
+  }
   return provider === 'openai-compatible'
     ? await canReadOpenAiCompatibleSpeechProvider()
-    : await canReadOpenAiSpeechApiKey()
+    : provider === 'openai' && (await canReadOpenAiSpeechApiKey())
 }
 
 /** Reads the key (and the compatible provider's URL) only when audio is ready to upload. */
