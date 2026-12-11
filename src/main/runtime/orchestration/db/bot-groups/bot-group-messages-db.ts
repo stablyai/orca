@@ -153,7 +153,7 @@ export function appendBotGroupMessage(
 
 export function updateBotGroupMessage(
   this: OrchestrationDbConnection,
-  { sequence: _sequence, ...message }: BotGroupMessage
+  { sequence: _sequence, displayPlacement: _placement, ...message }: BotGroupMessage
 ): void {
   const turns = message.turns.map(({ workerDispatchIds: _workers, ...turn }) => turn)
   this.db

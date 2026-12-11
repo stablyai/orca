@@ -30,6 +30,7 @@ import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import { botGroupDisplayTarget } from './bot-group-display-placement'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -54,6 +55,7 @@ export async function sendBotGroupMessage(
       ) {
         throw new BotFailureError('groupMessageIdReused')
       }
+      botGroupDisplayTarget(groups.store, existing, input.displayPlacement)
       return existing
     }
     const group = groups.store.room(input.groupId, input.threadId)
@@ -63,6 +65,11 @@ export async function sendBotGroupMessage(
     if (group.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeSend')
     }
+    botGroupDisplayTarget(
+      groups.store,
+      { id: input.messageId, groupId: input.groupId, threadId: input.threadId },
+      input.displayPlacement
+    )
     const bots = requireGroupBots(
       groups,
       group.members.map((member) => member.botId)
@@ -110,6 +117,7 @@ export async function sendBotGroupMessage(
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
+        ...(input.displayPlacement ? { displayPlacement: input.displayPlacement } : {}),
         turns,
         ...(remote ? { remoteAsks: remote.asks } : {})
       },

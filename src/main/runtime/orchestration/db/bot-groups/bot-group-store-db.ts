@@ -37,6 +37,7 @@ import {
   storedBotGroupReplyOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import { setBotGroupDisplayPlacement } from './bot-group-display-placement-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
@@ -45,7 +46,8 @@ const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
+  ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'displayPlacement']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -259,6 +261,7 @@ export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   listBotGroupListing: typeof listBotGroupListing
   setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
   setBotGroupLatest: typeof setBotGroupLatest
+  setBotGroupDisplayPlacement: typeof setBotGroupDisplayPlacement
   storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
   reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
   listBotGroupReplyIntents: typeof listBotGroupReplyIntents
@@ -298,6 +301,7 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     getBotGroupOperationMessage,
     appendBotGroupMessage,
     updateBotGroupMessage,
+    setBotGroupDisplayPlacement,
     retargetBotGroupMessage,
     bindBotGroupWorker,
     getBotGroupWorkerOperation,
