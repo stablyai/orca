@@ -34,7 +34,6 @@ type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notify
 export class RelayReconnectController {
   /** Recovery dials mark the network they go out on (`handoffs.beginDial`, STA-20052). */
   readonly failureCount = new RelayRecoveryFailureCount(RELAY_STABLE_CONNECTION_MS)
-  private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private lastForegroundReturnAt: number | null = null
   private nextAttemptAt = 0
@@ -46,6 +45,7 @@ export class RelayReconnectController {
   private readonly retryTimer: RelayRetryTimer
   private readonly credentials = new RelayCredentialEligibility(() => this.dependencies.now())
   private readonly delays = new RelayRetryDelays((length) => this.dependencies.randomBytes(length))
+  private readonly evidence = new RelayRecoveryEvidence(this.delays)
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
@@ -272,7 +272,7 @@ export class RelayReconnectController {
     // single immediate dial (never ahead of Retry-After) instead of this failure's backoff.
     const delay = this.failureCount.staleDial
       ? Math.max(0, this.retryAfterUntil - now)
-      : this.delays.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
+      : this.evidence.failureDelayMs(hostOffline, failureCount, redial, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
     if (nextGate) {
       this.holdGate(scheduleRetry, nextGate)

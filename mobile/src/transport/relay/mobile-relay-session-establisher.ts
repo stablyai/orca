@@ -6,14 +6,12 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
 import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
-import {
-  RelayDirectorHttpError,
-  RelayResolveTimeoutBudget
-} from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayResolveTimeoutBudget } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
+import { isDirectorRefusal } from './relay-director-refusal-streak'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
@@ -21,10 +19,6 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { waitForAuthenticated } from './replacement-session-authentication'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
-
-function isDirectorRefusal(error: Error | null): boolean {
-  return error instanceof RelayDirectorHttpError && error.status === 401
-}
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 

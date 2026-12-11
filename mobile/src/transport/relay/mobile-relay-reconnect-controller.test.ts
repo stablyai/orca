@@ -167,6 +167,56 @@ describe('RelayReconnectController offline backoff', () => {
     })
   })
 
+  describe('director 401', () => {
+    const refused = () => new RelayDirectorHttpError(401, null)
+    const live = { getFailure: () => null, notifyForeground: vi.fn() }
+
+    function refusedTwice() {
+      const made = controller()
+      const reachability: string[] = []
+      made.reconnect.reportRecoveryTo({
+        setRecoveryAttempt: () => {},
+        setPairingRejected: () => {},
+        setRelayHostReachability: (next) => reachability.push(next)
+      })
+      const waits = [
+        waitBeforeRetry(made.reconnect, made.onRetry, refused()),
+        waitBeforeRetry(made.reconnect, made.onRetry, refused())
+      ]
+      return { ...made, waits, reachability }
+    }
+
+    it('retries the first one quickly, then reprobes slowly once the screen shows it refused', () => {
+      const { reconnect, onRetry, waits, reachability } = refusedTwice()
+      expect(waits).toEqual([500, 75_000])
+      expect(reachability.at(-1)).toBe('credential-refused')
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(150_000)
+    })
+
+    it('another failure restarts the streak on the normal backoff', () => {
+      const { reconnect, onRetry } = refusedTwice()
+      expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1006))).toBe(2_000)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(4_000)
+    })
+
+    it('an authenticated relay restarts the streak', () => {
+      const { reconnect, onRetry } = refusedTwice()
+      reconnect.setActiveSession(live)
+      expect(waitBeforeRetry(reconnect, onRetry, refused())).toBe(2_000)
+    })
+
+    for (const [name, trigger] of Object.entries(RESET_TRIGGERS)) {
+      it(`${name} dials at once, and a repeat refusal goes back to the slow cadence`, () => {
+        const { reconnect, onRetry } = refusedTwice()
+        const before = onRetry.mock.calls.length
+        trigger(reconnect)
+        expect(onRetry.mock.calls.length).toBe(before + 1)
+        expect(reconnect.deferral()).toBeNull()
+        expect(waitBeforeRetry(reconnect, onRetry, refused())).toBeGreaterThanOrEqual(75_000)
+      })
+    }
+  })
+
   it('a failed spare dial still lets a credential refusal gate recovery', () => {
     const { reconnect } = controller()
     reconnect.registerFailure(
