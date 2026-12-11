@@ -10,6 +10,84 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 
 type GitHubWorkItemType = GitHubWorkItem['type']
 
+type IndexedGitHubWorkItemAttachment = {
+  worktree: Worktree
+  itemRepoId: string | undefined
+  linkedSlugKey: string | null
+}
+
+export type GitHubWorkItemWorkspaceAttachmentIndex = Map<string, IndexedGitHubWorkItemAttachment[]>
+
+/** Pre-indexes GitHub workspace attachments once per worktree list for O(1) per-row lookups. */
+export function buildGithubWorkItemWorkspaceAttachmentIndex(
+  worktrees: readonly Worktree[]
+): GitHubWorkItemWorkspaceAttachmentIndex {
+  const index: GitHubWorkItemWorkspaceAttachmentIndex = new Map()
+  for (const worktree of worktrees) {
+    if (worktree.isArchived) {
+      continue
+    }
+    for (const item of getWorkspaceAttachments(worktree)) {
+      if (item.provider !== 'github' || item.number == null) {
+        continue
+      }
+      const key = `${item.type}:${item.number}`
+      const linked = item.url ? parseGitHubIssueOrPRLink(item.url) : null
+      const entry: IndexedGitHubWorkItemAttachment = {
+        worktree,
+        itemRepoId: item.repoId,
+        linkedSlugKey: linked ? githubRepoIdentityKey(linked.slug) : null
+      }
+      const bucket = index.get(key)
+      if (bucket) {
+        bucket.push(entry)
+      } else {
+        index.set(key, [entry])
+      }
+    }
+  }
+  return index
+}
+
+export function lookupGithubWorkItemWorkspaceAttachment(
+  index: GitHubWorkItemWorkspaceAttachmentIndex,
+  repoId: string | null | undefined,
+  type: GitHubWorkItemType,
+  number: number,
+  sourceUrl?: string
+): Worktree | null {
+  if (!repoId) {
+    return null
+  }
+  const candidates = index.get(`${type}:${number}`)
+  if (!candidates) {
+    return null
+  }
+  const source = sourceUrl ? parseGitHubIssueOrPRLink(sourceUrl) : null
+  const sourceSlugKey = source ? githubRepoIdentityKey(source.slug) : null
+  for (const candidate of candidates) {
+    if (sourceSlugKey && candidate.linkedSlugKey) {
+      if (sourceSlugKey === candidate.linkedSlugKey) {
+        return candidate.worktree
+      }
+      continue
+    }
+    if (candidate.linkedSlugKey && !sourceSlugKey) {
+      if (candidate.itemRepoId === repoId && candidate.worktree.repoId === repoId) {
+        return candidate.worktree
+      }
+      continue
+    }
+    if (
+      candidate.worktree.repoId === repoId &&
+      (!candidate.itemRepoId || candidate.itemRepoId === repoId)
+    ) {
+      return candidate.worktree
+    }
+  }
+  return null
+}
+
 export function findGithubWorkItemWorkspaceAttachment(
   worktrees: readonly Worktree[],
   repoId: string | null | undefined,

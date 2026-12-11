@@ -18,9 +18,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { IpynbCellToolbar, IpynbToolbarButton } from '../cells/IpynbCellToolbar'
-import { IpynbCellSource } from '../cells/IpynbCellEditor'
-import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
+import { IpynbToolbarButton } from '../cells/IpynbCellToolbar'
+import { IpynbCellRow } from './IpynbCellRow'
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
 import { parseIpynb } from './ipynb-parse'
@@ -149,27 +148,39 @@ export default function IpynbViewer({
   )
 
   // Shift+Enter runs a cell and moves to the next; Cmd/Ctrl+Enter runs it in place.
-  const handleCellKeyDownCapture = (
-    event: React.KeyboardEvent<HTMLElement>,
-    index: number
-  ): void => {
-    const mod = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
-    if (
-      isImeOwnedKeyboardEvent(event) ||
-      event.key !== 'Enter' ||
-      event.altKey ||
-      event.shiftKey === mod
-    ) {
-      return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-    execution.runCell(index)
-    if (event.shiftKey) {
-      // Focusing the next cell's preview also ends editing here, so repeated presses walk the notebook.
-      event.currentTarget.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
-    }
-  }
+  const handleCellKeyDownCapture = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>, index: number): void => {
+      const mod = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
+      if (
+        isImeOwnedKeyboardEvent(event) ||
+        event.key !== 'Enter' ||
+        event.altKey ||
+        event.shiftKey === mod
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      execution.runCell(index)
+      if (event.shiftKey) {
+        // Focusing the next cell's preview also ends editing here, so repeated presses walk the notebook.
+        event.currentTarget.nextElementSibling
+          ?.querySelector<HTMLElement>('[tabindex="0"]')
+          ?.focus()
+      }
+    },
+    [execution]
+  )
+  const handleActivateCell = useCallback((cellKey: string) => setEditingCellKey(cellKey), [])
+  const handleDeactivateCell = useCallback(
+    (cellKey: string) => setEditingCellKey((current) => (current === cellKey ? null : current)),
+    []
+  )
+  const handleInsertCell = useCallback(
+    (index: number, offset: 0 | 1, kind: 'code' | 'markdown' | 'raw') =>
+      insertCell(index + offset, kind),
+    [insertCell]
+  )
 
   if (parsed.error || !parsed.notebook) {
     return (
@@ -245,53 +256,29 @@ export default function IpynbViewer({
                 ? (sourceDrafts[cellKey] ?? '')
                 : cell.source
               return (
-                <section
+                <IpynbCellRow
                   key={cellKey}
-                  className="group relative flex gap-2 py-1.5"
-                  onKeyDownCapture={(event) => handleCellKeyDownCapture(event, index)}
-                >
-                  {/* Mirrors the code surface's border and padding so the count shares the first line's box. */}
-                  <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
-                    {cell.kind === 'code' ? (
-                      <IpynbCellRunPrompt
-                        filePath={filePath}
-                        cellKey={cellKey}
-                        executionCount={cell.executionCount}
-                        onRun={() => execution.runCell(index)}
-                      />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <IpynbCellSource
-                      modelKey={
-                        cell.id === null ? null : JSON.stringify([fileId, scrollCacheKey, cell.id])
-                      }
-                      cell={cell}
-                      source={source}
-                      active={editingCellKey === cellKey}
-                      onActivate={() => setEditingCellKey(cellKey)}
-                      onDeactivate={() =>
-                        setEditingCellKey((current) => (current === cellKey ? null : current))
-                      }
-                      onChange={(nextSource) => updateCellSource(index, nextSource)}
-                    />
-                    <IpynbCellRunOutputs
-                      filePath={filePath}
-                      cellKey={cellKey}
-                      cell={cell}
-                      outputsHidden={parsed.hiddenOutputs?.has(cell) === true}
-                    />
-                  </div>
-                  <IpynbCellToolbar
-                    kind={cell.kind}
-                    canMoveUp={index > 0}
-                    canMoveDown={index < notebook.cells.length - 1}
-                    onKindChange={(kind) => updateCellKind(index, kind)}
-                    onInsert={(offset, kind) => insertCell(index + offset, kind)}
-                    onMove={(direction) => moveCell(index, direction)}
-                    onDelete={() => deleteCell(index)}
-                  />
-                </section>
+                  fileId={fileId}
+                  filePath={filePath}
+                  scrollCacheKey={scrollCacheKey}
+                  cellKey={cellKey}
+                  cell={cell}
+                  index={index}
+                  source={source}
+                  active={editingCellKey === cellKey}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < notebook.cells.length - 1}
+                  outputsHidden={parsed.hiddenOutputs?.has(cell) === true}
+                  onKeyDownCapture={handleCellKeyDownCapture}
+                  onRun={execution.runCell}
+                  onActivate={handleActivateCell}
+                  onDeactivate={handleDeactivateCell}
+                  onChangeSource={updateCellSource}
+                  onKindChange={updateCellKind}
+                  onInsert={handleInsertCell}
+                  onMove={moveCell}
+                  onDelete={deleteCell}
+                />
               )
             })
           )}
