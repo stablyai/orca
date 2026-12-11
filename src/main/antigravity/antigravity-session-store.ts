@@ -10,6 +10,7 @@ import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provi
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
+import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
@@ -126,8 +127,7 @@ export function withAntigravitySlotTurn<T>(slotDir: string, run: () => Promise<T
   })
 }
 
-export const antigravitySessionSlotsRoot = (dataDirectory: string) =>
-  join(dataDirectory, 'agy-sessions')
+export { antigravitySessionSlotsRoot }
 
 export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: string) =>
   join(antigravitySessionSlotsRoot(dataDirectory), nativeChatScratchFolderName(sessionId))

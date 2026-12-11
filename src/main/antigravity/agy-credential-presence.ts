@@ -19,7 +19,6 @@ import {
 } from './native-linux-credentials'
 import { hasAntigravityWindowsCredential } from './native-windows-credentials'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
-import { antigravitySessionSlotsRoot } from './antigravity-session-store'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
@@ -39,10 +38,7 @@ export type AgyCredentialPresenceOptions = {
 // False where Orca's data folder can't be resolved.
 const strandedLoginPublished = async (homePath: string): Promise<boolean> => {
   try {
-    return await publishStrandedAgyLoginFromSlots(
-      antigravitySessionSlotsRoot(getProfileUserDataPath()),
-      homePath
-    )
+    return await publishStrandedAgyLoginFromSlots(getProfileUserDataPath(), homePath)
   } catch {
     return false
   }

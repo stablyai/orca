@@ -51,7 +51,7 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
   it('is published for every agy while its chat runs, and not again after a sign-out', async () => {
     await agyStrandsLoginIn('chat-c')
 
-    expect(await publishStrandedAgyLoginFromSlots(slots, home)).toBe(true)
+    expect(await publishStrandedAgyLoginFromSlots(home, home)).toBe(true)
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
     expect(await readFile(slotLogin('chat-c'), 'utf8')).toBe(LOGIN)
 
@@ -62,7 +62,7 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
 
     // `agy logout` in a terminal, with both chats still holding the login in their slots.
     await rm(agyLogin())
-    expect(await publishStrandedAgyLoginFromSlots(slots, home)).toBe(false)
+    expect(await publishStrandedAgyLoginFromSlots(home, home)).toBe(false)
     expect(await stripAntigravitySessionSlotDir(join(slots, 'chat-d'), home)).toBe(true)
     expect(await present(agyLogin())).toBe(false)
   })
