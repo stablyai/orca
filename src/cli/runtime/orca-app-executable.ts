@@ -21,7 +21,7 @@ export function getExecutableAppArgs(executable: string): string[] {
   const extraArgs = process.env.ORCA_ELECTRON_ARGS?.trim()
   if (extraArgs) {
     for (const token of extraArgs.split(/\s+/)) {
-      if (token.startsWith('--') && !args.includes(token)) {
+      if (token.startsWith('--') && token.length > 2 && !args.includes(token)) {
         args.push(token)
       }
     }
