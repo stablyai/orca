@@ -1,3 +1,5 @@
+import { fork, spawn, type ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -6,6 +8,9 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable
 } from '../../../../shared/runtime/bun-compiled-executable'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
@@ -92,4 +97,29 @@ export function buildPluginWorkerEnv(
 export function pluginWorkerEnv(): Record<string, string> {
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
   return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+}
+
+export function spawnPluginHostChild(entryPath: string): ChildProcess {
+  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
+  const desktopAotRuntime = isBunAotExecutable() ? null : resolveDesktopBunAotRuntimePath()
+  const aotRuntime = isBunAotExecutable() ? process.execPath : desktopAotRuntime
+  const workerEnv = pluginWorkerEnv()
+  if (aotRuntime) {
+    deleteEnvKeys(workerEnv, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+    return spawn(aotRuntime, buildOrcaInternalChildArgs('plugin-host-entry'), {
+      cwd: dirname(aotRuntime),
+      env: workerEnv,
+      // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
+      serialization: desktopAotRuntime ? 'json' : 'advanced',
+      stdio,
+      ...(process.platform === 'win32' ? { windowsHide: true } : {})
+    })
+  }
+  return fork(entryPath, [], {
+    cwd: dirname(process.execPath),
+    env: workerEnv,
+    serialization: 'advanced',
+    stdio,
+    execArgv: ['--max-semi-space-size=4']
+  })
 }
