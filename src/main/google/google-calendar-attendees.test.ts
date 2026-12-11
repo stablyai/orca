@@ -25,6 +25,7 @@ it('refuses a legacy row whose address could have been clipped to another mailbo
 it.each([
   'Sam <sam@example.org> Lee <lee@example.org>',
   'Sam <sam@example.org> lee@example.org',
+  'alice@example.org Bob <bob@example.org> · contacts',
   'Sam <sam@example.org> · Lead <lee@example.org> · contacts',
   'Sam <sam@example.org>, <lee@example.org> · contacts'
 ])('rejects an ambiguous recipient: %s', (row) => {

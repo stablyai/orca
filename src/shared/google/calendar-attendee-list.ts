@@ -1,6 +1,6 @@
 import { splitAddresses, withoutAddressComments } from './email-address-list'
 
-const EMAIL = /^(?:"(?:[^"\\]|\\.)+"|[^\s"@<>(),;:]+)@[^\s"@<>(),;:]+\.[^\s"@<>(),;:]+$/
+const EMAIL = /^(?:"(?:[^"\\]|\\.)+"|[^\s"@<>(),;:]+)@[^.\s"@<>(),;:]+(?:\.[^.\s"@<>(),;:]+)+$/
 const NAMED = /^(?:[^"@<>(),;:]|"(?:[^"\\]|\\.)*")*<([^<>]+)>$/
 const LEGACY_CONTACT = / · (?:contacts|emailed before|company directory)$/
 
@@ -22,7 +22,9 @@ function legacyContactAddress(row: string): string | null {
     return null
   }
   // A preceding list could be other recipients or part of the contact's display name.
-  if ((name.includes('@') && /[,;<>]/.test(name)) || !isCalendarMailbox(email)) {
+  const ambiguousName =
+    name.includes('@') && (/[,;<>]/.test(name) || name.split(/\s+/).some(isCalendarMailbox))
+  if (ambiguousName || !isCalendarMailbox(email)) {
     return null
   }
   return email.toLowerCase()
