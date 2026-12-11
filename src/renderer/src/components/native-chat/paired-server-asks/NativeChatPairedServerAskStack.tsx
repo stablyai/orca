@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useNativeChatMcpAppAsksShown } from '../mcp-apps/native-chat-mcp-app-chat'
 import { Server } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -63,6 +64,7 @@ export function NativeChatPairedServerAskStack({
     () => mergePairedServerAskEntries(home && bot ? bot.hostId : null, homeCards, senderEntries),
     [home, bot, homeCards, senderEntries]
   )
+  useNativeChatMcpAppAsksShown(sessionId, entries.length > 0)
   if (entries.length === 0) {
     return null
   }

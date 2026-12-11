@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 // The download bar's track (180×4) for work that reports no fraction, such as a clone.
@@ -12,7 +12,7 @@ const useNativeDriver = Platform.OS !== 'web'
 export function IndeterminateProgressBar({ accessibilityLabel }: { accessibilityLabel: string }) {
   const styles = useThemedStyles(stylesSheet)
   // Unknown counts as reduced, as the browser's load line does.
-  const reducedMotion = useReducedMotionEnabled() !== false
+  const reducedMotion = useReduceMotion() !== false
   const [offset] = useState(() => new Animated.Value(0))
   useEffect(() => {
     if (reducedMotion) {

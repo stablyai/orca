@@ -180,7 +180,9 @@
       "pairNamedServer": "¿Emparejar con {{server}}?",
       "connecting": "Conectando…",
       "pairButton": "Emparejar",
-      "pairingFailed": "Error de emparejamiento: {{error}}"
+      "pairingFailed": "Error de emparejamiento: {{error}}",
+      "addressLabel": "Dirección",
+      "keyFingerprintLabel": "Huella digital de la clave"
     },
     "pairScan": {
       "connecting": "Conectando…",
@@ -240,7 +242,20 @@
       "pinchFooter": "Pellizca en una terminal para cambiar el tamaño.",
       "reorderKeys": "Reordenar teclas",
       "doneReordering": "Terminar de reordenar",
-      "title": "Terminal"
+      "title": "Terminal",
+      "predictiveEchoOff": "Desactivado",
+      "predictiveEchoOffDetail": "Espera a que el host devuelva el eco de cada pulsación.",
+      "predictiveEchoAuto": "Automático",
+      "predictiveEchoAutoDetail": "Predice la escritura automáticamente en conexiones de alta latencia.",
+      "predictiveEchoAlways": "Siempre",
+      "predictiveEchoAlwaysDetail": "Predice la escritura una vez que el prompt confirma el eco.",
+      "predictiveEchoStyleUnderline": "Subrayado",
+      "predictiveEchoStyleDim": "Atenuado",
+      "predictiveEchoStyleNone": "Ninguno",
+      "typingHeading": "Escritura",
+      "predictiveEchoFooter": "El eco local predictivo muestra los caracteres escritos al instante en conexiones lentas. Las contraseñas y pantallas con cursor oculto permanecen ocultas.",
+      "predictiveEcho": "Eco local predictivo",
+      "predictiveEchoStyle": "Estilo del texto predicho"
     },
     "pairing": {
       "connectTimedOut": "Tu equipo no respondió en {{seconds}} segundos.",
@@ -395,7 +410,8 @@
       "chosen": "Elegida",
       "chooseThis": "Elegir esta",
       "viewPreview": "Ver",
-      "recommended": "Recomendado"
+      "recommended": "Recomendado",
+      "attach": "Adjuntar archivos"
     },
     "askRow": {
       "asked": "Preguntó:",
@@ -415,7 +431,9 @@
       "sendSteer": "Enviar ahora",
       "sendSteerQueued": "Enviar el siguiente ahora",
       "sendQueueHint": "Se ejecuta después del turno actual",
-      "sendSteerHint": "Entra en lo que el agente está haciendo ahora"
+      "sendSteerHint": "Entra en lo que el agente está haciendo ahora",
+      "promptSuggestionHint": "Desliza a la derecha para aceptar la sugerencia",
+      "acceptPromptSuggestion": "Aceptar sugerencia"
     },
     "contextUsage": {
       "title": "Contexto",
@@ -481,7 +499,9 @@
     },
     "nativeChatProse": {
       "attachedImage": "Imagen adjunta",
-      "openImageHint": "Abre la imagen a tamaño completo."
+      "openImageHint": "Abre la imagen a tamaño completo.",
+      "pastedImage": "Imagen pegada",
+      "imageCount": "{{count}} imágenes"
     },
     "nativeChatToolLine": {
       "added": "Añadió",
@@ -512,7 +532,10 @@
       "triedList": "Intentó listar",
       "triedRead": "Intentó leer",
       "triedSearch": "Intentó buscar",
-      "triedSearchWeb": "Intentó buscar en la web"
+      "triedSearchWeb": "Intentó buscar en la web",
+      "task": "Tarea",
+      "scheduling": "Programando",
+      "scheduled": "Programado"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Reintentar mensaje completo",
@@ -553,7 +576,14 @@
       "compactionTokens": "{{before}} → {{after}} tokens",
       "compactionTokensBefore": "desde {{before}} tokens",
       "compactionTokensAfter": "ahora {{after}} tokens",
-      "idleCompaction": "Contexto compactado en inactividad"
+      "idleCompaction": "Contexto compactado en inactividad",
+      "automaticSwitchMoved": "Movido a {{account}}",
+      "automaticSwitchOnwardMoved": "{{from}} no tiene sesión iniciada. Se cambió a {{to}}",
+      "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
+      "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
+      "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
+      "verifyGoogleAccount": "Verificar cuenta de Google",
+      "googleVerificationHelp": "Ayuda de verificación de Google"
     },
     "ciResultLine": {
       "failingLead": "CI fallando en",
@@ -581,7 +611,12 @@
       "needsAccessTo": "Necesita acceso a: ",
       "newerVersionRequired": "Esta solicitud necesita una versión más reciente de Orca.",
       "planFile": "Archivo del plan: {{filePath}}",
-      "reason": "Motivo: "
+      "reason": "Motivo: ",
+      "denyAndSend": "Denegar y enviar",
+      "sendAndKeepPlanning": "Enviar y seguir planificando",
+      "declineWords": "O dile a {{agent}} qué hacer en su lugar…",
+      "declineWordsPlan": "O dile a {{agent}} qué cambiar…",
+      "declineWordsHint": "Tu nota se envía con {{option}}"
     },
     "promptCard": {
       "answerInTerminal": "Responder en la terminal",
@@ -589,7 +624,8 @@
       "queue": "{{position}} de {{total}}",
       "queueLabel": "{{position}} de {{total}} en espera",
       "stop": "Detener",
-      "terminalExplanation": "Responda esta pregunta OMP en la terminal."
+      "terminalExplanation": "Responda esta pregunta OMP en la terminal.",
+      "collapse": "Contraer"
     },
     "promptStrip": {
       "expand": "Expandir"
@@ -630,7 +666,8 @@
       "answeredCount_many": "Respondiste <answer>{{count}} preguntas</answer>",
       "answeredCount_one": "Respondiste <answer>{{count}} pregunta</answer>",
       "answeredCount_other": "Respondiste <answer>{{count}} preguntas</answer>",
-      "answeredCount": "Respondiste <answer>{{count}} preguntas</answer>"
+      "answeredCount": "Respondiste <answer>{{count}} preguntas</answer>",
+      "attachedFiles": "Adjuntos: {{names}}"
     },
     "sessionOptionCopy": {
       "none": "Ninguno",
@@ -688,7 +725,8 @@
       "notReportedMarker": "No indicado",
       "moreModels": "Más modelos",
       "fewerModels": "Menos modelos",
-      "permissionModesNeedNewerOrca": "Todos los chats aquí usan los mismos permisos. Para elegir un modo por chat se necesita una versión más reciente."
+      "permissionModesNeedNewerOrca": "Todos los chats aquí usan los mismos permisos. Para elegir un modo por chat se necesita una versión más reciente.",
+      "legacyTag": "Heredado"
     },
     "stopButton": {
       "stopAgent": "Detener el agente",
@@ -743,7 +781,11 @@
       "taskStatus": "{{status}}: {{task}}",
       "title": "Tareas",
       "unchanged": "Tareas sin cambios",
-      "updated": "Se actualizó {{task}}"
+      "updated": "Se actualizó {{task}}",
+      "skipped": "Omitida",
+      "failed": "Fallida",
+      "skippedTask": "Se omitió {{task}}",
+      "failedTask": "Falló {{task}}"
     },
     "toolActivity": {
       "count_many": "{{count}} llamadas a herramientas",
@@ -960,7 +1002,23 @@
       "unavailable": "Espera a que el chat termine de conectarse.",
       "outcomeUnknownReturned": "Orca no pudo confirmar si la conversación volvió a este mensaje. Tu mensaje está de nuevo en el compositor y Orca comprobará la conversación antes de enviar tu próximo mensaje.",
       "timeout": "El chat no se actualizó después de volver a este mensaje. Vuelve a abrirlo para ver lo más reciente.",
-      "pending": "Espera a que la conversación vuelva al mensaje anterior."
+      "pending": "Espera a que la conversación vuelva al mensaje anterior.",
+      "checkpointUnavailable": "La instantánea de archivos de este mensaje ya no está disponible. No se cambió nada.",
+      "workspaceBusy": "Hay otro chat activo en este espacio de trabajo. Detenlo primero para rebobinar archivos o conserva los cambios de archivos.",
+      "gitIndexLocked": "Git está ocupado en este espacio de trabajo (.git/index.lock está bloqueado). Espera a que termine la otra operación de Git e inténtalo de nuevo.",
+      "fileRestoreFailed": "Orca no pudo restaurar los archivos del espacio de trabajo para este mensaje. No se cambió nada.",
+      "unavailableNonGit": "Esta carpeta no es un repositorio Git.",
+      "unavailableWorkspaceBusy": "Hay otro chat activo en este espacio de trabajo. Detenlo primero para rebobinar archivos.",
+      "unavailableCaptureFailed": "No se pudo guardar la instantánea de archivos de este mensaje.",
+      "unavailableNoCheckpoint": "No se guardó ninguna instantánea de archivos para este mensaje.",
+      "unavailableExpired": "La instantánea de archivos de este mensaje ya no está disponible.",
+      "confirmationBase": "Descarta este mensaje y todo lo que le sigue. El mensaje vuelve al cuadro de redacción para que puedas editarlo y reenviarlo.",
+      "confirmWithFiles": "Rebobinar chat y archivos",
+      "restoreFilesLabel": "Rebobinar también los archivos del espacio de trabajo",
+      "restoreFilesDescription": "Deshace los cambios de archivos realizados por el agente y de forma manual desde este turno.",
+      "checkingSnapshot": "Comprobando instantánea de archivos...",
+      "filesRestoreFailedAfterRewind": "El chat se rebobinó, pero no se pudieron restaurar los archivos del espacio de trabajo. Se conservaron los cambios en el disco.",
+      "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco."
     },
     "fork": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a crear una rama del chat de {{agent}}.",
@@ -1028,7 +1086,9 @@
         "notOnComputer": "No está en {{computer}}",
         "checkFailed": "No se pudo comprobar {{computer}}",
         "agentOff": "Desactivado en los ajustes de agentes de {{computer}}",
-        "cantRunOn": "No se puede ejecutar en {{computer}}"
+        "cantRunOn": "No se puede ejecutar en {{computer}}",
+        "respondOnDesktop": "Abre este chat en el escritorio para responder.",
+        "updateAndRespondOnDesktop": "Actualiza el servidor proponente y abre este chat en el escritorio."
       },
       "toolAdded": {
         "added": "Añadida",
@@ -1467,6 +1527,25 @@
       "turnedOff_one": "Limpieza desactivada: falló {{count}} limpieza. {{error}}",
       "turnedOff_many": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
       "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}"
+    },
+    "lookAroundOff": {
+      "turnedOff_one": "Vistazo automático desactivado: falló el último {{count}} intento. Vuelve a activarlo en Ajustes.",
+      "turnedOff_other": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes.",
+      "turnedOff_many": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes."
+    },
+    "sharedHeld": {
+      "waiting": "Esperando al equipo de {{owner}}",
+      "notSent": "No enviado",
+      "notHeld": "No se pudo volver a enviar",
+      "waitingShort": "Esperando",
+      "sendAgain": "Volver a enviar"
+    },
+    "attachmentPreview": {
+      "tooLarge": "Este archivo es demasiado grande para previsualizarlo.",
+      "openOnComputer": "Este tipo de archivo no se puede previsualizar en el teléfono. Abre {{name}} en tu equipo.",
+      "hostUpdateFeature": "Las vistas previas de adjuntos requieren una versión más reciente.",
+      "loading": "Cargando archivo adjunto…",
+      "markdownTruncated": "Mostrando los primeros {{loaded}} de {{total}}. Toca Código fuente para ver el resto."
     }
   },
   "common": {
@@ -1506,7 +1585,8 @@
     "settings": "Ajustes",
     "unknown": "Desconocido",
     "waitingForHost": "Esperando al host…",
-    "connectingToHost": "Conectando con el host…"
+    "connectingToHost": "Conectando con el host…",
+    "loading": "Cargando…"
   },
   "components": {
     "accountsSnapshot": {
@@ -1662,7 +1742,8 @@
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_many": "{{count}} notas sin enviar",
       "unsentNotes_one": "{{count}} nota sin enviar",
-      "unsentNotes_other": "{{count}} notas sin enviar"
+      "unsentNotes_other": "{{count}} notas sin enviar",
+      "mergeRequest": "Merge request"
     },
     "diffReviewFileSummary": {
       "changed": "Modificado",
@@ -1815,7 +1896,10 @@
     "prSidebar": {
       "loading": "Cargando pull request…",
       "notPermitted": "Acceso no permitido: tu cuenta de GitHub no está conectada.",
-      "retryLoading": "Reintentar cargar la pull request"
+      "retryLoading": "Reintentar cargar la pull request",
+      "notPermittedGitLab": "Sin permiso: tu cuenta de GitLab no está conectada.",
+      "loadingMr": "Cargando merge request…",
+      "retryLoadingMr": "Reintentar cargar merge request"
     },
     "protocolBlockScreen": {
       "backToHosts": "Volver a hosts",
@@ -2054,7 +2138,10 @@
         "permissionFullAccessCodexDescription": "Nunca pregunta; puede editar cualquier archivo y usar la red",
         "permissionFullAccessDescription": "Nunca pregunta antes de ediciones o comandos",
         "permissionAgentSettings": "Configuración de {{agent}}",
-        "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}"
+        "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}",
+        "mcpSkillConnecting": "Conectando… sus habilidades aparecerán cuando esté listo.",
+        "mcpSkillNeedsSignIn": "Requiere iniciar sesión. Inicia sesión desde /mcp para usar sus habilidades.",
+        "mcpSkillSignInNotShared": "El chat no puede consultar las habilidades de este servidor: Claude Code gestiona su inicio de sesión."
       },
       "goal": {
         "sentAsGoal": "Enviado como objetivo"
@@ -2121,6 +2208,11 @@
         "runningCount": "{{count}} en ejecución",
         "workersRegion": "Workers",
         "stopOnComputer": "Detén o borra los workers en el equipo donde se ejecutan"
+      },
+      "steer": {
+        "notAnswered": "Sin respuesta",
+        "notAnsweredStop": "Sin respuesta antes de Detener",
+        "unread": "Enviar ahora · pendiente de lectura"
       }
     },
     "hostOfflineBanner": {
@@ -2142,6 +2234,18 @@
     },
     "diffReviewScreen": {
       "backToDiff": "Volver al diff"
+    },
+    "terminalToolbarSettings": {
+      "toolbar": "Barra de herramientas",
+      "footer": "Desliza un elemento a la izquierda para quitarlo. El micrófono y el teclado permanecen al final.",
+      "footerEditing": "El micrófono y el teclado permanecen al final.",
+      "addToToolbar": "Agregar a la barra de herramientas",
+      "ctrl": "Ctrl",
+      "alt": "Alt",
+      "dpad": "Cruceta",
+      "shortcuts": "Atajos",
+      "paste": "Pegar",
+      "history": "Historial"
     }
   },
   "connection": {
@@ -2508,7 +2612,9 @@
       "downloading": "Descargando {{bytes}} de {{total}}",
       "loadFailed": "No se pudo cargar el contenido multimedia",
       "loading": "Cargando contenido multimedia…",
-      "needsNewerOrca": "La vista previa de multimedia requiere una versión más reciente."
+      "needsNewerOrca": "La vista previa de multimedia requiere una versión más reciente.",
+      "updateRequired": "Actualiza Orca Mobile para reproducir archivos multimedia en este espacio de trabajo",
+      "unsupportedCodec": "No se puede reproducir este archivo multimedia. Es posible que su códec no sea compatible con este dispositivo."
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "No se pudo verificar la conexión SSH. Vuelve a conectar el host e inténtalo de nuevo."
@@ -2587,7 +2693,8 @@
       "open": "Abrir documento",
       "needsNewerOrca": "Abrir documentos de Office requiere una versión más reciente.",
       "noViewer": "Ninguna app de este teléfono puede abrir este documento",
-      "tooLarge": "Los archivos de más de 256 MB no se pueden abrir en el teléfono"
+      "tooLarge": "Los archivos de más de 256 MB no se pueden abrir en el teléfono",
+      "attachmentNeedsUpdate": "Actualiza Orca Mobile para abrir adjuntos del chat en otra aplicación."
     },
     "unsavedEditsOffer": {
       "changedSince": "Modificado en el ordenador después de tus cambios de {{time}}",
@@ -2599,6 +2706,13 @@
     "filePreviewActions": {
       "openInSession": "Abrir en sesión",
       "saveFirst": "Guarda primero los cambios"
+    },
+    "markdownFileLink": {
+      "openFailed": "No se pudo abrir {{path}}",
+      "timedOut": "Se agotó el tiempo de espera al abrir {{path}}",
+      "timedOutHost": "Se agotó el tiempo de espera al esperar al host",
+      "notFound": "Archivo no encontrado en el host: {{path}}",
+      "directory": "No se puede abrir el directorio: {{path}}"
     }
   },
   "home": {
@@ -2803,7 +2917,8 @@
       "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
-      "updateComputerFirst": "Actualiza primero {{computer}}"
+      "updateComputerFirst": "Actualiza primero {{computer}}",
+      "updateInstructions": "Instrucciones de actualización:"
     },
     "updateNotice": {
       "toast": "Requiere una versión más reciente de Orca en {{host}}",
@@ -2950,7 +3065,8 @@
       "saving": "Guardando…",
       "stillSaving": "Aún guardando…",
       "thisComputer": "Este equipo",
-      "workspaceOptions": "Opciones de espacio de trabajo"
+      "workspaceOptions": "Opciones de espacio de trabajo",
+      "clearProjectFilter": "Borrar filtro de proyecto"
     },
     "hostBottomBar": {
       "workspaceOptions": "Opciones de espacio de trabajo",
@@ -3055,7 +3171,8 @@
       "noChecks": "Sin checks",
       "openOnWeb": "Abrir {{name}} en la web",
       "passed": "{{count}} con éxito",
-      "title": "Checks"
+      "title": "Checks",
+      "emptyJobLog": "Aún no hay registro del trabajo disponible."
     },
     "commentCard": {
       "daysAgo_many": "hace {{count}} días",
@@ -3113,7 +3230,12 @@
       "reopenButton": "Reabrir",
       "reopenConfirmMessage": "Se reabrirá #{{number}}.",
       "reopenConfirmTitle": "¿Reabrir el pull request?",
-      "unlinkButton": "Desvincular"
+      "unlinkButton": "Desvincular",
+      "mergeMrConfirmTitle": "¿Fusionar merge request?",
+      "closeMrConfirmTitle": "¿Cerrar merge request?",
+      "closeMrConfirmMessage": "!{{number}} se cerrará sin fusionarse.",
+      "reopenMrConfirmTitle": "¿Reabrir merge request?",
+      "reopenMrConfirmMessage": "!{{number}} se volverá a abrir."
     },
     "prActionsState": {
       "behindHint": "Actualiza la rama antes de hacer merge",
@@ -3223,7 +3345,11 @@
       "editDescription": "Editar descripción",
       "edit": "Editar",
       "showLess": "Mostrar menos",
-      "showMore": "Mostrar más"
+      "showMore": "Mostrar más",
+      "moreActionsMr": "Más acciones de merge request",
+      "unlinkMrConfirmTitle": "¿Desvincular merge request?",
+      "unlinkMrConfirmMessage": "!{{number}} sigue abierto en GitLab; este espacio de trabajo deja de seguirlo.",
+      "createMergeRequest": "Crear merge request"
     },
     "menu": {
       "refresh": "Actualizar",
@@ -3234,14 +3360,18 @@
       "autoMerge": "Merge automático",
       "markDraft": "Marcar como borrador",
       "unlink": "Desvincular del espacio de trabajo",
-      "close": "Cerrar pull request"
+      "close": "Cerrar pull request",
+      "openOnGitLab": "Abrir en GitLab",
+      "closeMr": "Cerrar merge request",
+      "reopenMr": "Reabrir merge request"
     },
     "mergeSheet": {
       "squashDetail": "Un solo commit en {{base}}",
       "mergeDetail": "Conserva todos los commits",
       "rebaseDetail": "Reaplica cada commit sobre {{base}}",
       "title": "Hacer merge de #{{number}}",
-      "subtitle": "En {{base}}"
+      "subtitle": "En {{base}}",
+      "titleMr": "Fusionar !{{number}}"
     },
     "editSheet": {
       "title": "Editar título",
@@ -3313,7 +3443,10 @@
       "live": "En directo",
       "askToFix": "Pedir a {{agent}} que lo corrija",
       "askAiToFix": "Pedir a la IA que lo corrija",
-      "rerunFailed": "Volver a ejecutar los checks fallidos"
+      "rerunFailed": "Volver a ejecutar los checks fallidos",
+      "commentsSubtitleUnresolvedMr": "!{{number}} · {{count}} sin resolver",
+      "commentsSubtitleAllMr": "!{{number}} · {{count}} en total",
+      "commentOnMr": "Comentar en !{{number}}…"
     },
     "reviewersSheet": {
       "approvals_many": "{{count}} aprobaciones",
@@ -3325,7 +3458,8 @@
       "commitsReady_many": "{{count}} commits de {{branch}} están listos para entrar en {{base}}.",
       "commitsReady_one": "{{count}} commit de {{branch}} está listo para entrar en {{base}}.",
       "commitsReady_other": "{{count}} commits de {{branch}} están listos para entrar en {{base}}.",
-      "title": "Aún no hay pull request"
+      "title": "Aún no hay pull request",
+      "titleMr": "Aún no hay merge request"
     },
     "gates": {
       "checksUnavailable": "Checks no disponibles",
@@ -3380,10 +3514,17 @@
       "currentBranchNotLinked": "La rama actual no está vinculada a ningún PR abierto.",
       "linkExistingPullRequest": "Vincular pull request",
       "linkedPrUnavailable": "PR #{{number}} vinculado no disponible",
-      "refreshOrCreate": "Actualiza para volver a comprobarlo o crea un nuevo PR para esta rama."
+      "refreshOrCreate": "Actualiza para volver a comprobarlo o crea un nuevo PR para esta rama.",
+      "refreshOrCreateMr": "Actualiza para comprobar de nuevo o crea un nuevo MR para esta rama.",
+      "branchNotLinkedMr": "{{branch}} no está vinculada a ningún MR abierto.",
+      "currentBranchNotLinkedMr": "La rama actual no está vinculada a ningún MR abierto.",
+      "linkedMrUnavailable": "El MR vinculado !{{number}} no está disponible",
+      "linkExistingMergeRequest": "Vincular merge request"
     },
     "prViewPanel": {
-      "branchUnavailable": "La rama actual no está disponible."
+      "branchUnavailable": "La rama actual no está disponible.",
+      "hostUnsupportedPanel": "Los detalles de revisión dentro de la app son compatibles actualmente con remotos de GitHub y GitLab. Crea una revisión desde Cambios y ábrela en tu navegador.",
+      "supportedRemoteRequired": "Esta pestaña necesita un remoto de GitHub o GitLab para mostrar los detalles de revisión. Para otros hosts compatibles, crea una revisión desde Cambios y ábrela en tu navegador."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "No se pudieron cargar las personas",
@@ -3401,6 +3542,40 @@
       "reviewed": "Revisado",
       "title": "Revisores",
       "loadFailed": "No se pudieron cargar los revisores. Toca Actualizar para reintentarlo."
+    },
+    "gitlabMergeState": {
+      "mergedHint": "Este merge request ya está fusionado",
+      "closedHint": "Este merge request está cerrado",
+      "draftHint": "Este merge request aún es un borrador",
+      "conflictsHint": "GitLab informa de conflictos de fusión",
+      "approvalRequiredHint": "GitLab requiere aprobación antes de fusionar este MR",
+      "changesRequestedHint": "Un revisor solicitó cambios en este merge request",
+      "unresolvedThreadsLabel": "Hilos sin resolver",
+      "unresolvedThreadsHint": "GitLab requiere resolver las discusiones pendientes antes de fusionar",
+      "checksMustPassLabel": "Las comprobaciones deben pasar",
+      "checksMustPassHint": "GitLab requiere que el pipeline se complete correctamente antes de fusionar este MR",
+      "checksRunningHint": "El pipeline sigue en ejecución",
+      "checkingHint": "GitLab aún está calculando el estado de este merge request",
+      "blockedHint": "GitLab informa que este merge request está bloqueado",
+      "unreportedHint": "GitLab aún no ha informado un estado de fusión final",
+      "mergeableChecksFailedHint": "GitLab indica que este MR se puede fusionar, pero fallaron algunos trabajos del pipeline",
+      "mergeableChecksPendingHint": "GitLab indica que este MR se puede fusionar, pero el pipeline aún está pendiente",
+      "mergeableHint": "GitLab indica que este MR se puede fusionar",
+      "mergeConfirmMessage": "Esto fusionará !{{number}} en su rama base."
+    },
+    "gitlabActions": {
+      "reviewerIdMissing": "No se pudo resolver el ID de usuario del revisor de GitLab.",
+      "autoMergeUnsupported": "La fusión automática no está disponible para merge requests de GitLab.",
+      "markDraftUnsupported": "Marcar como borrador no es compatible con merge requests de GitLab.",
+      "noRetryableJobs": "No se encontraron trabajos fallidos de GitLab que se puedan reintentar.",
+      "commentActionUnsupported": "Esta acción de comentario no es compatible con merge requests de GitLab."
+    },
+    "linkMrForm": {
+      "title": "Vincular merge request existente",
+      "referencePlaceholder": "!123 o https://gitlab.com/group/project/-/merge_requests/123",
+      "referenceLabel": "Número de MR o URL de GitLab",
+      "linkNumber": "Vincular !{{number}}",
+      "linkButton": "Vincular merge request"
     }
   },
   "session": {
@@ -3732,7 +3907,15 @@
       "forkOriginalLatestOnly": "{{agent}} solo puede crear una rama de la última respuesta del chat original. Abre ese chat y crea la rama desde su última respuesta cuando haya terminado.",
       "forkOriginalLatestOnlyNamed": "{{agent}} solo puede crear una rama de la última respuesta en «{{detail}}». Abre ese chat y crea la rama desde su última respuesta cuando haya terminado.",
       "antigravitySystemNotSignedIn": "Antigravity no tiene la sesión iniciada. Inicia sesión ejecutando `agy` en el equipo que ejecuta este chat y vuelve a enviar tu mensaje.",
-      "unconfirmed": "No se pudo confirmar si esto se envió. No se ha vuelto a enviar."
+      "unconfirmed": "No se pudo confirmar si esto se envió. No se ha vuelto a enviar.",
+      "agentSwitchUnavailable": "{{targetAgent}} no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con {{agent}}. Instala {{targetAgent}} en ese equipo o elige otro agente.",
+      "agentSwitchNoAccount": "No se pudo cambiar a {{targetAgent}} porque no hay una sesión iniciada aquí. Inicia sesión en {{targetAgent}} y vuelve a enviar este mensaje. Este chat sigue con {{agent}}.",
+      "agentSwitchDropsApprovals": "{{targetAgent}} no puede pedir aprobación antes de actuar, así que este chat sigue con {{agent}} mientras solicita aprobación.",
+      "agentSwitchFailed": "No se pudo cambiar de agente, así que este chat sigue con {{agent}}.",
+      "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
+      "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
+      "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
+      "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat."
     },
     "fileReader": {
       "copyReviewNotes": "Copiar notas de revisión",
@@ -3825,7 +4008,8 @@
     },
     "prActionsEngine": {
       "mergeFailed": "No se pudo hacer merge de la pull request.",
-      "refreshFailed": "No se pudo actualizar la solicitud de extracción."
+      "refreshFailed": "No se pudo actualizar la solicitud de extracción.",
+      "refreshFailedMr": "No se pudo actualizar el merge request."
     },
     "prAiTriageLaunch": {
       "agentStarted": "Agente iniciado",
@@ -3851,7 +4035,8 @@
       "steerHint": "Enviar sin interrumpir al modelo",
       "interrupt": "Interrumpir y enviar",
       "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora",
-      "sendNow": "Enviar ahora"
+      "sendNow": "Enviar ahora",
+      "switchesTo": "Cambia a {{agent}}"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "No se pueden guardar comandos en un mensaje en cola.",
@@ -4228,7 +4413,9 @@
       "waitForStart": "Espere a que el agente termine de iniciarse.",
       "waitForTurn": "Espere a que el agente termine de responder o deténgalo.",
       "waitMoment": "Espere un momento.",
-      "mailOwnerUnconfirmed": "Orca no pudo confirmar que este mensaje siga estando dirigido a este chat."
+      "mailOwnerUnconfirmed": "Orca no pudo confirmar que este mensaje siga estando dirigido a este chat.",
+      "pickDropsApprovals": "Ese agente no puede pedir aprobación antes de actuar, y este chat pide aprobación, así que el chat sigue con su agente actual.",
+      "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente."
     },
     "workerAutoClose": {
       "keepOpen": "Mantener abierto",
@@ -4401,6 +4588,43 @@
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
       "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo."
+    },
+    "textSizeSheet": {
+      "chatTitle": "Texto del chat",
+      "size": "Tamaño",
+      "moreChat": "Más ajustes de texto"
+    },
+    "terminalToolbar": {
+      "directionPad": "Cruceta",
+      "moveDirectionPad": "Mover cruceta",
+      "unlockDirectionPad": "Desbloquear posición de la cruceta",
+      "lockDirectionPad": "Bloquear posición de la cruceta",
+      "shortcuts": "Atajos",
+      "history": "Historial",
+      "modifierHint": "Toca dos veces para bloquear. Mantén pulsado para ver atajos.",
+      "showKeyboard": "Mostrar teclado",
+      "interrupt": "Interrumpir",
+      "clearScreen": "Limpiar pantalla",
+      "searchHistory": "Buscar en el historial",
+      "endInput": "Finalizar entrada",
+      "suspend": "Suspender",
+      "deleteWord": "Borrar palabra"
+    },
+    "terminalHistory": {
+      "title": "Historial",
+      "subtitle": "Toca una entrada para enviarla directamente a la terminal.",
+      "clear": "Borrar historial",
+      "emptyTitle": "Aún no hay historial",
+      "emptyMessage": "El dictado y los mensajes de chat enviados aparecerán aquí.",
+      "dictation": "Dictado",
+      "chat": "Chat",
+      "delete": "Eliminar",
+      "deleteEntry": "Eliminar entrada",
+      "multilineConfirmTitle": "¿Enviar entrada multilínea?",
+      "multilineConfirmMessage": "Esta terminal puede interpretar cada salto de línea como Intro y ejecutar las líneas como comandos separados.",
+      "multilineTrailingBreak": "Termina con un salto de línea, lo que puede pulsar Intro.",
+      "multilineConfirmAction": "Enviar de todos modos",
+      "unbracketedBlocked": "No enviado: revisa la entrada multilínea antes de enviar"
     }
   },
   "settings": {
@@ -4885,7 +5109,8 @@
     },
     "hubTab": {
       "changes": "Cambios",
-      "pullRequest": "Pull request"
+      "pullRequest": "Pull request",
+      "mergeRequest": "Merge request"
     },
     "loaders": {
       "loadFailed": "No se pudo cargar el control de código fuente",
@@ -6095,7 +6320,8 @@
       "done": "Listo",
       "noMatchingRuns": "No hay ejecuciones coincidentes",
       "needsNewerOrca": "Necesario para ejecutar automatizaciones aquí",
-      "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente."
+      "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente.",
+      "once": "Una vez"
     },
     "orphanIssues": {
       "hostReselection": "Edita esta automatización y vuelve a seleccionar su host antes de ejecutarla.",
@@ -6191,7 +6417,8 @@
       "label": "Eventos",
       "editInChat": "Editar en el chat",
       "editDraft": "Cambia la automatización «{{name}}»: ",
-      "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando "
+      "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
+      "nextRun": "Se ejecuta con eventos"
     },
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector de {{connectors}}",
     "wontFire": "No se ejecutará: necesita el conector de {{connectors}}"
@@ -6323,7 +6550,12 @@
             "c06c1d215d": "No se pudo actualizar el uso de Claude porque falló la solicitud de red.",
             "cabdc2a9e0": "No se pudieron leer las credenciales de inicio de sesión de Claude.",
             "a7517cccb6": "El uso de Claude no está disponible ahora.",
-            "8418ec448d": "No se pudo actualizar el uso de {{value0}}. Es posible que las sesiones de agentes sigan iniciadas."
+            "8418ec448d": "No se pudo actualizar el uso de {{value0}}. Es posible que las sesiones de agentes sigan iniciadas.",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clave de API de DeepSeek fue rechazada. Reemplázala en Ajustes."
+              }
+            }
           },
           "StatusBar": {
             "c676918adc": "Predeterminado del sistema"
@@ -6407,7 +6639,14 @@
           "codexResetIdempotencyRequired": "Se requiere una clave de idempotencia para restablecer Codex",
           "noSubscriptionApiKeyBilling": "Sin plan de suscripción — facturación por clave de API",
           "claudeWaitingCredentialRotate": "La actualización del uso de Claude está esperando a que la terminal activa de Claude rote sus credenciales.",
-          "unknown": "Error desconocido"
+          "unknown": "Error desconocido",
+          "geminiOauthDisabled": "OAuth de Gemini CLI está desactivado en la configuración",
+          "geminiCredentialsNotFound": "No se encontraron las credenciales de Gemini CLI",
+          "geminiProjectIdNotFound": "No se encontró el ID de proyecto de Gemini",
+          "tokenRefreshFailed": "No se pudo renovar el token",
+          "quotaFetchFailed": "No se pudo obtener la cuota ({{status}})",
+          "geminiProjectIdLoadFailed": "No se pudo cargar el ID de proyecto de Gemini (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "No se encontró el ID de proyecto de Gemini en la respuesta de la API"
         }
       },
       "codex": {
@@ -6760,7 +6999,9 @@
       "starting": "Iniciando…",
       "peerReadReplyFrom": "{{reader}} leyó la respuesta de {{peer}}",
       "stopValue": "Detener {{value0}}",
-      "peerNeedsNewerOrca": "Para añadir sus bots a un grupo se necesita una versión más reciente."
+      "peerNeedsNewerOrca": "Para añadir sus bots a un grupo se necesita una versión más reciente.",
+      "stoppedBeforeReply": "Detenido antes de responder",
+      "noReply": "Terminó sin responder"
     },
     "templates": {
       "title": "Plantillas de bots",
@@ -7325,7 +7566,11 @@
         "retry": "Reintentar",
         "discard": "Descartar",
         "mayHaveArrived": "Puede que haya llegado.",
-        "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta"
+        "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
+        "startedAfterActor": "inició:",
+        "answeredSummary": "{{summary}} · {{count}} preguntas",
+        "expandAnsweredAsk": "Mostrar pregunta respondida: {{summary}}",
+        "expandPreviousAsk": "Mostrar pregunta anterior: {{summary}}"
       },
       "comment": {
         "offline": "{{host}} está sin conexión. Tu comentario se conserva; «Comentar» volverá a funcionar cuando vuelva.",
@@ -7377,7 +7622,8 @@
         "placeOf": "{{index}} de {{total}}",
         "previous": "Elemento anterior",
         "next": "Elemento siguiente",
-        "numberLabel": "Elemento {{number}}"
+        "numberLabel": "Elemento {{number}}",
+        "showEarlierCount": "Mostrar {{count}} anteriores"
       },
       "readFailedShort": "No se pudieron cargar los elementos.",
       "lastRead": "Se muestran los últimos elementos leídos.",
@@ -7473,7 +7719,8 @@
         "snoozedOne": "Se pospuso {{title}} hasta {{when}}",
         "unsnoozedMany": "Se canceló el aplazamiento de {{count}} elementos",
         "snoozedMany": "Se pospusieron {{count}} elementos hasta {{when}}"
-      }
+      },
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
     },
     "needs": {
       "permission": "Se necesita permiso",
@@ -7491,7 +7738,8 @@
       "sent": "Enviado «{{answer}}»",
       "answer": "Responder…",
       "changed": "Cambió antes de que se enviara tu respuesta. Vuelve a revisarlo.",
-      "alreadySent": "Ya se envió."
+      "alreadySent": "Ya se envió.",
+      "questionWithCount": "{{question}} · {{count}} preguntas"
     },
     "access": {
       "titleOne": "¿Dar a {{person}} acceso a {{name}}?",
@@ -7740,7 +7988,8 @@
       "copiedKey": "Clave copiada",
       "back": "Volver a Webhooks",
       "hookCount_many": "{{count}} hooks",
-      "needsNewerOrca": "Los webhooks requieren una versión más reciente."
+      "needsNewerOrca": "Los webhooks requieren una versión más reciente.",
+      "startsAutomation": "«{{automation}}» · {{results}}"
     },
     "errors": {
       "generic": "Algo salió mal. Vuelve a intentarlo."
@@ -7942,7 +8191,8 @@
       "valueNew": "Valor nuevo",
       "valueSaved": "Guardado",
       "hostMcpServers": "Tus servidores MCP",
-      "signInNeedsNewerOrca": "Iniciar sesión en apps requiere una versión más reciente."
+      "signInNeedsNewerOrca": "Iniciar sesión en apps requiere una versión más reciente.",
+      "lostLogin": "Falta el inicio de sesión o la clave guardada"
     },
     "handToBot": {
       "title": "Traspasar {{name}} a un bot",
@@ -8473,7 +8723,12 @@
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras esa computadora está apagada.",
         "uses": "Usa"
-      }
+      },
+      "shareCopy": "Enviar una copia…",
+      "sharedBy": "Compartido por {{name}}",
+      "requestFailed": "No se pudo responder a la solicitud. Inténtalo de nuevo.",
+      "accept": "Aceptar",
+      "decline": "Rechazar"
     },
     "settingsPage": {
       "off": "Desactivado",
@@ -8584,7 +8839,8 @@
       "errors": {
         "signedOut": "Inicia la sesión de {{host}} en Orca Cloud para conectar {{service}}.",
         "accountChanged": "El inicio de sesión de Orca en {{host}} cambió. Empieza de nuevo.",
-        "notRouted": "La página de {{service}} tiene que abrirse en el navegador de Orca para {{host}}. Vuelve a conectar {{host}} y empieza de nuevo."
+        "notRouted": "La página de {{service}} tiene que abrirse en el navegador de Orca para {{host}}. Vuelve a conectar {{host}} y empieza de nuevo.",
+        "updateMobile": "Actualiza Orca Mobile para conectar {{service}} desde este teléfono."
       }
     },
     "slack": {
@@ -8901,7 +9157,8 @@
         "notInstalled": "La app de Orca aún no está en ninguno de tus repositorios.",
         "handoffPick": "Inicia sesión y elige los repositorios.",
         "signIn": "Iniciar sesión en GitHub",
-        "pickSubtitle": "Elige los repositorios en los que puede trabajar"
+        "pickSubtitle": "Elige los repositorios en los que puede trabajar",
+        "ipAllowList": "La lista de IP permitidas de tu organización bloquea a Orca. En la configuración de tu organización de GitHub, en IP allow list, activa \"Enable IP allow list configuration for installed GitHub Apps\"."
       },
       "allRepositoriesShort": "todos los repositorios",
       "ghSignedOut": {
@@ -9031,7 +9288,9 @@
       "showMore": "Mostrar {{count}} más",
       "showMoreBots_one": "Mostrar {{count}} bot más",
       "showMoreBots_many": "Mostrar {{count}} bots más",
-      "showMoreBots_other": "Mostrar {{count}} bots más"
+      "showMoreBots_other": "Mostrar {{count}} bots más",
+      "paused": "En pausa",
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} te necesitan"
     },
     "search": {
       "pausedMatches_many": "{{count}} coincidencias en pausa",
@@ -9045,7 +9304,21 @@
       "newBot": "Nuevo bot",
       "reorderTitle": "Reordenar bots",
       "reorder": "Reordenar…"
-    }
+    },
+    "shared": {
+      "chatOf": "{{name}} · Compartido por {{owner}}",
+      "offline": "El equipo de {{owner}} está sin conexión. Los mensajes esperan y se envían cuando vuelva.",
+      "back": "Volver a bots",
+      "removedTitle": "Ya no tienes acceso a {{name}}",
+      "removedTitleUnnamed": "Ya no tienes acceso a este bot",
+      "removedBody": "{{owner}} dejó de compartirlo contigo.",
+      "backToBots": "Volver a bots",
+      "newChat": "Nuevo chat",
+      "yourChats": "Tus chats",
+      "backLabel": "Bots",
+      "reconnecting": "Reconectando con el equipo de {{owner}}…"
+    },
+    "newAgentChatUnavailable": "No disponible"
   },
   "hostMutation": {
     "renameOffline": "{{host}} está sin conexión. Tu texto se queda aquí hasta que puedas guardarlo.",
@@ -9246,5 +9519,28 @@
     "stopping": "Espera a que el agente se detenga antes de enviar los mensajes en cola.",
     "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
     "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "etiquetas Unicode",
+        "zeroWidth": "caracteres de ancho cero",
+        "direction": "controles de dirección de texto",
+        "variationSelector": "selectores de variación sueltos",
+        "control": "caracteres de control",
+        "other": "otros caracteres invisibles"
+      },
+      "removedOne": "Se eliminó 1 carácter oculto ({{kinds}}). Los caracteres ocultos pueden contener instrucciones que no ves.",
+      "removedMany": "Se eliminaron {{count}} caracteres ocultos ({{kinds}}). Los caracteres ocultos pueden contener instrucciones que no ves.",
+      "listSeparator": ", "
+    }
+  },
+  "markdown": {
+    "remoteImage": {
+      "load": "Cargar imagen",
+      "openInBrowser": "Abrir en el navegador",
+      "copied": "URL copiada",
+      "copyUrl": "Copiar URL de la imagen"
+    }
   }
 }
