@@ -1,9 +1,8 @@
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, realpath, stat } from 'node:fs/promises'
+import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { needsWslHostResolution } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { isMissingTranscriptPathError } from './session-path-absence'
 
@@ -19,7 +18,8 @@ export type LinkedSessionFolder =
   | { kind: 'skip' }
   | { kind: 'unreadable'; error: unknown }
 
-// Callers for the same link share one probe instead of starting another filesystem call.
+// Callers for the same link share one probe instead of starting another filesystem call. Keyed by
+// the link's own text, so a link replaced while its old target hangs gets a fresh probe.
 const pendingProbes = new Map<string, { probe: Promise<LinkedSessionFolder>; startedAt: number }>()
 
 /** Real path of the directory `linkPath` points at; dangling links and links to files are skipped. */
@@ -34,15 +34,21 @@ export async function resolveLinkedSessionFolder(
   if (signal?.aborted) {
     return { kind: 'unreadable', error: signal.reason }
   }
-  let pending = pendingProbes.get(linkPath)
+  let key: string
+  try {
+    key = `${linkPath}\0${await readlink(linkPath)}`
+  } catch (error) {
+    return isMissingTranscriptPathError(error) ? { kind: 'skip' } : { kind: 'unreadable', error }
+  }
+  let pending = pendingProbes.get(key)
   if (!pending) {
     const probe: Promise<LinkedSessionFolder> = probeLinkedFolder(linkPath).finally(() => {
-      if (pendingProbes.get(linkPath)?.probe === probe) {
-        pendingProbes.delete(linkPath)
+      if (pendingProbes.get(key)?.probe === probe) {
+        pendingProbes.delete(key)
       }
     })
     pending = { probe, startedAt: performance.now() }
-    pendingProbes.set(linkPath, pending)
+    pendingProbes.set(key, pending)
   }
   // A probe already past its deadline is stuck; later callers give up without waiting again.
   const timeoutMs = pending.startedAt + LINKED_SESSION_FOLDER_TIMEOUT_MS - performance.now()
@@ -277,7 +283,9 @@ export async function isInsideLinkedSessionFolder(
       LINKED_SESSION_FOLDER_TIMEOUT_MS,
       signal
     )
-    return real !== linked.target && isDescendantOrEqualExact(real, linked.target)
+    // Case-sensitive, since both come from realpath: Windows path comparison ignores case, which
+    // would admit a case-variant sibling of the target in a case-sensitive folder.
+    return real.startsWith(linked.target.endsWith(sep) ? linked.target : linked.target + sep)
   } catch {
     return false
   }

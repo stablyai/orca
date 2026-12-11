@@ -9,6 +9,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
+    readlink: vi.fn((path: string) =>
+      path === STALLED_LINK
+        ? Promise.resolve('/Volumes/offline-share/project')
+        : actual.readlink(path)
+    ),
     realpath: vi.fn((path: string) =>
       path === STALLED_LINK
         ? new Promise<string>((_resolve, reject) => {
