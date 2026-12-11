@@ -182,6 +182,8 @@ type HostHandleReplacementPolicy = 'reuse' | 'prefer-replacement' | 'require-rep
 
 /** The host closed this pane's surface for good (its process ended or it was closed); never reattach it. */
 type RetiredHostSurface = { retiredHandle: string; ptyId: string; incarnationId?: string }
+// Per host wait: a concurrent wait from another epoch must not overwrite this one's evidence.
+type ResubscribeWait = { readonly intent: TabActivationIntent; affirmedPending: boolean }
 
 type PersistedHostPaneResolution =
   | { kind: 'resolved'; terminal: RuntimeTerminalResolvePane }
@@ -329,6 +331,21 @@ export function createRemoteRuntimePtyTransport(
   let sameHandleEndReuseHandle: string | null = null
   let sameHandleEndReuseCount = 0
   let sameHandleEndReuseAttachedAt: number | null = null
+  // Why: two host "no PTY for this handle" answers in a row prove waiting, not a mount race.
+  let noPtyRefusal: { handle: string; lifecycle: number; count: number } | null = null
+  // What the published-handle waiter compares against while parked; meaningful only via noPtyParkActive().
+  let noConnectedPtyParkedSurface: {
+    handle: string
+    incarnationId: string | null
+    sawPendingHandle: boolean
+  } | null = null
+  let noPtyRetry: ((epoch: number) => void) | null = null
+  // The attempt in flight was launched from the park: a check, not an outage clock.
+  let noPtyRetryAttempt = false
+  // Set only synchronously around retryRecovery() firing the park.
+  let noPtyRetryIntent: TabActivationIntent = 'automatic'
+  // Why: the post-deadline probe skips the host wait that refreshes the incarnation.
+  let probedNoPtyIncarnationId: string | null = null
   let attachGeneration = 0
   let subscriptionGeneration = 0
   // A terminal this pane just created has no history, so an empty first image there is not a gap.
@@ -462,6 +479,7 @@ export function createRemoteRuntimePtyTransport(
       clearUserWake()
     }
     if (recovery.currentPhase === 'disposed') {
+      resetNoConnectedPty()
       clearPublishedHandleWait()
       disconnectedInputGrace.reset()
       discardPendingInput()
@@ -482,6 +500,12 @@ export function createRemoteRuntimePtyTransport(
       // Why: cached pixels may remain, but no stream from the exhausted epoch may keep delivering or accepting terminal traffic.
       subscriptionGeneration += 1
       closeMultiplexedStream()
+      if (noPtyRetryAttempt && recovery.autoRecoveryDeadlineExpired && handle) {
+        noPtyRetryAttempt = false
+        // Why: the cutoff killed a park-launched check, not a lost link, so stay parked. The check went
+        // unanswered, so the next ready publish may finish it once; a refusal then re-parks quietly.
+        parkNoConnectedPty(handle, true)
+      }
     }
     if (recovery.currentPhase === 'idle' || recovery.currentPhase === 'disposed') {
       awaitingSshSignIn = false
@@ -489,6 +513,7 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
     }
     if (recovery.currentPhase === 'idle') {
+      resetNoConnectedPty()
       recoveryCause = null
       autoRecoveryWindowSpent = false
       // Why before the reset: input that outlived the grace must not release into the recovered pane.
@@ -740,6 +765,10 @@ export function createRemoteRuntimePtyTransport(
       attempt: recovery.attemptCount,
       ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
       ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
+      ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
+      ...(noPtyRetryAttempt && recovery.isActive && !recovery.awaitingExternalTrigger
+        ? { retryFrom: 'no-pty' as const }
+        : {}),
       ...(ownership
         ? { reason: 'ownership' as const }
         : awaitingSignIn
@@ -750,7 +779,7 @@ export function createRemoteRuntimePtyTransport(
 
   function emitRecoveryState(force = false): void {
     const state = getRecoveryState()
-    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}`
+    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}:${state.retryFrom ?? ''}`
     if (!force && key === lastRecoveryStateKey) {
       return
     }
@@ -1103,7 +1132,8 @@ export function createRemoteRuntimePtyTransport(
     hostTabId: string,
     previousHandle: string,
     replacementPolicy: HostHandleReplacementPolicy,
-    recoveryEpoch: number
+    recoveryEpoch: number,
+    wait: ResubscribeWait = { intent: 'automatic', affirmedPending: false }
   ): Promise<string | null | undefined | RetiredHostSurface> {
     if (!worktreeId) {
       return null
@@ -1113,6 +1143,8 @@ export function createRemoteRuntimePtyTransport(
     let pollMs = HOST_SESSION_ATTACH_POLL_MS
     // Why: list-only polling cannot recreate a host PTY lost across desktop generations.
     let nextRequest: 'activate' | 'list' = 'activate'
+    // Why: the user's Reconnect licenses one wake per click, not one per poll.
+    let firstActivate = true
     let lastRequestError: unknown = null
     let lastReadyHandle: string | null = null
     const finishBoundedWait = (): string | undefined => {
@@ -1148,30 +1180,38 @@ export function createRemoteRuntimePtyTransport(
       }
       try {
         // Why: a joined pre-publication inventory cannot prove this leaf is gone (#20923).
-        const listed =
-          request === 'list'
-            ? (
-                await listRemoteRuntimeSessionTabsAfterCurrentInFlight({
-                  environmentId: currentRuntimeEnvironmentId,
-                  worktreeId,
-                  load: async () => ({
-                    snapshot: await callRuntime<RuntimeMobileSessionTabsResult>(
-                      'session.tabs.list',
-                      {
-                        worktree
-                      },
-                      requestRemainingMs
-                    )
-                  })
-                })
-              ).snapshot
-            : // Reconnect is machinery: only the user's wake (a reveal or key) wakes a slept pane.
-              await activateHostSessionSurface(
-                hostTabId,
-                worktree,
-                ORCA_LAYOUT_OWNER_IS_MAIN && userWakeRequested ? 'user' : 'automatic',
-                requestRemainingMs
-              )
+        let listed: RuntimeMobileSessionTabsResult
+        if (request === 'list') {
+          listed = (
+            await listRemoteRuntimeSessionTabsAfterCurrentInFlight({
+              environmentId: currentRuntimeEnvironmentId,
+              worktreeId,
+              load: async () => ({
+                snapshot: await callRuntime<RuntimeMobileSessionTabsResult>(
+                  'session.tabs.list',
+                  {
+                    worktree
+                  },
+                  requestRemainingMs
+                )
+              })
+            })
+          ).snapshot
+        } else {
+          // Reconnect is machinery: only the user's wake (a reveal or key) or the user pressing this pane's Reconnect wakes a slept pane.
+          const activateIntent: TabActivationIntent =
+            (firstActivate && wait.intent === 'user') ||
+            (ORCA_LAYOUT_OWNER_IS_MAIN && userWakeRequested)
+              ? 'user'
+              : 'automatic'
+          firstActivate = false
+          listed = await activateHostSessionSurface(
+            hostTabId,
+            worktree,
+            activateIntent,
+            requestRemainingMs
+          )
+        }
         lastRequestError = null
         const nextHandle = findReadyHostSessionHandle(listed, hostTabId)
         if (nextHandle) {
@@ -1194,6 +1234,12 @@ export function createRemoteRuntimePtyTransport(
         }
         if (request === 'list') {
           const retired = findRetiredHostSurface(listed, hostTabId, previousHandle)
+          // Why every frame: only the latest inventory decides, and an unpublished, ready or retired frame is not pending.
+          wait.affirmedPending =
+            !retired &&
+            !nextHandle &&
+            hasHostSessionTerminalSurface(listed, hostTabId) &&
+            hostSnapshotAffirmsWorktreeContents(listed)
           if (retired) {
             return retired
           }
@@ -1213,6 +1259,7 @@ export function createRemoteRuntimePtyTransport(
       } catch (error) {
         // Why: the inventory can race the reconnect that invalidated the handle; unknown liveness must not retire the pane.
         lastRequestError = error
+        wait.affirmedPending = false
         if (request === 'activate') {
           // Why: no activation failure is absence proof, whether the surface is missing or the host predates the method.
           nextRequest = 'list'
@@ -2704,6 +2751,7 @@ export function createRemoteRuntimePtyTransport(
     // A handle published while the user's wake is in flight is the woken successor, however it arrives.
     wokeForUse = resubscribeWokeForUse
   ): void {
+    resetNoConnectedPty()
     clearPublishedHandleWait()
     const nextPtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
     const changed =
@@ -2773,6 +2821,22 @@ export function createRemoteRuntimePtyTransport(
           retireRemoteTerminalId(-1)
           return
         }
+        if (noPtyParkActive()) {
+          const parked = noConnectedPtyParkedSurface!
+          if (!update.terminalHandle) {
+            parked.sawPendingHandle = true
+            return
+          }
+          if (
+            update.terminalHandle === previousHandle &&
+            !parked.sawPendingHandle &&
+            (update.incarnationId == null || update.incarnationId === parked.incarnationId)
+          ) {
+            // Why: worktree snapshots republish on every sibling title/status change and census;
+            // only a new PTY behind this handle is worth a host wait.
+            return
+          }
+        }
         if (!update.terminalHandle) {
           return
         }
@@ -2791,6 +2855,7 @@ export function createRemoteRuntimePtyTransport(
             return
           }
           // After deadline, renewed surface publication permits one fenced-handle reattach per spent window, not one per snapshot.
+          beginNoPtyProbe(update.incarnationId ?? null)
           autoRecoveryWindowSpent = false
           const reattachEpoch = recovery.begin()
           clearPublishedHandleWait()
@@ -2802,7 +2867,8 @@ export function createRemoteRuntimePtyTransport(
           })
           return
         }
-        if (recovery.currentPhase === 'disconnected') {
+        // Why parked too: the replacement owns the epoch now, so a stale parked retry must not fire over it.
+        if (recovery.currentPhase === 'disconnected' || recovery.awaitingExternalTrigger) {
           // Why: without a live epoch a failed resubscribe is swallowed as already-latched, leaving a pane with no handle and no way back.
           recovery.begin()
         }
@@ -2818,8 +2884,154 @@ export function createRemoteRuntimePtyTransport(
     )
   }
 
+  function refusedNoPty(targetHandle: string): boolean {
+    return noPtyRefusal?.handle === targetHandle && noPtyRefusal.lifecycle === lifecycleEpoch
+  }
+
+  // Why both: any recovery transition that drops our retry ends the park without its own clear.
+  function noPtyParkActive(): boolean {
+    return noConnectedPtyParkedSurface?.handle === handle && recovery.hasPendingRetry(noPtyRetry)
+  }
+
+  function resetNoConnectedPty(): void {
+    if (noPtyRetry) {
+      recovery.discardPendingRetry(noPtyRetry)
+    }
+    noPtyRefusal = null
+    noConnectedPtyParkedSurface = null
+    noPtyRetry = null
+    noPtyRetryAttempt = false
+    probedNoPtyIncarnationId = null
+  }
+
+  // Why: another failure now owns the pane. Our retry may stay pending as generic revivable work, but it
+  // must not read as "Terminal not found", and the park's waiter must not block that failure's own wait.
+  function releaseNoPtyPark(): void {
+    if (noPtyParkActive()) {
+      clearPublishedHandleWait()
+    }
+    noConnectedPtyParkedSurface = null
+  }
+
+  // Why: the post-deadline probe subscribes without a host wait; mark it as a check and remember what it probed.
+  function beginNoPtyProbe(probedIncarnationId: string | null): void {
+    if (!noPtyParkActive()) {
+      return
+    }
+    noConnectedPtyParkedSurface = null
+    noPtyRetry = null
+    noPtyRetryAttempt = true
+    probedNoPtyIncarnationId = probedIncarnationId
+  }
+
+  // Parks with no timer until the host publishes new evidence or an explicit trigger fires; false means the caller falls back.
+  function parkNoConnectedPty(refusedHandle: string, sawPendingHandle: boolean): boolean {
+    // Why web surfaces only: other panes have no publish feed to wake an event-only park (#27178).
+    if (
+      destroyed ||
+      !connected ||
+      handle !== refusedHandle ||
+      !tabId ||
+      !isWebTerminalSurfaceTabId(tabId) ||
+      !worktreeId
+    ) {
+      return false
+    }
+    if (noPtyParkActive()) {
+      // Why: the deadline may park this check first; a later answer from the same check only adds evidence.
+      noConnectedPtyParkedSurface!.sawPendingHandle ||= sawPendingHandle
+      return true
+    }
+    const retry = (nextEpoch: number): void => {
+      const intent = noPtyRetryIntent
+      // Why first: a waiter armed by the park would make a coalesced resubscribe's finally drop this retry.
+      clearPublishedHandleWait()
+      scheduleResubscribeAfterTransportClose('reuse', nextEpoch, intent)
+    }
+    const beforeFire = (): void => {
+      noPtyRetryAttempt = noConnectedPtyParkedSurface?.handle === handle
+      noConnectedPtyParkedSurface = null
+      noPtyRetry = null
+    }
+    const latched = recovery.currentPhase === 'disconnected'
+    let recoveryEpoch = recovery.currentEpoch
+    if (!latched) {
+      const recoveryWasActive = recovery.isActive
+      recoveryEpoch = recovery.begin()
+      if (!recoveryWasActive) {
+        holdUnsentPendingInput()
+        viewportBatcher.clear()
+        clearPendingViewportClaim()
+      }
+    }
+    // Why before parking: the recovery state announces the park, so its first frame must already show it.
+    const rollback = {
+      cause: recoveryCause,
+      surface: noConnectedPtyParkedSurface,
+      retry: noPtyRetry
+    }
+    // Why: a cause from the attempt that led here (stream-ended, stalled) is not why the pane waits.
+    recoveryCause = null
+    noPtyRetryAttempt = false
+    noPtyRetry = retry
+    noConnectedPtyParkedSurface = {
+      handle: refusedHandle,
+      incarnationId: probedNoPtyIncarnationId ?? authoritativePtyIncarnationId,
+      sawPendingHandle
+    }
+    // Why no begin() when latched: after the cutoff only an outside trigger may open a window.
+    const parked = latched
+      ? recovery.parkRetryAfterDeadline(retry, beforeFire)
+      : recovery.parkRetryForExternalTrigger(recoveryEpoch, retry, beforeFire)
+    if (!parked) {
+      recoveryCause = rollback.cause
+      noConnectedPtyParkedSurface = rollback.surface
+      noPtyRetry = rollback.retry
+      return false
+    }
+    probedNoPtyIncarnationId = null
+    if (noPtyRefusal) {
+      noPtyRefusal.count = Math.max(noPtyRefusal.count, 2)
+    }
+    waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), refusedHandle)
+    // Why: parking after the deadline does not notify.
+    if (latched) {
+      emitRecoveryState()
+    }
+    return true
+  }
+
+  // Why: one refusal arrives as binary Error + JSON error + JSON end, possibly before subscribe resolves;
+  // bumping the generation first fences the trailing frames and the late install of the refused stream.
+  function handleStreamNoConnectedPty(refusedHandle: string, refusedPtyId: string | null): void {
+    subscriptionGeneration += 1
+    closeMultiplexedStream()
+    noPtyRetryAttempt = false
+    noPtyRefusal = refusedNoPty(refusedHandle)
+      ? { ...noPtyRefusal!, count: noPtyRefusal!.count + 1 }
+      : { handle: refusedHandle, lifecycle: lifecycleEpoch, count: 1 }
+    if (noPtyRefusal.count < 2 || !parkNoConnectedPty(refusedHandle, false)) {
+      resumeAfterNoConnectedPty(refusedHandle)
+    }
+    retireIfHostRecordsExit(refusedHandle, refusedPtyId)
+  }
+
+  // Why: a refusal after the cutoff must not reopen the window.
+  function resumeAfterNoConnectedPty(refusedHandle: string): void {
+    if (recovery.currentPhase === 'disconnected') {
+      parkResubscribeAfterDeadline(refusedHandle)
+    } else {
+      scheduleResubscribeAfterBackoff()
+    }
+  }
+
   function handleRemoteTerminalError(error: unknown): void {
     const message = runtimeTerminalErrorMessage(error)
+    if (!message.includes('no_connected_pty') && message !== REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE) {
+      // Why: any other failure owns the pane now; it must not read as "Terminal not found" or hide "Down for".
+      noPtyRetryAttempt = false
+      releaseNoPtyPark()
+    }
     if (message.includes(ownerChanged)) {
       void reconcilePaneOwner(desiredViewport ?? {})
       return
@@ -2852,9 +3064,14 @@ export function createRemoteRuntimePtyTransport(
     if (message.includes('no_connected_pty')) {
       // Host window mount timeouts prove no exit; back off and resubscribe so the host can mount the pane.
       const refusedHandle = handle
+      if (refusedHandle && noPtyParkActive()) {
+        // Why: already parked on exactly this answer; a backoff would turn the park into a retry ladder.
+        retireIfHostRecordsExit(refusedHandle, remotePtyId)
+        return
+      }
       closeMultiplexedStream()
-      scheduleResubscribeAfterBackoff()
       if (refusedHandle) {
+        resumeAfterNoConnectedPty(refusedHandle)
         retireIfHostRecordsExit(refusedHandle, remotePtyId)
       }
       return
@@ -2898,6 +3115,7 @@ export function createRemoteRuntimePtyTransport(
     if (!isRecoverablePaneBindingError(error)) {
       return false
     }
+    noPtyRetryAttempt = false
     if (recovery.currentPhase === 'disconnected') {
       parkResubscribeAfterDeadline(targetHandle)
       return true
@@ -2917,16 +3135,21 @@ export function createRemoteRuntimePtyTransport(
   async function resubscribeAfterTransportClose(
     previousHandle: string,
     replacementPolicy: HostHandleReplacementPolicy,
-    recoveryEpoch: number
+    recoveryEpoch: number,
+    activationIntent: TabActivationIntent = 'automatic'
   ): Promise<void> {
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       const hostTabId = toHostSessionTabId(tabId)
+      const wait: ResubscribeWait = { intent: activationIntent, affirmedPending: false }
       resubscribeWokeForUse = false
+      // Why: this wait refreshes the authoritative incarnation, which is newer than a probe's.
+      probedNoPtyIncarnationId = null
       let nextHandle = await waitForResubscribeHostSessionHandle(
         hostTabId,
         previousHandle,
         replacementPolicy,
-        recoveryEpoch
+        recoveryEpoch,
+        wait
       )
       const wokeForUse = resubscribeWokeForUse
       resubscribeWokeForUse = false
@@ -2958,10 +3181,22 @@ export function createRemoteRuntimePtyTransport(
           nextEpoch
         )
       }
+      // Why: after a refusal, a surface the host affirms has no PTY through a full activation window is the
+      // second "no PTY" answer; require-replacement waits for a new handle, so a pending old one is not that answer.
+      const parkAsNoPty =
+        nextHandle === undefined &&
+        wait.affirmedPending &&
+        refusedNoPty(previousHandle) &&
+        stricterReplacementPolicy(
+          replacementPolicy,
+          getRecoveryReplacementPolicy(previousHandle)
+        ) !== 'require-replacement'
       if (!recovery.isCurrent(recoveryEpoch)) {
         if (nextHandle === undefined && recovery.ownsEpoch(recoveryEpoch)) {
           // Why: an attempt still in flight when the deadline latched must stay revivable by online/resume.
-          recovery.parkRetryAfterDeadline(retryResubscribe)
+          if (!(parkAsNoPty && parkNoConnectedPty(previousHandle, true))) {
+            recovery.parkRetryAfterDeadline(retryResubscribe)
+          }
         }
         return
       }
@@ -2975,6 +3210,10 @@ export function createRemoteRuntimePtyTransport(
           recovery.parkRetryForExternalTrigger(recoveryEpoch, retryResubscribe)
           return
         }
+        if (parkAsNoPty && parkNoConnectedPty(previousHandle, true)) {
+          return
+        }
+        noPtyRetryAttempt = false
         // Unknown liveness needs scheduled backoff; healthy links may never emit online/resume to revive event-only parking (#27178).
         recovery.schedule(recoveryEpoch, retryResubscribe)
         return
@@ -3044,7 +3283,8 @@ export function createRemoteRuntimePtyTransport(
 
   function scheduleResubscribeAfterTransportClose(
     replacementPolicy: HostHandleReplacementPolicy = 'reuse',
-    requestedRecoveryEpoch?: number
+    requestedRecoveryEpoch?: number,
+    activationIntent: TabActivationIntent = 'automatic'
   ): void {
     if (destroyed || !connected || !handle) {
       return
@@ -3093,7 +3333,12 @@ export function createRemoteRuntimePtyTransport(
     resubscribeRequestedHandle = null
     resubscribeRequestedReplacementPolicy = 'reuse'
     let retryScheduled = false
-    void resubscribeAfterTransportClose(resubscribeHandle, replacementPolicy, recoveryEpoch)
+    void resubscribeAfterTransportClose(
+      resubscribeHandle,
+      replacementPolicy,
+      recoveryEpoch,
+      activationIntent
+    )
       .catch((error) => {
         if (
           !destroyed &&
@@ -3153,6 +3398,7 @@ export function createRemoteRuntimePtyTransport(
     if (destroyed || !connected || !handle) {
       return
     }
+    noPtyRetryAttempt = false
     const recoveryWasActive = recovery.isActive
     const recoveryEpoch = recovery.begin()
     if (!recoveryWasActive) {
@@ -3364,6 +3610,7 @@ export function createRemoteRuntimePtyTransport(
           }
           outputProcessor.clearAccumulatedState()
           if (verdict === 'unverifiable' || (tabId && isWebTerminalSurfaceTabId(tabId))) {
+            noPtyRetryAttempt = false
             subscriptionGeneration += 1
             closeMultiplexedStream()
             setAttachmentReady(false)
@@ -3402,9 +3649,14 @@ export function createRemoteRuntimePtyTransport(
           }
         },
         onError: (message) => {
-          if (isCurrentSubscription()) {
-            handleRemoteTerminalError(message)
+          if (!isCurrentSubscription()) {
+            return
           }
+          if (message.includes('no_connected_pty')) {
+            handleStreamNoConnectedPty(subscribedHandle, subscribedPtyId)
+            return
+          }
+          handleRemoteTerminalError(message)
         },
         onFitOverrideChanged: (event) => {
           // Why: desktop-fit answers our claim (its grid is the host's target, not ours); a hold means a peer owns it.
@@ -3442,6 +3694,10 @@ export function createRemoteRuntimePtyTransport(
           transportClosed = true
           if (!current) {
             return
+          }
+          noPtyRetryAttempt = false
+          if (!retryWithBackoff) {
+            resetNoConnectedPty()
           }
           // Why no cause for a backoff: a capacity refusal arrives over a healthy connection.
           recoveryCause = stalled ? 'stream-stalled' : retryWithBackoff ? null : 'connection'
@@ -3752,6 +4008,7 @@ export function createRemoteRuntimePtyTransport(
     storedCallbacks = options.callbacks
     resetRecoveryReplacementPolicy()
     resetSameHandleEndReuse()
+    resetNoConnectedPty()
     terminalEnded = false
     connecting = true
     emitRecoveryState(true)
@@ -4423,7 +4680,24 @@ export function createRemoteRuntimePtyTransport(
       return replayLastTransportEntryPoint()
     },
 
-    retryRecovery() {
+    retryRecovery(options) {
+      // Why first: an active no-pty park is ours to fire. The generic branches refuse while recovering, or
+      // subscribe without activation and leave a slept surface asleep.
+      if (
+        noPtyParkActive() &&
+        !recovery.hasOwnerRefresh &&
+        !surfacedErrorMessages.has(ownerChanged)
+      ) {
+        const userInitiated = options?.userInitiated === true
+        noPtyRetryIntent = userInitiated ? 'user' : 'automatic'
+        try {
+          if (recovery.retryNow(userInitiated ? { freshWindow: true } : undefined)) {
+            return true
+          }
+        } finally {
+          noPtyRetryIntent = 'automatic'
+        }
+      }
       if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
         return recovery.retryNow()
       }

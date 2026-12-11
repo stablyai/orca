@@ -42,6 +42,7 @@ export class RemoteRuntimePtyRecoveryState {
   private deadlineTimer: ReturnType<typeof setTimeout> | null = null
   private pendingRetry: ((epoch: number) => void) | null = null
   private pendingEpoch: number | null = null
+  private pendingBeforeFire: (() => void) | null = null
   // Only wall-clock expiry proves spent recovery time; a UI latch cannot authorize fenced-handle reuse (#12683).
   private deadlineExpired = false
 
@@ -70,6 +71,11 @@ export class RemoteRuntimePtyRecoveryState {
   /** A retry is parked for online/resume/control-ready or a host publish; nothing is in flight. */
   get awaitingExternalTrigger(): boolean {
     return this.phase === 'recovering' && this.pendingRetry !== null && this.retryTimer === null
+  }
+
+  /** Whether `retry` is the retry parked or scheduled right now. */
+  hasPendingRetry(retry: ((epoch: number) => void) | null): boolean {
+    return retry !== null && this.pendingRetry === retry
   }
 
   get hasOwnerRefresh(): boolean {
@@ -173,8 +179,12 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   // Why: a wait that ends with no liveness evidence arms no timer, so park a retry or online/resume/reconnect find nothing to revive.
-  parkRetryForExternalTrigger(epoch: number, retry: (epoch: number) => void): boolean {
-    if (!this.isCurrent(epoch) || !this.parkRetry(retry)) {
+  parkRetryForExternalTrigger(
+    epoch: number,
+    retry: (epoch: number) => void,
+    beforeFire?: () => void
+  ): boolean {
+    if (!this.isCurrent(epoch) || !this.parkRetry(retry, beforeFire)) {
       return false
     }
     // Why: the phase stays 'recovering', but the pane must now say it waits rather than retries.
@@ -183,15 +193,16 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   // Post-deadline failures park without beginning a new epoch, or silent RPC timeouts would re-arm the window forever.
-  parkRetryAfterDeadline(retry: (epoch: number) => void): boolean {
-    return this.phase === 'disconnected' && this.parkRetry(retry)
+  parkRetryAfterDeadline(retry: (epoch: number) => void, beforeFire?: () => void): boolean {
+    return this.phase === 'disconnected' && this.parkRetry(retry, beforeFire)
   }
 
-  private parkRetry(retry: (epoch: number) => void): boolean {
+  private parkRetry(retry: (epoch: number) => void, beforeFire?: () => void): boolean {
     if (this.pendingRetry !== null) {
       return false
     }
     this.pendingRetry = retry
+    this.pendingBeforeFire = beforeFire ?? null
     this.pendingEpoch = this.epoch
     scheduledRecoveries.add(this)
     return true
@@ -206,7 +217,7 @@ export class RemoteRuntimePtyRecoveryState {
   }
 
   // Why: resume/online should fire a scheduled or parked retry immediately, not start a new epoch.
-  retryNow(): boolean {
+  retryNow(options?: { freshWindow?: boolean }): boolean {
     if (this.pendingRetry === null || this.pendingEpoch === null) {
       return false
     }
@@ -215,9 +226,12 @@ export class RemoteRuntimePtyRecoveryState {
       return false
     }
     const retry = this.pendingRetry
+    // Why captured first: clearRetryTimer drops it.
+    const beforeFire = this.pendingBeforeFire
     const latched = this.phase === 'disconnected'
     this.clearRetryTimer()
-    if (latched) {
+    // Why freshWindow: a user's explicit retry deserves a full window even while auto-recovery still runs.
+    if (latched || options?.freshWindow) {
       // Why: the deadline only stops auto-retry; an explicit trigger opens a fresh recovery window.
       this.clearOwnerRefresh()
       this.epoch += 1
@@ -226,6 +240,8 @@ export class RemoteRuntimePtyRecoveryState {
     }
     const epoch = this.epoch
     this.phase = 'recovering'
+    // Why before onChange: the first frame of the attempt must already describe it.
+    beforeFire?.()
     this.onChange?.()
     retry(epoch)
     return true
@@ -312,6 +328,7 @@ export class RemoteRuntimePtyRecoveryState {
     this.stopRetryTimer()
     this.pendingRetry = null
     this.pendingEpoch = null
+    this.pendingBeforeFire = null
     scheduledRecoveries.delete(this)
   }
 

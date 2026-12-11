@@ -18,7 +18,10 @@ import {
 import { useAppStore } from '@/store/index'
 
 type BannerProps = {
-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting'>
+  recovery: Pick<
+    VisiblePtyRecoveryState,
+    'phase' | 'cause' | 'waiting' | 'waitReason' | 'retryFrom'
+  >
   serverName: string
   onReconnect: () => void
   downSince?: number | null
@@ -31,6 +34,8 @@ type BannerProps = {
   onOpenReplacedServerSettings?: (() => void) | null
   /** Main refused because the SSH host is waiting for the user to sign in; it resumes after. */
   awaitingSignIn?: boolean
+  /** The pane's server is down, so a missing terminal is most likely the outage, not the terminal. */
+  serverOutage?: boolean
 }
 
 function reconnectAction(
@@ -55,7 +60,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
   wslHostUnavailable = null,
   pairingRefused = false,
   onOpenReplacedServerSettings = null,
-  awaitingSignIn = false
+  awaitingSignIn = false,
+  serverOutage = false
 }: BannerProps): React.JSX.Element {
   const t = useTranslate()
   if (wslHostUnavailable) {
@@ -124,7 +130,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       />
     )
   }
-  if (recovery.phase === 'disconnected') {
+  // Why not a no-pty park: the deadline stops auto-retry, but the pane still waits for the host's terminal.
+  if (recovery.phase === 'disconnected' && recovery.waitReason !== 'no-pty') {
     return (
       <RemoteRuntimeRecoveryCard
         icon="stopped"
@@ -142,7 +149,10 @@ export function TerminalRemoteRuntimeReconnectBanner({
       />
     )
   }
-  const cause = paneRecoveryCause(recovery)
+  const cause =
+    serverOutage && recovery.waitReason === 'no-pty'
+      ? 'waiting-for-server'
+      : paneRecoveryCause(recovery)
   const copy = remoteRuntimeRecoveryCopy(cause, serverName, t)
   return (
     <RemoteRuntimeRecoveryCard
@@ -153,7 +163,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       }}
       title={copy.title}
       body={copy.body}
-      downSince={downSince}
+      // Why: a check launched from a park is not an outage, so it has no down time.
+      downSince={copy.retrying && recovery.retryFrom !== 'no-pty' ? downSince : null}
       tailscaleHost={
         cause === 'connection-lost' || cause === 'waiting-for-server' ? tailscaleHost : null
       }
@@ -183,7 +194,6 @@ export function CalmRemoteRuntimeReconnectBanner({
   if (recovery && recovery !== lastRecovery) {
     setLastRecovery(recovery)
   }
-  const [lastNeededAction, setLastNeededAction] = useState(false)
   const active = recovery !== null
   const [recoveringSince, setRecoveringSince] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -194,9 +204,19 @@ export function CalmRemoteRuntimeReconnectBanner({
     (recovery.phase === 'disconnected' ||
       Boolean(props.awaitingSignIn) ||
       Boolean(props.wslHostUnavailable) ||
-      Boolean(props.pairingRefused))
-  if (active && needsAction !== lastNeededAction) {
-    setLastNeededAction(needsAction)
+      Boolean(props.pairingRefused) ||
+      Boolean(recovery.waiting) ||
+      Boolean(recovery.waitReason))
+  // Why sticky per session: a card that offered an action and then started a check must still hide at once on success.
+  const [lastActive, setLastActive] = useState(active)
+  const [lastNeededAction, setLastNeededAction] = useState(needsAction)
+  if (active !== lastActive) {
+    setLastActive(active)
+    if (active) {
+      setLastNeededAction(needsAction)
+    }
+  } else if (active && needsAction && !lastNeededAction) {
+    setLastNeededAction(true)
   }
   // Why the pane's own start: a pane still down when the server notice ends speaks at once.
   const reveal = useCalmStatusReveal(active && !heldByServer, needsAction, recoveringSince)
