@@ -63,7 +63,7 @@ export class AcpToolTimeline {
   private readonly whole = new Map<string, { input?: unknown; output?: string }>()
   /** Running calls whose start a cut replay lost; their saved rows keep what updates omit. */
   private readonly unseen = new Set<string>()
-  private readonly backgrounded = new AcpToolBackgroundHandoff()
+  readonly backgrounded = new AcpToolBackgroundHandoff()
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
 
@@ -90,6 +90,7 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
+        (options?.include && !options.include({ name: snapshot.body.name })) ||
         options?.excludeCallId === callId
       ) {
         continue
@@ -102,7 +103,9 @@ export class AcpToolTimeline {
       const handoff = this.backgrounded.handoff(callId, snapshot.body, input, join, {
         turn: options?.ownerTurn ?? turn,
         liveInTurn,
-        startedAt: snapshot.startedAt ?? options?.at
+        unverifiable: options?.unverifiable,
+        startedAt: snapshot.startedAt ?? options?.at,
+        at: options?.at
       })
       events.push(handoff.event)
       tasks.push(handoff.task)
@@ -123,24 +126,6 @@ export class AcpToolTimeline {
   /** Orca inferred this task from a call that continued past its foreground wait. */
   backgrounds = (toolCallId: string): boolean => this.backgrounded.has(toolCallId)
 
-  /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
-  hidesBackgroundTaskFromChildWork = (taskId: string): boolean =>
-    this.backgrounded.hidesFromChildWork(taskId)
-
-  /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
-  settleInTurnBackgrounded = (
-    turn: string,
-    state: 'idle' | 'unverifiable',
-    at: number
-  ): AcpBackgroundTaskUpdate[] => this.backgrounded.settleInTurn(turn, state, at)
-
-  /** Keep live-dock ownership for in-turn tasks when a turn yields directly to a concurrent steer. */
-  transferInTurnBackgrounded = (fromTurn: string, toTurn: string): void =>
-    this.backgrounded.transferInTurn(fromTurn, toTurn)
-
-  /** Remove live-dock visibility for in-turn tasks still running when a normal turn ends. */
-  demoteInTurnBackgrounded = (turn: string): string[] => this.backgrounded.demoteInTurn(turn)
-
   /** The call belongs to a turn that already ended. */
   ended(toolCallId: string): boolean {
     return (
@@ -154,9 +139,10 @@ export class AcpToolTimeline {
   backgroundTask(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    at: number
+    at: number,
+    isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
-    return this.backgrounded.update(raw, dialect, at, outputText)
+    return this.backgrounded.update(raw, dialect, at, outputText, isKnownTask)
   }
 
   join(toolCallId: string): ProviderTimelineJoin {
@@ -307,6 +293,9 @@ export class AcpToolTimeline {
     }
     return events
   }
+
+  callState = (toolCallId: string): Pick<ToolSnapshot, 'pending' | 'execute'> | undefined =>
+    this.tools.get(toolCallId)
 
   running(turn: string): boolean {
     for (const snapshot of this.tools.values()) {

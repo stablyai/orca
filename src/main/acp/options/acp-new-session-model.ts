@@ -67,15 +67,14 @@ export async function restoreReplacementModel(
       'never',
       agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
     )
-  if (
-    !entry ||
-    (targetEffort !== undefined &&
-      entry.effortsKnown !== false &&
-      entry.efforts.length > 0 &&
-      !entry.efforts.some((effort) => effort.value === targetEffort))
-  ) {
+  if (!entry) {
     throw unavailable()
   }
+  const listedRefusesEffort =
+    targetEffort !== undefined &&
+    entry.effortsKnown !== false &&
+    entry.efforts.length > 0 &&
+    !entry.efforts.some((effort) => effort.value === targetEffort)
   const apply = async (key: 'model' | 'effort', value: string) => {
     try {
       await write(key, value)
@@ -90,10 +89,12 @@ export async function restoreReplacementModel(
     await apply('model', targetModel)
   }
   if (targetEffort !== undefined) {
-    if (options.refusesEffort(targetEffort)) {
+    // The switched model's live menu decides; the listed efforts only stand in without one.
+    const offered = options.offersEffort(targetEffort)
+    if (options.refusesEffort(targetEffort) || (!offered && listedRefusesEffort)) {
       throw unavailable()
     }
-    if (options.offersEffort(targetEffort) && options.read().current.effort !== targetEffort) {
+    if (offered && options.read().current.effort !== targetEffort) {
       await apply('effort', targetEffort)
     }
   }
@@ -141,7 +142,7 @@ export async function applyAcpConfiguredModel(
   ) {
     return undefined
   }
-  const configured = await spec.configuredModel(launch.env)
+  const configured = await spec.configuredModel(launch.env, launch.antigravityChatAuth)
   const listed = options.read().models
   const select = (effort?: string) =>
     acpConfiguredSelection(spec.dialect, configured, available, listed, effort)

@@ -53,6 +53,23 @@ describe('Antigravity task rows', () => {
     })
   })
 
+  it('names why a review enters plan mode by its first line', () => {
+    expect(
+      row('enter_plan_mode', {
+        reason: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]\n\n1. 路由器会话说重登'
+      })
+    ).toMatchObject({
+      verb: 'updatedPlan',
+      target: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]'
+    })
+    expect(row('enter_plan_mode', {}, 'running')).toMatchObject({
+      verb: 'updatingPlan',
+      target: ''
+    })
+    // A surrogate pair straddling the 1,000-unit scan boundary must not emit a lone high surrogate.
+    expect(row('enter_plan_mode', { reason: `${'\n'.repeat(997)}ab😀` }).target).toBe('ab')
+  })
+
   it('names the in-progress step of a plan update', () => {
     expect(row('update_steps', { steps })).toMatchObject({
       verb: 'updatedPlan',

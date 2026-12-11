@@ -43,27 +43,30 @@ export function FilterChip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
-      style={[styles.touch, variant !== 'filter' && styles.fit, disabled && styles.disabled]}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={({ pressed }) => [
+        styles.touch,
+        variant !== 'filter' && styles.fit,
+        pressed && styles.pressed,
+        disabled && styles.disabled
+      ]}
     >
-      {({ pressed }) => (
-        <View
-          style={[
-            styles.chip,
-            Icon && styles.withIcon,
-            menu && styles.withMenu,
-            active && styles.active,
-            variant === 'answer' && styles.answer,
-            variant === 'quiet' && styles.quiet,
-            pressed && styles.pressed
-          ]}
-        >
-          {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
-          <Text style={[styles.label, { color }]} numberOfLines={1}>
-            {label}
-          </Text>
-          {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
-        </View>
-      )}
+      <View
+        style={[
+          styles.chip,
+          Icon && styles.withIcon,
+          menu && styles.withMenu,
+          active && styles.active,
+          variant === 'answer' && styles.answer,
+          variant === 'quiet' && styles.quiet
+        ]}
+      >
+        {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
+        <Text style={[styles.label, { color }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      </View>
     </Pressable>
   )
 }

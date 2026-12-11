@@ -93,6 +93,7 @@
     "../src/main/wsl/discovery/wsl-distro-retry.ts",
     "../src/main/wsl/discovery/wsl-running-distro-cache.ts",
     "../src/main/wsl/discovery/wsl-home-cache.ts",
+    "../src/main/wsl/discovery/wsl-distro-launch-signal.ts",
     "../src/main/wsl/discovery/wsl-forgotten-distros.ts",
     "../src/main/wsl/discovery/wsl-home-probe.ts",
     "../src/main/wsl/discovery/distro-catalog.ts",

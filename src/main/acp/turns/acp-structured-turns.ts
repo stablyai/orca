@@ -82,7 +82,8 @@ export class AcpStructuredTurns {
       notifyIdle: () => this.notifyIdle()
     })
     if (deps.dialect?.promptSteers) {
-      deps.lane.translator.beforeUpdate = (update) => this.flight.observeUpdate(update)
+      deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update)
+      deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
     if (deps.steeringSessionId !== undefined) {
       deps.lane.onTurnOpened(() => {
@@ -240,12 +241,16 @@ export class AcpStructuredTurns {
   }
 
   /** The host owns compaction-message settlement; reuse its open command turn. */
-  async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
+  async compact(
+    command: StructuredAgentSessionCommandRun,
+    beforeSend?: () => void
+  ): Promise<AgentSessionCommandAdmission> {
     await runAcpCompactTurn(
       this.deps,
       command,
       () => this.running || this.steers.held || this.ended || this.steerCancel.is('recycling'),
-      (send, promptId) => this.flight.startCompact(send, promptId)
+      (send, promptId) => this.flight.startCompact(send, promptId),
+      beforeSend
     )
     return { state: 'accepted', providerIdentity: null }
   }
