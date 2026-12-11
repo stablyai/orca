@@ -36,11 +36,12 @@ export function AutomaticAccountSwitchingCard({
     (s) =>
       s.activeModal !== 'none' ||
       s.contextualToursBlockingSurfaceVisible ||
+      s.contextualToursOnboardingVisible ||
       s.sshCredentialQueue.length > 0 ||
       s.remoteServerUpdateDialogOpen ||
       Boolean(s.activeContextualTourId)
   )
-  // Waits out any dialog or tour before first appearing, then stays put so its state survives.
+  // Waits out onboarding and any dialog or tour before first appearing, then stays put so its state survives.
   const [appeared, setAppeared] = useState(false)
   if (!appeared && !blocked) {
     setAppeared(true)
