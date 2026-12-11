@@ -1,6 +1,5 @@
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Project } from '../../../../shared/project/project-types'
-import type { ProjectConfig } from '../../../../shared/project/project-config-types'
 import {
   foldBitbucketSshProjectId,
   foldBitbucketSshRemoteKey
@@ -32,11 +31,9 @@ function fillFoldedProjectRows(projects: Project[]): boolean {
       }
     }
     // Config is filled per field: env vars, secrets, MCP servers and skills are independent settings.
-    const missing = Object.entries(project.config ?? {}).filter(
-      ([key]) => target.config?.[key as keyof ProjectConfig] === undefined
-    )
-    if (missing.length > 0) {
-      target.config = Object.assign({}, target.config, Object.fromEntries(missing))
+    const config = { ...project.config, ...target.config }
+    if (Object.keys(config).length > Object.keys(target.config ?? {}).length) {
+      target.config = config
       changed = true
     }
   }
