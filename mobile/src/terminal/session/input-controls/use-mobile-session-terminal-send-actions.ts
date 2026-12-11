@@ -49,7 +49,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     handleLiveInputSubmit,
     canSend,
     scheduleDelayedAction,
-    showToast
+    showToast,
+    terminalScrollOnUserInput
   } = scope
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
@@ -131,7 +132,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     const terminalRef = terminalRefs.current.get(targetHandle)
     let accessorySeq: number | null = null
     if (canRawSend) {
-      terminalRef?.scrollToBottom()
+      if (terminalScrollOnUserInput) {
+        terminalRef?.scrollToBottom()
+      }
       if (classifyPredictiveInput(encoded.bytes).kind !== 'boundary') {
         accessorySeq = ++predictiveSeqRef.current
         terminalRef?.notifyPredictiveInput?.(encoded.bytes, accessorySeq)
@@ -194,7 +197,9 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       const terminalRef = terminalRefs.current.get(handle)
       let predictiveSeq: number | null = null
       if (origin !== 'pointer') {
-        terminalRef?.scrollToBottom()
+        if (terminalScrollOnUserInput) {
+          terminalRef?.scrollToBottom()
+        }
         if (classifyPredictiveInput(text).kind !== 'boundary') {
           predictiveSeq = ++predictiveSeqRef.current
           terminalRef?.notifyPredictiveInput?.(text, predictiveSeq)
@@ -234,7 +239,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         }
       )
     },
-    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs]
+    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs, terminalScrollOnUserInput]
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 
