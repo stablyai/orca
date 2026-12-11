@@ -167,6 +167,14 @@ it('treats multi-block quiet markers as quiet and keeps quietAnswer across a new
   expect(
     run([turn('t1'), reply('a1', 't1', 'NO_REPLY'), prompt('u-s', 'Steer', 't1')]).quietAnswer
   ).toBeUndefined()
+  expect(
+    run([
+      turn('t1'),
+      reply('a1', 't1', 'NO_REPLY'),
+      prompt('u-s', 'Steer', 't1'),
+      prompt('u2', 'Mail')
+    ]).quietAnswer
+  ).toBeUndefined()
 
   // A skipped command turn (/compact) between the quiet turn and an outside user row must not mask t1.
   const afterCommand = run([

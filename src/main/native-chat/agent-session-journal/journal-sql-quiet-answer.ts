@@ -69,8 +69,25 @@ export function resolveQuietSqlAssistant(input: {
         continue
       }
       if (isQuietAssistantRow(row.item, prose)) {
-        assistant = prose
-        assistantRow = row
+        let steeredAfter = false
+        for (const user of selects({
+          kind: 'users',
+          after: row.position,
+          before: input.blockingUser?.position,
+          floor
+        })) {
+          if (
+            user.item.turnScope?.kind === 'turn' &&
+            user.item.turnScope.turnItemId === latestTurnOrdinal.itemId
+          ) {
+            steeredAfter = true
+            break
+          }
+        }
+        if (!steeredAfter) {
+          assistant = prose
+          assistantRow = row
+        }
       }
       break
     }
