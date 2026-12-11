@@ -18,8 +18,8 @@ const turnOf = (requestIds: string[]) =>
   }) as unknown as Pick<ActingSender, 'worker' | 'turn'>
 
 it('answers the first request that wants an answer, past status mail the turn also took', () => {
-  expect(answersRequest(db, turnOf(['msg_status', 'msg_question']))).toEqual({
+  expect(answersRequest(db, turnOf(['msg_status', 'msg_question']), null)).toEqual({
     answersRequest: 'msg_question'
   })
-  expect(answersRequest(db, turnOf(['msg_status']))).toEqual({})
+  expect(answersRequest(db, turnOf(['msg_status']), null)).toEqual({})
 })

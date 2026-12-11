@@ -7,6 +7,13 @@ import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -58,22 +65,38 @@ export function askedInConversation(
   return asked ? { askedInConversation: sessionId } : {}
 }
 
+/** The chat a request's mail came from: a session address, or the chat coordinating that Run. */
+function askingChat(db: OrchestrationDb, requestId: string): OrcaSessionId | null {
+  const from = db.getMessageById(requestId)?.from_handle
+  if (!from?.startsWith('run:')) {
+    return parseOrcaSessionAddress(from)
+  }
+  const run = db.getRun(from.slice('run:'.length))
+  return run ? currentRunCoordinatorOrcaSessionId(run) : null
+}
+
 /** The first request from another chat that the sending turn answers, when that request wants an answer
  *  (not status): what this request brings back is passed on there, not left on this chat's card. A
- *  worker's send is its own. */
+ *  worker's send is its own. `landsIn` is the chat this request lands in, when known before admission. */
 export function answersRequest(
   db: OrchestrationDb,
-  acting: Pick<ActingSender, 'worker' | 'turn'>
+  acting: Pick<ActingSender, 'worker' | 'turn'>,
+  landsIn: string | null
 ): Pick<BotRequestRecord, 'answersRequest'> {
   if (acting.worker) {
     return {}
   }
-  // A turn can take several requests at once; status mail among them wants no answer, and a
-  // question this turn already settled is owed nothing more.
+  const landing = landsIn && isOrcaSessionId(landsIn) ? canonicalOrcaSessionId(landsIn) : null
+  // A turn can take several requests at once; status mail among them wants no answer. A question
+  // this turn already settled is owed nothing more, and one sent to its own asker isn't passed on.
   const id = acting.turn.requestIds.find((requestId) => {
     const purpose = botRequestRecord(db, requestId)?.purpose
-    if (purpose === 'question' && db.getBotRequestOutcome(requestId) !== null) {
-      return false
+    if (purpose === 'question') {
+      if (db.getBotRequestOutcome(requestId) !== null) {
+        return false
+      }
+      const asker = landing && askingChat(db, requestId)
+      return !asker || canonicalOrcaSessionId(asker) !== landing
     }
     return purpose !== undefined && purpose !== 'status'
   })

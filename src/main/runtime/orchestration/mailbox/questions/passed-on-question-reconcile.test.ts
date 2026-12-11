@@ -9,6 +9,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { sessionMailTaker } from '../../db/messages/mail-taker'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
@@ -153,24 +154,29 @@ class Harness {
   async passOnAndEndHome(
     questionId: string,
     purpose: 'handoff' | 'question' = 'handoff',
-    from: string = HOME_MAILBOX
+    from: string = HOME_MAILBOX,
+    to: string = OTHER_MAILBOX
   ): Promise<string> {
     this.setRunning(HOME_SESSION, true)
     this.db.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
     await this.quiesce()
 
-    const linked = answersRequest(this.db, {
-      worker: undefined,
-      turn: {
-        rootItemId: null,
-        askers: [{ kind: 'owner' }],
-        askedBy: [{ kind: 'owner' }],
-        request: null,
-        actingOnRequestId: questionId,
-        requestIds: [questionId],
-        wokenAt: null
-      }
-    })
+    const linked = answersRequest(
+      this.db,
+      {
+        worker: undefined,
+        turn: {
+          rootItemId: null,
+          askers: [{ kind: 'owner' }],
+          askedBy: [{ kind: 'owner' }],
+          request: null,
+          actingOnRequestId: questionId,
+          requestIds: [questionId],
+          wokenAt: null
+        }
+      },
+      parseOrcaSessionAddress(to)
+    )
     const record: BotRequestRecord = {
       fromBotId: 'agent_bravo',
       fromBotName: 'Bravo',
@@ -200,7 +206,7 @@ class Harness {
       message: {
         id: forwardId,
         from,
-        to: OTHER_MAILBOX,
+        to,
         subject: 'Forwarded review',
         body: 'Handle this in the dedicated chat.',
         type: purpose,
@@ -300,6 +306,21 @@ describe('question passed to another chat of the same agent', () => {
     const questionId = harness.askQuestion()
     harness.db.recordBotAnswer(questionId)
     const forwardId = await harness.passOnAndEndHome(questionId)
+
+    const forward = harness.db.getMessageById(forwardId)!
+    expect(formatMessageBanner(forward, { peerMail: harness.db })).toContain(`--id ${forwardId}`)
+    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
+    expect(forward.payload).not.toContain(`--id ${questionId}`)
+  })
+
+  it("keeps the reply hint on a handoff sent to Q's own asker while Q is still open", async () => {
+    const questionId = harness.askQuestion()
+    const forwardId = await harness.passOnAndEndHome(
+      questionId,
+      'handoff',
+      HOME_MAILBOX,
+      `orca_session_id:${ASKER_SESSION}`
+    )
 
     const forward = harness.db.getMessageById(forwardId)!
     expect(formatMessageBanner(forward, { peerMail: harness.db })).toContain(`--id ${forwardId}`)
