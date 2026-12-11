@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
+import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
@@ -50,24 +52,37 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
-/** `savedChatDay` seeds the day cursor once per client per launch so restarts stay sampled. */
+// Fixed per install, so exposure and use come from the same third of people.
+function isCreateMoreSampled(installId: string | undefined): boolean {
+  return (
+    installId !== undefined &&
+    createHash('sha256').update(`workspace_create_more:${installId}`).digest().readUInt32BE(0) %
+      3 ===
+      0
+  )
+}
+
+/** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
   props: unknown,
   now: number,
-  savedChatDay: (client: ChatClient) => number | undefined
+  savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)
     if (day === undefined) {
-      day = savedChatDay(client) ?? -1
+      day = savedTelemetry()?.chatMessageSentDays?.[client] ?? -1
       chatMessageSentDay.set(client, day)
     }
     return day === utcDayNumber(now) ? 0.1 : 1
   }
   if (name === 'agent_prompt_sent' || name === 'native_chat_prompt_submitted') {
     return 0.01
+  }
+  if (name === 'workspace_create_more') {
+    return isCreateMoreSampled(savedTelemetry()?.installId) ? 1 : 0
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001

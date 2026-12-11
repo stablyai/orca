@@ -4,6 +4,7 @@ export const BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION: ReadonlySet<string> = new 
   'browserZoom',
   'browserSiteDisplay',
   'browserSetSiteColorScheme',
+  'browserSetSiteFitWidth',
   // Page admission waits for the main-frame load, the very load a stop ends.
   'browserStop',
   // Chrome finds while a page loads; the stop must also reach a page that is still loading.

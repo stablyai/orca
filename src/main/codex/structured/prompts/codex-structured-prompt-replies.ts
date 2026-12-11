@@ -124,13 +124,14 @@ export function applyCodexPromptAnswer(
   return { answers }
 }
 
-/** A lost claim reports the committed answer as unconfirmed on the wire. */
+/** A lost claim or an unwritten reply reports the committed answer as unconfirmed on the wire.
+ *  True once the reply carrying this answer is written; false while it waits for other questions. */
 export function answerCodexPrompt(
   registry: CodexPromptRegistry,
   connection: Pick<CodexAppServerConnection, 'respond'>,
   claim: CodexPromptClaim,
   prepared: CodexPreparedAnswer
-): void {
+): boolean {
   if (!registry.ownsClaim(claim)) {
     throw new Error(`codex app-server is no longer waiting on ${claim.itemId}`)
   }
@@ -138,9 +139,12 @@ export function answerCodexPrompt(
   const reply = applyCodexPromptAnswer(prompt, prepared)
   if (reply === null) {
     registry.releaseClaim(claim)
-    return
+    return false
   }
   // Forget before responding to prevent duplicate replies.
   registry.forget(prompt)
-  connection.respond(prompt.requestId, reply)
+  if (!connection.respond(prompt.requestId, reply)) {
+    throw new Error(`codex app-server could not take the answer to ${claim.itemId}`)
+  }
+  return true
 }

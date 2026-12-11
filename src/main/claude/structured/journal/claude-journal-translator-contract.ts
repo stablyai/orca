@@ -19,6 +19,7 @@ import type { ClaudeCommandStart } from '../turns/claude-command-turn'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
+import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
@@ -35,15 +36,19 @@ export type ClaudeJournalTranslatorDeps = {
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
   model?: () => string | undefined
+  /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
+  externalAuth?: () => boolean
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean
   /** True when this acquisition's pending startup took a turnless failure result and will fail with it. */
   acceptStartupFailure?: (message: Record<string, unknown>) => boolean
-  /** True while a send written with priority `now` has not been echoed. */
+  /** True while a steer has not been echoed. */
   steerAwaitingEcho?: () => boolean
   /** The Full access refusal warning this chat is due and has not had yet, else null. */
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
+  /** Live sessions only: an imported transcript has no agent to read an app's document from. */
+  mcpApps?: ClaudeMcpAppCapture
 }
 
 export type ClaudeJournalTranslator = {
@@ -51,7 +56,7 @@ export type ClaudeJournalTranslator = {
   handle: (event: ClaudeStructuredSessionEvent) => void
   journalPrompts: Pick<
     ClaudeJournalPrompts,
-    'resolve' | 'handOver' | 'cancel' | 'openCards' | 'whenWritten'
+    'resolve' | 'handOver' | 'cancel' | 'openCards' | 'whenWritten' | 'markTurnStopped'
   >
   /** Canonical provider turn ID used by the journal row and client Stop requests. */
   readonly currentTurnId: string | null
@@ -75,6 +80,10 @@ export type ClaudeJournalTranslator = {
   readonly pendingStreamedBlocks: number
   /** Advances on conversation activity; history catch-up refuses to finish past it. */
   readonly contextActivity: number
+  /** The Claude CLI version named by the latest root init, if any. */
+  readonly cliVersion: string | null
+  /** True when the session or its root init uses non-first-party/external auth. */
+  usesExternalAuth?: () => boolean
   markContextActivity: () => void
   subscribeContextActivity: (listener: () => void) => () => void
   /** Every final snapshot and turn settlement this acquisition tried was admitted. */

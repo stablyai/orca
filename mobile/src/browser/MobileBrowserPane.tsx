@@ -1,14 +1,19 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AppState, type HostInstance } from 'react-native'
+import { AppState, useWindowDimensions } from 'react-native'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import type { MobileBrowserTab } from '../session/tabs/mobile-session-tabs'
 import { translate } from '../i18n/mobile-i18n'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './screencast/browser-screencast-protocol'
-import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
 import {
-  getInitialMobileBrowserViewMode,
-  saveMobileBrowserViewMode
+  shouldSizeDesktopBrowserToPane,
+  type MobileBrowserViewMode
+} from './screencast/browser-screencast-request-parameters'
+import { useSettledBrowserViewport } from './screencast/use-settled-browser-screencast-request'
+import {
+  saveMobileBrowserViewMode,
+  useMobileBrowserViewMode
 } from './pane-view/mobile-browser-view-mode-state'
 import type {
   BrowserTouchLayout,
@@ -16,8 +21,7 @@ import type {
 } from './page-interaction/browser-touch-geometry'
 import {
   makeBrowserFrameCacheKey,
-  peekCachedBrowserFrame,
-  type PinchGesture
+  peekCachedBrowserFrame
 } from './screencast/mobile-browser-frame-state'
 import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
@@ -56,13 +60,6 @@ type MobileBrowserPaneProps = {
   pageOverlay?: ReactNode
 }
 
-type PanGesture = {
-  x: number
-  y: number
-  offsetX: number
-  offsetY: number
-}
-
 const DEFAULT_ZOOM: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }
 
 export function MobileBrowserPane({
@@ -77,8 +74,21 @@ export function MobileBrowserPane({
   bare,
   pageOverlay
 }: MobileBrowserPaneProps) {
-  const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
-    getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
+  const windowDimensions = useWindowDimensions()
+  const isTabletWindow = getResponsiveLayoutMetrics(
+    windowDimensions.width,
+    windowDimensions.height
+  ).isTabletLayout
+  const [layout, setLayout] = useState<BrowserTouchLayout | null>(null)
+  const settledViewport = useSettledBrowserViewport(layout, windowDimensions)
+  const prefersDesktopPane = settledViewport.layout
+    ? shouldSizeDesktopBrowserToPane(settledViewport.layout, settledViewport.windowSize)
+    : isTabletWindow
+  const browserViewMode = useMobileBrowserViewMode(
+    worktreeId,
+    tab.browserPageId,
+    tab.url,
+    prefersDesktopPane
   )
   const cacheKey = makeBrowserFrameCacheKey(worktreeId, tab.browserPageId, browserViewMode)
   const cachedInitialFrame = peekCachedBrowserFrame(cacheKey)
@@ -97,7 +107,6 @@ export function MobileBrowserPane({
   const pagePrompts = useMobileBrowserPagePrompts({ client, onToast })
   const relaysPagePrompts = useRouteRelaysCapability(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
   const [zoom, setZoom] = useState<BrowserZoomState>(DEFAULT_ZOOM)
-  const [layout, setLayout] = useState<BrowserTouchLayout | null>(null)
   // Why: a new id per return, so a leave and return that React batches into one render still restart the stream.
   const [foregroundVisit, setForegroundVisit] = useState<number | null>(
     AppState.currentState === 'active' ? 0 : null
@@ -111,50 +120,21 @@ export function MobileBrowserPane({
   const busyRef = useRef(false)
   const addressFocusedRef = useRef(false)
   const pageCoveredRef = useRef(false)
-  const gestureCancelledRef = useRef(false)
   const lastStreamCacheKeyRef = useRef<string | null>(cacheKey)
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const startPointRef = useRef<{ x: number; y: number; t: number } | null>(null)
-  const scrollingRef = useRef(false)
   const zoomRef = useRef<BrowserZoomState>(DEFAULT_ZOOM)
-  const pinchRef = useRef<PinchGesture | null>(null)
-  const panRef = useRef<PanGesture | null>(null)
   const lastZoomResetUrlRef = useRef(tab.url || 'about:blank')
-
-  const clearLongPressTimer = useCallback(() => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current)
-      longPressTimerRef.current = null
-    }
-  }, [])
-
-  const setRootViewRef = useCallback(
-    (node: HostInstance | null) => {
-      // Clear surface-owned long-press timers at ref cleanup to preserve unmount boundary.
-      if (node === null) {
-        clearLongPressTimer()
-      }
-    },
-    [clearLongPressTimer]
-  )
-
-  const cancelPageGesture = useCallback(() => {
-    clearLongPressTimer()
-    pinchRef.current = null
-    panRef.current = null
-    scrollingRef.current = false
-    startPointRef.current = null
-  }, [clearLongPressTimer])
+  const cancelGestureRef = useRef<(options?: { suppressUntilRelease?: boolean }) => void>(() => {})
 
   const resetBrowserZoomState = useCallback(() => {
-    cancelPageGesture()
+    cancelGestureRef.current()
     zoomRef.current = DEFAULT_ZOOM
     setZoom(DEFAULT_ZOOM)
-  }, [cancelPageGesture])
+  }, [])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') {
+        cancelGestureRef.current()
         // Keep last cached frame across brief backgrounding so app resume paints immediately while the stream reconnects.
         setForegroundVisit(null)
         return
@@ -187,21 +167,16 @@ export function MobileBrowserPane({
     const pageCovered = dialog !== null || pagePrompts.prompt !== null
     // A touch already down when a card opens must not land its tap or long-press right-click under it.
     if (pageCovered && !pageCoveredRef.current) {
-      cancelPageGesture()
-      gestureCancelledRef.current = true
+      cancelGestureRef.current({ suppressUntilRelease: true })
     }
     pageCoveredRef.current = pageCovered
     zoomRef.current = zoom
-  }, [addressFocused, cancelPageGesture, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
+  }, [addressFocused, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
 
   useEffect(() => {
     lastZoomResetUrlRef.current = tab.url || 'about:blank'
     resetBrowserZoomState()
-  }, [resetBrowserZoomState, tab.browserPageId, tab.url])
-
-  useEffect(() => {
-    setBrowserViewMode(getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url))
-  }, [tab.browserPageId, tab.url, worktreeId])
+  }, [browserViewMode, resetBrowserZoomState, tab.browserPageId, tab.url])
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
@@ -231,6 +206,7 @@ export function MobileBrowserPane({
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
+    settledViewport,
     resetBrowserZoomState,
     screencastSupported,
     setAddressValue,
@@ -270,27 +246,25 @@ export function MobileBrowserPane({
     await navigateTo(url)
   }, [addressValue, navigateTo])
 
-  const { panResponder, pageInput, sendDialogCommand } = useMobileBrowserInteractions({
-    clearLongPressTimer,
-    client,
-    pageCoveredRef,
-    gestureCancelledRef,
-    frameGeometry,
-    frameMetadataRef,
-    layoutRef,
-    longPressTimerRef,
-    onToast,
-    pageParams,
-    panRef,
-    pinchRef,
-    sendBrowserRequest,
-    scrollingRef,
-    startPointRef,
-    setDialog,
-    setError,
-    setZoom,
-    zoomRef
-  })
+  const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
+    useMobileBrowserInteractions({
+      client,
+      pageCoveredRef,
+      frameGeometry,
+      frameMetadataRef,
+      layoutRef,
+      onToast,
+      pageParams,
+      sendBrowserRequest,
+      setDialog,
+      setError,
+      setZoom,
+      zoomRef
+    })
+
+  useLayoutEffect(() => {
+    cancelGestureRef.current = cancelGesture
+  }, [cancelGesture])
 
   const controlsDisabled = !client || !tab.browserPageId || screencastSupported !== true
   // Waits for anything still being typed, so it lands on the page it was typed into.
@@ -356,12 +330,11 @@ export function MobileBrowserPane({
 
   const selectBrowserViewMode = useCallback(
     (mode: MobileBrowserViewMode) => {
-      if (browserViewMode === mode) {
+      if (!tab.browserPageId || browserViewMode === mode) {
         return
       }
-      // Why: preserve explicit page-scoped choices across normal browser pane remounts.
-      saveMobileBrowserViewMode(worktreeId, tab.browserPageId, mode)
-      setBrowserViewMode(mode)
+      // Why: persist explicit page-scoped choices across remounts and app restarts.
+      void saveMobileBrowserViewMode(worktreeId, tab.browserPageId, mode)
       resetBrowserZoomState()
     },
     [browserViewMode, resetBrowserZoomState, tab.browserPageId, worktreeId]
@@ -388,7 +361,6 @@ export function MobileBrowserPane({
       goForward={goForward}
       keyboardLift={keyboardLift}
       layoutRef={layoutRef}
-      panResponder={panResponder}
       proceedCertificate={proceedCertificate}
       reconnectStream={reconnectStream}
       reloadPage={reloadPage}
@@ -407,7 +379,7 @@ export function MobileBrowserPane({
       setAddressFocused={setAddressFocused}
       setAddressValue={setAddressValue}
       setLayout={setLayout}
-      setRootViewRef={setRootViewRef}
+      setViewportSurfaceNode={setViewportSurfaceNode}
       tab={tab}
       zoom={zoom}
     />

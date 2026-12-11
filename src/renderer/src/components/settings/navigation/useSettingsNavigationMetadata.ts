@@ -17,6 +17,7 @@ import { useSettingsNavigationWindowsHost } from './use-settings-navigation-wind
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
+import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
@@ -79,6 +80,7 @@ export function buildSettingsNavigationMetadata(
     isLinearConnected = false,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
+    defaultWorktreeHostAvailable = false,
     repos,
     bots = [],
     projectGroups,
@@ -125,6 +127,7 @@ export function buildSettingsNavigationMetadata(
     isLinearConnected,
     accountSelfDeleteAvailable,
     mcpServersAvailable,
+    defaultWorktreeHostAvailable,
     repos,
     bots,
     projectGroups,
@@ -186,6 +189,13 @@ export function useSettingsNavigationMetadata(
   const accountSelfDeleteAvailable = useAppStore(
     (state) => !isWebClient && isOrcaAccountSelfDeleteAvailable(state.orcaProfileAuthStatus)
   )
+  const defaultWorktreeHostAvailable = useAppStore((state) =>
+    hasDefaultWorktreeHostChoice({
+      runtimeEnvironments: state.runtimeEnvironments,
+      sshTargetLabels: state.sshTargetLabels,
+      defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
+    })
+  )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
   const mcpServersAvailable = useMcpServersAvailable(
@@ -226,6 +236,7 @@ export function useSettingsNavigationMetadata(
               isLinearConnected,
               accountSelfDeleteAvailable,
               mcpServersAvailable,
+              defaultWorktreeHostAvailable,
               repos,
               bots,
               projectGroups,
@@ -259,6 +270,7 @@ export function useSettingsNavigationMetadata(
       isLinearConnected,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
+      defaultWorktreeHostAvailable,
       repos,
       bots,
       projectGroups,
