@@ -81,4 +81,23 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(after).toContain(old)
     expect(after).not.toContain(renamed)
   })
+
+  it('still takes out a fact naming that topic when its replacement names none', () => {
+    const old = '- 2026-01-01 Exports go to memory/later.md'
+    const now = '- 2026-01-01 Exports go to exports/current.json'
+    const checked = checkTidyUpDraft(`${old}\n${before}`, {
+      index: `${pointer}\n${now}\n${lines(range(25, 40))}`,
+      topics: new Map([
+        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
+        ['later', range(TIDY_UP_MAX_FILED, 25).map(fact)]
+      ]),
+      replaced: [old]
+    })
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    const after = applyBotMemoryChange(`${old}\n${before}`, checked.plan.change)
+    expect(after).toContain(now)
+    expect(after).not.toContain(old)
+  })
 })
