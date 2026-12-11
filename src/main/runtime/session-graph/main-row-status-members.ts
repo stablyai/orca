@@ -133,6 +133,14 @@ export class MainRowStatusMembersCollector {
   private seeded = false
   private lastOwnership: ReadonlySet<string> | null = null
 
+  private forget(worktreeId: string): void {
+    this.statusMembersFrom.delete(worktreeId)
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      this.oracle?.emitted.delete(worktreeId)
+      this.oracle?.tabPtyIds.delete(worktreeId)
+    }
+  }
+
   collect(
     context: MainRowStatusMembersContext,
     members: Map<string, RendererStatusMember>,
@@ -151,6 +159,7 @@ export class MainRowStatusMembersCollector {
     this.snapshots = snapshots
     this.heldCursor = nextCursor
     if (!owned || owned.size === 0) {
+      this.statusMembersFrom.clear()
       this.lastOwnership = owned
       if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
         this.oracle?.emitted.clear()
@@ -176,6 +185,13 @@ export class MainRowStatusMembersCollector {
         for (const worktreeId of owned) {
           if (!this.lastOwnership?.has(worktreeId)) {
             scoped.add(worktreeId)
+          }
+        }
+        if (this.lastOwnership) {
+          for (const worktreeId of this.lastOwnership) {
+            if (!owned.has(worktreeId)) {
+              this.forget(worktreeId)
+            }
           }
         }
       }
@@ -218,18 +234,22 @@ export class MainRowStatusMembersCollector {
         }
       }
     }
+    if (candidates === null) {
+      for (const worktreeId of this.statusMembersFrom.keys()) {
+        if (!snapshots.has(worktreeId)) {
+          this.forget(worktreeId)
+        }
+      }
+    }
     const worktreesToCheck = candidates ?? snapshots.keys()
     for (const worktreeId of worktreesToCheck) {
       if (!owned.has(worktreeId)) {
+        this.forget(worktreeId)
         continue
       }
       const stored = snapshots.get(worktreeId)
       if (!stored) {
-        this.statusMembersFrom.delete(worktreeId)
-        if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-          this.oracle?.emitted.delete(worktreeId)
-          this.oracle?.tabPtyIds.delete(worktreeId)
-        }
+        this.forget(worktreeId)
         continue
       }
       const changed =
