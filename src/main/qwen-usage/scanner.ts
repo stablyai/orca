@@ -12,10 +12,6 @@ import {
 import { qwenUsageAggregation } from './qwen-usage-projection'
 import type { QwenUsageDailyAggregate, QwenUsagePersistedFile, QwenUsageSession } from './types'
 
-// Re-export aggregation so existing importers keep a stable path.
-export { qwenUsageAggregation } from './qwen-usage-projection'
-export { parseQwenUsageFile } from './qwen-usage-file-parse'
-
 const YIELD_EVERY_FILES = 10
 
 async function yieldToEventLoop(): Promise<void> {
@@ -46,7 +42,7 @@ function ownershipUnchanged(
   )
 }
 
-type ShardScanContext = Omit<QwenUsageFileParseInput, 'path' | 'resumable'> & {
+type ShardScanContext = Omit<QwenUsageFileParseInput, 'path' | 'stat'> & {
   onParsed: () => Promise<void>
 }
 
@@ -55,10 +51,6 @@ async function scanShard(
   previous: QwenUsagePersistedFile | undefined,
   context: ShardScanContext
 ): Promise<QwenUsagePersistedFile | null> {
-  const projectionCurrent =
-    previous !== undefined &&
-    attributionUnchanged(previous, context.cwdBySession) &&
-    ownershipUnchanged(previous, context.earlierKeys)
   try {
     const stats = await stat(path, { bigint: true })
     if (!stats.isFile()) {
@@ -66,19 +58,18 @@ async function scanShard(
     }
     const current = qwenShardStat(stats)
     if (
-      projectionCurrent &&
+      previous !== undefined &&
       current.fileId !== null &&
       current.fileId === previous.fileId &&
       current.size === previous.size &&
-      current.mtimeMs === previous.mtimeMs
+      current.mtimeMs === previous.mtimeMs &&
+      current.ctimeNs === previous.ctimeNs &&
+      attributionUnchanged(previous, context.cwdBySession) &&
+      ownershipUnchanged(previous, context.earlierKeys)
     ) {
       return previous
     }
-    const parsed = await parseQwenUsageFile({
-      ...context,
-      path,
-      resumable: projectionCurrent ? previous : undefined
-    })
+    const parsed = await parseQwenUsageFile({ ...context, path, stat: current })
     await context.onParsed()
     return parsed
   } catch (error) {

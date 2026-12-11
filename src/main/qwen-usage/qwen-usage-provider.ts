@@ -1,2 +1,2 @@
 // Bump when persisted projections or dedupe keys change.
-export const QWEN_USAGE_SCHEMA_VERSION = 3
+export const QWEN_USAGE_SCHEMA_VERSION = 4

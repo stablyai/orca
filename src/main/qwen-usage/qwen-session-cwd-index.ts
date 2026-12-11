@@ -1,4 +1,3 @@
-import type { Dirent } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
@@ -15,15 +14,15 @@ export type QwenSessionCwdIndex = {
   fingerprint: string
 }
 
-type QwenSessionCwdIndexCache = {
-  rootsKey: string
-  fingerprint: string
-  cwdBySession: Map<string, string | null>
-}
+type HintSource = { path: string; kind: 'usage-record' | 'chat' }
 
-let cachedIndex: QwenSessionCwdIndexCache | null = null
+let cachedIndex: QwenSessionCwdIndex | null = null
 /** Test-only counter of full parses (not cache hits). */
 let parseCountForTests = 0
+
+function isMissingPathError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
 
 function pickCwd(entry: JsonRecord): string | null {
   const cwd = extractString(entry.cwd)
@@ -33,10 +32,6 @@ function pickCwd(entry: JsonRecord): string | null {
   // usage_record.jsonl keeps the workspace in `project` when cwd is absent.
   const project = extractString(entry.project)
   return project && (project.includes('/') || project.includes('\\')) ? project : null
-}
-
-function pickSessionId(entry: JsonRecord): string | null {
-  return extractString(entry.sessionId)
 }
 
 function rememberCwd(
@@ -53,228 +48,129 @@ function rememberCwd(
   }
 }
 
-/** Stat-only fingerprint entry; missing files contribute nothing. */
-async function pushFileFingerprint(path: string, fingerprintParts: string[]): Promise<boolean> {
+function parseRecord(line: string): JsonRecord | undefined {
   try {
-    const fileStat = await stat(path)
-    if (!fileStat.isFile()) {
-      return false
-    }
-    fingerprintParts.push(`${path}:${fileStat.mtimeMs}:${fileStat.size}`)
-    return true
+    return record(JSON.parse(line.trim()))
   } catch {
-    return false
+    return undefined
   }
 }
 
-async function collectUsageRecordFingerprint(
-  path: string,
-  fingerprintParts: string[]
-): Promise<void> {
-  await pushFileFingerprint(path, fingerprintParts)
-}
-
-async function collectProjectChatFingerprints(
-  runtimeRoot: string,
-  fingerprintParts: string[]
-): Promise<void> {
-  const projectsDir = join(runtimeRoot, 'projects')
-  let projectEntries: Dirent[]
-  try {
-    projectEntries = await readdir(projectsDir, { withFileTypes: true })
-  } catch {
-    return
-  }
-  for (const projectEntry of projectEntries) {
-    // Follow symlinked project dirs the same way token-shard discovery follows linked jsonl files.
-    if (!projectEntry.isDirectory() && !projectEntry.isSymbolicLink()) {
-      continue
-    }
-    const chatsDir = join(projectsDir, projectEntry.name, 'chats')
-    let chatEntries: Dirent[]
+/** Hint files in merge order: per root, usage_record first, then chats (later sources win). */
+async function listHintSources(
+  qwenHomes: readonly string[]
+): Promise<{ sources: HintSource[]; complete: boolean }> {
+  const sources: HintSource[] = []
+  let complete = true
+  const listDir = async (dir: string) => {
     try {
-      chatEntries = await readdir(chatsDir, { withFileTypes: true })
-    } catch {
-      continue
+      return await readdir(dir, { withFileTypes: true })
+    } catch (error) {
+      complete &&= isMissingPathError(error)
+      return []
     }
-    for (const chatEntry of chatEntries) {
-      if (
-        (!chatEntry.isFile() && !chatEntry.isSymbolicLink()) ||
-        !chatEntry.name.endsWith('.jsonl')
-      ) {
+  }
+  for (const runtimeRoot of qwenHomes) {
+    sources.push({ path: join(runtimeRoot, 'usage_record.jsonl'), kind: 'usage-record' })
+    const projectsDir = join(runtimeRoot, 'projects')
+    for (const project of await listDir(projectsDir)) {
+      // Follow symlinked project dirs the same way token-shard discovery follows linked jsonl files.
+      if (!project.isDirectory() && !project.isSymbolicLink()) {
         continue
       }
-      await pushFileFingerprint(join(chatsDir, chatEntry.name), fingerprintParts)
+      const chatsDir = join(projectsDir, project.name, 'chats')
+      const chats = (await listDir(chatsDir))
+        .filter((chat) => (chat.isFile() || chat.isSymbolicLink()) && chat.name.endsWith('.jsonl'))
+        .map((chat) => chat.name)
+        .sort()
+      for (const name of chats) {
+        sources.push({ path: join(chatsDir, name), kind: 'chat' })
+      }
     }
   }
+  return { sources, complete }
 }
 
-/** Walk attribution sources and build a mtime/size fingerprint without reading contents. */
-async function collectStatFingerprint(qwenHomes: readonly string[]): Promise<string> {
-  const fingerprintParts: string[] = []
-  for (const runtimeRoot of qwenHomes) {
-    await collectUsageRecordFingerprint(join(runtimeRoot, 'usage_record.jsonl'), fingerprintParts)
-    await collectProjectChatFingerprints(runtimeRoot, fingerprintParts)
-  }
-  return fingerprintParts.sort().join('|')
-}
-
-async function indexUsageRecordJsonl(
-  path: string,
-  cwdBySession: Map<string, string | null>
-): Promise<void> {
+async function readChatHead(path: string): Promise<string> {
+  const handle = await open(path, 'r')
   try {
-    await stat(path)
-  } catch {
-    return
-  }
-  for await (const { line } of readJsonlLinesFromOffset(path, 0)) {
-    const trimmed = line.trim()
-    if (!trimmed) {
-      continue
-    }
-    let parsed: JsonRecord | undefined
-    try {
-      parsed = record(JSON.parse(trimmed))
-    } catch {
-      continue
-    }
-    if (!parsed) {
-      continue
-    }
-    const sessionId = pickSessionId(parsed)
-    if (!sessionId) {
-      continue
-    }
-    // Rollup rows may repeat; last path wins. Token totals in this file are never read.
-    rememberCwd(cwdBySession, sessionId, pickCwd(parsed))
-  }
-}
-
-async function readBoundedFirstLine(path: string, maxBytes: number): Promise<string | null> {
-  let handle
-  try {
-    handle = await open(path, 'r')
-  } catch {
-    return null
-  }
-  try {
-    const fileStat = await handle.stat()
-    const toRead = Math.min(maxBytes, fileStat.size)
-    if (toRead <= 0) {
-      return null
-    }
-    const buffer = Buffer.alloc(toRead)
-    const { bytesRead } = await handle.read(buffer, 0, toRead, 0)
+    const buffer = Buffer.alloc(CHAT_HEAD_BYTES)
+    const { bytesRead } = await handle.read(buffer, 0, CHAT_HEAD_BYTES, 0)
     const text = buffer.toString('utf8', 0, bytesRead)
     const newline = text.indexOf('\n')
-    const firstLine = (newline === -1 ? text : text.slice(0, newline)).trim()
-    return firstLine || null
+    return newline === -1 ? text : text.slice(0, newline)
   } finally {
     await handle.close()
   }
 }
 
-async function indexProjectChatFile(
-  path: string,
+async function indexHintSource(
+  source: HintSource,
   cwdBySession: Map<string, string | null>
 ): Promise<void> {
-  const sessionId = basename(path, '.jsonl')
-  if (!sessionId) {
+  if (source.kind === 'chat') {
+    const parsed = parseRecord(await readChatHead(source.path))
+    rememberCwd(
+      cwdBySession,
+      basename(source.path, '.jsonl'),
+      parsed ? extractString(parsed.cwd) : null
+    )
     return
   }
-  // Symlinks to directories can pass Dirent checks; only regular files are chat logs.
-  const info = await stat(path).catch(() => null)
-  if (!info?.isFile()) {
-    return
-  }
-  const firstLine = await readBoundedFirstLine(path, CHAT_HEAD_BYTES)
-  if (!firstLine) {
-    rememberCwd(cwdBySession, sessionId, null)
-    return
-  }
-  let parsed: JsonRecord | undefined
-  try {
-    parsed = record(JSON.parse(firstLine))
-  } catch {
-    rememberCwd(cwdBySession, sessionId, null)
-    return
-  }
-  if (!parsed) {
-    rememberCwd(cwdBySession, sessionId, null)
-    return
-  }
-  rememberCwd(cwdBySession, sessionId, extractString(parsed.cwd))
-}
-
-async function indexProjectChats(
-  runtimeRoot: string,
-  cwdBySession: Map<string, string | null>
-): Promise<void> {
-  const projectsDir = join(runtimeRoot, 'projects')
-  let projectEntries: Dirent[]
-  try {
-    projectEntries = await readdir(projectsDir, { withFileTypes: true })
-  } catch {
-    return
-  }
-  for (const projectEntry of projectEntries) {
-    if (!projectEntry.isDirectory() && !projectEntry.isSymbolicLink()) {
-      continue
-    }
-    const chatsDir = join(projectsDir, projectEntry.name, 'chats')
-    let chatEntries: Dirent[]
-    try {
-      chatEntries = await readdir(chatsDir, { withFileTypes: true })
-    } catch {
-      continue
-    }
-    for (const chatEntry of chatEntries) {
-      if (
-        (!chatEntry.isFile() && !chatEntry.isSymbolicLink()) ||
-        !chatEntry.name.endsWith('.jsonl')
-      ) {
-        continue
-      }
-      await indexProjectChatFile(join(chatsDir, chatEntry.name), cwdBySession)
+  for await (const { line } of readJsonlLinesFromOffset(source.path, 0)) {
+    const parsed = line.trim() ? parseRecord(line) : undefined
+    const sessionId = parsed ? extractString(parsed.sessionId) : null
+    // Rollup rows may repeat; last path wins. Token totals in this file are never read.
+    if (parsed && sessionId) {
+      rememberCwd(cwdBySession, sessionId, pickCwd(parsed))
     }
   }
-}
-
-async function buildIndexUncached(
-  qwenHomes: readonly string[],
-  fingerprint: string
-): Promise<QwenSessionCwdIndex> {
-  parseCountForTests += 1
-  const cwdBySession = new Map<string, string | null>()
-  for (const runtimeRoot of qwenHomes) {
-    // Attribution hints are best-effort; a bad usage_record must not abort token-shard scans.
-    try {
-      await indexUsageRecordJsonl(join(runtimeRoot, 'usage_record.jsonl'), cwdBySession)
-    } catch (error) {
-      console.warn('[qwen-usage] Could not read usage_record.jsonl attribution hints:', error)
-    }
-    await indexProjectChats(runtimeRoot, cwdBySession)
-  }
-  return { cwdBySession, fingerprint }
 }
 
 /**
  * Workspace hints for attribution; does not read token totals from `usage_record.jsonl`.
- * Stats sources first and reuses the memoized map when the fingerprint is unchanged.
+ * Memoized on BigInt file identity and change times; an index with any failed read is never reused.
  */
 export async function buildQwenSessionCwdIndex(
   qwenHomes: readonly string[]
 ): Promise<QwenSessionCwdIndex> {
-  const rootsKey = [...qwenHomes].sort().join('\0')
-  // Stat-only fingerprint first so unchanged history skips full JSONL/chat parses.
-  const fingerprint = await collectStatFingerprint(qwenHomes)
-  if (cachedIndex?.rootsKey === rootsKey && cachedIndex.fingerprint === fingerprint) {
-    return { cwdBySession: cachedIndex.cwdBySession, fingerprint }
+  const { sources, complete: listed } = await listHintSources(qwenHomes)
+  let complete = listed
+  const readable: HintSource[] = []
+  // Parts stay in merge order (never sorted): the merge is last-root-wins.
+  const fingerprintParts: string[] = []
+  for (const source of sources) {
+    try {
+      const info = await stat(source.path, { bigint: true })
+      if (info.isFile()) {
+        readable.push(source)
+        fingerprintParts.push(
+          `${source.path}\0${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+        )
+      }
+    } catch (error) {
+      complete &&= isMissingPathError(error)
+    }
   }
-  const { cwdBySession } = await buildIndexUncached(qwenHomes, fingerprint)
-  cachedIndex = { rootsKey, fingerprint, cwdBySession }
-  return { cwdBySession, fingerprint }
+  const fingerprint = fingerprintParts.join('\n')
+  if (complete && cachedIndex?.fingerprint === fingerprint) {
+    return cachedIndex
+  }
+
+  parseCountForTests += 1
+  const cwdBySession = new Map<string, string | null>()
+  for (const source of readable) {
+    try {
+      await indexHintSource(source, cwdBySession)
+    } catch (error) {
+      // Hints are best-effort; a bad source must not abort token-shard scans.
+      complete = false
+      console.warn('[qwen-usage] Could not read attribution hints:', source.path, error)
+    }
+  }
+  const index = { cwdBySession, fingerprint }
+  cachedIndex = complete ? index : null
+  return index
 }
 
 /** Test-only: drop memoized attribution sources between fixture dirs. */

@@ -104,7 +104,7 @@ describe('parseQwenTokenUsageLine', () => {
       authType: 'openai'
     })
     const event = parseQwenTokenUsageLine(line, cwdBySession)
-    expect(event?.eventKey).toBe('exec-9')
+    expect(event?.eventKey).toBe('id:exec-9')
     expect(event?.cwd).toBe('/repo/wt')
     expect(event?.totalTokens).toBe(15)
   })

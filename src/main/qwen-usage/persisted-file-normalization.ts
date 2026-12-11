@@ -5,6 +5,7 @@ function isUsablePersistedFile(file: QwenUsagePersistedFile): boolean {
     typeof file.path === 'string' &&
     typeof file.size === 'number' &&
     typeof file.mtimeMs === 'number' &&
+    typeof file.ctimeNs === 'string' &&
     Array.isArray(file.sessions) &&
     Array.isArray(file.dailyAggregates) &&
     Array.isArray(file.eventKeys) &&
@@ -20,7 +21,6 @@ export function normalizeQwenUsagePersistedFiles(
   return (files ?? []).filter(isUsablePersistedFile).map((file) => ({
     ...file,
     fileId: typeof file.fileId === 'string' ? file.fileId : null,
-    hasDeferredClaims: false,
-    parseCheckpoint: file.parseCheckpoint ?? null
+    hasDeferredClaims: false
   }))
 }

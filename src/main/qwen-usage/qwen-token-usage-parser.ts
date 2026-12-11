@@ -47,12 +47,13 @@ function eventKeyFor(
   tokens: Omit<QwenUsageParsedEvent, 'eventKey' | 'hasStableEventId'>
 ): { eventKey: string; hasStableEventId: boolean } {
   const stableId = extractString(entry.id)
+  // Distinct prefixes keep an arbitrary id from colliding with a synthesized content key.
   if (stableId) {
-    return { eventKey: stableId, hasStableEventId: true }
+    return { eventKey: `id:${stableId}`, hasStableEventId: true }
   }
   // Fall back when older builds omitted ids.
   return {
-    eventKey: [
+    eventKey: `c:${JSON.stringify([
       tokens.sessionId,
       tokens.timestamp,
       tokens.inputTokens,
@@ -60,8 +61,8 @@ function eventKeyFor(
       tokens.outputTokens,
       tokens.reasoningOutputTokens,
       tokens.totalTokens,
-      tokens.model ?? ''
-    ].join(':'),
+      tokens.model
+    ])}`,
     hasStableEventId: false
   }
 }

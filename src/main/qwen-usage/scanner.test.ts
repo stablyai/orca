@@ -2,19 +2,23 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   appendFileSync,
   chmodSync,
+  closeSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   realpathSync,
   renameSync,
   rmSync,
   statSync,
   symlinkSync,
   utimesSync,
-  writeFileSync
+  writeFileSync,
+  writeSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resetQwenSessionCwdIndexCacheForTests } from './qwen-session-cwd-index'
+import { parseQwenTokenUsageLine } from './qwen-token-usage-parser'
 import { scanQwenUsageFiles } from './scanner'
 
 let root: string
@@ -335,7 +339,7 @@ describe('scanQwenUsageFiles', () => {
     }
   )
 
-  it('counts identical idless appends after checkpoint resume', async () => {
+  it('counts identical idless rows as separate calls after an append', async () => {
     const qwenHome = join(root, 'qwen-home')
     const usageDir = join(qwenHome, 'usage')
     mkdirSync(usageDir, { recursive: true })
@@ -397,24 +401,6 @@ describe('scanQwenUsageFiles', () => {
       mkdirSync(usageDir, { recursive: true })
     })
 
-    it('rereads from byte zero when a mid-file row changes before the shard grows', async () => {
-      // Padding pushes the edited row away from both ends of the folded prefix.
-      const padding = `${' '.repeat(8192)}\n`
-      writeFileSync(
-        shardPath('09'),
-        `${row('a', 10)}${padding}${row('m', 10)}${padding}${row('z', 10)}`
-      )
-      const first = await scan(null)
-      expect(total(first)).toBe(30)
-
-      writeFileSync(
-        shardPath('09'),
-        `${row('a', 10)}${padding}${row('m', 90)}${padding}${row('z', 10)}`
-      )
-      appendFileSync(shardPath('09'), row('n', 1))
-      expect(total(await scan(first))).toBe(111)
-    })
-
     it('reattributes the whole shard when a known session moves to another cwd', async () => {
       const worktreeA = join(root, 'wt-a')
       const worktreeB = join(root, 'wt-b')
@@ -461,29 +447,71 @@ describe('scanQwenUsageFiles', () => {
     })
 
     it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-      'counts a stable id shared by shards once as owners disappear or become unreadable',
+      'matches a cold scan of the same bytes after every change',
       async () => {
-        writeFileSync(shardPath('09'), row('shared', 10))
-        writeFileSync(shardPath('10'), `${row('shared', 10)}${row('own', 5)}`)
-        const first = await scan(null)
-        expect(total(first)).toBe(15)
-
-        rmSync(shardPath('09'))
-        const ownerDeleted = await scan(first)
-        expect(total(ownerDeleted)).toBe(15)
-
-        writeFileSync(shardPath('09'), row('shared', 10))
-        const ownerBack = await scan(ownerDeleted)
-        expect(total(ownerBack)).toBe(15)
-
-        appendFileSync(shardPath('09'), row('later', 1))
-        chmodSync(shardPath('09'), 0o000)
-        try {
-          // The unreadable owner keeps its last projection whole; the peer still defers to it.
-          expect(total(await scan(ownerBack))).toBe(15)
-        } finally {
-          chmodSync(shardPath('09'), 0o644)
+        const wholeSecond = 1_750_000_000
+        let warm = await scan(null)
+        const expectWarmMatchesCold = async (expectedTotal: number) => {
+          resetQwenSessionCwdIndexCacheForTests()
+          const cold = await scan(null)
+          expect([warm.sessions, warm.dailyAggregates]).toEqual([
+            cold.sessions,
+            cold.dailyAggregates
+          ])
+          expect(total(warm)).toBe(expectedTotal)
         }
+        const step = async (change: () => void, expectedTotal: number) => {
+          change()
+          warm = await scan(warm)
+          await expectWarmMatchesCold(expectedTotal)
+        }
+
+        // One stable id with a different payload per shard: the first shard in path order counts it.
+        await step(() => {
+          writeFileSync(shardPath('10'), `${row('x', 30)}${row('own', 5)}`)
+          utimesSync(shardPath('10'), wholeSecond, wholeSecond)
+        }, 35)
+        await step(() => writeFileSync(shardPath('09'), row('x', 10)), 15)
+        await step(() => rmSync(shardPath('09')), 35)
+        await step(() => writeFileSync(shardPath('11'), row('x', 70)), 35)
+
+        // Same inode, same size, mtime restored: only ctime shows the rewrite.
+        await step(() => {
+          const fd = openSync(shardPath('10'), 'r+')
+          writeSync(fd, `${row('x', 40)}${row('own', 5)}`, 0)
+          closeSync(fd)
+          utimesSync(shardPath('10'), wholeSecond, wholeSecond)
+        }, 45)
+
+        // An unreadable shard keeps its last projection, then catches up once readable.
+        writeFileSync(shardPath('11'), `${row('x', 70)}${row('y', 3)}`)
+        chmodSync(shardPath('11'), 0o000)
+        try {
+          warm = await scan(warm)
+          expect(total(warm)).toBe(45)
+        } finally {
+          chmodSync(shardPath('11'), 0o644)
+        }
+        await step(() => {}, 48)
+
+        // A stable id spelled like a synthesized idless key must not swallow that idless row.
+        const idless = {
+          schemaVersion: 1,
+          sessionId: 'sess',
+          timestamp: '2025-09-01T00:00:00.000Z',
+          localDate: '2025-09-01',
+          inputTokens: 7,
+          outputTokens: 0
+        }
+        const syntheticKey = parseQwenTokenUsageLine(JSON.stringify(idless), new Map())?.eventKey
+        await step(
+          () =>
+            writeFileSync(
+              shardPath('12'),
+              `${row(`${syntheticKey}#0`, 20)}${JSON.stringify(idless)}\n`
+            ),
+          75
+        )
       }
     )
 
@@ -520,14 +548,14 @@ describe('scanQwenUsageFiles', () => {
       const unrelated = await scan(first, undefined, countReads)
       expect(reads).toBe(1)
       expect(total(unrelated)).toBe(31)
-      expect(unrelated.processedFiles[1]?.eventKeys).toEqual(['b', 'fresh'])
+      expect(unrelated.processedFiles[1]?.eventKeys).toEqual(['id:b', 'id:fresh'])
 
       reads = 0
       appendFileSync(shardPath('09'), row('dup', 8))
       const takeover = await scan(unrelated, undefined, countReads)
       expect(reads).toBe(2)
       expect(total(takeover)).toBe(31)
-      expect(takeover.processedFiles[2]?.deferredEventKeys).toEqual(['dup'])
+      expect(takeover.processedFiles[2]?.deferredEventKeys).toEqual(['id:dup'])
     })
   })
 })

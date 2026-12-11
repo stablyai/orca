@@ -21,12 +21,8 @@ export type QwenUsageProcessedFile = {
   size: number
   /** BigInt `dev:ino`; null when the filesystem has no stable identity, which disables reuse. */
   fileId: string | null
-}
-
-/** Proves a later scan sees the same bytes before resuming past them. */
-export type QwenUsageParseCheckpoint = {
-  parsedBytes: number
-  prefixSha256: string
+  /** BigInt ctime in ns: catches same-inode rewrites that restore size and mtime. */
+  ctimeNs: string
 }
 
 export type QwenUsagePersistedFile = QwenUsageProcessedFile & {
@@ -41,7 +37,6 @@ export type QwenUsagePersistedFile = QwenUsageProcessedFile & {
   hasDeferredClaims: false
   /** cwd each owned session was attributed with; any change forces a reread. */
   sessionCwds: [sessionId: string, cwd: string | null][]
-  parseCheckpoint: QwenUsageParseCheckpoint | null
 }
 
 export type QwenUsagePersistedState = {
@@ -61,6 +56,7 @@ export type QwenUsagePersistedState = {
 export type QwenUsageParsedEvent = {
   sessionId: string
   timestamp: string
+  /** `id:<id>` for stable ids, `c:<json tuple>` for synthesized content keys. */
   eventKey: string
   hasStableEventId: boolean
   model: string | null
