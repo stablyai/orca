@@ -12,6 +12,21 @@ import type {
   ClaudeManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+
+export type ClaudePane = {
+  pty: RuntimePtyWorktreeRecord
+  paneKey: string
+  session: AgentProviderSessionMetadata | null
+  /** Its last hook said the turn ended, so a restart cuts no work. */
+  idle: boolean
+}
+export type ClaudePaneRestart = ClaudePane & {
+  session: AgentProviderSessionMetadata
+  /** Restarted without an explicit Restart, so only while its turn stays ended. */
+  onlyIdle: boolean
+}
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
