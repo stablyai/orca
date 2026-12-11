@@ -17,19 +17,17 @@ export function wslShellExitMarkerPrintf(statusExpression: string): string {
  * stop wait, and no signal's handling changes. No report from a subshell, a trap (a user's
  * `trap 'exit 1' HUP` is a hangup), more than one argument or a non-numeric status. With jobs left
  * bash may refuse and take only a second `exit` straight after, with no builtin between: the
- * wrapper then removes itself and ends on the real `exit`, so the next one reaches it directly.
+ * wrapper then removes itself (only our own `exit` alias, so a user's later alias stays) and ends
+ * on the real `exit`, so the next one reaches it directly. In a trap, `$BASH_COMMAND` names the
+ * command the trap interrupted, not the wrapper's first line, which is how a trap is told apart.
+ * The script carries no comments: its bytes ship in a chunk shared with size-budgeted workers.
  */
-export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit_return() {
-    return "$1"
-  }
-  __orca_wsl_exit() {
-    # In a trap, $BASH_COMMAND names the command the trap interrupted, not this line.
+export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit() {
     __orca_wsl_exit_status=$? __orca_wsl_exit_line=$BASH_COMMAND
     if [ "$#" -le 1 ] && [ "\${BASHPID:-}" = "$$" ] && [ -n "$(jobs -p)" ]; then
       unset -f exit 2>/dev/null
-      # Drop only our own alias: a user's later \`alias exit=...\` stays theirs.
       case $(alias exit 2>/dev/null) in *__orca_wsl_exit*) unalias exit ;; esac
-      __orca_wsl_exit_return "$__orca_wsl_exit_status"
+      (exit "$__orca_wsl_exit_status")
       exit "$@"
     elif [ "$#" -gt 1 ]; then
       builtin exit "$@"
