@@ -6,6 +6,8 @@ type UseSidebarResizeOptions<T extends HTMLElement> = {
   minWidth: number
   maxWidth: number
   deltaSign: 1 | -1
+  /** Double-clicking the handle resets to this width. */
+  defaultWidth?: number
   renderedExtraWidth?: number
   setWidth: (width: number) => void
   onDraftWidthChange?: (width: number) => void
@@ -65,6 +67,7 @@ export function useSidebarResize<T extends HTMLElement>({
   minWidth,
   maxWidth,
   deltaSign,
+  defaultWidth,
   renderedExtraWidth = 0,
   setWidth,
   onDraftWidthChange,
@@ -80,6 +83,7 @@ export function useSidebarResize<T extends HTMLElement>({
   const startWidthRef = useRef(width)
   const draftWidthRef = useRef(width)
   const measuredMaxWidthRef = useRef<number | null>(null)
+  const resetWidthRef = useRef<number | null>(null)
   const frameRef = useRef<number | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [isResizing, setIsResizing] = useState(false)
@@ -142,14 +146,28 @@ export function useSidebarResize<T extends HTMLElement>({
 
     // A press without movement (or a double-click) must not save the measured start size.
     const moved = draftWidthRef.current !== startWidthRef.current
-    const finalWidth = moved ? draftWidthRef.current : width
+    const resetWidth = resetWidthRef.current
+    const finalWidth = moved
+      ? draftWidthRef.current
+      : resetWidth === null
+        ? width
+        : clampSidebarResizeWidth(resetWidth, minWidth, maxWidth)
     applyRenderedWidth(finalWidth)
     onDraftWidthChange?.(finalWidth)
     onResizeEnd?.(moved ? finalWidth : null)
     if (finalWidth !== width) {
       setWidth(finalWidth)
     }
-  }, [applyRenderedWidth, onDraftWidthChange, onResizeEnd, resetDocumentStyles, setWidth, width])
+  }, [
+    applyRenderedWidth,
+    maxWidth,
+    minWidth,
+    onDraftWidthChange,
+    onResizeEnd,
+    resetDocumentStyles,
+    setWidth,
+    width
+  ])
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {
@@ -214,6 +232,8 @@ export function useSidebarResize<T extends HTMLElement>({
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {
       event.preventDefault()
+      // The drag overlay covers the handle after the first press, so onDoubleClick never fires; a second press that does not move resets on release.
+      resetWidthRef.current = event.detail >= 2 ? (defaultWidth ?? null) : null
       const container = containerRef.current
       const startWidth = container && measureStartSize ? measureStartSize(container) : width
       measuredMaxWidthRef.current = container && measureMaxSize ? measureMaxSize(container) : null
@@ -239,7 +259,7 @@ export function useSidebarResize<T extends HTMLElement>({
         overlayRef.current = overlay
       }
     },
-    [axis, measureMaxSize, measureStartSize, onDraftWidthChange, width]
+    [axis, defaultWidth, measureMaxSize, measureStartSize, onDraftWidthChange, width]
   )
 
   return { containerRef, isResizing, onResizeStart }
