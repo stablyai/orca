@@ -1522,7 +1522,9 @@
     },
     "fileAttachment": {
       "attachFailed": "無法附加該檔案",
-      "uploadFailed": "無法上傳 {{name}}"
+      "uploadFailed": "無法上傳 {{name}}",
+      "overLimit": "{{fileName}} 超過 {{max}} MB",
+      "thatFile": "該檔案"
     },
     "promptSend": {
       "answerInTerminalView": "請在終端機檢視中回答此問題",
@@ -1537,6 +1539,12 @@
       "responseNotSent": "回應未傳送",
       "responseNotSentDisconnected": "回應未傳送（已中斷連線）",
       "responseUnconfirmed": "無法確認回應是否送達 — 重試前請先檢查聊天內容"
+    },
+    "listHeader": {
+      "earlierUnavailable": "無法載入較早的訊息。",
+      "loadEarlierFailed": "無法載入較早的訊息",
+      "tryAgain": "重試",
+      "loadingEarlier": "正在載入較早的訊息"
     }
   },
   "common": {
@@ -4596,6 +4604,12 @@
       "runtimeIncompatible": "請在主機的原生工作區中開啟聊天後重試。",
       "runtimeRepairRequired": "請檢查主機上的專案執行環境設定，為此聊天還原原生 Windows 執行方式後重試。",
       "sourceUnavailable": "請確認該聊天已有已儲存的對話，並檢查主機上代理程式的命令與設定後重試。"
+    },
+    "terminalSelection": {
+      "selectAll": "全選"
+    },
+    "terminal": {
+      "inputLabel": "終端機輸入"
     }
   },
   "settings": {
