@@ -9,6 +9,7 @@ import {
 } from '../../electron-installation/shared-dist-cache/shared-electron-dist-cache.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  formatError,
   isWindowsNativeLockError,
   resolveNativeProbeExecutable,
   runNativeProbeScript
@@ -244,11 +245,14 @@ function assertNodePtyConptySourceDeniesMsysBreakaway() {
 function buildSharedElectronModule(moduleName) {
   const target = { platform: rebuildPlatform, arch: rebuildArch }
   // An N-API build serves Electron and Node alike, so either can vouch for it on this host.
-  const { executable } = resolveNativeProbeExecutable(
+  const { executable, failure } = resolveNativeProbeExecutable(
     getElectronExecutablePath(),
     electronPackageIsUsable(),
     { allowNodeFallback: true, label: moduleName }
   )
+  if (!isCrossHostRebuild && !executable) {
+    throw new Error(failure ?? 'Electron binary cannot start')
+  }
   sharedNativeBuild.ensureSharedNativeBuild({
     moduleName,
     packageDir: resolveNativePackageDir(moduleName, projectDir),
@@ -256,9 +260,7 @@ function buildSharedElectronModule(moduleName) {
     checkBuildDir: (dir) =>
       isCrossHostRebuild
         ? sharedNativeBuild.checkNativeBuildDirArtifacts(moduleName, dir, target)
-        : sharedNativeBuild.checkNativeBuildDirLoads(moduleName, dir, {
-            executable: executable ?? process.execPath
-          }),
+        : sharedNativeBuild.checkNativeBuildDirLoads(moduleName, dir, { executable }),
     log: (message) => console.log(`[rebuild] ${message}`)
   })
 }

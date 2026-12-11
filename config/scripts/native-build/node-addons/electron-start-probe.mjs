@@ -70,6 +70,10 @@ export function runNativeProbeScript(probeExecutable, probeSource, cwd) {
   }
 }
 
+export function formatError(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export function isWindowsNativeLockError(error) {
   if (process.platform !== 'win32') {
     return false
