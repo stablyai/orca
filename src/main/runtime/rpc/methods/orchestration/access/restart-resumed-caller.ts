@@ -8,12 +8,10 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
  * The handle a worker relaunched after a restart reports as. Its conversation still names the terminal
  * its brief gave it, which is gone; its env names the terminal it runs in now. Null keeps `from`.
  *
- * The caller's env decides which restart this is, so one call gets one answer: an env that still names
- * the stale handle is a surviving PTY whose handle was reissued, which only exact-incarnation recovery
- * (resolveWorkerReporterIdentity) speaks for. Here the env names a live terminal, and the Dispatch
- * bound to it must have started as `from`: a started Dispatch changes terminal only through a rebind,
- * so that is the rebind's receipt. The result is the call `--from $ORCA_TERMINAL_HANDLE` would make,
- * held to every check a live caller is.
+ * An env that still names the stale handle is a surviving PTY, left to exact-incarnation recovery
+ * (resolveWorkerReporterIdentity), so one call gets one answer. Here the Dispatch bound to the env's
+ * live terminal must have started as `from`: a started Dispatch changes terminal only through a
+ * rebind, so that is the rebind's receipt.
  */
 export function restartResumedCallerHandle(
   runtime: Pick<
@@ -42,21 +40,21 @@ export function restartResumedCallerHandle(
     return null
   }
   const dispatch = db.getActiveDispatchForIdentity(handle, paneKey)
-  const rebound =
-    dispatch?.assignee_handle === handle &&
-    startedInTerminal(db.getWorkerDispatch(dispatch.id)?.effects, from) &&
+  if (
+    dispatch?.assignee_handle !== handle ||
+    !startedInTerminal(db.getWorkerDispatch(dispatch.id)?.effects, from) ||
     // A replacement process in the pane is not the one the rebind recorded.
-    db.isDispatchProcessCurrent({
+    !db.isDispatchProcessCurrent({
       dispatchId: dispatch.id,
       paneKey,
       processIncarnation: runtime.getTerminalProcessIncarnation(handle)
     })
-  const session =
-    dispatch && readWorkerResumeSession(db.getWorkerTerminalResourceByOwner(dispatch.id))
+  ) {
+    return null
+  }
+  const session = readWorkerResumeSession(db.getWorkerTerminalResourceByOwner(dispatch.id))
   // Only the worker's own conversation in that pane speaks for it, never another agent started there.
-  return rebound &&
-    session &&
-    paneConversation(runtime, paneKey, session.providerSession.id) !== 'other'
+  return session && paneConversation(runtime, paneKey, session.providerSession.id) !== 'other'
     ? handle
     : null
 }
