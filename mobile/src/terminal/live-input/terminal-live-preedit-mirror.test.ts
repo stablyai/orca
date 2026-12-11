@@ -281,13 +281,25 @@ describe('terminal live input Android IME order and commit invariants', () => {
         inputType: 'insertCompositionText'
       },
       {
-        rawText: 'bca调研',
-        selection: { start: 2, end: 2 },
+        rawText: 'ba调研',
+        selection: { start: 1, end: 1 },
+        composing: true,
+        inputType: 'insertCompositionText'
+      },
+      {
+        rawText: 'ba调二调研',
+        selection: { start: 4, end: 4 },
+        composing: true,
+        inputType: 'insertCompositionText'
+      },
+      {
+        rawText: 'ba调二调研',
+        selection: { start: 4, end: 4 },
         composing: false
       }
     ])
-    expect(multiPrependInsert.ptyText).toBe('调研abc')
-    expect(multiPrependInsert.finalRaw).toBe('调研abc')
+    expect(multiPrependInsert.ptyText).toBe('调研ab调二')
+    expect(multiPrependInsert.finalRaw).toBe('调研ab调二')
   })
 
   it('does not reorder legitimate autocorrect prefixes or repeated words', () => {

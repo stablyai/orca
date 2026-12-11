@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import { reportedLiveInputComposing } from '../../platform/text-input/live-input-composing-range'
+import {
+  isAndroidUserAgent,
+  reportedLiveInputComposing
+} from '../../platform/text-input/live-input-composing-range'
 import { getTerminalLiveSpecialKeyDecision } from './terminal-live-text-commit'
 import {
   applyHiddenLiveInputOrder,
@@ -249,9 +252,10 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
         caretAtFieldEnd:
           !selection ||
           (selection.start === fieldText.length && selection.end === fieldText.length),
-        // Preserve hardware-keyboard IME clause/candidate navigation during active composition.
+        // Limit hidden-field cursor forwarding to non-composing Android so iOS stays unchanged.
         fieldHidden:
           fieldHiddenRef?.current === true &&
+          isAndroidUserAgent() &&
           !event.nativeEvent.isComposing &&
           liveInputComposingRef.current !== true
       })

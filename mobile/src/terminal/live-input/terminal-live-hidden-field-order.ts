@@ -45,6 +45,36 @@ function singleInsertionInto(previous: string, next: string): string | null {
   return next.slice(prefix, next.length - suffix)
 }
 
+function resolveMultiPrependEdit(previous: HiddenFieldOrderState, rawText: string): string | null {
+  const suffix = previous.displacedSuffix
+  if (
+    !suffix ||
+    !previous.multiPrepend ||
+    !rawText.endsWith(suffix) ||
+    !previous.rawText.endsWith(suffix)
+  ) {
+    return null
+  }
+  // Compare only the prefix before displacedSuffix so edits cannot bleed into suffix.
+  const prevPrefix = previous.rawText.slice(0, previous.rawText.length - suffix.length)
+  const nextPrefix = rawText.slice(0, rawText.length - suffix.length)
+  if (nextPrefix.length > prevPrefix.length) {
+    const inserted = singleInsertionInto(prevPrefix, nextPrefix)
+    return inserted !== null ? previous.logicalText + inserted : null
+  }
+  if (nextPrefix.length < prevPrefix.length) {
+    const deleted = singleInsertionInto(nextPrefix, prevPrefix)
+    if (
+      deleted !== null &&
+      previous.logicalText.endsWith(deleted) &&
+      previous.logicalText.length - deleted.length >= suffix.length
+    ) {
+      return previous.logicalText.slice(0, previous.logicalText.length - deleted.length)
+    }
+  }
+  return null
+}
+
 function settleDisplacedState(
   rawText: string,
   logicalText: string,
@@ -97,20 +127,11 @@ export function resolveHiddenFieldOrderStep(
           repairedFieldText: null
         }
       }
-      // Front deletion after repeated caret-0 prepends trims the tail of logicalText.
-      if (
-        previous.multiPrepend &&
-        previous.rawText.endsWith(rawText) &&
-        rawText.endsWith(previous.displacedSuffix)
-      ) {
-        const deletedLength = previous.rawText.length - rawText.length
-        const logicalText = previous.logicalText.slice(
-          0,
-          Math.max(previous.displacedSuffix.length, previous.logicalText.length - deletedLength)
-        )
+      const editedLogical = resolveMultiPrependEdit(previous, rawText)
+      if (editedLogical !== null) {
         return settleDisplacedState(
           rawText,
-          logicalText,
+          editedLogical,
           previous.displacedSuffix,
           previous.multiPrepend,
           composing
@@ -186,17 +207,16 @@ export function resolveHiddenFieldOrderStep(
       }
     }
     if (rawText.endsWith(previous.displacedSuffix)) {
-      const inserted = previous.multiPrepend ? singleInsertionInto(previous.rawText, rawText) : null
+      const editedLogical = resolveMultiPrependEdit(previous, rawText)
       const logicalText =
-        inserted !== null
-          ? previous.logicalText + inserted
-          : previous.displacedSuffix +
-            rawText.slice(0, rawText.length - previous.displacedSuffix.length)
+        editedLogical ??
+        previous.displacedSuffix +
+          rawText.slice(0, rawText.length - previous.displacedSuffix.length)
       return settleDisplacedState(
         rawText,
         logicalText,
         previous.displacedSuffix,
-        inserted !== null && previous.multiPrepend,
+        editedLogical !== null && previous.multiPrepend,
         composing
       )
     }
