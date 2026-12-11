@@ -10,6 +10,8 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
+import { usePluginInstallTrustStore } from '@/store/plugins/installation/plugin-install-trust-request'
+import { useWslMoveDialogStore } from '../wsl-move/wsl-move-dialog-store'
 import { AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID } from '../../../../shared/feature-education/feature-tips'
 import {
   enableAutomaticAccountSwitchingFromCard,
@@ -39,11 +41,19 @@ export function AutomaticAccountSwitchingCard({
       s.contextualToursOnboardingVisible ||
       s.sshCredentialQueue.length > 0 ||
       s.remoteServerUpdateDialogOpen ||
-      Boolean(s.activeContextualTourId)
+      Boolean(s.activeContextualTourId) ||
+      (s.updateStatus.state === 'not-available' &&
+        s.updateStatus.unsupportedSystemUpdate !== undefined &&
+        s.updateStatus.unsupportedSystemUpdate.minimumMacosVersion !== s.seenMacosUpdateRequirement)
   )
+  // These dialogs keep their own stores, outside activeModal.
+  const wslMoveDialogVisible = useWslMoveDialogStore(
+    (s) => s.dialog.stage !== 'closed' && !('hidden' in s.dialog && s.dialog.hidden)
+  )
+  const pluginTrustDialogVisible = usePluginInstallTrustStore((s) => s.pending !== null)
   // Waits out onboarding and any dialog or tour before first appearing, then stays put so its state survives.
   const [appeared, setAppeared] = useState(false)
-  if (!appeared && !blocked) {
+  if (!appeared && !blocked && !wslMoveDialogVisible && !pluginTrustDialogVisible) {
     setAppeared(true)
   }
   const [stage, setStage] = useState<Stage>('prompt')
