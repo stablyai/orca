@@ -123,11 +123,6 @@ export function UsageTrendChart({
   const nowX = xOf(trend.nowMs)
   const recordStartX = firstSolid ? xOf(firstSolid.tMs) : nowX
   const showRecordingSince = trend.isDayOne && firstSolid !== undefined && recordStartX > PAD_L + 6
-  const recordingLabel = showRecordingSince
-    ? t('auto.components.status.bar.UsageDetails.recordingSince', 'Recording since {{time}}', {
-        time: fmtUsageTipTime(trend.recordedSinceMs ?? trend.nowMs, trend.windowMinutes)
-      })
-    : ''
   const projPath =
     lastSolid && trend.projection.length > 0 ? pathOf([lastSolid, ...trend.projection]) : ''
   const hovered = hoverIdx !== null ? (allPoints[hoverIdx] ?? null) : null
@@ -293,22 +288,6 @@ export function UsageTrendChart({
               className={`${mainFillClass} stroke-popover`}
             />
           </>
-        ) : null}
-        {showRecordingSince ? (
-          <foreignObject
-            x={PAD_L + 4}
-            y={PAD_T}
-            width={plotW - 6}
-            height={14}
-            className="pointer-events-none"
-          >
-            <div
-              className="w-full truncate text-[9px] leading-[12px] text-muted-foreground"
-              style={{ textAlign: recordStartX > PAD_L + plotW * 0.5 ? 'right' : 'left' }}
-            >
-              {recordingLabel}
-            </div>
-          </foreignObject>
         ) : null}
         <text
           x={PAD_L}
