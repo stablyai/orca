@@ -6,6 +6,7 @@ import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
 import type { TelegramHostService } from '../telegram/telegram-host-service'
+import type { LarkHostService } from '../lark/lark-host-service'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -62,6 +63,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   telegramHost: TelegramHostService | null = null
   /** Lazily boots telegramHost on demand when setup or a bot action runs. */
   ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
+  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  larkHost: LarkHostService | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -129,6 +132,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
           ? this.telegramHost.forgetBot(botId)
           : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
       )?.catch(() => undefined)
+      void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })

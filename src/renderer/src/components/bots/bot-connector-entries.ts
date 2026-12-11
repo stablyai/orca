@@ -25,6 +25,7 @@ import { gitHubCardFace } from './github/bot-github-card-face'
 import { useGoogleHost } from './google/google-connect-client'
 import { linearCardFace } from './linear/bot-linear-card-face'
 import { slackCardFace } from './slack/bot-slack-card-face'
+import { telegramCardFace } from './telegram/bot-telegram-card-face'
 import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
 
@@ -140,11 +141,8 @@ export function botConnectorEntries(
     discordNeedsOwner: (server) =>
       discordCardFace(server, discord, null).status?.tone === 'attention',
     telegramNeedsOwner: (tg) => {
-      if (telegram.status !== 'ready') {
-        return false
-      }
-      const live = telegram.telegram.bots.find((b) => b.telegramBotId === tg.telegramBotId)
-      return live?.pollState === 'conflict' || live?.pollState === 'auth_error'
+      const tone = telegramCardFace(tg, telegram).status?.tone
+      return tone === 'attention'
     },
     github: {
       installations:

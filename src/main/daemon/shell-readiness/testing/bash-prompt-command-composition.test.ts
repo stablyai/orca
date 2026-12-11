@@ -36,14 +36,16 @@ function runInteractiveBash(
   const rcfile = join(tempHome, 'rcfile')
   writeFileSync(join(tempHome, '.bash_profile'), profile)
   writeFileSync(rcfile, rcfileContent)
+  // Why: the launcher must not source the test profile or a runner's BASH_ENV itself.
+  const { BASH_ENV: _bashEnv, ENV: _env, ...inheritedEnv } = process.env
   const result = spawnSync(
     bash,
-    ['-lc', '"$BASH" --noprofile --rcfile "$1" -i 2>&1', 'bash', rcfile],
+    ['--noprofile', '--norc', '-c', '"$BASH" --noprofile --rcfile "$1" -i 2>&1', 'bash', rcfile],
     {
       input,
       encoding: 'utf8',
       env: {
-        ...process.env,
+        ...inheritedEnv,
         HOME: tempHome,
         ORCA_SHELL_FEATURES: 'ready',
         TERM: 'xterm',
@@ -52,7 +54,7 @@ function runInteractiveBash(
       timeout: 5000
     }
   )
-  expect(result.error).toBeUndefined()
+  expect(result.error, result.stdout).toBeUndefined()
   expect(result.status, result.stdout).toBe(0)
   return result.stdout
 }
@@ -255,11 +257,16 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   itWithBash('does not recurse when a user trap installs Orca preexec', () => {
     const profile = [
-      `trap 'trap '\\''__orca_osc133_preexec'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
+      // Why: recursion then fails fast with a nesting error instead of exhausting the stack.
+      'FUNCNEST=100',
+      // Why: wait for Orca's preexec to exist; earlier, every rcfile command runs the system command-not-found handler.
+      `trap 'declare -F __orca_osc133_preexec >/dev/null && trap '\\''__orca_osc133_preexec'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
       'PROMPT_COMMAND=\'printf "HOOK_PRIVATE\\n"\''
     ].join('\n')
     const output = runInteractiveBash(profile, tempHome)
 
+    expect(output).not.toContain('maximum function nesting level exceeded')
+    expect(output).not.toContain('command not found')
     expect(output).not.toContain('Segmentation fault')
     expect(output).toContain('HOOK_PRIVATE')
     expectLifecycle(output)

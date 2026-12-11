@@ -145,6 +145,7 @@ export const createRuntimeStatusSlice: (
     for (const id of new Set([...removedIds, ...replacedEnvironmentIds])) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
+    get().forgetRemoteServerUpdates?.([...removedIds, ...replacedEnvironmentIds])
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
