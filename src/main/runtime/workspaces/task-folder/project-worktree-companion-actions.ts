@@ -4,6 +4,7 @@ import { literalPathspec } from '../../../git/source-control/git-pathspec'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { readLocalFilePrefix } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -199,16 +200,15 @@ export async function pushCompanionMember(args: {
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
-  const branch = (
-    await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
-  ).trim()
-  if (!branch || branch === 'HEAD') {
+  const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
+    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+  })
+  const branch = await getGitCurrentBranchNameStrict(runMemberGit)
+  if (!branch) {
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
-  const resolution = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
-    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
-  }))
+  const resolution = await resolveConfiguredGitPushTarget(runMemberGit)
   if (resolution.kind === 'rejected') {
     throw new Error(resolution.message)
   }

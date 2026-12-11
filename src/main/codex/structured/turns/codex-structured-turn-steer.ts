@@ -6,7 +6,9 @@ import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
+import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 
@@ -60,7 +62,16 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+    if (isCodexAppServerRequestError(error)) {
+      const info = readRecord(readRecord(error.data).codexErrorInfo)
+      if (readRecord(info.activeTurnNotSteerable).turnKind === 'compact') {
+        // Codex refuses turn/start too for the whole compact task, so the send waits for it to end.
+        await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      }
+      return null
+    }
+    if (isCodexAppServerUnsupportedError(error)) {
       return null
     }
     throw error
