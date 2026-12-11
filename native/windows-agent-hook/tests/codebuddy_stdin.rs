@@ -71,7 +71,7 @@ fn codebuddy_posts_complete_json_while_stdin_is_open() {
     let request = receiver.recv_timeout(Duration::from_secs(8));
     // Keep the writer alive until the loopback listener sees the event.
     drop(input);
-    assert!(child.wait().unwrap().success());
+    assert_eq!(child.wait().unwrap().code(), Some(17));
     let (request, body) = request.expect("the hook must report without waiting for stdin EOF");
     assert_eq!(request, "POST /hook/codebuddy HTTP/1.1\r\n");
     assert!(body.contains("payload=%7B%22hook_event_name%22%3A%22UserPromptSubmit%22%7D"));

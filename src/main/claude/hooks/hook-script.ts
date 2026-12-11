@@ -2,6 +2,7 @@ import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { WINDOWS_CODEBUDDY_POST_FILE } from '../../agent-hooks/installation/scripts/windows-hook-json-post'
 import {
   buildPosixAgentHookPostCommand,
   buildPosixHookMetadataCacheLines
@@ -35,6 +36,9 @@ import {
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 
+// Matches HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
+const CODEBUDDY_NATIVE_HANDLED_EXIT_CODE = 17
+
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',
   options: {
@@ -49,11 +53,27 @@ export function getManagedScript(
   const source = options.source ?? 'claude'
   if (target === 'local' && process.platform === 'win32') {
     if (source === 'codebuddy') {
+      const runtimePath = process.execPath.replaceAll('%', '%%')
       return [
         '@echo off',
         'setlocal DisableDelayedExpansion',
         'echo {}',
-        `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" codebuddy >nul 2>&1`,
+        WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
+        `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
+        `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" codebuddy >nul 2>nul`,
+        `  if errorlevel ${CODEBUDDY_NATIVE_HANDLED_EXIT_CODE} if not errorlevel ${CODEBUDDY_NATIVE_HANDLED_EXIT_CODE + 1} exit /b 0`,
+        '  if not errorlevel 0 exit /b 0',
+        ')',
+        ...buildWindowsScrubSafeEnvRestoreLines(),
+        WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+        ...buildWindowsHookEnvironmentGuardLines(),
+        'set "ELECTRON_RUN_AS_NODE=1"',
+        'set "BUN_BE_BUN=1"',
+        'set "BUN_OPTIONS="',
+        // Keep Bun from loading repository configuration for this managed helper.
+        'pushd "%~dp0" >nul 2>nul || exit /b 0',
+        `"${runtimePath}" "%~dp0${WINDOWS_CODEBUDDY_POST_FILE}" >nul 2>nul`,
+        'popd >nul 2>nul',
         'exit /b 0',
         ''
       ].join('\r\n')

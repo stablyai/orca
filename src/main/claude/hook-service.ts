@@ -152,7 +152,8 @@ export class ClaudeHookService {
       state === 'partial' ? `Managed hook missing for events: ${missing.join(', ')}` : null
     const status = { agent: this.options.agent, state, configPath, managedHooksPresent, detail }
     const exeRegistered = matchedForms.some((form) => form > 0)
-    return this.usesWindowsEntry
+    return this.usesWindowsEntry ||
+      (this.options.agent === 'codebuddy' && process.platform === 'win32')
       ? getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
       : status
   }
@@ -195,10 +196,9 @@ export class ClaudeHookService {
     }
 
     const plan = this.managedHookPlan(options)
+    const codebuddy = this.options.agent === 'codebuddy' && process.platform === 'win32'
     const helperPath =
-      this.usesWindowsEntry || (this.options.agent === 'codebuddy' && process.platform === 'win32')
-        ? installWindowsClaudeHookExecutable(scriptPath)
-        : null
+      this.usesWindowsEntry || codebuddy ? installWindowsClaudeHookExecutable(scriptPath) : null
     const exePath = this.usesWindowsEntry ? helperPath : null
     const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
     let nextConfig = applyManagedHooks(
@@ -210,8 +210,8 @@ export class ClaudeHookService {
       process.platform !== 'win32'
     )
     const payload = this.managedScript()
-    if (this.usesWindowsEntry) {
-      installWindowsClaudeHookFiles(scriptPath, payload)
+    if (this.usesWindowsEntry || codebuddy) {
+      installWindowsClaudeHookFiles(scriptPath, payload, codebuddy)
     } else {
       writeManagedScript(scriptPath, payload)
     }

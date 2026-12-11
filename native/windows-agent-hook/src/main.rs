@@ -36,9 +36,8 @@ const BOUNDED_HOOK_STDIN_LIMITS: Limits = Limits {
     max_bytes: REQUEST_BYTE_LIMIT,
 };
 
-// Tells the antigravity core script this build owned stdin; older builds exit 0 for any agent,
-// so the script falls back to its Node reader. Matches src/main/antigravity/hook-script.ts.
-const ANTIGRAVITY_HANDLED_EXIT_CODE: i32 = 17;
+// Tells the launcher this build owned stdin; unsupported agents return 0 and use the Node reader.
+const HANDLED_EXIT_CODE: i32 = 17;
 
 /// What one agent's hooks report under, and which of its env vars veto reporting.
 struct Agent {
@@ -92,7 +91,7 @@ fn agent(name: &str) -> Option<Agent> {
             exit_vars: &[],
             stdin_limits: Some(&BOUNDED_HOOK_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
-            exit_code: ANTIGRAVITY_HANDLED_EXIT_CODE,
+            exit_code: HANDLED_EXIT_CODE,
             images: Some(AgentImages {
                 native: &["agy.exe"],
                 runtimes: &[],
@@ -107,7 +106,7 @@ fn agent(name: &str) -> Option<Agent> {
             exit_vars: &["CLAUDE_JOB_DIR"],
             stdin_limits: Some(&BOUNDED_HOOK_STDIN_LIMITS),
             event_var: None,
-            exit_code: 0,
+            exit_code: HANDLED_EXIT_CODE,
             images: None,
             restores_scrubbed_identity: true,
         }),

@@ -1,12 +1,12 @@
-import { HOOK_REQUEST_MAX_BYTES } from '../../shared/agent-hook-listener/request-body'
+import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
 import {
   POSIX_HOOK_JSON_STDIN_FIRST_BYTE_TIMEOUT_SECONDS,
   POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
+} from './hook-stdin-contract'
 
-// curl reads payload@- before starting its timeout; agy can keep that pipe open.
-// Fallback when orca-agent-hook.exe is absent; the 3 s read cap matches it so agy's 10 s kill stays far off.
-export const WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT = String.raw`
+// curl reads payload@- before starting its timeout. Keep the read cap even without the native helper.
+function buildWindowsHookJsonPostScript(source: 'antigravity' | 'codebuddy'): string {
+  return String.raw`
 const http = require('node:http');
 const { StringDecoder } = require('node:string_decoder');
 const env = process.env;
@@ -36,8 +36,7 @@ function finish() {
   for (const [name, variable] of [
     ['paneKey', 'ORCA_PANE_KEY'], ['tabId', 'ORCA_TAB_ID'],
     ['launchToken', 'ORCA_AGENT_LAUNCH_TOKEN'], ['worktreeId', 'ORCA_WORKTREE_ID'],
-    ['env', 'ORCA_AGENT_HOOK_ENV'], ['version', 'ORCA_AGENT_HOOK_VERSION'],
-    ['hook_event_name', 'ORCA_ANTIGRAVITY_EVENT']
+    ['env', 'ORCA_AGENT_HOOK_ENV'], ['version', 'ORCA_AGENT_HOOK_VERSION']${source === 'antigravity' ? ", ['hook_event_name', 'ORCA_ANTIGRAVITY_EVENT']" : ''}
   ]) form.set(name, env[variable] || '');
   form.set('payload', payload.trim() ? payload : '{}');
   const body = form.toString();
@@ -46,7 +45,7 @@ function finish() {
   const exit = () => { if (request) request.destroy(); process.exit(0); };
   const postTimer = setTimeout(exit, 1500);
   try {
-    request = http.request({ hostname: '127.0.0.1', port, path: '/hook/antigravity', method: 'POST', headers: {
+    request = http.request({ hostname: '127.0.0.1', port, path: '/hook/${source}', method: 'POST', headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
       'Content-Length': Buffer.byteLength(body),
       'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
@@ -91,3 +90,8 @@ process.stdin.on('data', chunk => {
 process.stdin.on('end', finish);
 process.stdin.on('error', finish);
 `
+}
+
+export const WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT = buildWindowsHookJsonPostScript('antigravity')
+export const WINDOWS_CODEBUDDY_JSON_POST_SCRIPT = buildWindowsHookJsonPostScript('codebuddy')
+export const WINDOWS_CODEBUDDY_POST_FILE = 'codebuddy-hook-post.cjs'
