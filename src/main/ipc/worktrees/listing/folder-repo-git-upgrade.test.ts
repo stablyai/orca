@@ -146,4 +146,112 @@ describe('folder repo git upgrade watch', () => {
       })
     )
   })
+
+  it('keeps upgrading on a headless host after an attached desktop window closes', async () => {
+    const repoPath = join(root, 'served-after-close')
+    await mkdir(join(repoPath, '.git'), { recursive: true })
+    const repo: Repo = {
+      id: 'served-after-close',
+      path: repoPath,
+      displayName: 'served-after-close',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const updateRepo = vi.fn((_target: Repo, updates: Partial<Repo>) =>
+      Object.assign(repo, updates)
+    )
+    const store = {
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      updateRepo,
+      getAllWorktreeMeta: () => ({})
+    }
+    let destroyed = false
+    const window = {
+      isDestroyed: () => destroyed,
+      isVisible: () => true,
+      isMinimized: () => false,
+      webContents: { send: vi.fn() }
+    }
+    inspectFolderToGitConversion.mockResolvedValue({ conversion: null })
+    const options = { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only checks destroyed/visible state and forwards it to mocked notifiers.
+    startFolderRepoGitUpgradeWatch(
+      store as unknown as Store,
+      window as unknown as BrowserWindow,
+      options
+    )
+    await vi.waitFor(() => expect(inspectFolderToGitConversion).toHaveBeenCalled())
+
+    destroyed = true
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
+    })
+    // A new .git identity makes the rejected marker probe again.
+    await rm(join(repoPath, '.git'), { recursive: true, force: true })
+    await mkdir(join(repoPath, '.git', 'refs'), { recursive: true })
+    await vi.waitFor(() =>
+      expect(updateRepo).toHaveBeenCalledWith(repo, expect.objectContaining({ kind: 'git' }))
+    )
+  })
+
+  it('keeps polling on a headless host when its attached window is hidden, then closed', async () => {
+    const repoPath = join(root, 'served-hidden')
+    await mkdir(join(repoPath, '.git'), { recursive: true })
+    const repo: Repo = {
+      id: 'served-hidden',
+      path: repoPath,
+      displayName: 'served-hidden',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const updateRepo = vi.fn((_target: Repo, updates: Partial<Repo>) =>
+      Object.assign(repo, updates)
+    )
+    const store = {
+      getRepos: vi.fn(() => [repo]),
+      getRepo: () => repo,
+      updateRepo,
+      getAllWorktreeMeta: () => ({})
+    }
+    let visible = true
+    let destroyed = false
+    const window = {
+      isDestroyed: () => destroyed,
+      isVisible: () => visible,
+      isMinimized: () => false,
+      webContents: { send: vi.fn() }
+    }
+    inspectFolderToGitConversion.mockResolvedValue({ conversion: null })
+    const options = { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only checks destroyed/visible state and forwards it to mocked notifiers.
+    startFolderRepoGitUpgradeWatch(
+      store as unknown as Store,
+      window as unknown as BrowserWindow,
+      options
+    )
+    await vi.waitFor(() => expect(inspectFolderToGitConversion).toHaveBeenCalled())
+
+    visible = false
+    // A desktop watch parks here; a headless one keeps polling.
+    const pollsBeforeHide = store.getRepos.mock.calls.length
+    await vi.waitFor(() =>
+      expect(store.getRepos.mock.calls.length).toBeGreaterThan(pollsBeforeHide + 2)
+    )
+    destroyed = true
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
+    })
+    await rm(join(repoPath, '.git'), { recursive: true, force: true })
+    await mkdir(join(repoPath, '.git', 'refs'), { recursive: true })
+    await vi.waitFor(() =>
+      expect(updateRepo).toHaveBeenCalledWith(repo, expect.objectContaining({ kind: 'git' }))
+    )
+  })
 })
