@@ -5435,7 +5435,7 @@
       "noComments": "尚無留言",
       "oneComment": "1 則留言",
       "commentCount": "{{commentCount}} 則留言",
-      "gitlabTodoKind": "{{target}} 待辦",
+      "gitlabTodoKind": "{{target}}待辦",
       "linearTicket": "Linear 工單",
       "openInGitLab": "在 GitLab 中開啟",
       "openInJira": "在 Jira 中開啟",

@@ -129,7 +129,7 @@ export function githubProjectOptionColor(
   return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : colors.textMuted
 }
 
-const englishStatusFallback: Translate = (_key, fallback) => fallback
+export const englishStatusFallback: Translate = (_key, fallback) => fallback
 
 export function projectRowStatusLabel(row: GitHubProjectRow, t: Translate = translate): string {
   if (row.itemType === 'REDACTED') {
