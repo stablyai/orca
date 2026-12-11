@@ -10,7 +10,13 @@ function resolveDocFilePath(relativePath: string): string {
   return join(/*turbopackIgnore: true*/ docsRoot, relativePath)
 }
 
-export function getDocGithubEditUrl(relativePath: string): string {
+// Orca Cloud pages are not in the public repository, so they get no edit link.
+const PRIVATE_DOC_PREFIXES = ['cloud/']
+
+export function getDocGithubEditUrl(relativePath: string): string | null {
+  if (PRIVATE_DOC_PREFIXES.some((prefix) => relativePath.startsWith(prefix))) {
+    return null
+  }
   return `https://github.com/stablyai/orca/blob/main/docs/site/${docsVersioning.current.sourceDir}/${relativePath}`
 }
 

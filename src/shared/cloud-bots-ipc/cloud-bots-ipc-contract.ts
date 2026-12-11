@@ -40,6 +40,7 @@ import type {
   NeedsYouResponse,
   PostMessageRequest,
   PostMessageResponse,
+  RunLinkResponse,
   StartConversationRequest,
   StartConversationResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
@@ -64,7 +65,6 @@ import type {
   WorkspaceAccessRequest,
   WorkspaceAccessResponse
 } from '../cloud-bots/cloud-bots-inspect-wire'
-import type { RunLinkResponse } from './cloud-bots-run-link'
 import type {
   DismissHandbackSavedRequest,
   DismissHandbackSavedResponse
@@ -271,6 +271,8 @@ export type CloudBotsLocalErrorCode =
   | 'mfa_required'
   /** The renderer sent params main refuses (a bug, not user input). */
   | 'invalid_params'
+  /** The renderer cancelled the call (`cloudBots.cancel`); nothing to show. */
+  | 'cancelled'
 
 export type CloudBotsFailure = {
   code: CloudBotsErrorCode | CloudBotsLocalErrorCode | 'unknown'
@@ -296,6 +298,11 @@ export const CLOUD_BOTS_IPC_CHANNELS = {
   /** Main → renderer: a taken-over workspace's access ended and its session was closed. */
   takeoverEnded: 'cloudBots:takeoverEnded',
   call: 'cloudBots:call',
+  /** Renderer → main: abort the in-flight `call` with this `callId` (a long poll left behind). */
+  cancel: 'cloudBots:cancel',
   /** The connector's x-orca-cloud-bots-features from its last answer; null before any. */
   features: 'cloudBots:features'
 } as const
+
+/** A renderer-made id for a cancellable `call`. */
+export const CLOUD_BOTS_CALL_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/

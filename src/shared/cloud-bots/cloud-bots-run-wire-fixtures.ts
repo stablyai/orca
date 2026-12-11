@@ -250,7 +250,10 @@ export const CLOUD_BOTS_RUN_WIRE_FIXTURES: Readonly<Record<string, readonly unkn
       ]
     }
   ],
-  WorkspaceAccessRequest: [{ v: 1, action: 'open' }],
+  WorkspaceAccessRequest: [
+    { v: 1, action: 'open' },
+    { v: 1, action: 'wake', sandboxId: 'sbx_old' }
+  ],
   WorkspaceAccessResponse: [{ assertion: 'eyJhbGciOi.payload.sig', expiresAt: T0 + 60000 }],
   // bot-delegation-wire.ts
   PutDelegationAttemptRequest: [

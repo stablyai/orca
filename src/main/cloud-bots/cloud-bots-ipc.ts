@@ -2,6 +2,7 @@
 // only names the op and its params, and reads the `cloud.bots` flags from its own auth status.
 import { app, ipcMain } from 'electron'
 import {
+  CLOUD_BOTS_CALL_ID_PATTERN,
   CLOUD_BOTS_IPC_CHANNELS,
   type CloudBotsOp,
   type CloudBotsResult
@@ -13,7 +14,11 @@ import { z } from 'zod'
 import { RunId, WorkspaceId } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
 import { getCloudWorkspacesService } from '../ipc/cloud-workspaces'
 import { createCloudBotsClient, isCloudBotsOp, type CloudBotsClient } from './cloud-bots-client'
-import { createBotWorkspaceOpener, recoveryGrantOf } from './bot-workspace-open'
+import {
+  createBotWorkspaceOpener,
+  recoveryGrantOf,
+  type BotWorkspaceTarget
+} from './bot-workspace-open'
 import { createBotWorkspaceSessions, setBotWorkspaceSessions } from './bot-workspace-sessions'
 import { createBotWorkspaceStore } from './bot-workspace-store'
 import {
@@ -23,7 +28,22 @@ import {
   desktopBotsTokenMint
 } from './cloud-bots-token-mint'
 
-const BotWorkspaceTargetArgs = z.object({ runId: RunId, workspaceId: WorkspaceId })
+const BotWorkspaceTargetArgs = z.object({
+  runId: RunId,
+  workspaceId: WorkspaceId,
+  /** A kept old disk (`open_saved_work`); absent for the takeover's current workspace. */
+  sandboxId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,100}$/)
+    .optional()
+})
+
+/** The access request for a target: a kept old disk names its sandbox. */
+export const accessBody = (target: BotWorkspaceTarget, action: 'wake' | 'grant' | 'lease') => ({
+  v: 1 as const,
+  action,
+  ...(target.sandboxId ? { sandboxId: target.sandboxId } : {})
+})
 
 const INVALID: CloudBotsResult<never> = {
   ok: false,
@@ -40,16 +60,39 @@ const NOT_CONFIGURED: CloudBotsResult<never> = {
  */
 const MAIN_ONLY_OPS: ReadonlySet<CloudBotsOp> = new Set(['workspaceAccess'])
 
+/**
+ * Calls a renderer can still cancel, keyed by the calling window and its `callId`, so one window
+ * can neither cancel nor block another's. Each entry leaves when its call ends.
+ */
+export type CloudBotsInFlight = Map<string, AbortController>
+
+const inFlightCalls: CloudBotsInFlight = new Map()
+
+/** Which window's calls: `event.sender.id` for IPC. */
+export type CloudBotsCaller = { owner: number | string; inFlight?: CloudBotsInFlight }
+
+const inFlightKey = (owner: number | string, callId: string): string => `${owner}:${callId}`
+
 /** Handles one `call`: an unknown op or a malformed envelope is a renderer bug, answered as such. */
 export async function handleCloudBotsCall(
   client: CloudBotsClient | null,
-  raw: unknown
+  raw: unknown,
+  { owner, inFlight = inFlightCalls }: CloudBotsCaller = { owner: 'main' }
 ): Promise<CloudBotsResult<unknown>> {
   if (typeof raw !== 'object' || raw === null) {
     return INVALID
   }
   const op = 'op' in raw ? raw.op : undefined
   const params = 'params' in raw ? raw.params : undefined
+  const callId = 'callId' in raw ? raw.callId : undefined
+  if (
+    callId !== undefined &&
+    (typeof callId !== 'string' ||
+      !CLOUD_BOTS_CALL_ID_PATTERN.test(callId) ||
+      inFlight.has(inFlightKey(owner, callId)))
+  ) {
+    return INVALID
+  }
   if (
     !isCloudBotsOp(op) ||
     MAIN_ONLY_OPS.has(op) ||
@@ -61,13 +104,35 @@ export async function handleCloudBotsCall(
   if (!client) {
     return NOT_CONFIGURED
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: params is an object from the renderer; the op's route checks every id it puts in a path and parses the body with the strict wire request before any request is sent.
-  const result = await client.call(op, params as never)
+  const key = callId === undefined ? null : inFlightKey(owner, callId)
+  const controller = key === null ? null : new AbortController()
+  if (key !== null && controller) {
+    inFlight.set(key, controller)
+  }
+  let result: CloudBotsResult<unknown>
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: params is an object from the renderer; the op's route checks every id it puts in a path and parses the body with the strict wire request before any request is sent.
+    result = await client.call(op, params as never, controller?.signal)
+  } finally {
+    if (key !== null) {
+      inFlight.delete(key)
+    }
+  }
   if (!result.ok && result.error.code === 'unreachable') {
     // Codes only: a body could quote what the user typed.
     console.warn(`[cloud-bots] ${op} unreachable (${result.error.status ?? 'no answer'})`)
   }
   return result
+}
+
+/** Aborts the caller's own in-flight `call`; an unknown, finished or other window's id is a no-op. */
+export function cancelCloudBotsCall(
+  raw: unknown,
+  { owner, inFlight = inFlightCalls }: CloudBotsCaller
+): void {
+  if (typeof raw === 'string' && CLOUD_BOTS_CALL_ID_PATTERN.test(raw)) {
+    inFlight.get(inFlightKey(owner, raw))?.abort()
+  }
 }
 
 export function registerCloudBotsHandlers(userDataPath: string): void {
@@ -93,15 +158,19 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
     ipcMain.removeHandler(channel)
   }
   ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.features, () => client?.features() ?? null)
-  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (_event, raw: unknown) =>
-    handleCloudBotsCall(client, raw)
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (event, raw: unknown) =>
+    handleCloudBotsCall(client, raw, { owner: event.sender.id })
   )
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.cancel, (event, raw: unknown) => {
+    cancelCloudBotsCall(raw, { owner: event.sender.id })
+  })
   const opener = client
     ? createBotWorkspaceOpener({
         access: async (target, action) => {
           const result = await client.call('workspaceAccess', {
-            ...target,
-            body: { v: 1, action }
+            runId: target.runId,
+            workspaceId: target.workspaceId,
+            body: accessBody(target, action)
           })
           return result.ok
             ? {
@@ -118,7 +187,11 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
       ? createBotWorkspaceSessions({
           checkAccess: (target) =>
             client
-              .call('workspaceAccess', { ...target, body: { v: 1, action: 'wake' } })
+              .call('workspaceAccess', {
+                runId: target.runId,
+                workspaceId: target.workspaceId,
+                body: accessBody(target, 'wake')
+              })
               .then((result) =>
                 !result.ok &&
                 result.error.code === 'forbidden' &&

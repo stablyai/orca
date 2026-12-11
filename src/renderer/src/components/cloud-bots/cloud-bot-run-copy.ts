@@ -209,8 +209,9 @@ export function cloudBotNeedsYouGroup(kind: NeedsYouItem['kind']): CloudBotNeeds
   if (kind === 'review') {
     return 'reviews'
   }
-  // Nothing to do: a teammate's takeover ended and the bot carried on.
-  return kind === 'takeover_ended' ? 'info' : 'fixes'
+  // Nothing broken: a teammate's takeover ended and the bot carried on, or your old workspace is
+  // kept to recover unpushed work from, if you want it.
+  return kind === 'takeover_ended' || kind === 'handback_saved' ? 'info' : 'fixes'
 }
 
 /**

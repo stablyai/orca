@@ -5,9 +5,15 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import { useNow } from '@/lib/window-activity/use-now'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
-import { cloudBotNeedsYouGroup, type CloudBotNeedsYouGroup } from './cloud-bot-run-copy'
+import {
+  cloudBotMergeBlockerCopy,
+  cloudBotNeedsYouGroup,
+  type CloudBotNeedsYouGroup
+} from './cloud-bot-run-copy'
 
 export type CloudBotNeedsYouHandlers = {
   answer: (item: NeedsYouItem, text: string) => Promise<boolean>
@@ -50,6 +56,8 @@ function actionLabel(action: string, t: Translate, kind?: NeedsYouItem['kind']):
       return t('cloudBots.merge.reverify', 'Merge the new head')
     case 'open_settings':
       return t('cloudBots.needs.openSettings', 'Settings')
+    case 'open_saved_work':
+      return t('cloudBots.needs.openSavedWork', 'Open old workspace')
     case 'link_github':
       return t('cloudBots.needs.linkGithub', 'Link GitHub')
     default:
@@ -117,16 +125,33 @@ function QuestionItem({
   )
 }
 
+/** What GitHub still waits on, for a merge it refused, from the item's own publication. */
+function mergeBlockersLine(item: NeedsYouItem, t: Translate): string | null {
+  const blockers = item.publication?.mergeIntents?.[0]?.blockers ?? []
+  return blockers.length
+    ? t('cloudBots.needs.waitingOn', 'Waiting on {{blockers}}', {
+        blockers: blockers.map((blocker) => cloudBotMergeBlockerCopy(blocker, t)).join(', ')
+      })
+    : null
+}
+
 function Item({
   item,
   handlers,
-  botName
+  botName,
+  now
 }: {
   item: NeedsYouItem
   handlers: CloudBotNeedsYouHandlers
   botName?: string
+  now: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
+  const context = [botName, formatUiRelativeTime(item.createdAt - now, locale)]
+    .filter(Boolean)
+    .join(' · ')
+  const blockers = mergeBlockersLine(item, t)
   const group = cloudBotNeedsYouGroup(item.kind)
   const pending = handlers.pending ?? new Set<string>()
   const key = needsYouItemKey(item)
@@ -144,18 +169,23 @@ function Item({
     ) : null
   return (
     <li className="space-y-1.5 py-3">
-      {botName ? (
-        <span className="block truncate text-xs text-muted-foreground">{botName}</span>
-      ) : null}
+      <span className="block truncate text-xs text-muted-foreground">{context}</span>
       {group === 'questions' ? (
         <QuestionItem item={item} handlers={handlers} trailing={openRun} />
       ) : (
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 pt-0.5 text-sm">{item.title}</p>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <p className="text-sm">{item.title}</p>
+            {blockers ? <p className="text-xs text-muted-foreground">{blockers}</p> : null}
+          </div>
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
             {openRun}
             {item.actions.map((action) => {
-              const label = actionLabel(action, t, item.kind)
+              // A kept disk that's gone has no sandbox left to open.
+              const label =
+                action === 'open_saved_work' && !item.saved?.sandboxId
+                  ? null
+                  : actionLabel(action, t, item.kind)
               return label ? (
                 <Button
                   key={action}
@@ -186,13 +216,18 @@ const GROUP_ORDER: CloudBotNeedsYouGroup[] = ['questions', 'reviews', 'fixes', '
 export function CloudBotNeedsYouList({
   items,
   handlers,
-  botNames
+  botNames,
+  now: pinnedNow
 }: {
   items: readonly NeedsYouItem[]
   handlers: CloudBotNeedsYouHandlers
   botNames?: ReadonlyMap<string, string>
+  /** Fixtures pin the clock. */
+  now?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const clock = useNow(60_000, pinnedNow === undefined)
+  const now = pinnedNow ?? clock
   const heading: Record<CloudBotNeedsYouGroup, string> = {
     questions: t('cloudBots.needs.questions', 'Questions'),
     reviews: t('cloudBots.needs.reviews', 'Approvals'),
@@ -220,6 +255,7 @@ export function CloudBotNeedsYouList({
                   item={item}
                   handlers={handlers}
                   botName={botNames?.get(item.botId)}
+                  now={now}
                 />
               ))}
             </ul>

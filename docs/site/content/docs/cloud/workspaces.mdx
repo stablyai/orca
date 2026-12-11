@@ -1,0 +1,104 @@
+---
+title: Work in a cloud workspace
+description: 'Everything that is different in a cloud workspace: forwarded ports, share links, the remote desktop, the synced .context folder, commands on this computer, and moving work back.'
+keywords:
+  [
+    'cloud workspace',
+    'port forwarding',
+    'share link',
+    'remote desktop',
+    'move to this computer',
+    'orca cloud'
+  ]
+---
+
+import { Callout } from '@/components/docs/prose'
+
+A cloud workspace works like any other Orca workspace. Chat, terminals, the editor, the diff, source control and the browser all work the same. This page covers what's different.
+
+## Ports and previews
+
+When something in the sandbox starts listening on a port, Orca forwards it to this computer and tells you: _Your app on port 3000 is available at localhost:3000_. Select **Open** to view it.
+
+The forward runs over Orca's encrypted connection to the sandbox. Nothing is published to the internet.
+
+## Share a port
+
+To show a running app to someone else, open the port's menu and select **Share…**.
+
+| Setting                             | Choices                                                                                                                                               |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Who can open it**                 | **Team only** (default): _Teammates open it from Orca, signed in to your team._ **Public**: _Anyone who has the link can open it without signing in._ |
+| **Expires**                         | **In 1 hour**, **In 24 hours** (default) or **In 7 days**.                                                                                            |
+| **Let visitors wake the workspace** | Off by default. When on, opening the link wakes a sleeping workspace. Wake time counts toward your sandbox hours.                                     |
+
+Turn a link off at any time under **Shared links**. A few ports are reserved for Orca and can't be shared.
+
+## Remote desktop (Beta)
+
+Some work needs a screen: a desktop app, a browser you want to drive by hand, an installer. Open the tab bar's **+** menu and select **Open Remote Desktop**, or run **Open remote desktop** from the command palette. It's available while the workspace is running.
+
+While the remote desktop has focus, every key goes to it. Press **⌃⌘** on macOS, or **Ctrl+Alt** elsewhere, to give keys back to Orca. Paste and copy work in both directions.
+
+Apps open on the remote desktop don't survive sleep. Start them again after the workspace wakes.
+
+## Git and GitHub
+
+- **Pushes and PRs go out as @your-login** after you select **Connect GitHub**. Until then they go out as **Orca bot**.
+- Pushing needs the Orca GitHub App on the repository's owner. If it's missing, the workspace shows _Orca Cloud can read the repository but can't push yet_ with **Install on _owner_**. If only an owner of that account can install it, select **Copy request for an owner** and send it to them.
+- Approve pull requests on GitHub. A workspace can't approve.
+- When you give Orca access to a repository after the workspace started, it usually applies right away. If the workspace says _Restart the workspace to use the new access_, restart it. Your files are kept.
+
+## The .context folder on this computer
+
+Plans and screenshots an agent writes to `.context` in a cloud workspace are synced to this computer, under `~/orca/cloud/<repository>/<workspace>`. It's one-way: edits you make there don't sync back. To turn it off for a workspace, hover the workspace in the sidebar to open its card, then go to **On this computer** and turn off **.context folder**.
+
+## What Orca copies into each workspace
+
+Under **Settings → Orca Cloud**, you choose what follows you into every cloud workspace:
+
+| Page                        | What it does                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cloud agent sign-ins**    | Claude and Codex, set up once. See [Agents on Orca Cloud](/docs/cloud/agents).                                                                                      |
+| **Cloud secrets**           | API keys and variables. See [Cloud secrets](/docs/cloud/secrets).                                                                                                   |
+| **Skills, agents & memory** | Copies what you turn on into each cloud workspace, without overwriting changes made there. Anything that looks like a key stays on this computer.                   |
+| **MCP servers**             | Syncs the MCP servers from Claude and Codex on this computer. Servers that use a secret header, a local command, a local file or `localhost` stay on this computer. |
+
+## Commands on this computer
+
+Sometimes an agent in the cloud needs something only your computer has: a VPN, a local database, a signed-in CLI. Under **Settings → Orca Cloud → Commands on this computer**, turn on **Allow local commands from _workspace_**.
+
+- It's off by default, per workspace, and only the workspace's owner can turn it on.
+- You approve each command. You can mark exact commands as **Always allowed** for that workspace and folder.
+- Commands run only while Orca is open on this computer, with a minimal environment, a timeout, and output capped at 128 KB. Output is never kept.
+- **Recent requests** lists every request and what happened to it.
+
+It works on macOS and Linux. The agent asks with `orca local-command run`.
+
+## Move to this computer
+
+To carry on locally, select **Move to this computer** from the workspace's menu. Orca copies the branch, uncommitted changes and agent chats into a local workspace. Ignored files stay in the cloud. Choose **Archive the cloud copy afterwards** if you're done with it there.
+
+## Restart
+
+Select **Restart** from the workspace's menu when a sandbox is stuck or **Not responding**. Running agents stop and resume after the restart. Your files are kept.
+
+## Who can see a workspace
+
+A cloud workspace belongs to the person who started it.
+
+- Other members can't open it.
+- Owners and admins see every cloud workspace on the team under **Settings → Orca Cloud → Cloud workspaces**, and can open, sleep or archive them.
+- The owner or an admin can **Reassign owner** from the workspace's row in **Open cloud workspace…**. The workspace goes to sleep and its share links stop. From then on it runs without anyone's personal secrets or sign-ins, and pushes go out as Orca bot.
+
+<Callout title="Delete is permanent">
+  **Delete…** removes the sandbox and all its files, chats and uncommitted changes. It can't be
+  undone. To keep a copy for a while, use **Archive** instead. See [Sleep, wake and
+  usage](/docs/cloud/sleep-and-usage#archive-and-delete).
+</Callout>
+
+## Next steps
+
+- [Sleep, wake and usage](/docs/cloud/sleep-and-usage)
+- [Environments and setup](/docs/cloud/environments)
+- [Security](/docs/cloud/security)

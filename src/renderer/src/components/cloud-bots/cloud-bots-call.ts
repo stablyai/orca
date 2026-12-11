@@ -13,10 +13,17 @@ const NO_BRIDGE: CloudBotsFailure = { code: 'not_available', status: null }
 
 export function cloudBotsCall<K extends RendererCloudBotsOp>(
   op: K,
-  params: CloudBotsParams<K>
+  params: CloudBotsParams<K>,
+  /** `callId` lets `cloudBotsCancel` abort it, e.g. a long poll nobody shows any more. */
+  options?: { callId?: string }
 ): Promise<CloudBotsResult<CloudBotsValue<K>>> {
   const api = window.api.cloudBots
-  return api ? api.call(op, params) : Promise.resolve({ ok: false, error: NO_BRIDGE })
+  return api ? api.call(op, params, options) : Promise.resolve({ ok: false, error: NO_BRIDGE })
+}
+
+/** Aborts a call made with this `callId`; quiet, and a no-op once it has answered. */
+export function cloudBotsCancel(callId: string): void {
+  void window.api.cloudBots?.cancel(callId).catch(() => {})
 }
 
 /** One idempotency key per user action; a retry of that action sends the same one. */
@@ -62,11 +69,18 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
   if (code === 'unavailable' && failure.reason === 'not_available') {
     return t('cloudBots.error.notAvailableYet', 'Not available on Orca Cloud yet.')
   }
-  if (code === 'takeover_conflict' && failure.reason === 'taken_over') {
+  // C1's `taken_over` (409); older connectors say `takeover_conflict` with that reason.
+  if (code === 'taken_over' || (code === 'takeover_conflict' && failure.reason === 'taken_over')) {
     return t('cloudBots.error.takenOver', 'Someone has taken over this workspace.')
   }
   if (code === 'admission_closed' && failure.reason === 'admission_drain') {
     return t('cloudBots.error.paused', 'The bot is paused.')
+  }
+  if (code === 'invalid_request' && failure.reason === 'not_published_task') {
+    return t(
+      'cloudBots.error.notPublishedTask',
+      'Changes go to the task with the open pull request. Reload to see the latest run.'
+    )
   }
   if (code === 'invalid_params') {
     return t('cloudBots.error.invalid', 'Something went wrong. Try again.')

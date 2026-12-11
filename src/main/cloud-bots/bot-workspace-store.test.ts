@@ -25,6 +25,13 @@ describe('bot workspace store', () => {
     expect((await createBotWorkspaceStore(dir).load()).size).toBe(0)
   })
 
+  it('keeps a kept old disk’s sandbox in its target (open_saved_work)', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'bot-ws-'))
+    const saved = { ...TARGET, target: { ...TARGET.target, sandboxId: 'sbx_old' } }
+    await createBotWorkspaceStore(dir).set('sbx_old', saved)
+    expect([...(await createBotWorkspaceStore(dir).load())]).toEqual([['sbx_old', saved]])
+  })
+
   it('drops entries that are not ids', async () => {
     dir = await mkdtemp(join(tmpdir(), 'bot-ws-'))
     await writeFile(

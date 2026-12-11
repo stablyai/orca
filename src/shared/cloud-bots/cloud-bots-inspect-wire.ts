@@ -74,10 +74,16 @@ export const ReviewDiffResponse = z.looseObject({
 })
 
 // POST /v1/cloud-bots/runs/:runId/workspaces/:workspaceId/access
-// Only an `operate` holder with an active takeover gets an assertion (DESIGN 4.4.5).
+// Only an `operate` holder with an active takeover gets an assertion (DESIGN 4.4.5). With `sandboxId`:
+// the read-only open of a kept old disk (`open_saved_work`, DESIGN 13.19), for the person whose work was
+// saved there only (`inspect` is enough).
 export const WorkspaceAccessRequest = z.strictObject({
   v: WireVersion,
-  action: z.enum(['open', 'grant', 'wake', 'lease'])
+  action: z.enum(['open', 'grant', 'wake', 'lease']),
+  sandboxId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,100}$/)
+    .optional()
 })
 export const WorkspaceAccessResponse = z.looseObject({
   assertion: z.string().min(1),
