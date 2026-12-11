@@ -2,11 +2,20 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
-import type { IpcHandleListener } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemWriteHandlers } from './filesystem-write-handlers'
 
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, shell: {} }))
+const { handlers } = vi.hoisted(() => ({
+  handlers: new Map<string, (event: unknown, args: unknown) => Promise<unknown>>()
+}))
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, listener: (event: unknown, args: unknown) => Promise<unknown>) =>
+      handlers.set(channel, listener)
+  },
+  shell: {}
+}))
 vi.mock('../access/local-file-access-resolution', () => ({
   resolveLocalWriteRequestPath: async (path: string) => path
 }))
@@ -19,15 +28,12 @@ it('hands a local save to what records it only once the write lands', async () =
   writeFileSync(path, 'old\n')
   const recorded: string[] = []
   const beforeEditorSave = vi.fn(async () => (saved: string) => void recorded.push(saved))
-  const handlers = new Map<string, IpcHandleListener>()
   registerFilesystemWriteHandlers(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs:writeFile reads only the store (stubbed above) and this hook.
-    { beforeEditorSave } as unknown as FilesystemHandlerContext,
-    { handle: (channel, listener) => void handlers.set(channel, listener) }
+    { beforeEditorSave } as unknown as FilesystemHandlerContext
   )
   const save = (content: string, expectedSignature?: string) =>
-    // The handler never reads its event.
-    handlers.get('fs:writeFile')!(undefined as never, {
+    handlers.get('fs:writeFile')!(null, {
       filePath: path,
       content,
       ...(expectedSignature ? { diskPrecondition: { expectedSignature } } : {})
