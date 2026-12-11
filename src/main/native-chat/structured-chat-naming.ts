@@ -8,7 +8,6 @@ import {
   type NamingRequest
 } from './conversation-naming/structured-chat-naming-work'
 import {
-  createUserNameRevisionTracker,
   isStructuredChatNamingApplicable,
   resolveLiveNamingRequest,
   startStructuredChatNameRegenerate,
@@ -46,7 +45,6 @@ type NamingRunFailure = Exclude<StructuredChatNameGeneration, null | { name: str
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
   const contextId = structuredChatContextId
   const attempted = new Map<string, string | null>()
-  const userNameRevisions = createUserNameRevisionTracker()
   const failures = new Map<
     string,
     { context: string | null; failure: StructuredChatNamingFailure }
@@ -72,12 +70,15 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const record = deps.getStore()?.getRecord(sessionId)
     return !!record && contextId(record) === context
   }
-  const applicable = (req: NamingRequest) =>
-    isStructuredChatNamingApplicable(deps, req, userNameRevisions)
+  const applicable = (req: NamingRequest) => isStructuredChatNamingApplicable(deps, req)
   const work = createStructuredChatNamingWork({
     applicable,
     resolve: (req) =>
-      resolveLiveNamingRequest(deps.getStore(), req, userNameRevisions.read(req.record.sessionId)),
+      resolveLiveNamingRequest(
+        deps.getStore(),
+        req,
+        deps.getStore()?.userNameRevision?.(req.record.sessionId)
+      ),
     prepare,
     execute: async (request, firstPrompt) => {
       if (!applicable(request)) {
@@ -92,7 +93,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       )
       const store = deps.getStore()
       if (name && store && applicable(request)) {
-        await setName(store, request.record, name)
+        await setName(store, request.record, name, request.userNameRevision)
       }
     },
     changed: (record) => refresh(record.location.workspaceId, record.sessionId),
@@ -165,12 +166,18 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     return null
   }
-  async function setName(store: NamingStore, record: AgentSessionRecord, name: string) {
+  async function setName(
+    store: NamingStore,
+    record: AgentSessionRecord,
+    name: string,
+    expectedUserNameRevision?: number
+  ) {
     const named = await writeGeneratedConversationName({
       store,
       record,
       name,
-      contextId: contextId(record)
+      contextId: contextId(record),
+      expectedUserNameRevision
     })
     if (named) {
       forget(record.sessionId)
@@ -259,9 +266,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       return output ? formatAgentGenerationFailureOutputForDisplay(output) : null
     },
     regenerate: (sessionId) => {
-      const record = deps.getStore()?.getRecord(sessionId)
+      const store = deps.getStore()
+      const record = store?.getRecord(sessionId)
       const run = (r: AgentSessionRecord, auto: boolean) =>
-        work.run(r, auto, userNameRevisions.read(r.sessionId))
+        work.run(r, auto, store?.userNameRevision?.(r.sessionId))
       return record ? startStructuredChatNameRegenerate({ record, run }) : false
     },
     // Not a job: the record's 'user' source makes a later generation write refuse.
@@ -277,7 +285,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         expectation
       )
       if (applied) {
-        userNameRevisions.bump(sessionId)
         forget(sessionId)
       }
       refresh(record.location.workspaceId, sessionId)
@@ -285,7 +292,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         onApplied?.(record)
       }
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
-        work.run(record, false, userNameRevisions.read(sessionId))
+        work.run(record, false, store.userNameRevision?.(sessionId))
       }
       return { name: record.conversationName ?? null, applied, changed }
     },

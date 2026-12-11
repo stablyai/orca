@@ -1,23 +1,9 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 import type { NamingRequest } from './structured-chat-naming-work'
+import type { CompareAndSetConversationNameOptions } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
-
-export type UserNameRevisionTracker = {
-  read: (sessionId: string) => number
-  bump: (sessionId: string) => void
-}
-
-export function createUserNameRevisionTracker(): UserNameRevisionTracker {
-  const revisions = new Map<string, number>()
-  return {
-    read: (sessionId) => revisions.get(sessionId) ?? 0,
-    bump: (sessionId) => {
-      revisions.set(sessionId, (revisions.get(sessionId) ?? 0) + 1)
-    }
-  }
-}
 
 export function structuredChatContextId(chat: AgentSessionRecord): string | null {
   return chat.providerContextBoundary?.operationId ?? null
@@ -71,8 +57,7 @@ export function resolveLiveNamingRequest(
 /** Person-asked naming. A typed title stays until a generated name is ready to replace it. */
 export function isStructuredChatNamingApplicable(
   deps: Pick<StructuredChatNamingDeps, 'getStore' | 'getSettings'>,
-  request: NamingRequest,
-  revisions: UserNameRevisionTracker
+  request: NamingRequest
 ): boolean {
   const store = deps.getStore()
   return (
@@ -82,7 +67,7 @@ export function isStructuredChatNamingApplicable(
       request.record,
       request.automatic,
       request.userNameRevision,
-      revisions.read(request.record.sessionId)
+      store.userNameRevision?.(request.record.sessionId)
     ) &&
     (!request.automatic || deps.getSettings().nativeChatAutoName !== false)
   )
@@ -96,19 +81,26 @@ export function startStructuredChatNameRegenerate(args: {
   return true
 }
 
-/** Atomically replace a typed or automatic title only while expected title, source, and context match. */
+/** Atomically replace a typed or automatic title only while expected title, source, revision, and context match. */
 export async function writeGeneratedConversationName(args: {
   store: NamingStore
   record: AgentSessionRecord
   name: string
   contextId: string | null
+  expectedUserNameRevision?: number
 }): Promise<AgentSessionRecord | null> {
-  const { store, record, name, contextId } = args
+  const { store, record, name, contextId, expectedUserNameRevision } = args
+  const options: CompareAndSetConversationNameOptions = {
+    ...(record.conversationNameSource === 'user' ? { replaceUserSource: true } : {}),
+    ...(expectedUserNameRevision !== undefined ? { expectedUserNameRevision } : {})
+  }
   return store.compareAndSetConversationName(
     record.sessionId,
     name,
     record.conversationName ?? null,
     contextId,
-    record.conversationNameSource === 'user' ? { replaceUserSource: true } : undefined
+    options.replaceUserSource || options.expectedUserNameRevision !== undefined
+      ? options
+      : undefined
   )
 }

@@ -60,10 +60,9 @@ import { agentSessionOperationOutcomeReceipt } from './agent-session-operation-r
 import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
-import {
-  createNameIfCurrentCommand as nameIfCurrent,
-  type CompareAndSetConversationName,
-  type SetAgentSessionStoreUserName
+import type {
+  CompareAndSetConversationName,
+  SetAgentSessionStoreUserName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 
@@ -217,11 +216,13 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
   setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
-    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
+    this.commitUserConversationName(sessionId, name, write, expectation)
 
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
-    this.titles.isHome(id) ? Promise.resolve(null) : this.updateRecord(id, nameIfCurrent(...rest))
+    this.titles.isHome(id)
+      ? Promise.resolve(null)
+      : this.commitCompareAndSetConversationName(id, ...rest)
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
     this.updateRecord(sessionId, { kind: 'launch-directory', launchDirectory, now: Date.now() })
@@ -363,7 +364,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   queueTail = (): Promise<unknown> => this.transactions.queueTail()
 
-  drain = (): Promise<void> => this.transactions.drain()
+  drain = (): Promise<void> => this.drainRecordQueue()
 
   commitOperationReceipt = (receipt: JournalOperationReceipt) =>
     this.transactions.commitReceipt(receipt)
