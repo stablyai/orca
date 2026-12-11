@@ -7,8 +7,46 @@ import {
   earlierBotGroupPage,
   readBotGroupTranscript,
   reduceBotGroupTranscript,
+  type BotGroupTranscript,
   type ReadRoom
 } from '../../../../shared/bots/bot-group-transcript'
+
+// Kept warm across tab switches so unmounting hidden rooms never flashes "Loading group…".
+const MAX_CACHED_ROOM_TRANSCRIPTS = 16
+const transcriptCache = new Map<string, BotGroupTranscript>()
+
+function roomCacheKey(
+  hostId: string | undefined,
+  groupId: string | undefined,
+  threadId: string | undefined
+): string | null {
+  return hostId && groupId ? `${hostId}:${groupId}:${threadId ?? ''}` : null
+}
+
+function readCachedTranscript(key: string | null): BotGroupTranscript | null {
+  if (!key) {
+    return null
+  }
+  const cached = transcriptCache.get(key)
+  if (!cached) {
+    return null
+  }
+  transcriptCache.delete(key)
+  transcriptCache.set(key, cached)
+  return cached
+}
+
+function writeCachedTranscript(key: string, transcript: BotGroupTranscript): void {
+  transcriptCache.delete(key)
+  transcriptCache.set(key, transcript)
+  while (transcriptCache.size > MAX_CACHED_ROOM_TRANSCRIPTS) {
+    const oldest = transcriptCache.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    transcriptCache.delete(oldest)
+  }
+}
 
 /** The room's transcript while visible: re-read on each host groups change that names this room (or
  *  names none), older pages on request.
@@ -19,13 +57,19 @@ export function useBotGroupTranscript(
   isVisible: boolean,
   setError: (message: string | null) => void
 ) {
-  const [data, apply] = useReducer(reduceBotGroupTranscript, null)
-  const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const groupId = group?.id
   const hostId = group?.hostId
+  const cacheKey = roomCacheKey(hostId, groupId, threadId)
+  const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
+  const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data?.group.id === groupId && data?.group.hostId === hostId
   const active = sameRoom && data?.messages.at(-1)?.threadId === threadId ? data : null
   const roomData = useEffectEvent(() => active)
+  useEffect(() => {
+    if (cacheKey && active) {
+      writeCachedTranscript(cacheKey, active)
+    }
+  }, [cacheKey, active])
   useEffect(() => {
     if (!groupId || !hostId || !isVisible) {
       return
