@@ -116,6 +116,25 @@ it('an equally long probe in the same millisecond as a chat listing replaces wha
   ])
 })
 
+it('a dsh probe that lists only the current model keeps the provider groups this process saw', () => {
+  const clock = { now: 1_000_000 }
+  const store = new AgentModelCatalogStore({ now: () => clock.now })
+  const row = (id: string) => ({ id, label: id, isDefault: false, efforts: [] })
+  const current = row('["deepseek-official","deepseek-v4-flash"]')
+  const full = [
+    current,
+    row('["deepseek-official","deepseek-v4-pro"]'),
+    row('["openrouter","deepseek-v4-flash"]')
+  ]
+  clock.now += 1
+  store.recordSuccess('fp', 'dsh', { models: full, origin: 'live-session' }, 'live')
+  clock.now += 1
+  store.recordSuccess('fp', 'dsh', { models: [current], origin: 'probe' }, 'discovery')
+  expect(store.get('fp')?.models.map((model) => model.id)).toEqual(
+    expect.arrayContaining(full.map((model) => model.id))
+  )
+})
+
 it('a Refresh lists its own catalog again past a failure hold and leaves sibling listings running', async () => {
   const { write, store } = catalog()
   write(FULL, 'discovery')
