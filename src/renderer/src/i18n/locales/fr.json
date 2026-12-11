@@ -17145,6 +17145,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "L’ouverture des paramètres de l’hôte fermera ce formulaire et abandonnera vos modifications non enregistrées.",
+            "discardForProjectsDescription": "L’ouverture des paramètres du projet fermera ce formulaire et abandonnera vos modifications non enregistrées.",
+            "discardTitle": "Abandonner les modifications non enregistrées ?"
           }
         }
       },
@@ -18015,7 +18020,9 @@
           "593f2193f6": "Ce brouillon dépasse la limite d'affichage sécurisée, mais il peut toujours être enregistré."
         },
         "DiffSectionHeader": {
-          "8915726e93": "Copier le chemin"
+          "8915726e93": "Copier le chemin",
+          "collapseSection": "Réduire {{name}}",
+          "expandSection": "Développer {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "(modifier en mode source)",
@@ -21725,7 +21732,8 @@
         "runLivePlan_one": "{{count}} mises à jour du plan en cours",
         "runLiveTool_one": "Utilisation de {{count}} outil",
         "runLiveTool_other": "Utilisation de {{count}} outils",
-        "runLiveTool_many": "Utilisation de {{count}} outils"
+        "runLiveTool_many": "Utilisation de {{count}} outils",
+        "openCurrentFile": "{{action}} (version actuelle)"
       },
       "status": {
         "responding": "L'agent répond",
@@ -21910,7 +21918,9 @@
         "changedFiles_many": "{{count}} fichiers modifiés",
         "showMoreFiles": "Afficher {{count}} de plus",
         "hide": "Masquer",
-        "hidden": "Orca n’affichera plus les différences des tours"
+        "hidden": "Orca n’affichera plus les différences des tours",
+        "deleted": "Supprimé",
+        "showDiff": "Afficher les différences : {{path}}"
       },
       "receipt": {
         "unavailable": "Réponse sélectionnée indisponible",
@@ -22208,7 +22218,8 @@
         "notFound": "Fichier introuvable : {{value0}}",
         "unverifiable": "Impossible de vérifier {{value0}} : {{value1}}",
         "unresolved": "Impossible de résoudre {{value0}} dans cet espace de travail",
-        "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}"
+        "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}",
+        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca"
       },
       "contextUsage": {
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
@@ -23336,6 +23347,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
+      },
+      "attachment": {
+        "preview": "Prévisualiser la pièce jointe"
       }
     },
     "tab": {
@@ -32626,6 +32640,12 @@
     "removal": {
       "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé",
       "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Ouvrir dans le navigateur Orca sur le côté",
+      "openMarkdownPreviewToSide": "Ouvrir l’aperçu Markdown sur le côté"
     }
   }
 }

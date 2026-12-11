@@ -15617,7 +15617,9 @@
           "copyLinkFailed": "Falha ao copiar o link"
         },
         "DiffSectionHeader": {
-          "8915726e93": "Copiar caminho"
+          "8915726e93": "Copiar caminho",
+          "collapseSection": "Recolher {{name}}",
+          "expandSection": "Expandir {{name}}"
         },
         "EditorPanelShell": {
           "e2c4dec350": "Carregando editor..."
@@ -20114,6 +20116,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "Abrir as configurações de hosts fechará este formulário e descartará suas alterações não salvas.",
+            "discardForProjectsDescription": "Abrir as configurações de projetos fechará este formulário e descartará suas alterações não salvas.",
+            "discardTitle": "Descartar alterações não salvas?"
           }
         }
       },
@@ -22478,7 +22485,9 @@
         "changedFiles_many": "{{count}} arquivos alterados",
         "hide": "Ocultar",
         "hidden": "O Orca não mostrará mais as diferenças dos turnos",
-        "showMoreFiles": "Mostrar mais {{count}}"
+        "showMoreFiles": "Mostrar mais {{count}}",
+        "deleted": "Excluído",
+        "showDiff": "Mostrar diff: {{path}}"
       },
       "receipt": {
         "unavailable": "Resposta selecionada indisponível",
@@ -22819,7 +22828,8 @@
         "runLivePlan_one": "Atualizando o plano {{count}} vezes",
         "runLiveTool_one": "Usando {{count}} ferramenta",
         "runLiveTool_other": "Usando {{count}} ferramentas",
-        "runLiveTool_many": "Usando {{count}} ferramentas"
+        "runLiveTool_many": "Usando {{count}} ferramentas",
+        "openCurrentFile": "{{action}} (versão atual)"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",
@@ -23462,7 +23472,8 @@
         "notFound": "Arquivo não encontrado: {{value0}}",
         "unverifiable": "Não foi possível verificar {{value0}}: {{value1}}",
         "unresolved": "Não foi possível localizar {{value0}} neste espaço de trabalho",
-        "folderUnavailable": "Este computador não consegue abrir a pasta {{value0}}"
+        "folderUnavailable": "Este computador não consegue abrir a pasta {{value0}}",
+        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no Navegador do Orca"
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
@@ -24592,6 +24603,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
+      },
+      "attachment": {
+        "preview": "Visualizar anexo"
       }
     },
     "tab": {
@@ -32635,6 +32649,12 @@
     "removal": {
       "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",
       "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Abrir no Navegador do Orca ao Lado",
+      "openMarkdownPreviewToSide": "Abrir Pré-visualização de Markdown ao Lado"
     }
   }
 }

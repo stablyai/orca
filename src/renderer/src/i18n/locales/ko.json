@@ -16484,6 +16484,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "호스트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경사항이 버려집니다.",
+            "discardForProjectsDescription": "프로젝트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경사항이 버려집니다.",
+            "discardTitle": "저장되지 않은 변경사항을 버리시겠습니까?"
           }
         }
       },
@@ -17347,7 +17352,9 @@
           "593f2193f6": "이 초안은 안전한 표시 한도를 초과했지만 계속 저장할 수 있습니다."
         },
         "DiffSectionHeader": {
-          "8915726e93": "경로 복사"
+          "8915726e93": "경로 복사",
+          "collapseSection": "{{name}} 접기",
+          "expandSection": "{{name}} 펼치기"
         },
         "EditorContent": {
           "56dba34e1a": "(소스 모드에서 편집)",
@@ -21091,7 +21098,8 @@
         "runBrowser_one": "브라우저 {{count}}번 사용함",
         "runPlan_one": "계획 {{count}}번 업데이트함",
         "runLiveBrowser_one": "브라우저 {{count}}번 사용하는 중",
-        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중"
+        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중",
+        "openCurrentFile": "{{action}} (현재 버전)"
       },
       "status": {
         "responding": "에이전트가 응답 중입니다.",
@@ -21274,7 +21282,9 @@
         "changedFiles_other": "변경된 파일 {{count}}개",
         "showMoreFiles": "{{count}}개 더 보기",
         "hide": "숨기기",
-        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다"
+        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다",
+        "deleted": "삭제됨",
+        "showDiff": "차이점 보기: {{path}}"
       },
       "receipt": {
         "unavailable": "선택한 답변을 사용할 수 없습니다.",
@@ -21549,7 +21559,8 @@
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
         "unverifiable": "{{value0}}을(를) 확인하지 못했습니다: {{value1}}",
         "unresolved": "이 워크스페이스에서 {{value0}}을(를) 찾을 수 없습니다",
-        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다"
+        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다",
+        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다"
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
@@ -22670,6 +22681,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}"
+      },
+      "attachment": {
+        "preview": "첨부 파일 미리보기"
       }
     },
     "tab": {
@@ -32048,6 +32062,12 @@
     "removal": {
       "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
       "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+    }
+  },
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "측면으로 Orca 브라우저에서 열기",
+      "openMarkdownPreviewToSide": "측면으로 Markdown 미리보기 열기"
     }
   }
 }
