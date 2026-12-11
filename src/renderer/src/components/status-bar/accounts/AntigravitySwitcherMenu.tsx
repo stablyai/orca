@@ -225,10 +225,7 @@ function AntigravitySwitcherForOwner({
     )
   }
 
-  // Why: only a local host off Windows reads inactive accounts; an older or unreachable host can't say.
   const unreadStatusFor = antigravityUnreadStatusResolver(
-    owner.target.kind === 'local',
-    targetRuntime === 'host' && !navigator.userAgent.includes('Windows'),
     antigravity.usageMetadata?.unverifiableOwner
       ? undefined
       : ownerUsage.rateLimits.inactiveAntigravityReads

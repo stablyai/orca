@@ -6,11 +6,11 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountUsageReading, AccountUsageUnavailable } from './AccountUsageGauge'
 
-type UnreadStatus = InactiveAntigravityReadStatus | 'not-read-inactive' | undefined
+type UnreadStatus = InactiveAntigravityReadStatus | undefined
 
 function unavailableReason(status: UnreadStatus, t: Translate): string | undefined {
   switch (status) {
-    case 'not-read-inactive':
+    case 'not-read':
       return t('accounts.usageRead.notReadInactive', 'Updates when this account is active')
     case 'sign-in-hold':
       return t('accounts.usageRead.signInHold', 'Sign in to this account again to read its usage')
@@ -25,15 +25,10 @@ function unavailableReason(status: UnreadStatus, t: Translate): string | undefin
   }
 }
 
-/** Each row's unread state; null when an older or unreachable host can't say. */
+/** Each row's unread state as its host publishes it; null when an older or unreachable host can't say. */
 export function antigravityUnreadStatusResolver(
-  local: boolean,
-  readsInactive: boolean,
   reads: InactiveAntigravityRead[] | undefined
 ): (accountId: string) => UnreadStatus | null {
-  if (local && !readsInactive) {
-    return () => 'not-read-inactive'
-  }
   if (!reads) {
     return () => null
   }

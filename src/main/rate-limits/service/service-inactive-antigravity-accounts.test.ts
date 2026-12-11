@@ -23,6 +23,7 @@ import {
 } from '../providers/antigravity/antigravity-usage-host-program'
 import { RateLimitService } from './rate-limit-service'
 import { INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS } from './service-inactive-antigravity'
+import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
 
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', async (importOriginal) => ({
@@ -445,3 +446,24 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+describe('publishedInactiveAntigravityReads', () => {
+  const accounts = ['a', 'b'].map((id, index) => ({
+    accountId: id,
+    email: null,
+    active: index === 0,
+    rateLimits: null
+  }))
+  const status = new Map([['b', 'reading' as const]])
+
+  it('publishes read outcomes where inactive reads run, and never-read everywhere else', () => {
+    const host = { runtime: 'host' as const, wslDistro: null }
+    expect(publishedInactiveAntigravityReads(status, host, accounts, 'linux')).toEqual([
+      { accountId: 'b', status: 'reading' }
+    ])
+    const neverRead = [{ accountId: 'b', status: 'not-read' }]
+    expect(publishedInactiveAntigravityReads(status, host, accounts, 'win32')).toEqual(neverRead)
+    const wsl = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    expect(publishedInactiveAntigravityReads(status, wsl, accounts, 'linux')).toEqual(neverRead)
+  })
+})

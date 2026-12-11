@@ -150,7 +150,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
   protected publishedInactiveAntigravityReads(): InactiveAntigravityRead[] {
     return publishedInactiveAntigravityReads(
       this.inactiveAntigravityQueue.readStatus,
-      this.antigravityFetchTarget
+      this.antigravityFetchTarget,
+      this.antigravityAccounts
     )
   }
 

@@ -1,4 +1,5 @@
 import type {
+  AntigravityAccountUsage,
   InactiveAntigravityRead,
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
@@ -6,14 +7,24 @@ import type {
 
 type Status = InactiveAntigravityReadStatus
 
-/** Inactive reads run on the host target only, so its statuses are published only there. */
+/** Inactive reads run only on a non-Windows host target; elsewhere every inactive account is never read. */
 export function publishedInactiveAntigravityReads(
   readStatus: ReadonlyMap<string, Status>,
-  target: RateLimitRuntimeTarget
+  target: RateLimitRuntimeTarget,
+  accounts: readonly AntigravityAccountUsage[],
+  platform: NodeJS.Platform = process.platform
 ): InactiveAntigravityRead[] {
-  return target.runtime === 'host'
+  return target.runtime === 'host' && platform !== 'win32'
     ? [...readStatus].map(([accountId, status]) => ({ accountId, status }))
-    : []
+    : neverReadAntigravityAccounts(accounts)
+}
+
+export function neverReadAntigravityAccounts(
+  accounts: readonly AntigravityAccountUsage[]
+): InactiveAntigravityRead[] {
+  return accounts
+    .filter((account) => !account.active)
+    .map((account) => ({ accountId: account.accountId, status: 'not-read' }))
 }
 
 /** One pass's edits to the per-account read outcomes; publishes only real changes. */

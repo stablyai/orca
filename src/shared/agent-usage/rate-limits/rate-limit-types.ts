@@ -235,6 +235,8 @@ export type InactiveAntigravityReadStatus =
   | 'sign-in-hold'
   | 'unsupported-sign-in'
   | 'old-agy'
+  /** This host never reads inactive accounts (Windows, or a non-host target). */
+  | 'not-read'
 
 export type InactiveAntigravityRead = {
   accountId: string
