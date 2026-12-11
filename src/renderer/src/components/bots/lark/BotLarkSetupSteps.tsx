@@ -360,7 +360,7 @@ export function LarkManualStep(
       <p className="text-xs leading-relaxed text-muted-foreground">
         {t(
           'bots.lark.manual.storageNote',
-          'Stored encrypted on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.',
+          'Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.',
           { host: p.hostLabel }
         )}
       </p>
