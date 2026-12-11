@@ -11,7 +11,7 @@ import { botMemoryEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 
-const FOLDER = '/home/me/.orca/bots/scout'
+export const FOLDER = '/home/me/.orca/bots/scout'
 export const MEMORY = join(FOLDER, 'MEMORY.md')
 export const SOUL = join(FOLDER, 'SOUL.md')
 

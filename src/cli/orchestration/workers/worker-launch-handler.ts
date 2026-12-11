@@ -42,7 +42,6 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminal = getPresentStringFlag(flags, 'terminal')
     const task = getOptionalStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
-    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const modelFlag = getOptionalStringFlag(flags, 'model')
     const effortFlag = getOptionalStringFlag(flags, 'effort')
     let routingHost: string | undefined
@@ -93,7 +92,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       retryOf: getOptionalStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getOptionalStringFlag(flags, 'run'),
-      from,
+      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
       devMode: isDevCliInvocation()
     }
     const routing = await prepareCommanderDispatch(ctx, launchParams, routingHost)

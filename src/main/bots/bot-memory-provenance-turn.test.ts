@@ -1,10 +1,11 @@
+import { createBotMemoryRecord } from './bot-memory-record'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
-import { bot, MEMORY, SOUL, said } from './bot-memory-provenance-turn.test-fixture'
+import { bot, FOLDER, MEMORY, SOUL, said } from './bot-memory-provenance-turn.test-fixture'
 import { localBotHomeFilesystem } from './bot-home'
 
 const asker = (name: string) => ({

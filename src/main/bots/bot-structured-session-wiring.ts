@@ -200,7 +200,7 @@ export function botStructuredSessionWiring(deps: {
     return { linked, ids, disabled }
   }
   const mentions = createBotSessionMentions({
-    botById,
+    botById: lookup.byId,
     botChats: deps.botChats,
     pairedBotRosters: deps.pairedBotRosters,
     clientName: deps.clientName

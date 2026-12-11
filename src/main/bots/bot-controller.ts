@@ -33,8 +33,7 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { commanderBotDefaults, findOrCreateCommander } from './commander-bot'
-import { createBotWithHome } from './bot-home-workspace'
-import { makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { createBotWithHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf, BotHomePointer } from '../../shared/bots/bot-home-of'

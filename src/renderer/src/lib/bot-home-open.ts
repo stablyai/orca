@@ -204,7 +204,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
           return false
         }
       }
-      if (!stillWanted(chatSessionId)) {
+      if (!(shared ? callerCurrent() : stillWanted(chatSessionId))) {
         return false
       }
       insertDraft?.()
