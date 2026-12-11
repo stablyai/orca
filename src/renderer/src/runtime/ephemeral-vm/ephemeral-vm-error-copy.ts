@@ -135,6 +135,11 @@ const COPY: Record<EphemeralVmFailureCode, (params: Params | undefined) => strin
   cloudNoGithubRemote: () =>
     translate('ephemeralVm.errors.cloudNoGithubRemote', EN.cloudNoGithubRemote),
   cloudCloneFailed: () => translate('ephemeralVm.errors.cloudCloneFailed', EN.cloudCloneFailed),
+  cloudMultiRepoGithubNotConnected: () =>
+    translate(
+      'ephemeralVm.errors.cloudMultiRepoGithubNotConnected',
+      EN.cloudMultiRepoGithubNotConnected
+    ),
   cloudMultiRepoUnavailable: () =>
     translate('ephemeralVm.errors.cloudMultiRepoUnavailable', EN.cloudMultiRepoUnavailable),
   cloudMultiRepoNotGithub: () =>

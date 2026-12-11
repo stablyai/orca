@@ -231,6 +231,7 @@ function failureActions(
         ]
       }
     case 'githubNotConnected':
+    case 'githubNotConnectedMultiRepo':
       return {
         primary: [
           {

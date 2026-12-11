@@ -163,6 +163,17 @@ export function vmBuildFailureCopy(
           { owner: repoOwner(repoName) }
         )
       }
+    case 'githubNotConnectedMultiRepo':
+      return {
+        title: t(
+          'auto.components.worktree.creation.VmBuildFailureCard.githubNotConnectedMultiRepoTitle',
+          'Connect GitHub to use a project with several repositories'
+        ),
+        body: t(
+          'auto.components.worktree.creation.VmBuildFailureCard.githubNotConnectedMultiRepoBody',
+          'Orca Cloud clones every repository of this project through your team’s GitHub connection, public ones too. Connect GitHub, then try again. Nothing was created, and you weren’t charged.'
+        )
+      }
     case 'noGithubRemote':
       return {
         title: t(

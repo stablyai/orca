@@ -105,7 +105,11 @@ function ok(stdout: string): RecipeStepProviderResult {
 }
 
 /** A control-plane failure as the build sheet reads it: a reason line and a failure code. */
-export function hostedCreateFailure(error: unknown): RecipeStepProviderResult {
+export function hostedCreateFailure(
+  error: unknown,
+  /** The create named several repos (a multi-repo project): its GitHub failure says so. */
+  options: { multiRepo?: boolean } = {}
+): RecipeStepProviderResult {
   const base = { stdout: '', exitCode: 1, signal: null }
   if (
     isHostedEntitlementDenied(error) &&
@@ -128,7 +132,11 @@ export function hostedCreateFailure(error: unknown): RecipeStepProviderResult {
     return {
       ...base,
       stderr: `Orca Cloud: ${error.reason}\n`,
-      failure: ephemeralVmFailure('cloudGithubNotConnected')
+      // A multi-repo create clones every repo with the team's one installation token, so it needs GitHub
+      // connected even when all of them are public (sandbox-control lifecycle.ts assertRepoReachable).
+      failure: ephemeralVmFailure(
+        options.multiRepo ? 'cloudMultiRepoGithubNotConnected' : 'cloudGithubNotConnected'
+      )
     }
   }
   if (isEnvironmentProviderError(error, 'conflict') && error.reason?.startsWith('clone:')) {
@@ -194,11 +202,13 @@ export function createHostedSandboxStepProvider(
       signal,
       onProgress: (progress: HostedProgress) => onStderr?.(hostedProgressLine(progress))
     }
+    let multiRepo = false
     try {
       if (mode === 'create') {
         const cloudProjectId = linkedCloudProjectId({ ...context, repoPath })
         // Multi-repo: every repository in its own folder, the first being the workspace's repo.
         const checkouts = cloudProjectId ? orcaCloudCreateCheckouts(context.projectId) : null
+        multiRepo = checkouts !== null
         const repoUrl = checkouts ? null : await hostedSandboxRepoUrl(repoPath)
         const ready = await driver.create(
           {
@@ -262,7 +272,7 @@ export function createHostedSandboxStepProvider(
       hooks.onStopped?.(handle.environmentId)
       return ok('')
     } catch (error) {
-      const result = hostedCreateFailure(error)
+      const result = hostedCreateFailure(error, { multiRepo })
       // Only streamed stderr reaches the build log, so the control plane's reason must be streamed too.
       if (result.stderr) {
         onStderr?.(result.stderr)
