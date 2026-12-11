@@ -123,6 +123,13 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+/** The private bot conversation this GitHub PR event run opened, not a reused chat or a provider thread ID. */
+export type AutomationPullRequestChat = {
+  pullRequest: string
+  botId: string
+  sessionId: string
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -138,6 +145,7 @@ export type AutomationRun = {
   /** 'chat' for a structured-session run (a bot or a chat-surface automation), whose id is chatSessionId. */
   sessionKind: 'terminal' | 'chat'
   chatSessionId: string | null
+  pullRequestChat?: AutomationPullRequestChat
   terminalSessionId: string | null
   /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. */
   terminalPaneKey: string | null
@@ -214,6 +222,7 @@ export type AutomationDispatchResult = Pick<
   cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
+  pullRequestChat?: AutomationPullRequestChat
   status: AutomationRunStatus
   workspaceId?: string | null
   workspaceDisplayName?: string | null

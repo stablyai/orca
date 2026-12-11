@@ -210,7 +210,7 @@ export function updateAutomationRun(
   if ('ignored' in guarded) {
     return guarded.ignored
   }
-  const { previous } = guarded
+  const { previous, launchFacts } = guarded
   const now = Date.now()
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
@@ -219,6 +219,7 @@ export function updateAutomationRun(
     : null
   const updated: AutomationRun = {
     ...current,
+    ...launchFacts,
     status: result.status,
     sessionKind: result.sessionKind ?? current.sessionKind,
     chatSessionId: Object.hasOwn(result, 'chatSessionId')

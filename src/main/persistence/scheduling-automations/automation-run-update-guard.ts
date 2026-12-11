@@ -16,7 +16,9 @@ export class AutomationRunNotFoundError extends Error {
 export function guardAutomationRunUpdate(
   previous: AutomationRun | undefined,
   result: AutomationDispatchResult
-): { ignored: AutomationRun } | { previous: AutomationRun } {
+):
+  | { ignored: AutomationRun }
+  | { previous: AutomationRun; launchFacts: Pick<AutomationRun, 'pullRequestChat'> } {
   if (
     !previous ||
     (result.expectedAutomationId !== undefined &&
@@ -43,7 +45,13 @@ export function guardAutomationRunUpdate(
   ) {
     return { ignored: markAutomationRunResultIgnored(previous) }
   }
-  return { previous }
+  const receipt = result.pullRequestChat
+  // A run retains its first launch receipt across later status/usage updates.
+  const launchFacts =
+    !previous.pullRequestChat && receipt && receipt.sessionId === result.chatSessionId
+      ? { pullRequestChat: receipt }
+      : {}
+  return { previous, launchFacts }
 }
 
 /** Rewrites of the same error (e.g. usage writes) keep its code; a different error drops a stale one. */

@@ -3,6 +3,7 @@ import type {
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { notStartedError, pullRequestChatFor } from './bot-automation-launch-facts'
 import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
@@ -86,14 +87,6 @@ export type BotRunChat =
   | { kind: 'session'; sessionId: string }
   | { kind: 'bot-chat'; chatId: string }
   | { kind: 'chat' }
-
-// Shown word for word; bounded like the chat's other recorded errors.
-const MAX_NOT_STARTED_ERROR_LENGTH = 2000
-
-function notStartedError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.slice(0, MAX_NOT_STARTED_ERROR_LENGTH)
-}
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
@@ -219,6 +212,7 @@ export function createBotAutomationDispatcher(
         workspaceDisplayName: target.bot.name,
         terminalSessionId: null,
         chatSessionId: send.sessionId,
+        ...pullRequestChatFor(automation, run, target, send.sessionId),
         // Started once the run takes it, so a send refused after admission ends the run one way.
         get completion() {
           handedOff = true
