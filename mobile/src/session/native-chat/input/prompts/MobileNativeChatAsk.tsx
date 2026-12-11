@@ -73,6 +73,8 @@ type Props = {
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
   files?: MobileNativeChatAskFiles | null
+  /** The step the card opens on, for a card that moved between the chat and the drawer. */
+  initialStep?: number
   onStepChange?: (index: number) => void
 }
 
@@ -94,13 +96,16 @@ export function MobileNativeChatAsk({
   answerLines,
   autoFocus = true,
   files: askFiles = null,
+  initialStep = 0,
   onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() =>
+    Math.max(0, Math.min(initialStep, prompt.questions.length - 1))
+  )
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')

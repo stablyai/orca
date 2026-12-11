@@ -287,7 +287,7 @@ export function MobileNativeChatView({
     permission,
     question,
     surfaceId: sendSurfaceId,
-    collapsed: Boolean(collapsed)
+    collapsed
   })
   const promptCard = (
     <MobileNativeChatPromptCard
@@ -307,7 +307,7 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
-      <MobileNativeChatPromptStrip prompt={collapsed ?? workerApproval.strip} />
+      <MobileNativeChatPromptStrip prompt={drawer.chatStrip ?? workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}

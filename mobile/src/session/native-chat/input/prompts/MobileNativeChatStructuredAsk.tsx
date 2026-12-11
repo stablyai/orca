@@ -17,6 +17,7 @@ export function MobileNativeChatStructuredAsk({
   notice,
   autoFocus,
   files,
+  initialStep,
   onStepChange,
   draftKey
 }: {
@@ -28,6 +29,7 @@ export function MobileNativeChatStructuredAsk({
   notice?: string | null
   autoFocus?: boolean
   files?: MobileNativeChatAskFiles | null
+  initialStep?: number
   onStepChange?: (index: number) => void
   /** Keeps unsent answers across a remount of this card. */
   draftKey?: string
@@ -48,6 +50,7 @@ export function MobileNativeChatStructuredAsk({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
+      initialStep={initialStep}
       onStepChange={onStepChange}
     />
   )

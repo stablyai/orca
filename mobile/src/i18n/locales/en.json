@@ -4156,6 +4156,8 @@
       "mainNeedsYou": "Main agent needs you",
       "agentNeedsYou": "{{name}} needs you",
       "show": "Show",
+      "showMain": "Show main agent",
+      "showNamed": "Show {{name}}",
       "stop": "Stop",
       "stopNamed": "Stop {{name}}"
     },

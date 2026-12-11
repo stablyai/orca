@@ -84,6 +84,9 @@ export function MobileNativeChatSubagentSheetHost({
   if (!sheet.agentId || !subagents) {
     return null
   }
+  // The menu's label, which tells repeated names apart, as desktop's header does.
+  const labelOf = (id: string): string =>
+    switcher.find((item) => item.id === id)?.label ?? subagents.entries.get(id)?.label ?? unnamed
   const entry = sheet.entry
   // As desktop's line: another agent's prompt waits; Show closes to the main agent or swaps to a subagent the drawer holds.
   const waiting = prompts.waiting
@@ -93,14 +96,13 @@ export function MobileNativeChatSubagentSheetHost({
       waiting === null
         ? { label: null, onShow: subagents.onClose }
         : {
-            label:
-              subagents.entries.get(waiting)?.label ?? t('chat.subagentGroup.unnamed', 'Subagent'),
+            label: labelOf(waiting),
             onShow: sheet.available.has(waiting) ? () => sheet.onOpenSheetAgent(waiting) : undefined
           }
   }
   return (
     <MobileNativeChatSubagentSheet
-      title={entry?.label ?? t('chat.subagentGroup.unnamed', 'Subagent')}
+      title={labelOf(sheet.agentId)}
       messages={sheet.messages}
       fontScale={fontScale}
       entry={entry}

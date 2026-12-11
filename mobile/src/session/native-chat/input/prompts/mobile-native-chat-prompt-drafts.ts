@@ -7,6 +7,7 @@ import type {
 const MAX_KEPT = 20
 const askAnswers = new Map<string, Record<string, MobileNativeChatAskDraft>>()
 const declineWords = new Map<string, string>()
+const askSteps = new Map<string, number>()
 
 function keep<T>(store: Map<string, T>, key: string, value: T): void {
   store.delete(key)
@@ -29,5 +30,17 @@ export function savePromptDeclineWords(key: string, words: string): void {
     declineWords.delete(key)
   } else {
     keep(declineWords, key, words)
+  }
+}
+
+export function readPromptStep(key: string): number {
+  return askSteps.get(key) ?? 0
+}
+
+export function savePromptStep(key: string, step: number): void {
+  if (step === 0) {
+    askSteps.delete(key)
+  } else {
+    keep(askSteps, key, step)
   }
 }

@@ -80,13 +80,24 @@ export function MobileNativeChatSubagentSheet({
   const styles = useThemedStyles(stylesSheet)
   const { height } = useWindowDimensions()
   const parentId = chain.length > 1 ? chain[chain.length - 2]! : null
-  const parentEntry = parentId ? entries.get(parentId) : undefined
+  const parentLabel =
+    switcher.find((item) => item.id === parentId)?.label ??
+    (parentId ? entries.get(parentId)?.label : undefined)
   const openId = chain.at(-1)
   // The drawer claims Back, swipe-down and the dimmed chat behind it; each closes the sheet.
   return (
     <BottomDrawer
       visible={visible}
       onClose={onClose}
+      // As desktop's Esc: a nested child goes up a level; the top level closes.
+      onBack={
+        parentId
+          ? () => {
+              onOpen(parentId)
+              return true
+            }
+          : undefined
+      }
       onAfterClose={onAfterClose}
       fillAvailable
       fillRatio={height < DRAWER_FULL_BELOW ? 1 : DRAWER_SHARE}
@@ -113,7 +124,7 @@ export function MobileNativeChatSubagentSheet({
           }
           fontScale={fontScale}
           parentId={parentId}
-          parentLabel={parentEntry?.label}
+          parentLabel={parentLabel}
           onClose={onClose}
           onOpen={onOpen}
         />

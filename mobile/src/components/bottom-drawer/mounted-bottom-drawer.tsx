@@ -53,6 +53,8 @@ export type MountedBottomDrawerProps = {
   interactive?: boolean
   /** False holds the sheet up while it works: Back, the backdrop and drags leave it in place. */
   dismissible?: boolean
+  /** Consulted by Back before it closes: true means it went somewhere else (up a level) and the sheet stays. */
+  onBack?: () => boolean
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
@@ -74,6 +76,7 @@ export function MountedBottomDrawer({
   fillAvailable = false,
   interactive = true,
   dismissible = true,
+  onBack,
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
@@ -202,16 +205,22 @@ export function MountedBottomDrawer({
     hideDrawer(motion, onClose)
   }, [dismissible, onClose, motion, visible])
 
+  const back = (): void => {
+    if (!(visible && dismissible && onBack?.())) {
+      dismiss()
+    }
+  }
+
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
     visible && interactive
       ? () => {
-          dismiss()
+          back()
           return true
         }
       : null
   )
-  useBottomDrawerModalHostBackClaim(visible && interactive ? dismiss : null)
+  useBottomDrawerModalHostBackClaim(visible && interactive ? back : null)
 
   const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
     { ...motion, sheetHeight, screenHeight, scrollOffsetY, onDismiss: onClose, dismissible }
@@ -369,7 +378,7 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={back}>
       {overlay}
     </Modal>
   )

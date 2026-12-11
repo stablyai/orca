@@ -28,6 +28,8 @@ type Props = {
   children: ReactNode
   /** False while a commit is in flight: no swipe, backdrop tap or Back closes it. */
   dismissible?: boolean
+  /** Back goes up a level when this returns true; otherwise it closes the sheet. */
+  onBack?: () => boolean
   dragContentToDismiss?: boolean
   contentScrollable?: boolean
   // Stable outer frame keeps docked input above keyboard while results reflow; content-sized sheets move it on every list change.

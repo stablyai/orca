@@ -32,7 +32,11 @@ export function MobileNativeChatSubagentNeedsYouLine({
         {onShow ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('chat.subagentGroup.show', 'Show')}
+            accessibilityLabel={
+              label === null
+                ? t('chat.subagentGroup.showMain', 'Show main agent')
+                : t('chat.subagentGroup.showNamed', 'Show {{name}}', { name: label })
+            }
             onPress={onShow}
             style={({ pressed }) => [styles.show, pressed && pressedStyle]}
           >
