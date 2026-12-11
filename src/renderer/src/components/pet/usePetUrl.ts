@@ -90,6 +90,9 @@ export function usePetUrl(): ResolvedPet {
 
   if (bundled) {
     const pet = findBundledPet(petId) ?? BUNDLED_PET
+    if (pet.sprite) {
+      return { url: pet.url, ready: true, sprite: pet.sprite, detected: null }
+    }
     return { url: pet.url, ready: true, sprite: null, detected: null }
   }
   if (customMeta && customUrl) {
