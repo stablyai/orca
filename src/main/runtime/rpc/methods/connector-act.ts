@@ -1,7 +1,9 @@
-import type { ConnectorCloudFeature } from '../../../../shared/connectors/connector-cloud-contract'
+import {
+  cloudConversation,
+  type ConnectorCloudFeature
+} from '../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE,
-  CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE
 } from '../../../../shared/connector-cloud-features'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
@@ -13,7 +15,6 @@ import {
 } from '../../../bots/bot-look-around-policy'
 import { postConnectorAction } from '../../../connector-cloud/connector-actions'
 import { actionGoesToSlack, slackActionArgs } from '../../../connector-cloud/connector-slack-text'
-import { cloudConversation } from '../../../../shared/connectors/connector-cloud-contract'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { defineMethod, type RpcContext } from '../core'
 import type { z } from 'zod'
@@ -27,7 +28,11 @@ import {
   slackActionAcknowledgement
 } from '../../../external-conversations/connector-acknowledgement'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
-import { ConnectorActError, requireCardCapability } from './connector-act-error'
+import {
+  ConnectorActError,
+  requireCardCapability,
+  requireChoicesCapability
+} from './connector-act-error'
 import {
   hostNotSignedIn,
   orcaCloudNeedsSignIn,
@@ -211,12 +216,7 @@ export async function actAsBot(
     )
   }
   // An older cloud refuses the field outright; this says what to do instead.
-  if (args.choices && !features.has(CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE)) {
-    throw new ConnectorActError(
-      'cloud_lacks_reply_choices',
-      "Orca Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
-    )
-  }
+  requireChoicesCapability(args, features)
   if (args.card) {
     requireCardCapability(proactiveCard, features)
   }
