@@ -2390,6 +2390,7 @@
         "modifierRequired": "Inclua pelo menos uma tecla modificadora.",
         "digitKeyRequired": "Escolha uma tecla numérica de 1 a 9 com um modificador, como Cmd+1 ou Ctrl+1.",
         "modifierOnly": "Pressione uma tecla, não apenas um modificador.",
+        "keyboardLayoutUnavailable": "O layout do teclado não está disponível. Pressione o atalho novamente.",
         "invalidBindingValue": "Use uma string, um array de strings, null ou false.",
         "stringArrayRequired": "Use um array de strings.",
         "fileNotObject": "O arquivo de atalhos deve conter um objeto JSON.",

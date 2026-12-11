@@ -682,6 +682,7 @@
         "modifierRequired": "보조 키를 하나 이상 포함하세요.",
         "digitKeyRequired": "Cmd+1 또는 Ctrl+1처럼 보조 키와 숫자 키 1–9를 조합하세요.",
         "modifierOnly": "보조 키만 누르지 말고 다른 키도 누르세요.",
+        "keyboardLayoutUnavailable": "키보드 배열을 확인할 수 없습니다. 단축키를 다시 누르세요.",
         "invalidBindingValue": "문자열, 문자열 배열, null 또는 false를 사용하세요.",
         "stringArrayRequired": "문자열 배열을 사용하세요.",
         "fileNotObject": "키바인딩 파일에는 JSON 객체가 있어야 합니다.",

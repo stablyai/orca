@@ -1564,6 +1564,7 @@
         "modifierRequired": "Include at least one modifier key.",
         "digitKeyRequired": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
         "modifierOnly": "Press a key, not only a modifier.",
+        "keyboardLayoutUnavailable": "Keyboard layout unavailable. Press the shortcut again.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "stringArrayRequired": "Use a string array.",
         "fileNotObject": "Keybindings file must contain a JSON object.",

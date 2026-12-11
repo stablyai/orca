@@ -1152,6 +1152,7 @@
         "modifierRequired": "Incluez au moins une touche de modification.",
         "digitKeyRequired": "Choisissez une touche de 1 à 9 avec un modificateur, comme Cmd+1 ou Ctrl+1.",
         "modifierOnly": "Appuyez sur une touche, pas seulement sur un modificateur.",
+        "keyboardLayoutUnavailable": "La disposition du clavier est indisponible. Appuyez de nouveau sur le raccourci.",
         "invalidBindingValue": "Utilisez une chaîne, un tableau de chaînes, null ou false.",
         "stringArrayRequired": "Utilisez un tableau de chaînes.",
         "fileNotObject": "Le fichier de raccourcis clavier doit contenir un objet JSON.",

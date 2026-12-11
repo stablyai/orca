@@ -1,6 +1,8 @@
 import type { KeybindingInput } from './types'
+import type { KeyboardLayoutKeyCharacters } from './keyboard-layout-snapshot'
 import { getKeybindingPlatform } from './definitions-support'
 import { hasModifier, normalizeKeyToken } from './parser'
+import { getMacShortcutLayout } from './mac-shortcut-layout'
 
 const MODIFIER_KEYS = new Set([
   'Alt',
@@ -37,7 +39,7 @@ export function isPunctuationKeyToken(token: string | null): token is string {
   return token !== null && PUNCTUATION_KEY_TOKENS.has(token)
 }
 
-const PHYSICAL_CODE_FALLBACK_KEYS = new Set(['', 'Dead', 'Unidentified'])
+const UNRESOLVED_EVENT_KEYS = new Set(['', 'Dead', 'Unidentified'])
 
 const SHIFTED_PUNCTUATION_KEY_TOKENS: Record<string, string> = {
   '<': 'Comma',
@@ -66,16 +68,12 @@ export function logicalKeyTokenFromInput(input: KeybindingInput): string | null 
 
 export function canUsePhysicalCodeFallback(input: KeybindingInput): boolean {
   // Prefer real logical keys for layout-aware shortcuts; physical code is fallback only when the produced key is unavailable.
-  return PHYSICAL_CODE_FALLBACK_KEYS.has(input.key ?? '')
+  return UNRESOLVED_EVENT_KEYS.has(input.key ?? '')
 }
 
 export function isLatinShortcutKey(key: string): boolean {
-  // Non-Latin characters such as с/π cannot name Latin shortcuts; physical fallback is safe for A–Z/0–9 remaps.
-  if (key.length !== 1) {
-    return false
-  }
-  const upper = key.toUpperCase()
-  return (upper >= 'A' && upper <= 'Z') || (key >= '0' && key <= '9')
+  // Non-Latin characters such as с/π/ı cannot name Latin shortcuts; physical fallback is safe for A–Z/0–9 remaps.
+  return /^[A-Za-z0-9]$/.test(key)
 }
 
 export function shouldUseNonLatinShortcutPhysicalFallback(
@@ -161,46 +159,131 @@ export function numpadCodeKeyTokenFromInput(input: KeybindingInput): string | nu
   return code === 'NumpadAdd' || code === 'NumpadSubtract' ? normalizeKeyToken(code) : null
 }
 
-export function shouldUseMacOptionComposedCaptureFallback(
+function layoutCharacterKeyToken(character: string | null): string | null {
+  return character && /^[ -~]$/.test(character) ? normalizeKeyToken(character) : null
+}
+
+function layoutEntryKeyToken(
+  characters: KeyboardLayoutKeyCharacters,
+  command: boolean,
+  shift: boolean
+): string | null {
+  const base = command ? characters.command : characters.unmodified
+  const shifted = command ? characters.commandShifted : characters.shifted
+  // AZERTY labels its number keys by the digit on the Shift layer.
+  if (shifted && /^[0-9]$/.test(shifted) && !(base && /^[a-z0-9]$/i.test(base))) {
+    return shifted
+  }
+  // Prefer the unshifted base token so Shift keeps key identity stable and avoids US shifted-symbol collisions (e.g. German ,/; vs .:/).
+  const baseToken = layoutCharacterKeyToken(base)
+  if (baseToken !== null) {
+    return baseToken
+  }
+  return shift ? layoutCharacterKeyToken(shifted) : null
+}
+
+function isTokenClaimedByLayout(
+  table: Record<string, KeyboardLayoutKeyCharacters>,
+  excludedCode: string,
+  token: string,
+  command: boolean,
+  shift: boolean
+): boolean {
+  for (const [code, characters] of Object.entries(table)) {
+    if (code !== excludedCode && layoutEntryKeyToken(characters, command, shift) === token) {
+      return true
+    }
+  }
+  return false
+}
+
+export const MAC_SHORTCUT_LAYOUT_UNAVAILABLE = Symbol('macShortcutLayoutUnavailable')
+const MAC_SHORTCUT_PHYSICAL_COLLISION = Symbol('macShortcutPhysicalCollision')
+
+function isOptionPhysicalFallbackKey(token: string | null): token is string {
+  return token !== null && (/^[A-Z0-9]$/.test(token) || isPunctuationKeyToken(token))
+}
+
+function layoutTokenForOptionComposition(
+  input: KeybindingInput
+): string | null | typeof MAC_SHORTCUT_LAYOUT_UNAVAILABLE | typeof MAC_SHORTCUT_PHYSICAL_COLLISION {
+  const key = input.key ?? ''
+  const isImeProcessChord =
+    key === 'Process' && (hasModifier(input, 'control') || hasModifier(input, 'meta'))
+  if (!input.code || (!UNRESOLVED_EVENT_KEYS.has(key) && !isImeProcessChord && !/^.$/u.test(key))) {
+    return null
+  }
+  const layout = getMacShortcutLayout()
+  if (layout === undefined) {
+    return null
+  }
+  if (layout === null) {
+    const physical = physicalCodeKeyTokenFromInput(input)
+    const printable =
+      isOptionPhysicalFallbackKey(physical) || physical === 'Space' || input.code.startsWith('Intl')
+    return printable ? MAC_SHORTCUT_LAYOUT_UNAVAILABLE : null
+  }
+  const characters = layout[input.code]
+  if (!characters) {
+    return null
+  }
+  const command = hasModifier(input, 'meta')
+  const shift = hasModifier(input, 'shift')
+  const token = layoutEntryKeyToken(characters, command, shift)
+  if (token !== null) {
+    return token
+  }
+  const physical = physicalCodeKeyTokenFromInput(input)
+  if (
+    isOptionPhysicalFallbackKey(physical) &&
+    isTokenClaimedByLayout(layout, input.code, physical, command, shift)
+  ) {
+    return MAC_SHORTCUT_PHYSICAL_COLLISION
+  }
+  return null
+}
+
+function physicalFallbackKeyToken(
   input: KeybindingInput,
   platform: NodeJS.Platform
-): boolean {
-  // Why: macOS Option+key reports composed characters (Option+C -> ç), so capturing Alt shortcuts needs the physical-code fallback.
+): string | null {
+  const physical = physicalCodeKeyTokenFromInput(input)
   if (
-    getKeybindingPlatform(platform) !== 'darwin' ||
-    !hasModifier(input, 'alt') ||
-    MODIFIER_KEYS.has(input.key ?? '')
+    platform === 'darwin' &&
+    hasModifier(input, 'alt') &&
+    input.key !== 'Process' &&
+    !MODIFIER_KEYS.has(input.key ?? '') &&
+    isOptionPhysicalFallbackKey(physical)
   ) {
-    return false
+    return physical
   }
-  const physicalToken = physicalCodeKeyTokenFromInput(input)
-  if (!physicalToken) {
-    return false
+  return canFallBackToPhysicalCode(input, platform) ? physical : null
+}
+
+export function keyTokenForRecording(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null | typeof MAC_SHORTCUT_LAYOUT_UNAVAILABLE {
+  const direct = numpadCodeKeyTokenFromInput(input) ?? logicalKeyTokenFromInput(input)
+  if (direct !== null) {
+    return direct
   }
-  return (
-    (physicalToken.length === 1 && physicalToken >= 'A' && physicalToken <= 'Z') ||
-    (physicalToken.length === 1 && physicalToken >= '0' && physicalToken <= '9') ||
-    isPunctuationKeyToken(physicalToken)
-  )
+  if (platform === 'darwin' && hasModifier(input, 'alt')) {
+    const layoutKey = layoutTokenForOptionComposition(input)
+    if (layoutKey === MAC_SHORTCUT_PHYSICAL_COLLISION) {
+      return null
+    }
+    if (layoutKey !== null) {
+      return layoutKey
+    }
+  }
+  return physicalFallbackKeyToken(input, platform)
 }
 
 export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): string | null {
-  const numpadKey = numpadCodeKeyTokenFromInput(input)
-  if (numpadKey) {
-    return numpadKey
-  }
-  const logicalKey = logicalKeyTokenFromInput(input)
-  if (logicalKey) {
-    return logicalKey
-  }
-  if (
-    !canFallBackToPhysicalCode(input, platform) &&
-    !shouldUseMacOptionComposedCaptureFallback(input, platform)
-  ) {
-    return null
-  }
-  return physicalCodeKeyTokenFromInput(input)
+  const key = keyTokenForRecording(input, platform)
+  return key === MAC_SHORTCUT_LAYOUT_UNAVAILABLE ? null : key
 }

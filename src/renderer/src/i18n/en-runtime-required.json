@@ -4061,6 +4061,7 @@
         "mixedModifiers": "Use either Mod or a platform-specific modifier, not both.",
         "modOrPlatform": "Use either Mod or a platform-specific modifier, not both.",
         "modifierOnly": "Press a key, not only a modifier.",
+        "keyboardLayoutUnavailable": "Keyboard layout unavailable. Press the shortcut again.",
         "modifierRequired": "Include at least one modifier key.",
         "needModifier": "Include at least one modifier key.",
         "needNonModifier": "Press a key, not only a modifier.",

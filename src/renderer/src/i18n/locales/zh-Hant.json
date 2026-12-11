@@ -1428,6 +1428,7 @@
         "modifierRequired": "請至少包含一個修飾鍵。",
         "digitKeyRequired": "請選擇 1–9 的數字鍵搭配修飾鍵，例如 Cmd+1 或 Ctrl+1。",
         "modifierOnly": "請按下一般按鍵，不要只按修飾鍵。",
+        "keyboardLayoutUnavailable": "無法取得鍵盤配置。請再按一次快速鍵。",
         "invalidBindingValue": "請使用字串、字串陣列、null 或 false。",
         "stringArrayRequired": "請使用字串陣列。",
         "fileNotObject": "鍵繫結檔案必須包含 JSON 物件。",

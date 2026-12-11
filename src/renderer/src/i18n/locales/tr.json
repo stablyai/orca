@@ -1445,6 +1445,7 @@
         "modifierRequired": "En az bir değiştirici tuş ekleyin.",
         "digitKeyRequired": "Cmd+1 veya Ctrl+1 gibi, 1–9 arasında bir rakam tuşunu değiştiriciyle birlikte seçin.",
         "modifierOnly": "Yalnızca değiştirici tuşa değil, başka bir tuşa da basın.",
+        "keyboardLayoutUnavailable": "Klavye düzeni kullanılamıyor. Kısayola tekrar basın.",
         "invalidBindingValue": "Bir dize, dize dizisi, null veya false kullanın.",
         "stringArrayRequired": "Bir dize dizisi kullanın.",
         "fileNotObject": "Tuş atamaları dosyası bir JSON nesnesi içermelidir.",

@@ -690,6 +690,7 @@
         "modifierRequired": "Incluye al menos una tecla modificadora.",
         "digitKeyRequired": "Elige una tecla numérica (1–9) con un modificador, como Cmd+1 o Ctrl+1.",
         "modifierOnly": "Pulsa una tecla, no solo un modificador.",
+        "keyboardLayoutUnavailable": "No se pudo obtener la distribución del teclado. Vuelve a pulsar el atajo.",
         "invalidBindingValue": "Usa un string, un array de strings, null o false.",
         "stringArrayRequired": "Usa un array de strings.",
         "fileNotObject": "El archivo de combinaciones de teclas debe contener un objeto JSON.",

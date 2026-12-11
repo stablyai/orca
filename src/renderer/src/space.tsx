@@ -1,4 +1,5 @@
 import './assets/main.css'
+import './lib/keyboard-layout/desktop-shortcut-layout'
 import { StrictMode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toaster } from '@/components/ui/sonner'

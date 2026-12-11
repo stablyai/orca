@@ -695,6 +695,7 @@
         "modifierRequired": "请至少包含一个修饰键",
         "digitKeyRequired": "请选择 1–9 数字键并搭配修饰键，例如 Cmd+1 或 Ctrl+1",
         "modifierOnly": "请按下普通按键，而不只是修饰键",
+        "keyboardLayoutUnavailable": "无法获取键盘布局。请再按一次快捷键。",
         "invalidBindingValue": "请使用字符串、字符串数组、null 或 false",
         "stringArrayRequired": "请使用字符串数组",
         "fileNotObject": "键绑定文件必须包含 JSON 对象",

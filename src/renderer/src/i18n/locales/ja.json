@@ -820,6 +820,7 @@
         "modifierRequired": "修飾キーを少なくとも1つ含めてください。",
         "digitKeyRequired": "Cmd+1 や Ctrl+1 のように、1–9 の数字キーと修飾キーを組み合わせてください。",
         "modifierOnly": "修飾キーだけでなく、別のキーも押してください。",
+        "keyboardLayoutUnavailable": "キーボード配列を取得できません。ショートカットをもう一度押してください。",
         "invalidBindingValue": "文字列、文字列配列、null、または false を使用してください。",
         "stringArrayRequired": "文字列配列を使用してください。",
         "fileNotObject": "キーバインドファイルには JSON オブジェクトを含める必要があります。",

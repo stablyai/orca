@@ -1591,6 +1591,7 @@
         "modifierRequired": "Mindestens eine Modifikatortaste verwenden.",
         "digitKeyRequired": "Eine Zifferntaste von 1–9 mit einer Modifikatortaste wählen, z. B. Cmd+1 oder Ctrl+1.",
         "modifierOnly": "Eine Taste drücken, nicht nur eine Modifikatortaste.",
+        "keyboardLayoutUnavailable": "Das Tastaturlayout ist nicht verfügbar. Drücke das Tastenkürzel erneut.",
         "invalidBindingValue": "Eine Zeichenfolge, ein Array aus Zeichenfolgen, null oder false verwenden.",
         "stringArrayRequired": "Ein Array aus Zeichenfolgen verwenden.",
         "fileNotObject": "Die Tastenbelegungsdatei muss ein JSON-Objekt enthalten.",
