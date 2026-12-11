@@ -110,7 +110,9 @@ function openWithPragmas(
     db.pragma('journal_mode = WAL')
     const autoCheckpoint =
       walAutocheckpoint === undefined ? '' : ` PRAGMA wal_autocheckpoint = ${walAutocheckpoint};`
-    db.exec(`PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 8388608;${autoCheckpoint}`)
+    db.exec(
+      `PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = 8388608;${autoCheckpoint}`
+    )
     return db
   } catch (error) {
     db?.close()

@@ -105,6 +105,9 @@ async function execute({
     if (c.reader) {
       reader = new SyncDatabase(c.path, { readonly: true, fileMustExist: true })
       reader.pragma('busy_timeout = 5000')
+      reader.pragma('temp_store = MEMORY')
+      // Bounded by SqliteIdleShrinkTimer after 30s idle; avoids default 2 MiB FTS5 page thrashing.
+      reader.pragma('cache_size = -16384')
       engine = new SessionSearchEngine(reader, { retentionCutoffMs: c.cutoff })
       reader.pragma('query_only = ON')
       return { id }
