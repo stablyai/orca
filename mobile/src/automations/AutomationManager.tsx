@@ -21,12 +21,7 @@ import { AutomationDetail, AutomationRunNowBar, automationDetailBar } from './Au
 import type { AutomationEditorSection } from './AutomationEditor'
 import { AutomationEditorSheet, type AutomationEditorRequest } from './AutomationEditorSheet'
 import { leaveThrough, type AutomationLeaveSlot } from './AutomationEditorNavigation'
-import {
-  AutomationRecentRuns,
-  AutomationRunsBar,
-  AutomationRunsView,
-  useAutomationRunFilters
-} from './AutomationRunList'
+import { AutomationRunsBar, AutomationRunsView, useAutomationRunFilters } from './AutomationRunList'
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
@@ -373,12 +368,12 @@ export function AutomationManager(props: {
           projectName={projectName(row.automation)}
           onToggle={(enabled) => toggle(row, enabled)}
           onEdit={(section) => edit(row, section)}
-        />
-        <AutomationRecentRuns
-          history={history}
-          connected={catalog.connected}
-          live={!stack.detailCovered}
-          onSelect={(run) => openDetailRun(detailVisit(), run, rowScope)}
+          recentRuns={{
+            history,
+            connected: catalog.connected,
+            live: !stack.detailCovered,
+            onSelect: (run) => openDetailRun(detailVisit(), run, rowScope)
+          }}
         />
       </ScrollView>
       <AutomationRunNowBar

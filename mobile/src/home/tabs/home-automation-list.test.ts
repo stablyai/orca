@@ -92,6 +92,14 @@ describe('buildHomeAutomationList', () => {
     ])
   })
 
+  it('keeps a wait whose run failed in Needs attention rather than Done', () => {
+    const failed = { ...row('failed', WAIT, 'dispatch_failed'), fired: true }
+    expect(keys(buildHomeAutomationList([failed], { ...view, doneOpen: true }))).toEqual([
+      'heading:attention',
+      'failed'
+    ])
+  })
+
   it('filters by kind', () => {
     const once = buildHomeAutomationList(ROWS, { ...view, kind: 'once', doneOpen: true })
     expect(keys(once)).toEqual([

@@ -1,3 +1,4 @@
+import { automationRunFailed } from '../../automations/automation-attention'
 import { ChevronRight } from 'lucide-react-native'
 import { memo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -133,7 +134,10 @@ export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunR
           {run.title}
         </Text>
         <Text style={list.subtitle} numberOfLines={2}>
-          {reason ? `${status} · ${reason}` : status}
+          <Text style={automationRunFailed(run.status) && { color: colors.statusRed }}>
+            {status}
+          </Text>
+          {reason ? ` · ${reason}` : null}
         </Text>
       </View>
       <View style={list.trailing}>
