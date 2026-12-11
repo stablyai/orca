@@ -122,4 +122,90 @@ describe('project-group Multi-Repo upgrade renderer migration', () => {
     await applyMultiRepoProjectUpgradeResult({ upgraded: false })
     expect(fetchReposForAllHosts).not.toHaveBeenCalled()
   })
+
+  it('preserves remote host-twin tabs, group, and selection when local folder twin upgrades', async () => {
+    const localTab = makeUnifiedTab({
+      id: 'local-agent-tab',
+      worktreeId: OLD_WORKTREE_ID,
+      groupId: 'group-1',
+      executionHostId: 'local',
+      contentType: 'agent-session',
+      entityId: 'session-local',
+      sortOrder: 0,
+      createdAt: 100
+    })
+    const remoteTab = makeUnifiedTab({
+      id: 'remote-agent-tab',
+      worktreeId: OLD_WORKTREE_ID,
+      groupId: 'group-1',
+      executionHostId: 'ssh:remote-box',
+      contentType: 'agent-session',
+      entityId: 'session-remote',
+      sortOrder: 1,
+      createdAt: 101
+    })
+    const group = makeTabGroup({
+      id: 'group-1',
+      worktreeId: OLD_WORKTREE_ID,
+      tabOrder: [localTab.id, remoteTab.id],
+      activeTabId: remoteTab.id
+    })
+
+    const fetchReposForAllHosts = vi.fn(async () => {})
+    const fetchProjectGroupsForAllHosts = vi.fn(async () => {})
+    const fetchFolderWorkspacesForAllHosts = vi.fn(async () => {})
+    const fetchWorktreesSpy = vi.fn()
+    function fetchWorktrees(
+      repoId: string,
+      options: DirectSshWorktreeFetchOptions
+    ): Promise<HostQualifiedDetectedWorktreeResult>
+    function fetchWorktrees(repoId: string, options?: WorktreeFetchOptions): Promise<boolean>
+    function fetchWorktrees(
+      repoId: string,
+      options?: DirectSshWorktreeFetchOptions | WorktreeFetchOptions
+    ): Promise<HostQualifiedDetectedWorktreeResult | boolean> {
+      fetchWorktreesSpy(repoId, options)
+      if (options && 'directSshAuthority' in options) {
+        return initial.fetchWorktrees(repoId, options)
+      }
+      return Promise.resolve(true)
+    }
+
+    useAppStore.setState({
+      activeWorktreeId: OLD_WORKTREE_ID,
+      activeWorkspaceKey: OLD_WORKTREE_ID,
+      activeWorkspaceExecutionHostId: 'ssh:remote-box',
+      unifiedTabsByWorktree: { [OLD_WORKTREE_ID]: [localTab, remoteTab] },
+      groupsByWorktree: { [OLD_WORKTREE_ID]: [group] },
+      activeGroupIdByWorktree: { [OLD_WORKTREE_ID]: 'group-1' },
+      fetchReposForAllHosts,
+      fetchProjectGroupsForAllHosts,
+      fetchFolderWorkspacesForAllHosts,
+      fetchWorktrees
+    })
+
+    await applyMultiRepoProjectUpgradeResult({
+      upgraded: true,
+      projectId: 'proj-1',
+      repoId: 'repo-anchor',
+      migratedWorktreeIds: [[OLD_WORKTREE_ID, NEW_WORKTREE_ID]]
+    })
+
+    const next = useAppStore.getState()
+    expect(next.unifiedTabsByWorktree[NEW_WORKTREE_ID]?.map((t) => [t.id, t.worktreeId])).toEqual([
+      [localTab.id, NEW_WORKTREE_ID]
+    ])
+    expect(next.unifiedTabsByWorktree[OLD_WORKTREE_ID]?.map((t) => [t.id, t.worktreeId])).toEqual([
+      [remoteTab.id, OLD_WORKTREE_ID]
+    ])
+    expect(next.groupsByWorktree[NEW_WORKTREE_ID]?.map((g) => [g.worktreeId, g.tabOrder])).toEqual([
+      [NEW_WORKTREE_ID, [localTab.id]]
+    ])
+    expect(next.groupsByWorktree[OLD_WORKTREE_ID]?.map((g) => [g.worktreeId, g.tabOrder])).toEqual([
+      [OLD_WORKTREE_ID, [remoteTab.id]]
+    ])
+    expect(next.activeWorktreeId).toBe(OLD_WORKTREE_ID)
+    expect(next.activeWorkspaceKey).toBe(OLD_WORKTREE_ID)
+    expect(next.activeWorkspaceExecutionHostId).toBe('ssh:remote-box')
+  })
 })

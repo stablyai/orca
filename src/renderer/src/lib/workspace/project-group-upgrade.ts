@@ -1,5 +1,9 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { transitionLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-transition'
+import {
+  buildLocalFolderUpgradeRenameState,
+  hasRemoteFolderTwin
+} from '@/store/slices/worktrees/session/local-folder-upgrade-migration'
 import { useAppStore } from '@/store'
 
 export type MultiRepoProjectUpgradeResult = {
@@ -26,7 +30,14 @@ export async function applyMultiRepoProjectUpgradeResult(
         ? { executionHostId: LOCAL_EXECUTION_HOST_ID, workspaceId: newWorktreeId }
         : undefined
     )
-    appState.migrateWorktreeIdentity(oldWorktreeId, newWorktreeId)
+    const latestState = useAppStore.getState()
+    if (hasRemoteFolderTwin(latestState, oldWorktreeId)) {
+      useAppStore.setState((s) =>
+        buildLocalFolderUpgradeRenameState(s, oldWorktreeId, newWorktreeId)
+      )
+    } else {
+      appState.migrateWorktreeIdentity(oldWorktreeId, newWorktreeId)
+    }
   }
   await Promise.all([
     appState.fetchReposForAllHosts(),
