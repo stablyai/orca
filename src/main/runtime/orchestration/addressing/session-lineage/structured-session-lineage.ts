@@ -3,11 +3,18 @@
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHostScope } from '../../terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  workspaceConversationKeys,
+  type AgentSessionConversationKeys
+} from '../../../agent-session/records/agent-session-conversation-key-index'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type AgentSessionRecordReader = {
   getRecord: (sessionId: string) => AgentSessionConversationView | null
   listRecords: () => AgentSessionConversationView[]
+  /** One workspace's records in `listRecords` order, from the store's index; absent on readers without
+   *  one, which filter `listRecords`. */
+  listRecordsInWorkspace?: (workspaceId: string) => AgentSessionConversationView[]
   isSessionUnreadable?: (sessionId: string) => boolean
   /** Absent on a store that predates tab visibility; every session then counts as open. */
   getVisibleSessionTabIndex?: () => { present: boolean; sessionIds: string[] }
@@ -49,6 +56,10 @@ export function readAgentSessionRecordStore(): AgentSessionRecordReader | null {
 export function conversationRecordReader(store: {
   getConversation: AgentSessionRecordReader['getRecord']
   listConversations: AgentSessionRecordReader['listRecords']
+  conversationsKeyedBy?: (
+    keys: AgentSessionConversationKeys,
+    key: string
+  ) => AgentSessionConversationView[]
   isSessionUnreadable?: AgentSessionRecordReader['isSessionUnreadable']
   getVisibleSessionTabIndex: NonNullable<AgentSessionRecordReader['getVisibleSessionTabIndex']>
   isSessionInBackground?: AgentSessionRecordReader['isSessionInBackground']
@@ -63,10 +74,17 @@ export function conversationRecordReader(store: {
   recordStamp?: AgentSessionRecordReader['recordStamp']
   providerAliasOwner?: AgentSessionRecordReader['providerAliasOwner']
 }): AgentSessionRecordReader {
+  const keyed = store.conversationsKeyedBy
   return {
     getRecord: store.getConversation,
     isSessionUnreadable: store.isSessionUnreadable,
     listRecords: store.listConversations,
+    ...(keyed
+      ? {
+          listRecordsInWorkspace: (workspaceId: string) =>
+            keyed(workspaceConversationKeys, workspaceId)
+        }
+      : {}),
     getVisibleSessionTabIndex: store.getVisibleSessionTabIndex,
     isSessionInBackground: store.isSessionInBackground,
     ...(store.listVisibleSessionIds ? { listVisibleSessionIds: store.listVisibleSessionIds } : {}),

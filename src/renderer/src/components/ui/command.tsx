@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
 import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
@@ -15,6 +15,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useTranslate } from '@/i18n/use-translate'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
 import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
@@ -23,60 +24,47 @@ import {
   commandGroupVariants,
   commandInputVariants,
   commandItemVariants,
-  commandSeparatorVariants
+  commandSeparatorVariants,
+  commandVariants
 } from './command-list-variants'
-
-// Why outline-none: a list without a search field takes focus itself; its highlighted row shows focus.
-const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md outline-none', {
-  variants: {
-    surface: {
-      default: 'bg-popover text-popover-foreground',
-      inline: 'bg-transparent text-foreground',
-      menu: 'rounded-none bg-transparent text-foreground'
-    },
-    density: {
-      default: '',
-      // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
-      menu: '[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px]',
-      // Why: the agent picker's compact list: inset pill search over rounded 32px model rows.
-      model: [
-        '[&_[cmdk-group]]:p-1',
-        '[&_[cmdk-item]]:h-8 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
-      ],
-      // Why: the in-chat switcher's full-bleed 36px square rows matching the approved mock.
-      switcher:
-        'rounded-none [&_[cmdk-group]]:p-0 [&_[cmdk-item]]:h-9 [&_[cmdk-item]]:cursor-pointer [&_[cmdk-item]]:gap-2 [&_[cmdk-item]]:rounded-none [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px] [&_[cmdk-item]]:leading-[18.57px]',
-      // Why: a flat launcher card (split-pane landing): field on a divider over a fixed-height list of 36px rows.
-      card: [
-        'rounded-[12px] border border-border',
-        // Field height, list padding, list height (5 rows + padding) and field inset (list padding + row px, so icons align) move as one set.
-        '[&_[data-cmdk-input-wrapper]]:h-10 [&_[cmdk-list]]:p-2 [&_[cmdk-list]]:h-[196px] [&_[data-cmdk-input-wrapper]]:px-[18px]',
-        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]>svg]:mr-0 [&_[data-cmdk-input-wrapper]>svg]:opacity-80',
-        '[&_[cmdk-input]]:h-full [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:leading-none [&_[cmdk-input]]:text-ellipsis [&_[cmdk-group]]:p-0',
-        '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-[7px] [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0'
-      ]
-    }
-  },
-  compoundVariants: [
-    {
-      density: 'menu',
-      className:
-        '[&_[cmdk-empty]]:text-[12px] [&_[cmdk-input-wrapper]_svg]:size-3.5 [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-[12px] [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:leading-[17px] [&_[cmdk-item]]:font-[450]'
-    }
-  ],
-  defaultVariants: { surface: 'default', density: 'default' }
-})
+import { nonLatinCmdkVimLetter } from './command-vim-keys'
 
 export function Command({
   className,
   surface,
   density,
+  vimBindings = true,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive> & VariantProps<typeof commandVariants>) {
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(commandVariants({ surface, density }), className)}
+      vimBindings={vimBindings}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (!vimBindings || event.defaultPrevented || isImeCompositionKeyDown(event)) {
+          return
+        }
+        const letter = nonLatinCmdkVimLetter(event)
+        if (!letter) {
+          return
+        }
+        event.preventDefault()
+        // cmdk only reads Latin letters in `key`, so replay the press as the Ctrl+letter a Latin layout sends,
+        // from the original target so text-field shortcut policies still see the focused input.
+        event.target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: letter,
+            code: event.code,
+            ctrlKey: true,
+            repeat: event.repeat,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }}
       {...props}
     />
   )

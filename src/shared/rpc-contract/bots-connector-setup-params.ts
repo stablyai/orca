@@ -114,6 +114,14 @@ const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_
 export const BotTelegramStartPairing = lazyZodSchema(() =>
   z.object({ botId: Id, replaceTelegramBotId: TelegramNumericId.optional() })
 )
+/** A pasted @BotFather token; it goes only to Telegram and this host's own credential store. */
+export const BotTelegramConnectToken = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    token: z.string().trim().min(1).max(200),
+    replaceTelegramBotId: TelegramNumericId.optional()
+  })
+)
 export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
 export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
 export const BotTelegramPeople = lazyZodSchema(() =>

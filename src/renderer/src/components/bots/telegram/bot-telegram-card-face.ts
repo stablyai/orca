@@ -11,6 +11,7 @@ export type TelegramCardKind =
   | 'privacy-on'
   | 'conflict'
   | 'auth-error'
+  | 'unclaimed'
   | 'disconnected'
   | 'loading'
 
@@ -107,6 +108,19 @@ export function telegramCardFace(link: BotTelegramLink, view: BotTelegramView): 
       description,
       status: {
         label: translate('bots.telegram.card.disconnected', 'Disconnected'),
+        tone: 'attention'
+      },
+      live
+    }
+  }
+  // Connected by token and nobody has sent its pair code yet: it answers no one.
+  if (!live.ownerTelegramUserId) {
+    return {
+      kind: 'unclaimed',
+      handle,
+      description,
+      status: {
+        label: translate('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code'),
         tone: 'attention'
       },
       live

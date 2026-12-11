@@ -7,6 +7,7 @@ import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-o
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
+import { createPierreHighlightsCoreAliasPlugin } from './config/build-plugins/pierre-highlights-core-alias'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import {
   ignoreIneffectiveDynamicImport,
@@ -33,7 +34,9 @@ export default defineConfig({
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
-    createInlinedWasmAssetsPlugin(),
+    // The 6.5 KB emitter stays inlined: a .wasm loader needs a top-level await, which splits every renderer chunk.
+    createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
+    createPierreHighlightsCoreAliasPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {

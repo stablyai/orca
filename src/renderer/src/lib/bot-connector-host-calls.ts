@@ -32,6 +32,7 @@ import type {
 } from '../../../shared/connector-bot-discord-contract'
 import type {
   ConnectorTelegramCheckPrivacyResult,
+  ConnectorTelegramClaimResult,
   ConnectorTelegramDiagnosticsResult,
   ConnectorTelegramFinishConnectResult,
   ConnectorTelegramPairingPollResult,
@@ -204,6 +205,10 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
         'bots.telegram.clearWebhookAndConnect',
         args
       ),
+    connectToken: (args: { botId: string; token: string; replaceTelegramBotId?: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.connectToken', args),
+    claimState: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.claimState', args),
     checkPrivacy: (args: { telegramBotId: string }) =>
       call<ConnectorTelegramCheckPrivacyResult>(hostId, 'bots.telegram.checkPrivacy', args),
     retry: (args: { telegramBotId: string }) =>

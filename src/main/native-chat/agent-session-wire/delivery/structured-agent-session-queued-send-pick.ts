@@ -117,8 +117,7 @@ export function queuedSendOptions(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** Interrupt & send on a pick ends the running turn only when the drain would hand this card over
- *  next; behind another card, an edit, a pause or a send the agent still owes, it would not. */
+/** The running turn a pick may end: only when the drain would hand this card over next. */
 export async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
@@ -132,8 +131,7 @@ export async function turnToInterrupt(
   return next?.messageId === row.messageId ? work.activeTurnId() : null
 }
 
-/** A turn-only interrupt writes no Stop, so no pause holds the pick when the turn ends. Without
- *  one the pick keeps waiting for the turn to end, as before. */
+/** A turn-only interrupt writes no Stop, so no pause holds the pick once the turn ends. */
 export function interruptTurnForPick(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,

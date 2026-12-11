@@ -1,5 +1,9 @@
 // Shared host/command/plan notice presentation: desktop translates the copy; mobile renders it directly.
 
+import {
+  readAutomaticSwitchMove,
+  type AutomaticSwitchMove
+} from '../../../agent-session/journal/automatic-switch-note'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
@@ -69,6 +73,7 @@ export type NativeChatNoticeLook =
       toModel?: string
     }
   /** Laid out in columns, so drawn in monospace. */
+  | ({ kind: 'automatic-switch' } & AutomaticSwitchMove)
   | { kind: 'command-output' }
   /** The host's line in the reader's words, drawn faint. */
   | { kind: 'host-status'; presentation: AgentSessionHostStatusPresentation }
@@ -109,7 +114,11 @@ export function nativeChatNoticeBlock(
   )
 }
 
-export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoticeLook {
+/** `messageId` is the row's journal item id; an Orca automatic-switch move reads from it. */
+export function nativeChatNoticeLook(
+  block: NativeChatTextBlock,
+  messageId?: string
+): NativeChatNoticeLook {
   const { presentation } = block
   if (presentation === 'compaction') {
     return { kind: 'compaction', failure: null, ...block.compaction }
@@ -137,6 +146,10 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       toAgent: block.harnessSwitch.toAgent,
       ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
     }
+  }
+  const move = readAutomaticSwitchMove(messageId, block.text)
+  if (move) {
+    return { kind: 'automatic-switch', ...move }
   }
   if (presentation === 'command-output') {
     return { kind: 'command-output' }
