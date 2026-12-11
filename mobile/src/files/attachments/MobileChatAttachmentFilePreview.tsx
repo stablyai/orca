@@ -117,7 +117,8 @@ function MobileChatAttachmentFilePreview({
       for await (const range of attachmentBase64Ranges(
         (request) => read(request, controller.signal),
         path,
-        AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+        { concurrency: 2, slowRangeMs: 4_000 }
       )) {
         const bytes = decodeCanonicalBase64Bytes(range.base64)
         if (!bytes) {
@@ -147,7 +148,14 @@ function MobileChatAttachmentFilePreview({
     })().then(
       (size) =>
         !controller.signal.aborted && setState({ status: 'ready', uri: sink.finish(), size }),
-      (error: unknown) => !controller.signal.aborted && setState({ status: 'error', error })
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setState({ status: 'error', error })
+          // Releases the collected bytes and the waiter of a range still in flight.
+          controller.abort()
+          sink.dispose()
+        }
+      }
     )
     return () => {
       controller.abort()
