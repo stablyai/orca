@@ -4429,6 +4429,11 @@
       "showLinked_other": "Show {{count}} linked reviews and tasks"
     }
   },
+  "workspaceCleanup": {
+    "setup": {
+      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>."
+    }
+  },
   "workspaceDeletion": {
     "branchRefusal": {
       "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
