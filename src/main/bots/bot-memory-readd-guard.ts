@@ -7,6 +7,7 @@ import { botMemoryDate, parseBotMemoryFacts } from '../../shared/bot-memory-line
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
+import type { BotMemoryTurnKeepOut } from './bot-memory-file'
 import { keyWords, lineCoverage, lineWords, wordSimilarity } from './bot-memory-line-words'
 import { ownerTypedWords, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { ownerChatLines, TIDY_UP_ARCHIVE } from './bot-memory-tidy-up'
@@ -79,16 +80,19 @@ export async function readdGuard(
  *  from a copy the agent read before (their removal is in history), then what `guard` keeps out of
  *  the rest. */
 export function turnEndKeepOut(
-  record: Pick<BotMemoryRecord, 'removedSince'>,
+  record: Pick<BotMemoryRecord, 'removedSince' | 'exactRemovalsSince'>,
   { botId }: { botId: string },
   version: number,
   guard: ((added: string[]) => Promise<string[]>) | undefined
-): (added: string[]) => Promise<string[]> {
-  return async (added) => {
-    const removed = record.removedSince(botId, version, added)
-    const out = new Set(removed)
-    const rest = added.filter((line) => !out.has(line))
-    return [...removed, ...(guard && rest.length > 0 ? await guard(rest) : [])]
+): BotMemoryTurnKeepOut {
+  return {
+    exact: record.exactRemovalsSince(botId, version),
+    words: async (added) => {
+      const removed = record.removedSince(botId, version, added)
+      const out = new Set(removed)
+      const rest = added.filter((line) => !out.has(line))
+      return [...removed, ...(guard && rest.length > 0 ? await guard(rest) : [])]
+    }
   }
 }
 

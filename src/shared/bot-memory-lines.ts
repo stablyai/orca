@@ -144,10 +144,18 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
 }
 
 /** A fact line, and the non-blank line it followed (null: the top of the file). */
-export type BotMemoryLine = { line: string; after: string | null }
+export type BotMemoryLine = {
+  line: string
+  after: string | null
+  ending?: '\n' | '\r\n' | ''
+}
 
 /** What a write did to MEMORY.md's facts, by their words: dates, marks and spacing aside. */
-export type BotMemoryChange = { added: BotMemoryLine[]; removed: BotMemoryLine[] }
+export type BotMemoryChange = {
+  added: BotMemoryLine[]
+  removed: BotMemoryLine[]
+  match?: 'exact-line'
+}
 
 export function isEmptyBotMemoryChange(change: BotMemoryChange): boolean {
   return change.added.length === 0 && change.removed.length === 0

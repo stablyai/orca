@@ -11,10 +11,18 @@ import {
   botMemoryLineKey,
   dropBotMemoryFact,
   isEmptyBotMemoryChange,
-  mergeBotMemoryChanges,
-  tagBotMemoryChanges
+  mergeBotMemoryChanges
 } from '../../shared/bot-memory-lines'
-import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
+import {
+  canUndoBotMemoryHistoryRow,
+  type BotMemoryAuthor
+} from '../../shared/bots/bot-memory-history'
+import {
+  applyExactBotMemoryChange,
+  exactBotMemoryChange,
+  exactBotMemoryForget,
+  undoExactBotMemoryChange
+} from '../../shared/bot-memory-exact-lines'
 import type { BotHomeFilesystem } from './bot-home'
 import {
   type BotMemoryHistory,
@@ -48,7 +56,8 @@ const unknownRecord = (text: string | null): Recorded => ({
 
 /** A line as written, spacing aside: a copy read before its removal holds it so, where a fact
  *  written again since (dated anew, say) differs. */
-const removalKey = (line: string): string => line.replace(/\s+/g, ' ').trim()
+const removalKey = (line: string, exact = false): string =>
+  exact ? `exact:${line}` : `words:${line.replace(/\s+/g, ' ').trim()}`
 
 /** The record as `text`, a new version written by `writer`. */
 function commit(entry: Recorded, text: string | null, writer: string): void {
@@ -58,9 +67,13 @@ function commit(entry: Recorded, text: string | null, writer: string): void {
 }
 
 /** Notes `lines` as taken out at the record's version. */
-function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemoryLine[]): void {
+function noteRemoved(
+  { removedAt, version }: Recorded,
+  lines: readonly BotMemoryLine[],
+  exact: boolean
+): void {
   for (const { line } of lines) {
-    const key = removalKey(line)
+    const key = removalKey(line, exact)
     removedAt.delete(key)
     removedAt.set(key, version)
   }
@@ -121,9 +134,13 @@ export function createBotMemoryRecord(
     botId: string,
     folder: string,
     by: BotMemoryAuthor,
-    make: (file: string, record: string | null) => BotMemoryChange | Promise<BotMemoryChange>,
+    make: (
+      file: string,
+      record: string | null
+    ) => BotMemoryChange | null | Promise<BotMemoryChange | null>,
     beforeWrite?: (made: BotMemoryChange) => Promise<void>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    filePolicy?: { strictRead?: boolean; requireExisting?: boolean }
   ): Promise<BotMemoryChange> => {
     signal?.throwIfAborted()
     const path = join(folder, 'MEMORY.md')
@@ -135,24 +152,45 @@ export function createBotMemoryRecord(
         let unreadable = false
         for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
           signal?.throwIfAborted()
-          const current = await fs.readText(path)
+          const current = await fs.readText(
+            path,
+            filePolicy?.strictRead ? { strict: true } : undefined
+          )
           signal?.throwIfAborted()
+          if (current === null && filePolicy?.requireExisting) {
+            return undefined
+          }
           const base = current ?? ''
           const asked = await make(base, text)
           signal?.throwIfAborted()
-          const next = applyBotMemoryChange(base, asked)
-          const recorded = text === null ? next : applyBotMemoryChange(text, asked)
+          if (asked === null) {
+            return undefined
+          }
+          const exact = asked.match === 'exact-line'
+          const apply = exact ? applyExactBotMemoryChange : applyBotMemoryChange
+          const diff = exact ? exactBotMemoryChange : botMemoryChange
+          const next = apply(base, asked)
+          if (exact && next === current) {
+            return undefined
+          }
+          const recorded = text === null ? next : apply(text, asked)
           unreadable = current === null
-          const fromFile = botMemoryChange(base, next)
+          const fromFile = diff(base, next)
           await beforeWrite?.(fromFile)
           signal?.throwIfAborted()
           const wrote =
             current === null
               ? await fs.writeText(path, next, { exclusive: true })
-              : next === current || (await fs.replaceText(path, current, next))
+              : next === current ||
+                (await fs.replaceText(
+                  path,
+                  current,
+                  next,
+                  exact ? { requireChange: true } : undefined
+                ))
           if (wrote) {
-            const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            made = mergeBotMemoryChanges(fromFile, fromRecord)
+            const fromRecord = text === null ? NO_CHANGE : diff(text, recorded)
+            made = exact ? fromFile : mergeBotMemoryChanges(fromFile, fromRecord)
             if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
               // Both wordings, where the file's and the record's differ (a source tag dropped).
@@ -162,7 +200,7 @@ export function createBotMemoryRecord(
                 // had, or a launch read that landed it meanwhile): a turn starting after it may
                 // add the line again.
                 commit(owner, recorded, writer ?? '')
-                noteRemoved(owner, removed)
+                noteRemoved(owner, removed, exact)
               }
             }
             return recorded
@@ -210,6 +248,13 @@ export function createBotMemoryRecord(
       const anew = new Set(lines.filter((line) => !backSet.has(line)).map(factOf))
       return back.filter((line) => !anew.has(factOf(line)))
     },
+    /** Exact removals never widen to a sibling whose date, source or spacing differs. */
+    exactRemovalsSince: (botId: string, version: number): ReadonlySet<string> =>
+      new Set(
+        [...(bots.get(botId)?.removedAt ?? [])]
+          .filter(([key, at]) => key.startsWith('exact:') && at > version)
+          .map(([key]) => key.slice('exact:'.length))
+      ),
     after,
     change,
     noted,
@@ -223,8 +268,21 @@ export function createBotMemoryRecord(
       botId: string,
       folder: string,
       fact: string,
-      by: BotMemoryAuthor
+      by: BotMemoryAuthor,
+      options?: { exactLine?: boolean }
     ): Promise<boolean> => {
+      if (options?.exactLine) {
+        const made = await change(
+          botId,
+          folder,
+          by,
+          (file, record) => exactBotMemoryForget(file, record, fact),
+          undefined,
+          undefined,
+          { strictRead: true, requireExisting: true }
+        )
+        return made.removed.length > 0
+      }
       const made = await change(botId, folder, by, (file, record) => ({
         added: [],
         removed: [file, record ?? ''].flatMap(
@@ -236,37 +294,47 @@ export function createBotMemoryRecord(
     /** Puts back what history row `id` changed, leaving alone any fact a later change touched or
      *  that is gone; false when nothing was left to undo. */
     undo: async (botId: string, folder: string, id: string): Promise<boolean> => {
-      const made = await change(botId, folder, { kind: 'undo', of: id }, async (file, record) => {
-        // Read on the bot's queue, so the changes queued ahead of this Undo count as later.
-        const rows = await history.list(botId)
-        const index = rows.findIndex((entry) => entry.id === id)
-        const row = rows[index]
-        if (!row?.undoable) {
-          throw new Error('This change can’t be undone.')
-        }
-        const later = new Set(
-          rows
-            .slice(0, index)
-            // Orca holding the record against a write (a line put back or kept out) is no change.
-            .filter(({ by }) => by.kind !== 'kept')
-            .flatMap(({ change: { added, removed } }) =>
+      const made = await change(
+        botId,
+        folder,
+        { kind: 'undo', of: id },
+        async (file, record) => {
+          // Read on the bot's queue, so the changes queued ahead of this Undo count as later.
+          const rows = await history.list(botId)
+          const index = rows.findIndex((entry) => entry.id === id)
+          const row = rows[index]
+          if (!row || !canUndoBotMemoryHistoryRow(row)) {
+            throw new Error('This change can’t be undone.')
+          }
+          // Holding the record against a write is not a later user or bot edit.
+          const laterRows = rows.slice(0, index).filter(({ by }) => by.kind !== 'kept')
+          if (row.change.match === 'exact-line') {
+            return undoExactBotMemoryChange(row, laterRows, file, record)
+          }
+          const later = new Set(
+            laterRows.flatMap(({ change: { added, removed } }) =>
               [...added, ...removed].map(botMemoryLineKey)
             )
-        )
-        const present = new Set([...botMemoryFactKeys(file), ...botMemoryFactKeys(record ?? '')])
-        const live = row.change.added.filter(
-          (line) => present.has(botMemoryLineKey(line) ?? '') && !later.has(botMemoryLineKey(line))
-        )
-        // An edit whose new words were changed since or are gone was superseded: the old words
-        // stay out.
-        const superseded = live.length < row.change.added.length
-        return {
-          added: superseded
-            ? []
-            : row.change.removed.filter((line) => !later.has(botMemoryLineKey(line))),
-          removed: live
-        }
-      })
+          )
+          const present = new Set([...botMemoryFactKeys(file), ...botMemoryFactKeys(record ?? '')])
+          const live = row.change.added.filter(
+            (line) =>
+              present.has(botMemoryLineKey(line) ?? '') && !later.has(botMemoryLineKey(line))
+          )
+          // An edit whose new words were changed since or are gone was superseded: the old words
+          // stay out.
+          const superseded = live.length < row.change.added.length
+          return {
+            added: superseded
+              ? []
+              : row.change.removed.filter((line) => !later.has(botMemoryLineKey(line))),
+            removed: live
+          }
+        },
+        undefined,
+        undefined,
+        { strictRead: true }
+      )
       return !isEmptyBotMemoryChange(made)
     },
     removed: (botId: string): void => {
@@ -278,42 +346,7 @@ export function createBotMemoryRecord(
   }
 }
 
-/** A chat's turn end: puts back the facts a write lost since the record's `before` (a fact leaves
- *  only through a change the record makes) and marks those written, onto the file only as it still
- *  is; what it put back. Null when it can't read the file or every try lost to another write, so the
- *  record stays and the next turn end tries again. */
-export async function tagBotMemoryFile(
-  fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText'>,
-  folder: string,
-  before: string,
-  /** Read only when the file has a fact `before` lacks: the only line a label marks. */
-  label: () => Promise<string | null>,
-  /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
-   *  absent while the record doesn't know the file, when every line reads as new. */
-  keepOut?: (added: string[]) => Promise<string[]>
-): Promise<{ text: string; kept: BotMemoryChange } | null> {
-  const path = join(folder, 'MEMORY.md')
-  for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
-    const current = await fs.readText(path)
-    if (current === null) {
-      return null
-    }
-    const lost = botMemoryChange(before, current).removed
-    const restored = applyBotMemoryChange(current, { added: lost, removed: [] })
-    const fresh = botMemoryChange(before, restored).added
-    const out = keepOut && fresh.length > 0 ? await keepOut(fresh.map(({ line }) => line)) : []
-    const kept = applyBotMemoryChange(restored, {
-      added: [],
-      removed: out.map((line) => ({ line, after: null }))
-    })
-    const added = fresh.length > out.length
-    const tagged = tagBotMemoryChanges(before, kept, added ? await label() : null)
-    if (tagged === current || (await fs.replaceText(path, current, tagged))) {
-      return { text: tagged, kept: botMemoryChange(current, kept) }
-    }
-  }
-  return null
-}
+export { tagBotMemoryFile } from './bot-memory-file'
 
 /** The host's record, with history in Orca's data folder. */
 export function hostBotMemoryRecord(

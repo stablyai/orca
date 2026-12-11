@@ -6,7 +6,11 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const BOT_MEMORY_HISTORY_DAYS = 90
 
 const BotMemoryLineSchema = lazyZodSchema(() =>
-  z.object({ line: z.string(), after: z.string().nullable() })
+  z.object({
+    line: z.string(),
+    after: z.string().nullable(),
+    ending: z.enum(['\n', '\r\n', '']).optional()
+  })
 )
 
 export const BotMemoryAuthorSchema = lazyZodSchema(() =>
@@ -35,15 +39,22 @@ export const BotMemoryHistoryRowSchema = lazyZodSchema(() =>
     by: BotMemoryAuthorSchema,
     change: z.object({
       added: z.array(BotMemoryLineSchema),
-      removed: z.array(BotMemoryLineSchema)
+      removed: z.array(BotMemoryLineSchema),
+      match: z.literal('exact-line').optional()
     }),
     /** False when a line held something secret-looking: the row keeps it redacted, so Undo would
      *  write the redaction. */
-    undoable: z.boolean()
+    undoable: z.boolean(),
+    // Older hosts must not undo an exact change using their word-based matching.
+    exactUndoable: z.boolean().optional()
   })
 )
 
 export type BotMemoryHistoryRow = z.infer<typeof BotMemoryHistoryRowSchema>
+
+export function canUndoBotMemoryHistoryRow(row: BotMemoryHistoryRow): boolean {
+  return row.change.match === 'exact-line' ? row.exactUndoable === true : row.undoable
+}
 
 /** A row as Settings shows it, with the chat it came from named. */
 export type BotMemoryHistoryView = BotMemoryHistoryRow & { chat: string | null }

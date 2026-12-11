@@ -99,17 +99,23 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!fact) {
       throw new RuntimeClientError('invalid_argument', 'Missing --fact')
     }
+    const exact = flags.has('exact-line')
+    if (typeof flags.get('exact-line') === 'string') {
+      throw new RuntimeClientError('invalid_argument', '--exact-line takes no value')
+    }
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<{ forgot: boolean }>(client, 'bots.memory.forget', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
-      fact
+      ...(exact ? { exactLine: fact } : { fact })
     })
     if (!result.result.forgot) {
       throw new RuntimeClientError(
-        'invalid_argument',
-        'No line in MEMORY.md states that fact. Pass its words as the line has them.'
+        exact ? 'not_found' : 'invalid_argument',
+        exact
+          ? 'That exact fact line is not in MEMORY.md. Nothing changed.'
+          : 'No line in MEMORY.md states that fact. Pass its words as the line has them.'
       )
     }
     printResult(result, json, () => 'Forgot it.')
