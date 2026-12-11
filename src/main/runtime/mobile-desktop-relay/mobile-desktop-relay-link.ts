@@ -29,8 +29,10 @@ export type RelayedPhone = {
   deviceId: string
   deviceToken: string
   clientCapabilities: () => readonly RuntimeCapability[]
-  reply: (frame: string) => void
+  reply: (frame: string, method?: string) => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
+  /** False once its socket closed: a call still being routed then never opens a link. */
+  connected?: () => boolean
 }
 
 export class RelayLink {
@@ -39,6 +41,10 @@ export class RelayLink {
   readonly opened: Promise<OpenedRelayLink>
   readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
   readonly pendingGenerations = new PendingRelayedGenerationRegistry()
+  /** A runtime client's binary channels this link carries (relayed-binary-lanes.ts). */
+  readonly channels = new Set<number>()
+  /** The host socket once open: client channel frames are sent on it as they arrive. */
+  socket: RemoteRuntimePassthroughSocket | null = null
 
   constructor(
     readonly environmentId: string,
@@ -48,6 +54,12 @@ export class RelayLink {
   ) {
     this.replies = new RelayedPhoneReplies(allocateStreamId)
     this.opened = open(this)
+    this.opened.then(
+      ({ socket }) => {
+        this.socket = socket
+      },
+      () => {}
+    )
   }
 
   /** Whether this link's preparation has returned, fixing the pairing it opens on: a re-pair after

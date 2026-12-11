@@ -38,7 +38,8 @@ export function BrowserPageChromeHeader({
   markupCancel,
   shareableArtifactFile,
   currentBrowserUrl,
-  onOpenExternal,
+  liveBrowserUrl,
+  resolveOpenExternal,
   isBlankTab,
   resourceNotice,
   setResourceNotice
@@ -65,7 +66,8 @@ export function BrowserPageChromeHeader({
   markupCancel: () => void
   shareableArtifactFile: ShareableBrowserArtifactFile | null
   currentBrowserUrl: string
-  onOpenExternal: (() => void) | null
+  liveBrowserUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
   isBlankTab: boolean
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | null) => void
@@ -109,7 +111,7 @@ export function BrowserPageChromeHeader({
         onOpenFind={onOpenFind}
         shareableArtifactFile={shareableArtifactFile}
         currentBrowserUrl={currentBrowserUrl}
-        onOpenExternal={onOpenExternal}
+        onOpenExternal={resolveOpenExternal(liveBrowserUrl)}
       />
       <BrowserPageDownloadList
         visibleDownloads={nav.visibleDownloads}
@@ -119,7 +121,8 @@ export function BrowserPageChromeHeader({
       />
       <BrowserPageChromeBanners
         browserPageId={browserTab.id}
-        onOpenExternal={onOpenExternal}
+        pageUrl={liveBrowserUrl}
+        resolveOpenExternal={resolveOpenExternal}
         showGrabBanner={false}
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}

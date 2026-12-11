@@ -137,7 +137,9 @@ export function buildForwardProcessSshArgs(
     ...options,
     loopbackRoute: undefined,
     suppressOrcaControlMaster: true,
-    disableControlMaster: true
+    disableControlMaster: true,
+    // Why: a forward over a silently dropped link keeps accepting connections that never complete.
+    keepAlive: true
   })
 }
 

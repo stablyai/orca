@@ -64,7 +64,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
-          'Temporary workspaces a bot created, once its work is finished and nothing local would be lost.'
+          'Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.'
         ),
         keywords: [
           ...cleanupKeywords(),
@@ -156,7 +156,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.protection.keepIgnoredFilesDescription',
-          "Files like .env and local config can't be recovered. node_modules and build output don't count."
+          "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count."
         ),
         keywords: [
           ...translateSearchKeyword(

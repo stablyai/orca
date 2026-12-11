@@ -2,6 +2,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import { openRemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { relayedPhoneCapabilities } from './relayed-phone-frames'
+import { relayedHostBinary } from './relayed-binary-lanes'
 import {
   relayedPhoneKey,
   unavailable,
@@ -31,13 +32,13 @@ export async function openRelayedPhoneSocket(
       ),
       {
         onText: (plaintext) => {
-          const frame = link.replies.text(plaintext)
-          if (frame !== null) {
-            link.phone.reply(frame)
+          const reply = link.replies.text(plaintext)
+          if (reply !== null) {
+            link.phone.reply(reply.frame, reply.method)
           }
         },
         onBinary: (bytes) => {
-          const frame = link.replies.binary(bytes)
+          const frame = relayedHostBinary(link, bytes)
           if (frame) {
             link.phone.sendBinary(frame)
           }

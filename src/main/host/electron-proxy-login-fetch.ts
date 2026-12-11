@@ -1,27 +1,7 @@
 import { Readable, Writable } from 'node:stream'
 import { net, type Session } from 'electron'
 import { getElectronProxyCredentialsForChallenge } from '../network/electron-proxy-credentials'
-
-const NULL_BODY_STATUSES = [101, 204, 205, 304]
-
-// Pull-driven so an unread body keeps backpressure on the native response.
-function toWebBody(response: Readable): ReadableStream<Uint8Array> {
-  const chunks: AsyncIterator<Uint8Array> = response[Symbol.asyncIterator]()
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await chunks.next()
-      if (done) {
-        controller.close()
-      } else {
-        controller.enqueue(value)
-      }
-    },
-    cancel() {
-      // Destroy directly: iterator return() would queue behind a pending read on a stalled body.
-      response.destroy()
-    }
-  })
-}
+import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
@@ -86,8 +66,7 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
         for (const [key, value] of Object.entries(response.headers)) {
           headers.set(key, Array.isArray(value) ? value.join(', ') : value)
         }
-        const bodyless =
-          NULL_BODY_STATUSES.includes(response.statusCode) || request.method === 'HEAD'
+        const bodyless = NULL_BODY_STATUSES.has(response.statusCode) || request.method === 'HEAD'
         resolve(
           new Response(bodyless ? null : toWebBody(response), {
             headers,

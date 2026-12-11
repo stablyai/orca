@@ -2,10 +2,14 @@ import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
-import { shutdownSharedRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
+import {
+  configureDetachedRustPtyHost,
+  shutdownSharedRustPtyHostClient
+} from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -24,6 +28,7 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
+import { readSystemBootId } from '../system/system-boot'
 import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
@@ -53,9 +58,15 @@ async function main(): Promise<void> {
     logFilePath
   } = parseArgs(process.argv.slice(2))
   const startedAtMs = Date.now() - process.uptime() * 1000
+  // Detached orca-terminal-host lives alongside daemon endpoints so PTYs survive JS daemon upgrades.
+  configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
-  const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId()
+  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
@@ -192,19 +203,27 @@ async function main(): Promise<void> {
     ...(entryPath ? { entryPath } : {}),
     ...(appVersion ? { appVersion } : {}),
     ...(spawnerExecPath ? { spawnerExecPath } : {}),
-    ...(pidPath && launchNonce
+    ...(launchNonce
       ? {
-          publishEndpointOwnership: () =>
-            publishDaemonPidFile(pidPath, {
+          publishEndpointOwnership: (targetPidPath?: string) => {
+            const effectivePidPath = targetPidPath || pidPath
+            if (!effectivePidPath) {
+              return
+            }
+            const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
+            publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
+              ...(bootId ? { bootId } : {}),
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),
+              ...(rebound ? { launchSocketPath: socketPath, launchTokenPath: tokenPath } : {}),
               // Record actual cgroup membership rather than unverified launcher intent.
               cgroupUnit: detectOwnCgroupScopeUnit(),
               processCeiling,
               launchNonce
             })
+          }
         }
       : {}),
     log: daemonLog,

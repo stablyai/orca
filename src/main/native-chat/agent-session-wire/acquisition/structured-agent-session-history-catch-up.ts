@@ -145,7 +145,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
             kind: 'history-catch-up',
             expectedCursor,
             expectedItems: plan.expectedItems ?? [],
-            mutations: plan.mutations,
+            serializedMutations: plan.serializedMutations,
             permit,
             deadline
           }
@@ -221,7 +221,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       if (outcome !== 'committed') {
         return outcome
       }
-      wrote ||= plan.mutations.length > 0
+      wrote ||= plan.serializedMutations.length > 0
     }
     return wrote ? 'committed' : 'checked'
   } catch (error) {

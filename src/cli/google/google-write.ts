@@ -10,11 +10,14 @@ import type {
 import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
 import { splitAddresses } from '../../shared/google/email-address-list'
+import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -32,10 +35,37 @@ import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
 
-/** A repeatable flag whose values may also be comma-separated: --to a@x.com,b@x.com --to c@x.com.
- *  Commas inside a quoted name ("Lee, Sam" <s@x.com>) stay. */
-function list(flags: Flags, name: string): string[] {
-  return getRepeatedStringFlag(flags, name).flatMap((value) => splitAddresses(value))
+/** Each value of a repeatable flag may also be comma-separated, split by `split`. */
+function splitValues(name: string, values: string[], split: (value: string) => string[]): string[] {
+  return values.flatMap((value) => {
+    const entries = split(value)
+    // An empty list reads as "flag not given", so a draft revision would keep the old recipients.
+    if (entries.length === 0) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--${name} "${value}" doesn't list anything.`
+      )
+    }
+    return entries
+  })
+}
+
+/** Address flags only: --to a@x.com,b@x.com --to c@x.com. Commas inside a quoted name
+ *  ("Lee, Sam" <s@x.com>) stay, and a group (`Team: a@x.com, b@x.com;`) gives its mailboxes. */
+function addressList(flags: Flags, name: string): string[] {
+  return splitValues(name, getRepeatedStringFlag(flags, name), splitAddresses)
+}
+
+/** Label names aren't addresses, so a colon (`Work: Urgent`) stays part of the name. */
+function labelList(flags: Flags, name: string): string[] {
+  // Keep empty values (an unset variable) so they fail instead of silently labelling less.
+  const values = getOptionalStringFlagAllowingEmpty(flags, name)?.split(REPEATED_FLAG_SEPARATOR)
+  return splitValues(name, values ?? [], (value) =>
+    value
+      .split(',')
+      .map((label) => label.trim())
+      .filter(Boolean)
+  )
 }
 
 function optional(flags: Flags, names: string[]): Record<string, string> {
@@ -47,6 +77,12 @@ function optional(flags: Flags, names: string[]): Record<string, string> {
   )
 }
 
+/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
+function calendarTarget(flags: Flags): { calendar?: string } {
+  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
+  return calendar === undefined ? {} : { calendar }
+}
+
 const on = (flags: Flags, name: string) => flags.get(name) === true
 
 /** The flags every event write shares. */
@@ -54,9 +90,11 @@ async function eventFields(flags: Flags, cwd: string) {
   const body = await readTextOrFileFlag(flags, cwd, 'body', false)
   return {
     ...googleCallParams(flags),
-    ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
+    ...calendarTarget(flags),
+    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
-    with: list(flags, 'with'),
+    with: addressList(flags, 'with'),
+    ...(on(flags, 'all-day') ? { allDay: true } : {}),
     ...(on(flags, 'meet') ? { meet: true } : {}),
     notify: !on(flags, 'no-notify')
   }
@@ -78,8 +116,11 @@ async function modify(
 export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'gmail draft': async ({ flags, client, json, cwd }) => {
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
-    const draft = getOptionalStringFlag(flags, 'draft')
-    if (body === undefined && !draft) {
+    // An empty ref (an unset shell variable) must fail, not fall through to a brand-new draft.
+    const draft = getPresentStringFlag(flags, 'draft')
+    const forward = getPresentStringFlag(flags, 'forward')
+    const replyTo = getPresentStringFlag(flags, 'reply-to')
+    if (body === undefined && draft === undefined) {
       throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
     }
     const attachments: { name: string; data: string }[] = []
@@ -95,13 +136,13 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     }
     const params = {
       ...googleCallParams(flags),
-      to: list(flags, 'to'),
-      cc: list(flags, 'cc'),
-      bcc: list(flags, 'bcc'),
-      ...optional(flags, ['subject', 'forward', 'draft']),
-      ...(getOptionalStringFlag(flags, 'reply-to')
-        ? { replyTo: getOptionalStringFlag(flags, 'reply-to') }
-        : {}),
+      to: addressList(flags, 'to'),
+      cc: addressList(flags, 'cc'),
+      bcc: addressList(flags, 'bcc'),
+      ...optional(flags, ['subject']),
+      ...(draft === undefined ? {} : { draft }),
+      ...(forward === undefined ? {} : { forward }),
+      ...(replyTo === undefined ? {} : { replyTo }),
       ...(on(flags, 'reply-all') ? { replyAll: true } : {}),
       ...(body === undefined ? {} : { body }),
       attachments
@@ -125,17 +166,16 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   },
   'gmail archive': (context) => modify(context, { add: [], remove: ['inbox'] }, 'archived'),
   'gmail mark-read': (context) => modify(context, { add: [], remove: ['unread'] }, 'marked read'),
-  'gmail label': (context) =>
+  'gmail label': async (context) =>
     modify(
       context,
-      { add: list(context.flags, 'add'), remove: list(context.flags, 'remove') },
+      { add: labelList(context.flags, 'add'), remove: labelList(context.flags, 'remove') },
       'labelled'
     ),
   'calendar create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['where', 'repeat']),
-      ...(on(flags, 'all-day') ? { allDay: true } : {})
+      ...optional(flags, ['where', 'repeat'])
     })
     printResult(result, json, formatCalendarWrite)
   },
@@ -144,7 +184,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ...(await eventFields(flags, cwd)),
       where: getOptionalStringFlagAllowingEmpty(flags, 'where'),
       ref: getRequiredStringFlag(flags, 'ref'),
-      without: list(flags, 'without'),
+      without: addressList(flags, 'without'),
       ...(on(flags, 'series') ? { series: true } : {})
     })
     printResult(result, json, formatCalendarWrite)
@@ -152,7 +192,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar delete': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.delete', {
       ...googleCallParams(flags),
-      ...optional(flags, ['calendar']),
+      ...calendarTarget(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       ...(on(flags, 'series') ? { series: true } : {}),
       notify: !on(flags, 'no-notify')
@@ -162,7 +202,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar respond': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.respond', {
       ...googleCallParams(flags),
-      ...optional(flags, ['calendar']),
+      ...calendarTarget(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       answer: getRequiredStringFlag(flags, 'answer').toLowerCase(),
       ...(on(flags, 'series') ? { series: true } : {})
@@ -172,7 +212,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar suggest-time': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarSuggestView>(client, 'google.calendar.suggestTime', {
       ...googleCallParams(flags),
-      with: list(flags, 'with'),
+      with: addressList(flags, 'with'),
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })

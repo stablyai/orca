@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@formatjs/intl-pluralrules": "6.3.16",
+    "@hugeicons/core-free-icons": "4.4.0",
     "@noble/hashes": "1.8.0",
     "@orca/expo-two-way-audio": "file:./packages/expo-two-way-audio",
     "@react-native-async-storage/async-storage": "^2.2.0",
@@ -34,7 +35,7 @@
     "@xterm/xterm": "6.1.0-beta.336",
     "buffer": "^6.0.3",
     "diff": "8.0.4",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "expo": "~58.0.22",
     "expo-build-properties": "^58.0.12",
     "expo-camera": "^58.0.14",
@@ -78,7 +79,7 @@
     "react-native-web": "^0.21.4",
     "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.0",
-    "remend": "1.4.0",
+    "remend": "1.5.1",
     "smol-toml": "1.9.1",
     "tweetnacl": "^1.0.3",
     "zod": "~4.6.7"
@@ -92,7 +93,6 @@
     "@types/react": "~19.2.18",
     "@types/react-test-renderer": "19.1.0",
     "@types/ws": "^8.18.2",
-    "acorn": "8.18.0",
     "babel-preset-expo": "58.0.23",
     "esbuild": "0.28.2",
     "expo-module-scripts": "^56.0.3",
@@ -103,7 +103,7 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "typescript-api": "npm:typescript@6.0.3",
-    "vite": "^8.3.6",
+    "vite": "^8.4.1",
     "vitest": "5.1.0",
     "ws": "^8.23.1"
   },

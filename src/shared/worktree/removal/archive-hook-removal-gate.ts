@@ -32,6 +32,13 @@ export type ArchiveHookFailure = {
 /** What a caller sees when the failure was explicitly overridden instead of blocking. */
 export type ArchiveHookOverride = ArchiveHookFailure & { overridden: true }
 
+/** Why a configured archive hook was not attempted before deletion finished. */
+export type ArchiveHookSkipReason = 'skipped' | 'checkout-missing' | 'not-attempted'
+
+export type ArchiveHookSkipped = {
+  reason: ArchiveHookSkipReason
+}
+
 export class WorktreeArchiveHookFailedError extends Error {
   readonly code = ARCHIVE_HOOK_FAILED_REMOVAL_CODE
   readonly data: ArchiveHookFailure

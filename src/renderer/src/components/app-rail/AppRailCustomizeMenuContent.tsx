@@ -1,7 +1,11 @@
 import React from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator
+} from '@/components/ui/dropdown-menu'
 import {
   refocusTriggerIfFocusLost,
   useMenuHeldInPlace,
@@ -17,22 +21,24 @@ export function AppRailCustomizeRows({
   return (
     <>
       {rows.map((row) => (
-        <DropdownMenuItem
-          key={row.id}
-          role="menuitemcheckbox"
-          aria-checked={row.shown}
-          onSelect={(event) => {
-            event.preventDefault()
-            row.onToggle()
-          }}
-        >
-          {row.icon}
-          <span className="min-w-0 flex-1 truncate">{row.label}</span>
-          <Check
-            className={cn('size-3.5 text-muted-foreground', !row.shown && 'invisible')}
-            aria-hidden
-          />
-        </DropdownMenuItem>
+        <React.Fragment key={row.id}>
+          {row.separatorBefore ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem
+            role="menuitemcheckbox"
+            aria-checked={row.shown}
+            onSelect={(event) => {
+              event.preventDefault()
+              row.onToggle()
+            }}
+          >
+            {row.icon}
+            <span className="min-w-0 flex-1 truncate">{row.label}</span>
+            <Check
+              className={cn('size-3.5 text-muted-foreground', !row.shown && 'invisible')}
+              aria-hidden
+            />
+          </DropdownMenuItem>
+        </React.Fragment>
       ))}
     </>
   )

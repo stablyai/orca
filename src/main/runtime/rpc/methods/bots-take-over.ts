@@ -5,6 +5,7 @@ import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { botTakeOverKickoff, type BotTakeOver } from '../../../../shared/bots/bot-take-over'
 import { tookOverLabel, type TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
 import { BOT_HANDED_PAIRED_WORKSPACES_MAX, type Bot } from '../../../../shared/bot-types'
+import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { BotTakeOverParams } from '../../../../shared/rpc-contract/bots-params'
 import {
   closeBotSession,
@@ -76,10 +77,47 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         throw refused(error)
       }
     }
+    await stampHandedOverWorkspace(runtime, bot, takeOver.workspace)
     await rememberPairedWorkspace(runtime, bot, takeOver.workspace)
     return { sessionId }
   }
 })
+
+/** Stamps `how: 'handed-over'` on the workspace's owning host once the bot accepts the hand-over. */
+async function stampHandedOverWorkspace(
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'readStoreInstallationId'
+    | 'updateManagedWorktreeMeta'
+    | 'resolveOrchestrationWorkerServer'
+    | 'callOrchestrationWorkerServer'
+  >,
+  bot: Bot,
+  workspace: BotTakeOver['workspace']
+): Promise<void> {
+  const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
+  if (!installationId) {
+    return
+  }
+  const botOwner: WorkspaceBotOwner = { installationId, botId: bot.id, how: 'handed-over' }
+  const selector = `id:${workspace.id}`
+  const isPaired =
+    Boolean(workspace.environment) &&
+    (await runtime.resolveOrchestrationWorkerServer(workspace.environment!).then(
+      () => true,
+      () => false
+    ))
+  await (
+    isPaired
+      ? runtime.callOrchestrationWorkerServer(
+          workspace.environment!,
+          'worktree.set',
+          { worktree: selector, botOwner },
+          5_000
+        )
+      : runtime.updateManagedWorktreeMeta(selector, { handedOverBotOwner: botOwner }, undefined)
+  ).catch((error: unknown) => console.warn('[bots] could not stamp handed-over workspace', error))
+}
 
 /** A paired computer's workspace keeps its link to the bot in that computer's store; the bot keeps
  *  where to ask, so its Activity can show the agents there. */

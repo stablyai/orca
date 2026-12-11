@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { createContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   buildMobileSessionTabSummary,
@@ -64,6 +64,9 @@ export function useMobileSessionTabSummaryChannel() {
 }
 
 export type MobileSessionTabSummaryChannel = ReturnType<typeof useMobileSessionTabSummaryChannel>
+
+export const MobileSessionTabSummariesContext =
+  createContext<MobileSessionTabSummaryChannel | null>(null)
 
 export function usePublishTabSummaries(
   channel: MobileSessionTabSummaryChannel,

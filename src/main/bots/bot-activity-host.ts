@@ -27,6 +27,7 @@ import { botLookAround } from '../../shared/bots/bot-look-around'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import type { BotActivityRead } from '../../shared/bots/bot-activity-schema'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 
 /** The chats and panes whose Dispatches are the bot's workers. */
 export type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }
@@ -275,9 +276,11 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     automations: () => runtime.listAutomationsForScope().automations,
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
-      const created = runtime
-        .getOrchestrationDb()
-        .listDispatchesCreatedByAny(creators, BOT_ACTIVITY_COMPLETED_LIMIT)
+      const created = await orchestrationReader().read(
+        runtime.getOrchestrationDb(),
+        'dispatchesCreatedByAny',
+        { creators, recentLimit: BOT_ACTIVITY_COMPLETED_LIMIT }
+      )
       const creatorById = new Map(created.map((dispatch) => [dispatch.id, dispatch]))
       const { readDispatchWorkers } =
         await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')

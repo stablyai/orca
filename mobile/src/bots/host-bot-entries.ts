@@ -2,7 +2,7 @@ import {
   botPreviewFacts,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
-import { hostBotAsleep } from './host-bot-asleep'
+import { hostBotActivity } from './host-bot-activity'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -59,6 +59,8 @@ export type HostBotSectionInputs = {
   search: string
   /** The search shows paused bots the Bot options hide. */
   showPaused?: boolean
+  /** The Paused section lists its bots; folded, it is its header alone. */
+  pausedOpen?: boolean
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
   purposes?: ReadonlyMap<string, string>
   /** How the list draws a row, e.g. this phone's highlight. */
@@ -269,7 +271,6 @@ export function drawHostBotEntries(
     const workerCounts = countLiveBotWorkspaces(offline ? [] : workspaceStatuses)
     const botFacts = {
       botId: bot.id,
-      ...(chatItems ? { listsChats: true as const } : {}),
       avatar: mobileBotAvatarSource(bot),
       status,
       dot,
@@ -334,8 +335,7 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
-        asleep: hostBotAsleep(preview, botFacts.line, offline, [drawnHome, ...lines]),
-        needsYou: preview.attention === true,
+        ...hostBotActivity(preview, botFacts.line, offline, [drawnHome, ...lines]),
         // Other people's work never moves it up the list.
         activityAt: activityAt([home.row, ...statusWorkers])
       }

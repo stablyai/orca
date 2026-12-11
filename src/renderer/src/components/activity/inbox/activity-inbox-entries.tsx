@@ -1,6 +1,6 @@
 // One notification in the flat inbox, and how each kind draws: an agent (or a bot's own chat), a bot's item in
 // Needs you, or an access request. Every row has one shape: avatar, who, when, what, and where.
-import React from 'react'
+import React, { useSyncExternalStore } from 'react'
 import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -10,8 +10,15 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { botItemLastRead, botItemsLastRead } from '@/components/bots/items/use-bot-items'
+import {
+  botItemLastRead,
+  botItemsLastRead,
+  useBotItems
+} from '@/components/bots/items/use-bot-items'
 import { botItemForChat } from './activity-inbox-chat-item'
+import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
+import { useNow } from '@/lib/window-activity/use-now'
+import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
@@ -40,6 +47,8 @@ export type ActivityInboxEntry =
       /** The bot whose workspace the agent runs in: its row is the bot's. */
       bot: Bot | null
       gone?: true
+      /** Kept only because it was opened, even if its pane still exists. */
+      openedOnly?: true
     }
   | {
       kind: 'item'
@@ -51,6 +60,7 @@ export type ActivityInboxEntry =
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
       gone?: true
+      openedOnly?: true
     }
   | {
       kind: 'access'
@@ -60,6 +70,7 @@ export type ActivityInboxEntry =
       bot: Bot | null
       /** Kept only because you opened it: answered, or its pane closed. Opening it again does nothing. */
       gone?: true
+      openedOnly?: true
     }
 
 // Rows show one plain line; inline code and bold markers would otherwise print as literal characters.
@@ -238,6 +249,21 @@ function ItemEntryRow({
   const { bot, item } = entry
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
+  // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
+  // Said only once a fresh read of the bot's items, from a host live now, shows it; until then (a host
+  // reconnecting or offline) the row keeps its question. Only a kept row reads them.
+  const list = useBotItems(entry.gone ? bot : null)
+  const hostLive = useSyncExternalStore(
+    subscribeToBotChanges,
+    () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
+  )
+  const now = useNow(60_000, entry.gone === true)
+  const status =
+    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
+      ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+      : ask
+        ? plainLine(ask)
+        : t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
@@ -266,7 +292,7 @@ function ItemEntryRow({
           timestamp={item.lastActivityAt}
           line={item.title}
           contextIcon={<CircleHelp className="size-3" aria-hidden />}
-          context={`${formatBotItemNumber(item.number)} · ${ask ? plainLine(ask) : t('activityInbox.itemNeedsYou', 'Needs you')}`}
+          context={`${formatBotItemNumber(item.number)} · ${status}`}
           badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
           selected={selected}
           popupExpanded={popoverOpen}

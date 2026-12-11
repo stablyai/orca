@@ -84,6 +84,46 @@ export class DaemonServerLifecycle {
     })
   }
 
+  async rebind(
+    params: { socketPath: string; tokenPath: string; pidPath?: string },
+    handleConnection: (socket: Socket) => void
+  ): Promise<void> {
+    const cleanupOldArtifacts = this.options.endpoint.rebindTarget(params)
+    const previousServer = this.server
+    await new Promise<void>((resolve, reject) => {
+      const nextServer = createServer(handleConnection)
+      let settled = false
+      nextServer.on('error', (error: Error) => {
+        if (!settled) {
+          settled = true
+          reject(error)
+        } else {
+          this.options.log.log('server-error', { message: error.message })
+        }
+      })
+      const bindPath = this.options.endpoint.bindPath()
+      nextServer.listen(bindPath, () => {
+        this.options.endpoint.secureBindPath(bindPath)
+        void this.options.endpoint.publish(bindPath).then(
+          () => {
+            this.server = nextServer
+            this.options.endpoint.startOwnershipWatch()
+            cleanupOldArtifacts()
+            previousServer?.close()
+            settled = true
+            resolve()
+          },
+          (error) => {
+            settled = true
+            nextServer.close()
+            this.options.endpoint.abandonBindPath(bindPath)
+            reject(error)
+          }
+        )
+      })
+    })
+  }
+
   shutdown(): Promise<void> {
     if (!this.shutdownPromise) {
       const serverClose = this.beginOrdinaryShutdownFence()

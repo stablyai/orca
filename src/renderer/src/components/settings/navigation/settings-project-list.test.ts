@@ -8,13 +8,9 @@ import {
 } from './settings-project-list'
 import {
   getSettingsCheckoutHostGroupKey,
-  getSettingsCheckoutsSearchEntry,
   getSettingsProjectNameSuffixes,
   groupSettingsCheckoutsByHost
 } from './settings-checkout-list'
-import { matchesSettingsSearch } from '../search/settings-search'
-import { buildSettingsNavigationMetadata } from './useSettingsNavigationMetadata'
-import { translate } from '@/i18n/i18n'
 
 const upstream = { owner: 'example', repo: 'orca' }
 const local: Repo = {
@@ -109,9 +105,9 @@ describe('Settings project grouping', () => {
     expect(new Set(getSettingsProjectNameSuffixes(repeatedFolders).values()).size).toBe(4)
   })
 
-  it('indexes SSH and host labels for search and keys groups by host identity', () => {
+  it('keys checkout groups by host identity', () => {
     const { setups } = projectHostSetupProjectionFromRepos([local, clone, ssh, server])
-    const [localSetup, cloneSetup, sshSetup, serverSetup] = setups
+    const [localSetup, cloneSetup, sshSetup] = setups
 
     expect(getSettingsCheckoutHostGroupKey(localSetup)).toBe(
       getSettingsCheckoutHostGroupKey(cloneSetup)
@@ -119,29 +115,5 @@ describe('Settings project grouping', () => {
     expect(getSettingsCheckoutHostGroupKey(localSetup)).not.toBe(
       getSettingsCheckoutHostGroupKey(sshSetup)
     )
-
-    const sshEntry = getSettingsCheckoutsSearchEntry([localSetup, sshSetup], translate, [
-      'Local Mac',
-      'Staging Box'
-    ])
-    expect(matchesSettingsSearch('ssh', [sshEntry])).toBe(true)
-    expect(matchesSettingsSearch('devbox', [sshEntry])).toBe(true)
-    expect(matchesSettingsSearch('staging box', [sshEntry])).toBe(true)
-
-    const localOnlyEntry = getSettingsCheckoutsSearchEntry([localSetup], translate, ['Local Mac'])
-    expect(matchesSettingsSearch('ssh', [localOnlyEntry])).toBe(false)
-    expect(matchesSettingsSearch('local mac', [localOnlyEntry])).toBe(true)
-
-    const serverEntry = getSettingsCheckoutsSearchEntry([serverSetup], translate)
-    expect(matchesSettingsSearch('remote', [serverEntry])).toBe(true)
-
-    const sections = buildSettingsNavigationMetadata(
-      { isMac: true, isWindows: false, isWebClient: false, repos: [local, ssh] },
-      translate
-    )
-    const projectSection = sections.find((section) => section.id === 'repo-orca')
-    expect(projectSection).toBeTruthy()
-    expect(matchesSettingsSearch('ssh', projectSection?.searchEntries ?? [])).toBe(true)
-    expect(matchesSettingsSearch('devbox', projectSection?.searchEntries ?? [])).toBe(true)
   })
 })

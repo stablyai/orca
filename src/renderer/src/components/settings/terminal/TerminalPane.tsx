@@ -55,6 +55,10 @@ type TerminalPaneProps = {
   isWindowsTerminalHost?: boolean
 }
 
+function parseShellArgLines(text: string): string[] {
+  return text.split('\n').filter((argument) => argument.length > 0)
+}
+
 export function TerminalPane({
   hostScope,
   settings,
@@ -78,7 +82,8 @@ export function TerminalPane({
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
   const shellMode = configuredShell ? 'custom' : 'system'
   const configuredShellArgs = settings.terminalDefaultShellArgs ?? []
-  const [customShellArgs, setCustomShellArgs] = useState(configuredShellArgs)
+  // Why: the textarea owns the raw text; rendering it from the parsed list would drop the blank line Enter just added.
+  const [customShellArgsText, setCustomShellArgsText] = useState(configuredShellArgs.join('\n'))
   const [shellArgsOpen, setShellArgsOpen] = useState(configuredShellArgs.length > 0)
   const [shellArgsMode, setShellArgsMode] = useState<'default' | 'custom'>(
     settings.terminalDefaultShellArgs === undefined ? 'default' : 'custom'
@@ -221,7 +226,9 @@ export function TerminalPane({
                         setShellArgsMode(value)
                         updateSettings({
                           terminalDefaultShellArgs:
-                            value === 'default' ? undefined : customShellArgs
+                            value === 'default'
+                              ? undefined
+                              : parseShellArgLines(customShellArgsText)
                         })
                       }}
                       options={[
@@ -244,13 +251,12 @@ export function TerminalPane({
                     {shellArgsMode === 'custom' ? (
                       <Textarea
                         id="default-shell-args"
-                        value={customShellArgs.join('\n')}
+                        value={customShellArgsText}
                         onChange={(event) => {
-                          const nextArgs = event.target.value
-                            .split('\n')
-                            .filter((argument) => argument.length > 0)
-                          setCustomShellArgs(nextArgs)
-                          updateSettings({ terminalDefaultShellArgs: nextArgs })
+                          setCustomShellArgsText(event.target.value)
+                          updateSettings({
+                            terminalDefaultShellArgs: parseShellArgLines(event.target.value)
+                          })
                         }}
                         placeholder={t(
                           'auto.components.settings.TerminalPane.f58cb71f53',
