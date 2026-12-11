@@ -780,9 +780,17 @@ describe('native-chat staged remote uploads', () => {
     captured.release()
   }
 
+  const mockSingleUpload = (sourcePath: string, hostPath: string) =>
+    uploadMocks.upload.mockResolvedValueOnce({
+      uploaded: [{ sourcePath, path: hostPath }],
+      skipped: [],
+      failed: []
+    })
+
   it('retains restored stagedPaths provenance for immediate re-send when dismissed before stat resolves', async () => {
     const draftScope = structuredAgentSessionDraftScopeKey('session-1')
     const reportPath = '/tmp/early-dismiss-report.pdf'
+    const hostPath = '/host/agent-session-attachments/u/early-dismiss-report.pdf'
     const text = `@${reportPath} early-dismiss`
     await withDraftStorage(draftScope, async ({ restart }) => {
       updateNativeChatComposerDraft(draftScope, { text, images: [] }, 'immediate')
@@ -797,16 +805,7 @@ describe('native-chat staged remote uploads', () => {
       expect(hasRestoredNativeChatDraftPaths(draftScope)).toBe(true)
       expect(readNativeChatComposerDraft(draftScope).stagedPaths).toEqual([reportPath])
 
-      uploadMocks.upload.mockResolvedValueOnce({
-        uploaded: [
-          {
-            sourcePath: reportPath,
-            path: '/host/agent-session-attachments/u/early-dismiss-report.pdf'
-          }
-        ],
-        skipped: [],
-        failed: []
-      })
+      mockSingleUpload(reportPath, hostPath)
       const captured2 = captureNativeChatStagedInput(draftScope, { text, attachments: [] })
       const result = await captured2.prepare(
         { text, attachments: [] },
@@ -814,9 +813,7 @@ describe('native-chat staged remote uploads', () => {
       )
       expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
       expect(uploadMocks.upload.mock.calls[0]?.[0]).toEqual([reportPath])
-      expect(result.text).toBe(
-        '@/host/agent-session-attachments/u/early-dismiss-report.pdf early-dismiss'
-      )
+      expect(result.text).toBe(`@${hostPath} early-dismiss`)
       captured2.release()
     })
   })
@@ -824,6 +821,7 @@ describe('native-chat staged remote uploads', () => {
   it('retains restored legacy image provenance for immediate re-send when dismissed before stat resolves', async () => {
     const draftScope = structuredAgentSessionDraftScopeKey('session-1')
     const legacyImagePath = '/tmp/legacy-shot.png'
+    const hostPath = '/host/agent-session-attachments/u/legacy-shot.png'
     const text = 'check legacy image'
     await withDraftStorage(draftScope, async ({ restart }) => {
       // Save without staging to mirror a legacy persisted draft with images only (no stagedPaths).
@@ -845,30 +843,43 @@ describe('native-chat staged remote uploads', () => {
       expect(hasRestoredNativeChatDraftPaths(draftScope)).toBe(true)
       expect(readNativeChatComposerDraft(draftScope).stagedPaths).toBeUndefined()
 
-      uploadMocks.upload.mockResolvedValueOnce({
-        uploaded: [
-          {
-            sourcePath: legacyImagePath,
-            path: '/host/agent-session-attachments/u/legacy-shot.png'
-          }
-        ],
-        skipped: [],
-        failed: []
-      })
-      const captured2 = captureNativeChatStagedInput(draftScope, {
-        text,
-        attachments: [{ path: legacyImagePath }]
-      })
+      mockSingleUpload(legacyImagePath, hostPath)
+      const attachments = [{ path: legacyImagePath }]
+      const captured2 = captureNativeChatStagedInput(draftScope, { text, attachments })
       const result = await captured2.prepare(
-        { text, attachments: [{ path: legacyImagePath }] },
+        { text, attachments },
         { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
       )
       expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
       expect(uploadMocks.upload.mock.calls[0]?.[0]).toEqual([legacyImagePath])
-      expect(result.attachments).toEqual([
-        { path: '/host/agent-session-attachments/u/legacy-shot.png' }
-      ])
+      expect(result.attachments).toEqual([{ path: hostPath }])
       captured2.release()
+    })
+  })
+
+  it('does not leak captured restored provenance into ordinary draft edits while a send is pending', async () => {
+    const reportPath = '/tmp/report.pdf'
+    const text = `@${reportPath}`
+    await withDraftStorage(scope, async ({ restart }) => {
+      updateNativeChatComposerDraft(scope, { text, images: [] }, 'immediate')
+      stageNativeChatDraftFile(scope, reportPath)
+      await nativeChatComposerDraftWritesSettled()
+      await restart()
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+
+      const captured = captureNativeChatStagedInput(scope, { text, attachments: [] })
+      expect(
+        clearNativeChatComposerDraftIfUnchanged(scope, readNativeChatComposerDraft(scope))
+      ).toBe(true)
+      updateNativeChatComposerDraft(
+        scope,
+        { text: `retyped @${reportPath}`, images: [] },
+        'immediate'
+      )
+      captured.release()
+
+      expect(readNativeChatComposerDraft(scope).stagedPaths).toBeUndefined()
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(false)
     })
   })
 })

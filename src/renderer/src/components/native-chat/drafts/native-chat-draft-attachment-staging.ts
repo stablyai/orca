@@ -56,12 +56,15 @@ export const isNativeChatStagedUploadPath = (path: string): boolean =>
   getNativeChatStagedUploadState(path) !== undefined || uploadQueue.hasTrackedStagedPath(path)
 
 export const hasNativeChatStagedFiles = (s: string): boolean => (staged.get(s)?.paths.size ?? 0) > 0
-export const getNativeChatStagedPaths = (s: string): string[] => [
-  ...new Set([
-    ...(staged.get(s)?.paths ?? []),
-    ...uploadQueue.getCapturedRestoredNativeChatDraftPaths(s)
-  ])
-]
+export const getNativeChatStagedPaths = (s: string, includeCaptured = false): string[] => {
+  const files = staged.get(s)
+  if (!includeCaptured) {
+    return [...(files?.draftPaths ?? [])]
+  }
+  return [
+    ...new Set([...(files?.paths ?? []), ...uploadQueue.getCapturedRestoredNativeChatDraftPaths(s)])
+  ]
+}
 
 export function stageNativeChatDraftFile(scope: string, path: string, inDraft = true): void {
   let files = staged.get(scope)
@@ -132,8 +135,7 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
 function pruneFiles(files: StagedFiles): void {
   const retained = new Set([
     ...files.draftPaths,
-    ...[...files.heldInputs].flatMap((held) => [...held]),
-    ...[...files.leases].flatMap((lease) => [...lease])
+    ...[...files.heldInputs, ...files.leases].flatMap((set) => [...set])
   ])
   releaseFiles(
     files,
@@ -144,16 +146,18 @@ function pruneFiles(files: StagedFiles): void {
 /** Draft edits release removed files; accepted sends keep their own leases until settlement. */
 export function reconcileNativeChatStagedDraft(
   scope: string,
-  draft?: NativeChatComposerDraft
+  draft?: NativeChatComposerDraft,
+  includeCaptured = false
 ): void {
-  uploadQueue.pruneRestoredNativeChatDraftPaths(scope, draft)
+  uploadQueue.pruneRestoredNativeChatDraftPaths(scope, draft, includeCaptured)
   const files = staged.get(scope)
-  if (!files || files.draft === draft) {
+  if (!files || (files.draft === draft && !includeCaptured)) {
     return
   }
   const previous = files.draft
   files.draft = draft
   if (
+    !includeCaptured &&
     previous &&
     previous !== UNRECONCILED &&
     draft &&
@@ -173,10 +177,9 @@ export function reconcileNativeChatStagedDraft(
   }
   const images = new Set(draft?.images.map(({ path }) => path))
   const pasted = new Set(Object.values(draft?.pastedTextFiles ?? {}))
+  const candidates = includeCaptured ? files.paths : files.draftPaths
   files.draftPaths = new Set(
-    [...files.paths].filter(
-      (path) => images.has(path) || pasted.has(path) || files.textReferences.has(path)
-    )
+    [...candidates].filter((p) => images.has(p) || pasted.has(p) || files.textReferences.has(p))
   )
   pruneFiles(files)
 }
@@ -213,11 +216,7 @@ function releaseFiles(files: StagedFiles, paths: string[]): void {
     }
   }
   if (!files.paths.size) {
-    staged.forEach((held, key) => {
-      if (held === files) {
-        staged.delete(key)
-      }
-    })
+    staged.forEach((held, key) => void (held === files && staged.delete(key)))
   }
 }
 

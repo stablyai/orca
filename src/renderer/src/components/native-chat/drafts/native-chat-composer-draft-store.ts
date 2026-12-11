@@ -6,7 +6,10 @@ import {
   type NativeChatComposerDraftOwner,
   type NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
-import { getNativeChatStagedPaths } from './native-chat-draft-attachment-staging'
+import {
+  getNativeChatStagedPaths,
+  reconcileNativeChatStagedDraft
+} from './native-chat-draft-attachment-staging'
 import { setNativeChatStagedPathListener } from './native-chat-staged-upload-queue'
 import {
   ephemeralDrafts,
@@ -65,14 +68,8 @@ export function openNativeChatEditDraft(scopeKey: string, draft: NativeChatCompo
 
 const EMPTY_DRAFT: DraftRecord = { text: '', images: [], savedAt: 0 }
 
-function sameStagedPaths(
-  left: readonly string[] | undefined,
-  right: readonly string[] | undefined
-): boolean {
-  const a = left ?? []
-  const b = right ?? []
-  return a.length === b.length && a.every((path, index) => path === b[index])
-}
+const sameStagedPaths = (a: readonly string[] = [], b: readonly string[] = []): boolean =>
+  a.length === b.length && a.every((path, index) => path === b[index])
 
 setNativeChatStagedPathListener((scope, path) => {
   const scopeKey = currentDraftScope(scope)
@@ -131,6 +128,7 @@ export function finishNativeChatComposerSubmission(
       draft,
       resolveNativeChatComposerDraftOwner(scopeKey) ?? draft.owner,
       undefined,
+      true,
       true
     )
   }
@@ -142,7 +140,8 @@ export function updateNativeChatComposerDraft(
   change: NativeChatComposerDraftChange,
   persist: 'immediate' | 'deferred',
   append?: DraftAppend,
-  position?: NativeChatDraftPosition
+  position?: NativeChatDraftPosition,
+  includeCaptured = false
 ): void {
   const scopeKey = currentDraftScope(reference)
   if (isNativeChatEditDraft(scopeKey) && !ephemeralDrafts.has(scopeKey)) {
@@ -157,7 +156,10 @@ export function updateNativeChatComposerDraft(
     )
   )
   const stagedPaths = pruneNativeChatDraftStagedPaths(
-    [...(change.stagedPaths ?? current.stagedPaths ?? []), ...getNativeChatStagedPaths(scopeKey)],
+    [
+      ...(change.stagedPaths ?? current.stagedPaths ?? []),
+      ...getNativeChatStagedPaths(scopeKey, includeCaptured)
+    ],
     text,
     pastedTextFiles
   )
@@ -175,6 +177,9 @@ export function updateNativeChatComposerDraft(
     unsavedText === current.unsavedText &&
     sameNativeChatComposerDraftImages(images, current.images)
   ) {
+    if (includeCaptured && records.has(scopeKey)) {
+      reconcileNativeChatStagedDraft(scopeKey, current, true)
+    }
     if (persist === 'immediate' && dirtyScopes.has(scopeKey)) {
       persistNativeChatComposerDraft(scopeKey, 'immediate')
     }
@@ -207,7 +212,7 @@ export function updateNativeChatComposerDraft(
     ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
-  installNativeChatDraftRecord(scopeKey, record, position)
+  installNativeChatDraftRecord(scopeKey, record, position, includeCaptured)
   reconcileRestoredImageChecks(scopeKey, record.images)
   notifyScope(scopeKey)
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
@@ -226,7 +231,8 @@ export function appendToNativeChatComposerDraft(
   addition: NativeChatComposerDraftAddition,
   owner?: NativeChatComposerDraftOwner,
   position?: (draft: NativeChatComposerDraft) => NativeChatDraftPosition,
-  independent = false
+  independent = false,
+  includeCaptured = false
 ): boolean {
   scopeKey = currentDraftScope(scopeKey)
   const before = records.get(scopeKey)
@@ -258,7 +264,8 @@ export function appendToNativeChatComposerDraft(
       }
       return merged
     },
-    position?.({ text, images, document, pastedTextFiles, stagedPaths })
+    position?.({ text, images, document, pastedTextFiles, stagedPaths }),
+    includeCaptured
   )
   if (text !== current.text) {
     notifyDraftAppend(scopeKey, placed, current)

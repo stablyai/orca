@@ -114,14 +114,15 @@ export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatCom
 
 export function pruneRestoredNativeChatDraftPaths(
   scope: string,
-  draft?: NativeChatComposerDraft
+  draft?: NativeChatComposerDraft,
+  includeCaptured = false
 ): void {
   if (!draft) {
     restoredDraftPaths.delete(scope)
     return
   }
   const entry = restoredDraftPaths.get(scope)
-  const captures = activeRestoredCaptures.get(scope)
+  const captures = includeCaptured ? activeRestoredCaptures.get(scope) : undefined
   if (!entry && !captures?.size) {
     return
   }
