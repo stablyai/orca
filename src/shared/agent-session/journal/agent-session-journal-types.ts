@@ -144,12 +144,13 @@ export type AgentJournalResolution = {
   cancelCause?: AgentJournalPromptCancelCause
 }
 
-/** dismissed: the person cancelled the card. withdrawn: the agent withdrew its request.
+/** dismissed: the person cancelled the card. aborted: the agent's side ended the request, and
+ *  Orca cannot tell whether the agent withdrew it, a Stop ended its turn, or the agent ended.
  *  turnEnded / agentEnded: the asking turn or agent run ended first. restarted: a relaunch
  *  swept it from the previous run. superseded: newer prompts pushed it past the pending cap. */
 export type AgentJournalPromptCancelCause =
   | 'dismissed'
-  | 'withdrawn'
+  | 'aborted'
   | 'turnEnded'
   | 'agentEnded'
   | 'restarted'

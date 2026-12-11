@@ -6,6 +6,10 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { providerTimelineSettlement } from '../../agent-session-timeline/provider-timeline-settlement'
+import {
+  providerTimelineRequestRows,
+  resolveProviderTimelineSettlement
+} from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import type { JournalTimelineView } from '../writing/journal-timeline-view'
 import { terminalAgentJournalBody } from './journal-terminal-settlement'
 
@@ -14,6 +18,22 @@ const pendingQuestion: AgentJournalQuestionItem = {
   question: 'Which branch?',
   options: [{ id: 'main', label: 'main' }],
   resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+}
+
+function timelineView(item: AgentJournalRenderItem): JournalTimelineView {
+  const read = (itemId: string) => (itemId === item.itemId ? item : null)
+  return {
+    item: read,
+    itemBody: (itemId) => read(itemId)?.body ?? null,
+    hasVisibleProviderItemKey: () => false,
+    newestTurn: () => null,
+    newestWithKeyPrefix: () => null,
+    withKeyPrefix: () => [],
+    contextWindowHeld: () => false,
+    unsettled: () => [item],
+    stopDecidesTurn: () => false,
+    stopDecidesFailure: () => false
+  }
 }
 
 describe('cancel cause on settled prompts', () => {
@@ -47,18 +67,7 @@ describe('cancel cause on settled prompts', () => {
       sequence: 1,
       observedAt: 1
     }
-    const view: JournalTimelineView = {
-      item: () => null,
-      itemBody: () => null,
-      hasVisibleProviderItemKey: () => false,
-      newestTurn: () => null,
-      newestWithKeyPrefix: () => null,
-      withKeyPrefix: () => [],
-      contextWindowHeld: () => false,
-      unsettled: () => [item],
-      stopDecidesTurn: () => false,
-      stopDecidesFailure: () => false
-    }
+    const view = timelineView(item)
 
     expect(providerTimelineSettlement(view, { turnItemId: 'turn' })).toMatchObject([
       { body: { resolution: { state: 'cancelled', cancelCause: 'turnEnded' } } }
@@ -66,5 +75,21 @@ describe('cancel cause on settled prompts', () => {
     expect(providerTimelineSettlement(view, 'session')).toMatchObject([
       { body: { resolution: { state: 'cancelled', cancelCause: 'agentEnded' } } }
     ])
+  })
+
+  it("records a provider's withdrawn request as aborted: it can mean a Stop or exit too", () => {
+    const request = { agent: 'opencode', sessionId: 's', generation: 'g', key: 'k' } as const
+    const { next } = providerTimelineRequestRows(request, () => null)
+    const view = timelineView({
+      itemId: next.itemId,
+      revision: 1,
+      body: pendingQuestion,
+      sequence: 1,
+      observedAt: 1
+    })
+
+    expect(
+      resolveProviderTimelineSettlement(view, { kind: 'request-withdrawn', request })
+    ).toMatchObject([{ body: { resolution: { state: 'cancelled', cancelCause: 'aborted' } } }])
   })
 })
