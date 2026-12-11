@@ -15,8 +15,8 @@ import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connectio
 import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
 import {
   resolveInvokedCliCommand,
-  withInvokedCliCommand,
-  withInvokedCliCommandInErrorData
+  withInvokedCliCommandInErrorData,
+  withInvokedCliCommandInNextStep
 } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 
@@ -242,7 +242,7 @@ function formatMessageWithNextSteps(message: string, nextSteps: readonly string[
   if (nextSteps.length === 0) {
     return message
   }
-  return `${message}\n${nextSteps.map((step) => `Next step: ${withInvokedCliCommand(step)}`).join('\n')}`
+  return `${message}\n${nextSteps.map((step) => `Next step: ${withInvokedCliCommandInNextStep(step)}`).join('\n')}`
 }
 
 // Preserve both mutation request IDs and selector recovery hints.

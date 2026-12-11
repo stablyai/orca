@@ -70,12 +70,21 @@ export function resolveInvokedCliCommand(): string {
 
 // Command lines only: leaves `name:orca`, paths, `orca://`, `orca-ide` and quoted `orca` names intact.
 const CLI_COMMAND_WORD = /(^|[\s`(])orca(?=\s|$)/gm
+// Recovery prose may embed arbitrary user selector values (e.g. `name:my orca project`); rewrite executable positions only.
+const NEXT_STEP_CLI_COMMAND_WORD = /(^|[`$']\s*|\b(?:Run|run)\s+)orca(?=\s|$)/gm
 
 export function withInvokedCliCommand(text: string): string {
   const command = resolveInvokedCliCommand()
   return command === 'orca'
     ? text
     : text.replace(CLI_COMMAND_WORD, (_match, prefix: string) => `${prefix}${command}`)
+}
+
+export function withInvokedCliCommandInNextStep(text: string): string {
+  const command = resolveInvokedCliCommand()
+  return command === 'orca'
+    ? text
+    : text.replace(NEXT_STEP_CLI_COMMAND_WORD, (_match, prefix: string) => `${prefix}${command}`)
 }
 
 export function withInvokedCliCommandInErrorData(data: unknown): unknown {
@@ -89,7 +98,7 @@ export function withInvokedCliCommandInErrorData(data: unknown): unknown {
   return {
     ...data,
     nextSteps: rawSteps.map((step) =>
-      typeof step === 'string' ? withInvokedCliCommand(step) : step
+      typeof step === 'string' ? withInvokedCliCommandInNextStep(step) : step
     )
   }
 }
