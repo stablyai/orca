@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { useNativeChatViewMemory } from '../native-chat/pane/ownership/native-chat-view-memory'
+import {
+  NativeChatViewTabContext,
+  readNativeChatViewMemory,
+  writeNativeChatViewMemory
+} from '../native-chat/pane/ownership/native-chat-view-memory'
 
 const NO_ITEMS: AgentJournalRenderItem[] = []
+const EXPANDED_TURNS_MEMORY_KEY = 'bot-group-expanded-turns'
 const MAX_KEPT_EXPANDED_TURNS = 32
 
 function rememberExpandedTurn(
@@ -43,49 +48,63 @@ export function useBotGroupTurnRows({
   expanded: boolean
   toggleExpanded: () => void
 } {
-  const expandedTurnsMemory = useNativeChatViewMemory<Map<string, AgentJournalRenderItem[]>>(
-    'bot-group-expanded-turns'
-  )
+  const viewTab = useContext(NativeChatViewTabContext)
   const [expanded, setExpanded] = useState(() =>
-    Boolean(expandedTurnsMemory.saved?.has(operationId))
+    Boolean(
+      viewTab &&
+      readNativeChatViewMemory<Map<string, AgentJournalRenderItem[]>>(
+        viewTab,
+        EXPANDED_TURNS_MEMORY_KEY
+      )?.has(operationId)
+    )
   )
   const [fetched, setFetched] = useState<{
     operationId: string
     items: AgentJournalRenderItem[]
   } | null>(() => {
-    const cached = expandedTurnsMemory.saved?.get(operationId)
+    const cached = viewTab
+      ? readNativeChatViewMemory<Map<string, AgentJournalRenderItem[]>>(
+          viewTab,
+          EXPANDED_TURNS_MEMORY_KEY
+        )?.get(operationId)
+      : undefined
     return cached && cached.length > 0 ? { operationId, items: cached } : null
   })
   const abortRef = useRef<AbortController | null>(null)
   const inFlightRef = useRef<string | null>(null)
 
-  useEffect(
-    () => () => {
-      abortRef.current?.abort()
-      abortRef.current = null
-      inFlightRef.current = null
+  const writeExpanded = useCallback(
+    (items: AgentJournalRenderItem[] | null) => {
+      if (!viewTab) {
+        return
+      }
+      // Read the live per-tab map at write time so sibling mounted turns never overwrite each other.
+      const existing = readNativeChatViewMemory<Map<string, AgentJournalRenderItem[]>>(
+        viewTab,
+        EXPANDED_TURNS_MEMORY_KEY
+      )
+      if (items === null) {
+        if (!existing) {
+          return
+        }
+        existing.delete(operationId)
+        writeNativeChatViewMemory(
+          viewTab,
+          EXPANDED_TURNS_MEMORY_KEY,
+          existing.size > 0 ? existing : undefined
+        )
+        return
+      }
+      const map = existing ?? new Map<string, AgentJournalRenderItem[]>()
+      rememberExpandedTurn(map, operationId, items)
+      if (!existing) {
+        writeNativeChatViewMemory(viewTab, EXPANDED_TURNS_MEMORY_KEY, map)
+      }
     },
-    [hostId, groupId, threadId, operationId]
+    [operationId, viewTab]
   )
 
-  const toggleExpanded = useCallback(() => {
-    const nextExpanded = !expanded
-    setExpanded(nextExpanded)
-    const map = expandedTurnsMemory.saved ?? new Map<string, AgentJournalRenderItem[]>()
-    if (!nextExpanded) {
-      map.delete(operationId)
-      expandedTurnsMemory.write(map.size > 0 ? map : undefined)
-      abortRef.current?.abort()
-      abortRef.current = null
-      inFlightRef.current = null
-      return
-    }
-    rememberExpandedTurn(
-      map,
-      operationId,
-      fetched?.operationId === operationId ? fetched.items : NO_ITEMS
-    )
-    expandedTurnsMemory.write(map)
+  const startFetch = useCallback(() => {
     if (
       !groupId ||
       hasFrozenItems ||
@@ -107,9 +126,7 @@ export function useBotGroupTurnRows({
     )
       .then((result) => {
         if (!controller.signal.aborted) {
-          const nextMap = expandedTurnsMemory.saved ?? new Map<string, AgentJournalRenderItem[]>()
-          rememberExpandedTurn(nextMap, operationId, result.items)
-          expandedTurnsMemory.write(nextMap)
+          writeExpanded(result.items)
           setFetched({ operationId, items: result.items })
         }
       })
@@ -121,16 +138,45 @@ export function useBotGroupTurnRows({
         }
       })
   }, [
-    expanded,
-    expandedTurnsMemory,
-    fetched,
+    fetched?.operationId,
     groupId,
     hasFrozenItems,
     hostId,
     journalItems.length,
     operationId,
-    threadId
+    threadId,
+    writeExpanded
   ])
+
+  // Resume fetching if a remounted expanded turn had its prior in-flight fetch aborted on unmount.
+  useEffect(() => {
+    if (expanded) {
+      startFetch()
+    }
+  }, [expanded, startFetch])
+
+  useEffect(
+    () => () => {
+      abortRef.current?.abort()
+      abortRef.current = null
+      inFlightRef.current = null
+    },
+    [hostId, groupId, threadId, operationId]
+  )
+
+  const toggleExpanded = useCallback(() => {
+    const nextExpanded = !expanded
+    setExpanded(nextExpanded)
+    if (!nextExpanded) {
+      writeExpanded(null)
+      abortRef.current?.abort()
+      abortRef.current = null
+      inFlightRef.current = null
+      return
+    }
+    writeExpanded(fetched?.operationId === operationId ? fetched.items : NO_ITEMS)
+    startFetch()
+  }, [expanded, fetched, operationId, startFetch, writeExpanded])
 
   const loadedItems = fetched?.operationId === operationId ? fetched.items : NO_ITEMS
   return {

@@ -121,6 +121,10 @@ export function useBotTranscriptFollow({
   const readingPositionMemory = useNativeChatViewMemory<{ atEnd: boolean; scrollTop: number }>(
     'bot-group-reading-position'
   )
+  const readingPositionRef = useRef<{ atEnd: boolean; scrollTop: number }>({
+    atEnd: true,
+    scrollTop: 0
+  })
   const restoredReadingPositionRef = useRef(false)
   const readerAtEnd = scroll.readerAtEnd
   const readerLeavesEnd = scroll.readerLeavesEnd
@@ -129,6 +133,7 @@ export function useBotTranscriptFollow({
       restoredReadingPositionRef.current = true
       const saved = readingPositionMemory.saved
       if (saved && !saved.atEnd && saved.scrollTop > 0) {
+        readingPositionRef.current = saved
         readerLeavesEnd()
         scrollTo(saved.scrollTop)
       }
@@ -136,11 +141,12 @@ export function useBotTranscriptFollow({
   }, [input.isVisible, input.itemCount, readerLeavesEnd, readingPositionMemory.saved, scrollTo])
   useLayoutEffect(
     () => () => {
+      // Write to tab view memory only on unmount so scrolling never notifies view-state subscribers.
       const element = scrollRef.current
-      if (!element) {
-        return
+      if (element) {
+        readingPositionRef.current = { atEnd: readerAtEnd(), scrollTop: element.scrollTop }
       }
-      readingPositionMemory.write({ atEnd: readerAtEnd(), scrollTop: element.scrollTop })
+      readingPositionMemory.write(readingPositionRef.current)
     },
     [readerAtEnd, readingPositionMemory]
   )
@@ -149,12 +155,12 @@ export function useBotTranscriptFollow({
     (event: React.UIEvent<HTMLDivElement>) => {
       followScroll(event)
       recordAnchor()
-      readingPositionMemory.write({
+      readingPositionRef.current = {
         atEnd: readerAtEnd(),
         scrollTop: event.currentTarget.scrollTop
-      })
+      }
     },
-    [followScroll, readerAtEnd, readingPositionMemory, recordAnchor]
+    [followScroll, readerAtEnd, recordAnchor]
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll: noop,
