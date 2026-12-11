@@ -8,6 +8,7 @@ import {
   WORKTREE_LINKED_ITEMS_DELTA_RUNTIME_CAPABILITY
 } from '../../../../../shared/workspace-attachments/workspace-attachment-capabilities'
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { WORKTREE_MEMBER_MODES_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ForceDeleteWorktreeBranchResult } from '../../../../../shared/worktree/create-types'
 import type {
   WorkspaceLineage,
@@ -54,6 +55,14 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     },
     listDetected: async ({ repoId }) => callRuntimeDetectedWorktrees(repoId),
     create: async (args) => {
+      if (args.memberModes) {
+        const environmentId = requireActiveEnvironment().id
+        const status = await getRemoteRuntimeStatus()
+        assertActiveEnvironment(environmentId)
+        if (!status.capabilities?.includes(WORKTREE_MEMBER_MODES_RUNTIME_CAPABILITY)) {
+          throw new Error('Update the workspace host to choose which repositories participate.')
+        }
+      }
       if (args.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(args)
       }
@@ -66,6 +75,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
         baseBranch: args.baseBranch,
         ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
+        ...(args.memberModes ? { memberModes: args.memberModes } : {}),
         compareBaseRef: args.compareBaseRef,
         branchNameOverride: args.branchNameOverride,
         ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),

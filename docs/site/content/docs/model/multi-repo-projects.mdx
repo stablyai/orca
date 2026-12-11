@@ -14,23 +14,29 @@ You can create a multi-repo project in two ways:
 
 ## Coordinated worktrees (Task Folders)
 
-When you create a new workspace in a Multi-Repo Project, Orca materializes a **Task Folder** containing an isolated Git worktree on the same branch for every Git member:
+By default, a new workspace in a Multi-Repo Project has a **Task Folder** containing an isolated Git worktree on the same branch for every Git member.
 
 - **Plain-folder-rooted projects** create a fresh task directory (for example `checkout-flow/`) with aligned member worktrees (`checkout-flow/api`, `checkout-flow/web`, `checkout-flow/infra`) and symlink loose root files (`AGENTS.md`, `docker-compose.yml`, etc.) from the parent folder without duplicating or mutating parent files.
 - **Git-rooted projects** create the anchor worktree plus companion worktrees for every additional Git member and symlinks for non-Git folder members.
-- Agents and terminals open at the shared task root so they can read, search, and edit across every member repository in one session.
-- Deleting the workspace cleanly removes every member worktree and symlink (and prunes Orca-created branches when safe) without touching the parent folder's original files.
+- Agents and terminals open at the shared task root with access to the members included in that workspace.
+- Deleting the workspace removes its worktrees, reference copies and symlinks, and prunes Orca-created branches when safe.
+
+### Choose the repositories for a workspace
+
+Expand **Repositories** in **New workspace** to choose a mode for each Git member. **Develop** creates a worktree and is the default. **Reference** adds a copy of committed files for reading and searching, with no Git worktree or task branch. **Exclude** leaves that repository out of the task folder.
+
+A Git anchor can also be a reference or be excluded. The workspace stays under the same project, and agents open at the task folder root. Keep at least one repository in **Develop** mode.
 
 ## Per-member remotes & base branches
 
 Different repositories in a multi-repo project often track different remotes or default branches (for example `origin/main`, `upstream/develop`, or `origin/master`).
 
 - **Project defaults**: In **Project Settings → Repositories & folders**, set an optional **Remote** (defaults to `origin`) and **Base branch** on each Git member card.
-- **Per-workspace overrides**: In the **New workspace** modal, expand **Member base branches** to override the starting branch for any individual member before creating the workspace.
+- **Per-workspace overrides** are available for each included repository under **Repositories** in **New workspace**.
 
 ## Unified Source Control & PR rollup
 
-For any local multi-repo Task Folder, the right-sidebar **Source Control** panel shows all member repositories together:
+For a multi-repo Task Folder, the right-sidebar **Source Control** panel shows the repositories included in **Develop** mode.
 
 - Filter across **All repos** or focus an individual member repository.
 - Inspect inline diffs, exclude specific repositories from batch actions, or commit and push repositories individually or in one batch.

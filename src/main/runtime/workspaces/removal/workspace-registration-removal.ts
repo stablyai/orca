@@ -4,7 +4,11 @@ import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-s
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeTeardownRuntime } from './worktree-teardown'
-import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import {
+  splitWorktreeId,
+  splitWorktreeIdForFilesystem,
+  usesFolderWorkspaceRegistration
+} from '../../../../shared/worktree/id'
 import {
   isRepoOnCatalogHost,
   parseExecutionHostId
@@ -23,7 +27,6 @@ import {
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
@@ -127,7 +130,7 @@ export async function removeOrphanOrFolderWorktree({
     return { warning: forgotten }
   }
 
-  if (!isFolderRepo(repo)) {
+  if (!usesFolderWorkspaceRegistration(repo, removalTarget.id)) {
     return undefined
   }
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)

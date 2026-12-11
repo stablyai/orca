@@ -1,5 +1,10 @@
-/** Ephemeral per-project member base branch overrides chosen in the New Workspace composer. */
+import type {
+  TaskFolderMemberMode,
+  TaskFolderMemberModes
+} from '../../../../../shared/project/task-folder/task-folder-types'
+
 const overridesByProjectId = new Map<string, Record<string, string>>()
+const modesByProjectId = new Map<string, TaskFolderMemberModes>()
 const listeners = new Set<() => void>()
 
 function emitChange(): void {
@@ -16,6 +21,39 @@ export function subscribeComposerMemberBaseBranches(listener: () => void): () =>
 }
 
 const EMPTY_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({})
+export const EMPTY_MEMBER_MODES: Readonly<TaskFolderMemberModes> = Object.freeze({})
+
+export function getComposerMemberModes(
+  projectId: string | null | undefined
+): TaskFolderMemberModes | undefined {
+  return projectId ? modesByProjectId.get(projectId) : undefined
+}
+
+export function getComposerMemberOptions(projectId: string | null | undefined) {
+  return {
+    memberBaseBranches: getComposerMemberBaseBranches(projectId),
+    memberModes: getComposerMemberModes(projectId)
+  }
+}
+
+export function setComposerMemberMode(
+  projectId: string,
+  memberId: string,
+  mode: TaskFolderMemberMode
+): void {
+  const next = { ...modesByProjectId.get(projectId) }
+  if (mode === 'worktree') {
+    delete next[memberId]
+  } else {
+    next[memberId] = mode
+  }
+  if (Object.keys(next).length === 0) {
+    modesByProjectId.delete(projectId)
+  } else {
+    modesByProjectId.set(projectId, next)
+  }
+  emitChange()
+}
 
 export function getComposerMemberBaseBranchesSnapshot(
   projectId: string | null | undefined

@@ -11,6 +11,7 @@ import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-clien
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import { isFolderWorkspaceInstanceId } from '../../../../../../shared/worktree/id'
 import type { AppState } from '@/store/types'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
@@ -218,7 +219,9 @@ export function useSourceControlWorktreeContext() {
     activeRepoTarget?.kind === 'environment' ? activeRepoTarget.environmentId : null
   const rightSidebarOpen = useSourceControlState((s) => s.rightSidebarOpen)
 
-  const isFolder = activeRepo ? isFolderRepo(activeRepo) : false
+  const isFolder =
+    (activeRepo ? isFolderRepo(activeRepo) : false) ||
+    Boolean(activeWorktree && isFolderWorkspaceInstanceId(activeWorktree.id))
   const worktreePath = activeWorktree?.path ?? null
   const activeConnectionId = activeWorktreeId
     ? scope

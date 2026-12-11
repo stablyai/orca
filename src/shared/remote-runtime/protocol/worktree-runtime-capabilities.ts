@@ -121,6 +121,7 @@ export const WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY =
 
 // Hosts that run a folder project's setup and archive scripts when its workspaces are created and removed.
 export const WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY = 'worktree.folder-setup.v1' as const
+export const WORKTREE_MEMBER_MODES_RUNTIME_CAPABILITY = 'worktree.member-modes.v1' as const
 
 // Hosts that support setup settings, trust and creation for project-group folder workspaces.
 export const PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY = 'projectGroup.folder-setup.v1' as const
@@ -137,6 +138,7 @@ export const WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'worktree.rows-changed-event.v1' as const
 
 export const WORKTREE_RUNTIME_CAPABILITIES = [
+  WORKTREE_MEMBER_MODES_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
   WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
   WORKTREE_AUTO_NAME_ACTIONS_RUNTIME_CAPABILITY,

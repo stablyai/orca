@@ -5,9 +5,19 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
   clearComposerMemberBaseBranches,
+  EMPTY_MEMBER_MODES,
   getComposerMemberBaseBranchesSnapshot,
+  getComposerMemberModes,
   setComposerMemberBaseBranch,
+  setComposerMemberMode,
   subscribeComposerMemberBaseBranches
 } from './composer-member-base-branches-draft'
 
@@ -68,6 +78,11 @@ export function ComposerMemberBaseBranchesSection({
     () => getComposerMemberBaseBranchesSnapshot(activeProjectId),
     () => getComposerMemberBaseBranchesSnapshot(null)
   )
+  const modes = useSyncExternalStore(
+    subscribeComposerMemberBaseBranches,
+    () => getComposerMemberModes(activeProjectId) ?? EMPTY_MEMBER_MODES,
+    () => EMPTY_MEMBER_MODES
+  )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
@@ -75,12 +90,14 @@ export function ComposerMemberBaseBranchesSection({
     return null
   }
 
-  const overrideCount = gitMembers.filter((member) => Boolean(drafts[member.id]?.trim())).length
+  const worktreeCount = gitMembers.filter(({ id }) => !modes[id] || modes[id] === 'worktree').length
+  const overrideCount = gitMembers.filter(({ id }) => Boolean(drafts[id]?.trim())).length
 
   return (
     <div className="rounded-lg border border-border/70 bg-muted/20 px-2.5 py-1.5">
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((current) => !current)}
         className="flex w-full items-center justify-between gap-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
@@ -92,39 +109,69 @@ export function ComposerMemberBaseBranchesSection({
           )}
           <GitBranch className="size-3 shrink-0 opacity-75" />
           <span>
-            {t('newWorkspace.memberBaseBranches.title', 'Member base branches ({{count}})', {
+            {t('newWorkspace.memberBaseBranches.title', 'Repositories ({{count}})', {
               count: gitMembers.length
             })}
           </span>
         </span>
-        {overrideCount > 0 ? (
-          <span className="text-2xs font-medium text-primary">
-            {t('newWorkspace.memberBaseBranches.overrideCount', '{{count}} overridden', {
-              count: overrideCount
-            })}
-          </span>
-        ) : (
-          <span className="text-2xs text-muted-foreground/80">
-            {t('newWorkspace.memberBaseBranches.usingDefaults', 'Project defaults')}
-          </span>
-        )}
+        <span className="text-2xs text-muted-foreground">
+          {worktreeCount < gitMembers.length
+            ? t('newWorkspace.memberBaseBranches.developmentCount', '{{count}} to develop', {
+                count: worktreeCount
+              })
+            : overrideCount > 0
+              ? t('newWorkspace.memberBaseBranches.overrideCount', '{{count}} overridden', {
+                  count: overrideCount
+                })
+              : t('newWorkspace.memberBaseBranches.usingDefaults', 'Project defaults')}
+        </span>
       </button>
 
       {expanded ? (
-        <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2">
+        <div className="scrollbar-sleek mt-2 max-h-56 space-y-1.5 overflow-y-auto border-t border-border/60 pt-2">
           {gitMembers.map((member) => (
             <div key={member.id} className="flex items-center justify-between gap-2">
               <span className="min-w-0 truncate text-xs font-medium text-foreground">
                 {member.displayName}
               </span>
+              <Select
+                value={modes[member.id] ?? 'worktree'}
+                onValueChange={(value) => {
+                  if (value === 'worktree' || value === 'reference' || value === 'exclude') {
+                    setComposerMemberMode(activeProjectId, member.id, value)
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="xs"
+                  className="w-28 shrink-0"
+                  aria-label={t('newWorkspace.memberBaseBranches.modeFor', 'Use {{name}} as', {
+                    name: member.displayName
+                  })}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="worktree">
+                    {t('newWorkspace.memberBaseBranches.develop', 'Develop')}
+                  </SelectItem>
+                  <SelectItem value="reference">
+                    {t('newWorkspace.memberBaseBranches.reference', 'Reference')}
+                  </SelectItem>
+                  <SelectItem value="exclude">
+                    {t('newWorkspace.memberBaseBranches.exclude', 'Exclude')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
               <input
                 type="text"
+                disabled={modes[member.id] === 'exclude'}
                 value={drafts[member.id] ?? ''}
                 onChange={(event) => {
                   setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
                 }}
                 placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
-                className="h-6 w-40 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                className="h-6 w-28 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                 aria-label={t(
                   'newWorkspace.memberBaseBranches.memberInputAria',
                   'Base branch for {{name}}',

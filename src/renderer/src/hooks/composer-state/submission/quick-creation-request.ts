@@ -24,6 +24,7 @@ export type QuickCreationRequestInput = {
   selectedRepoIsGit: boolean
   baseBranch: string | undefined
   memberBaseBranches?: Record<string, string>
+  memberModes?: WorktreeCreationRequest['memberModes']
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
   sparseDirectories: string[] | null
@@ -88,6 +89,7 @@ export function buildQuickCreationRequest(
     ...(input.memberBaseBranches && Object.keys(input.memberBaseBranches).length > 0
       ? { memberBaseBranches: input.memberBaseBranches }
       : {}),
+    ...(input.memberModes ? { memberModes: input.memberModes } : {}),
     ...(input.selectedRepoIsGit && input.compareBaseRef
       ? { compareBaseRef: input.compareBaseRef }
       : {}),

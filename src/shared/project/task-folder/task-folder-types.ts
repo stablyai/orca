@@ -1,5 +1,8 @@
 export type TaskFolderMemberKind = 'git' | 'folder'
 
+export type TaskFolderMemberMode = 'worktree' | 'reference' | 'exclude'
+export type TaskFolderMemberModes = Record<string, TaskFolderMemberMode>
+
 export type TaskFolderMemberInput = {
   memberId: string
   displayName: string
@@ -35,7 +38,7 @@ export type TaskFolderLayoutPlan = {
 export type TaskFolderMemberCheckout = {
   memberId: string
   displayName: string
-  kind: TaskFolderMemberKind
+  kind: TaskFolderMemberKind | 'reference'
   sourcePath: string
   checkoutPath: string
   relativePath: string
@@ -49,6 +52,8 @@ export type TaskFolderMemberCheckout = {
   gitMarkerIdentityOrigin?: 'creation'
   /** True only when Orca created `branch` for this companion checkout; undefined/false preserves pre-existing branches on teardown. */
   branchCreatedByOrca?: boolean
+  /** Directory identity of the exported reference, checked before removal. */
+  referenceDirectoryInode?: string
   attachedDynamically?: boolean
 }
 

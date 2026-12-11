@@ -17,6 +17,7 @@ import type {
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { materializeTaskFolderReference } from './task-folder-reference'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -56,6 +57,7 @@ export function resolvePlainFolderMemberRelativePath(
 
 type MaterializedRollbackItem =
   | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
+  | { kind: 'reference'; checkoutPath: string }
   | { kind: 'symlink'; targetPath: string }
 
 async function pathExists(targetPath: string): Promise<boolean> {
@@ -73,7 +75,9 @@ async function rollbackMaterialized(
 ): Promise<void> {
   for (const item of items.toReversed()) {
     try {
-      if (item.kind === 'symlink') {
+      if (item.kind === 'reference') {
+        await fs.rm(item.checkoutPath, { recursive: true, force: true })
+      } else if (item.kind === 'symlink') {
         await removeSymlinkOrJunction(item.targetPath)
       } else {
         await runTaskFolderGit(item.sourcePath, [
@@ -141,7 +145,9 @@ export async function materializePlainFolderTaskFolder(args: {
   await fs.mkdir(taskRootPath, { recursive: true })
 
   try {
-    for (const companion of plan.companions) {
+    const sourceIsPlainFolder = plan.anchor.kind === 'folder'
+    const candidates = sourceIsPlainFolder ? plan.companions : [plan.anchor, ...plan.companions]
+    for (const companion of candidates) {
       const relativePath = resolvePlainFolderMemberRelativePath(
         plan.anchor.sourcePath,
         companion,
@@ -151,8 +157,24 @@ export async function materializePlainFolderTaskFolder(args: {
       if (topSegment) {
         occupiedTopLevel.add(topSegment.toLowerCase())
       }
+      if (companion.mode === 'exclude') {
+        continue
+      }
       const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
+
+      if (companion.mode === 'reference') {
+        members.push(
+          await materializeTaskFolderReference(
+            companion,
+            checkoutPath,
+            relativePath,
+            memberBaseBranches?.[companion.memberId]
+          )
+        )
+        rollbacks.push({ kind: 'reference', checkoutPath })
+        continue
+      }
 
       if (companion.kind === 'folder') {
         try {
@@ -188,7 +210,7 @@ export async function materializePlainFolderTaskFolder(args: {
             repoPath: companion.sourcePath,
             memberDisplayName: companion.displayName,
             memberOverrideBase: memberBaseBranches?.[companion.memberId],
-            requestedBaseBranch: baseBranch,
+            requestedBaseBranch: sourceIsPlainFolder ? baseBranch : undefined,
             memberDefaultBase: companion.defaultBaseBranch,
             memberDefaultRemote: companion.defaultRemote
           })
@@ -238,9 +260,9 @@ export async function materializePlainFolderTaskFolder(args: {
     }
 
     // Link loose non-Git top-level entries from the plain parent folder into the TaskFolder root.
-    const anchorEntries = await fs
-      .readdir(plan.anchor.sourcePath, { withFileTypes: true })
-      .catch(() => [])
+    const anchorEntries = sourceIsPlainFolder
+      ? await fs.readdir(plan.anchor.sourcePath, { withFileTypes: true }).catch(() => [])
+      : []
     for (const entry of anchorEntries) {
       if (occupiedTopLevel.has(entry.name.toLowerCase())) {
         continue

@@ -26912,7 +26912,12 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
-      "title": "Member base branches ({{count}})",
+      "developmentCount": "{{count}} to develop",
+      "modeFor": "Use {{name}} as",
+      "develop": "Develop",
+      "reference": "Reference",
+      "exclude": "Exclude",
+      "title": "Repositories ({{count}})",
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
       "memberInputAria": "Base branch for {{name}}"
