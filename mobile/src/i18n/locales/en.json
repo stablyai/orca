@@ -2517,7 +2517,14 @@
       "openLinkAnonymous": "A page in the browser wants to open another app on this device.",
       "openLink": "Open link",
       "username": "Username",
-      "password": "Password"
+      "password": "Password",
+      "cookieImportTitleSingle": "An agent wants your {{site}} sign-in",
+      "cookieImportTitleMany": "An agent wants sign-ins for {{count}} sites",
+      "cookieImportDescription": "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "cookieRefreshDescription": "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "dontAllow": "Don't allow",
+      "import": "Import",
+      "refresh": "Refresh"
     },
     "interactions": {
       "rightClick": "Right click"

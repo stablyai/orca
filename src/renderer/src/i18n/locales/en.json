@@ -615,6 +615,15 @@
       "sshPage": {
         "stored": "Stored in the browser for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
+      },
+      "agentPrompt": {
+        "titleSingle": "An agent wants your {{site}} sign-in",
+        "titleMany": "An agent wants sign-ins for {{count}} sites",
+        "importSingle": "Import {{site}} cookies from {{source}} into this profile. Other sites aren't touched.",
+        "importMany": "Import cookies for {{sites}} from {{source}} into this profile. Other sites aren't touched.",
+        "refreshSingle": "Refresh {{site}} cookies from {{source}} into this profile. Other sites aren't touched.",
+        "refreshMany": "Refresh cookies for {{sites}} from {{source}} into this profile. Other sites aren't touched.",
+        "deny": "Don't allow"
       }
     },
     "passwords": {

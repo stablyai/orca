@@ -601,6 +601,15 @@
       "sshPage": {
         "stored": "{{host}} tarayıcısında saklandı.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
+      },
+      "agentPrompt": {
+        "titleSingle": "Bir aracı {{site}} oturumunuzu istiyor",
+        "titleMany": "Bir aracı {{count}} site için oturum istiyor",
+        "importSingle": "{{source}} kaynağından {{site}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+        "importMany": "{{source}} kaynağından {{sites}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+        "refreshSingle": "{{source}} kaynağından bu profildeki {{site}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+        "refreshMany": "{{source}} kaynağından bu profildeki {{sites}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+        "deny": "İzin verme"
       }
     },
     "passwords": {

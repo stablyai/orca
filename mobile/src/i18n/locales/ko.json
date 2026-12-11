@@ -376,7 +376,14 @@
       "openLinkAnonymous": "브라우저 페이지가 이 기기에서 다른 앱을 열려고 합니다.",
       "openLink": "링크 열기",
       "username": "사용자 이름",
-      "password": "비밀번호"
+      "password": "비밀번호",
+      "cookieImportTitleSingle": "에이전트가 {{site}} 로그인을 요청합니다",
+      "cookieImportTitleMany": "에이전트가 사이트 {{count}}개의 로그인을 요청합니다",
+      "cookieImportDescription": "{{source}}에서 {{sites}} 쿠키를 이 프로필로 가져옵니다. 다른 사이트는 변경되지 않습니다.",
+      "cookieRefreshDescription": "{{source}}에서 이 프로필의 {{sites}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
+      "dontAllow": "허용 안 함",
+      "import": "가져오기",
+      "refresh": "새로고침"
     }
   },
   "chat": {

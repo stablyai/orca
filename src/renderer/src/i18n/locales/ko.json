@@ -25632,6 +25632,15 @@
       "sshPage": {
         "stored": "{{host}}용 브라우저에 저장했습니다.",
         "googleCookiesSkipped": "Google 쿠키는 가져오지 않았습니다. {{host}}을(를) 통해 탐색하는 페이지를 열고 Google에 로그인하세요."
+      },
+      "agentPrompt": {
+        "titleSingle": "에이전트가 {{site}} 로그인을 요청합니다",
+        "titleMany": "에이전트가 사이트 {{count}}개의 로그인을 요청합니다",
+        "importSingle": "{{source}}에서 {{site}} 쿠키를 이 프로필로 가져옵니다. 다른 사이트는 변경되지 않습니다.",
+        "importMany": "{{source}}에서 {{sites}} 쿠키를 이 프로필로 가져옵니다. 다른 사이트는 변경되지 않습니다.",
+        "refreshSingle": "{{source}}에서 이 프로필의 {{site}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
+        "refreshMany": "{{source}}에서 이 프로필의 {{sites}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
+        "deny": "허용 안 함"
       }
     },
     "passwords": {

@@ -376,7 +376,14 @@
       "openLinkAnonymous": "Eine Browserseite möchte auf diesem Gerät eine andere App öffnen.",
       "openLink": "Link öffnen",
       "username": "Benutzername",
-      "password": "Passwort"
+      "password": "Passwort",
+      "cookieImportTitleSingle": "Ein Agent möchte deine {{site}}-Anmeldung",
+      "cookieImportTitleMany": "Ein Agent möchte Anmeldungen für {{count}} Websites",
+      "cookieImportDescription": "Cookies für {{sites}} aus {{source}} in dieses Profil importieren. Andere Websites bleiben unberührt.",
+      "cookieRefreshDescription": "Cookies für {{sites}} aus {{source}} in diesem Profil aktualisieren. Andere Websites bleiben unberührt.",
+      "dontAllow": "Nicht erlauben",
+      "import": "Importieren",
+      "refresh": "Aktualisieren"
     }
   },
   "chat": {
