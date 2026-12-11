@@ -17,6 +17,7 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
@@ -68,10 +69,14 @@ function labelList(flags: Flags, name: string): string[] {
   )
 }
 
-function optional(flags: Flags, names: string[]): Record<string, string> {
+function optional(
+  flags: Flags,
+  names: string[],
+  read: (flags: Flags, name: string) => string | undefined = getOptionalStringFlag
+): Record<string, string> {
   return Object.fromEntries(
     names.flatMap((name) => {
-      const value = getOptionalStringFlag(flags, name)
+      const value = read(flags, name)
       return value === undefined ? [] : [[name, value]]
     })
   )
@@ -91,7 +96,8 @@ async function eventFields(flags: Flags, cwd: string) {
   return {
     ...googleCallParams(flags),
     ...calendarTarget(flags),
-    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz']),
+    // A blank value (an unset shell variable) must fail, not read as omitted: an update would keep the old time.
+    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz'], getPresentNonBlankStringFlag),
     ...(body === undefined ? {} : { body }),
     with: addressList(flags, 'with'),
     ...(on(flags, 'all-day') ? { allDay: true } : {}),
@@ -126,7 +132,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const attachments: { name: string; data: string }[] = []
     // The files travel as base64 in one request, which a paired server caps; they share the cap.
     let room = GMAIL_DRAFT_ATTACH_MAX_BYTES
-    for (const path of getRepeatedStringFlag(flags, 'attach')) {
+    for (const path of getPresentNonBlankRepeatedStringFlag(flags, 'attach')) {
       const file = await attachedFile(cwd, path, {
         maxBytes: room,
         verb: 'a draft (share a Drive link for bigger files)'

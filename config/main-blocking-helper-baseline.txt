@@ -251,7 +251,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-22 src/main/codex/configuration/homes/codex-home-paths.ts
+23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
 1 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 12 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -1058,7 +1058,7 @@
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 1 src/main/runtime/agent-session/records/local-agent-session-record-store-startup-open.ts
-2 src/main/runtime/browser/commands/browser-profiles.ts
+1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
 2 src/main/runtime/files/chat-scratch-file-root.ts

@@ -5168,7 +5168,6 @@
             "unchangedStatus": "无新提交"
           },
           "backgroundRemoval": {
-            "failed": "未删除工作区：{{value0}}",
             "error": "工作区清理失败",
             "skippedAncestor": "由于无法删除嵌套工作区，已跳过",
             "timedOut": "删除 {{value0}} 的时间比预期长，它将在后台继续运行",
@@ -15864,7 +15863,7 @@
             "b99c33cec5": "设置",
             "15c5d85706": "智能体",
             "1d47db9bf0": "没有启用智能体",
-            "c7ff8cef11": "检测剂...",
+            "c7ff8cef11": "正在检测智能体…",
             "013c9ac04a": "保存范围",
             "23280cbab1": "此模板不包含 {basePrompt}，因此智能体不会收到 Orca 的默认提示词",
             "5421a96acb": "保存并启动智能体",
@@ -22978,6 +22977,22 @@
           "alreadyRedeemed": "该重置额度已被使用"
         }
       },
+      "mcpApp": {
+        "closed": "{{server}} 应用已关闭",
+        "confirmRun": "运行",
+        "confirmSubtitle": "你的智能体在运行应用调用的工具前不会询问。",
+        "confirmTitle": "允许 {{server}} 应用运行 {{tool}} 吗？",
+        "exitFullscreen": "退出全屏",
+        "loading": "正在加载 {{server}} 应用",
+        "messageSend": "发送",
+        "messageTitle": "发送来自 {{server}} 应用的这条消息吗？",
+        "messageTrust": "在此聊天中不再对此应用询问",
+        "retry": "重试",
+        "show": "显示应用",
+        "stopped": "{{server}} 应用已停止",
+        "title": "{{server}} 应用",
+        "unavailable": "{{server}} 应用不可用"
+      },
       "mcp": {
         "title": "MCP 服务器",
         "close": "关闭",
@@ -24556,7 +24571,7 @@
         "protection": {
           "title": "保护",
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
-          "keepIgnoredFilesDescription": "适用于你的工作区，不适用于机器人工作区。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
+          "keepIgnoredFilesDescription": "此保护不适用于“删除已完成的机器人工作区”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
           "alwaysKeptLabel": "始终保留",
           "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
         },
@@ -25623,7 +25638,9 @@
         "macFullDiskAccess": "macOS 拒绝访问 {{browser}} Cookie。请在“系统设置”→“隐私与安全性”→“完全磁盘访问权限”中授予 Orca 权限，然后重启 Orca",
         "sshHostDisconnected": "此页面已不再通过其 SSH 主机连接。请重新连接后重试",
         "pageChanged": "导入期间此页面已关闭或更改了配置文件。请重试",
-        "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。"
+        "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。",
+        "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
+        "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。"
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",
@@ -33609,7 +33626,7 @@
     "notNow": "以后再说",
     "global": {
       "title": "在 Windows 上运行 Windows 驱动器上的新项目",
-      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，Agent 可能需要你重新登录。",
+      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，智能体可能需要你重新登录。",
       "unaffected": "现有项目保持当前的运行时。WSL 内（\\\\wsl.localhost）的项目不受影响。",
       "useWindows": "使用 Windows",
       "dontAskAgain": "不再询问",
@@ -33901,9 +33918,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "已保存的聊天占用 {{size}}。删除已删除工作区中的聊天可释放空间。",
-      "review": "查看设置",
-      "title": "清理旧聊天以释放空间"
+      "review": "查看设置"
     },
     "hiddenTabs": {
       "title": "节省非活动标签页占用的内存",
@@ -34061,8 +34076,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
-      "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理"
     },
     "setup": {
       "matchesChanged": "匹配的工作区已发生变化。请检查更新后的列表并重新应用。",

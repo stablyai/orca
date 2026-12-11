@@ -5168,7 +5168,6 @@
             "74f6c16279": "戻る"
           },
           "backgroundRemoval": {
-            "failed": "削除できなかったワークスペース: {{value0}}",
             "error": "ワークスペースのクリーンアップに失敗しました",
             "skippedAncestor": "ネストされたワークスペースを削除できなかったためスキップしました。",
             "timedOut": "{{value0}} の削除に予想より時間がかかっています。バックグラウンドで継続されます。",
@@ -24640,7 +24639,7 @@
         "protection": {
           "title": "保護",
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
-          "keepIgnoredFilesDescription": "通常のワークスペースに適用され、ボットのワークスペースには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
+          "keepIgnoredFilesDescription": "「完了したボットのワークスペースを削除」ルールには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
           "alwaysKeptLabel": "常に保持",
           "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。"
         },
@@ -25621,7 +25620,9 @@
         "macFullDiskAccess": "macOS が {{browser}} の Cookie へのアクセスを拒否しました。「システム設定」→「プライバシーとセキュリティ」→「フルディスクアクセス」で Orca にアクセスを許可し、Orca を再起動してください。",
         "sshHostDisconnected": "このページは SSH ホスト経由で接続されなくなりました。再接続してもう一度お試しください。",
         "pageChanged": "インポート中にこのページが閉じられたか、プロファイルが変更されました。もう一度お試しください。",
-        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。"
+        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
+        "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
+        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。"
       },
       "notice": {
         "failed": "Cookie をインポートできませんでした: {{reason}}",
@@ -33901,9 +33902,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "保存したチャットは {{size}} の容量を使用しています。削除済みのワークスペースのチャットを削除すると、空き容量を増やせます。",
-      "review": "設定を確認",
-      "title": "古いチャットを整理して空き容量を増やす"
+      "review": "設定を確認"
     },
     "hiddenTabs": {
       "title": "非アクティブなタブのメモリを節約",
@@ -34075,8 +34074,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
-      "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+      "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした"
     },
     "setup": {
       "matchesChanged": "対象のワークスペースが変更されました。更新された一覧を確認して再度適用してください。",

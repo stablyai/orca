@@ -1,5 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import type { Translate } from '../../i18n/mobile-i18n'
+import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useEffect } from 'react'
 import { View } from 'react-native'
@@ -230,7 +230,11 @@ function ProjectPage({ model }: { model: ConnectionPresentationModel }) {
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
   useEffect(() => {
     void loadGitHubProjects().catch((err: unknown) => {
-      setGithubProjectError(err instanceof Error ? err.message : 'Failed to load projects')
+      setGithubProjectError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+      )
     })
   }, [loadGitHubProjects, setGithubProjectError])
   return (

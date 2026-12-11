@@ -366,6 +366,7 @@ import {
   ProfileClearCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
+  ProfileImportSitesFromBrowser,
   Scroll,
   Select,
   SelectorPath,
@@ -1067,6 +1068,7 @@ import { ContinuationContextParams } from './structured-agent-session/structured
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppModelContextParams,
   AgentSessionMcpAppReadResourceParams
 } from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
@@ -1172,6 +1174,7 @@ import {
   WebhooksList
 } from './webhooks-params'
 import {
+  WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
@@ -1354,6 +1357,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,
   'agentSession.mcpAppDocument': AgentSessionMcpAppDocumentParams,
   'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
+  'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
@@ -1703,6 +1707,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
   'browser.profileImportFromBrowser': ProfileImportFromBrowser,
+  'browser.profileImportSitesFromBrowser': ProfileImportSitesFromBrowser,
   'browser.profileList': null,
   'browser.readImage': ReadImage,
   'browser.readPrintPdf': ReadPrintPdf,
@@ -2536,6 +2541,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.rotate': WebhookRotate,
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
+  'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
   'workspaceCleanup.getCachedScan': null,

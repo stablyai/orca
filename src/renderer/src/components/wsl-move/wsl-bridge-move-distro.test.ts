@@ -86,5 +86,6 @@ describe('shortWslFailureReason', () => {
     expect(shortWslFailureReason('Command "cat ~/.orca/x" failed (exit 1): ')).toBeNull()
     expect(shortWslFailureReason('Command "cat ~/.orca/x" timed out')).toBeNull()
     expect(shortWslFailureReason('The distro is busy.')).toBe('The distro is busy.')
+    expect(shortWslFailureReason(`${'a'.repeat(199)}😀 tail`)).toBe('a'.repeat(199))
   })
 })

@@ -18,7 +18,7 @@ export async function importCookiesFromBrowser(
     browser.family === 'firefox'
       ? await importCookiesFromFirefox(browser, targetPartition, options)
       : browser.family === 'safari'
-        ? await importCookiesFromSafari(browser, targetPartition)
+        ? await importCookiesFromSafari(browser, targetPartition, options)
         : await importChromiumCookies(browser, targetPartition, options)
   if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
     await saveSessionCookiesAfterImport(targetPartition)
