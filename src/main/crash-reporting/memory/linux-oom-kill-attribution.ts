@@ -54,7 +54,7 @@ function oomKillScope(
   current: LinuxOomKillCounters
 ): LinuxOomKillScope | undefined {
   const limits = current.memoryLimits ?? []
-  let unknown = current.memoryLimitsIncomplete === true
+  let unknown = current.memoryLimitsIncomplete === true || baseline.memoryLimitsIncomplete === true
   for (const limit of limits) {
     const before = baseline.memoryLimits?.find((entry) => entry.dir === limit.dir)?.localOomEvents
     const delta = counterDelta(before, limit.localOomEvents)
@@ -62,6 +62,11 @@ function oomKillScope(
       return 'memcg-limit'
     }
     unknown ||= delta === undefined
+  }
+  // If a previously limited ancestor is no longer listed (e.g. raised to `max`), avoid reporting global.
+  const currentDirs = new Set(limits.map((entry) => entry.dir))
+  if (baseline.memoryLimits?.some((entry) => !currentDirs.has(entry.dir))) {
+    unknown = true
   }
   return unknown ? undefined : 'global'
 }
@@ -72,8 +77,15 @@ export function buildLinuxOomKillDetails(
   current: LinuxOomKillCounters
 ): CrashReportDetails {
   const vmstatDelta = counterDelta(baseline.vmstatOomKill, current.vmstatOomKill)
-  const cgroupDelta = counterDelta(baseline.cgroupOomKill, current.cgroupOomKill)
-  const cgroupGroupDelta = counterDelta(baseline.cgroupOomGroupKill, current.cgroupOomGroupKill)
+  // Compare main cgroup counters only when both readings observed the same cgroup directory.
+  const sameMainCgroup =
+    baseline.cgroupDir !== undefined && baseline.cgroupDir === current.cgroupDir
+  const cgroupDelta = sameMainCgroup
+    ? counterDelta(baseline.cgroupOomKill, current.cgroupOomKill)
+    : undefined
+  const cgroupGroupDelta = sameMainCgroup
+    ? counterDelta(baseline.cgroupOomGroupKill, current.cgroupOomGroupKill)
+    : undefined
   // Compare daemon scope counters only when both readings observed the same scope path.
   const sameDaemonScope =
     baseline.daemonCgroupPath !== undefined &&
@@ -123,7 +135,9 @@ export function buildLinuxOomKillDetails(
   const daemonCovered =
     (daemonCgroupDelta === 0 &&
       (daemonCgroupGroupDelta === undefined || daemonCgroupGroupDelta === 0)) ||
-    (baseline.daemonSharesCgroup === true && current.daemonCgroupPath === undefined)
+    (sameMainCgroup &&
+      baseline.daemonSharesCgroup === true &&
+      current.daemonCgroupPath === undefined)
   const cgroupExclusive =
     current.cgroupLeafKind === 'orca' &&
     baseline.daemonSharesCgroup !== true &&

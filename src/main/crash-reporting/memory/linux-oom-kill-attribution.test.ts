@@ -24,6 +24,7 @@ function fakeHost(state: {
   cgroupGroupKills?: number
   selfCgroup?: string
   namespaceRoot?: boolean
+  rootMemCurrentErrorCode?: string
   memoryMax?: string | null
   sliceLocalOomEvents?: number
   userSliceMemoryMax?: string | null
@@ -37,6 +38,11 @@ function fakeHost(state: {
   return async (filePath: string): Promise<string | undefined> => {
     const scopeDir = state.namespaceRoot ? '/sys/fs/cgroup' : `/sys/fs/cgroup${SCOPE}`
     if (filePath === '/sys/fs/cgroup/memory.current') {
+      if (state.rootMemCurrentErrorCode) {
+        throw Object.assign(new Error(state.rootMemCurrentErrorCode), {
+          code: state.rootMemCurrentErrorCode
+        })
+      }
       return state.namespaceRoot ? '500000000\n' : undefined
     }
     switch (filePath) {
@@ -132,6 +138,7 @@ describe('readLinuxOomKillCounters', () => {
     )
     expect(await readLinuxOomKillCounters()).toEqual({
       vmstatOomKill: 3,
+      cgroupDir: `/sys/fs/cgroup${SCOPE}`,
       cgroupOomKill: 1,
       cgroupOomGroupKill: 0,
       cgroupLeafKind: 'orca',
@@ -180,6 +187,24 @@ describe('readLinuxOomKillCounters', () => {
       memoryLimitsIncomplete: true
     })
   })
+
+  it('does not treat EACCES or EIO on mount-root memory.current as machine root', async () => {
+    for (const code of ['EACCES', 'EIO']) {
+      setLinuxOomKillFileReaderForTest(
+        fakeHost({
+          hostKills: 1,
+          cgroupKills: 1,
+          rootMemCurrentErrorCode: code
+        }),
+        'linux'
+      )
+      expect(await readLinuxOomKillCounters()).toMatchObject({
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
+        chainReachesRoot: false,
+        memoryLimitsIncomplete: true
+      })
+    }
+  })
 })
 
 describe('buildLinuxOomKillDetails', () => {
@@ -187,6 +212,7 @@ describe('buildLinuxOomKillDetails', () => {
     const details = buildLinuxOomKillDetails(
       {
         vmstatOomKill: 5,
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
         cgroupOomKill: 0,
         cgroupOomGroupKill: 0,
         cgroupMemoryMaxMB: 600,
@@ -198,6 +224,7 @@ describe('buildLinuxOomKillDetails', () => {
       12_000,
       {
         vmstatOomKill: 6,
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
         cgroupOomKill: 1,
         cgroupOomGroupKill: 1,
         cgroupLeafKind: 'orca',
@@ -223,23 +250,79 @@ describe('buildLinuxOomKillDetails', () => {
   })
 
   it('does not claim no-kernel-oom-kill when /proc/vmstat is unreadable', () => {
-    const details = buildLinuxOomKillDetails({ cgroupOomKill: 0 }, 5_000, {
-      cgroupOomKill: 0,
-      cgroupLeafKind: 'orca'
-    })
+    const details = buildLinuxOomKillDetails(
+      { cgroupDir: `/sys/fs/cgroup${SCOPE}`, cgroupOomKill: 0 },
+      5_000,
+      {
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
+        cgroupOomKill: 0,
+        cgroupLeafKind: 'orca'
+      }
+    )
     expect(details.linuxOomKillCgroupDelta).toBe(0)
     expect(details.linuxOomKillVerdict).toBeUndefined()
   })
 
   it('does not infer global scope when ancestor limits were incomplete', () => {
-    const details = buildLinuxOomKillDetails({ vmstatOomKill: 1, cgroupOomKill: 0 }, 5_000, {
-      vmstatOomKill: 2,
-      cgroupOomKill: 1,
-      cgroupLeafKind: 'orca',
-      memoryLimitsIncomplete: true
-    })
+    const details = buildLinuxOomKillDetails(
+      { vmstatOomKill: 1, cgroupDir: `/sys/fs/cgroup${SCOPE}`, cgroupOomKill: 0 },
+      5_000,
+      {
+        vmstatOomKill: 2,
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
+        cgroupOomKill: 1,
+        cgroupLeafKind: 'orca',
+        memoryLimitsIncomplete: true
+      }
+    )
     expect(details.linuxOomKillVerdict).toBe('orca-cgroup-oom-kill')
     expect(details.linuxOomKillScope).toBeUndefined()
+  })
+
+  it('omits global scope when a previously limited ancestor is no longer listed in current limits', () => {
+    const details = buildLinuxOomKillDetails(
+      {
+        vmstatOomKill: 1,
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
+        cgroupOomKill: 0,
+        memoryLimits: [
+          { dir: '/sys/fs/cgroup/user.slice/user-1000.slice', maxMB: 4096, localOomEvents: 0 }
+        ]
+      },
+      5_000,
+      {
+        vmstatOomKill: 2,
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
+        cgroupOomKill: 1,
+        cgroupLeafKind: 'orca'
+      }
+    )
+    expect(details.linuxOomKillVerdict).toBe('orca-cgroup-oom-kill')
+    expect(details.linuxOomKillScope).toBeUndefined()
+  })
+
+  it('omits main-cgroup deltas while keeping host evidence when main moved cgroups', () => {
+    const details = buildLinuxOomKillDetails(
+      {
+        vmstatOomKill: 4,
+        cgroupDir: `/sys/fs/cgroup${SCOPE}`,
+        cgroupOomKill: 0,
+        cgroupOomGroupKill: 0
+      },
+      5_000,
+      {
+        vmstatOomKill: 5,
+        cgroupDir:
+          '/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/orca-2.scope',
+        cgroupOomKill: 3,
+        cgroupOomGroupKill: 1,
+        cgroupLeafKind: 'orca'
+      }
+    )
+    expect(details.linuxOomKillHostDelta).toBe(1)
+    expect(details.linuxOomKillCgroupDelta).toBeUndefined()
+    expect(details.linuxOomKillCgroupGroupDelta).toBeUndefined()
+    expect(details.linuxOomKillVerdict).toBe('host-oom-kill-unattributed')
   })
 
   it('preserves daemon-cgroup-oom-kill evidence even when host and main cgroup counts are unreadable', () => {

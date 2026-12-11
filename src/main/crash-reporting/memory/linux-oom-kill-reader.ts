@@ -26,6 +26,8 @@ export type LinuxCgroupMemoryLimit = {
 export type LinuxOomKillCounters = {
   /** Host-wide kernel OOM kills from /proc/vmstat (kernel 4.13+). */
   vmstatOomKill?: number
+  /** Resolved cgroup v2 directory for Orca main's counters. */
+  cgroupDir?: string
   /** Kills inside Orca main's cgroup v2 subtree from memory.events `oom_kill`. */
   cgroupOomKill?: number
   /** Whole-cgroup OOM kills from memory.events `oom_group_kill`. */
@@ -53,15 +55,13 @@ export type LinuxOomKillCounters = {
 
 type AsyncFileReader = (path: string) => Promise<string | undefined>
 
-async function readPseudoFileFromDisk(filePath: string): Promise<string | undefined> {
-  try {
-    return await readFile(filePath, 'utf8')
-  } catch {
-    return undefined
-  }
+type FileReadResult = { kind: 'ok'; content: string } | { kind: 'enoent' } | { kind: 'error' }
+
+async function readRawFileFromDisk(filePath: string): Promise<string> {
+  return readFile(filePath, 'utf8')
 }
 
-let fileReader: AsyncFileReader = readPseudoFileFromDisk
+let fileReader: AsyncFileReader = readRawFileFromDisk
 let counterPlatform: NodeJS.Platform = process.platform
 let cachedDaemon: { pid: number; cgroupPath: string } | null = null
 
@@ -69,9 +69,27 @@ export function setLinuxOomKillFileReaderForTest(
   reader: AsyncFileReader | null,
   platform: NodeJS.Platform = process.platform
 ): void {
-  fileReader = reader ?? readPseudoFileFromDisk
+  fileReader = reader ?? readRawFileFromDisk
   counterPlatform = platform
   cachedDaemon = null
+}
+
+function isEnoentError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT'
+}
+
+async function readPseudoFileResult(filePath: string): Promise<FileReadResult> {
+  try {
+    const content = await fileReader(filePath)
+    return content === undefined ? { kind: 'enoent' } : { kind: 'ok', content }
+  } catch (err) {
+    return isEnoentError(err) ? { kind: 'enoent' } : { kind: 'error' }
+  }
+}
+
+async function readPseudoFile(filePath: string): Promise<string | undefined> {
+  const result = await readPseudoFileResult(filePath)
+  return result.kind === 'ok' ? result.content : undefined
 }
 
 export function parseKeyedCounter(text: string | undefined, key: string): number | undefined {
@@ -157,20 +175,20 @@ export function cgroupV2AncestorDirs(dir: string): string[] {
 async function resolveCgroupV2Dir(
   cgroupPath: string
 ): Promise<{ dir: string | undefined; chainReachesRoot: boolean }> {
-  // Real machine root cgroup has no memory.current; a readable one at mount root means a cgroup namespace.
-  const rootMemCurrent = await fileReader(`${CGROUP_V2_MOUNT}/memory.current`)
-  const chainReachesRoot = rootMemCurrent === undefined
+  // Only confirmed ENOENT on mount-root memory.current proves the real root cgroup; EACCES/EIO does not.
+  const rootMemCurrent = await readPseudoFileResult(`${CGROUP_V2_MOUNT}/memory.current`)
+  const chainReachesRoot = rootMemCurrent.kind === 'enoent'
   const directDir = cgroupDirForPath(cgroupPath)
   if (directDir !== CGROUP_V2_MOUNT) {
     const [events, current] = await Promise.all([
-      fileReader(`${directDir}/memory.events`),
-      fileReader(`${directDir}/memory.current`)
+      readPseudoFile(`${directDir}/memory.events`),
+      readPseudoFile(`${directDir}/memory.current`)
     ])
     if (events !== undefined || current !== undefined) {
       return { dir: directDir, chainReachesRoot }
     }
   }
-  if (!chainReachesRoot) {
+  if (rootMemCurrent.kind === 'ok') {
     return { dir: CGROUP_V2_MOUNT, chainReachesRoot: false }
   }
   return { dir: undefined, chainReachesRoot }
@@ -188,7 +206,7 @@ async function readAncestorMemoryLimits(
       if (ancDir === CGROUP_V2_MOUNT && chainReachesRoot) {
         return { ancDir, skip: true as const, raw: undefined }
       }
-      return { ancDir, skip: false as const, raw: await fileReader(`${ancDir}/memory.max`) }
+      return { ancDir, skip: false as const, raw: await readPseudoFile(`${ancDir}/memory.max`) }
     })
   )
   const numericDirs: { ancDir: string; maxMB: number }[] = []
@@ -209,7 +227,7 @@ async function readAncestorMemoryLimits(
     }
   }
   const localEvents = await Promise.all(
-    numericDirs.map(({ ancDir }) => fileReader(`${ancDir}/memory.events.local`))
+    numericDirs.map(({ ancDir }) => readPseudoFile(`${ancDir}/memory.events.local`))
   )
   for (let i = 0; i < numericDirs.length; i += 1) {
     limits.push({
@@ -223,7 +241,7 @@ async function readAncestorMemoryLimits(
 
 async function resolveDaemonCgroupPath(): Promise<string | undefined> {
   if (cachedDaemon) {
-    const path = parseCgroupV2Path(await fileReader(`/proc/${cachedDaemon.pid}/cgroup`))
+    const path = parseCgroupV2Path(await readPseudoFile(`/proc/${cachedDaemon.pid}/cgroup`))
     if (path === cachedDaemon.cgroupPath) {
       return path
     }
@@ -233,7 +251,7 @@ async function resolveDaemonCgroupPath(): Promise<string | undefined> {
   if (!pid || pid <= 0) {
     return undefined
   }
-  const path = parseCgroupV2Path(await fileReader(`/proc/${pid}/cgroup`))
+  const path = parseCgroupV2Path(await readPseudoFile(`/proc/${pid}/cgroup`))
   if (path) {
     cachedDaemon = { pid, cgroupPath: path }
   }
@@ -262,7 +280,7 @@ async function readDaemonScopeCounters(
   }
   counters.daemonSharesCgroup = false
   counters.daemonCgroupPath = targetPath
-  const events = await fileReader(`${cgroupDirForPath(targetPath)}/memory.events`)
+  const events = await readPseudoFile(`${cgroupDirForPath(targetPath)}/memory.events`)
   counters.daemonCgroupOomKill = parseKeyedCounter(events, 'oom_kill')
   counters.daemonCgroupOomGroupKill = parseKeyedCounter(events, 'oom_group_kill')
 }
@@ -275,9 +293,9 @@ export async function readLinuxOomKillCounters(
     return null
   }
   const [vmstatRaw, selfCgroupRaw, hostPsiRaw] = await Promise.all([
-    fileReader('/proc/vmstat'),
-    fileReader('/proc/self/cgroup'),
-    fileReader('/proc/pressure/memory')
+    readPseudoFile('/proc/vmstat'),
+    readPseudoFile('/proc/self/cgroup'),
+    readPseudoFile('/proc/pressure/memory')
   ])
   const counters: LinuxOomKillCounters = {
     vmstatOomKill: parseKeyedCounter(vmstatRaw, 'oom_kill')
@@ -292,9 +310,10 @@ export async function readLinuxOomKillCounters(
     const { dir, chainReachesRoot } = await resolveCgroupV2Dir(cgroupPath)
     counters.chainReachesRoot = chainReachesRoot
     if (dir) {
+      counters.cgroupDir = dir
       const [eventsRaw, cgroupPsiRaw, limitInfo] = await Promise.all([
-        fileReader(`${dir}/memory.events`),
-        fileReader(`${dir}/memory.pressure`),
+        readPseudoFile(`${dir}/memory.events`),
+        readPseudoFile(`${dir}/memory.pressure`),
         readAncestorMemoryLimits(dir, chainReachesRoot),
         readDaemonScopeCounters(counters, cgroupPath, pinnedDaemonCgroupPath).catch(() => {})
       ])
