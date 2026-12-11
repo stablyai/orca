@@ -287,6 +287,16 @@ export async function composeDesktopCore(
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())
   })
+  if (process.platform === 'linux') {
+    void providerMaintenanceReady.then(async () => {
+      if (native.isQuitting()) {
+        return
+      }
+      const { startLinuxExternalPaletteWatcher } = await import('../theme/external-palette-watcher')
+      const handle = startLinuxExternalPaletteWatcher(store, { home: paths.home })
+      deps.registerCleanup(handle.dispose)
+    })
+  }
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,
