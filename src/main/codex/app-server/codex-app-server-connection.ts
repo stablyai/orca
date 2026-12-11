@@ -76,6 +76,7 @@ async function connectCodexAppServer(
   let nextRequestId = requestFloor + 1
   let closing = false
   let closesInFlight = 0
+  let closeReported = false
   let exitReported = false
   let endedBy: CodexAppServerExit['endedBy']
   // Several listeners can report one failure; preserve its first, specific cause.
@@ -96,6 +97,13 @@ async function connectCodexAppServer(
     void managed.close()
   }
 
+  function reportClose(error: Error): void {
+    if (!closeReported) {
+      closeReported = true
+      handlers.onClose?.(error)
+    }
+  }
+
   // Pending calls fail once output drained, so an answer written just before exit still settles
   // its call; the owner is notified only once root exit is proven.
   function handleUnexpectedEnd(cause?: Error, trigger?: CodexAppServerExit['endedBy']): void {
@@ -103,7 +111,7 @@ async function connectCodexAppServer(
       endedBy = closing || managed.rootVerdict === 'exited' ? undefined : trigger
       const error = buildExitError(cause, trigger === 'protocol')
       terminalError = error
-      handlers.onClose?.(error)
+      reportClose(error)
       if (trigger === 'protocol') {
         dispatcher.failPending(error)
       } else {
@@ -227,9 +235,7 @@ async function connectCodexAppServer(
   }
 
   function close(): Promise<boolean> {
-    if (!closing) {
-      handlers.onClose?.(terminalError ?? new Error('codex app-server connection closed'))
-    }
+    reportClose(terminalError ?? new Error('codex app-server connection closed'))
     closing ||= managed.rootVerdict !== 'exited'
     closesInFlight += 1
     return managed
