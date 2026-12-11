@@ -109,12 +109,7 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   // Orca-answered Ask/Full access.
   permissionModeConfig: {
     minimumVersion: '1.1.109',
-    values: {
-      ask: 'default',
-      'accept-edits': 'acceptEdits',
-      auto: 'auto',
-      'full-access': 'yolo'
-    },
+    values: { ask: 'default', auto: 'auto', 'full-access': 'yolo' },
     checkAutoOffered: true
   },
   modelDiscovery: {

@@ -80,12 +80,7 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
     expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
     expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
     expect(isNativeChatAgent('qoder-cn')).toBe(true)
-    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual([
-      'ask',
-      'accept-edits',
-      'auto',
-      'full-access'
-    ])
+    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'auto', 'full-access'])
 
     expect(acpLaunchSpecFor('qoder')).toBeNull()
     expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')

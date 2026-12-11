@@ -27,20 +27,10 @@ const modeSelector = (current: string, values: string[]) => [
 ]
 
 describe('Qoder CN permission modes', () => {
-  it('offers Ask, Accept edits, Approve for me and Full access, mapped to Qoder modes', () => {
-    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual([
-      'ask',
-      'accept-edits',
-      'auto',
-      'full-access'
-    ])
+  it('offers Ask, Approve for me and Full access, mapped to Qoder modes', () => {
+    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'auto', 'full-access'])
     const { values } = QODER_CN_LAUNCH_SPEC.permissionModeConfig ?? {}
-    expect(values).toEqual({
-      ask: 'default',
-      'accept-edits': 'acceptEdits',
-      auto: 'auto',
-      'full-access': 'yolo'
-    })
+    expect(values).toEqual({ ask: 'default', auto: 'auto', 'full-access': 'yolo' })
   })
 
   it('refuses auto, rather than upgrading it, when the session does not offer the mode', () => {
@@ -104,12 +94,7 @@ describe('Qoder CN permission modes', () => {
   })
 
   it('below 1.1.109 drops the mode config, so Ask and Full access stay Orca-answered and nothing is upgraded', async () => {
-    const legacy = resolveAcpPermissionModeSpec(
-      QODER_CN_LAUNCH_SPEC,
-      '1.1.73',
-      'accept-edits',
-      true
-    )
+    const legacy = resolveAcpPermissionModeSpec(QODER_CN_LAUNCH_SPEC, '1.1.73', 'ask', true)
     expect(legacy.permissionModeConfig).toBeUndefined()
     expect(acpLaunchPermission(legacy, false, 'full-access').permissionModes).toBeUndefined()
     expect(acpAnswersRequests(legacy)).toBe(true)
