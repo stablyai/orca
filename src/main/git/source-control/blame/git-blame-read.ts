@@ -15,9 +15,11 @@ import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
+type ResolvedBlameHead = { oid: string; commonDir: string; prefix: string; shallow: boolean }
 // Keyed by commit, so entries never go stale; HEAD moving produces a new key.
 const blameCache = new GitBlameResultCache()
 const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
+const headResolveDedupe = new InFlightPromiseDedupe<ResolvedBlameHead | null>(30_000)
 
 /**
  * Blame `filePath` as committed at HEAD. Git runs from the file's own directory so it finds the
@@ -61,39 +63,42 @@ export async function getBlame(
 async function resolveHead(
   fileDir: string,
   options: GitRuntimeOptions
-): Promise<{ oid: string; commonDir: string; prefix: string; shallow: boolean } | null> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        'rev-parse',
-        '--git-common-dir',
-        '--show-prefix',
-        '--is-shallow-repository',
-        '--verify',
-        '--quiet',
-        'HEAD^{commit}'
-      ],
-      gitReadOptionsForWorktree(fileDir, options)
-    )
-    // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, oid] = stdout
-      .replace(/\r/g, '')
-      .replace(/\n$/, '')
-      .split('\n')
-    if (!commonDir || prefix === undefined || !oid) {
+): Promise<ResolvedBlameHead | null> {
+  const key = `${options.wslDistro ?? 'local'}\0${fileDir}`
+  return headResolveDedupe.run(key, async () => {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        [
+          'rev-parse',
+          '--git-common-dir',
+          '--show-prefix',
+          '--is-shallow-repository',
+          '--verify',
+          '--quiet',
+          'HEAD^{commit}'
+        ],
+        gitReadOptionsForWorktree(fileDir, options)
+      )
+      // The prefix line is empty at the repo root, so split without trimming inner lines.
+      const [commonDir, prefix, shallow, oid] = stdout
+        .replace(/\r/g, '')
+        .replace(/\n$/, '')
+        .split('\n')
+      if (!commonDir || prefix === undefined || !oid) {
+        return null
+      }
+      const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
+      return {
+        oid,
+        prefix,
+        commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
+        shallow: shallow === 'true'
+      }
+    } catch {
+      // No commits yet, or not inside a repository.
       return null
     }
-    const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
-    return {
-      oid,
-      prefix,
-      commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
-      shallow: shallow === 'true'
-    }
-  } catch {
-    // No commits yet, or not inside a repository.
-    return null
-  }
+  })
 }
 
 function withoutGlobalGitConfig(): NodeJS.ProcessEnv {

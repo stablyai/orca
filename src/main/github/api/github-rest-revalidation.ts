@@ -8,6 +8,7 @@ import type { GitHubRepoExecOptions } from '../repositories/github-api-repositor
 import { noteRepositoryRateLimitSpend } from './rate-limit'
 
 type Representation = { etag: string; body: string }
+const REPRESENTATION_IDLE_EVICT_MS = 10 * 60_000
 const representations = new BoundedMap<string, Representation>({
   maxEntries: 512,
   maxBytes: 16 * 1024 * 1024,
@@ -16,6 +17,26 @@ const representations = new BoundedMap<string, Representation>({
     Buffer.byteLength(key) + Buffer.byteLength(value.etag) + Buffer.byteLength(value.body)
 })
 const latestReads = new Map<string, object>()
+let representationIdleTimer: NodeJS.Timeout | null = null
+
+function touchRepresentationIdleTimer(): void {
+  if (representationIdleTimer) {
+    clearTimeout(representationIdleTimer)
+    representationIdleTimer = null
+  }
+  if (representations.size === 0) {
+    return
+  }
+  representationIdleTimer = setTimeout(() => {
+    representationIdleTimer = null
+    if (latestReads.size === 0) {
+      representations.clear()
+    } else {
+      touchRepresentationIdleTimer()
+    }
+  }, REPRESENTATION_IDLE_EVICT_MS)
+  representationIdleTimer.unref()
+}
 
 function parseResponse(stdout: string): { status: number; etag?: string; body: string } | null {
   const separator = /\r?\n\r?\n/.exec(stdout)
@@ -81,6 +102,7 @@ export async function revalidateGitHubRestJson(
       representations.delete(key)
       if (response.etag) {
         representations.set(key, { etag: response.etag, body: response.body })
+        touchRepresentationIdleTimer()
       }
     }
     return response.body

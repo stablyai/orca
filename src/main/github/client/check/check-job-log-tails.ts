@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
 import { sliceCheckLogTail } from '../../../../shared/source-control/checks/logs/check-job-log-tail-slice'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
@@ -93,10 +94,10 @@ export async function attachFailedJobLogTails(
     })
     .slice(0, PR_CHECK_LOG_TAIL_JOB_LIMIT)
 
-  for (const job of failedJobs) {
+  await mapWithConcurrency(failedJobs, 3, async (job) => {
     assertCheckLogActive(signal, context.deadlineAt)
     if (job.id === null) {
-      continue
+      return
     }
     const jobId = job.id
     const cacheKey = getCheckJobLogTailCacheKey(job, ownerRepo, context.executionScope)
@@ -128,8 +129,12 @@ export async function attachFailedJobLogTails(
             signal,
             deadlineAt: context.deadlineAt,
             cached: () => {
-              const value = prCheckLogTailCache.get(cacheKey)
-              return value ? (value.logTail ?? '') : undefined
+              const entry = prCheckLogTailCache.get(cacheKey)
+              if (entry !== undefined) {
+                prCheckLogTailCache.delete(cacheKey)
+                prCheckLogTailCache.set(cacheKey, entry)
+              }
+              return entry ? (entry.logTail ?? '') : undefined
             },
             publish: (value) => setPrCheckLogTailCache(cacheKey, value),
             start
@@ -146,5 +151,5 @@ export async function attachFailedJobLogTails(
     }
     await waitForCheckDetailsResolution(terminated, signal)
     assertCheckLogActive(signal, context.deadlineAt)
-  }
+  })
 }
