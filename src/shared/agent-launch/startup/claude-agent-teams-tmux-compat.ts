@@ -1,4 +1,5 @@
 import { claudeResumeFolderLaunch, isClaudeLaunchWord } from './claude-resume-folder'
+import { isPlainShellWord } from '../../shell/launch/shell-argument-quoting'
 import { quoteStartupArg } from './tui-agent-startup-shell'
 
 export type ClaudeAgentTeamsMode = 'off' | 'in-process' | 'native-panes-shim'
@@ -18,8 +19,6 @@ export type ParsedTmuxArgs = {
 }
 
 const TMUX_FORMAT_VAR_RE = /#\{[^}]+\}/g
-// Teammate panes run in the user's login shell (sh, fish, nu, tcsh...): these words parse the same bare in all of them.
-const LOGIN_SHELL_SAFE_ARG_RE = /^[A-Za-z0-9_./:+-]+$/
 
 export function splitTmuxCommand(argv: string[]): ParsedTmuxCommand {
   const globalValueFlags = new Set(['-L', '-S', '-f'])
@@ -138,7 +137,7 @@ export function tmuxPaneCommand(positional: readonly string[], platform: NodeJS.
     return positional.join(' ')
   }
   return positional
-    .map((arg) => (LOGIN_SHELL_SAFE_ARG_RE.test(arg) ? arg : quoteStartupArg(arg, 'posix')))
+    .map((arg) => (isPlainShellWord(arg) ? arg : quoteStartupArg(arg, 'posix')))
     .join(' ')
 }
 

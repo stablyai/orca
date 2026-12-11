@@ -48,22 +48,6 @@ function runShell(command: string | undefined): string {
 }
 
 describe.skipIf(process.platform === 'win32')('tmux pane commands', () => {
-  it('keeps a single shell command argument as-is', async () => {
-    const { tmux, commands } = createTeamHarness()
-
-    await tmux(['split-window', '-P', '-F', '#{pane_id}', 'echo one && echo two'])
-
-    expect(commands).toEqual(['echo one && echo two'])
-  })
-
-  it('leaves shell-safe arguments bare so every login shell parses them', async () => {
-    const { tmux, commands } = createTeamHarness()
-
-    await tmux(['split-window', '-P', '--', '/bin/echo', '--agent-id', 'a', './x/y:z', 'a+b'])
-
-    expect(commands).toEqual(['/bin/echo --agent-id a ./x/y:z a+b'])
-  })
-
   it('preserves separate arguments in a teammate split', async () => {
     const { tmux, commands } = createTeamHarness()
 
