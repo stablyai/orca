@@ -209,7 +209,7 @@ export class DaemonServer {
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       log: this.log,
-      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.isExporting,
+      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && this.handover.acceptsTerminals,
       requestEndpointRetirement: () => this.endpoint.requestRetirementForLoss(),
       reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown(),
       hostTerminalUsage: () => this.automaticWork.gate.hostTerminalUsage()

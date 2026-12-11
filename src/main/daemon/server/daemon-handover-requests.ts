@@ -4,6 +4,7 @@ import {
   getActiveRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
+import type { CompleteHandoverRetirementResult } from '../protocol/daemon-handover-protocol'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
@@ -47,6 +48,10 @@ export class DaemonHandoverController {
     return this.retired
   }
 
+  get acceptsTerminals(): boolean {
+    return !this.exporting && !this.retired
+  }
+
   get hasInFlightImport(): boolean {
     return this.inFlightImports > 0
   }
@@ -80,14 +85,14 @@ export class DaemonHandoverController {
   }
 
   private async exportState(ctx: DaemonHandoverContext): Promise<unknown> {
+    if (this.retired) {
+      return { ok: false, reason: 'handover_already_retired' }
+    }
     if (this.exporting) {
       return { ok: false, reason: 'handover_already_in_progress' }
     }
     if (ctx.admission().inFlight > 0) {
       return { ok: false, reason: 'spawns_in_flight' }
-    }
-    if (!ctx.relays().idle()) {
-      return { ok: false, reason: 'provider_relays_active' }
     }
     this.exporting = true
     this.exportedRustClient = getActiveRustPtyHostClient()
@@ -141,16 +146,21 @@ export class DaemonHandoverController {
     clientId: string,
     requestId: string,
     ctx: DaemonHandoverContext
-  ): Promise<{ retiring: true }> {
+  ): Promise<CompleteHandoverRetirementResult> {
     this.retired = true
+    this.exporting = false
     ctx.log().log('handover-retirement-begin')
-    const serverClose = ctx.lifecycle().beginOrdinaryShutdownFence()
     detachTerminalHostSessionsForHandover(ctx.hostHandover())
     const exportedClient = this.exportedRustClient
     this.exportedRustClient = null
     if (!exportedClient || getActiveRustPtyHostClient() === exportedClient) {
       await detachSharedRustPtyHostClient()
     }
+    if (!ctx.relays().idle()) {
+      ctx.log().log('handover-retirement-kept-for-chats')
+      return { retiring: false, keptForChats: true }
+    }
+    const serverClose = ctx.lifecycle().beginOrdinaryShutdownFence()
     const controlSocket = ctx.connections().get(clientId)?.controlSocket
     if (controlSocket) {
       ctx.lifecycle().deferRpcShutdownUntilReply(clientId, requestId, controlSocket, serverClose)

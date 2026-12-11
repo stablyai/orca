@@ -3,7 +3,10 @@ import { dirname } from 'node:path'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import { DaemonClient } from '../transport/client/daemon-client'
-import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import type {
+  CompleteHandoverRetirementResult,
+  ExportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
 import {
   PROTOCOL_VERSION,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
@@ -209,9 +212,12 @@ export async function trySameProtocolDaemonHandover(params: {
   }
 }
 
+export type CrossProtocolHandoverResult = 'retired' | 'kept-for-chats' | 'skipped'
+
 /**
  * Transfers all live Rust-backed PTY sessions from an older-protocol daemon (`>= v69`) directly
- * into the already-running current-protocol daemon and retires the legacy daemon cleanly.
+ * into the already-running current-protocol daemon and retires the legacy daemon cleanly unless
+ * live chat relays keep it running until they drain.
  */
 export async function tryCrossProtocolDaemonHandover(params: {
   legacy: {
@@ -225,17 +231,17 @@ export async function tryCrossProtocolDaemonHandover(params: {
     socketPath: string
     tokenPath: string
   }
-}): Promise<boolean> {
+}): Promise<CrossProtocolHandoverResult> {
   const declineReason = liveHandoverDeclineReason('cross-protocol')
   if (declineReason) {
     logKeepingRunningDaemon(declineReason)
-    return false
+    return 'skipped'
   }
   if (
     params.legacy.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION ||
     params.current.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION
   ) {
-    return false
+    return 'skipped'
   }
   const legacyClient = new DaemonClient({
     socketPath: params.legacy.socketPath,
@@ -263,7 +269,7 @@ export async function tryCrossProtocolDaemonHandover(params: {
       if (exported?.reason === 'session_export_incomplete') {
         trackHandover('fallback_node')
       }
-      return false
+      return 'skipped'
     }
     exportedBundlePath = exported.bundlePath
     await currentClient.request<{ ok: true; importedCount: number }>(
@@ -275,18 +281,28 @@ export async function tryCrossProtocolDaemonHandover(params: {
       HANDOVER_RPC_TIMEOUT_MS
     )
     exportedBundlePath = null
-    await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
-    // Best-effort cleanup of retired legacy endpoint files; ignore if already removed.
-    await rm(params.legacy.pidPath, { force: true }).catch(() => {})
-    await rm(params.legacy.tokenPath, { force: true }).catch(() => {})
-    if (process.platform !== 'win32' && dirname(params.legacy.socketPath)) {
-      await rm(params.legacy.socketPath, { force: true }).catch(() => {})
+    const retirement = await legacyClient
+      .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+      .catch(() => null)
+    const retired = retirement?.retiring === true
+    if (retired) {
+      // Best-effort cleanup of retired legacy endpoint files; ignore if already removed.
+      await rm(params.legacy.pidPath, { force: true }).catch(() => {})
+      await rm(params.legacy.tokenPath, { force: true }).catch(() => {})
+      if (process.platform !== 'win32' && dirname(params.legacy.socketPath)) {
+        await rm(params.legacy.socketPath, { force: true }).catch(() => {})
+      }
     }
     trackHandover('handover_succeeded')
+    const suffix = retired
+      ? ''
+      : retirement?.keptForChats
+        ? '; keeping legacy daemon for live chats'
+        : '; keeping legacy daemon (retirement unconfirmed)'
     console.warn(
-      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${exported.exportedCount} session${exported.exportedCount === 1 ? '' : 's'} migrated)`
+      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${exported.exportedCount} session${exported.exportedCount === 1 ? '' : 's'} migrated${suffix})`
     )
-    return true
+    return retired ? 'retired' : 'kept-for-chats'
   } catch (error) {
     if (exportedBundlePath) {
       await legacyClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
@@ -297,7 +313,7 @@ export async function tryCrossProtocolDaemonHandover(params: {
       `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} skipped:`,
       error
     )
-    return false
+    return 'skipped'
   } finally {
     legacyClient.disconnect()
     currentClient.disconnect()

@@ -112,7 +112,8 @@ export async function createLegacyDaemonAdapters(
     if (
       currentEndpoint &&
       endpoint.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION &&
-      (await tryCrossProtocolDaemonHandover({ legacy: endpoint, current: currentEndpoint }))
+      (await tryCrossProtocolDaemonHandover({ legacy: endpoint, current: currentEndpoint })) ===
+        'retired'
     ) {
       continue
     }

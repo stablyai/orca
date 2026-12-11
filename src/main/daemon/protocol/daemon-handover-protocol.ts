@@ -41,6 +41,16 @@ export type CompleteHandoverRetirementRequest = {
   type: 'completeHandoverRetirement'
 }
 
+export type CompleteHandoverRetirementResult =
+  | {
+      retiring: true
+      keptForChats?: false
+    }
+  | {
+      retiring: false
+      keptForChats: true
+    }
+
 export type RebindEndpointRequest = {
   id: string
   type: 'rebindEndpoint'
