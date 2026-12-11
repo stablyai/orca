@@ -44,6 +44,44 @@ describe('SerialRerun', () => {
     expect(rerun.current()).toBeNull()
   })
 
+  it('can start again after a callback throws before returning its promise', async () => {
+    let fail = true
+    const rerun = new SerialRerun(() => {
+      if (fail) {
+        throw new Error('read could not start')
+      }
+      return Promise.resolve()
+    })
+
+    await expect(rerun.start()).rejects.toThrow('read could not start')
+    fail = false
+    await expect(rerun.start()).resolves.toBeUndefined()
+    expect(rerun.current()).toBeNull()
+  })
+
+  it('queues a start requested by the callback instead of starting an overlapping run', async () => {
+    const firstRead = Promise.withResolvers<void>()
+    const states: string[] = []
+    let queued: Promise<void> | undefined
+    const rerun = new SerialRerun(async () => {
+      if (states.length === 0) {
+        states.push('first started')
+        queued = rerun.start()
+        await firstRead.promise
+        states.push('first finished')
+      } else {
+        states.push('second started')
+      }
+    })
+
+    const first = rerun.start()
+    expect(states).toEqual(['first started'])
+    firstRead.resolve()
+    await Promise.all([first, queued])
+    expect(states).toEqual(['first started', 'first finished', 'second started'])
+    expect(rerun.current()).toBeNull()
+  })
+
   it("settles every caller with the rerun's error when the rerun fails too", async () => {
     const firstRead = Promise.withResolvers<void>()
     let runs = 0

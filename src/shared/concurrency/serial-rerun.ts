@@ -32,7 +32,10 @@ export class SerialRerun {
       this.again = true
       return this.running
     }
-    this.running = (async () => {
+    // Publish before calling run: it can throw synchronously or request another run itself.
+    const result = Promise.withResolvers<void>()
+    this.running = result.promise
+    void (async () => {
       // Cleared in the same turn as the last check, so a run asked for after it starts anew.
       try {
         do {
@@ -53,7 +56,7 @@ export class SerialRerun {
         this.running = null
         this.waits.idle()
       }
-    })()
-    return this.running
+    })().then(result.resolve, result.reject)
+    return result.promise
   }
 }
