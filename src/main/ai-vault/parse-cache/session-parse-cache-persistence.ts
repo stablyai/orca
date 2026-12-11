@@ -3,8 +3,11 @@ import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type SyncDatabase from '../../sqlite/sync-database'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
+import { deleteOrphanResumePoints, deleteResumePointRow } from './session-resume-points-table'
 import { importLegacySessionParseCacheJson } from './session-parse-cache-legacy-json'
+import { withSessionParseCacheTrace } from './session-parse-cache-trace'
 import {
   pruneOtherSessionParseCacheVersions,
   sessionParseCacheDatabasePath
@@ -13,6 +16,7 @@ import {
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
+  trimSessionParseCacheForIdle,
   type PersistedSessionParseCacheEntry,
   type SessionScopeCwdRead,
   type SessionScopeCwdStamp
@@ -79,22 +83,38 @@ export function resetSessionParseCachePersistenceForTests(): void {
   setSessionParseCacheColdTier(null)
 }
 
-/** Flush queued chunks before exit instead of waiting for debounce. */
-export async function flushSessionParseCachePersist(): Promise<void> {
+/** Flush queued chunks before exit or idle trim instead of waiting for debounce. */
+export async function flushSessionParseCachePersist(options?: {
+  canTrim?: () => boolean
+}): Promise<void> {
   clearWriteTimer()
-  while (pendingWrites.size > 0) {
-    const chunk = takeWriteChunk(pendingWrites)
-    openedDatabase()?.write(chunk, Date.now())
-    if (pendingWrites.size > 0) {
-      await yieldToEventLoop()
-    }
+  if (pendingWrites.size > 0 || pendingScopeCwds.size > 0) {
+    await withSessionParseCacheTrace('flush', async () => {
+      while (pendingWrites.size > 0) {
+        const chunk = takeWriteChunk(pendingWrites)
+        openedDatabase()?.write(chunk, Date.now())
+        if (pendingWrites.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+      while (pendingScopeCwds.size > 0) {
+        const chunk = takeWriteChunk(pendingScopeCwds)
+        openedDatabase()?.writeScopeCwds(chunk, Date.now())
+        if (pendingScopeCwds.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+    })
   }
-  while (pendingScopeCwds.size > 0) {
-    const chunk = takeWriteChunk(pendingScopeCwds)
-    openedDatabase()?.writeScopeCwds(chunk, Date.now())
-    if (pendingScopeCwds.size > 0) {
-      await yieldToEventLoop()
-    }
+  // Recheck idle and SQLite availability after yields so a new scan never loses scopeKnowledge or unbacked rows.
+  if (
+    options?.canTrim?.() &&
+    database?.isOpen === true &&
+    pendingWrites.size === 0 &&
+    pendingScopeCwds.size === 0
+  ) {
+    trimSessionParseCacheForIdle()
+    database.shrinkMemory()
   }
 }
 
@@ -110,6 +130,14 @@ function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
   return chunk
 }
 
+/** Side-table access for scanner-child callers; a missing or failed database is a miss. */
+export function withSessionParseCacheDatabase<T>(
+  operation: (db: SyncDatabase) => T,
+  fallback: T
+): T {
+  return openedDatabase()?.sql(operation, fallback) ?? fallback
+}
+
 function openedDatabase(): SessionParseCacheDatabase | null {
   if (database !== undefined || !owner || options === null) {
     return database ?? null
@@ -120,7 +148,8 @@ function openedDatabase(): SessionParseCacheDatabase | null {
     database = new SessionParseCacheDatabase(path)
     importLegacySessionParseCacheJson(options.filePath, database, Date.now())
     pruneOtherSessionParseCacheVersions(directory, path)
-    void dropRowsForMissingTranscripts(database)
+    const opened = database
+    void withSessionParseCacheTrace('prune', () => dropRowsForMissingTranscripts(opened))
   } catch (error) {
     console.debug('[ai-vault] session parse cache database unavailable', error)
     database = null
@@ -130,7 +159,8 @@ function openedDatabase(): SessionParseCacheDatabase | null {
 
 // Native expiry needs filesystem absence; WSL rows instead use age to avoid probing distros.
 async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Promise<void> {
-  let dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB)
+  let dropped = db.sql(deleteOrphanResumePoints, false)
+  dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB) || dropped
   const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
   for (const path of stale) {
     if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
@@ -217,6 +247,8 @@ function deleteRow(path: string): void {
   pendingWrites.delete(path)
   pendingScopeCwds.delete(path)
   openedDatabase()?.delete(path)
+  // Invalidation and forced whole reads must not resume from the saved fold either.
+  withSessionParseCacheDatabase((db) => deleteResumePointRow(db, path), undefined)
 }
 
 function clearWriteTimer(): void {

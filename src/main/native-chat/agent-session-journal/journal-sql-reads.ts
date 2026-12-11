@@ -7,7 +7,9 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import type { JournalItemKindsSelection } from './journal-reads'
 import { withJournalSqlFindReads } from './journal-find-reads'
+import { collectJournalHistoryItems } from './journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -76,6 +78,8 @@ export function journalSqlReads(
       (await read({ kind: 'operation-window', anchors }, options)).window,
     turnAttribution: async (turnId, through) =>
       (await read({ kind: 'turn-attribution', turnId, through })).attribution,
+    turnAnswersConversation: async (turnId, conversation) =>
+      (await read({ kind: 'turn-answers-conversation', turnId, conversation })).answered,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
     latestTaskList: async () => (await read({ kind: 'latest-task-list' })).list,
     runMentions: async (runId) => {
@@ -83,6 +87,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
     operationSent: async (operationId) =>
@@ -118,7 +123,8 @@ export function journalSqlReads(
       read({ kind: 'projected-stop-notes', afterOrdinal, limit }),
     generation: async (input = {}) => (await read({ kind: 'generation', input })).generation,
     work: async (input, options) => (await read({ kind: 'work', input }, options)).answer,
-    observer: async (input) => (await read({ kind: 'observer', input })).observation,
+    observer: async (input, options) =>
+      (await read({ kind: 'observer', input }, options)).observation,
     latestStop: async () => (await read({ kind: 'latest-stop' })).stop,
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
@@ -130,6 +136,8 @@ export function journalSqlReads(
       (await read({ kind: 'status-state', currentFence })).status,
     input,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitSweepCut: async (options) =>
+      (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
       read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,
@@ -167,12 +175,11 @@ export function journalSqlReads(
     canonicalItemId: async (itemId) => (await read({ kind: 'canonical-item-id', itemId })).itemId,
     canonicalItemIds: async (itemIds) =>
       (await read({ kind: 'canonical-item-ids', itemIds })).items,
-    historyItems: async (itemIds, { signal, includeOpeners } = {}) => {
-      const options = includeOpeners === undefined ? undefined : { includeOpeners }
-      return (
-        await read({ kind: 'history-items', itemIds, ...(options ? { options } : {}) }, { signal })
-      ).items
-    },
+    historyItems: (itemIds, options = {}) =>
+      collectJournalHistoryItems(itemIds, options, async (request, signal) => {
+        const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
+        return { items, bytes }
+      }),
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
     submission: async (clientMessageId) =>
@@ -188,22 +195,26 @@ export function journalSqlReads(
     receiptFor: async (clientMessageId) =>
       (await read({ kind: 'acceptance', clientMessageId })).receipt,
     lastProviderActivityAt: async (fence) => (await read({ kind: 'provider-activity', fence })).at,
-    runningTurn: async () => (await read({ kind: 'running-turn' })).running,
+    runningTurn: async (options) =>
+      (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
     visitItems: async (filter, visit) => {
-      const { signal, kinds, running, agentId, outputs } = filter
+      const { signal, running, agentId } = filter
+      const selection: JournalItemKindsSelection =
+        filter.outputs === 'preview'
+          ? { kinds: filter.kinds, outputs: filter.outputs }
+          : { kinds: filter.kinds }
       for (let afterOrdinal = -1; ;) {
         const page = await read(
           {
             kind: 'items-by-kind',
-            kinds,
+            ...selection,
             afterOrdinal,
             limit: VISIT_PAGE,
             ...(running ? { running: true } : {}),
-            ...(agentId !== undefined ? { agentId } : {}),
-            ...(outputs ? { outputs } : {})
+            ...(agentId !== undefined ? { agentId } : {})
           },
           { signal }
         )

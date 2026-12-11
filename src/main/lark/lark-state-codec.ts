@@ -1,0 +1,100 @@
+// Snapshot schema, parser and small helpers for the Feishu/Lark local state file.
+import * as z from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+
+export type LarkThreadRecord = {
+  appId: string
+  threadId: string
+  rootMessageId: string
+  chatId: string
+  botId: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type LarkSeenPerson = {
+  appId: string
+  openId: string
+  name: string
+  lastSeenAt: number
+}
+
+const LarkThreadRecordSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    threadId: z.string(),
+    rootMessageId: z.string(),
+    chatId: z.string(),
+    botId: z.string(),
+    createdAt: z.number(),
+    updatedAt: z.number()
+  })
+)
+
+const LarkSeenPersonSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    openId: z.string(),
+    name: z.string(),
+    lastSeenAt: z.number()
+  })
+)
+
+const LarkSeenMessageSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    messageId: z.string(),
+    seenAt: z.number()
+  })
+)
+
+const LarkStateSnapshotSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    threads: z.array(LarkThreadRecordSchema),
+    seenPeople: z.array(LarkSeenPersonSchema),
+    seenMessages: z.array(LarkSeenMessageSchema)
+  })
+)
+
+export function pairKey(appId: string, id: string): string {
+  return `${appId}\0${id}`
+}
+
+export function isEnoent(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
+/** Keeps an app's newest `max` entries; the size check skips the scan while no app can be over. */
+export function capForApp<T extends { appId: string }>(
+  map: Map<string, T>,
+  appId: string,
+  max: number,
+  ageOf: (entry: T) => number
+): void {
+  if (map.size <= max) {
+    return
+  }
+  const own = [...map].filter(([, entry]) => entry.appId === appId)
+  own.sort((a, b) => ageOf(b[1]) - ageOf(a[1]))
+  for (const [key] of own.slice(max)) {
+    map.delete(key)
+  }
+}
+
+export type LarkStateSnapshot = z.infer<typeof LarkStateSnapshotSchema>
+
+export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'newer' {
+  let json: unknown
+  try {
+    json = JSON.parse(raw)
+  } catch {
+    return 'corrupt'
+  }
+  const parsed = LarkStateSnapshotSchema.safeParse(json)
+  if (parsed.success) {
+    return parsed.data
+  }
+  const version = typeof json === 'object' && json !== null && 'version' in json ? json.version : 0
+  return typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'
+}

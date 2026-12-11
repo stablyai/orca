@@ -20,7 +20,7 @@ import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-input
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
-import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
+import { useHostScopedWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
   collectLineageSlotTargets,
@@ -55,10 +55,11 @@ import {
 } from '../../../../../../shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
-const EMPTY_WORKTREE_IDS: readonly string[] = []
+const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
 const noopUnsubscribe = (): void => {}
 const subscribeToNothing = (): (() => void) => noopUnsubscribe
@@ -185,7 +186,7 @@ export function WorktreeCardTitleStatusProvider({
   const vmFailure = vmRuntime?.failure ?? null
   const identity = composeWorktreeHostIdentity(worktree.hostId ?? 'local', worktree.id)
   const markedByUser = useAppStore((s) => Boolean(s.workspacesMarkedUnreadByUser[identity]))
-  // Classic and Experimental v1 fold multiple roots; Experimental v2 folds even a single root behind the mark stack.
+  // Classic and PR focused (v1) fold multiple roots; Minimal (v2) folds even a single root behind the mark stack.
   const canFoldBehindSummary =
     showInlineAgentList &&
     signals.rootCount > 0 &&
@@ -282,8 +283,8 @@ export function WorktreeCardTitleStatusProvider({
     trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
     getInactiveStatus
   )
-  const collapsedChildStatuses = useWorktreeActivityStatuses(
-    rollUpChildLiveWork ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
+  const collapsedChildStatuses = useHostScopedWorktreeActivityStatuses(
+    rollUpChildLiveWork ? (card.lineageChildRefs ?? EMPTY_CHILD_REFS) : EMPTY_CHILD_REFS
   )
   const lineageStatus = lineageLaneStatus(collapsedLineage)
   let childWorking = false

@@ -180,6 +180,7 @@ export function createLocalOrcadHostTransport(
       exec: (command, execOptions) => runShell(command, execOptions, false),
       execWithClosedStdin: (command, execOptions) => runShell(command, execOptions, true),
       withCommandFence: (next) => build(next, operationSignal),
+      withOperationSignal: (signal) => build(fence, combinedSignal(signal)),
       operationSignal,
       get cleanupTransport() {
         return operationSignal ? build(fence) : transport

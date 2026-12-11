@@ -9,6 +9,14 @@ export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
+  _themeService?: {
+    colors?: {
+      foreground?: { css?: string }
+      background?: { css?: string }
+      cursor?: { css?: string }
+      ansi?: readonly ({ css?: string } | undefined)[]
+    }
+  }
 }
 
 export type TerminalInitialOscLink = {
@@ -23,11 +31,20 @@ export type TerminalInitialOscLink = {
 export type TerminalDocumentCell = {
   getChars?: () => string
   getWidth?: () => number
+  isFgDefault?: () => boolean
+  isFgRGB?: () => boolean
+  isFgPalette?: () => boolean
+  getFgColor?: () => number
   isBgDefault: () => boolean
   isBgRGB?: () => boolean
+  isBgPalette?: () => boolean
   getBgColor?: () => number
   extended?: { urlId?: number }
   isInverse: () => number
+  isInvisible?: () => number
+  isBold?: () => number
+  isItalic?: () => number
+  isDim?: () => number
   isUnderline?: () => number
   isStrikethrough?: () => number
   isOverline?: () => number
@@ -44,6 +61,7 @@ export type TerminalDocumentBuffer = {
   readonly length: number
   readonly viewportY: number
   readonly baseY: number
+  readonly cursorX?: number
   readonly cursorY: number
   readonly type: string
   getNullCell?: () => TerminalDocumentCell
@@ -59,6 +77,7 @@ export type TerminalDocumentTerminalOptions = {
   fontFamily: string
   fontWeight: string
   fontWeightBold: string
+  drawBoldTextInBrightColors?: boolean
   lineHeight: number
   scrollback: number
 }
@@ -97,6 +116,8 @@ export type TerminalDocumentTerminal = {
     bracketedPasteMode?: boolean
     mouseTrackingMode?: string
     applicationCursorKeysMode?: boolean
+    showCursor?: boolean
+    synchronizedOutputMode?: boolean
   }
   onLineFeed?: (listener: () => void) => TerminalDocumentDisposable
   onScroll?: (listener: () => void) => TerminalDocumentDisposable

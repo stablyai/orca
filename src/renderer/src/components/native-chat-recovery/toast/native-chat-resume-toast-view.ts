@@ -1,3 +1,9 @@
+import type { Bot } from '../../../../../shared/bot-types'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
 import {
   resumeFailureGuidance,
@@ -14,6 +20,8 @@ export type ResumeToastRow = Readonly<{
   failure?: ResumeFailure
   /** The host refused it without filing a failure: nothing to retry or dismiss, only to open. */
   openOnly?: true
+  /** Its chat is in the resume in flight: only Open is available until that resume settles. */
+  held?: true
 }>
 
 export type ResumeToastView = Readonly<{
@@ -35,6 +43,21 @@ export type ResumeToastView = Readonly<{
   interruptedByUpdate: boolean
   startedBy: ResumeRunStarter | null
 }>
+
+/** The bot whose chat a resumed row is, among `bots` of `hostId`, the host the report came from. */
+export function resumeRowBot(
+  bots: readonly Bot[],
+  candidate: Pick<ResumeCandidate, 'workspaceId' | 'surface' | 'executionHostId'>,
+  hostId: ExecutionHostId
+): Bot | null {
+  if (
+    candidate.surface === 'terminal' ||
+    (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== hostId
+  ) {
+    return null
+  }
+  return resolveWorkspaceAgent(bots, candidate.workspaceId, hostId)?.agent ?? null
+}
 
 /** A lone agent's line says it all; Details stays for several agents, the offer, or a failure. */
 export function resumeToastShowsDetails(view: ResumeToastView): boolean {
@@ -78,16 +101,20 @@ export function resumeToastView(
       return { candidate, state: 'needs-you', openOnly: true }
     }
     const status = view?.statusBySession.get(candidate.sessionId)
+    // While chats resume, one outside their run still needs the person and keeps its own Resume.
     const state: ResumeToastRowState =
       status?.kind === 'resumed'
         ? 'resumed'
         : status?.kind === 'in-flight'
           ? 'resuming'
-          : failure || status || phase === 'finished'
+          : failure || status || phase !== 'offer'
             ? 'needs-you'
             : 'stopped'
+    const held = phase === 'resuming' && status !== undefined && state === 'needs-you'
     // A failure record describes the last attempt; once a chat is resuming or resumed it is stale.
-    return failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
+    const row =
+      failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
+    return held ? { ...row, held: true } : row
   })
   if (refused.size > 0) {
     const shown = new Set(rows.map((row) => row.candidate.sessionId))

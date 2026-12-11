@@ -16,6 +16,8 @@ export type BotRowPlace = { source: ConnectorSource | null; label: string }
 
 export type BotRowLine =
   | { kind: 'paused' }
+  /** A paired server's agents wait for the owner to let them message its agents. */
+  | { kind: 'permissionNeeded' }
   /** Its Chat's or a thread's agent is starting, before any turn is attached. */
   | { kind: 'reading' }
   /** A turn is under way and the bot has posted no status of its own yet; never the agent's name. */
@@ -55,6 +57,8 @@ export type BotRowLineReader<R> = {
 
 export type BotRowLineInput<R> = {
   paused: boolean
+  /** It shows a paired server's prompt in its Home chat. */
+  pairedServerAsk?: boolean
   /** Its Chat's and threads' sessions whose agent is starting. */
   startingSessionIds?: ReadonlySet<string>
   /** Agent rows of its home: its own chats and threads speak for it; the rest (automation runs,
@@ -92,6 +96,9 @@ export function selectBotRowLine<R>(
 ): BotRowLine | null {
   if (input.paused) {
     return { kind: 'paused' }
+  }
+  if (input.pairedServerAsk) {
+    return { kind: 'permissionNeeded' }
   }
   const chatKey = input.chatSessionId ? chatPaneKey(input.chatSessionId) : null
   const linkByPaneKey = new Map(input.links.map((link) => [link.paneKey, link]))
@@ -205,6 +212,8 @@ export function botRowLineText(
   switch (line.kind) {
     case 'paused':
       return t('bots.row.paused', 'Paused')
+    case 'permissionNeeded':
+      return t('bots.row.permissionNeeded', 'Permission needed')
     case 'reading':
       return t('bots.row.reading', 'Reading your message')
     case 'replying':

@@ -4,6 +4,7 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getUpdateCheckClickOptions,
@@ -54,9 +55,11 @@ type Armed = {
   key: string
 }
 
-export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
+export function GeneralRemoteServerUpdates({
+  forceVisible = false
+}: { forceVisible?: boolean } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const entryMap = useAppStore((state) => state.remoteServerUpdates)
+  const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
@@ -75,9 +78,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const [snapshot, setSnapshot] = useState<Snapshot>({ phase: 'owed' })
   const refreshSnapshot = useCallback(
     (options?: UpdateCheckOptions): void => {
-      const request = refresh(options, {
-        preserveFailureDetails: options === undefined
-      })
+      const request = refresh(options)
       setSnapshot({ phase: 'running', request })
       const settle = (next: Snapshot): void => {
         // Folding or another Check disowns this result, even if it settles during a reopen.
@@ -345,6 +346,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
         'Check and update paired Orca servers from this client.'
       )}
       keywords={['remote server', 'update all', 'paired', 'version']}
+      forceVisible={forceVisible}
       className="@container/about-servers"
     >
       <AboutDisclosureRow

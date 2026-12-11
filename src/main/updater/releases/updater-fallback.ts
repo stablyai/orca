@@ -71,6 +71,7 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
         left.version === right.version &&
         left.activeNudgeId === right.activeNudgeId &&
         left.releaseUrl === right.releaseUrl &&
+        left.automaticInstallHeld === right.automaticInstallHeld &&
         left.teamRestart?.phase === right.teamRestart?.phase &&
         left.teamRestart?.deadlineAt === right.teamRestart?.deadlineAt &&
         (left.teamRestart?.phase !== 'countdown' ||

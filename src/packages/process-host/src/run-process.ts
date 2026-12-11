@@ -121,7 +121,9 @@ export function runProcess(
           stderr: spec.captureStderrAsBytes ? '' : stderr.text(),
           ...(spec.captureStderrAsBytes ? { stderrBytes: stderr.buffer() } : {}),
           timedOut,
-          outputTruncated: stdout.truncated() || stderr.truncated()
+          outputTruncated: stdout.truncated() || stderr.truncated(),
+          stdoutTruncated: stdout.truncated(),
+          stderrTruncated: stderr.truncated()
         })
       )
 
@@ -284,7 +286,7 @@ export function runProcess(
     }
 
     child.once('error', (error) => {
-      treeTerminationReporter.reportIf(!child.pid && !launched?.spawnOutcomeUnverified?.())
+      treeTerminationReporter.reportIf(!child.pid)
       if (barrierStopping) {
         deferredError = error
         resolveBarrierIfSafe()

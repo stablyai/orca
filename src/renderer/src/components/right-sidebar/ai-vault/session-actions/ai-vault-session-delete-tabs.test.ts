@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { registerMountedTerminalLeafCloser } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
+
+// It reads tab writes back from the window store; with the switch on they go to main first.
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
 
 const {
   closeTerminalTab,
@@ -223,6 +229,31 @@ describe('findAiVaultSessionOpenTabs', () => {
         }
       ]
     })
+  })
+
+  it("never finds a viewed person's chat tab, so deleting a session leaves their tabs alone", () => {
+    const session = makeSession({ agent: 'opencode2', sessionId: 'ses_1' })
+    const chatTab = (id: string) => ({
+      id,
+      contentType: 'agent-session',
+      entityId: 'ses_1',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const state = makeLookupState({
+      agentStatusByPaneKey: new Map(),
+      agentConversationsByPaneKey: {},
+      sleepingAgentSessionsByPaneKey: {},
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      unifiedTabsByWorktree: {
+        'wt-local': [chatTab('own-chat-tab')],
+        [personWorkspaceKey({ folderWorkspaceId: 'home', botId: 'bot-1', accountId: 'acct-1' })]: [
+          chatTab('their-chat-tab')
+        ]
+      }
+    })
+
+    expect(findAiVaultSessionOpenTabs(state, session).agentSessionTabIds).toEqual(['own-chat-tab'])
   })
 })
 

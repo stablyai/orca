@@ -1,9 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { isHoldingForNewerProtocolDaemon } from './daemon-newer-protocol-hold'
-import {
-  legacyDaemonProcessMayBeAlive,
-  legacyDaemonMayStillRun
-} from '../../launch/daemon-legacy-process-liveness'
+import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
@@ -24,15 +21,8 @@ export async function mayAnyDaemonRunSession(
   runtimeDir: string | null,
   daemons: readonly SessionListingDaemon[]
 ): Promise<boolean> {
-  if (runtimeDir === null || isHoldingForNewerProtocolDaemon()) {
-    return true
-  }
   const asked = new Set(daemons.map((daemon) => daemon.protocolVersion))
-  if (
-    PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some(
-      (version) => !asked.has(version) && legacyDaemonProcessMayBeAlive(runtimeDir, version)
-    )
-  ) {
+  if (await mayUnaskedDaemonRunSessions(runtimeDir, asked)) {
     return true
   }
   const listings = await Promise.all(daemons.map((daemon) => daemon.listsSession(id)))

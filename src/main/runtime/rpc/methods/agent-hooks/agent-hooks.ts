@@ -1,58 +1,13 @@
 import { isAgentStatusHooksEnabledForAgent } from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
 import { defineMethod } from '../../core'
-import { whenClientHooksReconciled } from '../../../client/settings/runtime-client-hook-reconcile'
-import {
-  AgentHookDecideParams,
-  PrepareCodexForWslPaneParams
-} from '../../../../../shared/rpc-contract/accounts/agent-hooks-params'
-import { isAgentHookTarget } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isWslHostOrcadProcessAsync } from '../../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { PrepareCodexForWslPaneParams } from '../../../../../shared/rpc-contract/accounts/agent-hooks-params'
 
 export const AGENT_HOOK_METHODS = [
   defineMethod({
-    name: 'agentHooks.statuses',
-    permission: 'workspace',
-    params: null,
-    // Paired clients' Settings › Agents rows show what this host has on disk.
-    handler: async () => {
-      // The desktop's WSL relay owns these hooks; its own Settings rows answer for them.
-      if (await isWslHostOrcadProcessAsync()) {
-        return { statuses: [], sharedWithDesktop: true }
-      }
-      // A client's agent toggle starts a hook update; report disk after it, not mid-way.
-      await whenClientHooksReconciled()
-      const { readManagedAgentHookStatusesOffMain } =
-        await import('../../../../agent-hooks/installation/managed-agent-hook-status-reads')
-      return {
-        statuses: await readManagedAgentHookStatusesOffMain(),
-        sharedWithDesktop: false
-      }
-    }
-  }),
-  defineMethod({
-    name: 'agentHooks.decide',
-    permission: 'settings-write',
-    params: AgentHookDecideParams,
-    // A paired client's Install/Remove: the same install, failure rollback and removal as the card.
-    handler: async (params, { runtime }) => {
-      if (!isAgentHookTarget(params.agent) || (await isWslHostOrcadProcessAsync())) {
-        throw new Error('Agent hooks for this agent are not managed here.')
-      }
-      const { decidePairedClientAgentHooks } =
-        await import('../../../../agent-hooks/installation/agent-hook-consent-service-instance')
-      return {
-        statuses: await decidePairedClientAgentHooks(
-          runtime.requireStore(),
-          params.agent,
-          params.decision
-        )
-      }
-    }
-  }),
-  defineMethod({
     name: 'agentHooks.prepareCodexForWslPane',
     permission: 'workspace',
+    share: 'not-shared',
     params: PrepareCodexForWslPaneParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {

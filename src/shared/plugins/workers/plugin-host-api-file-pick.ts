@@ -6,7 +6,7 @@ export const PLUGIN_FILE_PICK_API = {
   'files.pick': spec({
     summary:
       "Shows Orca's open-file dialog and returns the absolute path of the file the person chose on this computer; `path` is null when they cancel or another open-file dialog is already open. Desktop app only: `unavailable` when no Orca window is showing.",
-    since: 12,
+    since: 11,
     scope: 'desktop',
     capability: null,
     mutation: false,

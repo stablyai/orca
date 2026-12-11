@@ -34,10 +34,12 @@ export type StructuredAgentSessionTurnContext = {
     held?: HeldInstructions,
     clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
-  /** What a launch or a later link left the agent to learn, for a turn `plan` doesn't ride (a
-   *  worker's report, an attachment); `plan` carries it on a person's words. Null adds nothing. */
+  /** What the agent has yet to learn (a launch's leftovers, a later link, outside changes to the
+   *  bot's files) for a turn `plan` doesn't ride (a worker's report, an attachment); `plan` carries
+   *  it on a person's words. Null adds nothing. */
   launchUpdate?: (
     sessionId: string,
+    message: AgentJournalMessageItem,
     held?: HeldInstructions
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
