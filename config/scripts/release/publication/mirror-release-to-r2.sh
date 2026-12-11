@@ -186,9 +186,28 @@ ensure_downloaded_asset() {
   fi
 }
 
+has_release_asset() {
+  local name="$1"
+  jq -e --arg n "$name" '.assets[] | select(.name == $n)' <<<"$RELEASE_JSON" >/dev/null
+}
+
+# Require matching bridge manifests whenever REQUIRE_BRIDGE_MANIFESTS=1 (all new releases via
+# release-cut) or when the release already carries either stable*.yml (bridge-era manual backfill).
+# Pre-bridge historical tags with neither stable.yml nor stable-arm64.yml remain eligible for backfill.
+release_requires_bridge_manifests() {
+  [[ "${REQUIRE_BRIDGE_MANIFESTS:-0}" == "1" ]] ||
+    has_release_asset "stable.yml" ||
+    has_release_asset "stable-arm64.yml"
+}
+
 X64_MANIFESTS_VERIFIED=0
 verify_windows_x64_manifests() {
   if [[ "$X64_MANIFESTS_VERIFIED" == "1" || "$TAG" != v* ]]; then
+    return 0
+  fi
+  if ! release_requires_bridge_manifests; then
+    log "pre-bridge release $TAG has no stable*.yml manifests; skipping bridge x64 manifest check"
+    X64_MANIFESTS_VERIFIED=1
     return 0
   fi
   ensure_downloaded_asset "latest.yml"
@@ -206,11 +225,17 @@ verify_windows_arm64_triple() {
     return 0
   fi
   ensure_downloaded_asset "latest-arm64.yml"
-  ensure_downloaded_asset "stable-arm64.yml"
   ensure_downloaded_asset "orca-windows-setup-arm64.exe.blockmap"
+  local verify_args=("$SCRIPT_DIR/windows-arm64-carry-forward.mjs" verify-local "$TAG" "$WORK_DIR")
+  if release_requires_bridge_manifests; then
+    ensure_downloaded_asset "stable-arm64.yml"
+  else
+    log "pre-bridge release $TAG has no stable*.yml manifests; verifying legacy ARM64 triple"
+    verify_args+=(--allow-missing-bridge-manifest)
+  fi
   # Accept carried-forward Windows ARM64 sets whose manifest version is older than $TAG,
-  # while proving latest-arm64.yml, stable-arm64.yml, installer exe, and blockmap belong together.
-  node "$SCRIPT_DIR/windows-arm64-carry-forward.mjs" verify-local "$TAG" "$WORK_DIR" >&2
+  # while proving the ARM64 manifest(s), installer exe, and blockmap belong together.
+  node "${verify_args[@]}" >&2
   ARM64_TRIPLE_VERIFIED=1
 }
 

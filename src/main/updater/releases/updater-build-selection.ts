@@ -19,6 +19,7 @@ import { UpdaterMenuChecks } from '../lifecycle/updater-menu-checks'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { getPlatformManifestName, requestReleaseHead } from './updater-release-readiness'
 
 function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
   return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
@@ -163,7 +164,22 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       updater.disableDifferentialDownload = true
       updater.allowPrerelease = true
       console.info(`[updater] pinned to ${channel} build ${target.tag} → ${target.feedUrl}`)
-      updater.setFeedURL(getGenericUpdateFeedOptions(target.feedUrl, { releaseChannel: channel }))
+      let useLegacyWindowsChannel = false
+      if (process.platform === 'win32' && !hasDedicatedReleaseRepo(channel)) {
+        // Pre-bridge historical tags only published latest*.yml; only fall back on a confirmed 404
+        // so bridge/post-switch releases always read stable*.yml.
+        const bridgeHead = await requestReleaseHead(
+          `${target.feedUrl}/${getPlatformManifestName()}`,
+          'manual'
+        )
+        useLegacyWindowsChannel = bridgeHead?.statusCode === 404
+      }
+      updater.setFeedURL(
+        getGenericUpdateFeedOptions(target.feedUrl, {
+          releaseChannel: channel,
+          useLegacyWindowsChannel
+        })
+      )
       this.availableReleaseUrl = target.feedUrl
       const attemptId = this.beginUpdateCheckAttempt()
       this.markUpdateCheckLaunched(attemptId)

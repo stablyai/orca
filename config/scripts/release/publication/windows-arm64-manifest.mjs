@@ -326,28 +326,36 @@ export async function hashFile(filePath, algorithm, encoding) {
   return { digest: hash.digest(encoding), bytes }
 }
 
-export async function verifyLocalWindowsArm64Triple({ dir, targetTag, requireFresh = false }) {
+export async function verifyLocalWindowsArm64Triple({
+  dir,
+  targetTag,
+  requireFresh = false,
+  requireBridgeManifest = true
+}) {
   const manifestPath = join(dir, WINDOWS_ARM64_MANIFEST_ASSET)
   const bridgeManifestPath = join(dir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET)
   const exePath = join(dir, WINDOWS_ARM64_INSTALLER_ASSET)
   const blockmapPath = join(dir, WINDOWS_ARM64_BLOCKMAP_ASSET)
-  for (const [label, filePath] of [
+  const requiredFiles = [
     [WINDOWS_ARM64_MANIFEST_ASSET, manifestPath],
-    [WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET, bridgeManifestPath],
+    ...(requireBridgeManifest ? [[WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET, bridgeManifestPath]] : []),
     [WINDOWS_ARM64_INSTALLER_ASSET, exePath],
     [WINDOWS_ARM64_BLOCKMAP_ASSET, blockmapPath]
-  ]) {
+  ]
+  for (const [label, filePath] of requiredFiles) {
     if (!existsSync(filePath)) {
       throw new Error(`Missing Windows ARM64 file ${label} at ${filePath}`)
     }
   }
 
   const manifestBytes = readFileSync(manifestPath)
-  const bridgeManifestBytes = readFileSync(bridgeManifestPath)
-  if (!manifestBytes.equals(bridgeManifestBytes)) {
-    throw new Error(
-      `${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_ARM64_MANIFEST_ASSET}`
-    )
+  if (existsSync(bridgeManifestPath)) {
+    const bridgeManifestBytes = readFileSync(bridgeManifestPath)
+    if (!manifestBytes.equals(bridgeManifestBytes)) {
+      throw new Error(
+        `${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_ARM64_MANIFEST_ASSET}`
+      )
+    }
   }
 
   const manifest = validateWindowsArm64ManifestForRelease({

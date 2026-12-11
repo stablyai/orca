@@ -66,6 +66,31 @@ describe('Windows bridge updater feed and readiness', () => {
       url: FEED_URL,
       useMultipleRangeRequest: false
     })
+    expect(
+      getGenericUpdateFeedOptions(FEED_URL, {
+        platform: 'win32',
+        arch: 'x64',
+        releaseChannel: 'stable',
+        useLegacyWindowsChannel: true
+      })
+    ).toEqual({
+      provider: 'generic',
+      url: FEED_URL,
+      useMultipleRangeRequest: false
+    })
+    expect(
+      getGenericUpdateFeedOptions(FEED_URL, {
+        platform: 'win32',
+        arch: 'arm64',
+        releaseChannel: 'stable',
+        useLegacyWindowsChannel: true
+      })
+    ).toEqual({
+      provider: 'generic',
+      url: FEED_URL,
+      useMultipleRangeRequest: false,
+      channel: 'latest-arm64'
+    })
     expect(getGenericUpdateFeedOptions(FEED_URL, { platform: 'darwin', arch: 'arm64' })).toEqual({
       provider: 'generic',
       url: FEED_URL,

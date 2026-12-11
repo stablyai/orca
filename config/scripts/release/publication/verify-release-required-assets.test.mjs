@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
@@ -11,7 +14,8 @@ import {
   WINDOWS_ARM64_INSTALLER_ASSET,
   WINDOWS_ARM64_MANIFEST_ASSET,
   WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
-  WINDOWS_X64_MANIFEST_ASSET
+  WINDOWS_X64_MANIFEST_ASSET,
+  downloadCarryForwardWindowsArm64Assets
 } from './windows-arm64-carry-forward.mjs'
 
 function makeBlockmap(installerSize, chunkCount = 2) {
@@ -212,5 +216,92 @@ describe('verify-release-required-assets', () => {
         })
       })
     ).rejects.toThrow(/stable-arm64\.yml is not byte-identical to latest-arm64\.yml/)
+  })
+
+  it('skips a bridge carry-forward candidate with mismatched stable-arm64.yml in favor of an earlier valid release', async () => {
+    const triple = makeArm64Triple('1.4.304')
+    const outDir = mkdtempSync(join(tmpdir(), 'orca-arm64-download-bridge-'))
+    try {
+      const mismatchedBytes = Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
+      const baseAssets = [
+        {
+          id: 101,
+          name: WINDOWS_ARM64_INSTALLER_ASSET,
+          size: triple.exeBytes.length,
+          state: 'uploaded'
+        },
+        {
+          id: 102,
+          name: WINDOWS_ARM64_BLOCKMAP_ASSET,
+          size: triple.blockmapBytes.length,
+          state: 'uploaded'
+        },
+        {
+          id: 103,
+          name: WINDOWS_ARM64_MANIFEST_ASSET,
+          size: triple.manifestBytes.length,
+          state: 'uploaded'
+        }
+      ]
+      const releases = [
+        {
+          tag_name: 'v1.4.306',
+          draft: false,
+          prerelease: false,
+          assets: [
+            ...baseAssets,
+            {
+              id: 104,
+              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+              size: mismatchedBytes.length,
+              state: 'uploaded'
+            }
+          ]
+        },
+        {
+          tag_name: 'v1.4.305',
+          draft: false,
+          prerelease: false,
+          assets: [
+            ...baseAssets,
+            {
+              id: 105,
+              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+              size: triple.manifestBytes.length,
+              state: 'uploaded'
+            }
+          ]
+        }
+      ]
+      const assetBodies = new Map([
+        [101, triple.exeBytes],
+        [102, triple.blockmapBytes],
+        [103, triple.manifestBytes],
+        [104, mismatchedBytes],
+        [105, triple.manifestBytes]
+      ])
+      const result = await downloadCarryForwardWindowsArm64Assets({
+        repo: 'stablyai/orca',
+        targetTag: 'v1.4.307',
+        destDir: outDir,
+        token: 'test-token',
+        fetchImpl: async (url) => {
+          if (url.includes('/releases?')) {
+            return makeMockResponse(releases, { isJson: true })
+          }
+          const match = /\/releases\/assets\/(\d+)$/.exec(url)
+          if (match && assetBodies.has(Number(match[1]))) {
+            return makeMockResponse(assetBodies.get(Number(match[1])))
+          }
+          return makeMockResponse('not found', { status: 404 })
+        }
+      })
+      expect(result.sourceTag).toBe('v1.4.305')
+      expect(readFileSync(join(outDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
+        triple.manifestBytes
+      )
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
   })
 })

@@ -1,5 +1,6 @@
 import {
   hasDedicatedReleaseRepo,
+  LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL,
   type ReleaseChannel
@@ -16,6 +17,8 @@ type GenericUpdateFeedOptions = {
 export type GenericUpdateFeedConfigOptions = {
   /** Dev channels (hourly/adhoc) live in dedicated unsigned repos that publish `latest.yml`. */
   releaseChannel?: ReleaseChannel
+  /** Explicit pinned downgrade to a pre-bridge Windows tag whose release predates `stable*.yml`. */
+  useLegacyWindowsChannel?: boolean
   platform?: NodeJS.Platform
   arch?: string
 }
@@ -29,12 +32,16 @@ export function getGenericUpdateFeedOptions(
   const arch = options?.arch ?? process.arch
   const isDedicatedDevRepo =
     options?.releaseChannel !== undefined && hasDedicatedReleaseRepo(options.releaseChannel)
-  const channel =
-    platform === 'win32' && !isDedicatedDevRepo
-      ? isWindowsArm64(platform, arch)
+  let channel: string | undefined
+  if (platform === 'win32' && !isDedicatedDevRepo) {
+    if (options?.useLegacyWindowsChannel) {
+      channel = isWindowsArm64(platform, arch) ? LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL : undefined
+    } else {
+      channel = isWindowsArm64(platform, arch)
         ? WINDOWS_ARM64_UPDATE_CHANNEL
         : WINDOWS_X64_UPDATE_CHANNEL
-      : undefined
+    }
+  }
   return {
     provider: 'generic',
     url,
