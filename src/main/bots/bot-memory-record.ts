@@ -281,7 +281,8 @@ export async function tagBotMemoryFile(
   before: string,
   /** Read only when the file has a fact `before` lacks: the only line a label marks. */
   label: () => Promise<string | null>,
-  /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard). */
+  /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
+   *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
 ): Promise<{ text: string; kept: BotMemoryChange } | null> {
   const path = join(folder, 'MEMORY.md')
@@ -293,11 +294,7 @@ export async function tagBotMemoryFile(
     const lost = botMemoryChange(before, current).removed
     const restored = applyBotMemoryChange(current, { added: lost, removed: [] })
     const fresh = botMemoryChange(before, restored).added
-    // Before the record knew the file, every line reads as new: nothing to keep out then.
-    const out =
-      keepOut && before !== '' && fresh.length > 0
-        ? await keepOut(fresh.map(({ line }) => line))
-        : []
+    const out = keepOut && fresh.length > 0 ? await keepOut(fresh.map(({ line }) => line)) : []
     const kept = applyBotMemoryChange(restored, {
       added: [],
       removed: out.map((line) => ({ line, after: null }))

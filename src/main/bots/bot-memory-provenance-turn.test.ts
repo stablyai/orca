@@ -468,6 +468,18 @@ describe('two conversations writing one MEMORY.md', () => {
     )
   })
 
+  it('keeps a fact out that Forget took mid-turn though it was the only line', async () => {
+    const { conversation, forget, read, write } = bot(`${TUESDAY}\n`)
+    const chat = conversation('chat')
+    await chat.started()
+    const earlier = read()
+    expect(await forget('releases go out Tuesdays')).toBe(true)
+    write(earlier)
+    await chat.ended(said('tidy'), shellWrite)
+
+    expect(read()).not.toContain('releases go out Tuesdays')
+  })
+
   it('keeps a fact out that a tidy-up took mid-turn from a rewrite of the earlier copy', async () => {
     const { change, conversation, read, write } = bot(
       `# Memory\n${TUESDAY}\n- 2026-11-01 owner fact\n`
