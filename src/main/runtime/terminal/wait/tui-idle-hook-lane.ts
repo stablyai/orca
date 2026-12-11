@@ -156,7 +156,11 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     hookAuthority(read.agent) === 'turn-end' &&
     Date.now() < finalFrameAt &&
     read.tailIncludes?.(CODEX_PROPOSED_PLAN_HEADER) === true
-  const backgroundHold = read.agent === 'claude' && isLeadDoneUnderMonitoring(row)
+  // A replay keeps the earlier evidence time, not its arrival, so a hold seen before the last input stays behind it.
+  const backgroundHold =
+    read.agent === 'claude' &&
+    isLeadDoneUnderMonitoring(row) &&
+    (row.evidenceObservedAt ?? row.receivedAt) >= (read.lastInputAt ?? -1)
   return {
     state,
     ...(taskWakeupPending ? { taskWakeupPending: true as const } : {}),
