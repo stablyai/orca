@@ -1,0 +1,187 @@
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../shared/agent-session/failures/agent-session-failure'
+import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { ModelInfo } from '../generated/acp-protocol.generated'
+import type { AcpConversationBackend } from '../launch/acp-launch-contract'
+import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
+import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
+import { AcpAuthRequiredError, isAcpAuthenticateFailure } from '../transport/acp-errors'
+import { type AcpOptionWriteBound, writeAcpSessionOption } from './acp-session-option-write'
+import type { AcpStructuredOptions } from './acp-structured-options'
+
+// The model a new session starts on, before the chat's first turn.
+type AcpNewSessionModelInput = {
+  launch: AcpStructuredLaunch
+  connection: AcpStructuredConnection
+  options: AcpStructuredOptions
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'logger'>
+  signal: AbortSignal
+}
+
+function isHandshakePassthroughError(
+  error: unknown,
+  connection: Pick<AcpStructuredConnection, 'exited' | 'closed'>,
+  signal: AbortSignal
+): boolean {
+  return (
+    signal.aborted ||
+    connection.exited ||
+    connection.closed ||
+    error instanceof AcpAuthRequiredError ||
+    isAcpAuthenticateFailure(error)
+  )
+}
+
+export async function restoreReplacementModel(
+  { launch, connection, options, signal }: AcpNewSessionModelInput,
+  backend: AcpConversationBackend,
+  write: (key: 'model' | 'effort', value: string) => Promise<unknown>
+): Promise<string | undefined> {
+  const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
+  const raw = pinnedModel ?? backend.recordedModel?.(launch.resume?.cursor)
+  const listed = raw ? options.read().models : []
+  if (!raw || listed.length === 0) {
+    return undefined
+  }
+  const intended =
+    !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
+      ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
+      : raw
+  const split = launch.spec.dialect.listedSelection?.(
+    { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
+    listed
+  )
+  const targetModel = split?.model ?? intended
+  const targetEffort = split?.effort ?? pinnedEffort
+  const entry = listed.find((model) => model.id === targetModel)
+  const label =
+    entry && targetEffort ? `${entry.label} (${targetEffort})` : (entry?.label ?? intended)
+  const unavailable = (cause?: unknown) =>
+    new AgentSessionStartFailure(
+      cause ?? new Error(`${launch.spec.agent} could not use ${label}`),
+      'never',
+      agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
+    )
+  if (!entry) {
+    throw unavailable()
+  }
+  const listedRefusesEffort =
+    targetEffort !== undefined &&
+    entry.effortsKnown !== false &&
+    entry.efforts.length > 0 &&
+    !entry.efforts.some((effort) => effort.value === targetEffort)
+  const apply = async (key: 'model' | 'effort', value: string) => {
+    try {
+      await write(key, value)
+    } catch (error) {
+      throw isHandshakePassthroughError(error, connection, signal) ? error : unavailable(error)
+    }
+    if (options.read().current[key] !== value) {
+      throw unavailable()
+    }
+  }
+  if (options.read().current.model !== targetModel) {
+    await apply('model', targetModel)
+  }
+  if (targetEffort !== undefined) {
+    // The switched model's live menu decides; the listed efforts only stand in without one.
+    const offered = options.offersEffort(targetEffort)
+    if (options.refusesEffort(targetEffort) || (!offered && listedRefusesEffort)) {
+      throw unavailable()
+    }
+    if (offered && options.read().current.effort !== targetEffort) {
+      await apply('effort', targetEffort)
+    }
+  }
+  if (options.read().current.model !== targetModel) {
+    throw unavailable()
+  }
+  return options.concreteModelId()
+}
+
+/** The listed model (and level) a configured model name or id runs as, if the session offers it. */
+export function acpConfiguredSelection(
+  dialect: AcpDialect,
+  configured: string | undefined,
+  available: readonly ModelInfo[] | undefined,
+  listed: readonly AgentSessionModelOption[],
+  effort?: string
+): Readonly<{ model?: string; effort?: string }> | undefined {
+  const modelId = configured
+    ? available?.find((model) => model.modelId === configured || model.name === configured)?.modelId
+    : undefined
+  if (!modelId) {
+    return undefined
+  }
+  return listed.some((model) => model.id === modelId)
+    ? { model: modelId }
+    : (dialect.listedSelection?.({ model: modelId, ...(effort ? { effort } : {}) }, listed) ??
+        undefined)
+}
+
+/** A new chat with no model of its own starts on the model the agent's own settings name, which its
+ *  ACP server leaves unapplied. Written as the session's default, never as the chat's pick, so the
+ *  catalog learns it as the configured default; returns the concrete model it now runs, if moved. */
+export async function applyAcpConfiguredModel(
+  { launch, connection, options, deps, signal }: AcpNewSessionModelInput,
+  available: readonly ModelInfo[] | undefined,
+  bound: AcpOptionWriteBound
+): Promise<string | undefined> {
+  const { spec, intendedOptions } = launch
+  if (
+    !spec.configuredModel ||
+    launch.allowUserOverrides === false ||
+    launch.toolFree ||
+    intendedOptions?.model ||
+    options.picked.has('model')
+  ) {
+    return undefined
+  }
+  const configured = await spec.configuredModel(launch.env, launch.antigravityChatAuth)
+  const listed = options.read().models
+  const select = (effort?: string) =>
+    acpConfiguredSelection(spec.dialect, configured, available, listed, effort)
+  const target = select()
+  // A chat's own effort pick, applied after, must stay one the configured model offers.
+  const pickedEffort = intendedOptions?.effort
+  if (!target?.model || (pickedEffort && !select(pickedEffort)?.model)) {
+    return undefined
+  }
+  const write = async (key: 'model' | 'effort', value: string): Promise<void> => {
+    const resolved = options.write(key, value)
+    if (resolved) {
+      await writeAcpSessionOption(connection, options, resolved, { ...bound, key, value })
+    }
+  }
+  const before = options.concreteModelId()
+  try {
+    if (options.read().current.model !== target.model) {
+      await write('model', target.model)
+    }
+    const { current } = options.read()
+    if (
+      target.effort &&
+      current.model === target.model &&
+      current.effort !== target.effort &&
+      options.offersEffort(target.effort)
+    ) {
+      await write('effort', target.effort)
+    }
+  } catch (error) {
+    if (isHandshakePassthroughError(error, connection, signal)) {
+      throw error
+    }
+    deps.logger?.warn('ACP configured model was not applied', {
+      scope: 'acp-configured-model',
+      agent: spec.agent,
+      error
+    })
+  }
+  const after = options.concreteModelId()
+  return after !== before ? after : undefined
+}

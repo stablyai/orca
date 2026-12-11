@@ -1,4 +1,5 @@
 import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -16,6 +17,7 @@ export type JsonlRpcTimelineLaneDeps = {
   sessionId: string
   agent: string
   generation: string
+  requestGeneration?: string
   namespace: string
   pauseReading: () => void
   resumeReading: () => void
@@ -48,6 +50,10 @@ export class JsonlRpcTimelineLane {
     return this.assembler.openTurnId
   }
 
+  get openTurnIdentity(): AgentJournalItemIdentity | null {
+    return this.assembler.openTurnIdentity
+  }
+
   beginCommand(command: StructuredAgentSessionCommandRun): void {
     this.retry()
     if (this.ended || this.sealed || this.held.length > 0) {
@@ -58,6 +64,14 @@ export class JsonlRpcTimelineLane {
 
   forgetCommand(turnId: string): void {
     this.assembler.forgetCommand(turnId)
+  }
+
+  adoptTurn(turn: string, userItemId: string, startedAt: number): boolean {
+    this.retry()
+    if (this.ended || this.sealed || this.held.length > 0) {
+      return false
+    }
+    return this.assembler.adoptTurn(turn, userItemId, startedAt)
   }
 
   apply(events: readonly ProviderTimelineEvent[]): void {
@@ -172,7 +186,7 @@ export class JsonlRpcTimelineLane {
   isRequestRow(itemId: string, key: string): boolean {
     const row = parseAgentJournalItemKey(itemId)
     const expected = this.identity.request({
-      generation: this.deps.generation,
+      generation: this.deps.requestGeneration ?? this.deps.generation,
       key,
       incarnation: 1
     })

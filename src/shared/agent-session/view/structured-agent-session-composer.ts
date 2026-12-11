@@ -8,6 +8,7 @@ import type {
 import type { SlashCommandSuggestion } from '../../native-chat/input/commands/native-chat-slash-commands'
 import {
   CONVERSATION_COMMANDS,
+  NEW_COMMAND_AGENTS,
   STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
 } from './structured-agent-session-slash-menu'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
@@ -68,8 +69,8 @@ function commandParts(text: string, agent?: AgentType) {
     return null
   }
   const typed = match[1]!.toLowerCase()
-  // Codex's /new starts a new chat, which its app-server would read as prose; `$` skills never share the name.
-  const name = agent === 'codex' && typed === 'new' ? 'clear' : typed
+  // Agents in NEW_COMMAND_AGENTS do not parse /new, so resolve it to the host clear command.
+  const name = agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new' ? 'clear' : typed
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
@@ -166,6 +167,12 @@ export function structuredAgentSessionCommandChangesConversation(
 export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   const command = commandParts(text)
   return command?.name === 'goal' && command.argument === ''
+}
+
+/** `/compact` with nothing after it, the composer's own compaction rather than agent text. */
+export function isBareStructuredAgentSessionCompactCommand(text: string): boolean {
+  const command = commandParts(text)
+  return command?.name === 'compact' && command.argument === ''
 }
 
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {

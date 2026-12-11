@@ -67,7 +67,7 @@ function boundNullablePromptText(value: string | null): string | null {
   return value === null ? null : boundJournalPromptText(value)
 }
 
-function boundPromptOptionLabel(value: string): string {
+function boundPromptOptionText(value: string): string {
   return boundInlineText(value, PROMPT_OPTION_LIMITS).text
 }
 
@@ -192,13 +192,10 @@ export function codexQuestionItems(input: {
   return items
 }
 
+/** Codex flags "Other" on the question; its options carry only a label and description. */
 function questionAllowsFreeText(question: Record<string, unknown>): boolean {
   const options = question.options
-  return (
-    !Array.isArray(options) ||
-    options.length === 0 ||
-    options.some((option) => readParams(option).isOther === true)
-  )
+  return question.isOther === true || !Array.isArray(options) || options.length === 0
 }
 
 function questionOptions(
@@ -216,11 +213,13 @@ function questionOptions(
     }
     const option = readParams(entry)
     const label = readString(option, 'label')
-    if (label !== null && option.isOther !== true) {
+    if (label !== null) {
+      const description = readString(option, 'description')
       // Clients return option IDs; encode the question needed by Codex's answer map.
       mapped.push({
         id: encodeCodexJournalQuestionOptionId(questionId, label),
-        label: boundPromptOptionLabel(label)
+        label: boundPromptOptionText(label),
+        ...(description ? { description: boundPromptOptionText(description) } : {})
       })
     }
   }

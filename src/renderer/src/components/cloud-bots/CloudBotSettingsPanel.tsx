@@ -1,6 +1,6 @@
 // A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
 // and its setup checks. Editable only with `configure`, as the server decided.
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
@@ -13,13 +13,14 @@ import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
+import { CloudBotSharingGroup } from './CloudBotSharingGroup'
 import {
   CloudBotPlacementGroup,
   CloudBotReachGroup,
   CloudBotResourcesGroup
 } from './CloudBotTeamAccess'
-import { CloudBotWhoCanGroup } from './CloudBotWhoCanGroup'
-import { CloudBotShareCopyGroup } from './CloudBotShareCopyGroup'
+import { CloudBotStatusGroup, type CloudBotStatusHandlers } from './CloudBotStatusGroup'
+import { cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 import {
   publishDraftOf,
   samePublishDraft,
@@ -42,8 +43,10 @@ export function CloudBotSettingsPanel({
   rerunning,
   onSavePublish,
   login,
-  onPutGrants,
-  grantsPending
+  status,
+  slack,
+  sharing,
+  focusSection
 }: {
   bot: Bot
   meUserId: string | null
@@ -53,11 +56,23 @@ export function CloudBotSettingsPanel({
   /** Resolves true once saved; the panel then shows the saved policy. */
   onSavePublish?: (draft: CloudBotPublishDraft) => Promise<boolean>
   login: CloudBotAgentLoginHandlers
-  /** Replaces the bot's grants (`configure`), keyed for its pending state. */
-  onPutGrants?: (grants: GrantInput[], key: string) => void
-  grantsPending?: ReadonlySet<string>
+  /** Turn on and Pause, for a caller who may configure the bot. */
+  status?: CloudBotStatusHandlers
+  /** The bot's Slack section, for a caller who may configure it. */
+  slack?: React.ReactNode
+  /** Who can use the bot: saves its grants, for a caller who may configure it. */
+  sharing?: { put: (grants: GrantInput[]) => Promise<boolean>; saving: boolean }
+  /** Scrolls this section into view on open (a Needs-you item's deep link). */
+  focusSection?: 'slack'
 }): React.JSX.Element {
   const t = useTranslate()
+  const slackRef = useRef<HTMLDivElement>(null)
+  const hasSlack = Boolean(slack)
+  useEffect(() => {
+    if (focusSection === 'slack' && hasSlack) {
+      slackRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [focusSection, hasSlack])
   const configure = bot.me.capabilities.includes('configure')
   const saved = publishDraftOf(bot.policy.publish)
   const [edit, setEdit] = useState<CloudBotPublishDraft>(saved)
@@ -66,16 +81,28 @@ export function CloudBotSettingsPanel({
   const { policy } = bot
   return (
     <div className="space-y-5">
+      <CloudBotStatusGroup
+        bot={bot.bot}
+        agent={cloudBotPolicyLoginAgent(bot.policy)}
+        handlers={status ?? { busy: false }}
+      />
       <CloudBotPlacementGroup bot={bot} />
+      <CloudBotSharingGroup
+        bot={bot}
+        {...(sharing ? { onPutGrants: sharing.put, saving: sharing.saving } : {})}
+      />
       {bot.agentLogin ? (
         <SettingsInsetGroup title={t('cloudBots.settings.login', 'Agent login')}>
-          <CloudBotAgentLoginRow agentLogin={bot.agentLogin} meUserId={meUserId} handlers={login} />
+          <CloudBotAgentLoginRow
+            agentLogin={bot.agentLogin}
+            agent={cloudBotPolicyLoginAgent(bot.policy)}
+            meUserId={meUserId}
+            handlers={login}
+          />
         </SettingsInsetGroup>
       ) : null}
       <CloudBotResourcesGroup bot={bot} />
       <CloudBotReachGroup bot={bot} />
-      <CloudBotWhoCanGroup bot={bot} onPutGrants={onPutGrants} pending={grantsPending} />
-      <CloudBotShareCopyGroup bot={bot} />
       <SettingsInsetGroup title={t('cloudBots.new.pullRequests', 'Pull requests')}>
         <div className="space-y-3 px-3 py-3">
           <CloudBotPublishPolicyFields
@@ -84,6 +111,7 @@ export function CloudBotSettingsPanel({
             baseBranch={policy.repo.baseBranch}
             mergeBlock={mergeBlockOf(checks)}
             disabled={!configure || saving}
+            savedApproval={saved.approval}
           />
           {configure && dirty && onSavePublish ? (
             <div className="flex justify-end gap-2">
@@ -111,6 +139,7 @@ export function CloudBotSettingsPanel({
           ) : null}
         </div>
       </SettingsInsetGroup>
+      {slack ? <div ref={slackRef}>{slack}</div> : null}
       {checks ? (
         <SettingsInsetGroup title={t('cloudBots.settings.checks', 'Setup checks')}>
           <div className="px-3 py-3">

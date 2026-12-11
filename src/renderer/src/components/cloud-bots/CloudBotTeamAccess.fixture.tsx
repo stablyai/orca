@@ -8,8 +8,6 @@ import {
   route
 } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import { CloudBotTeamAccess } from './CloudBotTeamAccess'
-import { CloudBotWhoCanGroup } from './CloudBotWhoCanGroup'
-import { CloudBotShareCopyGroup } from './CloudBotShareCopyGroup'
 import { BOT_DETAIL } from './cloud-bots-api-fixtures'
 
 const grant = (
@@ -94,43 +92,4 @@ export const newBot = defineFixture({
       <CloudBotTeamAccess bot={BOT_DETAIL} />
     </div>
   )
-})
-
-/** Someone who can change settings: everyone-on-the-team switches for asking and seeing runs. */
-export const adminWhoCan = defineFixture({
-  width: 560,
-  render: () => (
-    <div className="p-4">
-      <CloudBotWhoCanGroup
-        bot={{ ...TEAM_BOT, me: { capabilities: ['ask', 'inspect', 'configure'] } }}
-        onPutGrants={() => {}}
-      />
-    </div>
-  )
-})
-
-export const shareCopy = defineFixture({
-  width: 560,
-  render: () => (
-    <div className="p-4">
-      <CloudBotShareCopyGroup bot={TEAM_BOT} />
-    </div>
-  )
-})
-
-/** Share a copy, opened: the instructions to read and edit before they leave. */
-export const shareCopyReview = defineFixture({
-  width: 640,
-  render: () => (
-    <div className="p-4">
-      <CloudBotShareCopyGroup bot={TEAM_BOT} />
-    </div>
-  ),
-  interact: async (frame) => {
-    const open = [...frame.querySelectorAll('button')].find(
-      (button) => button.textContent === 'Share a copy…'
-    )
-    open?.click()
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
 })

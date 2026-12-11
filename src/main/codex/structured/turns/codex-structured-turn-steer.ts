@@ -23,7 +23,7 @@ export async function steerCodexTurn(
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   }
-): Promise<{ turnId: string; via: 'steer' } | null> {
+): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
@@ -32,13 +32,7 @@ export async function steerCodexTurn(
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-      host.dispatchEchoes.expect(
-        input.clientMessageId,
-        host.threadId,
-        'steer',
-        turnInputFor(host, input.body),
-        expectedTurnId
-      )
+      host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
         response: host.connection.request(
@@ -64,7 +58,7 @@ export async function steerCodexTurn(
       )
     }
     const answer = await admission.response
-    return { turnId: readCodexTurnId(answer) ?? expectedTurnId, via: 'steer' }
+    return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
     if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
       return null

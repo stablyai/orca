@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
-import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../shared/bots/bot-items'
+import {
+  BOT_ITEM_READ_METHOD_NAMES,
+  BOT_ITEM_WRITE_METHOD_NAMES
+} from '../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -46,6 +49,8 @@ const TERMINAL_CALLER_METHODS: ReadonlySet<string> = new Set([
   'localCommands.request'
 ])
 
+const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
+
 function namesChatCaller(method: string): boolean {
   return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
 }
@@ -83,6 +88,19 @@ export class OrchestrationRequestEvidence {
       // Terminal evidence only: it identifies a caller on this host, never on a remote server.
       const shell = this.remoteRead.orchestrationCompatibilityEvidence
       return request.remote || !shell ? {} : { orchestrationCompatibilityEvidence: shell }
+    }
+    // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
+    if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
+      }
+    }
+    // An item read names its chat, or its worker's terminal, so it reaches only what that caller may.
+    if (BOT_ITEM_READS.has(method) && !request.remote) {
+      const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }
+      return Object.keys(evidence).length > 0
+        ? { orchestrationCompatibilityEvidence: evidence }
+        : {}
     }
     return namesChatCaller(method) && !request.remote && this.chatCaller
       ? { orchestrationCompatibilityEvidence: this.chatCaller }

@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { MobilePreviewSourceTabs, type MobilePreviewMode } from './MobilePreviewSourceTabs'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import type { MobilePreviewMode } from './MobilePreviewSourceTabs'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { htmlPreviewWithInertLinks } from './html-preview-inert-links'
 import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
 
@@ -11,8 +10,8 @@ export type MobileHtmlPreviewProps = {
   html: string
   // Rendered when the user flips to "Source" (the existing syntax view).
   renderSource: () => React.ReactNode
-  /** Source for a line-targeted open, so the target line is what shows first. */
-  initialMode?: MobilePreviewMode
+  /** Picked in the nav bar's Preview / Source switch. */
+  mode: MobilePreviewMode
   /** Shown above the frame, e.g. a save failure the Source view would otherwise only show. */
   notice?: React.ReactNode
 }
@@ -28,15 +27,8 @@ export const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
 // Use srcdoc: inherits shipped CSP without matching frame-src; blob is blocked by frame-src none and WebKit frame-ancestors none.
 // Inherited img/font/connect/script policies still constrain artifact; https images can report view through fixed author URL, but scripts cannot add dynamic data.
 // Shell Referrer-Policy:no-referrer is required: WebKit ignores iframe referrerPolicy for srcdoc images, unlike Chromium.
-export function MobileHtmlPreview({
-  html,
-  renderSource,
-  initialMode = 'preview',
-  notice
-}: MobileHtmlPreviewProps) {
-  const t = useMobileTranslation()
-  useMobileColorScheme()
-  const [mode, setMode] = useState<MobilePreviewMode>(initialMode)
+export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHtmlPreviewProps) {
+  const styles = useThemedStyles(stylesSheet)
   // Read immutable session grants once after init, before page mounts.
   const linksOpen = useHtmlPreviewLinkGrant()
   // Keep the rewrite across mode switches, but defer parsing until Preview is shown.
@@ -47,12 +39,6 @@ export function MobileHtmlPreview({
 
   return (
     <View style={styles.container}>
-      <MobilePreviewSourceTabs
-        mode={mode}
-        onModeChange={setMode}
-        previewLabel={t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML')}
-        sourceLabel={t('components.htmlPreview.viewHtmlSource', 'View HTML source')}
-      />
       {/* Show author’s original source; inert-link rewrite is only this shell’s rendering policy. */}
       {mode === 'preview' ? (
         <>
@@ -69,7 +55,7 @@ export function MobileHtmlPreview({
 // Use DOM iframe: RN has no primitive. Set srcdoc attribute to parse untrusted content only inside sealed frame.
 function PreviewFrame({ html, linksOpen }: { html: string; linksOpen: boolean }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.frame}>
       <iframe
@@ -93,7 +79,7 @@ const IFRAME_STYLE = {
   backgroundColor: '#ffffff'
 } as const
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   container: { flex: 1 },
   frame: { flex: 1, backgroundColor: '#ffffff' }
 }))

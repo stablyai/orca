@@ -1,6 +1,7 @@
 // --once and --by: a bot automation that runs a single time, on its first event or at a deadline.
 import type { AutomationOnce } from '../../shared/automation-once'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
+import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** The wait --once and --by ask for; undefined when neither is given. */
@@ -9,14 +10,14 @@ export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOn
   if (typeof once === 'string') {
     throw new RuntimeClientError('invalid_argument', '--once does not take a value')
   }
-  const raw = getOptionalStringFlag(flags, 'by')
+  const raw = getPresentStringFlag(flags, 'by')
   if (raw === undefined) {
     return once === true ? {} : undefined
   }
   if (once !== true) {
     throw new RuntimeClientError('invalid_argument', '--by needs --once')
   }
-  const by = Date.parse(raw)
+  const by = hasImpossibleLeadingDate(raw) ? Number.NaN : Date.parse(raw)
   if (Number.isFinite(by) && by <= Date.now()) {
     throw new RuntimeClientError('invalid_argument', '--by must be a time in the future')
   }

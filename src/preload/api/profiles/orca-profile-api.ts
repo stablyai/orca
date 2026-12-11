@@ -1,4 +1,9 @@
 import type {
+  AccountDeletionPreviewResult,
+  AccountDeletionStartArgs,
+  AccountDeletionStartResult
+} from '../../../shared/orca-profiles/account-deletion'
+import type {
   OrcaCloudSignInProgress,
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
@@ -23,6 +28,8 @@ import type {
 import type { OrcaProfileCloudApi } from './orca-profile-cloud-api'
 
 export type OrcaProfileApi = OrcaProfileCloudApi<{
+  /** True when main detected an OS managed policy at birth, before async authStatus resolves. */
+  initialManagedDevice?: boolean
   list: () => Promise<OrcaProfileListResult>
   authStatus: () => Promise<OrcaProfileAuthStatus>
   /** Fires when main changed the stored auth status on its own (e.g. a revoked session). */
@@ -48,4 +55,6 @@ export type OrcaProfileApi = OrcaProfileCloudApi<{
   signOutCurrent: () => Promise<SignOutCurrentOrcaProfileResult>
   selectOrg: (args: SelectOrcaProfileOrgArgs) => Promise<SelectOrcaProfileOrgResult>
   orgMembersList: (args: OrcaProfileOrgMembersListArgs) => Promise<OrcaProfileOrgMembersListResult>
+  accountDeletionPreview: () => Promise<AccountDeletionPreviewResult>
+  accountDeletionStart: (args: AccountDeletionStartArgs) => Promise<AccountDeletionStartResult>
 }>

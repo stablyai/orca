@@ -1,9 +1,10 @@
 import { useContext, useEffect, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text } from 'react-native'
+import { ImageFadeIn } from '../../motion/ImageFadeIn'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
-import { styles as markdownStyles } from '../mobile-markdown-styles'
+import { stylesSheet } from '../mobile-markdown-styles'
 import { pressedStyle } from '../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Size = { width: number; height: number }
 
@@ -18,7 +19,7 @@ export function MobileMarkdownRemoteImage({
   alt: string
   width?: number
 }) {
-  useMobileColorScheme()
+  const markdownStyles = useThemedStyles(stylesSheet)
   const [size, setSize] = useState<Size | 'failed' | null>(null)
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   useEffect(() => {
@@ -35,7 +36,7 @@ export function MobileMarkdownRemoteImage({
   }, [uri])
   if (size === 'failed') {
     return (
-      <Text style={markdownStyles.link} onPress={() => onOpenLink(uri)}>
+      <Text style={[markdownStyles.paragraph, markdownStyles.link]} onPress={() => onOpenLink(uri)}>
         {alt || uri}
       </Text>
     )
@@ -52,16 +53,11 @@ export function MobileMarkdownRemoteImage({
       disabled={!size}
       onPress={() => onOpenLink(uri)}
     >
-      <Image
-        source={{ uri }}
-        resizeMode="contain"
-        style={size ? { width: '100%', aspectRatio: size.width / size.height } : styles.loading}
-      />
+      <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%' },
-  loading: { width: '100%', height: 0 }
+  frame: { width: '100%' }
 })

@@ -1,11 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import './native-chat-find.css'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFind } from './use-native-chat-find'
-import { useNativeChatFindMatches } from './use-native-chat-find-matches'
+import { useNativeChatHostFind } from './use-native-chat-host-find'
+import { NativeChatHostFindContext } from './native-chat-host-find'
+import { nativeChatFindQuery } from './native-chat-find-query'
 
 export function NativeChatFindBar({
   find,
@@ -15,13 +17,20 @@ export function NativeChatFindBar({
   isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { query, setQuery, close, rootRef, barRef, inputRef, revealMatch } = find
-  const { matchCount, activeIndex, step } = useNativeChatFindMatches({
+  const { query, setQuery, close, rootRef, barRef, inputRef, takeOpenFocus, revealMatch } = find
+  const searchQuery = nativeChatFindQuery(query)
+  const host = useContext(NativeChatHostFindContext)
+  // Local Find keeps the reader in place when opened with a retained query.
+  const [initialQuery] = useState(() => (host && find.isOpenedHere?.() ? null : searchQuery))
+  const { matchCount, activeIndex, step, incomplete } = useNativeChatHostFind({
+    host,
+    revealRow: find.revealRow,
     rootRef,
     barRef,
-    query,
+    query: searchQuery,
     isVisible,
-    revealMatch
+    revealMatch,
+    restoredQuery: initialQuery
   })
 
   const opened = useRef(false)
@@ -30,12 +39,16 @@ export function NativeChatFindBar({
       return
     }
     opened.current = true
+    if (!takeOpenFocus()) {
+      return
+    }
     inputRef.current?.focus()
     inputRef.current?.select()
-  }, [inputRef])
+  }, [inputRef, takeOpenFocus])
 
-  const status =
-    query && matchCount === 0
+  const status = incomplete
+    ? t('components.native-chat.find.incomplete', 'Chat search incomplete')
+    : searchQuery && matchCount === 0
       ? t('components.native-chat.find.noResults', 'No results')
       : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
@@ -76,7 +89,7 @@ export function NativeChatFindBar({
       />
       <span
         aria-live="polite"
-        className="shrink-0 whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground"
+        className="max-w-[55%] shrink-0 px-1 text-xs tabular-nums text-muted-foreground"
       >
         {status}
       </span>

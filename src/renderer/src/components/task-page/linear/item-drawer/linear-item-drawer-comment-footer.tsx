@@ -42,6 +42,7 @@ export function LinearIssueCommentFooter({
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const submitInFlightRef = useRef(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useRef(true)
 
@@ -61,7 +62,7 @@ export function LinearIssueCommentFooter({
 
   const handleSubmit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
+    if (submitInFlightRef.current || bodyState.status === 'empty') {
       return
     }
     if (bodyState.status === 'too-large-leading-whitespace') {
@@ -73,6 +74,7 @@ export function LinearIssueCommentFooter({
       )
       return
     }
+    submitInFlightRef.current = true
     setSubmitting(true)
     try {
       const result = await linearAddIssueComment(
@@ -86,7 +88,7 @@ export function LinearIssueCommentFooter({
         return
       }
       if (typed.ok) {
-        setBody('')
+        setBody((current) => (current === body ? '' : current))
         useAppStore.getState().recordFeatureInteraction('linear-tasks')
         onCommentAdded({
           id: typed.id ?? createBrowserUuid(),
@@ -108,6 +110,7 @@ export function LinearIssueCommentFooter({
         )
       }
     } finally {
+      submitInFlightRef.current = false
       if (mountedRef.current) {
         setSubmitting(false)
       }

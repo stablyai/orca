@@ -1,43 +1,31 @@
-import { describe, expect, it } from 'vitest'
-import { parseBotLinkTarget } from './bot-link-target'
+import { expect, it } from 'vitest'
+import {
+  formatBotAccessRequestDeepLink,
+  formatBotDeepLink
+} from '../../../src/shared/bot-deep-link'
+import { redirectSystemPath } from '../../app/+native-intent'
+import { parseBotLinkTarget, withLinkedItem } from './bot-link-target'
 
-const TOKEN = 'a'.repeat(43)
+const ITEM_LINK = 'orca://bot/pilot?conversation=slack%3AT1%3AC1%3A1.0&botItem=737'
 
-describe('parseBotLinkTarget', () => {
-  it('opens a thread link without a session at that conversation', () => {
-    expect(parseBotLinkTarget('orca://bot/atlas?conversation=slack%3AC1%3A123.4')).toEqual({
-      kind: 'session',
-      botId: 'atlas',
-      conversation: { source: 'slack', externalId: 'C1:123.4' }
-    })
+it('keeps the linked item on whichever computer opens it, the picked one too', () => {
+  const target = parseBotLinkTarget(ITEM_LINK)
+  expect(target).toEqual({ kind: 'bot', botId: 'pilot', botItem: 737 })
+  const picked = { computer: 'laptop' }
+  expect(withLinkedItem(target!, picked)).toEqual({ computer: 'laptop', botItem: 737 })
+  expect(withLinkedItem({ kind: 'bot', botId: 'pilot' }, picked)).toBe(picked)
+})
+
+it('keeps orca://bot links out of the route table, which has no /bot route, for usePairingLinks to open', () => {
+  const thread = formatBotDeepLink({
+    botId: 'pilot',
+    conversation: { source: 'slack', externalId: 'T1:C1:1.0:U1' }
   })
-
-  it('opens a bare bot link at the bot', () => {
-    expect(parseBotLinkTarget('orca://bot/atlas')).toEqual({ kind: 'bot', botId: 'atlas' })
-  })
-
-  it('reads an access-request link', () => {
-    expect(parseBotLinkTarget(`orca://bot/access-request?t=${TOKEN}`)).toEqual({
-      kind: 'access-request',
-      token: TOKEN
-    })
-  })
-
-  it('keeps the conversation, session and exact question from a bot link', () => {
-    expect(
-      parseBotLinkTarget(
-        'orca://bot/atlas?conversation=slack%3AC1%3A123.4&session=worker-2&item=question-2'
-      )
-    ).toEqual({
-      kind: 'session',
-      botId: 'atlas',
-      conversation: { source: 'slack', externalId: 'C1:123.4' },
-      sessionId: 'worker-2',
-      itemId: 'question-2'
-    })
-  })
-
-  it('leaves other links alone', () => {
-    expect(parseBotLinkTarget('orca://pair?code=abc')).toBeNull()
-  })
+  const access = formatBotAccessRequestDeepLink({ token: 'a'.repeat(43) })
+  for (const link of [thread, 'orca://bot/pilot', ITEM_LINK, access]) {
+    expect(redirectSystemPath({ path: link })).toBeNull()
+  }
+  expect(redirectSystemPath({ path: 'orca://slack/link?t=fixture-token' })).toBeNull()
+  expect(redirectSystemPath({ path: '/settings' })).toBe('/settings')
+  expect(redirectSystemPath({ path: 'orca://pair?code=abc' })).toBe('orca://pair?code=abc')
 })

@@ -156,7 +156,7 @@ function HookDetail({
         {webhookChecks(summary.adapter)}
       </WebhookField>
       <WebhookField label={t('bots.webhooks.starts', 'Starts')}>
-        {webhookStarts(summary)}
+        {webhookStarts(summary, t)}
       </WebhookField>
       <WebhookField
         label={t('bots.webhooks.onlyWhen', 'Only when')}
@@ -183,7 +183,7 @@ function HookDetail({
         botName={bot.name}
         resultsTo={summary.resultsTo}
       />
-      <div className="mt-3 -ml-1.5 flex items-center gap-0.5">
+      <div className="mt-3 -ml-1.5 flex flex-wrap items-center gap-0.5">
         <Button
           variant="ghost"
           size="xs"

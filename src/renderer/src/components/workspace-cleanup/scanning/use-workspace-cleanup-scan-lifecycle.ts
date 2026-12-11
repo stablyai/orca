@@ -5,12 +5,13 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { formatWorkspaceCleanupReadyToast } from './workspace-cleanup-scan-notice'
 import { isWorkspaceCleanupScanSupersededError } from '@/store/slices/workspace-cleanup/workspace-cleanup-broad-scan-registry'
+import { canReuseWorkspaceCleanupScan } from '@/store/slices/workspace-cleanup/workspace-cleanup-scan-freshness'
 
 export type WorkspaceCleanupScanLifecycle = {
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
 
-/** Seed persisted rows before one rescan per open; reopening mid-stream adopts the existing scan. */
+/** Reuse recent host-qualified scans on reopen; explicit Refresh always forces a fresh broad scan. */
 export function useWorkspaceCleanupScanLifecycle({
   open,
   loading,
@@ -29,6 +30,7 @@ export function useWorkspaceCleanupScanLifecycle({
   const scanWorkspaceCleanup = useAppStore((s) => s.scanWorkspaceCleanup)
   const hydrateCleanupFromCache = useAppStore((s) => s.hydrateWorkspaceCleanupFromCache)
   const hydrateSpaceFromCache = useAppStore((s) => s.hydrateWorkspaceSpaceFromCache)
+  const refreshLocalEvidence = useAppStore((s) => s.refreshWorkspaceCleanupLocalEvidence)
   const openModal = useAppStore((s) => s.openModal)
   const mountedRef = useMountedRef()
   const openRef = useRef(open)
@@ -114,8 +116,21 @@ export function useWorkspaceCleanupScanLifecycle({
       // Adopt an existing stream on reopen instead of queuing a duplicate broad scan.
       return
     }
+    if (canReuseWorkspaceCleanupScan(useAppStore.getState())) {
+      void Promise.allSettled([refreshLocalEvidence(), hydrateSpaceFromCache()])
+      return
+    }
     hydrateThenScan()
-  }, [hydrateThenScan, loading, onFreshOpen, open, removalInFlight, removalInFlightRef])
+  }, [
+    hydrateSpaceFromCache,
+    hydrateThenScan,
+    loading,
+    onFreshOpen,
+    open,
+    refreshLocalEvidence,
+    removalInFlight,
+    removalInFlightRef
+  ])
 
   return { startWorkspaceCleanupScan }
 }

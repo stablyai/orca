@@ -53,7 +53,8 @@ export function NativeChatWorkingStatus({
   verdict,
   expanded = false,
   onToggleExpanded,
-  actions
+  actions,
+  joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
   pendingLabel?: string
@@ -62,8 +63,11 @@ export function NativeChatWorkingStatus({
   verdict?: AgentTurnOutcome
   expanded?: boolean
   onToggleExpanded?: () => void
-  /** Controls at the line's end; the rule under the status spans them too. */
+  /** Controls at the line's end. */
   actions?: ReactNode
+  /** A work or compaction row sits right below, so the line draws it the small gap under it
+   *  (`-mb-2`; the slot estimate agrees). */
+  joinsBelow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const elapsedSeconds = useNativeChatElapsedSeconds(
@@ -83,13 +87,18 @@ export function NativeChatWorkingStatus({
   )
   const identity = bot ? (
     <span role="img" aria-label={bot.name} className="mr-1 shrink-0">
-      <BotAvatarTile src={bot.src} fallback={bot.fallback} className="size-6 text-xs" />
+      <BotAvatarTile
+        src={bot.src}
+        outfit={bot.outfit}
+        fallback={bot.fallback}
+        className="size-6 text-xs"
+      />
     </span>
   ) : null
   // `tabular-nums`: the live clock reflows its own label every second otherwise.
   const className = cn(
-    'flex min-h-8 items-center gap-1 text-sm text-chat-foreground-faint tabular-nums',
-    !actions && 'border-b border-border'
+    'flex min-h-6 items-center gap-1 text-sm text-chat-foreground-faint tabular-nums',
+    !actions && joinsBelow && '-mb-2'
   )
   const caret =
     workedSeconds != null && onToggleExpanded ? (
@@ -149,7 +158,7 @@ export function NativeChatWorkingStatus({
       </div>
     )
   return actions ? (
-    <div className="flex min-h-8 items-center gap-2 border-b border-border">
+    <div className={cn('flex min-h-6 items-center gap-2', joinsBelow && '-mb-2')}>
       <div className="min-w-0 flex-1">{line}</div>
       {actions}
     </div>

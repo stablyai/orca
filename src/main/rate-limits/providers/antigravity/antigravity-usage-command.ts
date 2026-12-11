@@ -34,6 +34,12 @@ export const ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS = Number.MAX_SAFE_INTEGER
 /** Cap on captured output; the envelope is a single JSON line well under a kilobyte. */
 export const ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES = 512 * 1024
 
+/** Origins agy /usage queries (quota + OAuth token refresh) for OS/PAC system proxy lookup. */
+export const ANTIGRAVITY_USAGE_PROXY_PROBE_URLS: readonly string[] = [
+  'https://daily-cloudcode-pa.googleapis.com/',
+  'https://oauth2.googleapis.com/'
+]
+
 // Use same Antigravity binary name as command detection.
 export function antigravityCommandName(): string {
   return TUI_AGENT_CONFIG.antigravity.detectCmd

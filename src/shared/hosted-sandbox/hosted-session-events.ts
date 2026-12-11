@@ -11,6 +11,8 @@ export type OrcadWorkVerdict = {
   idleSince: number | null
   /** Epoch ms of the latest driving (user) input to any terminal. */
   lastPtyInputAt: number | null
+  /** Idle only: an agent's turn has ended and it waits on a person. Additive; readers ignore it if unknown. */
+  awaitingHuman?: boolean
 }
 
 export type HostedSessionWarningEvent = {

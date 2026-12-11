@@ -1,4 +1,4 @@
-import { classifyGitCommand } from './git-command-classification'
+import { classifyGitCommand, findGitSubcommandIndex } from './git-command-classification'
 
 export const GIT_READ_TIMEOUT_MS = 120_000
 
@@ -18,6 +18,12 @@ export function gitCommandTimeoutMs(
   defaultReadTimeoutMs = GIT_READ_TIMEOUT_MS
 ): number | undefined {
   return (
-    explicitTimeoutMs ?? (classifyGitCommand(args) === 'read' ? defaultReadTimeoutMs : undefined)
+    explicitTimeoutMs ??
+    (classifyGitCommand(args) === 'read' || isMergeTree(args) ? defaultReadTimeoutMs : undefined)
   )
+}
+
+// Why: merge-tree only computes a tree, so a stuck one (e.g. on a lazy fetch) must still hit a deadline.
+function isMergeTree(args: readonly string[]): boolean {
+  return args[findGitSubcommandIndex(args)] === 'merge-tree'
 }

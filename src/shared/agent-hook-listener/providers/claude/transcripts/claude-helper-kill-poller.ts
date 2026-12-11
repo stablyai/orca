@@ -7,8 +7,12 @@ import {
 } from '../lifecycle/claude-subagent-roster'
 import { stopOwingClaudeAgentTaskNotification } from '../background-tasks/claude-owed-task-notifications'
 import type { HookListenerState } from '../../../listener-state'
+import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '../../../listener-event'
-import { buildClaudeCachedLeadStatusPayload } from '../lifecycle/claude-lifecycle-events'
+import {
+  buildClaudeCachedLeadStatusPayload,
+  normalizeClaudeSubagentLifecycleEvent
+} from '../lifecycle/claude-lifecycle-events'
 import { clearClaudePendingWaitForAgent } from '../lifecycle/claude-roster-state'
 import { claudeRowHasUnlistedLiveWork } from '../lifecycle/claude-pane-hold-evidence'
 import {
@@ -80,6 +84,7 @@ export class ClaudeHelperKillPoller {
         observedAt: Math.min(receivedAt, Date.now()),
         resumedAt: new Map(),
         launches: new Map(),
+        stoppedAt: new Map(),
         parent: createClaudeTranscriptCursor(path),
         children: new Map()
       }
@@ -177,6 +182,7 @@ export class ClaudeHelperKillPoller {
         entry.killedAt = undefined
         entry.resumedAt.clear()
         entry.launches.clear()
+        entry.stoppedAt.clear()
         for (const child of entry.children.values()) {
           clearClaudeTranscriptCursor(child.cursor)
         }
@@ -184,82 +190,116 @@ export class ClaudeHelperKillPoller {
       },
       consume: (record, progress) => applyClaudeHelperEvidence(entry, record, current, progress)
     })
-    if (!parent || !this.current(paneKey, entry)) {
+    if (!parent?.caughtUp || !this.current(paneKey, entry)) {
       return
     }
-    if (!parent.caughtUp || entry.killedAt === undefined) {
+    const roster = this.state.claudeSubagentRosterByPaneKey.get(paneKey)
+    if (!roster) {
+      entry.stoppedAt.clear()
       return
     }
     const killedAt = entry.killedAt
-    const roster = this.state.claudeSubagentRosterByPaneKey.get(paneKey)
-    if (!roster) {
-      return
-    }
     const ended: string[] = []
-    for (const [id, tracked] of roster) {
-      const childPath = claudeSubagentTranscriptPath(entry.parent.path, id)
-      if (tracked.state !== 'working' || tracked.restoredFromSnapshot || !childPath) {
-        continue
-      }
-      let child = entry.children.get(id)
-      if (!child) {
-        child = { cursor: createClaudeTranscriptCursor(childPath) }
-        entry.children.set(id, child)
-      }
-      const result = await this.readChunk(child.cursor, undefined, {
-        current,
-        reset: () => {
-          child.promptedAt = undefined
-        },
-        consume: (record, progress) => applyClaudeChildPrompt(child, record, current, progress)
-      })
-      if (!this.current(paneKey, entry)) {
-        return
-      }
-      if (!result?.caughtUp || child.promptedAt === undefined) {
-        continue
-      }
-      const generation = Math.max(child.promptedAt, entry.resumedAt.get(id) ?? 0)
-      if (generation <= killedAt) {
-        ended.push(id)
+    // Most polls see no agents_killed record, so the roster walk is skipped.
+    if (killedAt !== undefined) {
+      for (const [id, tracked] of roster) {
+        if (tracked.state !== 'working' || tracked.restoredFromSnapshot) {
+          continue
+        }
+        const childPath = claudeSubagentTranscriptPath(entry.parent.path, id)
+        if (!childPath) {
+          continue
+        }
+        let child = entry.children.get(id)
+        if (!child) {
+          child = { cursor: createClaudeTranscriptCursor(childPath) }
+          entry.children.set(id, child)
+        }
+        const result = await this.readChunk(child.cursor, undefined, {
+          current,
+          reset: () => {
+            child.promptedAt = undefined
+          },
+          consume: (record, progress) => applyClaudeChildPrompt(child, record, current, progress)
+        })
+        if (!this.current(paneKey, entry)) {
+          return
+        }
+        if (!result?.caughtUp || child.promptedAt === undefined) {
+          continue
+        }
+        const generation = Math.max(child.promptedAt, entry.resumedAt.get(id) ?? 0)
+        if (generation <= killedAt) {
+          ended.push(id)
+        }
       }
     }
     const anchor = this.current(paneKey, entry)
-    if (!anchor || anchor !== original || !ended.length) {
+    if (!anchor || anchor !== original) {
+      return
+    }
+    const stopped: string[] = []
+    for (const [id, at] of entry.stoppedAt) {
+      const tracked = roster.get(id)
+      // Only a run this runtime saw start (a restart replays old stops); transcript and hook
+      // times share this host's clock, and a later SubagentStart is a resumed run.
+      if (
+        tracked?.state === 'working' &&
+        tracked.runStartedAt !== undefined &&
+        at > tracked.runStartedAt &&
+        !ended.includes(id)
+      ) {
+        stopped.push(id)
+      }
+    }
+    // Every notice is applied or dropped now; keeping one would retire a revived row again.
+    entry.stoppedAt.clear()
+    if (!stopped.length && !ended.length) {
       return
     }
     // A newer hook can replace the row while I/O waits; retire only its still-present generation.
     const waitOwner = this.state.claudeLeadStateByPaneKey.get(paneKey)?.waitingAgentId
-    for (const id of ended) {
-      stopClaudeSubagent(roster, id)
-      stopOwingClaudeAgentTaskNotification(
-        this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey),
-        id
+    let payload: ParsedAgentStatusPayload | null = null
+    for (const id of stopped) {
+      // Stand in for the SubagentStop Claude skipped, so the stop owes its notification as usual.
+      payload = normalizeClaudeSubagentLifecycleEvent(this.state, 'SubagentStop', paneKey, {
+        agent_id: id,
+        session_id: entry.sessionId
+      })
+    }
+    if (ended.length) {
+      for (const id of ended) {
+        stopClaudeSubagent(roster, id)
+        stopOwingClaudeAgentTaskNotification(
+          this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey),
+          id
+        )
+      }
+      clearClaudePendingWaitForAgent(this.state, paneKey, (id) => ended.includes(id))
+      if (!roster.size) {
+        this.state.claudeSubagentRosterByPaneKey.delete(paneKey)
+      }
+      payload = buildClaudeCachedLeadStatusPayload(
+        this.state,
+        'SubagentStop',
+        paneKey,
+        {},
+        {
+          endedChildWork: true,
+          endedRuntimeChildWork: true
+        }
       )
     }
-    clearClaudePendingWaitForAgent(this.state, paneKey, (id) => ended.includes(id))
-    if (!roster.size) {
-      this.state.claudeSubagentRosterByPaneKey.delete(paneKey)
-    }
-    const payload = buildClaudeCachedLeadStatusPayload(
-      this.state,
-      'SubagentStop',
-      paneKey,
-      {},
-      {
-        endedChildWork: true,
-        endedRuntimeChildWork: true
-      }
-    )
     if (!payload) {
       return
     }
+    const retired = [...ended, ...stopped]
     this.host.publish({
       ...anchor,
       payload,
       hasExplicitPrompt: undefined,
       hookEventName: 'SubagentStop',
-      toolAgentId: waitOwner && ended.includes(waitOwner) ? waitOwner : ended[0],
+      toolAgentId: waitOwner && retired.includes(waitOwner) ? waitOwner : retired[0],
       claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(this.state, paneKey)
     })
   }

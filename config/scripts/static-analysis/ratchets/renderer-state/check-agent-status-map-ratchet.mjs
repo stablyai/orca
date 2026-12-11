@@ -191,7 +191,7 @@ export function collect(root = process.cwd()) {
       'src/renderer/src',
       'tests'
     ],
-    // The renderer and test file list outgrew the 1 MB default buffer (ENOBUFS).
+    // The file list outgrows the default 1 MiB buffer on large trees.
     { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
     .split('\0')

@@ -1,5 +1,4 @@
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import '../../../../src/shared/remote-runtime/protocol/protocol-version'
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME
@@ -64,6 +63,8 @@ type MobileAgentLaunchContextArgs = {
   hostRefusesOtherRuntime?: boolean
   /** Re-reads the host's login-shell PATH before probing, as desktop's refresh does. */
   refresh?: MobileAgentRefresh
+  /** Cached repo.list rows from hostRepoCatalogQuery so session prefetch skips a duplicate repo.list RPC. */
+  cachedRepos?: readonly MobileRuntimeRepoSummary[]
 }
 
 export type MobileAgentRefresh = {
@@ -130,9 +131,15 @@ async function loadDetectedAgents(
   if (worktreeId.startsWith('folder:')) {
     return loadFolderDetectedAgents(client, worktreeId, probe)
   }
-  const repoResponse = await newTabRepoListRead.request(client)
-  const repos: MobileRuntimeRepoSummary[] = newTabRepoListRead.interpret(repoResponse)
   const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const cachedMatch = probe.cachedRepos?.some((candidate) => candidate.id === repoId)
+  let repos: readonly MobileRuntimeRepoSummary[]
+  if (cachedMatch && probe.cachedRepos) {
+    repos = probe.cachedRepos
+  } else {
+    const repoResponse = await newTabRepoListRead.request(client)
+    repos = newTabRepoListRead.interpret(repoResponse)
+  }
   const repo = repos.find((candidate) => candidate.id === repoId)
   if (!repo) {
     throw new Error('worktree_repo_not_found')

@@ -1,6 +1,7 @@
 import { homedir, platform } from 'node:os'
 import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
+import { ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
 
 // Bound theme reads to keep large or misidentified files out of main-process memory.
@@ -25,13 +26,7 @@ const THEME_COLOR_KEYS = new Set([
 ])
 
 function userThemeDirs(home: string, plat: NodeJS.Platform): string[] {
-  // Ghostty's XDG config lookup falls back to LOCALAPPDATA on Windows.
-  if (plat === 'win32') {
-    const configHome = process.env.XDG_CONFIG_HOME || process.env.LOCALAPPDATA || home
-    return [path.win32.join(configHome, 'ghostty', 'themes')]
-  }
-  const configHome = process.env.XDG_CONFIG_HOME || path.posix.join(home, '.config')
-  return [path.posix.join(configHome, 'ghostty', 'themes')]
+  return [pathFor(plat).join(ghosttyConfigHome(home, plat), 'ghostty', 'themes')]
 }
 
 // Keeps lookups testable for every platform regardless of the host running the tests.

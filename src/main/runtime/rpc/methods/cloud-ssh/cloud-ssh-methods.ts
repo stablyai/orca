@@ -8,7 +8,7 @@ import {
 import { getCloudSshService } from '../../../../cloud-ssh/cloud-ssh-registry'
 import { cloudSshFailure } from '../../../../cloud-ssh/cloud-ssh-workspaces'
 import { CloudSshParams } from '../../../../../shared/rpc-contract/cloud-ssh-params'
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 
 // Headless servers (and the VMs' own orcad) have no Orca Cloud account to act for.
 const NOT_HERE: CloudSshFailure = {
@@ -22,7 +22,7 @@ export const CLOUD_SSH_METHODS = [
   // to its sshd. The CLI pipes ssh's stdio through the port this answers.
   defineMethod({
     name: CLOUD_SSH_TUNNEL_METHOD,
-    permission: 'host-admin',
+    ...notShared('host-admin'),
     params: CloudSshParams,
     handler: async ({ workspace }): Promise<CloudSshTunnelResult> => {
       const service = getCloudSshService()
@@ -40,7 +40,7 @@ export const CLOUD_SSH_METHODS = [
   // `orca ssh`: makes sure this device can log in and answers the ssh invocation.
   defineMethod({
     name: CLOUD_SSH_PREPARE_METHOD,
-    permission: 'host-admin',
+    ...notShared('host-admin'),
     params: CloudSshParams,
     handler: async ({ workspace }): Promise<CloudSshPrepareResult> => {
       const service = getCloudSshService()

@@ -7,6 +7,7 @@ import {
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '../../paste/native-chat-pasted-text-reference'
 import {
+  botClientMentionToken,
   botMentionToken,
   splitBotMentions
 } from '../../../../../../shared/bots/bot-mention-context'
@@ -35,7 +36,11 @@ export function promptLeafString(
   if (type === BOT_MENTION_NODE) {
     const chatId = typeof attrs?.chatId === 'string' && attrs.chatId ? attrs.chatId : undefined
     const server = typeof attrs?.server === 'string' && attrs.server ? attrs.server : undefined
-    return botMentionToken({ id: String(attrs?.id), name: String(attrs?.name) }, chatId, server)
+    const bot = { id: String(attrs?.id), name: String(attrs?.name) }
+    if (typeof attrs?.client === 'string' && attrs.client) {
+      return botClientMentionToken(bot, attrs.client)
+    }
+    return botMentionToken(bot, chatId, server)
   }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
 }
@@ -51,7 +56,8 @@ function botMentionContent(text: string): JSONContent[] {
             id: part.id,
             name: part.name,
             chatId: part.chatId ?? '',
-            server: part.server ?? ''
+            server: part.server ?? '',
+            client: part.client ?? ''
           }
         }
   )

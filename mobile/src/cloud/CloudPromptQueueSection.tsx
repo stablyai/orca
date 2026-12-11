@@ -1,8 +1,8 @@
 import { Lock, RotateCw, X } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { cloudAgentLabel } from './CloudAgentPicker'
 import {
   isCloudPromptSending,
@@ -11,7 +11,7 @@ import {
   type QueuedCloudPrompt
 } from './cloud-prompt-queue'
 import { cloudPromptErrorMessage } from './cloud-workspace-copy'
-import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 
 /** Prompts held on this phone until the workspace is awake; each can be retried or removed. */
 export function CloudPromptQueueSection(props: {
@@ -20,7 +20,8 @@ export function CloudPromptQueueSection(props: {
   awake: boolean
   onRetry: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   if (props.queue.length === 0) {
     return null

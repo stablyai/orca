@@ -12,6 +12,7 @@ import {
   workspace
 } from '../../../../shared/cloud-bots/cloud-bots-wire-fixture-samples'
 import { ListRunsResponse, RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
+import { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 
 const baseRun = RunDetail.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0])
 
@@ -169,3 +170,54 @@ export const RUN_LIST = ListRunsResponse.parse({
   ],
   nextBefore: null
 })
+
+/** A run waiting on blockers, and its blocker Needs-you items as the server sends them (#1364). */
+export const BLOCKED_RUN = fixtureRun({
+  phase: 'needs_you',
+  waitReason: 'blocker',
+  publications: []
+})
+/** The same run as a reader without `operate`: the server sends them no blocker items. */
+export const BLOCKED_RUN_READER = fixtureRun({
+  phase: 'needs_you',
+  waitReason: 'blocker',
+  publications: [],
+  me: { capabilities: ['ask', 'inspect'] }
+})
+
+export function blockerItem(approvalId: string, prompt: string | null): NeedsYouItem {
+  const title = prompt ?? 'This run is blocked.'
+  return NeedsYouItem.parse({
+    kind: 'blocker',
+    botId: BLOCKED_RUN.botId,
+    runId: BLOCKED_RUN.runId,
+    title,
+    createdAt: T0,
+    ...(prompt === null
+      ? {}
+      : {
+          approval: {
+            approvalId,
+            runId: BLOCKED_RUN.runId,
+            kind: 'blocker',
+            state: 'pending',
+            prompt,
+            requestedAt: T0
+          }
+        }),
+    actions: []
+  })
+}
+
+export const BLOCKERS = {
+  dispatch: blockerItem(
+    'cbp_00000000000000000000000a',
+    'Sandbox Control did not take the work for 30 minutes (dispatch_unavailable). The run is paused until it does.'
+  ),
+  // A code this build doesn't know: its server text shows as is.
+  unknownCode: blockerItem(
+    'cbp_00000000000000000000000b',
+    'The image for this environment was rebuilt mid-run (image_moved_later_code); retry the task to continue.'
+  ),
+  noPrompt: blockerItem('cbp_00000000000000000000000c', null)
+}

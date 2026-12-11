@@ -109,6 +109,29 @@ export const ConversationEventsResponse = z.looseObject({
 })
 
 // ---------------------------------------------------------------------------------------------
+// Run links
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The opaque token of a Slack link `<connector>/cb/<token>` (DESIGN 4.2): 128 random bits, base64url.
+ * The signed-out page hands it to Orca as `orca://cloud-bots/link?t=<token>`; the desktop resolves it
+ * signed in below. It names nothing on its own.
+ */
+export const RunLinkToken = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{22}$/, 'expected a 22-character link token')
+export const CLOUD_BOTS_LINK_DEEP_LINK = 'orca://cloud-bots/link'
+
+// GET /v1/cloud-bots/links/:token: the run the link opens, for a reader holding `inspect` on its
+// bot. `capability_required` (403) without it; `not_found` (404) for an unknown or revoked link and
+// for another team's, alike.
+export const RunLinkResponse = z.looseObject({
+  runId: RunId,
+  botId: BotId,
+  conversationId: ConversationId
+})
+
+// ---------------------------------------------------------------------------------------------
 // Needs-you and approvals
 // ---------------------------------------------------------------------------------------------
 
@@ -184,7 +207,13 @@ export const NEEDS_YOU_KINDS = [
   'merge_head_changed',
   'merge_unverifiable',
   /** The diff changes CI workflows, which a bot never merges (DESIGN 7.7). */
-  'workflow_change_needs_human'
+  'workflow_change_needs_human',
+  /**
+   * A cloud bot's Slack app was made with a member's Slack grant that no longer serves this team
+   * (withdrawn, or the member left). Updates to the app stop; delivery through the installed app is
+   * unaffected. Bot-level, no runId; `slackTeamId` names the workspace (action `open_settings`).
+   */
+  'slack_grant_needed'
 ] as const
 
 export const NeedsYouItem = z.looseObject({
@@ -199,6 +228,8 @@ export const NeedsYouItem = z.looseObject({
   publication: PublicationView.optional(),
   /** `memory_proposal`: the note; its `approval` has kind `memory`. */
   memoryId: MemoryId.optional(),
+  /** `slack_grant_needed`: the Slack workspace whose app needs a current member's grant. */
+  slackTeamId: z.string().min(1).max(32).optional(),
   /** `handback_saved`: the workspace and the work kept on its local ref. */
   workspaceId: WorkspaceId.optional(),
   saved: z

@@ -16,6 +16,7 @@ import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured
 import type { CapturedChildWorkStops } from '../observations/structured-agent-session-status-ownership'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -60,6 +61,7 @@ export type StructuredAgentSessionMutationContext = {
   joinChildClose: (sessionId: string) => Promise<AgentSessionMutationSessionPreparation>
   readStopping: (sessionId: string) => Promise<boolean>
   wakeDelivery: (sessionId: string) => void
+  awaitDelivery?: (sessionId: string) => Promise<void>
   /** Stop the provider child inside serialization, retaining the conversation. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   /** Wake for row-free record-store gates; draft writes already notify through journal commits. */
@@ -68,6 +70,8 @@ export type StructuredAgentSessionMutationContext = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */
   now: () => number
+  /** Pre-turn snapshots for rewinding workspace files alongside conversation history. */
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 export function mutateStructuredAgentSession<TValue>(

@@ -1,5 +1,13 @@
 import {
+  DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
+  DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+  MAX_NATIVE_CHAT_CODE_FONT_SIZE,
+  MAX_NATIVE_CHAT_FONT_SIZE,
+  MAX_NATIVE_CHAT_LINE_HEIGHT,
+  MIN_NATIVE_CHAT_CODE_FONT_SIZE,
+  MIN_NATIVE_CHAT_FONT_SIZE,
+  MIN_NATIVE_CHAT_LINE_HEIGHT,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
@@ -80,8 +88,8 @@ export function AppearanceChatSection({
           defaultValue={matching ? undefined : DEFAULT_NATIVE_CHAT_FONT_SIZE}
           disabled={matching}
           disabledReason={chatTerminalControlledTooltip(t)}
-          min={12}
-          max={20}
+          min={MIN_NATIVE_CHAT_FONT_SIZE}
+          max={MAX_NATIVE_CHAT_FONT_SIZE}
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(fontSize) => update({ fontSize })}
@@ -96,14 +104,31 @@ export function AppearanceChatSection({
           label={entries.codeTextSize.title}
           description={matching ? chatTerminalControlledHint(t) : entries.codeTextSize.description}
           value={appearance.codeFontSize}
-          defaultValue={matching ? undefined : 12}
+          defaultValue={matching ? undefined : DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE}
           disabled={matching}
           disabledReason={chatTerminalControlledTooltip(t)}
-          min={10}
-          max={18}
+          min={MIN_NATIVE_CHAT_CODE_FONT_SIZE}
+          max={MAX_NATIVE_CHAT_CODE_FONT_SIZE}
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(codeFontSize) => update({ codeFontSize })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.lineHeight.targetSectionId}
+        {...entries.lineHeight}
+        forceVisible={forceVisiblePrimary}
+      >
+        <NumberField
+          label={entries.lineHeight.title}
+          description={entries.lineHeight.description}
+          value={appearance.lineHeight}
+          defaultValue={DEFAULT_NATIVE_CHAT_LINE_HEIGHT}
+          min={MIN_NATIVE_CHAT_LINE_HEIGHT}
+          max={MAX_NATIVE_CHAT_LINE_HEIGHT}
+          step={0.1}
+          placeholder={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
+          onChange={(lineHeight) => update({ lineHeight })}
         />
       </SearchableSetting>
       <SearchableSetting

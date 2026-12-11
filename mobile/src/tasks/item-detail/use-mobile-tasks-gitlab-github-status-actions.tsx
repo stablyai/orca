@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import type { ProjectFileMergeActionsModel } from '../project-board/use-mobile-tasks-project-file-merge-actions'
@@ -15,6 +16,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     | 'claimPublication'
     | 'client'
     | 'detailPayload'
+    | 'isOtherItemOpen'
     | 'captureTaskListRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
@@ -31,6 +33,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     claimPublication,
     client,
     detailPayload,
+    isOtherItemOpen,
     captureTaskListRefresh,
     tryBeginMutation,
     setActionItem,
@@ -76,15 +79,20 @@ export function useMobileTasksGitlabGithubStatusActions<
         if (updated.ok === false) {
           throw new Error(updated.error ?? 'Failed to update GitLab item')
         }
-        setActionItem(null)
+        if (!isOtherItemOpen(item)) {
+          setActionItem(null)
+        }
         refreshList()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
+        if (!isOtherItemOpen(item)) {
+          triggerError()
+          setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
+        }
       } finally {
         finish()
       }
     },
-    [claimPublication, client, captureTaskListRefresh, tryBeginMutation]
+    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
   )
 
   const updateGitHubIssueMetadata = useCallback(
@@ -199,6 +207,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update GitHub issue')
       } finally {
         finish()
@@ -206,7 +215,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     },
     [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
   )
-  return Object.assign(model, { toggleGitLabStatus, updateGitHubIssueMetadata })
+  return { ...model, toggleGitLabStatus, updateGitHubIssueMetadata }
 }
 
 export type GitlabGithubStatusActionsModel = ProjectFileMergeActionsModel &

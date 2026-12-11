@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { queueWorkspaceDelete, workspaceLifecycleKey } from './workspace-lifecycle-commands'
 import { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR, type LifecycleCommand } from './workspace-lifecycle-command'
 
@@ -269,6 +270,38 @@ describe('WorkspaceLifecycleQueue', () => {
     lookup.resolve(KEY)
     expect(await Promise.all([first, second])).toEqual(['slept', 'woken'])
     expect(log).toEqual(['sleep (by name)', 'wake (by id)'])
+  })
+
+  it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const lookup = deferred()
+    const checkout = {
+      id: 'repo-1::/wt',
+      repoId: 'repo-1',
+      path: '/wt'
+    }
+    const removal = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt/',
+      'local',
+      {},
+      async () => {
+        await lookup.promise
+        return checkout
+      },
+      async (resolved) => resolved.id
+    )
+    try {
+      await expect(
+        queue.submit(workspaceLifecycleKey('local', checkout.id), {
+          kind: 'wake',
+          run: async () => 'woken'
+        })
+      ).rejects.toThrow(WORKSPACE_DELETED_ERROR)
+    } finally {
+      lookup.resolve()
+    }
+    await expect(removal).resolves.toBe(checkout.id)
   })
 
   it('lets a lookup stuck on a dead host hold another workspace only briefly', async () => {

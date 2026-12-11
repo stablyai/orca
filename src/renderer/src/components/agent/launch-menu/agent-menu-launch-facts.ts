@@ -1,5 +1,8 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { shallow } from 'zustand/shallow'
 import type { AgentSessionLaunchRequest } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
@@ -42,7 +45,8 @@ export function readAgentMenuLaunchFacts(
   // Only the host and its capabilities are read, so skip building the full route input.
   const { owner, executionHostId } = resolveAgentLaunchOwner(state, workspace)
   const host = parseExecutionHostId(executionHostId)
-  const status = host?.kind === 'runtime' ? statuses.get(host.environmentId) : undefined
+  const status =
+    host?.kind === 'runtime' ? runtimeHostStatusEntry(statuses, host.environmentId) : undefined
   const contact = runtimeHostContactForEntry(status)
   return {
     executionHostId,
@@ -59,6 +63,7 @@ export function readAgentMenuLaunchFacts(
     checking:
       contact.verdict === 'unverifiable' &&
       ['checking', 'transport-connecting'].includes(contact.reason),
+    hostOnline: host?.kind !== 'runtime' || contact.verdict === 'live',
     capabilities:
       owner === null ? undefined : hostCapabilitiesFrom(statuses, executionHostId)?.join(',')
   }
@@ -70,6 +75,27 @@ export function useAgentMenuLaunchFacts(workspace: AgentSessionLaunchRequest['wo
     (state, statuses) => readAgentMenuLaunchFacts(state, statuses, workspace),
     shallow
   )
+}
+
+export type AgentMenuLaunchFacts = ReturnType<typeof readAgentMenuLaunchFacts>
+
+/** Acquisition keys track reconnects/restarts; saved-draft context keys stay stable on the same paired host. */
+export function agentMenuContextKeys(
+  workspace: AgentSessionLaunchRequest['workspace'],
+  launchCwd: string | null | undefined,
+  facts: AgentMenuLaunchFacts
+): { acquisitionKey: string; contextKey: string } {
+  const { hostOnline: _hostOnline, ...acquisitionFacts } = facts
+  const {
+    runtimeId: _runtimeId,
+    contact: _contact,
+    checking: _checking,
+    ...identityFacts
+  } = acquisitionFacts
+  return {
+    acquisitionKey: JSON.stringify([workspace, launchCwd, acquisitionFacts]),
+    contextKey: JSON.stringify([workspace, launchCwd, identityFacts])
+  }
 }
 
 type TerminalTargetWorkspace = Pick<

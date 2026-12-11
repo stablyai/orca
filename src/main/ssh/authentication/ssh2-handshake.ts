@@ -3,6 +3,7 @@ import { loadSsh2 } from './ssh2-module-load'
 import { CONNECT_TIMEOUT_MS, SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import type { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 // Count INFO_REQUEST across every partial-success stage and PAM challenge round.
 const SSH_KEYBOARD_INTERACTIVE_MAX_ROUNDS = 8
@@ -49,7 +50,7 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
     const rearmStartupTimer = (timeoutMs: number): void => {
       clearStartupTimer()
       startupTimer = setTimeout(() => {
-        const error = new Error('Timed out while waiting for SSH authentication')
+        const error = new Error(SSH2_STARTUP_TIMEOUT_MESSAGE)
         Object.assign(error, { level: 'client-timeout' })
         onStartupError(error)
       }, timeoutMs)

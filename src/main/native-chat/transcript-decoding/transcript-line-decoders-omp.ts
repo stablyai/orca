@@ -7,12 +7,15 @@ import {
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import type { AgentSessionTokenUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
+import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 
 export function decodeOmpTranscriptLine(
   line: string,
@@ -33,15 +36,14 @@ export function decodeOmpTranscriptLine(
     return {
       id,
       role: 'system',
-      blocks: [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }],
+      blocks: [structuredAgentSessionStatusBlock(agentSessionCompactionRow(record.tokensBefore))],
       timestamp,
       source: 'transcript'
     }
   }
 
   if (record.type === 'custom_message') {
-    // Match OMP visibility: undisplayed custom messages are hidden extension state.
-    const customBlocks = record.display === true ? ompCustomMessageBlocks(record) : []
+    const customBlocks = displayedCustomMessageBlocks(record)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -197,6 +199,11 @@ function ompFileMentionPaths(files: unknown): string[] {
   return paths
 }
 
+/** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
+export function displayedCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  return record.display === true ? ompCustomMessageBlocks(record) : []
+}
+
 function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
   if (record.customType !== 'advisor') {
     return ompContentBlocks(record.content)
@@ -213,7 +220,9 @@ function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBloc
     const severity = extractString(entry?.severity)
     return [`${source}${severity ? ` (${severity})` : ''}: ${note}`]
   })
-  return lines.length === 0 ? [] : [{ type: 'text', text: lines.join('\n') }]
+  return lines.length === 0
+    ? []
+    : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
 }
 
 function ompContentBlocks(content: unknown): NativeChatBlock[] {

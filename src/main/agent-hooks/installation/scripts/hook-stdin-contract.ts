@@ -3,6 +3,10 @@ export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
+/** Tail-position drain: replaces the shell with /bin/cat instead of forking a child process. */
+export const POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND = `if { [ -p /dev/stdin ] || [ -S /dev/stdin ]; } && [ -f /bin/cat ] && [ -x /bin/cat ]; then exec /bin/cat >/dev/null 2>&1; fi; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
+/** Neutral JSON answer before tail-exec draining; ignores SIGPIPE so a closed stdout cannot abort the drain. */
+export const POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND = `trap '' PIPE; printf '{}\\n' 2>/dev/null || :; ${POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND}`
 /** For writers that may hold stdin open: drain in the background so the hook still returns at once. */
 export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX_HOOK_STDIN_READER} <&3 || :; } >/dev/null 2>&1 & }`
 
@@ -10,6 +14,8 @@ export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX
 export const POSIX_HOOK_JSON_STDIN_FIRST_BYTE_TIMEOUT_SECONDS = 5
 /** Stop stalled input that never forms complete JSON. */
 export const POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS = 1.5
+/** Caps held-open stdin at 3 s so stdin + 1.5 s curl stays well under agy's 10 s kill; normal EOF returns immediately. */
+export const POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS = 3
 
 // Grok keeps stdin open: return complete JSON unchanged, decode incrementally, and fail only before reading.
 const POSIX_HOOK_JSON_STDIN_PYTHON = [
@@ -82,6 +88,30 @@ export const POSIX_HOOK_STDIN_EXEC: PosixHookStdinReader = {
   prelude: []
 }
 
+/** Fast cat with a POSIX watchdog killed on normal EOF; bounds stdin if a host leaves it open. */
+const POSIX_HOOK_BOUNDED_STDIN_READER = [
+  'exec 2>/dev/null 3<&0',
+  'orca_cat_bin=/bin/cat',
+  '[ -x "$orca_cat_bin" ] || orca_cat_bin=$(command -p -v cat || command -v cat || printf cat)',
+  'if [ -x /bin/sleep ]; then orca_sleep_bin=/bin/sleep; elif [ -x /usr/bin/sleep ]; then orca_sleep_bin=/usr/bin/sleep; else orca_sleep_bin=$(command -p -v sleep || command -v sleep || printf sleep); fi',
+  '"$orca_cat_bin" <&3 3<&- &',
+  'orca_cat_pid=$!',
+  '(',
+  '  trap \'orca_sleep_pid=$!; [ -z "$orca_sleep_pid" ] || [ "$orca_sleep_pid" = "$orca_cat_pid" ] || kill "$orca_sleep_pid"; exit 0\' TERM INT',
+  `  "$orca_sleep_bin" ${POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS} </dev/null >/dev/null 3<&- &`,
+  '  wait "$!" && kill "$orca_cat_pid"',
+  ') </dev/null >/dev/null 3<&- &',
+  'orca_wd_pid=$!',
+  'wait "$orca_cat_pid"',
+  'kill "$orca_wd_pid"',
+  'exec 3<&-'
+].join('\n  ')
+
+export const POSIX_HOOK_BOUNDED_STDIN: PosixHookStdinReader = {
+  reader: `\n  ${POSIX_HOOK_BOUNDED_STDIN_READER}\n`,
+  prelude: []
+}
+
 // POSIX hooks must drain stdin before any no-op exit to prevent agent-side broken pipes.
 export function buildPosixHookPayloadCapture(
   emptyPayloadPolicy: PosixHookEmptyPayloadPolicy = 'exit',
@@ -109,13 +139,14 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     eventArg,
     ' "$(spool_json_escape "${ORCA_PANE_KEY:-}")" "$(spool_json_escape "${ORCA_TAB_ID:-}")" "$(spool_json_escape "${ORCA_WORKTREE_ID:-}")" "$(spool_json_escape "${ORCA_AGENT_HOOK_ENV:-}")" "$(spool_json_escape "${ORCA_AGENT_HOOK_VERSION:-}")" "$(spool_json_escape "${ORCA_AGENT_LAUNCH_TOKEN:-}")" "$(spool_json_escape "',
     source,
-    '")" "$spool_now" "$(spool_json_escape "${orca_agent_process:-}")" "$(spool_json_escape "${orca_tmux_pane:-}")" "$payload"; } >> "$spool_file" 2>/dev/null || :'
+    '")" "$spool_now" "$(spool_json_escape "${orca_agent_process:-}")" "$(spool_json_escape "${orca_tmux_pane:-}")" "$spool_payload"; } >> "$spool_file" 2>/dev/null || :'
   )
   return [
     'spool_hook_event() {',
     eventNameVar
       ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
-      : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) return 0 ;; esac',
+      : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
+        '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac',
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',
@@ -133,7 +164,11 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     '  [ "$spool_size" -lt 5242880 ] || return 0',
     '  spool_now=$(date +%s 2>/dev/null || printf 0)',
     '  spool_now=$((spool_now * 1000))',
-    '  spool_json_escape() { printf %s "$1" | sed \'s/\\\\/\\\\\\\\/g; s/"/\\\\"/g; s/[[:cntrl:]]/ /g\'; }',
+    // Plain IDs need no filter. sed edits one line at a time, so tr folds line breaks first;
+    // C bytes keep sed from dropping non-UTF-8 values. sed already blanks a lone CR.
+    '  spool_json_escape() { case "$1" in *[!A-Za-z0-9._:/-]*) printf %s "$1" | LC_ALL=C tr \'\\n\' \' \' | LC_ALL=C sed \'s/\\\\/\\\\\\\\/g; s/"/\\\\"/g; s/[[:cntrl:]]/ /g\' ;; *) printf %s "$1" ;; esac; }',
+    // A raw line break is legal only between JSON tokens, so folding a pretty-printed payload keeps its meaning.
+    "  case \"$payload\" in *'\n'*) spool_payload=$(printf %s \"$payload\" | LC_ALL=C tr '\\n' ' ') ;; *) spool_payload=$payload ;; esac",
     spoolRecordLine,
     '  chmod 600 "$spool_file" 2>/dev/null || :',
     '}'
@@ -143,6 +178,11 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
 // Windows searches the worktree before PATH; never give hook payloads to a repo-local executable.
 export const WINDOWS_HOOK_STDIN_READER = '"%SystemRoot%\\System32\\more.com"'
 export const WINDOWS_HOOK_STDIN_DRAIN_COMMAND = `${WINDOWS_HOOK_STDIN_READER} >nul 2>nul`
+
+// Expand the endpoint path on CALL's second pass so percent signs in the path stay literal.
+// Clear any inherited curl config path so a fallback without endpoint.cmd never uses a stale token file.
+export const WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND =
+  'set "ORCA_AGENT_HOOK_CURL_CONFIG="\r\nif defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul'
 
 const WINDOWS_HOOK_ENVIRONMENT_VARS = [
   'ORCA_AGENT_HOOK_PORT',

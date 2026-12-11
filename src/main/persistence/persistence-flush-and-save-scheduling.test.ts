@@ -11,11 +11,21 @@ import {
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
+import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import './persistence-session-fixtures'
 import '../../shared/orca-profiles/constants'
+import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 
 import '../observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './loading-store/terminal-bindings/pty-binding-span'
+
+type PrCacheEntry = PersistedState['githubCache']['pr'][string]
+
+// Omit `data` so the reload assertions compare exactly the fetchedAt each profile persisted.
+function dataLessPrCacheEntry(fetchedAt: number): PrCacheEntry {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store persists cache entries opaquely and never reads `data` on this path; the reload assertions require the field to stay absent.
+  return { fetchedAt } as PrCacheEntry
+}
 
 const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
   loadUserSshConfigMock: vi.fn(),
@@ -69,6 +79,66 @@ describe('Store', () => {
     _resetPtyBindingSpanSamplingForTests()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {
+    writeDataFile({
+      settings: {
+        deleteOrcaChatsWithWorkspace: false,
+        deleteAgentTranscriptsWithWorkspace: true,
+        deleteChatHistoryWithWorkspace: false
+      }
+    })
+    const store = createStore()
+    await store.flushPendingOrThrowAsync()
+    const write = vi
+      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+      .mockImplementationOnce(() => {
+        throw new Error('settings write failed')
+      })
+    try {
+      await expect(
+        store.updateSettingsAndFlush({ deleteOrcaChatsWithWorkspace: true })
+      ).rejects.toThrow('settings write failed')
+    } finally {
+      write.mockRestore()
+    }
+    store.updateSettings({ theme: 'light' })
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    expect(createStore().getSettings()).toMatchObject({
+      theme: 'light',
+      deleteOrcaChatsWithWorkspace: false,
+      deleteAgentTranscriptsWithWorkspace: true,
+      deleteChatHistoryWithWorkspace: false
+    })
+  })
+
+  it('preserves a later transcript opt-out that matches the failed durable write', async () => {
+    const store = createStore()
+    store.updateSettings({ deleteChatHistoryWithWorkspace: true })
+    await store.flushPendingOrThrowAsync()
+    const write = vi
+      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+      .mockImplementationOnce(() => {
+        store.updateSettings({ deleteAgentTranscriptsWithWorkspace: false })
+        throw new Error('settings write failed')
+      })
+    try {
+      await expect(
+        store.updateSettingsAndFlush({ deleteChatHistoryWithWorkspace: false })
+      ).rejects.toThrow('settings write failed')
+    } finally {
+      write.mockRestore()
+    }
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+    expect(createStore().getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: true,
+      deleteAgentTranscriptsWithWorkspace: false,
+      deleteChatHistoryWithWorkspace: false
+    })
   })
 
   it('garbage-collects stale local worktreeMeta at load with a 30-day grace', async () => {
@@ -162,12 +232,12 @@ describe('Store', () => {
     const { initDataPath } = await import('./loading-store/user-data-path')
     initDataPath()
     const profileAStore = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    profileAStore.setGitHubCache({ pr: { 'o/r#a': { fetchedAt: 10 } as never }, issue: {} })
+    profileAStore.setGitHubCache({ pr: { 'o/r#a': dataLessPrCacheEntry(10) }, issue: {} })
     await profileAStore.flushPendingOrThrowAsync()
 
     const profileBStore = createSqliteTestStore(Store, { dataFile: profileBDataFile })
     expect(profileBStore.getGitHubCache().pr['o/r#a']).toBeUndefined()
-    profileBStore.setGitHubCache({ pr: { 'o/r#b': { fetchedAt: 20 } as never }, issue: {} })
+    profileBStore.setGitHubCache({ pr: { 'o/r#b': dataLessPrCacheEntry(20) }, issue: {} })
     await profileBStore.flushPendingOrThrowAsync()
 
     const restartedProfileA = createSqliteTestStore(Store, { dataFile: profileADataFile })

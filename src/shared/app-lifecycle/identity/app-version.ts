@@ -1,19 +1,19 @@
 type ParsedVersion = {
-  core: [number, number, number]
+  core: [string, string, string]
   prerelease: string[]
 }
 
 function parseVersion(value: string): ParsedVersion | null {
   const normalized = value.trim().replace(/^v/i, '')
   const match = normalized.match(
-    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-.]+))?(?:\+([0-9A-Za-z-.]+))?$/
+    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/
   )
   if (!match) {
     return null
   }
 
   return {
-    core: [Number(match[1]), Number(match[2]), Number(match[3])],
+    core: [match[1], match[2], match[3]],
     prerelease: match[4]?.split('.') ?? []
   }
 }
@@ -26,7 +26,7 @@ export function isValidAppVersion(value: string): boolean {
 export function parseCliVersion(output: string | null | undefined): string | null {
   // A sentence may end on the version ("GitHub Copilot CLI 1.0.109."); a fourth part may not.
   const version = output?.match(
-    /(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)/
+    /(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)(?![\w+-]|\.\w)/
   )?.[1]
   return version && isValidAppVersion(version) ? version : null
 }
@@ -46,7 +46,9 @@ function compareIdentifiers(left: string, right: string): number {
   const rightNumeric = /^\d+$/.test(right)
 
   if (leftNumeric && rightNumeric) {
-    return Number(left) - Number(right)
+    const leftDigits = left.replace(/^0+(?=\d)/, '')
+    const rightDigits = right.replace(/^0+(?=\d)/, '')
+    return leftDigits.length - rightDigits.length || compareAscii(leftDigits, rightDigits)
   }
   if (leftNumeric) {
     return -1
@@ -54,7 +56,11 @@ function compareIdentifiers(left: string, right: string): number {
   if (rightNumeric) {
     return 1
   }
-  return left.localeCompare(right, 'en')
+  return compareAscii(left, right)
+}
+
+function compareAscii(left: string, right: string): number {
+  return left === right ? 0 : left < right ? -1 : 1
 }
 
 /** Returns negative if left < right, 0 if equal, positive if left > right. */
@@ -68,8 +74,9 @@ export function compareAppVersions(left: string, right: string): number {
   for (let index = 0; index < leftVersion.core.length; index += 1) {
     const leftPart = leftVersion.core[index]
     const rightPart = rightVersion.core[index]
-    if (leftPart !== rightPart) {
-      return leftPart - rightPart
+    const comparison = compareIdentifiers(leftPart, rightPart)
+    if (comparison !== 0) {
+      return comparison
     }
   }
 

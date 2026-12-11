@@ -88,7 +88,9 @@ export function ProgressCard({
             onEscape()
           }
         }}
-        size="flush"
+        // Notice: the bottom-right notification surface; relative anchors a corner close button.
+        size="notice"
+        className="relative"
       >
         {children}
       </Card>

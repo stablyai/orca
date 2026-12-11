@@ -5,6 +5,8 @@
 
 import { CLOUD_BOTS_MEMORY_EXPORT_FIXTURES } from './cloud-bots-memory-export-fixtures'
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from './cloud-bots-run-wire-fixtures'
+import { CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES } from './cloud-bots-schedule-wire-fixtures'
+import { CLOUD_BOTS_SLACK_WIRE_FIXTURES } from './cloud-bots-slack-wire-fixtures'
 import {
   BOT,
   CONV,
@@ -172,6 +174,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     { turnId: null, receipt: { eventId: EVENT, receivedAt: T0, disposition: 'duplicate' } }
   ],
   ConversationEventsQuery: [{}, { after: 3, waitMs: 25000 }],
+  RunLinkResponse: [{ runId: RUN, botId: BOT, conversationId: CONV }],
   ConversationEventsResponse: [
     {
       events: [
@@ -227,6 +230,14 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
             'Your old workspace is kept read-only until Nov 29. Open it to recover unpushed work.',
           createdAt: T0,
           actions: ['open_saved_work', 'dismiss']
+        },
+        {
+          kind: 'slack_grant_needed',
+          botId: BOT,
+          slackTeamId: 'T02LABS',
+          title: 'Slack setup needs a new connection from a current member',
+          createdAt: T0,
+          actions: ['open_settings']
         },
         {
           kind: 'takeover_ended',
@@ -285,5 +296,7 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
     { approval: { ...approval, kind: 'question', state: 'answered', binding: null } }
   ],
   ...CLOUD_BOTS_RUN_WIRE_FIXTURES,
-  ...CLOUD_BOTS_MEMORY_EXPORT_FIXTURES
+  ...CLOUD_BOTS_MEMORY_EXPORT_FIXTURES,
+  ...CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES,
+  ...CLOUD_BOTS_SLACK_WIRE_FIXTURES
 }

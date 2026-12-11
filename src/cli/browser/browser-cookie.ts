@@ -7,6 +7,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
@@ -18,7 +19,7 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
     return undefined
   }
   const rawExpires = flags.get('expires')
-  if (typeof rawExpires !== 'string' || rawExpires.length === 0) {
+  if (typeof rawExpires !== 'string' || rawExpires.trim().length === 0) {
     throw new RuntimeClientError('invalid_argument', 'Missing value for --expires.')
   }
   const expires = Number(rawExpires)
@@ -48,7 +49,7 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     // An empty cookie value clears its content without removing the cookie.
     const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const params: Record<string, unknown> = { name, value }
-    const domain = getOptionalStringFlag(flags, 'domain')
+    const domain = getPresentStringFlag(flags, 'domain')
     const path = getOptionalStringFlag(flags, 'path')
     const sameSite = getOptionalStringFlag(flags, 'sameSite')
     const expires = getOptionalCookieExpiry(flags)
@@ -79,8 +80,8 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
   'cookie delete': async ({ flags, client, cwd, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     const params: Record<string, unknown> = { name }
-    const domain = getOptionalStringFlag(flags, 'domain')
-    const url = getOptionalStringFlag(flags, 'url')
+    const domain = getPresentStringFlag(flags, 'domain')
+    const url = getPresentStringFlag(flags, 'url')
     if (domain) {
       params.domain = domain
     }

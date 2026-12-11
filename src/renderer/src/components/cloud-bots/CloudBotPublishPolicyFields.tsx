@@ -11,7 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { CloudBotPublishDraft } from './cloud-bot-publish-policy'
+import { showApprovalToggle, type CloudBotPublishDraft } from './cloud-bot-publish-policy'
 import { MergeMethod } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
 
 /** Why "Merge when checks pass" can't be turned on, as setup's `merge_policy` step said. */
@@ -65,7 +65,8 @@ export function CloudBotPublishPolicyFields({
   onChange,
   baseBranch,
   mergeBlock,
-  disabled
+  disabled,
+  savedApproval = false
 }: {
   value: CloudBotPublishDraft
   onChange: (next: CloudBotPublishDraft) => void
@@ -73,6 +74,8 @@ export function CloudBotPublishPolicyFields({
   baseBranch: string
   mergeBlock?: CloudBotMergeBlock
   disabled?: boolean
+  /** The saved policy's approval_required: the toggle shows at launch only when it's on. */
+  savedApproval?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const set = (patch: Partial<CloudBotPublishDraft>): void => onChange({ ...value, ...patch })
@@ -85,16 +88,18 @@ export function CloudBotPublishPolicyFields({
       )
   return (
     <fieldset disabled={disabled} className="space-y-3">
-      <ToggleRow
-        id="cloud-bot-publish-approval"
-        title={t('cloudBots.publish.approval', 'Ask for approval before opening a PR')}
-        detail={t(
-          'cloudBots.publish.approvalDetail',
-          'Off: the bot opens the PR itself when its work is done.'
-        )}
-        checked={value.approval}
-        onCheckedChange={(approval) => set({ approval })}
-      />
+      {showApprovalToggle(savedApproval) ? (
+        <ToggleRow
+          id="cloud-bot-publish-approval"
+          title={t('cloudBots.publish.approval', 'Ask for approval before opening a PR')}
+          detail={t(
+            'cloudBots.publish.approvalDetail',
+            'Off: the bot opens the PR itself when its work is done.'
+          )}
+          checked={value.approval}
+          onCheckedChange={(approval) => set({ approval })}
+        />
+      ) : null}
       <ToggleRow
         id="cloud-bot-publish-draft"
         title={t('cloudBots.publish.draft', 'Open as a draft')}

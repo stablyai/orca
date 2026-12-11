@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
@@ -89,7 +90,6 @@ function browseWithWindowsPowerShell(
   if (/^[\\/]+$/.test(dirPath.trim())) {
     const script = [
       "$ErrorActionPreference = 'Stop'",
-      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
       "Write-Output '/'",
       "Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name -match '^[A-Za-z]$' } | Sort-Object Name | ForEach-Object { Write-Output (($_.Name.ToUpperInvariant() + ':\\') + '/') }"
     ].join('; ')
@@ -98,8 +98,6 @@ function browseWithWindowsPowerShell(
 
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    // Pin redirected UTF-8; PowerShell 5.1 defaults to OEM encoding.
-    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     `$dir = ${powerShellPathExpression(dirPath)}`,
     'Set-Location -LiteralPath $dir',
     '$resolved = (Get-Location).ProviderPath',
@@ -127,6 +125,9 @@ async function runBrowseCommand(
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    // SSH packets can end mid-character; decoders carry partial bytes into the next packet.
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let exitCode: number | null = null
     let exitObserved = false
     let settled = false
@@ -177,10 +178,10 @@ async function runBrowseCommand(
     }
 
     const onStdoutData = (data: Buffer): void => {
-      stdout += data.toString()
+      stdout += stdoutDecoder.write(data)
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString()
+      stderr += stderrDecoder.write(data)
     }
     // Capture exit before close to distinguish failed ls plus successful pwd from empty directory.
     const onExit = (code: number | null): void => {
@@ -195,6 +196,8 @@ async function runBrowseCommand(
       if (!exitObserved && typeof code === 'number') {
         exitCode = code
       }
+      stdout += stdoutDecoder.end()
+      stderr += stderrDecoder.end()
       stdout = fence?.readStdout(stdout) ?? stdout
       // Missing exit status is unknown, never successful empty directory.
       if (exitCode !== 0) {

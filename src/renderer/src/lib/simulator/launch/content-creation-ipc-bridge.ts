@@ -10,8 +10,18 @@ export function registerContentCreationIpcBridge(
   isRuntimeEnvironmentActive: () => boolean
 ): void {
   const unsubscribeEmulatorAutoAttach = window.api.emulator?.onAutoAttach(
-    ({ worktreeId, info }) => {
+    ({ worktreeId, info, openTab }) => {
       if (isRuntimeEnvironmentActive()) {
+        return
+      }
+      const publish = (): void => {
+        window.dispatchEvent(
+          new CustomEvent('orca:emulator-auto-attach', { detail: { worktreeId, info } })
+        )
+      }
+      if (openTab === false) {
+        // Another person's attach: a pane already showing the simulator follows it; no tab opens.
+        publish()
         return
       }
       if (isManualSimulatorLaunchPending(worktreeId)) {
@@ -24,13 +34,7 @@ export function registerContentCreationIpcBridge(
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
       // A watcher can find an already-mounted simulator; publish stream info without reattaching it.
-      window.setTimeout(() => {
-        window.dispatchEvent(
-          new CustomEvent('orca:emulator-auto-attach', {
-            detail: { worktreeId, info }
-          })
-        )
-      }, 0)
+      window.setTimeout(publish, 0)
     }
   )
   if (unsubscribeEmulatorAutoAttach) {

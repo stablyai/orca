@@ -24,6 +24,7 @@ export {
 export type EphemeralVmRecipeOption = NonNullable<OrcaHooks['environmentRecipes']>[number]
 
 export const RUN_TARGET_ADD_HOST_KEY = 'add-host'
+export const RUN_TARGET_MANAGE_HOSTS_KEY = 'manage-hosts'
 export const RUN_TARGET_RECIPES_KEY = 'per-workspace-env'
 
 /** Submenu item keys, used for keyboard arming and `aria-activedescendant`. */
@@ -51,12 +52,14 @@ export type RunTargetHostOption = {
   keepOpen?: boolean
 }
 
-/** A row in the run-target list. Hosts and Orca Cloud commit; recipes and Add host open a submenu. */
+/** A row in the run-target list. Hosts and Orca Cloud commit; recipes and Add host open a submenu,
+ *  Manage hosts opens settings. */
 export type RunTargetRowModel =
   | { key: string; kind: 'host'; option: RunTargetHostOption }
   | OrcaCloudRunTargetRow
   | { key: typeof RUN_TARGET_RECIPES_KEY; kind: 'recipes' }
   | { key: typeof RUN_TARGET_ADD_HOST_KEY; kind: 'add-host' }
+  | { key: typeof RUN_TARGET_MANAGE_HOSTS_KEY; kind: 'manage-hosts' }
 
 export function getEphemeralVmLabel(t: Translate = translate): string {
   return t('auto.components.NewWorkspaceComposerCard.customEnvironments', 'Custom environments')
@@ -103,7 +106,11 @@ export function getRunTargetFieldText(
   t?: Translate
 ): { label: string; detail: string; recipeKind: 'orca-cloud' | 'recipe' | null } {
   if (!selectedRecipe) {
-    return { label: selectedHost?.label ?? '', detail: selectedHost?.detail ?? '', recipeKind: null }
+    return {
+      label: selectedHost?.label ?? '',
+      detail: selectedHost?.detail ?? '',
+      recipeKind: null
+    }
   }
   return {
     label: selectedRecipe.provider
@@ -175,13 +182,20 @@ function matchRecipes(
   )
 }
 
-function buildSubmenuRows(hasRecipes: boolean, hasAddHost: boolean): RunTargetRowModel[] {
+function buildSubmenuRows(
+  hasRecipes: boolean,
+  hasAddHost: boolean,
+  hasManageHosts: boolean
+): RunTargetRowModel[] {
   const rows: RunTargetRowModel[] = []
   if (hasRecipes) {
     rows.push({ key: RUN_TARGET_RECIPES_KEY, kind: 'recipes' })
   }
   if (hasAddHost) {
     rows.push({ key: RUN_TARGET_ADD_HOST_KEY, kind: 'add-host' })
+  }
+  if (hasManageHosts) {
+    rows.push({ key: RUN_TARGET_MANAGE_HOSTS_KEY, kind: 'manage-hosts' })
   }
   return rows
 }
@@ -224,12 +238,14 @@ export function buildRunTargetRows(
     recipes,
     query,
     hasAddHost,
+    hasManageHosts = false,
     orcaCloudOffered = false
   }: {
     hostOptions: readonly RunTargetHostOption[]
     recipes: readonly EphemeralVmRecipeOption[]
     query: string
     hasAddHost: boolean
+    hasManageHosts?: boolean
     /** Show the Orca Cloud row (sign-in or upsell) even when the account has no Orca Cloud recipe. */
     orcaCloudOffered?: boolean
   },
@@ -246,7 +262,7 @@ export function buildRunTargetRows(
   const hostRows = buildHostRows(hostOptions, trimmed)
   const rows: RunTargetRowModel[] = [
     ...withOrcaCloudRow(hostRows.rows, orcaCloud),
-    ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost)
+    ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost, hasManageHosts)
   ]
   return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }
 }

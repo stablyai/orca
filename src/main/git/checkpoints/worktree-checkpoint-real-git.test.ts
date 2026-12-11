@@ -401,6 +401,20 @@ describe('worktree checkpoints', () => {
     ])
   })
 
+  it("leaves upstream's rewind checkpoints to their own service, however old", async () => {
+    await capture('refs/orca/checkpoints/s1/turn/t0')
+    await capture('refs/orca/checkpoints/0123abcd/turn-feedface')
+    await pruneCheckpointRefs(repo, {
+      prefix: 'refs/orca/checkpoints/s1/turn/',
+      keep: 50,
+      maxAgeMs: -60_000,
+      now: NOW
+    })
+    expect(await listCheckpointRefs(repo, 'refs/orca/checkpoints/')).toEqual([
+      'refs/orca/checkpoints/0123abcd/turn-feedface'
+    ])
+  })
+
   it('rejects plain folders', async () => {
     const plain = await mkdtemp(join(tmpdir(), 'orca-checkpoint-plain-'))
     try {
