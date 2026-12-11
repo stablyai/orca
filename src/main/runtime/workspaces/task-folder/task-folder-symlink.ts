@@ -22,7 +22,7 @@ export function isCanonicalPathContained(targetPath: string, basePath: string): 
   )
 }
 
-/** Links a loose top-level anchor entry into a TaskFolder root; unprivileged Windows falls back to hardlink/copy for files (#60833). */
+/** Links a loose top-level anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
 export async function linkTaskFolderRootEntry(
   sourcePath: string,
   targetPath: string,
@@ -41,11 +41,7 @@ export async function linkTaskFolderRootEntry(
     if (!sourceStat.isFile()) {
       throw error
     }
-    try {
-      await fs.link(sourcePath, targetPath)
-    } catch {
-      await fs.copyFile(sourcePath, targetPath)
-    }
+    await fs.link(sourcePath, targetPath)
   }
 }
 
@@ -258,7 +254,11 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
     }
     const candidate = path.join(taskFolderRoot, entryName)
     const stat = await fs.lstat(candidate).catch(() => null)
-    if (stat?.isSymbolicLink() || (process.platform === 'win32' && stat?.isFile())) {
+    // On Windows only unlink regular files that are still hardlinked elsewhere (nlink > 1), never a sole copy or user replacement.
+    if (
+      stat?.isSymbolicLink() ||
+      (process.platform === 'win32' && stat?.isFile() && stat.nlink > 1)
+    ) {
       await removeSymlinkOrJunction(candidate).catch(() => undefined)
     }
   }
