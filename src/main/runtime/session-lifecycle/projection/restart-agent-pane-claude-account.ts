@@ -1,0 +1,57 @@
+import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
+import { getClaudeAccountChoiceForPty } from '../../../claude-accounts/claude-pinned-pty-registry'
+import { isPinnableClaudeAccountId } from '../../../../shared/claude/project-claude-account-preference'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+
+type ClaudeAccountLaunch = { launchConfig?: { claudeAccountId?: string | null } | null }
+
+function accountIdFor(pty: RuntimePtyWorktreeRecord, agent: string): string | undefined {
+  if (agent !== 'claude') {
+    return undefined
+  }
+  return heldLaunchConfig(pty, agent)?.claudeAccountId ?? getClaudeAccountChoiceForPty(pty.ptyId)
+}
+
+export function resumeLaunch(pty: RuntimePtyWorktreeRecord, agent: string) {
+  const claudeAccountId = accountIdFor(pty, agent)
+  return {
+    launchConfig: pty.launchConfig ?? undefined,
+    ...(claudeAccountId ? { claudeAccountId } : {})
+  }
+}
+
+function withAccount<T extends ClaudeAccountLaunch>(
+  fresh: T,
+  pty: RuntimePtyWorktreeRecord,
+  agent: string
+): T {
+  const claudeAccountId = accountIdFor(pty, agent)
+  return claudeAccountId && fresh.launchConfig
+    ? { ...fresh, launchConfig: { ...fresh.launchConfig, claudeAccountId } }
+    : fresh
+}
+
+/** The spawn refuses a removed account, but only after the stop; WSL spawns ignore it. */
+function accountRemoved(
+  pty: RuntimePtyWorktreeRecord,
+  resume: ClaudeAccountLaunch | null,
+  settings: { claudeManagedAccounts?: readonly { id: string }[] } | undefined
+): boolean {
+  const accountId = resume?.launchConfig?.claudeAccountId
+  return (
+    !pty.isWsl &&
+    isPinnableClaudeAccountId(accountId) &&
+    !settings?.claudeManagedAccounts?.some((account) => account.id === accountId)
+  )
+}
+
+export function settleLaunch<T extends ClaudeAccountLaunch>(
+  launch: T | null,
+  pty: RuntimePtyWorktreeRecord,
+  session: { agent: string; providerSession: unknown },
+  settings: { claudeManagedAccounts?: readonly { id: string }[] } | undefined
+): T | null {
+  const fresh = launch && !session.providerSession
+  const settled = fresh ? withAccount(launch, pty, session.agent) : launch
+  return settled && !accountRemoved(pty, settled, settings) ? settled : null
+}

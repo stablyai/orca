@@ -20,6 +20,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { runtimeLocalWorktreeCreateResultTail } from './runtime-local-worktree-create-result-tail'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -115,6 +116,12 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
+    const startupClaudeAccountId = await this.resolveStartupClaudeAccount(args, createRoute.kind, {
+      store,
+      settings: createSettings,
+      repo,
+      plannedPty: startupLaunchRuntime instanceof Error ? undefined : startupLaunchRuntime?.pty
+    })
     if (isFolderRepo(repo)) {
       const botOwner =
         args.botOwner ??
@@ -124,6 +131,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return createRuntimeFolderWorktree({
         request: botOwner ? { ...args, botOwner } : args,
+        startupClaudeAccountId,
         repo,
         startup: effectiveStartup,
         startupFollowup: effectiveStartupFollowup,
@@ -240,6 +248,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       startupTerminalPtyId
     } = await startRuntimeLocalWorktreeTerminals({
       request: args,
+      startupClaudeAccountId,
       repo,
       worktree,
       setup,
@@ -284,25 +293,16 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
       ...(warning ? { warning } : {}),
-      ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
-      ...(addResult.localBaseRefRefresh
-        ? { localBaseRefRefresh: addResult.localBaseRefRefresh }
-        : {}),
-      ...(addResult.localBaseRefUpdateSuggestion
-        ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
-        : {}),
-      ...(didSpawnStartup && startupTerminalHandle
-        ? {
-            startupTerminal: {
-              spawned: true,
-              handle: startupTerminalHandle,
-              ...(startupTerminalTabId ? { tabId: startupTerminalTabId } : {}),
-              ...(startupTerminalPaneKey ? { paneKey: startupTerminalPaneKey } : {}),
-              ...(startupTerminalPtyId ? { ptyId: startupTerminalPtyId } : {}),
-              surface: 'background' as const
-            }
-          }
-        : {})
+      ...runtimeLocalWorktreeCreateResultTail({
+        baseFallback: localCreate.baseFallback,
+        localBaseRefRefresh: addResult.localBaseRefRefresh,
+        localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion,
+        didSpawnStartup,
+        startupTerminalHandle,
+        startupTerminalTabId,
+        startupTerminalPaneKey,
+        startupTerminalPtyId
+      })
     }
   }
 

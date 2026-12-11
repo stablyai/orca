@@ -16,9 +16,14 @@ import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/te
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   adoptAgentSessionLaunchVerdict,
-  planAgentSessionLaunch
+  planAgentSessionLaunch,
+  resolveAgentSessionLaunchRoute
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import {
+  launchChoiceSurface,
+  type AgentLaunchChoice
+} from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import type { AgentLaunchRouteArgs } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt-delivery'
 import { translate } from '@/i18n/i18n'
@@ -103,6 +108,17 @@ async function ensureAgentAvailable(
   return false
 }
 
+function pinnedLaunchChoice(
+  request: AgentLaunchRouteArgs,
+  choice: AgentLaunchChoice
+): AgentLaunchChoice {
+  const route = resolveAgentSessionLaunchRoute(useAppStore.getState(), {
+    ...request,
+    requestedSurface: launchChoiceSurface(choice)
+  })
+  return route === choice.route ? choice : { ...choice, route, requestedSurface: 'terminal' }
+}
+
 function resolveContinuationPromptDelivery(
   agent: TuiAgent,
   route: AgentLaunchRoute
@@ -178,7 +194,11 @@ export async function launchAgentSessionContinuation({
   }
   // Capture preference routes before detection awaits; only deliberate picks demand a surface.
   const planned = launchChoice
-    ? adoptAgentSessionLaunchVerdict({ ...request, ...launchChoice, worktreeId })
+    ? adoptAgentSessionLaunchVerdict({
+        ...request,
+        ...pinnedLaunchChoice(request, launchChoice),
+        worktreeId
+      })
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,

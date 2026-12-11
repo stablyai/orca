@@ -14,6 +14,7 @@ import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
+import { RepositoryClaudeAccountSection } from './RepositoryClaudeAccountSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
 import { RepositoryGitHubAccountSection } from './source-control/RepositoryGitHubAccountSection'
@@ -102,6 +103,11 @@ export function RepositoryIdentitySearchRows(
         forceVisible={forceVisible}
       />
       <RepositoryAgentTrustSection
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceVisible}
+      />
+      <RepositoryClaudeAccountSection
         repo={repo}
         updateRepo={updateSelectedRepo}
         forceVisible={forceVisible}

@@ -48,6 +48,7 @@ type TabBarNewTabMenuBodyProps = {
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
   queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
   queueFocusAfterNewTabMenuClose: (focus: () => void, synchronous?: true) => void
+  runPendingNewTabMenuFocusAfterClose: () => void
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
@@ -85,6 +86,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   queueNewActiveTerminalFocusAfterNewTabMenuClose,
   queueTerminalTabFocusAfterNewTabMenuClose,
   queueFocusAfterNewTabMenuClose,
+  runPendingNewTabMenuFocusAfterClose,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
   mobileEmulatorCreationEnabled,
@@ -132,7 +134,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onOpenFileTab,
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
     queueTerminalTabFocusAfterNewTabMenuClose,
-    queueFocusAfterNewTabMenuClose
+    queueFocusAfterNewTabMenuClose,
+    runPendingNewTabMenuFocusAfterClose
   })
   const {
     agentMenu,
@@ -282,6 +285,7 @@ export function TabBarNewTabMenuContent({
           createMenu.queueTerminalTabFocusAfterNewTabMenuClose
         }
         queueFocusAfterNewTabMenuClose={createMenu.queueFocusAfterNewTabMenuClose}
+        runPendingNewTabMenuFocusAfterClose={createMenu.runPendingNewTabMenuFocusAfterClose}
         mobileEmulatorEnabled={runtime.mobileEmulatorEnabled}
         managedBrowserCreationEnabled={runtime.managedBrowserCreationEnabled}
         mobileEmulatorCreationEnabled={runtime.mobileEmulatorCreationEnabled}

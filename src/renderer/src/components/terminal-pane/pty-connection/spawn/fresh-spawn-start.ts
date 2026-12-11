@@ -80,7 +80,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const outputCallbacks = session.captureTransportOutputCallbacks(
-      (message: string) => {
+      (message, startup) => {
         if (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) {
           paneClosed = true
           return
@@ -90,7 +90,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           message,
           claimedReplacedPtyId,
           session,
-          () => (keptReplacedPtyId = claimedReplacedPtyId)
+          () => (keptReplacedPtyId = claimedReplacedPtyId),
+          startup
         )
       },
       toProcessExitStartup(activeStartup),

@@ -139,7 +139,8 @@ export function handleWindowsCodexRestartError(
   message: string,
   claimedReplacedPtyId: string | null,
   session: ConnectPanePtySession,
-  onKept: () => void
+  onKept: () => void,
+  startup?: Parameters<ConnectPanePtySession['reportError']>[1]
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {
     onKept()
@@ -152,7 +153,7 @@ export function handleWindowsCodexRestartError(
     session.reportError(refusal)
     return true
   }
-  session.reportError(message)
+  session.reportError(message, startup)
   return false
 }
 
