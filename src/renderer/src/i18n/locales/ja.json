@@ -1079,7 +1079,7 @@
       "agent": "Agent",
       "agentModelDescription": "ボットの会話とオートメーションで使用します。モデルやオプションの変更は次のメッセージから既存のホームチャットに適用されます。",
       "permissions": "権限",
-      "permissionsDescription": "新規セッションの初期権限です。それを超える操作はセッション内で確認されます。",
+      "permissionsDescription": "新しいチャットと既存のホームチャットに適用されます。",
       "active": "アクティブ",
       "memoryFact": "メモリー",
       "cancel": "キャンセル",
@@ -5200,7 +5200,7 @@
             "a9a564b7e7": "{{value0}} をコピー",
             "69a1441a21": "コピーする内容がありません",
             "192a4616a5": "クイックコマンドの操作",
-            "b82e237a4b": "よりクイックなコマンド",
+            "b82e237a4b": "その他のクイックコマンド",
             "85482c57bc": "クイックコマンドを実行する",
             "b775303755": "クイックコマンドを実行します: {{value0}}",
             "37e1bb90ce": "実行: {{value0}}",
@@ -7016,7 +7016,13 @@
           "attachWhileSending": "現在のフィードバックの送信が完了してから、画像を追加してください。",
           "imagesNotDelivered": "フィードバックを送信しましたが、画像が届いたかどうかは確認できませんでした。",
           "imagesNotIncluded": "フィードバックを送信しました。スクリーンショットをアップロードできなかったため、含まれていません。",
-          "imagesRejected": "フィードバックを送信しました。スクリーンショットが大きすぎてアップロードできなかったため、含まれていません。"
+          "imagesRejected": "フィードバックを送信しました。スクリーンショットが大きすぎてアップロードできなかったため、含まれていません。",
+          "updateFirstTitle": "先に Orca をアップデートしますか？",
+          "updateFirstDescription": "新しいバージョン {{version}} が公開されており、すでに修正されている可能性があります。",
+          "updateFirstScreenshotsLost": "再起動するとスクリーンショットは保持されません。",
+          "sendAnyway": "このまま送信",
+          "updateFirstStopped": "アップデートが完了しませんでした。",
+          "updateFirstTextKept": "次にフィードバックを送信するときに、入力したテキストが戻ります。"
         },
         "SidebarFilter": {
           "e3b3898218": "プロジェクトを追加",
@@ -9140,7 +9146,6 @@
           "2e3dd0bc29": "デバイスが取り消されました",
           "711231348f": "ペアリングコードのコピーに失敗しました",
           "e3c427e020": "QRコードの生成に失敗しました",
-          "cb9067c1c1": "WebSocketトランスポートが実行されていません",
           "d714614dbf": "ネットワークインターフェースの更新に失敗しました",
           "ff865419dc": "30分後",
           "d4ba07d914": "5分後",
@@ -13498,6 +13503,7 @@
             "update": "更新",
             "rollback": "ロールバック",
             "recover": "回復",
+            "updating": "更新中…",
             "cancelStop": "停止をキャンセル",
             "confirmStop": "サーバーを停止して削除",
             "keep": "実行を継続",
@@ -16362,7 +16368,6 @@
           "6a66e38943": "ペアリングコードのコピーに失敗しました",
           "3c1f7168bb": "ペアリングコードをコピーしました",
           "4c8bd11c1a": "ペアリングコードの生成に失敗しました",
-          "b353e18de1": "WebSocketトランスポートが実行されていません",
           "4e1eb5d55c": "デバイスの取り消しに失敗しました",
           "255372e6e8": "デバイスが取り消されました",
           "diagnosticsCopied": "診断がコピーされました",
@@ -23601,6 +23606,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "開いたままにする",
+        "badge": "ワーカー",
         "bannerRunning": "完了の{{minutes}}分後に閉じます",
         "bannerFinished": "完了 · {{countdown}}後に閉じます",
         "bannerFinishedStatus": "ワーカーが完了 · まもなく閉じます",
@@ -23794,6 +23800,10 @@
         "sentNotesStillListed": "メモを送信しましたが、リストに残っています。",
         "removeSentNotes": "削除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "分割のサイズを変更",
+      "resizeSidebar": "サイドバーのサイズを変更"
     }
   },
   "dashboardPopout": {
@@ -26779,9 +26789,11 @@
     "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
     "notNow": "後で",
     "global": {
-      "title": "Windows を既定のランタイムにする",
-      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
+      "title": "Windows ドライブ上の新規プロジェクトを Windows で実行する",
+      "why": "Windows ドライブ（C:\\ など）に追加する新規プロジェクトは、既定で WSL で実行されます。Orca はこのサポートを終了するため、「Windows を使う」を選ぶと Windows ドライブ上の新規プロジェクトは Windows で実行されます。Windows では Agent の再サインインが必要になる場合があります。",
+      "unaffected": "既存のプロジェクトは現在のランタイムのままです。WSL 内（\\\\wsl.localhost）のプロジェクトには影響しません。",
       "useWindows": "Windows を使う",
+      "dontAskAgain": "今後表示しない",
       "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
       "movedWorkspaceFix": "そうしたくない場合は、先に設定でそのプロジェクトを Windows か独自のディストリビューションに設定してください。"
     },
@@ -26800,6 +26812,11 @@
       "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
       "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "{{drive}} に置いたまま、{{distro}} で Agent を実行",
+    "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
+    "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },
   "wslDriveUnc": {
     "label": "場所",
@@ -27354,6 +27371,16 @@
       "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからプロジェクトをホストに移動するか、Orca から削除してください。",
       "checkAgain": "再確認"
     },
+    "offline": {
+      "title": "オフライン: {{distro}} で Windows から開いています",
+      "why": "Orca は WSL プロジェクトを Windows から開かなくなりました。引き続き使うには、このプロジェクトを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "folderWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。引き続き使うには、これらのフォルダーワークスペースを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのプロジェクトをホストに移動するか、Orca から削除してください。",
+      "copyCommand": "{{command}} をコピー",
+      "move": "{{distro}} ホストに移動…",
+      "remove": "Orca から削除…",
+      "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。"
+    },
     "repair": {
       "blockedUnreadable": "{{path}} (Orca がフォルダーにアクセスできません)"
     }
@@ -27386,6 +27413,7 @@
       "agentInterrupted": "この実行が完了する前に Agent が中断されました。",
       "watchTimedOut": "完了シグナルがないまま 6 時間が経過したため、Orca はこの実行の監視を終了しました。",
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
+      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "projectSetupState": {
         "notSetUp": "選択したオートメーションのホストでは、プロジェクトがセットアップされていません。",
         "settingUp": "選択したオートメーションのホストで、プロジェクトをまだセットアップ中です。",
@@ -31110,9 +31138,7 @@
       "turnOnMemorySaver": "メモリセーバーをオンにする"
     },
     "disk": {
-      "title": "ディスクの空き容量がほとんどありません",
-      "description": "不要になったワークスペースは「設定 > ワークスペースのクリーンアップ」で見つけられます。",
-      "reviewOld": "古いワークスペースを確認"
+      "title": "ディスクの空き容量がほとんどありません"
     },
     "dontShowAgain": "今後表示しない"
   },

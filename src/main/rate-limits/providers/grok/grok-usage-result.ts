@@ -7,6 +7,7 @@ import type {
   UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GrokAuthSession } from './grok-auth'
+import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 const WEEKLY_WINDOW_MINUTES = 10_080
 const MONTHLY_WINDOW_MINUTES = 43_200
@@ -76,17 +77,10 @@ export function grokUsageResult(
 }
 
 export function parseGrokResetDescription(isoString: string | null | undefined): string | null {
-  if (!isoString) {
-    return null
-  }
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  const isToday = date.toDateString() === new Date().toDateString()
-  return isToday
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const resetsAt = isoString ? Date.parse(isoString) : Number.NaN
+  return Number.isNaN(resetsAt)
+    ? null
+    : formatUsageLimitResetClock(resetsAt, Date.now(), undefined, { short: true })
 }
 
 export function billingUsageResult(

@@ -61,6 +61,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   credit?: StructuredAgentSessionLiveReadCredit
 }): {
   captureHistoryReadGuard: () => () => boolean
+  flush: () => void
   dispose: () => void
 } {
   let stopped = false
@@ -258,6 +259,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   return {
     captureHistoryReadGuard,
+    flush: () => coalescer.flush(),
     dispose: () => {
       stopped = true
       requestReader.invalidate()

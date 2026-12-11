@@ -18,8 +18,8 @@ import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-lis
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
-import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
-import { useMobileBotLinkActions } from './use-mobile-bot-link-actions'
+import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import type { useMobileBotLinkActions } from './use-mobile-bot-link-actions'
 import { MobileBotFolderRow } from './MobileBotFolderRow'
 import { MobileBotMemberRow } from './MobileBotMemberRow'
 import { openMobileBotSidebarFold, toggleMobileBotSidebarFold } from './bot-sidebar-fold-store'
@@ -64,10 +64,12 @@ export function withBotSidebarRevealOpen(
   }
 }
 
-/** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
-export function useMobileBotsListParts(controller: HostScreenController) {
-  const groupEditor = useMobileBotGroupEditor(controller)
-  const linkActions = useMobileBotLinkActions(controller)
+/** The host list's bot parts: the Bots header and its "+", its end lines, and group rows. */
+export function useMobileBotsListParts(
+  controller: HostScreenController,
+  groupEditor: MobileBotGroupEditor,
+  linkActions: ReturnType<typeof useMobileBotLinkActions>
+) {
   const { newBot, hostId } = controller
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
@@ -205,12 +207,6 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     footer,
     groupRow,
     toggleBot,
-    showBodyLinkActions: linkActions.showBody,
-    sheets: (
-      <>
-        {groupEditor.sheets}
-        {linkActions.sheets}
-      </>
-    )
+    showBodyLinkActions: linkActions.showBody
   }
 }

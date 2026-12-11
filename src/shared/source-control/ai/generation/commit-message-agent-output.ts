@@ -196,7 +196,10 @@ const FAILURE_EXCERPT_SINGLE_BUDGET = 240
 // CLI error formats drift; excerpt first/last lines without interpreting vendor wording. Callers must sanitize before display/persistence.
 export function excerptAgentFailureOutput(stdout: string, stderr: string): string | null {
   // Prefer stderr diagnostics; stdout is fallback and may echo the prompt.
-  const source = /\S/.test(stderr) ? stderr : stdout
+  return excerptFailureStream(stderr) ?? excerptFailureStream(stdout)
+}
+
+function excerptFailureStream(source: string): string | null {
   if (!/\S/.test(source)) {
     return null
   }

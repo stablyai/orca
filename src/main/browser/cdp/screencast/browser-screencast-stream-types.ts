@@ -23,6 +23,11 @@ export type BrowserScreencastOptions = {
   /** Why no first frame came, when the owner knows; otherwise the stream reports a plain timeout. */
   noFrameMessage?: () => string | undefined
   holdPaint: CapturePaintHold
+  /** Sizes an embedder-bounded webview's hosting box to match the requested screencast viewport; returns false if undelivered. */
+  setHostViewport?: (
+    size: { width: number; height: number } | null,
+    options?: { deadlineAt?: number; restorePreset?: boolean }
+  ) => Promise<boolean | void>
 }
 
 export type BrowserScreencastViewport = Pick<

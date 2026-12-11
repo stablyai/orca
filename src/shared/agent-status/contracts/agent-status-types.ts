@@ -133,6 +133,9 @@ export type AgentStatusEntry = {
   orcaSessionId?: string | null
   /** The launch owner's last word: its admitted launch runs (true) or none (false); absent from older hosts. */
   launchAttested?: boolean
+  /** Host-only: the host saw its user end this pane's agent, so the conversation is not resumed.
+   *  Clients drop their saved record of it. Older hosts omit it. */
+  resumeRetired?: true
   /** False when the status belongs to a non-terminal owner that restores itself. */
   terminalResumeEligible?: false
   /** A tmux or shared server, not this pane, runs this conversation: never the pane's resume. */

@@ -9,9 +9,14 @@ import {
 } from './wsl-background-distro-gate'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../filesystem/wsl-path-blocked-distro'
 import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
-const wsl = vi.hoisted((): { listed: string[]; lists: number } => ({ listed: [], lists: 0 }))
+const wsl = vi.hoisted((): { listed: string[]; lists: number; held: Promise<void> | null } => ({
+  listed: [],
+  lists: 0,
+  held: null
+}))
 // Only wsl.exe is faked: the running-list cache, its anchors and the gate's notes are real.
 vi.mock('./distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
@@ -20,6 +25,7 @@ vi.mock('./distro-catalog', async (importOriginal) => ({
   ) =>
     resolveRunningWslDistros(async () => {
       wsl.lists += 1
+      await wsl.held
       return [...wsl.listed]
     }, options)
 }))
@@ -123,6 +129,29 @@ describe('a list naming a distro right after a link into it died', () => {
     expect(answer()).toBe(false)
   })
 
+  // A list that omits the distro notes the stop when it lands, which can be past a reader's anchor.
+  it('re-reads a list begun inside the settle window of a stop a list saw', async () => {
+    wsl.listed = ['SeenStopped']
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await isWslDistroRunningForBackgroundWork('SeenStopped')).toBe(true)
+    await vi.advanceTimersByTimeAsync(6_000)
+    noteWslDistroMayHaveStopped('SeenStopped')
+    const answer = backgroundRead('SeenStopped')
+    await vi.advanceTimersByTimeAsync(300)
+    // Another reader's list at 300 ms omits it: the stop is seen, and noted at 300 ms.
+    wsl.listed = []
+    expect(await isWslDistroRunningForBackgroundWork('OtherDistro')).toBe(false)
+    // WSL names it again for the list at 500 ms, inside that note's settle window.
+    wsl.listed = ['SeenStopped']
+    wsl.lists = 0
+    await vi.advanceTimersByTimeAsync(200)
+    expect(wsl.lists).toBe(1)
+    expect(answer()).toBeUndefined()
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS)
+    expect(answer()).toBe(false)
+  })
+
   it('gives up as unverifiable once a crash-looping link keeps moving the window on', async () => {
     wsl.listed = ['CrashLooping']
     noteWslDistroMayHaveStopped('CrashLooping')
@@ -186,5 +215,47 @@ describe('a list naming a distro right after a link into it died', () => {
 
   it('lets a user act begun after the death that succeeded prove the distro started', async () => {
     expect((await actAcrossDeath('ActAfter', 100, 500, 'succeeds'))()).toBe(true)
+  })
+
+  it('keeps a running answer when a user act on the healthy distro settles mid-probe', async () => {
+    wsl.listed = ['Healthy']
+    let answerProbe: () => void = () => {}
+    wsl.held = new Promise<void>((resolve) => (answerProbe = resolve))
+    wsl.lists = 0
+    const answer = backgroundRead('Healthy')
+    await vi.advanceTimersByTimeAsync(100)
+    // An Explorer expand of the distro starts and settles while the probe is in flight.
+    await runAsWslUserAct('Healthy', async () => {})
+    await vi.advanceTimersByTimeAsync(100)
+    wsl.held = null
+    answerProbe()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(answer()).toBe(true)
+    expect(wsl.lists).toBe(1)
+  })
+
+  // QA: 20 Explorer expands and file opens in ~28 s listed every ~4 s; each settled act voided the lease.
+  it('lists at most once per lease for a burst of user acts on a running distro', async () => {
+    const repo = '\\\\wsl.localhost\\Busy\\repo'
+    wsl.listed = ['Busy']
+    await vi.advanceTimersByTimeAsync(20_000)
+    wsl.lists = 0
+    for (let act = 0; act < 20; act += 1) {
+      // The act itself, then the background Git refresh or read it sets off.
+      await runAsWslUserAct('Busy', async () => {})
+      expect(await blockedWslDistroForPath(repo)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1_400)
+    }
+    // 28 s of acts: one list per 15 s lease, never one per act.
+    expect(wsl.lists).toBeLessThanOrEqual(2)
+
+    // A link dying mid-burst still voids the earlier proof: the next read lists and sees the stop.
+    noteWslDistroMayHaveStopped('Busy')
+    wsl.listed = []
+    wsl.lists = 0
+    const blocked = blockedWslDistroForPath(repo)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await blocked).toEqual({ distro: 'Busy', state: 'stopped' })
+    expect(wsl.lists).toBe(1)
   })
 })
