@@ -2765,8 +2765,8 @@
     "pairedServerAccess": {
       "thisServer": "this server",
       "sectionTitle": "Messages from other computers",
-      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
-      "switchLabel": "Let agents on {{server}} message bots here",
+      "tooltip": "Always allow agents on a computer to message bots here without asking. When off, Orca asks each time.",
+      "switchLabel": "Always allow agents on {{server}} to message bots here",
       "updateServer": "Update Orca on {{server}}",
       "sharedAgent": "{{agent}} (shared)"
     },
@@ -10387,7 +10387,7 @@
           "5f5142a62a": "Previous icon"
         },
         "AppearancePane": {
-          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
           "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "61d842eca0": "Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.",
           "dc29f3cc0d": "Sidebar",
@@ -12474,7 +12474,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
             "468448bba4": "watercolor",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
@@ -24717,15 +24717,17 @@
         "always": "Always allow {{server}}",
         "deny": "Deny",
         "once": "Allow once",
+        "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "allow": "Allow",
         "notNow": "Not now",
         "serverTitle": "Let agents on {{server}} message bots here?",
         "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
       },
       "clientAsk": {
         "declined": "Declined",
+        "delivered": "Delivered",
+        "notAnswered": "Not answered",
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",
@@ -29247,7 +29249,9 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "editorNavigateBack": "Navigate back",
+      "editorNavigateForward": "Navigate forward"
     },
     "group": {
       "global": "Global",

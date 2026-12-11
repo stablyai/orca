@@ -1730,8 +1730,8 @@
     "pairedServerAccess": {
       "thisServer": "이 서버",
       "sectionTitle": "다른 컴퓨터에서 온 메시지",
-      "tooltip": "허용된 컴퓨터의 에이전트는 여기 있는 봇에게 메시지와 요청을 보낼 수 있습니다.",
-      "switchLabel": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용",
+      "tooltip": "켜면 해당 컴퓨터의 에이전트가 확인 없이 여기 있는 봇에게 메시지를 보낼 수 있습니다. 끄면 Orca가 매번 묻습니다.",
+      "switchLabel": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 항상 허용",
       "updateServer": "{{server}}의 Orca를 업데이트하세요",
       "sharedAgent": "{{agent}} (공유됨)"
     },
@@ -9189,7 +9189,7 @@
           "5f5142a62a": "이전 아이콘"
         },
         "AppearancePane": {
-          "b707773a0d": "활성화하면 창을 닫아도 Orca가 종료되지 않고 시스템 트레이에서 계속 실행됩니다.",
+          "b707773a0d": "활성화하면 창을 닫아도 Orca가 종료되지 않고 시스템 트레이에서 계속 실행됩니다. Linux에서 시스템 트레이 호스트를 확인할 수 없으면 대신 창을 최소화합니다.",
           "0cd9b8228f": "Dock 및 창 전환기에 표시된 앱 아이콘을 선택합니다.",
           "61d842eca0": "사이드바에 Orca Mobile 바로가기를 표시합니다. 도구 상자에서는 계속 사용할 수 있습니다.",
           "dc29f3cc0d": "사이드바",
@@ -11296,7 +11296,7 @@
               "tintDescription": "왼쪽 사이드바를 기본값으로 두거나 색조를 적용합니다. 터미널을 따르려면 라이트 또는 다크 테마로 터미널에 맞춤을 선택하세요.",
               "0a5d3677f0": "왼쪽 사이드바 모양"
             },
-            "4d5b9427b5": "활성화하면 창을 닫아도 Orca가 종료되지 않고 시스템 트레이에서 계속 실행됩니다.",
+            "4d5b9427b5": "활성화하면 창을 닫아도 Orca가 종료되지 않고 시스템 트레이에서 계속 실행됩니다. Linux에서 시스템 트레이 호스트를 확인할 수 없으면 대신 창을 최소화합니다.",
             "workspaceCardLayout": {
               "description": "워크스페이스 카드는 컴팩트 또는 상세 레이아웃을 사용할 수 있습니다.",
               "compact": "컴팩트",
@@ -11328,10 +11328,10 @@
             "tray": {
               "tray": "트레이",
               "system": "시스템 트레이",
-              "minimize": "최소화하다",
-              "close": "닫다",
+              "minimize": "최소화",
+              "close": "닫기",
               "notification": "알림 영역",
-              "background": "배경"
+              "background": "백그라운드"
             },
             "cursor": {
               "description": "이 컴퓨터의 Cursor 로그인에서 Cursor 플랜 사용량을 표시합니다.",
@@ -23282,15 +23282,17 @@
         "always": "{{server}}에서 오는 메시지 항상 허용",
         "deny": "거부",
         "once": "한 번 허용",
+        "alwaysAllow": "항상 허용",
         "thisServer": "이 서버",
         "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
-        "allow": "허용",
         "notNow": "나중에",
         "serverTitle": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
         "serverTitlePills": "<server>{{server}}</server>의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?"
       },
       "clientAsk": {
         "declined": "거절됨",
+        "delivered": "전달됨",
+        "notAnswered": "응답 없음",
         "notConnected": "연결되지 않았음",
         "pairedComputer": "페어링된 컴퓨터",
         "waitingForYou": "내 승인 대기 중",
@@ -28508,7 +28510,9 @@
       "botItemBack": "항목으로 돌아가기",
       "botItemPrevious": "이전 항목",
       "botItemNext": "다음 항목",
-      "pageSearch": "이 페이지 검색"
+      "pageSearch": "이 페이지 검색",
+      "editorNavigateBack": "뒤로 이동",
+      "editorNavigateForward": "앞으로 이동"
     },
     "group": {
       "global": "글로벌",

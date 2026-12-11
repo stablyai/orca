@@ -167,9 +167,10 @@ describe('import-path-resolver', () => {
       importedName: 'realFn'
     })
 
-    // Multi-line parenthesized Python relative import with inline comment and alias.
+    // Multi-line parenthesized Python relative import with comment after earlier item + alias.
     const pyMultiLine = [
       'from ..core.helpers import (',
+      '    first,  # comment before next line',
       '    build_index as make_idx,  # alias',
       ')'
     ].join('\n')
@@ -177,6 +178,163 @@ describe('import-path-resolver', () => {
       specifier: '..core.helpers',
       importedName: 'build_index'
     })
+
+    // Suffix-specific TypeScript ESM swaps (.mjs -> .mts, .cjs -> .cts) and file-before-dir order.
+    expect(buildRelativeImportCandidates('src/a.ts', './codec.mjs', 'ecmascript')).toEqual([
+      'src/codec.mjs',
+      'src/codec.mts',
+      'src/codec.d.mts'
+    ])
+    expect(buildRelativeImportCandidates('src/a.ts', './codec.cjs', 'ecmascript')).toEqual([
+      'src/codec.cjs',
+      'src/codec.cts',
+      'src/codec.d.cts'
+    ])
+    const widgetCandidates = buildRelativeImportCandidates('src/a.ts', './widgets', 'ecmascript')
+    expect(widgetCandidates.indexOf('src/widgets/index.ts')).toBeLessThan(
+      widgetCandidates.indexOf('src/widgets')
+    )
+
+    // Bounded linear scan: 5,000 repeated `import ` tokens must return null immediately.
+    const longComment = `// ${'import '.repeat(5000)}`
+    expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
+  })
+})
+
+describe('destructured bindings, default imports, shadowing, and cache safety', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  it('captures destructured TypeScript bindings without capturing object keys', async () => {
+    const source = [
+      'const obj = { key: 1, value: 2 }',
+      'const { value } = obj',
+      'const { key: renamed } = obj',
+      'const [firstItem] = [1]'
+    ].join('\n')
+    expect((await findDefinitionsInText('typescript', source, 'value')).map((s) => s.line)).toEqual(
+      [2]
+    )
+    expect(
+      (await findDefinitionsInText('typescript', source, 'renamed')).map((s) => s.line)
+    ).toEqual([3])
+    expect((await findDefinitionsInText('typescript', source, 'key')).map((s) => s.line)).toEqual(
+      []
+    )
+    expect(
+      (await findDefinitionsInText('typescript', source, 'firstItem')).map((s) => s.line)
+    ).toEqual([4])
+  })
+
+  it('resolves default imports to export default and prefers shadowing local bindings', async () => {
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map((p) => p.endsWith('/src/worker.ts')),
+      readFile: async () => ({ content: 'export default function start() {\n  return 1\n}\n' })
+    }
+
+    const defaultSource = `import run from './worker'\nrun()\n`
+    const defaultTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/index.ts',
+        relativePath: 'src/index.ts',
+        languageId: 'typescript',
+        sourceText: defaultSource,
+        lineText: 'run()',
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'run'
+      },
+      host
+    )
+    expect(defaultTargets[0]?.relativePath).toBe('src/worker.ts')
+    expect(defaultTargets[0]?.line).toBe(1)
+
+    const shadowedSource = [
+      `import { run } from './worker'`,
+      'function main() {',
+      '  const run = () => 1',
+      '  run()',
+      '}'
+    ].join('\n')
+    const shadowedTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/shadow.ts',
+        relativePath: 'src/shadow.ts',
+        languageId: 'typescript',
+        sourceText: shadowedSource,
+        lineText: '  run()',
+        lineNumber: 4,
+        column: 4,
+        symbolName: 'run'
+      },
+      host
+    )
+    expect(shadowedTargets[0]?.relativePath).toBe('src/shadow.ts')
+    expect(shadowedTargets[0]?.line).toBe(3)
+  })
+
+  it('isolates cache by modelInstanceId, passes ripgrep filters, and skips caching failed reads', async () => {
+    let failReads = true
+    const searchFiles = vi.fn(async () => ({
+      files: [{ filePath: '/repo/src/target.ts', relativePath: 'src/target.ts', matches: [] }],
+      totalMatches: 1,
+      truncated: false
+    }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => {
+        if (failReads) {
+          throw new Error('transient read error')
+        }
+        return { content: 'export function targetSym() {}\n' }
+      }
+    }
+
+    const base = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/caller.ts',
+      relativePath: 'src/caller.ts',
+      languageId: 'typescript',
+      sourceText: 'targetSym()\n',
+      lineText: 'targetSym()',
+      lineNumber: 1,
+      column: 2,
+      symbolName: 'targetSym',
+      contentVersion: 1
+    }
+
+    // Transient read failure returns empty without caching the miss.
+    expect(await resolveSymbolDefinitions({ ...base, modelInstanceId: 1 }, host)).toEqual([])
+    expect(searchFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        includePattern: expect.stringContaining('*.ts'),
+        excludePattern: '/src/caller.ts'
+      }),
+      undefined
+    )
+
+    // Retry immediately succeeds once read recovers.
+    failReads = false
+    const recovered = await resolveSymbolDefinitions({ ...base, modelInstanceId: 1 }, host)
+    expect(recovered[0]?.relativePath).toBe('src/target.ts')
+
+    // Distinct modelInstanceId (e.g. diff original vs modified pane) does not share cache slot.
+    const original = await resolveSymbolDefinitions(
+      {
+        ...base,
+        modelInstanceId: 2,
+        sourceText: 'export function targetSym() {}\ntargetSym()\n',
+        lineNumber: 2
+      },
+      host
+    )
+    expect(original[0]?.relativePath).toBe('src/caller.ts')
+    expect(original[0]?.line).toBe(1)
   })
 })
 

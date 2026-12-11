@@ -242,11 +242,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Cache bundled host Node by exact pin without restore keys.
       - name: Locate the pinned Node runtime cache
@@ -586,13 +582,19 @@ jobs:
               echo "::warning::Could not prune $tag"
           done <<<"$stale"
 
-  # Wait for mac tag/version before Windows/Linux uploads; local ./ workflows consistently follow the dispatch ref.
+  # Stage Windows and Linux in parallel with macOS; publish into the live release only after macOS succeeds.
   build-hourly-win:
     needs:
-      - build-hourly-mac
+      - preflight
+      - prepare-hourly-mac-release
+      - orcad-template
       - release-javascript
-    # Publish Windows only into the existing live mac release.
-    if: needs.build-hourly-mac.outputs.published == 'true'
+    if: >-
+      !cancelled() &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.prepare-hourly-mac-release.result == 'success' &&
+      needs.orcad-template.result == 'success' &&
+      needs.release-javascript.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -600,18 +602,43 @@ jobs:
     secrets: inherit
     with:
       channel: hourly
-      tag: ${{ needs.build-hourly-mac.outputs.tag }}
-      ref: ${{ needs.build-hourly-mac.outputs.head_sha }}
-      version: ${{ needs.build-hourly-mac.outputs.version }}
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
       orcad_template: true
+      stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  publish-hourly-win:
+    needs:
+      - prepare-hourly-mac-release
+      - build-hourly-win
+      - build-hourly-mac
+    if: >-
+      !cancelled() &&
+      needs.build-hourly-win.result == 'success' &&
+      needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-win-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
 
   build-hourly-linux:
     needs:
-      - build-hourly-mac
+      - preflight
+      - prepare-hourly-mac-release
+      - orcad-template
       - release-javascript
-    # Publish Linux only into the existing live mac release.
-    if: needs.build-hourly-mac.outputs.published == 'true'
+    if: >-
+      !cancelled() &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.prepare-hourly-mac-release.result == 'success' &&
+      needs.orcad-template.result == 'success' &&
+      needs.release-javascript.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -619,8 +646,27 @@ jobs:
     secrets: inherit
     with:
       channel: hourly
-      tag: ${{ needs.build-hourly-mac.outputs.tag }}
-      ref: ${{ needs.build-hourly-mac.outputs.head_sha }}
-      version: ${{ needs.build-hourly-mac.outputs.version }}
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
       orcad_template: true
+      stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  publish-hourly-linux:
+    needs:
+      - prepare-hourly-mac-release
+      - build-hourly-linux
+      - build-hourly-mac
+    if: >-
+      !cancelled() &&
+      needs.build-hourly-linux.result == 'success' &&
+      needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}

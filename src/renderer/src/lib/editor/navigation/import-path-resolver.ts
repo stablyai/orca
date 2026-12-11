@@ -1,4 +1,16 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import {
+  buildRelativeImportCandidates,
+  isRelativeSpecifier,
+  resolveFirstExistingCandidatePaths
+} from './import-candidate-paths'
+import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
+
+export {
+  buildRelativeImportCandidates,
+  isRelativeSpecifier,
+  joinWorktreePath
+} from './import-candidate-paths'
 
 export type ImportSpecifierAtCursor = {
   specifier: string
@@ -9,79 +21,46 @@ export type ImportSpecifierAtCursor = {
 }
 
 export type LocalSymbolImport = {
-  /** Relative import specifier, e.g. `./utils` or `../types`. */
+  /** Import specifier, e.g. `./utils`, `../types`, or `@/store/index`. */
   specifier: string
   /** Original exported name to search for in the target file (handles `as` aliases). */
   importedName: string
+  /** True when the binding comes from a default import (`import foo from './bar'`). */
+  isDefault?: boolean
 }
 
-const ES_IMPORT_EXPORT_LINE =
-  /(?:\b(?:import|export)\b[^'"]*?\bfrom\s*|(?:\bimport|\brequire)\s*\(\s*|\bimport\s+)(['"])([^'"\n]+)\1/g
-
+const MAX_IMPORT_LINE_SCAN_CHARS = 4096
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
-
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
-
 const ES_NAMED_IMPORT_STATEMENT =
-  /\b(?:import|export)\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?\{[^};]*\}|[$\w]+)\s+from\s+['"]([^'"\n]+)['"]/g
+  /^[^\S\r\n]*(?:import|export)\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?\{[^};]{0,2048}\}|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
+const PYTHON_FROM_IMPORT_STATEMENT =
+  /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
-const PYTHON_FROM_IMPORT_STATEMENT = /^\s*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]*)\)|([^\n#]+))/gm
-
-const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
-  ecmascript: [
-    '',
-    '.ts',
-    '.tsx',
-    '.js',
-    '.jsx',
-    '.mts',
-    '.cts',
-    '.mjs',
-    '.cjs',
-    '.d.ts',
-    '/index.ts',
-    '/index.tsx',
-    '/index.js',
-    '/index.jsx',
-    '/index.d.ts'
-  ],
-  python: ['', '.py', '.pyi', '/__init__.py'],
-  cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
-  go: [''],
-  rust: ['', '.rs', '/mod.rs'],
-  java: ['', '.java'],
-  csharp: ['', '.cs'],
-  ruby: ['', '.rb'],
-  php: ['', '.php'],
-  bash: ['', '.sh', '.bash']
+/** True when the cursor line itself is an import/export-from statement. */
+export function isImportOrExportLine(lineText: string, family: LanguageFamilyId): boolean {
+  if (family === 'ecmascript') {
+    return /^\s*(?:import|export)\b/.test(lineText)
+  }
+  if (family === 'python') {
+    return /^\s*from\s+\./.test(lineText)
+  }
+  return false
 }
 
-/** Extracts a relative import/include path when the 1-based column falls inside it. */
+/** Extracts an import/include path when the 1-based column falls inside it (O(n) bounded, comment-safe). */
 export function extractImportSpecifierAtColumn(
   lineText: string,
   column: number,
-  family: LanguageFamilyId
+  family: LanguageFamilyId,
+  options: { allowNonRelative?: boolean } = {}
 ): ImportSpecifierAtCursor | null {
-  if (family === 'ecmascript') {
-    for (const match of lineText.matchAll(ES_IMPORT_EXPORT_LINE)) {
-      const specifier = match[2]
-      if (!specifier || !isRelativeSpecifier(specifier)) {
-        continue
-      }
-      const matchStart = match.index ?? 0
-      const specifierOffset = match[0].lastIndexOf(specifier)
-      if (specifierOffset === -1) {
-        continue
-      }
-      const startColumn = matchStart + specifierOffset + 1
-      const endColumn = startColumn + specifier.length
-      if (column >= startColumn && column <= endColumn) {
-        return { specifier, startColumn, endColumn }
-      }
-    }
+  if (lineText.length > MAX_IMPORT_LINE_SCAN_CHARS) {
     return null
   }
-
+  if (family === 'ecmascript') {
+    return extractEsImportSpecifierAtColumn(lineText, column, options.allowNonRelative === true)
+  }
   if (family === 'cpp') {
     const match = CPP_INCLUDE_LINE.exec(lineText)
     if (!match?.[1]) {
@@ -90,12 +69,10 @@ export function extractImportSpecifierAtColumn(
     const specifier = match[1]
     const startColumn = match.index + match[0].lastIndexOf(specifier) + 1
     const endColumn = startColumn + specifier.length
-    if (column >= startColumn && column <= endColumn) {
-      return { specifier, startColumn, endColumn }
-    }
-    return null
+    return column >= startColumn && column <= endColumn
+      ? { specifier, startColumn, endColumn }
+      : null
   }
-
   if (family === 'python') {
     const match = PYTHON_RELATIVE_FROM_LINE.exec(lineText)
     if (!match?.[1]) {
@@ -104,49 +81,113 @@ export function extractImportSpecifierAtColumn(
     const specifier = match[1]
     const startColumn = match.index + match[0].indexOf(specifier) + 1
     const endColumn = startColumn + specifier.length
-    if (column >= startColumn && column <= endColumn) {
-      return { specifier, startColumn, endColumn }
-    }
-    return null
+    return column >= startColumn && column <= endColumn
+      ? { specifier, startColumn, endColumn }
+      : null
   }
-
   return null
 }
 
-/** Finds a relative import in `sourceText` that binds `symbolName` locally. */
+/** Linear single-pass scan skipping `//` and `/*` comments before pairing ES import string quotes. */
+function extractEsImportSpecifierAtColumn(
+  lineText: string,
+  column: number,
+  allowNonRelative: boolean
+): ImportSpecifierAtCursor | null {
+  let i = 0
+  while (i < lineText.length) {
+    const ch = lineText[i]
+    const next = lineText[i + 1]
+    if (ch === '/' && next === '/') {
+      return null
+    }
+    if (ch === '/' && next === '*') {
+      const endComment = lineText.indexOf('*/', i + 2)
+      if (endComment === -1) {
+        return null
+      }
+      i = endComment + 2
+      continue
+    }
+    if (ch !== "'" && ch !== '"') {
+      i += 1
+      continue
+    }
+    const openQuoteIdx = i
+    let closeQuoteIdx = -1
+    for (let j = openQuoteIdx + 1; j < lineText.length; j += 1) {
+      if (lineText[j] === '\\') {
+        j += 1
+        continue
+      }
+      if (lineText[j] === ch) {
+        closeQuoteIdx = j
+        break
+      }
+    }
+    if (closeQuoteIdx === -1) {
+      return null
+    }
+    const startColumn = openQuoteIdx + 2
+    const endColumn = closeQuoteIdx + 1
+    if (column >= startColumn && column <= endColumn) {
+      const specifier = lineText.slice(openQuoteIdx + 1, closeQuoteIdx)
+      if (!specifier || (!allowNonRelative && !isRelativeSpecifier(specifier))) {
+        return null
+      }
+      const beforeQuote = lineText.slice(0, openQuoteIdx).trimEnd()
+      const isImportContext =
+        /\bfrom$/.test(beforeQuote) ||
+        /(?:\bimport|\brequire)\s*\($/.test(beforeQuote) ||
+        /^\s*import$/.test(beforeQuote)
+      return isImportContext ? { specifier, startColumn, endColumn } : null
+    }
+    i = closeQuoteIdx + 1
+  }
+  return null
+}
+
+/** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */
 export function findLocalSymbolImport(
   sourceText: string,
   symbolName: string,
-  family: LanguageFamilyId
+  family: LanguageFamilyId,
+  options: { allowNonRelative?: boolean } = {}
 ): LocalSymbolImport | null {
   if (!symbolName || !sourceText.includes(symbolName)) {
     return null
   }
-
   if (family === 'ecmascript') {
     for (const match of sourceText.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
       const clause = match[1]?.trim()
       const specifier = match[2]
-      if (!clause || !specifier || !isRelativeSpecifier(specifier)) {
+      if (!clause || !specifier) {
         continue
       }
-      const importedName = matchEsImportClause(clause, symbolName)
-      if (importedName) {
-        return { specifier, importedName }
+      if (!options.allowNonRelative && !isRelativeSpecifier(specifier)) {
+        continue
+      }
+      const resolved = matchEsImportClause(clause, symbolName)
+      if (resolved) {
+        return {
+          specifier,
+          importedName: resolved.importedName,
+          ...(resolved.isDefault ? { isDefault: true } : {})
+        }
       }
     }
     return null
   }
-
   if (family === 'python') {
     for (const match of sourceText.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
       const specifier = match[1]
-      const namesPart = match[2] ?? match[3]
-      if (!specifier || !namesPart) {
+      const rawNames = match[2] ?? match[3]
+      if (!specifier || !rawNames) {
         continue
       }
-      for (const part of namesPart.split(',')) {
-        const trimmed = part.replace(/#.*$/, '').trim()
+      const cleaned = rawNames.replace(/#[^\n]*/g, '')
+      for (const part of cleaned.split(',')) {
+        const trimmed = part.trim()
         if (!trimmed) {
           continue
         }
@@ -162,11 +203,13 @@ export function findLocalSymbolImport(
     }
     return null
   }
-
   return null
 }
 
-function matchEsImportClause(clause: string, symbolName: string): string | null {
+function matchEsImportClause(
+  clause: string,
+  symbolName: string
+): { importedName: string; isDefault: boolean } | null {
   const braceStart = clause.indexOf('{')
   const braceEnd = clause.lastIndexOf('}')
   if (braceStart !== -1 && braceEnd > braceStart) {
@@ -179,122 +222,39 @@ function matchEsImportClause(clause: string, symbolName: string): string | null 
       const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
       if (aliasMatch) {
         if (aliasMatch[2] === symbolName) {
-          return aliasMatch[1]
+          return { importedName: aliasMatch[1], isDefault: false }
         }
       } else if (item === symbolName) {
-        return symbolName
+        return { importedName: symbolName, isDefault: false }
       }
     }
   }
   const beforeBrace = (braceStart !== -1 ? clause.slice(0, braceStart) : clause)
     .replace(/,\s*$/, '')
     .trim()
-  if (beforeBrace === symbolName) {
-    return symbolName
-  }
-  return null
+  return beforeBrace === symbolName ? { importedName: symbolName, isDefault: true } : null
 }
 
-export function isRelativeSpecifier(specifier: string): boolean {
-  return (
-    specifier.startsWith('./') ||
-    specifier.startsWith('../') ||
-    specifier === '.' ||
-    specifier === '..'
-  )
-}
-
-/** Resolves a relative specifier to candidate worktree-relative POSIX paths (rejecting escapes above root). */
-export function buildRelativeImportCandidates(
+/** Resolves a relative or tsconfig-aliased import specifier to an existing file in the worktree. */
+export async function resolveImportTargetPath(
+  worktreePath: string,
   currentRelativePath: string,
   specifier: string,
-  family: LanguageFamilyId
-): string[] {
-  const normalizedCurrent = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
-  const currentDirParts = normalizedCurrent.split('/').slice(0, -1)
-
-  const resolvedBase =
-    family === 'python'
-      ? resolvePythonRelativeSpecifier(currentDirParts, specifier)
-      : resolvePosixRelativeSpecifier(currentDirParts, specifier)
-
-  if (!resolvedBase) {
-    return []
+  family: LanguageFamilyId,
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
+  signal?: AbortSignal,
+  cacheScopeKey = 'local'
+): Promise<{ filePath: string; relativePath: string } | null> {
+  let relCandidates: string[] = []
+  if (isRelativeSpecifier(specifier)) {
+    relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
+  } else if (family === 'ecmascript') {
+    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+    relCandidates = buildTsconfigAliasCandidates(specifier, config)
   }
-
-  const baseCandidates = [resolvedBase]
-  // TypeScript ESM imports often write `./foo.js` when the source file on disk is `./foo.ts` or `./foo.tsx`.
-  if (family === 'ecmascript') {
-    const esmSwap = resolvedBase.replace(/\.(mjs|cjs|jsx|js)$/i, '')
-    if (esmSwap !== resolvedBase) {
-      baseCandidates.push(esmSwap)
-    }
-  }
-
-  const extensions = EXTENSION_CANDIDATES_BY_FAMILY[family] ?? ['']
-  const result: string[] = []
-  const seen = new Set<string>()
-  for (const base of baseCandidates) {
-    for (const suffix of extensions) {
-      const candidate = `${base}${suffix}`
-      if (!seen.has(candidate)) {
-        seen.add(candidate)
-        result.push(candidate)
-      }
-    }
-  }
-  return result
-}
-
-function resolvePosixRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
-  const stack = [...baseDirParts]
-  const rawParts = specifier.replace(/\\/g, '/').split('/')
-  for (const part of rawParts) {
-    if (!part || part === '.') {
-      continue
-    }
-    if (part === '..') {
-      if (stack.length === 0) {
-        return null
-      }
-      stack.pop()
-      continue
-    }
-    stack.push(part)
-  }
-  return stack.length > 0 ? stack.join('/') : null
-}
-
-function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
-  const dotsMatch = /^(\.+)(.*)$/.exec(specifier)
-  if (!dotsMatch) {
+  if (signal?.aborted || relCandidates.length === 0) {
     return null
   }
-  const leadingDots = dotsMatch[1].length
-  const moduleRest = dotsMatch[2]
-  const stack = [...baseDirParts]
-  for (let i = 1; i < leadingDots; i += 1) {
-    if (stack.length === 0) {
-      return null
-    }
-    stack.pop()
-  }
-  if (moduleRest) {
-    for (const segment of moduleRest.split('.')) {
-      if (segment) {
-        stack.push(segment)
-      }
-    }
-  }
-  return stack.length > 0 ? stack.join('/') : null
-}
-
-/** Joins a worktree root (POSIX or Windows) with a worktree-relative POSIX path. */
-export function joinWorktreePath(worktreePath: string, relativePath: string): string {
-  const isWindowsRoot = /^[a-zA-Z]:[\\/]/.test(worktreePath) || worktreePath.startsWith('\\\\')
-  const sep = isWindowsRoot ? '\\' : '/'
-  const trimmedRoot = worktreePath.replace(/[\\/]+$/, '')
-  const trimmedRel = relativePath.replace(/^[\\/]+/, '')
-  const normalizedRel = isWindowsRoot ? trimmedRel.replace(/\//g, '\\') : trimmedRel
-  return `${trimmedRoot}${sep}${normalizedRel}`
+  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
 }

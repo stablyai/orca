@@ -1730,8 +1730,8 @@
     "pairedServerAccess": {
       "thisServer": "このサーバー",
       "sectionTitle": "他のコンピューターからのメッセージ",
-      "tooltip": "許可したコンピューターの Agent は、ここのボットにメッセージやリクエストを送れます。",
-      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを許可",
+      "tooltip": "オンにすると、確認なしでそのコンピューターの Agent からここのボットへのメッセージを常に許可します。オフの場合、Orca は毎回確認します。",
+      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを常に許可",
       "updateServer": "{{server}} の Orca を更新してください",
       "sharedAgent": "{{agent}}（共有）"
     },
@@ -9207,7 +9207,7 @@
             "df205a675e": "色合いの強さ",
             "ba1d9a0607": "サイドバーの色合い"
           },
-          "b707773a0d": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。",
+          "b707773a0d": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
           "interfaceTitle": "インターフェース",
           "terminalTitle": "ターミナル",
           "windowSidebarSummary": "サイドバー、ステータスバー、ファイルエクスプローラー",
@@ -11346,7 +11346,7 @@
               "detailed": "詳細",
               "fc7c945fd9": "ワークスペースカードのレイアウト"
             },
-            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。",
+            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
             "showPinnedWorktreesInGroups": {
               "title": "ピン留めしたワークツリーを元のリストにも表示",
               "description": "ピン留めしたワークツリーを Pinned に残したまま、すべて、プロジェクト、ステータス、PR にも表示します。",
@@ -11368,9 +11368,9 @@
               "tray": "トレイ",
               "system": "システムトレイ",
               "minimize": "最小化する",
-              "close": "近い",
+              "close": "閉じる",
               "notification": "通知領域",
-              "background": "背景"
+              "background": "バックグラウンド"
             },
             "cursor": {
               "description": "このコンピュータの Cursor サインインから Cursor プラン使用状況を表示します。",
@@ -23384,15 +23384,17 @@
         "always": "{{server}} を常に許可",
         "deny": "拒否",
         "once": "1 回だけ許可",
+        "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "allow": "許可",
         "notNow": "今はしない",
         "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
         "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
+        "delivered": "配信済み",
+        "notAnswered": "未回答",
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",
@@ -28508,7 +28510,9 @@
       "botItemBack": "アイテムに戻る",
       "botItemPrevious": "前の項目",
       "botItemNext": "次の項目",
-      "pageSearch": "このページを検索"
+      "pageSearch": "このページを検索",
+      "editorNavigateBack": "戻る",
+      "editorNavigateForward": "進む"
     },
     "group": {
       "global": "グローバル",

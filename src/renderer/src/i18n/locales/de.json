@@ -2654,8 +2654,8 @@
     "pairedServerAccess": {
       "thisServer": "diesem Server",
       "sectionTitle": "Nachrichten von anderen Computern",
-      "tooltip": "Agenten auf erlaubten Computern können Bots hier Nachrichten und Anfragen senden.",
-      "switchLabel": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden",
+      "tooltip": "Agenten auf einem Computer immer erlauben, Bots hier ohne Rückfrage Nachrichten zu senden. Wenn aus, fragt Orca jedes Mal.",
+      "switchLabel": "Agenten auf {{server}} immer erlauben, Bots hier Nachrichten zu senden",
       "updateServer": "Orca auf {{server}} aktualisieren",
       "sharedAgent": "{{agent}} (geteilt)"
     },
@@ -10140,7 +10140,7 @@
           "5f5142a62a": "Vorheriges Symbol anzeigen"
         },
         "AppearancePane": {
-          "b707773a0d": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
+          "b707773a0d": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden. Unter Linux wird das Fenster stattdessen minimiert, wenn kein System-Tray-Host bestätigt werden kann.",
           "0cd9b8228f": "Das im Dock und im Fensterwechsler angezeigte App-Symbol auswählen.",
           "61d842eca0": "Die Verknüpfung zu Orca Mobile in der Seitenleiste anzeigen. Sie bleibt über den Werkzeugkasten verfügbar.",
           "dc29f3cc0d": "Seitenleiste",
@@ -12194,7 +12194,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
+            "4d5b9427b5": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden. Unter Linux wird das Fenster stattdessen minimiert, wenn kein System-Tray-Host bestätigt werden kann.",
             "468448bba4": "Aquarell",
             "f586abfa35": "blau",
             "651f35b2c6": "Fensterwechsler",
@@ -12330,8 +12330,8 @@
             "zai": "zai",
             "glm": "glm",
             "tray": {
-              "tray": "Infobereich",
-              "system": "Infobereich",
+              "tray": "Tray",
+              "system": "Systemleiste",
               "minimize": "Minimieren",
               "close": "Schließen",
               "notification": "Infobereich",
@@ -24151,15 +24151,17 @@
         "always": "{{server}} immer zulassen",
         "deny": "Ablehnen",
         "once": "Einmal zulassen",
+        "alwaysAllow": "Immer zulassen",
         "thisServer": "diesen Server",
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
-        "allow": "Erlauben",
         "notNow": "Nicht jetzt",
         "serverTitle": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
         "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots hier Nachrichten zu senden?"
       },
       "clientAsk": {
         "declined": "Abgelehnt",
+        "delivered": "Zugestellt",
+        "notAnswered": "Nicht beantwortet",
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
@@ -28826,7 +28828,9 @@
       "botItemBack": "Zurück zu den Elementen",
       "botItemPrevious": "Vorheriges Element",
       "botItemNext": "Nächstes Element",
-      "pageSearch": "Diese Seite durchsuchen"
+      "pageSearch": "Diese Seite durchsuchen",
+      "editorNavigateBack": "Zurück navigieren",
+      "editorNavigateForward": "Vorwärts navigieren"
     },
     "group": {
       "global": "Global",

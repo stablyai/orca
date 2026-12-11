@@ -3658,8 +3658,8 @@
     "pairedServerAccess": {
       "thisServer": "este servidor",
       "sectionTitle": "Mensagens de outros computadores",
-      "tooltip": "Agentes em computadores permitidos podem enviar mensagens e pedidos aos bots daqui.",
-      "switchLabel": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui",
+      "tooltip": "Permite sempre que agentes de um computador enviem mensagens aos bots daqui sem perguntar. Desativado, o Orca pergunta toda vez.",
+      "switchLabel": "Sempre permitir que agentes em {{server}} enviem mensagens aos bots daqui",
       "updateServer": "Atualize o Orca em {{server}}",
       "sharedAgent": "{{agent}} (compartilhado)"
     },
@@ -6904,7 +6904,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
+            "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
             "468448bba4": "aquarela",
             "f586abfa35": "azul",
             "651f35b2c6": "alternador",
@@ -8222,7 +8222,7 @@
           }
         },
         "AppearancePane": {
-          "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
+          "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
           "0cd9b8228f": "Escolha o ícone do app exibido no Dock e no alternador de janelas.",
           "61d842eca0": "Mostra o atalho do Orca Mobile na barra lateral. Ele continua disponível na Caixa de Ferramentas.",
           "dc29f3cc0d": "Barra Lateral",
@@ -25313,15 +25313,17 @@
         "always": "Sempre permitir {{server}}",
         "deny": "Negar",
         "once": "Permitir uma vez",
+        "alwaysAllow": "Sempre permitir",
         "thisServer": "este servidor",
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
-        "allow": "Permitir",
         "notNow": "Agora não",
         "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui?",
         "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots daqui?"
       },
       "clientAsk": {
         "declined": "Recusado",
+        "delivered": "Entregue",
+        "notAnswered": "Sem resposta",
         "notConnected": "Não estava conectado",
         "pairedComputer": "Computador pareado",
         "waitingForYou": "Aguardando você",
@@ -29036,7 +29038,9 @@
       "botItemPrevious": "Item anterior",
       "botItemNext": "Próximo item",
       "pageSearch": "Buscar nesta página",
-      "botItemBack": "Voltar aos itens"
+      "botItemBack": "Voltar aos itens",
+      "editorNavigateBack": "Navegar para trás",
+      "editorNavigateForward": "Navegar para frente"
     },
     "group": {
       "global": "Global",
