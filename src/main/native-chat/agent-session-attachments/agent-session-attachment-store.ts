@@ -7,8 +7,9 @@ import {
 } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
+import { attachmentContentUploadId } from './agent-session-attachment-content-id'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -32,6 +33,7 @@ const UPLOAD_MAX_CONCURRENT = 8
 const MAX_QUEUED_APPEND_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
+type OwnedUpload = { callerKey: string; uploadId: string }
 
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
@@ -102,12 +104,19 @@ export class AgentSessionAttachmentStore {
     return { uploadId }
   }
 
-  async appendChunk(args: {
-    callerKey: string
-    uploadId: string
-    offset: number
-    contentBase64: string
-  }): Promise<{ receivedBytes: number }> {
+  appendChunk(args: OwnedUpload & { offset: number; contentBase64: string }) {
+    return this.appendBytes(args, args.offset, args.contentBase64)
+  }
+
+  uploadStreamLength(args: OwnedUpload): number {
+    const upload = this.requireOwned(args.uploadId, args.callerKey)
+    if (this.uploads.isWorking(args.uploadId) || upload.receivedLength !== 0) {
+      throw new Error('Attachment upload has already started')
+    }
+    return upload.expectedLength
+  }
+
+  async appendBytes(args: OwnedUpload, offset: number, content: Uint8Array | string) {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId) && upload.queuedChunks === 0) {
       throw new Error('Attachment chunk is already being written')
@@ -115,10 +124,10 @@ export class AgentSessionAttachmentStore {
     if (upload.queuedChunks >= MAX_QUEUED_APPEND_CHUNKS) {
       throw new Error('Too many attachment chunks are queued')
     }
-    const bytes = Buffer.from(args.contentBase64, 'base64')
+    const bytes = typeof content === 'string' ? Buffer.from(content, 'base64') : content
     const nextQueuedLength = nextChunkedUploadLength(
       { expectedLength: upload.expectedLength, receivedLength: upload.queuedLength },
-      args.offset,
+      offset,
       bytes.byteLength,
       {
         outOfOrder: 'Attachment chunk offset is out of order',
@@ -137,7 +146,7 @@ export class AgentSessionAttachmentStore {
       if (!this.uploads.peek(args.uploadId)) {
         return
       }
-      if (upload.receivedLength !== args.offset) {
+      if (upload.receivedLength !== offset) {
         writeFailure = { error: new Error('Attachment chunk offset is out of order') }
         return
       }
@@ -169,10 +178,7 @@ export class AgentSessionAttachmentStore {
     return { receivedBytes: settledBytes }
   }
 
-  async commitUpload(args: {
-    callerKey: string
-    uploadId: string
-  }): Promise<AgentSessionAttachmentUploadCommitResult> {
+  async commitUpload(args: OwnedUpload): Promise<AgentSessionAttachmentUploadCommitResult> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is still being written')
@@ -225,21 +231,12 @@ export class AgentSessionAttachmentStore {
     return finalPath
   }
 
-  /** Same bytes on the same UTC day, same path, so a re-sent image keeps one file. A reused folder is
-   *  at most a day old, so the sweep cannot have marked it. The write finishes in the background;
-   *  reads of the path wait for it through `whenWritten`. */
-  storeContent(bytes: Buffer, extension: string): string {
-    const day = Math.floor(Date.now() / (24 * 60 * 60 * 1000))
-    const digest = createHash('sha256').update(bytes).update(`:${day}`).digest('hex')
-    const uploadId = [
-      digest.slice(0, 8),
-      digest.slice(8, 12),
-      digest.slice(12, 16),
-      digest.slice(16, 20),
-      digest.slice(20, 32)
-    ].join('-')
+  /** Same bytes, same path (see `attachmentContentUploadId`), so a re-sent image keeps one file. The
+   *  write finishes in the background; reads of the path wait for it through `whenWritten`. */
+  storeContent(bytes: Buffer, extension: string, baseName = 'image', acrossDays = false): string {
+    const uploadId = attachmentContentUploadId(bytes, acrossDays)
     const uploadDir = join(this.rootDir, uploadId)
-    const path = join(uploadDir, `image${extension}`)
+    const path = join(uploadDir, `${baseName}${extension}`)
     if (this.pendingContent.has(path)) {
       return path
     }
@@ -266,7 +263,7 @@ export class AgentSessionAttachmentStore {
     await (uploadId ? this.contentWrites.get(uploadId) : undefined)
   }
 
-  async abortUpload(args: { callerKey: string; uploadId: string }): Promise<{ aborted: true }> {
+  async abortUpload(args: OwnedUpload): Promise<{ aborted: true }> {
     const upload = this.uploads.peek(args.uploadId)
     if (upload) {
       if (upload.callerKey !== args.callerKey) {

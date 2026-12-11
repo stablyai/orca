@@ -33,7 +33,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'codex_history_copies_cleanup',
   'codex_legacy_history_import',
   'legacy_journal_retirement',
-  'deleted_chats_sweep',
+  'chat_history_cleanup_run',
   'deleted_chats_discard',
   'daemon_adopted',
   'daemon_async_io_health',
@@ -57,7 +57,10 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_move',
   'wsl_move_orchestrator',
   'wsl_move_undo',
-  'wsl_usage_snapshot'
+  'wsl_move_host_health',
+  'wsl_usage_snapshot',
+  'automatic_account_switch_attempt',
+  'automatic_account_switch_continued'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */

@@ -6,7 +6,18 @@ import {
   readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh
 } from '../../windows/windows-process-table'
-import { windowsProcessDescendants } from '../../windows/windows-process-tree-identity'
+import {
+  windowsProcessDescendants,
+  type WindowsProcessIdentity,
+  type WindowsProcessTreeJobControls
+} from '../../windows/windows-process-tree-identity'
+
+export type AdoptedWindowsRelay = {
+  windowsRootIdentity?: WindowsProcessIdentity | null
+  /** Upper bound recorded while the root process handle still held its PID, before CloseHandle. */
+  windowsRootHandleReleasedAtMs?: () => number | null
+  windowsJob: WindowsProcessTreeJobControls
+}
 
 type HeldJob = {
   job: WindowsKillOnCloseJob
@@ -24,6 +35,7 @@ type RelayView = {
   readonly closeRequested: boolean
   readonly closeState?: {
     readonly closing: boolean
+    readonly listed?: { readonly treeCloseRetryable?: true }
     waitForClose(): Promise<void>
     endOwnedTree?: () => boolean
   }
@@ -42,6 +54,8 @@ export class ProviderRelayWindowsJobs {
   private readonly unreleased = new Set<WindowsKillOnCloseJob>()
   /** Relays whose job held the whole tree and was ended; forgotten with the relay. */
   private readonly ended = new Set<string>()
+  /** Relays whose job was terminated (by close or endDetached); forgotten with the relay. */
+  private readonly terminated = new Set<string>()
 
   constructor(
     private readonly platform: NodeJS.Platform,
@@ -78,20 +92,33 @@ export class ProviderRelayWindowsJobs {
    */
   adopt(
     relayId: string,
-    job: WindowsKillOnCloseJob,
+    job: WindowsKillOnCloseJob | null,
     managed: ManagedProviderProcess,
     log: (event: string, details?: Record<string, unknown>) => void
-  ): void {
+  ): AdoptedWindowsRelay {
+    if (!job) {
+      return { windowsJob: this.closeJob(relayId) }
+    }
     // One subscription per agent, however often a refused client asks again.
     void managed.exitPromise.then(() => {
       for (const waiter of this.exitWaiters) {
         waiter(relayId)
       }
     })
+    // Read while libuv still holds the root's handle, so this is its own creation time.
+    const rootPid = managed.child.pid
+    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    const rootIdentity =
+      rootPid !== undefined && rootBorn !== null ? { pid: rootPid, born: rootBorn } : null
+    const adopted: AdoptedWindowsRelay = {
+      windowsRootIdentity: rootIdentity,
+      windowsRootHandleReleasedAtMs: () => job.rootHandleReleasedAtMs,
+      windowsJob: this.closeJob(relayId, job)
+    }
     if (job.unassigned) {
       this.refuse()
-      log('relay-unowned', { relayId, pid: managed.child.pid })
-      return
+      log('relay-unowned', { relayId, pid: rootPid })
+      return adopted
     }
     const held: HeldJob = {
       job,
@@ -105,16 +132,33 @@ export class ProviderRelayWindowsJobs {
         held.relay ??= this.relays.get(relayId)
       })
     }
-    // Read while libuv still holds the root's handle, so this is its own creation time.
-    const rootPid = managed.child.pid
-    const rootBorn =
-      held.owned || rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
-    if (rootPid !== undefined && rootBorn !== null) {
-      void this.catchUp(relayId, job, rootPid, rootBorn, log)
+    if (!held.owned && rootIdentity) {
+      void this.catchUp(relayId, job, rootIdentity.pid, rootIdentity.born, log)
     }
     // Preserve descendants as soon as the root exits naturally, so a later daemon crash or stop
     // cannot end them; an explicit close still terminates the whole job.
     void managed.exitPromise.then(() => this.settleExitedJob(relayId, held))
+    return adopted
+  }
+
+  /** Job controls for a relay's forced close: check membership, check prior end, and end once verified. */
+  closeJob(relayId: string, job?: WindowsKillOnCloseJob): WindowsProcessTreeJobControls {
+    return {
+      holds: (pid) => this.held.get(relayId)?.job.holds(pid) === true,
+      terminate: () => this.terminateForClose(relayId),
+      wasTerminated: () => Boolean(job?.terminated) || this.terminated.has(relayId)
+    }
+  }
+
+  /** Ends the relay's job once tree exit is verified (or unobservable). */
+  terminateForClose(relayId: string): boolean {
+    const held = this.held.get(relayId)
+    const relay = held?.relay ?? this.relays.get(relayId)
+    if (!held || relay?.closeRequested === false) {
+      return false
+    }
+    this.held.delete(relayId)
+    return this.end(relayId, held)
   }
 
   /** Associates the relay created right after `adopt` before any later `relays.clear()`. */
@@ -138,6 +182,10 @@ export class ProviderRelayWindowsJobs {
       void relay.closeState.waitForClose().then(() => this.settleExitedJob(relayId, held))
       return
     }
+    // Keep the job held while close retries still need its members' parent chains intact.
+    if (relay?.closeRequested !== false && relay?.closeState?.listed?.treeCloseRetryable) {
+      return
+    }
     this.held.delete(relayId)
     if (relay?.closeRequested !== false) {
       this.end(relayId, held)
@@ -146,10 +194,15 @@ export class ProviderRelayWindowsJobs {
     }
   }
 
-  private end(relayId: string, held: HeldJob): void {
-    if (held.job.terminate() && held.owned) {
-      this.ended.add(relayId)
+  private end(relayId: string, held: HeldJob): boolean {
+    const terminated = held.job.terminate()
+    if (terminated) {
+      this.terminated.add(relayId)
+      if (held.owned) {
+        this.ended.add(relayId)
+      }
     }
+    return terminated
   }
 
   /**
@@ -228,7 +281,9 @@ export class ProviderRelayWindowsJobs {
       const held = this.held.get(relayId)
       if (held) {
         this.held.delete(relayId)
-        held.job.terminate()
+        if (held.job.terminate()) {
+          this.terminated.add(relayId)
+        }
       } else {
         void relay.close('brief').catch(() => {})
       }
@@ -261,6 +316,7 @@ export class ProviderRelayWindowsJobs {
    */
   retire(relayId: string): void {
     this.ended.delete(relayId)
+    this.terminated.delete(relayId)
     const held = this.held.get(relayId)
     if (!held) {
       return
@@ -288,6 +344,7 @@ export class ProviderRelayWindowsJobs {
     })
     this.held.clear()
     this.ended.clear()
+    this.terminated.clear()
     await waitAtMost(Promise.all([closing, ...jobs.map(({ held }) => held.exited)]), waitMs)
     for (const { held, naturalExit } of jobs) {
       if (naturalExit) {

@@ -8,11 +8,12 @@ import type {
   AgentJournalConnectorDelivery
 } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
-import type {
-  JournalConnectorReplyCut,
-  JournalConnectorReplyExpect,
-  JournalConnectorReplyOutcome,
-  JournalConnectorReplyRow
+import {
+  JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
+  type JournalConnectorReplyCut,
+  type JournalConnectorReplyExpect,
+  type JournalConnectorReplyOutcome,
+  type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { agentTurnVerdict } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
@@ -23,7 +24,6 @@ import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-c
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { rejectedSendVerdict } from './external-conversation-failure'
@@ -38,6 +38,7 @@ export type ReplyRecoveryVerdict = {
   outcome: JournalConnectorReplyOutcome
   failure?: ConnectorFailure
   prose?: string
+  toolsRan?: true
 }
 
 // The machine lost track of the request across a restart: it may have finished (Phase 1 §1.8).
@@ -57,10 +58,7 @@ export const expectOf = (row: Unfilled): { expect?: JournalConnectorReplyExpect 
 export const turnVerdictOf = (turn: AgentJournalRenderItem) => {
   const lifecycle = readAgentJournalTurn(turn.body)
   return lifecycle
-    ? agentTurnVerdict({
-        state: lifecycle.state,
-        outcome: readAgentJournalTurnOutcome(lifecycle)
-      })
+    ? agentTurnVerdict({ state: lifecycle.state, outcome: readAgentJournalTurnOutcome(lifecycle) })
     : null
 }
 
@@ -176,8 +174,7 @@ export async function readReplyEvidence(
     // A held turn's newest words, before its last tool: its answer once no retry runs.
     cutTurnWords: (cutTurnId: string) => {
       if (!cutWords.has(cutTurnId)) {
-        const { prose } = structuredAgentSessionTurnReply(snapshot.items, cutTurnId)
-        cutWords.set(cutTurnId, prose)
+        cutWords.set(cutTurnId, structuredAgentSessionTurnReply(snapshot.items, cutTurnId).prose)
       }
       return cutWords.get(cutTurnId) ?? ''
     },
@@ -185,9 +182,7 @@ export async function readReplyEvidence(
     turns: () => {
       const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
       const since = placed.length > 0 ? Math.min(...placed) : Number.POSITIVE_INFINITY
-      return snapshot.items.filter(
-        (item) => item.sequence >= since && readAgentJournalTurn(item.body)
-      )
+      return snapshot.items.filter((i) => i.sequence >= since && readAgentJournalTurn(i.body))
     }
   }
 }
@@ -236,7 +231,8 @@ export async function claimCut(
               .map(({ row }) => ({
                 account: row.account,
                 conversation: row.conversation,
-                deliveryId: row.deliveryId
+                deliveryId: row.deliveryId,
+                ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
               }))
       return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
     }
@@ -341,6 +337,11 @@ function heldAnswer(
     prose: view.cutTurnWords(row.cut.turnId),
     bot: true
   })
+  if (row.directedSlack && (outcome === 'quiet' || outcome === 'no_answer')) {
+    return row.acknowledged
+      ? { outcome: 'quiet' }
+      : { outcome: 'no_answer', ...(row.retryToolsRan ? { toolsRan: true as const } : {}) }
+  }
   return prose
     ? { outcome, prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES) }
     : { outcome }

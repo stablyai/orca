@@ -9,7 +9,11 @@ import {
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
 
-type ScreencastViewer = { emit?: (event: BrowserScreencastResult) => void; pairedDeviceId?: string }
+type ScreencastViewer = {
+  emit?: (event: BrowserScreencastResult) => void
+  pairedDeviceId?: string
+  isBotShare?: boolean
+}
 
 /** Starts the page events this viewer asked for beyond frames; returns what stops them. */
 export function startScreencastViewerEvents(
@@ -18,7 +22,7 @@ export function startScreencastViewerEvents(
     BrowserScreencastParams,
     'pagePrompts' | 'fileChoosers' | 'agentCursor' | 'downloads' | 'downloadCopyStreams' | 'prints'
   >,
-  { emit, pairedDeviceId }: ScreencastViewer
+  { emit, pairedDeviceId, isBotShare }: ScreencastViewer
 ): (() => void) | null {
   if (!emit) {
     return null
@@ -29,6 +33,7 @@ export function startScreencastViewerEvents(
     stops.push(
       addBrowserPagePromptViewer(page.guestWebContentsId, {
         pairedDeviceId,
+        ownerOnlyAllowed: !isBotShare,
         show: (request) => emit({ type: 'pagePrompt', request }),
         close: (requestId) => emit({ type: 'pagePromptClosed', requestId })
       })

@@ -18,7 +18,7 @@ import {
   patchPackagedProcessPath,
   optOutOfHiddenPageWakeUpThrottling
 } from './configure-process'
-import { installServeSupervisorDisconnectQuit } from '../updater/serve-update-handoff'
+import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
   installUncaughtExceptionQuitGuard,
   installUnhandledRejectionLogging
@@ -35,6 +35,7 @@ import {
   logStartupDiagnostic
 } from './diagnostics/startup-diagnostics'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
+import { readMainPowerContext } from '../power/read-main-power-context'
 import {
   isMainThreadDiagnosticsEnabled,
   recordSubprocessSpawn,
@@ -104,7 +105,9 @@ export type MainProcessPreflightOptions = {
 
 export function runMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
   try {
-    return initializeMainProcessPreflight(options)
+    return (
+      !serveUpdateHandoff.exitIfAppImagePostInstall() && initializeMainProcessPreflight(options)
+    )
   } catch (error) {
     console.error('[startup] Preflight failed:', error)
     handleMainProcessPreflightFailure(error)
@@ -200,7 +203,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
   void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
-  startEventLoopDelayProbe('main', getCanonicalUserDataPath())
+  startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
   if (process.platform === 'win32') {
     void Promise.all([
       import('../antigravity/hook-service'),
@@ -284,7 +287,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installDevParentWatchdog(shouldCoupleToDevParent)
   installDevParentSignalQuit(shouldCoupleToDevParent)
   // #16761: install supervisor disconnect after canonical path setup but before any await, which would allow orphaning before listener installation.
-  installServeSupervisorDisconnectQuit(state.isServeMode)
+  serveUpdateHandoff.installServeSupervisorDisconnectQuit(state.isServeMode)
   // Use captured userData for the next-launch press-and-hold record.
   applyMacPressAndHoldDefaultAtStartup(getCanonicalUserDataPath())
   // Late app.getPath may change across restarts; persistence needs canonical userData.

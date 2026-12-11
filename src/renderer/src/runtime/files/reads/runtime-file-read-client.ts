@@ -6,6 +6,7 @@ import type {
 } from '../runtime-file-client-types'
 import {
   assertExternalSshReadOwnership,
+  getRelativePathInsideWorktree,
   getRemoteFileArgs,
   hasRemoteRuntimeOwner,
   localAccess,
@@ -47,6 +48,21 @@ export async function readRuntimeFileContent(
   }
 }
 
+/** Reads a file of the worktree behind a file-operation context. */
+export function readWorktreeFileContent(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): Promise<RuntimeReadableFileContent> {
+  return readRuntimeFileContent({
+    target: context.target,
+    filePath,
+    relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
+    worktreeId: context.worktreeId ?? undefined,
+    connectionId: context.connectionId,
+    expectedExternalSshTargetId: context.expectedExternalSshTargetId
+  })
+}
+
 async function readRuntimeFileContentAsStored({
   target,
   filePath,
@@ -59,7 +75,8 @@ async function readRuntimeFileContentAsStored({
   terminalArtifactGrantId,
   expectedEnvironmentPairingRevision,
   pageOversizedBinary,
-  wakeWslDistro
+  wakeWslDistro,
+  notebookLimit
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
   if (target.kind !== 'environment' || !worktreeId) {
@@ -68,6 +85,7 @@ async function readRuntimeFileContentAsStored({
         filePath,
         connectionId,
         includeLocalLogMetadata,
+        notebookLimit,
         ...localAccess(connectionId, access),
         ...(wakeWslDistro && !connectionId ? { wakeWslDistro } : {}),
         // A viewer reads images and PDFs by URL; baseline checks keep base64.

@@ -58,7 +58,6 @@ const LAYERS_OVER_THREAD = new Set([
   'legacyManagedConfigTomlFromMdm'
 ])
 const SERVER_NAME = /^[A-Za-z0-9_-]+$/
-const CONFIG_READ_TIMEOUT_MS = 10_000
 
 function layerType(origin: unknown): string | null {
   const name = isPlainObject(origin) ? origin.name : undefined
@@ -70,21 +69,25 @@ function layerType(origin: unknown): string | null {
  * (every layer Codex loads: user, system, managed, every project between cwd and its root, and the
  * launch's `-c` flags): there is no one switch for all of them, and a tool marked read-only would
  * otherwise run without an approval to refuse. Throws when that can't be read, or when a layer over
- * the thread's own config turns a server on, so the run doesn't start.
+ * the thread's own config turns a server on, so the run doesn't start. The run can't start without
+ * this read, so it gets the session's request deadline (the connection's default when unset), not a
+ * shorter wait a busy machine can miss. Its error stays the cause, so a missed deadline is reported
+ * as one.
  */
 export async function codexReadOnlyMcpOff(
   connection: Pick<CodexAppServerConnection, 'request'>,
-  cwd: string
+  cwd: string,
+  timeoutMs?: number
 ): Promise<Record<string, false>> {
   let response: unknown
   try {
     response = await connection.request(
       'config/read',
       { cwd },
-      { timeoutMs: CONFIG_READ_TIMEOUT_MS }
+      timeoutMs === undefined ? {} : { timeoutMs }
     )
-  } catch {
-    throw new Error(MCP_NOT_OFF)
+  } catch (error) {
+    throw new Error(MCP_NOT_OFF, { cause: error })
   }
   const config = isPlainObject(response) ? response.config : undefined
   const origins = isPlainObject(response) ? response.origins : undefined
@@ -106,6 +109,22 @@ export async function codexReadOnlyMcpOff(
     throw new Error(MCP_NOT_OFF)
   }
   return Object.fromEntries(names.map((name) => [`mcp_servers.${name}.enabled`, false as const]))
+}
+
+/** The launch a read-only thread opens with: its thread config turns off every MCP server
+ *  (`codexReadOnlyMcpOff`). Any other launch opens as it is. */
+export async function withCodexReadOnlyMcpOff<
+  T extends { readOnly?: ReadOnlySessionMode; cwd: string; threadConfig?: Record<string, unknown> }
+>(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  launch: T,
+  timeoutMs?: number
+): Promise<T> {
+  if (!launch.readOnly) {
+    return launch
+  }
+  const off = await codexReadOnlyMcpOff(connection, launch.cwd, timeoutMs)
+  return { ...launch, threadConfig: { ...launch.threadConfig, ...off } }
 }
 
 function requestedCommand(params: unknown): string | null {

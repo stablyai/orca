@@ -1,4 +1,3 @@
-import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
@@ -12,16 +11,14 @@ import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remo
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
   FileWriteDiskPrecondition,
-  FileWriteResult
+  FileWriteResult,
+  LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadSource as StagedExternalImportSource
 } from '../../../shared/file-import/runtime-upload-staging-contract'
-import type {
-  AgentSessionAttachmentPathUploadResult,
-  AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionAttachmentUploadProgressEvent } from '../../../shared/agent-session/agent-session-attachments'
 import type { SearchResult } from '../../../shared/file-search/code-search-types'
 import type {
   FsChangedPayload,
@@ -66,6 +63,7 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    notebookLimit?: boolean
   }): Promise<{
     content: string
     isBinary: boolean
@@ -108,11 +106,6 @@ export const fsApi = {
     connectionId: string
   }): Promise<{ canceled: true } | { canceled: false; destinationPath: string }> =>
     ipcRenderer.invoke('fs:downloadFile', args),
-  downloadFolder: (args: {
-    dirPath: string
-    connectionId: string
-  }): Promise<{ canceled: true } | { canceled: false; destinationPath: string }> =>
-    ipcRenderer.invoke('fs:downloadFolder', args),
   saveDownloadedFile: (args: {
     suggestedName: string
     content: string
@@ -174,7 +167,7 @@ export const fsApi = {
       connectionId?: string
       access?: LocalFileAccess
     } & SshMutationExpectation
-  ): Promise<void> => ipcRenderer.invoke('fs:rename', args),
+  ): Promise<LocalFileRenameResult> => ipcRenderer.invoke('fs:rename', args),
   copy: (
     args: {
       sourcePath: string
@@ -271,28 +264,25 @@ export const fsApi = {
     } & SshMutationExpectation
   ): Promise<ResolveDroppedPathsResult> =>
     ipcRenderer.invoke('fs:resolveDroppedPathsForAgent', args),
-  uploadPathsToAgentSessionAttachments: (
-    args: AgentSessionAttachmentUploadTarget & { paths: string[] }
-  ): Promise<AgentSessionAttachmentPathUploadResult> =>
+  uploadPathsToAgentSessionAttachments: (args) =>
     ipcRenderer.invoke('fs:uploadPathsToAgentSessionAttachments', args),
-  watchWorktree: (args: {
-    worktreePath: string
-    connectionId?: string
-  }): Promise<WatchWorktreeResult | undefined> => ipcRenderer.invoke('fs:watchWorktree', args),
-  unwatchWorktree: (args: {
-    worktreePath: string
-    connectionId?: string
-    handOver?: boolean
-  }): Promise<FsChangedPayload | undefined> => ipcRenderer.invoke('fs:unwatchWorktree', args),
-  onFsChanged: (callback: (payload: FsChangedPayload) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: FsChangedPayload) =>
-      callback(payload)
+  abortAgentSessionAttachmentUpload: (args) =>
+    ipcRenderer.invoke('fs:abortAgentSessionAttachmentUpload', args),
+  onAgentSessionAttachmentUploadProgress: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: AgentSessionAttachmentUploadProgressEvent) =>
+      callback(p)
+    ipcRenderer.on('agentSessionAttachment:uploadProgress', listener)
+    return () => ipcRenderer.removeListener('agentSessionAttachment:uploadProgress', listener)
+  },
+  watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
+  unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
+  onFsChanged: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
     ipcRenderer.on('fs:changed', listener)
     return () => ipcRenderer.removeListener('fs:changed', listener)
   },
-  onWatchPaused: (callback: (payload: FsWatchPausedPayload) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: FsWatchPausedPayload) =>
-      callback(payload)
+  onWatchPaused: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)
     ipcRenderer.on('fs:watchPaused', listener)
     return () => ipcRenderer.removeListener('fs:watchPaused', listener)
   }

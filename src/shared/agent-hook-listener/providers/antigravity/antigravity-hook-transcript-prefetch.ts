@@ -8,9 +8,11 @@ import {
   readLastAssistantFromTranscriptAsync
 } from '../../transcript-reader'
 import {
+  ANTIGRAVITY_TUI_CONVERSATION_EVENT,
   isAntigravityChildConversationHook,
   isAntigravityStopFailed,
-  isAntigravityStopStillBusy
+  isAntigravityStopStillBusy,
+  resolveAntigravityKnownRootId
 } from './antigravity-event-rules'
 import {
   createCoalescedAntigravityReader,
@@ -24,6 +26,7 @@ import {
   type AntigravityTranscriptOrigin,
   type PrefetchedAntigravityTranscriptReads
 } from './antigravity-transcript-prefetch-scope'
+import { probeAntigravitySideConversation } from './antigravity-presence-lock'
 
 // Why: longer than multi-second AV opens so a slow open completes cleanly, while a hung open cannot stall a pane forever.
 const HOOK_PREFETCH_MAX_MS = 20_000
@@ -80,44 +83,41 @@ export async function prefetchAntigravityHookTranscriptReads(
   if (!paneKey || !payload) {
     return reads
   }
-  const transcriptPath = readFirstString(payload, ['transcriptPath', 'transcript_path'])
-  if (!transcriptPath) {
-    return reads
-  }
-  const wanted = () => !reads.closed && !signal?.aborted
-  const slotOptions = { path: transcriptPath, signal, state }
-  let origin: AntigravityTranscriptOrigin | undefined =
-    state.antigravityTranscriptCache.origins.get(transcriptPath)
-  if (origin === undefined && wanted()) {
-    const firstRecord = await readCoalescedOrigin(
-      transcriptPath,
-      paneKey,
-      wanted,
-      (keepReading) => readFirstTranscriptRecordAsync(transcriptPath, keepReading),
-      undefined,
-      slotOptions
-    )
-    origin = classifyAndCacheAntigravityTranscriptOrigin(state, transcriptPath, firstRecord)
-  }
-  const resolvedOrigin = origin ?? 'unknown'
-  reads.origins.set(transcriptPath, resolvedOrigin)
-
-  if (!wanted()) {
-    return reads
-  }
   const envelope = asRecord(body) ?? {}
   const eventName =
     readFirstString(envelope, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
     readFirstString(payload, ['hook_event_name', 'hookEventName'])
-  if (!eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
+  if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
     return reads
   }
   const conversationId = readFirstString(payload, ['conversationId', 'conversation_id'])
+  const transcriptPath = readFirstString(payload, ['transcriptPath', 'transcript_path'])
+  const wanted = () => !reads.closed && !signal?.aborted
+  const slotOptions = { path: transcriptPath, signal, state }
+  let resolvedOrigin: AntigravityTranscriptOrigin = 'unknown'
+  if (transcriptPath) {
+    let origin: AntigravityTranscriptOrigin | undefined =
+      state.antigravityTranscriptCache.origins.get(transcriptPath)
+    if (origin === undefined && wanted()) {
+      const firstRecord = await readCoalescedOrigin(
+        transcriptPath,
+        paneKey,
+        wanted,
+        (keepReading) => readFirstTranscriptRecordAsync(transcriptPath, keepReading),
+        undefined,
+        slotOptions
+      )
+      origin = classifyAndCacheAntigravityTranscriptOrigin(state, transcriptPath, firstRecord)
+    }
+    resolvedOrigin = origin ?? 'unknown'
+    reads.origins.set(transcriptPath, resolvedOrigin)
+  }
+
+  if (!wanted() || !eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
+    return reads
+  }
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
-  const knownRootId =
-    existingWork?.subagentParent ??
-    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
+  const knownRootId = resolveAntigravityKnownRootId(state, paneKey)
   if (
     isAntigravityChildConversationHook(
       payload,
@@ -127,6 +127,28 @@ export async function prefetchAntigravityHookTranscriptReads(
       resolvedOrigin
     )
   ) {
+    return reads
+  }
+  if (conversationId && knownRootId && conversationId !== knownRootId) {
+    const side = await probeAntigravitySideConversation({
+      state,
+      paneKey,
+      knownRootId,
+      conversationId,
+      transcriptPath,
+      agentProcess: envelope.agentProcess,
+      wanted,
+      signal
+    })
+    if (!wanted()) {
+      return reads
+    }
+    if (side) {
+      reads.sideConversationId = conversationId
+      return reads
+    }
+  }
+  if (!transcriptPath) {
     return reads
   }
   if (
