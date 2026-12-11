@@ -1,7 +1,11 @@
 import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-delete-state-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import {
@@ -44,23 +48,30 @@ function getDeleteStateTargetHostId(
 }
 
 export function removeDeleteStatesForWorktreeIds(
-  states: Readonly<Record<string, WorktreeDeleteState>>,
+  states: Readonly<Record<string, WorktreeDeleteState>> | undefined,
   worktreeIds: ReadonlySet<string>
 ): Record<string, WorktreeDeleteState> {
-  const next = { ...states }
+  if (!states) {
+    return {}
+  }
+  let next: Record<string, WorktreeDeleteState> | null = null
   for (const [key, state] of Object.entries(states)) {
-    for (const worktreeId of worktreeIds) {
-      if (
-        key === worktreeId ||
-        (state.executionHostId != null &&
-          key === composeWorktreeHostIdentity(state.executionHostId, worktreeId))
-      ) {
-        delete next[key]
-        break
-      }
+    const bareId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
+    const matchesHostKey =
+      state.executionHostId != null &&
+      worktreeIds.has(bareId) &&
+      key === composeWorktreeHostIdentity(state.executionHostId, bareId)
+    if (
+      worktreeIds.has(key) ||
+      matchesHostKey ||
+      (isWorktreeHostIdentity(key) && worktreeIds.has(bareId))
+    ) {
+      next ??= { ...states }
+      delete next[key]
     }
   }
-  return next
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unchanged read-only record returned as-is to preserve identity.
+  return next ?? (states as Record<string, WorktreeDeleteState>)
 }
 export function createMarkWorktreesDeleting(
   set: WorktreeSliceSet,
