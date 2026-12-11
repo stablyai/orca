@@ -227,10 +227,10 @@ export function createBotAutomationDispatcher(
         }
       }
       const watch = () => {
-        let endedSucceeded: boolean | undefined
+        let completionSucceeded: boolean | undefined
         return turns
           .next(send)
-          .then((ended) => {
+          .then(async (ended) => {
             // A run that timed out before its prompt landed has already failed; nothing posts for it.
             if (!gate.open()) {
               return {
@@ -238,10 +238,7 @@ export function createBotAutomationDispatcher(
                 error: new AutomationLaunchWithdrawnError().message
               }
             }
-            if ('outcome' in ended) {
-              endedSucceeded = ended.outcome === 'success'
-            }
-            return results.deliver({
+            const delivered = await results.deliver({
               automation,
               run,
               bot: target.bot,
@@ -254,6 +251,8 @@ export function createBotAutomationDispatcher(
               sessionId: send.sessionId,
               ended
             })
+            completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
+            return delivered
           })
           .finally(() => {
             // Only a conversation the run started is its own to release.
@@ -262,12 +261,12 @@ export function createBotAutomationDispatcher(
                 resultsTo !== 'thread' &&
                 run.trigger !== 'event' &&
                 !automation.on?.length &&
-                endedSucceeded !== undefined
+                completionSucceeded !== undefined
                   ? {
                       automationId: automation.id,
                       bot: target.bot,
                       scheduledFor: run.scheduledFor,
-                      succeeded: endedSucceeded
+                      succeeded: completionSucceeded
                     }
                   : undefined
               void sessions.release(send.sessionId, reconcile)

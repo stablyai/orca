@@ -428,10 +428,8 @@ function makeDeliveryDeps() {
     sendToChat: async (_bot: unknown, _home: unknown, text: string) => {
       posted.push(text)
     },
-    noteToChat: async (_bot: unknown, _home: unknown, note: { text: string }) => {
-      posted.push(note.text)
-    },
-    homeOf: () => ({ kind: 'owner' as const }),
+    noteToChat: async () => {},
+    homeOf: () => 'owner',
     postAsBot: async (_bot: unknown, body: { text: string }) => {
       posted.push(body.text)
       return { ok: true as const, value: {} }
@@ -440,15 +438,20 @@ function makeDeliveryDeps() {
     noteToRun: async () => {},
     replyInThread: async () => ({ ok: true as const, value: {} }),
     turnForOf: async () => 'owner' as const,
-    notifyOwner: () => {},
-    appFocused: () => false
+    notify: () => {}
   } as unknown as BotRunDeliveryDependencies
   const deliver = (ended: BotRunResult['ended']) =>
     deliverBotRunResult(deps, {
       automation: { id: 'auto-1', name: 'Weekly check', dtstart: NOW },
       run: { id: 'run-1', trigger: 'scheduled' },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only id, name, and agent on bot
-      bot: { id: 'bot-1', name: 'Helper', agent: 'claude' } as BotRunResult['bot'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only id, name, agent, folderWorkspaceId, and notifications on bot
+      bot: {
+        id: 'bot-1',
+        name: 'Helper',
+        agent: 'claude',
+        folderWorkspaceId: 'folder-1',
+        notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
+      } as BotRunResult['bot'],
       target: { runsIn: 'new', resultsTo: { channel: 'C0EXAMPLE' }, letBotReact: false },
       sessionId: 'chat-example-1',
       ended
@@ -572,10 +575,10 @@ describe('automation runs with late Claude background work', () => {
 
     const { posted, deliver } = makeDeliveryDeps()
     const completion = await deliver(ended)
-    expect(completion.status).toBe('completed')
+    expect(completion.status).toBe('dispatch_failed')
     expect(completion.outputSnapshot?.content).toBe('Initial check done; deep scan running.')
     expect(completion.error).toMatch(/Background work did not finish within 30 minutes/)
-    expect(posted).toEqual(['Initial check done; deep scan running.'])
+    expect(posted).toEqual([])
   })
 
   it('preserves a failed descendant turn outcome at cap expiry while another child stays live', async () => {
