@@ -13,8 +13,17 @@ import type { Repo } from '../../repository/repo-types'
 import type { Project, ProjectConfig, ProjectSecretDeclaration } from '../project-types'
 import type { ProjectCloudTarget } from './project-cloud-target-types'
 
-/** Why a project can't run on Orca Cloud yet. Multi-repo waits for P3 (every repo cloned on boot). */
+/**
+ * Why a project can't run on Orca Cloud. `multi_repo`: more than one repository on a control plane that
+ * runs one per project (or more than Cloud clones at boot).
+ */
 export type OrcaCloudProjectRefusal = 'multi_repo' | 'no_github_repo'
+
+/** Every repo clones when a Cloud workspace boots: Cloud takes at most this many (project-repos.ts). */
+export const ORCA_CLOUD_MAX_PROJECT_REPOS = 10
+
+/** `multiRepo`: the control plane runs multi-repo projects (it lists CLOUD_PROJECT_FEATURE_MULTI_REPO). */
+export type OrcaCloudProjectOptions = { multiRepo?: boolean }
 
 export type CloudProjectRepo = CloudProjectRepoInput & { url: string; fullName: string }
 
@@ -61,7 +70,8 @@ function cloudRepoKey(repo: { url: string; fullName?: string | null }): string |
 /** The project's GitHub repositories, or why Orca Cloud refuses it. The one multi-repo check for Cloud. */
 export function orcaCloudProjectRepos(
   project: Pick<Project, 'members' | 'sourceRepoIds'>,
-  repos: RepoLookup
+  repos: RepoLookup,
+  options: OrcaCloudProjectOptions = {}
 ): { ok: true; repos: CloudProjectRepo[] } | { ok: false; refusal: OrcaCloudProjectRefusal } {
   const remoteOf = (repoId: string | undefined): string | undefined =>
     repoId ? repos.find((repo) => repo.id === repoId)?.gitRemoteIdentity?.remoteUrl : undefined
@@ -83,7 +93,14 @@ export function orcaCloudProjectRepos(
   const unique = new Map<string, CloudProjectRepo | null>()
   found.forEach((repo, index) => unique.set(repo?.fullName ?? `#${index}`, repo))
   if (unique.size > 1) {
-    return { ok: false, refusal: 'multi_repo' }
+    const all = [...unique.values()]
+    // Multi-repo (P3): every member must be a GitHub repository Cloud can clone.
+    if (!options.multiRepo || unique.size > ORCA_CLOUD_MAX_PROJECT_REPOS) {
+      return { ok: false, refusal: 'multi_repo' }
+    }
+    return all.every((repo) => repo !== null)
+      ? { ok: true, repos: all as CloudProjectRepo[] }
+      : { ok: false, refusal: 'no_github_repo' }
   }
   const only = [...unique.values()][0]
   return only ? { ok: true, repos: [only] } : { ok: false, refusal: 'no_github_repo' }
@@ -110,9 +127,10 @@ export function cloudSecretDeclarations(
 
 export function desiredCloudProject(
   project: Pick<Project, 'members' | 'sourceRepoIds' | 'config'>,
-  repos: RepoLookup
+  repos: RepoLookup,
+  options: OrcaCloudProjectOptions = {}
 ): { ok: true; desired: DesiredCloudProject } | { ok: false; refusal: OrcaCloudProjectRefusal } {
-  const resolved = orcaCloudProjectRepos(project, repos)
+  const resolved = orcaCloudProjectRepos(project, repos, options)
   if (!resolved.ok) {
     return resolved
   }
@@ -177,19 +195,22 @@ export function cloudProjectPatch(
   return remote.revision > 0 ? { ...patch, expectedRevision: remote.revision } : patch
 }
 
-/** An existing Cloud project (every environment is one) for the same single repository, best first. */
+/** An existing Cloud project (every environment is one) with exactly the same repositories, best first. */
 export function findLinkableCloudProject(
   projects: readonly CloudProjectView[],
-  repo: Pick<CloudProjectRepo, 'fullName'>,
+  repos: readonly Pick<CloudProjectRepo, 'fullName'>[],
   displayName: string
 ): CloudProjectView | null {
   const wantedName = displayName.trim().toLowerCase()
+  const wanted = new Set(repos.map((repo) => repo.fullName))
   const score = (project: CloudProjectView): number =>
     (project.name.trim().toLowerCase() === wantedName ? 2 : 0) + (project.automatic ? 0 : 1)
   return (
     projects
       .filter(
-        (project) => project.repos.length === 1 && cloudRepoKey(project.repos[0]!) === repo.fullName
+        (project) =>
+          project.repos.length === wanted.size &&
+          project.repos.every((repo) => wanted.has(cloudRepoKey(repo) ?? ''))
       )
       .sort((a, b) => score(b) - score(a) || b.updatedAt - a.updatedAt)[0] ?? null
   )

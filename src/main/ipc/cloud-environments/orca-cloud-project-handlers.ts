@@ -31,6 +31,7 @@ const Value = lazyZodSchema(() => z.string().max(CLOUD_PROJECT_MAX_VARIABLE_VALU
 
 const CHANNELS = [
   'orcaCloudProjects:isAvailable',
+  'orcaCloudProjects:multiRepoAvailable',
   'orcaCloudProjects:status',
   'orcaCloudProjects:link',
   'orcaCloudProjects:unlink',
@@ -115,6 +116,7 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
   }
 
   ipcMain.handle('orcaCloudProjects:isAvailable', () => service.isAvailable())
+  ipcMain.handle('orcaCloudProjects:multiRepoAvailable', () => service.multiRepoAvailable())
   const byProject = (
     channel: (typeof CHANNELS)[number],
     run: (projectId: string) => Promise<unknown>

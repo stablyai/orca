@@ -47,6 +47,8 @@ export type OrcaCloudProjectVariables = {
 export type OrcaCloudProjectsApi = {
   /** Orca Cloud is set up in this build and the control plane serves Cloud projects. */
   isAvailable: () => Promise<boolean>
+  /** The control plane also runs multi-repo projects (every repo cloned at boot); behind its flag. */
+  multiRepoAvailable: () => Promise<boolean>
   status: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
   /** Creates the Cloud project, or links the existing one for the same repository, then syncs. */
   link: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
