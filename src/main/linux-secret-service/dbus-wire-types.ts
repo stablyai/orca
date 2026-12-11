@@ -33,23 +33,14 @@ export const HEADER_FIELDS = [
 ] as const
 
 export function alignmentOf(type: string): number {
-  switch (type[0]) {
-    case 'y':
-    case 'g':
-    case 'v':
-      return 1
-    case 'n':
-    case 'q':
-      return 2
-    case 'x':
-    case 't':
-    case 'd':
-    case '(':
-    case '{':
-      return 8
-    default:
-      return 4
+  const first = type[0] ?? ''
+  if ('ygv'.includes(first)) {
+    return 1
   }
+  if ('nq'.includes(first)) {
+    return 2
+  }
+  return 'xtd({'.includes(first) ? 8 : 4
 }
 
 /** Length of the single complete type that starts at `start`. */
@@ -101,34 +92,19 @@ export function splitSignature(signature: string): string[] {
 }
 
 // Runtime checks for values crossing the bus, so a malformed message fails loudly instead of mis-encoding.
-export function dbusArray(value: unknown): unknown[] {
-  if (!Array.isArray(value)) {
-    throw new TypeError('Expected a D-Bus array or struct value')
+function check<T>(ok: boolean, value: unknown, kind: string): T {
+  if (!ok) {
+    throw new TypeError(`Expected a D-Bus ${kind} value`)
   }
-  return value
+  return value as T
 }
 
-export function dbusString(value: unknown): string {
-  if (typeof value !== 'string') {
-    throw new TypeError('Expected a D-Bus string value')
-  }
-  return value
-}
-
-export function dbusNumber(value: unknown): number {
-  if (typeof value !== 'number') {
-    throw new TypeError('Expected a D-Bus number value')
-  }
-  return value
-}
-
-export function dbusBuffer(value: unknown): Buffer {
-  if (!(value instanceof Uint8Array)) {
-    throw new TypeError('Expected a D-Bus byte array value')
-  }
-  return Buffer.from(value)
-}
-
-export function dbusStringArray(value: unknown): string[] {
-  return dbusArray(value).map(dbusString)
-}
+export const dbusArray = (value: unknown): unknown[] =>
+  check(Array.isArray(value), value, 'array or struct')
+export const dbusString = (value: unknown): string =>
+  check(typeof value === 'string', value, 'string')
+export const dbusNumber = (value: unknown): number =>
+  check(typeof value === 'number', value, 'number')
+export const dbusBuffer = (value: unknown): Buffer =>
+  Buffer.from(check<Uint8Array>(value instanceof Uint8Array, value, 'byte array'))
+export const dbusStringArray = (value: unknown): string[] => dbusArray(value).map(dbusString)

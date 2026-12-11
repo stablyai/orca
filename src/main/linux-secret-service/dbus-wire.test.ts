@@ -38,13 +38,6 @@ it('decodes a real Secret Service reply and round-trips the same body', () => {
 })
 
 it('round-trips the call arguments the key readers send', () => {
-  const body = [
-    ['plain', ['s', '']],
-    [['xdg:schema', 'org.freedesktop.portal.Secret']],
-    7,
-    -1n,
-    true
-  ]
   const frame = encodeDbusMessage({
     type: 1,
     flags: 0,
@@ -54,7 +47,7 @@ it('round-trips the call arguments the key readers send', () => {
     interface: 'org.kde.KWallet',
     member: 'open',
     signature: '(sv)a{ss}uxb',
-    body
+    body: [['plain', ['s', '']], [['xdg:schema', 'org.freedesktop.portal.Secret']], 7, -1n, true]
   })
   expect(dbusMessageLength(frame)).toBe(frame.length)
   expect(decodeDbusMessage(frame)).toMatchObject({

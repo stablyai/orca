@@ -1,8 +1,8 @@
 import { connect, type Socket } from 'node:net'
-import { stat } from 'node:fs/promises'
 import { encodeDbusMessage } from './dbus-wire'
 import { dbusMessageLength, decodeDbusMessage } from './dbus-wire-reader'
-import { DBUS_NO_AUTO_START, type DbusMessage } from './dbus-wire-types'
+import { DBUS_NO_AUTO_START, dbusString, type DbusMessage } from './dbus-wire-types'
+import { sessionBusSocketPaths } from './session-bus-environment'
 
 export class DbusError extends Error {
   constructor(
@@ -25,69 +25,19 @@ export type DbusCall = {
 }
 
 type PendingCall = {
+  expectedSender: string
   resolve: (body: unknown[]) => void
   reject: (error: Error) => void
   timer: NodeJS.Timeout
 }
 
-const NO_SESSION_BUS_ADDRESSES = ['', 'autolaunch:', 'disabled:', 'none:']
+export const DBUS_DAEMON = {
+  destination: 'org.freedesktop.DBus',
+  path: '/org/freedesktop/DBus',
+  interface: 'org.freedesktop.DBus'
+} as const
+
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
-
-// Address escapes are bytes, so a multi-byte UTF-8 path decodes as a whole.
-function unescapeAddressValue(value: string): string {
-  // Split on escapes so unescaped runs (including emoji surrogate pairs) encode as whole strings.
-  const parts = value
-    .split(/(%[0-9a-fA-F]{2})/)
-    .map((part) =>
-      /^%[0-9a-fA-F]{2}$/.test(part)
-        ? Buffer.from([Number.parseInt(part.slice(1), 16)])
-        : Buffer.from(part, 'utf8')
-    )
-  return Buffer.concat(parts).toString('utf8')
-}
-
-async function isSocket(path: string): Promise<boolean> {
-  return stat(path).then(
-    (info) => info.isSocket(),
-    () => false
-  )
-}
-
-/** Candidate unix sockets for the session bus, in address order; abstract sockets get Node's leading NUL. */
-async function sessionBusSocketPaths(env: NodeJS.ProcessEnv): Promise<string[]> {
-  const address = env.DBUS_SESSION_BUS_ADDRESS ?? ''
-  const paths: string[] = []
-  for (const entry of address.split(';')) {
-    const [transport, params = ''] = entry.split(/:(.*)/s, 2)
-    if (transport !== 'unix') {
-      continue
-    }
-    const values = new Map(
-      params.split(',').map((pair) => {
-        const at = pair.indexOf('=')
-        return [pair.slice(0, at), unescapeAddressValue(pair.slice(at + 1))] as const
-      })
-    )
-    const path = values.get('path')
-    // A listed socket that is gone falls through to the next address.
-    if (path && (await isSocket(path))) {
-      paths.push(path)
-    }
-    const abstract = values.get('abstract')
-    if (abstract) {
-      paths.push(`\0${abstract}`)
-    }
-  }
-  // Chromium sets `disabled:` in its own env; agent CLIs reach $XDG_RUNTIME_DIR/bus the same way.
-  if (NO_SESSION_BUS_ADDRESSES.includes(address)) {
-    const runtimeDir = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
-    const bus = `${runtimeDir}/bus`
-    if (await isSocket(bus)) {
-      paths.push(bus)
-    }
-  }
-  return paths
-}
 
 /** Connects to the first reachable session-bus address before `deadline` (ms since epoch), or returns null. */
 export async function openSessionBus(
@@ -99,25 +49,23 @@ export async function openSessionBus(
   const expired = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
   })
-  const connect = async (): Promise<DbusSessionConnection | null> => {
+  const attempt = (async (): Promise<DbusSessionConnection | null> => {
     for (const path of await sessionBusSocketPaths(env)) {
       const remainingMs = deadline - Date.now()
       if (remainingMs <= 0) {
         return null
       }
-      try {
-        return await DbusSessionConnection.open(path, remainingMs)
-      } catch {
-        /* try the next address */
+      const connection = await DbusSessionConnection.open(path, remainingMs).catch(() => null)
+      if (connection) {
+        return connection
       }
     }
     return null
-  }
-  const attempt = connect()
+  })()
   try {
     const connection = await Promise.race([attempt, expired])
+    // A connection that lands after the deadline is closed rather than leaked.
     if (!connection) {
-      // A connection that lands after the deadline is closed rather than leaked.
       void attempt.then((late) => late?.close())
     }
     return connection
@@ -132,6 +80,7 @@ export class DbusSessionConnection {
   private nextSerial = 1
   private readonly pending = new Map<number, PendingCall>()
   private readonly signalListeners = new Set<(message: DbusMessage) => void>()
+  private readonly closeListeners = new Set<(error: Error) => void>()
   private closedError: Error | null = null
 
   private constructor(private readonly socket: Socket) {
@@ -141,63 +90,113 @@ export class DbusSessionConnection {
   }
 
   static async open(socketPath: string, timeoutMs: number): Promise<DbusSessionConnection> {
+    const deadline = Date.now() + timeoutMs
     const socket = connect({ path: socketPath })
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('D-Bus connect timed out')), timeoutMs)
-        let handshake = ''
-        const onError = (error: Error): void => {
-          clearTimeout(timer)
-          socket.off('close', onClose)
+    await new Promise<void>((resolve, reject) => {
+      let handshake = ''
+      const done = (error?: Error): void => {
+        clearTimeout(timer)
+        socket.off('data', onData)
+        socket.off('error', done)
+        socket.off('close', onClose)
+        if (error) {
+          socket.destroy()
           reject(error)
-        }
-        const onClose = (): void =>
-          onError(new Error('D-Bus connection closed during authentication'))
-        socket.once('error', onError)
-        socket.once('close', onClose)
-        socket.once('connect', () => {
-          const uid = String(process.getuid?.() ?? '')
-          socket.write(`\0AUTH EXTERNAL ${Buffer.from(uid).toString('hex')}\r\n`)
-        })
-        const onData = (chunk: Buffer): void => {
-          handshake += chunk.toString('latin1')
-          if (!handshake.includes('\r\n')) {
-            return
-          }
-          socket.off('data', onData)
-          socket.off('error', onError)
-          socket.off('close', onClose)
-          clearTimeout(timer)
-          if (!handshake.startsWith('OK ')) {
-            reject(new Error('D-Bus authentication rejected'))
-            return
-          }
-          socket.write('BEGIN\r\n')
+        } else {
           resolve()
         }
-        socket.on('data', onData)
-      })
-    } catch (error) {
-      socket.destroy()
-      throw error
-    }
+      }
+      const onClose = (): void => done(new Error('D-Bus connection closed during authentication'))
+      const timer = setTimeout(
+        () => done(new Error('D-Bus connect timed out')),
+        Math.max(0, deadline - Date.now())
+      )
+      const onData = (chunk: Buffer): void => {
+        handshake += chunk.toString('latin1')
+        if (!handshake.includes('\r\n')) {
+          return
+        }
+        if (!handshake.startsWith('OK ')) {
+          done(new Error('D-Bus authentication rejected'))
+          return
+        }
+        socket.write('BEGIN\r\n')
+        done()
+      }
+      socket.once('error', done)
+      socket.once('close', onClose)
+      socket.once('connect', () =>
+        socket.write(
+          `\0AUTH EXTERNAL ${Buffer.from(String(process.getuid?.() ?? '')).toString('hex')}\r\n`
+        )
+      )
+      socket.on('data', onData)
+    })
     const connection = new DbusSessionConnection(socket)
     try {
-      await connection.call({
-        destination: 'org.freedesktop.DBus',
-        path: '/org/freedesktop/DBus',
-        interface: 'org.freedesktop.DBus',
-        member: 'Hello',
-        timeoutMs
-      })
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) {
+        throw new Error('D-Bus connect timed out')
+      }
+      await connection.call({ ...DBUS_DAEMON, member: 'Hello', timeoutMs: remainingMs })
+      return connection
     } catch (error) {
       connection.close()
       throw error
     }
-    return connection
   }
 
-  call(call: DbusCall): Promise<unknown[]> {
+  /** Resolves a well-known bus name to its unique owner so replies and signals can be sender-checked. */
+  async resolveOwner(
+    name: string,
+    options?: { noAutoStart?: boolean; timeoutMs?: number }
+  ): Promise<string> {
+    if (name === DBUS_DAEMON.destination || name.startsWith(':')) {
+      return name
+    }
+    const deadline = Date.now() + (options?.timeoutMs ?? 5_000)
+    const bus = (member: string, signature: string, body: unknown[]): Promise<unknown[]> => {
+      const ms = deadline - Date.now()
+      return ms <= 0
+        ? Promise.reject(new DbusError('org.freedesktop.DBus.Error.NoReply', `${member} timed out`))
+        : this.sendCall({ ...DBUS_DAEMON, member, signature, body }, DBUS_DAEMON.destination, ms)
+    }
+    try {
+      return dbusString((await bus('GetNameOwner', 's', [name]))[0])
+    } catch (error) {
+      if (
+        options?.noAutoStart ||
+        !(error instanceof DbusError) ||
+        error.errorName !== 'org.freedesktop.DBus.Error.NameHasNoOwner'
+      ) {
+        throw error
+      }
+      await bus('StartServiceByName', 'su', [name, 0])
+      return dbusString((await bus('GetNameOwner', 's', [name]))[0])
+    }
+  }
+
+  async call(call: DbusCall): Promise<unknown[]> {
+    if (this.closedError) {
+      throw this.closedError
+    }
+    const timeoutMs = call.timeoutMs ?? 5_000
+    if (call.destination === DBUS_DAEMON.destination || call.destination.startsWith(':')) {
+      return this.sendCall(call, call.destination, timeoutMs)
+    }
+    const deadline = Date.now() + timeoutMs
+    const owner = await this.resolveOwner(call.destination, {
+      noAutoStart: call.noAutoStart,
+      timeoutMs
+    })
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      throw new DbusError('org.freedesktop.DBus.Error.NoReply', `${call.member} timed out`)
+    }
+    return this.sendCall({ ...call, destination: owner }, owner, remainingMs)
+  }
+
+  private sendCall(call: DbusCall, expectedSender: string, timeoutMs: number): Promise<unknown[]> {
     if (this.closedError) {
       return Promise.reject(this.closedError)
     }
@@ -222,8 +221,8 @@ export class DbusSessionConnection {
       const timer = setTimeout(() => {
         this.pending.delete(serial)
         reject(new DbusError('org.freedesktop.DBus.Error.NoReply', `${call.member} timed out`))
-      }, call.timeoutMs ?? 5_000)
-      this.pending.set(serial, { resolve, reject, timer })
+      }, timeoutMs)
+      this.pending.set(serial, { expectedSender, resolve, reject, timer })
       this.socket.write(message)
     })
   }
@@ -231,6 +230,15 @@ export class DbusSessionConnection {
   onSignal(listener: (message: DbusMessage) => void): () => void {
     this.signalListeners.add(listener)
     return () => this.signalListeners.delete(listener)
+  }
+
+  onClose(listener: (error: Error) => void): () => void {
+    if (this.closedError) {
+      listener(this.closedError)
+      return () => {}
+    }
+    this.closeListeners.add(listener)
+    return () => this.closeListeners.delete(listener)
   }
 
   close(): void {
@@ -269,16 +277,21 @@ export class DbusSessionConnection {
       }
       return
     }
-    // Only method returns and errors answer a pending call.
+    // Only method returns and errors answer a pending call, and only from the expected sender or bus daemon.
     if (message.type !== 2 && message.type !== 3) {
       return
     }
-    const pending =
-      message.replySerial === undefined ? undefined : this.pending.get(message.replySerial)
-    if (!pending || message.replySerial === undefined) {
+    const serial = message.replySerial
+    const pending = serial === undefined ? undefined : this.pending.get(serial)
+    if (
+      !pending ||
+      serial === undefined ||
+      (message.sender !== pending.expectedSender &&
+        !(message.type === 3 && message.sender === DBUS_DAEMON.destination))
+    ) {
       return
     }
-    this.pending.delete(message.replySerial)
+    this.pending.delete(serial)
     clearTimeout(pending.timer)
     if (message.type === 3) {
       const detail = typeof message.body[0] === 'string' ? message.body[0] : ''
@@ -300,5 +313,9 @@ export class DbusSessionConnection {
       pending.reject(error)
       this.pending.delete(serial)
     }
+    for (const listener of this.closeListeners) {
+      listener(error)
+    }
+    this.closeListeners.clear()
   }
 }
