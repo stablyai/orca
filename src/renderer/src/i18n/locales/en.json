@@ -24254,7 +24254,9 @@
           "autocompactBuffer": "Autocompact buffer",
           "compactBuffer": "Compact buffer",
           "freeSpace": "Free space"
-        }
+        },
+        "sessionCost": "Session cost",
+        "sessionTime": "Session time"
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copy Orca Session ID",
