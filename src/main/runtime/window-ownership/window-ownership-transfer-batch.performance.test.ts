@@ -30,13 +30,15 @@ const BATCH_SIZE = 25
 
 function makeLocalWorktree(i: number, isArchived = false): ResolvedWorktree {
   const id = `repo-local::/work/local-${i}`
+  const path = `/work/local-${i}`
+  const branch = `branch-${i}`
   return {
     id,
     repoId: 'repo-local',
     hostId: LOCAL_EXECUTION_HOST_ID,
-    path: `/work/local-${i}`,
+    path,
     head: '',
-    branch: `branch-${i}`,
+    branch,
     isBare: false,
     isMainWorktree: i === 0,
     displayName: `local-${i}`,
@@ -49,8 +51,12 @@ function makeLocalWorktree(i: number, isArchived = false): ResolvedWorktree {
     isPinned: false,
     sortOrder: i,
     lastActivityAt: 0,
-    instanceId: `inst-local-${i}`
-  } as ResolvedWorktree
+    instanceId: `inst-local-${i}`,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null,
+    git: { path, head: '', branch, isBare: false, isMainWorktree: i === 0 }
+  }
 }
 
 function makePairedRow(i: number) {
