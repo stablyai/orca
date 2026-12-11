@@ -163,7 +163,14 @@ const OPENCODE_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'export', description: 'Export the session in Terminal', opensInTerminal: true }
 ]
 
+const ANTIGRAVITY_COMMANDS: readonly SlashCommandSuggestion[] = [
+  { name: 'compact', description: 'Compact conversation context' },
+  { name: 'clear', description: 'Clear conversation context' },
+  { name: 'help', description: 'Show available commands' }
+]
+
 const COMMANDS_BY_AGENT: Partial<Record<AgentType, readonly SlashCommandSuggestion[]>> = {
+  antigravity: ANTIGRAVITY_COMMANDS,
   claude: [
     ...CLAUDE_COMMANDS,
     { name: 'resume', description: 'Resume a saved chat', opensInTerminal: true }

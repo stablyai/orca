@@ -23,8 +23,8 @@ export function withNativeChatOrcaCommands(
     const description = copy[name]
     if (description !== undefined) {
       rows = [
-        { name, description, orcaOwned: true },
-        ...rows.filter((command) => command.name !== name)
+        ...rows.filter((command) => command.name !== name),
+        { name, description, orcaOwned: true }
       ]
     }
   }
