@@ -36,16 +36,18 @@ async function openChat(
   if (!revealed.ok) {
     throw new AgentConversationRefusal(CODES.unavailable, revealed.refusal.message)
   }
-  if (focus) {
-    ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
-  }
+  // Moving the window is an effect on the user's screen, so a plugin that lost approval while the
+  // reveal ran must not do it.
+  ctx.plugin?.assertActive?.()
+  const focused =
+    focus && ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
   return {
     orcaSessionId,
     kind: 'chat',
     sessionId: revealed.sessionId,
     workspaceId: revealed.workspaceId,
     title: running.record.conversationName ?? null,
-    focused: focus
+    focused
   }
 }
 
@@ -61,6 +63,8 @@ async function openTerminalAgent(
       `Agent ${resolved.orcaSessionId} is a terminal agent with no open terminal to bring forward. If it is asleep, reopen its workspace in Orca first.`
     )
   }
+  // The status read above awaits; a plugin that lost approval meanwhile must not bring a pane forward.
+  ctx.plugin?.assertActive?.()
   const focused = await ctx.runtime.focusTerminal(place.terminalHandle, { navigateHost: focus })
   return {
     orcaSessionId: resolved.orcaSessionId,

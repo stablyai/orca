@@ -128,6 +128,8 @@ export async function revealStructuredAgentSession(
       )
     }
     const check = () => {
+      // Only the in-process plugin host sets `plugin`; every other caller passes straight through.
+      ctx.plugin?.assertActive?.()
       if (params.botLinkTarget) {
         assertBotLinkOpenAuthority(ctx.runtime, params.botLinkTarget, {
           sessionId: revealed.sessionId,
