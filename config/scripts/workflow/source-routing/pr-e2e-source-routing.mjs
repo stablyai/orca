@@ -66,6 +66,7 @@ const OLD_RELEASE_E2E_SPECS = new Set([
   'tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts',
   'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
   'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+  'tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts',
   'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
   'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
 ])

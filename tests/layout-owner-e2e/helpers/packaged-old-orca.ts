@@ -26,6 +26,7 @@ import {
 } from './packaged-old-orca-serve'
 
 export {
+  cleanPackagedInheritedEnv,
   collectCleanupFailures,
   launchPackagedServeHost,
   type PackagedServeHost

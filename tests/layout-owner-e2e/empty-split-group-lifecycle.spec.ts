@@ -496,6 +496,7 @@ test('app relaunch drops choosers, disk profile stays clean, and released-build 
       testInfo
     )
     app = downgrade.app
+    // Read the DOM directly because a packaged release exposes no window.__store.
     await expect
       .poll(
         () =>
