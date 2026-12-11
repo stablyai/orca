@@ -4,14 +4,7 @@ import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pul
 // REST check runs separate status/conclusion; gh pr checks combines them into one state.
 
 export function mapCheckRunRESTStatus(status: string): PRCheckDetail['status'] {
-  const s = status?.toLowerCase()
-  if (s === 'queued') {
-    return 'queued'
-  }
-  if (s === 'in_progress') {
-    return 'in_progress'
-  }
-  return 'completed'
+  return mapCheckStatus(status)
 }
 
 const conclusionMap: Record<string, PRCheckDetail['conclusion']> = {
