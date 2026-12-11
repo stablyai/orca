@@ -8,11 +8,17 @@ import type { ConnectionState } from '../transport/connection/connection-state'
 import { normalizeHostAppVersion } from '../host-descriptors/host-app-version'
 import { formatEndpoint } from './host-reachability'
 import { diagnoseConnection } from './connection-diagnostics-analysis'
+import type { Translate } from '../i18n/mobile-i18n'
 import { redactConnectionLogEntry, redactConnectionLogText } from './connection-log-redaction'
 import type { MobileRelayCredentialBundle } from '../host-credentials/mobile-relay-credential-bundle'
 
 const MAX_EVENT_LINE_BYTES = 2 * 1024
 const EVENT_TRUNCATION_MARKER = ' … [truncated]'
+
+const englishReportTranslate: Translate = (_key, fallback, options) =>
+  options
+    ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ''))
+    : fallback
 
 // Include endpoints, connection state, attempts, versions and lifecycle history in one shareable report.
 export function buildConnectionDiagnosticsReport(args: {
@@ -34,13 +40,16 @@ export function buildConnectionDiagnosticsReport(args: {
 }): string {
   const now = args.nowMs ?? Date.now()
   const entries = args.entries.map(redactConnectionLogEntry)
-  const diagnosis = diagnoseConnection({
-    endpoint: args.endpoint,
-    state: args.state,
-    activePath: args.activePath,
-    pendingPath: args.pendingPath,
-    entries
-  })
+  const diagnosis = diagnoseConnection(
+    {
+      endpoint: args.endpoint,
+      state: args.state,
+      activePath: args.activePath,
+      pendingPath: args.pendingPath,
+      entries
+    },
+    englishReportTranslate
+  )
   const lines: string[] = []
   lines.push('Orca Mobile connection diagnostics')
   lines.push(`Generated: ${new Date(now).toISOString()}`)
