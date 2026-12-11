@@ -18,6 +18,7 @@ import {
   SessionSearchVocabularyBudget
 } from './session-search-typo-repair'
 import { SessionSearchPostings, SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
+import { hasCjk } from '../storage/session-search-cjk'
 
 const RECENT_PAGE_ROWS = 512
 // Leave SQLite parameter capacity for filter values as well as session IDs.
@@ -27,6 +28,8 @@ const RECENT_SCAN_FACTOR = 20
 // BM25 column order: user, assistant, tool, identifiers.
 const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
 const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
+// CJK substring hits score only through their identifiers shadow.
+const CONVERSATION_CJK_WEIGHTS = '3.0, 2.0, 0.0, 1.0'
 
 // Keep SQL text stable for statement-cache reuse.
 const SESSION_COLUMN_LIST = (
@@ -69,8 +72,11 @@ export type Retrieved = {
   repairedTerms?: string[]
 }
 
-export function scopedWeights(scope: SessionSearchScope): string {
-  return scope === 'all' ? FULL_WEIGHTS : CONVERSATION_WEIGHTS
+export function scopedWeights(scope: SessionSearchScope, cjk: boolean): string {
+  if (scope === 'all') {
+    return FULL_WEIGHTS
+  }
+  return cjk ? CONVERSATION_CJK_WEIGHTS : CONVERSATION_WEIGHTS
 }
 
 export class SessionSearchRetrieval {
@@ -281,7 +287,7 @@ export class SessionSearchRetrieval {
     const ids = [...admitted.keys()]
     // Why: one range cursor retains BM25's corpus statistics across all admitted rows.
     const scores = this.db
-      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope)}) AS score
+      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope, hasCjk(expression))}) AS score
         FROM messages_fts WHERE messages_fts MATCH ?
         AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`)
       .iterate(scopedExpression(scope.scope, expression), Math.min(...ids), Math.max(...ids))

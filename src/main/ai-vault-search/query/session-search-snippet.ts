@@ -11,6 +11,7 @@ import {
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
+import { CJK_SHADOW_SEPARATOR, hasCjk } from '../storage/session-search-cjk'
 
 // Private markers avoid treating literal transcript brackets as highlights.
 const MARK_OPEN = '\uE000'
@@ -19,6 +20,11 @@ const MARK_CLOSE = '\uE001'
 const SNIPPET_TOKENS = 12
 // A single FTS5 token can exceed the snippet’s character budget.
 const SNIPPET_MAX_CHARS = 512
+const PROSE_CONTEXT_POINTS = 32
+const PROSE_WINDOW_POINTS = 140
+// Cursor plans are untrusted; bound the highlight alternation.
+const MAX_HIGHLIGHT_TERMS = 16
+const MAX_HIGHLIGHT_POINTS = 64
 
 export type SessionSearchSnippet = {
   text: string
@@ -65,6 +71,15 @@ export function sessionSearchSnippet(
     if (index === -1) {
       return EMPTY_SNIPPET
     }
+    // Only identifiers matched; on a CJK row that is spaced shadow letters, so show the prose.
+    const terms = routeTerms(plan, route)
+    const shadow = row.p3!
+    if (
+      index === 3 &&
+      (hasCjk(shadow) || shadow.includes(CJK_SHADOW_SEPARATOR) || terms.some(hasCjk))
+    ) {
+      return proseSnippet(db, scope, rowid, terms)
+    }
     const pieces = splitMarks(row[`c${index}`]!, row[`p${index}`]!)
     return pieces === null ? EMPTY_SNIPPET : renderSnippet(pieces)
   } catch {
@@ -78,6 +93,71 @@ function isSnippetRow(value: unknown): value is Record<string, string> {
     value !== null &&
     Object.values(value).every((column) => typeof column === 'string')
   )
+}
+
+function routeTerms(plan: SessionSearchQueryPlan, route: SessionSearchRoute): string[] {
+  return route.endsWith('phrase') || route.endsWith('and') ? plan.phrase : plan.body
+}
+
+/** Highlight query terms in the row's prose; fall back to its opening so a hit is never blank. */
+function proseSnippet(
+  db: SyncDatabase,
+  scope: SessionSearchScope,
+  rowid: number,
+  terms: readonly string[]
+): SessionSearchSnippet {
+  const row = db
+    .prepare('SELECT user_text, assistant_text, tool_text FROM messages_fts WHERE rowid = ?')
+    .get(rowid)
+  const columns = [row?.user_text, row?.assistant_text, scope === 'all' ? row?.tool_text : null]
+  const prose = columns.find((text): text is string => typeof text === 'string' && text !== '')
+  if (prose === undefined) {
+    return EMPTY_SNIPPET
+  }
+  const text = prose.normalize('NFC')
+  const highlights = [
+    ...new Set(
+      terms.map((term) =>
+        [...term.normalize('NFC').replaceAll(CJK_SHADOW_SEPARATOR, '')]
+          .slice(0, MAX_HIGHLIGHT_POINTS)
+          .join('')
+      )
+    )
+  ]
+    .filter((term) => term !== '')
+    .sort((left, right) => right.length - left.length)
+    .slice(0, MAX_HIGHLIGHT_TERMS)
+  const matches =
+    highlights.length === 0
+      ? []
+      : [...text.matchAll(new RegExp(highlights.map(escapeRegExp).join('|'), 'giu'))]
+  const first = matches[0]?.index ?? 0
+  // Count code points so astral CJK letters are never split.
+  const start =
+    first - Array.from(text.slice(0, first)).slice(-PROSE_CONTEXT_POINTS).join('').length
+  const end = start + Array.from(text.slice(start)).slice(0, PROSE_WINDOW_POINTS).join('').length
+  const pieces: SnippetPiece[] = [{ kind: 'text', value: start > 0 ? '…' : '' }]
+  let at = start
+  for (const match of matches) {
+    const matchEnd = match.index + match[0].length
+    if (match.index < at || matchEnd > end) {
+      continue
+    }
+    pieces.push(
+      { kind: 'text', value: text.slice(at, match.index) },
+      { kind: 'mark', value: MARK_OPEN },
+      { kind: 'text', value: match[0] },
+      { kind: 'mark', value: MARK_CLOSE }
+    )
+    at = matchEnd
+  }
+  pieces.push({ kind: 'text', value: text.slice(at, end) + (end < text.length ? '…' : '') })
+  return renderSnippet(pieces)
+}
+
+// `-` and `/` stay unescaped: the u flag rejects identity escapes outside a class.
+function escapeRegExp(term: string): string {
+  return term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function routeExpression(plan: SessionSearchQueryPlan, route: SessionSearchRoute): string {
