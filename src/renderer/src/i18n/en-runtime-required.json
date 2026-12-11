@@ -3526,7 +3526,11 @@
         },
         "done": {
           "failedLine_one": "{{count}} couldn't be deleted.",
-          "failedLine_other": "{{count}} couldn't be deleted."
+          "failedLine_other": "{{count}} couldn't be deleted.",
+          "singleTitleWithKept_one": "Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout",
+          "singleTitleWithKept_other": "Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts",
+          "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
+          "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts"
         },
         "footer": {
           "delete_one": "Delete {{count}} workspace",
@@ -4426,6 +4430,16 @@
     }
   },
   "workspaceCleanup": {
+    "removal": {
+      "toast": {
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more"
+      }
+    },
     "setup": {
       "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>."
     }

@@ -1,3 +1,4 @@
+import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -68,6 +69,8 @@ export type AgentSessionAcquisition = {
   acquisitionGeneration: string
   /** The account home this child launched under, when its launch follows the selection. */
   accountHome?: AgentSessionAccountHome
+  /** A kept agent was reattached: it still runs under the account of its own launch. */
+  reattached?: true
   /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
   movedAccountHome?: AgentSessionAccountHome
   /** Which saved account this child launched on, when the home alone can't say (see
@@ -190,6 +193,15 @@ export type StructuredAgentSessionSetOptionInput = {
   signal?: AbortSignal
 }
 
+export type StructuredAgentSessionMcpApps = {
+  callTool(
+    sessionId: string,
+    /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
+    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+  ): Promise<McpAppToolResult>
+  readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
+}
+
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
@@ -197,6 +209,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     record: AgentSessionRecord,
     operation: AgentSessionMcpOperation
   ): Promise<AgentSessionMcpResult>
+  /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
+  mcpApps?: StructuredAgentSessionMcpApps
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {

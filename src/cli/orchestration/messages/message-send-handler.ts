@@ -57,10 +57,13 @@ function rejectLifecycleGroupRecipient(type: string | undefined, to: string): vo
 export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
   'orchestration send': async (ctx) => {
     const { flags, client, cwd, json } = ctx
-    // An empty --type/--to/--chat/--on/--on-client must fail, not fall back to the host default: status, the caller's own Run, the Home Chat, this Orca.
+    // An empty --type/--to/--chat/--item/--run/--thread-id/--on/--on-client must fail, not fall back to the host default: status, the caller's own Run, the Home Chat, this Orca.
     const type = getPresentStringFlag(flags, 'type')
     const toFlag = getPresentStringFlag(flags, 'to')
     const chat = getPresentStringFlag(flags, 'chat')
+    const item = getPresentStringFlag(flags, 'item')
+    const run = getPresentStringFlag(flags, 'run')
+    const threadId = getPresentStringFlag(flags, 'thread-id')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
@@ -117,17 +120,17 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       from,
       to,
       chat,
-      item: getOptionalStringFlag(flags, 'item'),
+      item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...attachedFiles(flags, cwd),
-      run: getOptionalStringFlag(flags, 'run'),
+      run,
       on,
       onClient,
       subject: getRequiredStringFlag(flags, 'subject'),
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
-      threadId: getOptionalStringFlag(flags, 'thread-id'),
+      threadId,
       payload: getOptionalStructuredMessagePayload(flags),
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:

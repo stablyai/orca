@@ -24,6 +24,7 @@ import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-up
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
+  createBotTurnEndWait,
   launchedBotTurnGiven,
   rewoundBotTurnFiles
 } from './bot-turn-given'
@@ -38,7 +39,7 @@ import {
 import { readBotHomeFiles } from './bot-preamble'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
-import { readdGuard } from './bot-memory-readd-guard'
+import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -63,7 +64,7 @@ export function createBotTurnContext(
   /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates. */
   record: Pick<
     BotMemoryRecord,
-    'started' | 'version' | 'changedBesides' | 'after' | 'noted' | 'history'
+    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   > = createBotMemoryRecord(fs),
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
   /** What the bot's other chats did lately, as this turn's message may hear of it. */
@@ -74,11 +75,13 @@ export function createBotTurnContext(
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null
+  currentBotName: (botId: string) => string | null = () => null,
+  turnEndWaitMs?: number
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
+  const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const update = (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>): void => {
     const entry = given.get(sessionId)
     if (entry) {
@@ -100,6 +103,9 @@ export function createBotTurnContext(
   }
   return {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+      if (!resumed) {
+        turnEnd.clear(sessionId)
+      }
       record.started(botId, files.memory)
       given.set(
         sessionId,
@@ -139,7 +145,7 @@ export function createBotTurnContext(
       return entry ? botLaunchedInstructions(entry.orcaRules) : null
     },
     launchUpdate: async (sessionId, message, held) => {
-      const stored = given.get(sessionId)
+      const stored = await turnEnd.stored(sessionId)
       if (!stored) {
         return null
       }
@@ -171,7 +177,7 @@ export function createBotTurnContext(
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
-      const stored = given.get(sessionId)
+      const stored = await turnEnd.stored(sessionId)
       if (!stored) {
         return null
       }
@@ -227,7 +233,7 @@ export function createBotTurnContext(
       }
       const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null })
-      void record
+      const done = record
         .after(
           entry.botId,
           async (recorded) => {
@@ -262,7 +268,10 @@ export function createBotTurnContext(
             }
             // Not known yet: everything in the file is new.
             const before = recorded ?? ''
-            const keepOut = await readdGuard(fs, entry, record, turn)
+            const from = receiptAtStart?.version ?? entry.memoryRecord
+            const guard = await readdGuard(fs, entry, record, turn)
+            const keepOut =
+              recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
             const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
             await writeBotTurnMemoryReceipt(
               {
@@ -329,6 +338,7 @@ export function createBotTurnContext(
           sessionId
         )
         .catch(() => {})
+      turnEnd.track(sessionId, done)
     }
   }
 }

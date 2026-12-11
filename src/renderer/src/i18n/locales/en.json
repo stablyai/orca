@@ -609,21 +609,9 @@
         "importedCount_other": "Imported {{countLabel}} cookies",
         "reload": "Reload"
       },
-      "routedPage": {
-        "label": "Browsers on this device",
-        "destination": "Imports into the browser for {{host}}.",
-        "hostAgents": "Agents on {{host}} can use these sign-ins, but can’t read the cookies."
-      },
       "sshPage": {
         "stored": "Stored in the browser for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
-      },
-      "picker": {
-        "menuItem": "Import Cookies…",
-        "search": "Search profiles",
-        "lastUsed": "Last used",
-        "noMatches": "No matches",
-        "googleNote": "Google logins aren’t imported"
       }
     },
     "passwords": {
@@ -2261,6 +2249,10 @@
         "terminalDaemon": "Terminal background process"
       },
       "retry": "Retry",
+      "backgroundService": {
+        "unitsNotFound": "Planned service units could not be found again; not reporting them removed",
+        "directoryChanged": "Service unit directory changed since planning ({{expectedDirectory}} -> {{actualDirectory}}); nothing was removed"
+      },
       "hookTargets": {
         "agents_one": "1 agent",
         "agents_other": "{{count}} agents",
@@ -3509,6 +3501,12 @@
       },
       "remotePairingCopy": {
         "invalidInput": "Enter an Orca access link or bare pairing code.",
+        "extraTextOrQuotes": "Remove surrounding quotes or extra text around the orca://pair?... link.",
+        "whitespaceInCode": "This pairing code contains spaces or line breaks. Copy it as a single unbroken line.",
+        "incompleteCode": "This pairing code looks incomplete or cut off. Copy the full link and try again.",
+        "expiredLink": "This access link has expired. Generate a new link on the other host.",
+        "unsupportedVersion": "This access link uses an unsupported version. Update Orca on both devices and generate a new link.",
+        "incompatiblePayload": "This access link is invalid or incompatible with this version of Orca. Generate a new link on the other host.",
         "mobileOnly": "This link grants mobile-only access. Generate a link for another Orca client.",
         "invalidDestination": "This access link contains an invalid destination.",
         "unsupportedDestination": "This access link contains an unsupported destination.",
@@ -4364,10 +4362,6 @@
         "noHostsMatch": "No hosts match.",
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google logins aren't imported",
-        "description": "Sign in to Google directly in Orca."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex is still signed in as {{value0}}",
@@ -6051,7 +6045,6 @@
             "74f6c16279": "Back"
           },
           "backgroundRemoval": {
-            "failed": "Workspaces not removed: {{value0}}",
             "error": "Workspace cleanup failed",
             "skippedAncestor": "Skipped because a nested workspace could not be removed.",
             "timedOut": "Removing {{value0}} is taking longer than expected. It will keep running in the background.",
@@ -20246,7 +20239,6 @@
             "a771c2b6c8": "Browser Settings…",
             "ed8f54509d": "Default",
             "e5d31de1a9": "Viewport Size",
-            "56f94f4ffa": "From File…",
             "cf7cdc67ef": "New Profile…",
             "7b838540c7": "Browser menu",
             "a7a86702b3": "Created and switched to {{value0}} profile",
@@ -21610,10 +21602,6 @@
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Browsers on {{value0}}",
-        "remoteNoteRemoteStorage": "Imports read browsers on {{value0}}. Cookies are stored on that machine, and a permission prompt may appear on its screen."
       },
       "native": {
         "chat": {
@@ -23902,6 +23890,22 @@
           "alreadyRedeemed": "That reset credit was already used."
         }
       },
+      "mcpApp": {
+        "closed": "The {{server}} app was closed",
+        "confirmRun": "Run",
+        "confirmSubtitle": "Your agent doesn't ask before running tools an app calls.",
+        "confirmTitle": "Let the {{server}} app run {{tool}}?",
+        "exitFullscreen": "Exit full screen",
+        "loading": "Loading the {{server}} app",
+        "messageSend": "Send",
+        "messageTitle": "Send this message from the {{server}} app?",
+        "messageTrust": "Don't ask again for this app in this chat",
+        "retry": "Try again",
+        "show": "Show app",
+        "stopped": "The {{server}} app stopped",
+        "title": "{{server}} app",
+        "unavailable": "The {{server}} app is unavailable"
+      },
       "mcp": {
         "title": "MCP servers",
         "close": "Close",
@@ -24881,7 +24885,11 @@
           "failedLine_one": "{{count}} couldn't be deleted.",
           "failedLine_other": "{{count}} couldn't be deleted.",
           "title": "Deleted {{deleted}} of {{total}} workspaces",
+          "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
+          "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts",
           "singleTitle": "Deleted {{deleted}} of {{total}} workspace",
+          "singleTitleWithKept_one": "Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout",
+          "singleTitleWithKept_other": "Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts",
           "button": "Done"
         },
         "deleting": {
@@ -24892,6 +24900,7 @@
           "statusDeleted": "Deleted",
           "statusDeleting": "Deleting…",
           "statusFailed": "Couldn't delete",
+          "statusKept": "Folder kept",
           "statusWaiting": "Waiting",
           "unconfirmed": "Couldn't confirm this was deleted. Refresh to check."
         }
@@ -25437,7 +25446,7 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "keepIgnoredFilesDescription": "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
           "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
         },
@@ -34103,7 +34112,28 @@
     },
     "removal": {
       "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
-      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+      "toast": {
+        "failedSingle": "Couldn't remove \"{{name}}\"",
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more",
+        "details": "Details",
+        "reason": {
+          "uncommittedChanges": "Uncommitted changes",
+          "lockedByGit": "Locked by Git",
+          "agentRunning": "Agent is running",
+          "gitStatusUnavailable": "Couldn't check Git status",
+          "changedSinceConfirmation": "Changed since confirmation",
+          "nestedWorkspaceFailed": "Nested workspace couldn't be removed",
+          "workspaceMissing": "Workspace no longer exists",
+          "forceNeedsApproval": "Needs confirmation before force delete",
+          "hostOwnerUnclear": "Host owner unclear",
+          "removalFailed": "Removal failed"
+        }
+      }
     }
   },
   "hosts": {
