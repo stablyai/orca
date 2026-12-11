@@ -4,6 +4,7 @@ import {
   BotGroupTurnRows,
   BotGroupSend,
   BotGroupReparent,
+  BotGroupCorrect,
   BotGroupUpdate,
   BotGroupStop,
   BotGroupDelete,
@@ -11,6 +12,8 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
+import { correctBotGroupMessage } from '../../../bots/bot-group-correction'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
@@ -129,10 +132,12 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupSend,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      const authenticOwner = isHumanGroupOwner(context)
       return {
         message: await runtimeBotGroups(context.runtime).send(params, {
           local: context.caller?.kind === 'desktop',
-          autoRoute: isHumanGroupOwner(context)
+          autoRoute: authenticOwner,
+          authenticOwner
         })
       }
     }
@@ -150,6 +155,19 @@ export const BOT_GROUP_METHODS = [
       runtime.bots.assertEnabled()
       await runtimeBotGroups(runtime).reparent(params)
       return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.correct',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupCorrect,
+    handler: (params, { caller, callerScope, runtime }) => {
+      if (!isAgentRpcCaller(caller) || callerScope?.kind === 'bot-share') {
+        throw new Error('Room corrections require a verified member serving the owner’s message.')
+      }
+      runtime.bots.assertEnabled()
+      return correctBotGroupMessage(runtimeBotGroups(runtime), params)
     }
   }),
   defineMethod({

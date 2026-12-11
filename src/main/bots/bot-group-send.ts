@@ -25,6 +25,7 @@ export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
   autoRoute?: boolean
+  authenticOwner?: boolean
 }
 
 export async function sendBotGroupMessage(
@@ -103,6 +104,7 @@ export async function sendBotGroupMessage(
       groupId: group.id,
       ...(input.threadId ? { threadId: input.threadId } : {}),
       author: { kind: 'owner' },
+      ...(options.authenticOwner ? { ownerInput: { replyTo: input.displayPlacement } } : {}),
       text: input.text,
       ...(images.length > 0 ? { images } : {}),
       ...(input.displayPlacement ? { displayPlacement: input.displayPlacement } : {})

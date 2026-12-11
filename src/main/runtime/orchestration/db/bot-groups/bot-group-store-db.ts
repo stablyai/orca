@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/bots/bot-group-schema'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
 import {
+  BOT_GROUP_KEPT_FIELDS,
   keepBotGroupFieldTrigger,
   withoutClearedRoster
 } from '../../../../bots/bot-group-store-tables'
@@ -47,17 +48,6 @@ import { setBotGroupDisplayPlacement } from './bot-group-display-placement-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
-
-const KEPT_FIELDS = [
-  ['bot_groups', 'remoteMembers'],
-  ['bot_groups', 'autoRouting'],
-  ['bot_group_messages', 'images'],
-  ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp'],
-  ['bot_group_messages', 'displayPlacement'],
-  ['bot_group_messages', 'reportOperationId'],
-  ['bot_group_messages', 'routing']
-] as const
 
 function indexRemoteAsks(conn: OrchestrationDbConnection): boolean {
   conn.db.exec('SAVEPOINT bot_group_remote_asks')
@@ -120,7 +110,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
   ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
-  for (const [table, field] of KEPT_FIELDS) {
+  for (const [table, field] of BOT_GROUP_KEPT_FIELDS) {
     this.db.exec(keepBotGroupFieldTrigger(table, field))
   }
   return indexRemoteAsks(this)

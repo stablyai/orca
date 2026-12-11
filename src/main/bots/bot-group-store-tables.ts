@@ -9,10 +9,21 @@ import type { BotGroup } from '../../shared/bots/bot-group'
  * roster, the remote answers and the image refs. The database keeps them, so the trigger runs in
  * whichever build writes. A build that knows a field clears it by writing an empty list.
  */
-const KEPT_FIELDS = [
+const LEGACY_KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks']
+] as const
+
+export const BOT_GROUP_KEPT_FIELDS = [
+  ...LEGACY_KEPT_FIELDS,
+  ['bot_groups', 'autoRouting'],
+  ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'displayPlacement'],
+  ['bot_group_messages', 'ownerInput'],
+  ['bot_group_messages', 'topicTakeover'],
+  ['bot_group_messages', 'reportOperationId'],
+  ['bot_group_messages', 'routing']
 ] as const
 
 export function keepBotGroupFieldTrigger(table: string, field: string): string {
@@ -97,7 +108,7 @@ export function createBotGroupTables(db: Database): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
-  for (const [table, field] of KEPT_FIELDS) {
+  for (const [table, field] of LEGACY_KEPT_FIELDS) {
     db.exec(keepBotGroupFieldTrigger(table, field))
   }
   return indexRemoteAsks(db)

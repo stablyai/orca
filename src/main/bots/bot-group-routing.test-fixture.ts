@@ -34,6 +34,7 @@ import type { StructuredAgentSessionEventSink } from '../native-chat/agent-sessi
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
+import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatch/dispatcher-stream-options'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { runtimeBotGroups } from './bot-group-runtime'
@@ -185,10 +186,14 @@ export async function setup(
     await attach(sessionId)
   }
   current.groups.store.put({ ...room, ...overrides })
-  const call = (method: string, params: Record<string, unknown>) =>
+  const call = (
+    method: string,
+    params: Record<string, unknown>,
+    options: RpcDispatchStreamingOptions = {}
+  ) =>
     current.dispatcher.dispatch(
       { id: randomUUID(), authToken: '', method: `bots.groups.${method}`, params },
-      { caller: DESKTOP_RPC_CALLER }
+      { caller: DESKTOP_RPC_CALLER, ...options }
     )
   const ok = async (method: string, params: Record<string, unknown>) => {
     const response = await call(method, params)

@@ -14,7 +14,7 @@ export async function addressedBotGroupReportRecipients(
     return []
   }
   const author = message.author.id
-  const text = blankReportQuotes(
+  const text = blankBotGroupReportQuotes(
     blankBotGroupReplyReferences(await blankBotGroupMarkdown(message.text))
   )
   return roster
@@ -52,7 +52,7 @@ function isApostrophe(characters: readonly string[], index: number): boolean {
   return WORD_CHARACTER.test(characters[nextWord] ?? '')
 }
 
-function blankReportQuotes(text: string): string {
+export function blankBotGroupReportQuotes(text: string): string {
   const characters = [...text]
   for (let start = 0; start < characters.length; start++) {
     const opener = characters[start]

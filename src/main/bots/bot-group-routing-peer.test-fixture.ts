@@ -44,6 +44,20 @@ export async function setupPairedRouting() {
     method: string,
     params: unknown
   ) => {
+    if (method === 'bots.roster') {
+      return {
+        bots: [
+          {
+            id: peerBot.id,
+            name: peerBot.name,
+            agent: peerBot.agent,
+            paused: peerBot.paused,
+            specialty: null,
+            linked: []
+          }
+        ]
+      }
+    }
     if (method === 'status.get') {
       return {
         capabilities: [
@@ -95,6 +109,7 @@ export async function setupPairedRouting() {
     },
     {
       readMachineName: () => 'Local machine',
+      listOrchestrationWorkerServers: async () => [{ environmentId, name: 'Release box' }],
       resolveOrchestrationWorkerServer: async () => ({
         environmentId,
         name: 'Release box',

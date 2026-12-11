@@ -770,6 +770,7 @@
     "bots.discord.unlink",
     "bots.github.setDefaultBot",
     "bots.github.unlink",
+    "bots.groups.correct",
     "bots.groups.create",
     "bots.groups.delete",
     "bots.groups.list",

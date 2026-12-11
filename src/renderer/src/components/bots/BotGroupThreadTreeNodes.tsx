@@ -59,7 +59,7 @@ export type TreeRenderContext = {
 }
 
 export const HIGHLIGHT_RING_CLASS =
-  'rounded-xl bg-primary/[0.07] ring-1 ring-primary/45 px-2 py-1.5 -mx-1.5 transition-colors duration-300 motion-reduce:transition-none'
+  'rounded-xl bg-primary/[0.07] ring-1 ring-inset ring-primary/45 px-2 py-1.5 transition-colors duration-300 motion-reduce:transition-none'
 
 function PeerMetaBadge({ message }: { message: BotGroupMessage }): React.JSX.Element | null {
   const t = useTranslate()

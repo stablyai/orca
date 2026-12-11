@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { RemoteComputerRefusal, refusedAsk } from './bot-group-remote-refusal'
 import type { z } from 'zod'
@@ -162,7 +163,7 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
       throw new BotFailureError('groupPeerTooOld', { host: name })
     }
     // Only no answer at all may clear by itself; an unpaired computer or a refusal won't.
-    throw new RemoteComputerRefusal(name, text(error), isRemoteServerUnreachable(error))
+    throw new RemoteComputerRefusal(name, errorMessage(error), isRemoteServerUnreachable(error))
   }
 }
 
@@ -221,7 +222,10 @@ export async function deliverRemoteAsks(
           })
           try {
             for (const ask of computerAsks) {
-              if (message.reportOperationId && !routedAskStillOwed(groups, message, ask)) {
+              if (
+                (message.reportOperationId || message.topicTakeover) &&
+                !routedAskStillOwed(groups, message, ask)
+              ) {
                 continue
               }
               try {
@@ -240,7 +244,7 @@ export async function deliverRemoteAsks(
               } catch (error) {
                 await settleAsk(groups, message, ask.requestId, {
                   state: refusedBeforeAdmission(error) ? 'failed' : 'unknown',
-                  error: text(error)
+                  error: errorMessage(error)
                 })
               }
             }
@@ -297,10 +301,6 @@ function refusedBeforeAdmission(error: unknown): boolean {
       ? data.effectsApplied
       : undefined
   return effectsApplied === false || REFUSED_BEFORE_ADMISSION.has(error.code)
-}
-
-function text(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** Writes one ask's delivery outcome on the current post, in the room's queue. It never replaces

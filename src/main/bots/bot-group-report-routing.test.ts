@@ -203,6 +203,7 @@ it('invites explicitly addressed local and paired members once across a lost ack
   expect(host.deliveries[1]?.body).toMatchObject({ from: { kind: 'agent' } })
   const writer = await host.waitForDelivery(host.deliveries[1].clientMessageId)
   await finishReport(host, writer, '@Scout The signed bundle is verified.')
+  await eventually(() => expect(host.groups.deliveries.size).toBe(0))
   host.restart()
   await host.settle(id)
   replyFirst.resolve()

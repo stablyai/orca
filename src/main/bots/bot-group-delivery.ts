@@ -115,6 +115,10 @@ export async function deliverTurn(
       botName: turn.botName,
       roomName: groups.store.get(message.groupId).name,
       context,
+      correctionReferences:
+        original === message && original.ownerInput
+          ? groups.store.roomMessages(message.groupId, message.threadId, 12, message.sequence)
+          : undefined,
       run
     })
     const outcome = await sendAgentTurn({

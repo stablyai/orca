@@ -26,6 +26,7 @@ export {
   BotGroupReorder,
   BotGroupSend,
   BotGroupReparent,
+  BotGroupCorrect,
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,

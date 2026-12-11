@@ -83,6 +83,16 @@ export const BotGroupReparent = lazyZodSchema(() =>
   Room.extend({ messageId: z.string().min(1), displayPlacement: BotGroupDisplayPlacementSchema })
 )
 
+export const BotGroupCorrect = lazyZodSchema(() =>
+  z.strictObject({
+    sessionId: z.string().min(1).max(256),
+    sessionProof: z.string().min(1).max(512),
+    ownerMessageId: z.string().min(1),
+    groupId: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional()
+  })
+)
+
 export const BotGroupStop = lazyZodSchema(() =>
   Room.extend({ botId: z.string().min(1).optional() })
 )
