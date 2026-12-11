@@ -1056,7 +1056,7 @@
 1 src/main/rate-limits/service/service-target-usage-read.ts # the same sync Codex state-db read the poller already does, reached only when the WSL HTTP read fails; bounded by the renderer TTL and Retry-After
 2 src/main/remote-policies/release-asset-policy-live-update.ts
 4 src/main/ripgrep/bundled-ripgrep-path.ts
-1 src/main/ripgrep/bundled-ripgrep-spawn.ts
+2 src/main/ripgrep/bundled-ripgrep-spawn.ts # resolveCommand is the WSL routing check wslAwareSpawn already ran for this launch
 1 src/main/ripgrep/bundled-ripgrep-text-search.ts
 2 src/main/runtime/agent-senders/agent-sender-principals.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 3 src/main/runtime/agent-senders/agent-sender-refresh-gate.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
