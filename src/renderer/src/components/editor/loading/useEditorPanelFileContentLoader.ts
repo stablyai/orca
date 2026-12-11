@@ -9,7 +9,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
 import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
-import { assertReadOnlyRawTextFits } from '../../../../../shared/editor/notebooks/notebook-size-limits'
+import { assertRawTextFits } from '../../../../../shared/editor/notebooks/notebook-size-limits'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
@@ -233,7 +233,7 @@ export function useEditorPanelFileContentLoader({
         if (!requestCurrent()) {
           return
         }
-        assertReadOnlyRawTextFits(result, restoredOpenFile?.readOnly)
+        assertRawTextFits(result, !restoredOpenFile || restoredOpenFile.readOnly)
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
           throw new Error(
             translate(

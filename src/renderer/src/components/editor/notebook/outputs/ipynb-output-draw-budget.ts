@@ -7,7 +7,7 @@ function drawnChars(output: IpynbOutput): number {
     return output.text.length
   }
   if (output.kind === 'error') {
-    return (output.traceback || output.message).length
+    return (output.traceback || `${output.name}: ${output.message}`).length
   }
   const item = output.items.find((candidate) => isRenderableMime(candidate.mime))
   return item ? ipynbOutputItemText(item.mime, item.value).length : 0
