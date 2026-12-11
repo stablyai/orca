@@ -34,6 +34,7 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   'profile-v2',
   'themes',
   'prompts',
+  '.env',
   CODEX_BUNDLED_MARKETPLACES_ENTRY,
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY
 ] as const
@@ -94,7 +95,7 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
 
-export function syncCodexGlobalInstructionsIntoManagedHome({
+export function syncCodexGlobalFilesIntoManagedHome({
   systemHomePath,
   managedHomePath
 }: {
@@ -102,10 +103,12 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
   managedHomePath: string
 }): void {
   mkdirSync(managedHomePath, { recursive: true })
-  // WSL cannot resolve host-side UNC symlink targets; copy instructions into its runtime home.
-  linkSystemCodexResource(systemHomePath, managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
-    preferCopy: true
-  })
+  for (const entryName of [CODEX_GLOBAL_INSTRUCTIONS_ENTRY, '.env']) {
+    // WSL needs materialized instructions, but credentials must remain linked inside the distro.
+    linkSystemCodexResource(systemHomePath, managedHomePath, entryName, {
+      preferCopy: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+    })
+  }
 }
 
 function linkSystemCodexResource(
@@ -114,6 +117,7 @@ function linkSystemCodexResource(
   entryName: string,
   { preferCopy = false }: { preferCopy?: boolean } = {}
 ): void {
+  const allowCopy = entryName !== '.env'
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
@@ -121,13 +125,19 @@ function linkSystemCodexResource(
   if (sourceObservation.kind === 'indeterminate') {
     return
   }
-  if (sourceObservation.kind === 'absent') {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
-    return
-  }
-  if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY && !sourceObservation.value.isFile()) {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
-    console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+  const invalidFile =
+    sourceObservation.kind === 'present' &&
+    (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY || !allowCopy) &&
+    !sourceObservation.value.isFile()
+  if (sourceObservation.kind === 'absent' || invalidFile) {
+    if (allowCopy) {
+      removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
+    } else {
+      removeSymlinkedResourceIfOwned(targetPath, sourcePath)
+    }
+    if (invalidFile) {
+      console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+    }
     return
   }
 
@@ -143,6 +153,7 @@ function linkSystemCodexResource(
     return
   }
   const shouldRefreshFallbackCopy =
+    allowCopy &&
     targetObservation.kind === 'present' &&
     targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)
   if (targetObservation.kind === 'present' && !shouldRefreshFallbackCopy) {
@@ -175,6 +186,10 @@ function linkSystemCodexResource(
     )
     clearCopiedResourceMarker(managedHomePath, entryName)
   } catch (error) {
+    if (!allowCopy) {
+      console.warn('[codex-home] Failed to link system Codex resource:', entryName)
+      return
+    }
     // Windows may reject file symlinks; mark fallback copies so sync never replaces user-owned resources.
     copySystemCodexResourceAsOwnedFallback(
       sourcePath,
