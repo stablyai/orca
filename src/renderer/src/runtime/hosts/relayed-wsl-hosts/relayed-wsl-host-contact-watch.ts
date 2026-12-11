@@ -1,0 +1,35 @@
+// A paired machine's host list is current only while this window stays in contact with it: a host
+// can stop idle while the window is away. On losing contact its hosts stop being followed; on
+// regaining it the list is read again (a read of the machine itself, which never wakes a host)
+// before anything automatic reaches them, so a reconnect never wakes an idle-stopped host (E9).
+import {
+  markRelayedWslMachineUnverified,
+  readRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+
+export function watchRelayedWslMachineContact(deps: {
+  machineConnected: (pairedEnvironmentId: string) => boolean
+  subscribe: (listener: () => void) => () => void
+  relist: () => void
+}): () => void {
+  const connected = new Map<string, boolean>()
+  const check = (): void => {
+    let regained = false
+    const machines = new Set(readRelayedWslHosts().map((host) => host.pairedEnvironmentId))
+    for (const machine of machines) {
+      const now = deps.machineConnected(machine)
+      const before = connected.get(machine)
+      connected.set(machine, now)
+      if (before === true && !now) {
+        markRelayedWslMachineUnverified(machine)
+      } else if (before === false && now) {
+        regained = true
+      }
+    }
+    if (regained) {
+      deps.relist()
+    }
+  }
+  check()
+  return deps.subscribe(check)
+}

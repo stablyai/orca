@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   loadableRelayedWslHostIds,
+  noteRelayedWslMachinesListed,
   relayedWslHostOf,
   setRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -70,6 +71,9 @@ export class RelayedWslHostCatalog {
         }
       }
       this.byMachine = next
+      noteRelayedWslMachinesListed(
+        machines.flatMap((machine) => (machine.hosts ? [machine.pairedEnvironmentId] : []))
+      )
     }
     const views = [...this.byMachine.values()].flat()
     this.publish(views, [...this.byMachine.keys()])
@@ -109,6 +113,11 @@ const catalog = new RelayedWslHostCatalog(
 
 export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]> {
   return catalog.refresh()
+}
+
+/** A list read started after this call, never one already out (e.g. sent while a machine was away). */
+export function refreshRelayedWslHostsFresh(): Promise<readonly RelayedWslHostView[]> {
+  return catalog.refreshFresh()
 }
 
 // The listing each host was last re-read for. Every read publishes a new list, so the key is what

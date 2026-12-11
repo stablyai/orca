@@ -14,6 +14,37 @@ let answeredMachines: ReadonlySet<string> = new Set()
 let answeredMachinesKey = ''
 
 const listeners = new Set<() => void>()
+// Machines whose contact dropped since they last answered a list: what they listed may be out of
+// date (a host may have stopped idle meanwhile), so nothing automatic follows their hosts until a
+// fresh list answers (E9).
+let unverifiedMachines: ReadonlySet<string> = new Set()
+
+function republish(): void {
+  views = new Map(views)
+  listeners.forEach((listener) => listener())
+}
+
+/** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
+export function markRelayedWslMachineUnverified(pairedEnvironmentId: string): void {
+  if (!unverifiedMachines.has(pairedEnvironmentId)) {
+    unverifiedMachines = new Set([...unverifiedMachines, pairedEnvironmentId])
+    republish()
+  }
+}
+
+/** These machines just answered a host list: theirs is current again. */
+export function noteRelayedWslMachinesListed(pairedEnvironmentIds: readonly string[]): void {
+  const next = new Set(unverifiedMachines)
+  pairedEnvironmentIds.forEach((id) => next.delete(id))
+  if (next.size !== unverifiedMachines.size) {
+    unverifiedMachines = next
+    republish()
+  }
+}
+
+export function isRelayedWslMachineUnverified(pairedEnvironmentId: string): boolean {
+  return unverifiedMachines.has(pairedEnvironmentId)
+}
 
 export function setRelayedWslHosts(
   next: readonly RelayedWslHostView[],
@@ -67,7 +98,11 @@ export function isLoadableRelayedWslHost(host: RelayedWslHostView): boolean {
 /** Whether nothing but a person's call may reach it: streams and bot reads open on their own, so
  *  they follow only a host that is loadable and awake, never one its machine stopped idle (E9). */
 export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
-  return isLoadableRelayedWslHost(host) && !host.idle
+  return (
+    isLoadableRelayedWslHost(host) &&
+    !host.idle &&
+    !unverifiedMachines.has(host.pairedEnvironmentId)
+  )
 }
 
 /** The relayed hosts anything automatic may read: never one its machine stopped idle (E9). */
