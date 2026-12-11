@@ -20,7 +20,7 @@ import { structuralValuesEqual } from '../../../../../shared/collections/structu
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
-import { BotItemWorkLinks } from './BotItemWorkLinks'
+import { BotItemRowWorkLinks } from './BotItemWorkLinks'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
@@ -29,6 +29,8 @@ import { botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
   item: BotItem
+  /** Its owner, whose folder and host its card's PRs are looked up from. */
+  bot: Bot
   stale: boolean
   /** In the Snoozed group: grey like Stale, its wake time where the age goes. */
   snoozed?: boolean
@@ -124,6 +126,7 @@ export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'ca
 
 function BotItemRowView({
   item,
+  bot,
   stale,
   snoozed = false,
   snoozing,
@@ -191,7 +194,7 @@ function BotItemRowView({
           question ? (
             <>
               <BotItemQuestionCard title={item.title} question={question} />
-              <BotItemWorkLinks links={item.links} className="mt-2" />
+              <BotItemRowWorkLinks bot={bot} links={item.links} className="mt-2" />
             </>
           ) : waitingCard ? (
             <>
@@ -199,13 +202,13 @@ function BotItemRowView({
               {waitingCard.note ? (
                 <p className="mt-1 text-muted-foreground">{waitingCard.note}</p>
               ) : null}
-              <BotItemWorkLinks links={item.links} className="mt-2" />
+              <BotItemRowWorkLinks bot={bot} links={item.links} className="mt-2" />
             </>
           ) : wait ? (
             <>
               <p className="font-medium text-foreground">{item.title}</p>
               <p className="mt-1 text-muted-foreground">{wait.text}</p>
-              <BotItemWorkLinks links={item.links} className="mt-2" />
+              <BotItemRowWorkLinks bot={bot} links={item.links} className="mt-2" />
             </>
           ) : null
         }

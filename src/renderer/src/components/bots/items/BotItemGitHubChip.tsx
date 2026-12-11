@@ -20,12 +20,15 @@ export function BotItemGitHubChip({
   row: hostRow,
   visible,
   byRef = false,
+  preview = true,
   onState
 }: {
   row: BotItemGitHubRow
   visible: boolean
   /** Named `owner/repo#n` with its state beside it, rather than by its title. */
   byRef?: boolean
+  /** Off inside a hover card, where a second card would take its first Escape. */
+  preview?: boolean
   /** Hears the state the chip displays, for a list ordered by it. */
   onState?: (key: string, state: NonNullable<BotItemGitHubRow['state']>) => void
 }): React.JSX.Element {
@@ -37,7 +40,8 @@ export function BotItemGitHubChip({
   }, [row.key, row.state, onState])
   const t = useTranslate()
   const openWeb = useOpenWeb()
-  const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
+  const peekable = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
+  const card = preview && peekable
   const state = row.state
     ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
     : null

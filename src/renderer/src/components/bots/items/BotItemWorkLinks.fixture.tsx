@@ -200,6 +200,7 @@ export const rowCard = defineFixture({
         <div role="list" className="@container">
           <BotItemRow
             item={item}
+            bot={fixtureCos}
             stale={false}
             snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}
             unseen={false}

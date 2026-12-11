@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { BotItemRow } from './BotItemRow'
@@ -31,6 +32,7 @@ function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Elem
   return (
     <BotItemRow
       item={item}
+      bot={fixtureCos}
       stale={false}
       snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}
       unseen={false}

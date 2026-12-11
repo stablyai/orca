@@ -102,9 +102,12 @@ export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotIt
   const read = useAppStore((state) => readOf(state.prCache, row))
   const live = liveRow(row, read)
   // A PR that may still change is read once on screen through the link card's lookup. Its answer
-  // fills a state neither cache has read; merged can't change, so it also beats open or draft.
-  const asks = live.type === 'pr' && live.state !== 'merged' && live.state !== 'closed'
-  return previewedRow(live, useGitHubLinkPeekPrState(asks ? live.url : null, asks && visible))
+  // fills a state neither cache has read; merged can't change, so it also beats any other.
+  const changeable = live.type === 'pr' && live.state !== 'merged'
+  // A closed read isn't asked about, but a merge the lookup already knows still beats it.
+  const asks = changeable && live.state !== 'closed'
+  const preview = useGitHubLinkPeekPrState(changeable ? live.url : null, asks && visible)
+  return previewedRow(live, preview)
 }
 
 const NONE_READ: readonly boolean[] = []
