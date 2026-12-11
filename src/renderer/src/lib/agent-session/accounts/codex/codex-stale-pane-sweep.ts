@@ -8,6 +8,7 @@ const SWEEP_ATTEMPT_DELAYS_MS = [300, 1500, 4000, 10_000, 20_000] as const
 // Keep per-PTY due times and target the earliest; a new pane’s shorter delay must not consume another’s later retry rung.
 const dueAtByPtyId = new Map<string, number>()
 const attemptsByPtyId = new Map<string, number>()
+const MAX_NOTIFIED_PTY_IDS = 1024
 const notifiedPtyIds = new Set<string>()
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushTimerDueAt: number | null = null
@@ -127,6 +128,12 @@ async function flush(): Promise<void> {
     const scan = scanByPtyId.get(ptyId)
     if (scan?.notified === true) {
       notifiedPtyIds.add(ptyId)
+      if (notifiedPtyIds.size > MAX_NOTIFIED_PTY_IDS) {
+        const oldest = notifiedPtyIds.values().next().value
+        if (oldest !== undefined) {
+          notifiedPtyIds.delete(oldest)
+        }
+      }
       attemptsByPtyId.delete(ptyId)
       continue
     }

@@ -3,6 +3,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { setRemoteBrowserPageAudioMuted } from '../hosts/browser-remote-audio-mute'
 
+const MAX_REMOTE_MUTE_GENERATIONS = 256
 const remoteMuteGenerationByTabId = new Map<string, number>()
 
 export function createBrowserAudioActions(
@@ -38,7 +39,14 @@ export function createBrowserAudioActions(
       setMuted(muted)
       const state = get()
       const generation = (remoteMuteGenerationByTabId.get(tabId) ?? 0) + 1
+      remoteMuteGenerationByTabId.delete(tabId)
       remoteMuteGenerationByTabId.set(tabId, generation)
+      if (remoteMuteGenerationByTabId.size > MAX_REMOTE_MUTE_GENERATIONS) {
+        const oldest = remoteMuteGenerationByTabId.keys().next().value
+        if (oldest !== undefined) {
+          remoteMuteGenerationByTabId.delete(oldest)
+        }
+      }
       // A refusal puts the icon back, unless a newer toggle already superseded this one.
       const isCurrent = (): boolean => remoteMuteGenerationByTabId.get(tabId) === generation
       const rollBack = (): void => {

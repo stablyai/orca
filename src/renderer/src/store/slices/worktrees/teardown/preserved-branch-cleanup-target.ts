@@ -5,6 +5,8 @@ import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 
+const MAX_PRESERVED_BRANCH_TARGETS = 128
+
 export const preservedBranchRuntimeTargetByCleanupKey = new Map<
   string,
   { cleanup: PreservedBranchCleanup; target: RuntimeClientTarget }
@@ -29,10 +31,18 @@ export function rememberPreservedBranchCleanup(
       }
     : null
   if (preservedBranch) {
-    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup!), {
+    const key = preservedBranchCleanupKey(cleanup!)
+    preservedBranchRuntimeTargetByCleanupKey.delete(key)
+    preservedBranchRuntimeTargetByCleanupKey.set(key, {
       cleanup: cleanup!,
       target
     })
+    if (preservedBranchRuntimeTargetByCleanupKey.size > MAX_PRESERVED_BRANCH_TARGETS) {
+      const oldest = preservedBranchRuntimeTargetByCleanupKey.keys().next().value
+      if (oldest !== undefined) {
+        preservedBranchRuntimeTargetByCleanupKey.delete(oldest)
+      }
+    }
   }
   return cleanup
 }
