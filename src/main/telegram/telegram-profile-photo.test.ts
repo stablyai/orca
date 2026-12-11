@@ -22,6 +22,7 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
+import { applyInitialTelegramProfilePhoto } from './telegram-initial-photo'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
   clearActiveTelegramPairings,
@@ -519,7 +520,7 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     await new TelegramBotApiClient({ token: TOKEN_C, apiBaseUrl: fake.baseUrl }).getMe()
     expect(fake.profilePhotos.list(TOKEN_C)).toHaveLength(0)
 
-    // Account switch mid-flight while getUserProfilePhotos is pending also aborts setMyProfilePhoto.
+    // Account switch mid-flight while getUserProfilePhotos is pending must abort before setMyProfilePhoto.
     currentAccount = 'acct-1'
     let releaseCheck!: () => void
     const checkGate = new Promise<void>((resolve) => {
@@ -530,15 +531,19 @@ describe('Telegram initial profile photo on one-tap creation', () => {
       checkEntered = true
       await checkGate
     })
-    await host.detachBot('910002')
-    const rPip2 = await runOneTapPairing(ctx, 'bot-pip', TOKEN_B, {
-      profilePhotoJpeg: BLUE_JPEG_BASE64
+    const photoTask = applyInitialTelegramProfilePhoto({
+      api: new TelegramBotApiClient({ token: TOKEN_B, apiBaseUrl: fake.baseUrl }),
+      telegramUserId: 910002,
+      photoJpeg: Buffer.from(BLUE_JPEG_BASE64, 'base64'),
+      isStillEligible: () => currentAccount === 'acct-1'
     })
-    expect(rPip2.status).toBe('connected')
     await vi.waitFor(() => expect(checkEntered).toBe(true), { timeout: 3000 })
     currentAccount = 'acct-2'
     releaseCheck()
-    await new TelegramBotApiClient({ token: TOKEN_B, apiBaseUrl: fake.baseUrl }).getMe()
+    expect(await photoTask).toBe(false)
+    expect(
+      fake.recordedCalls.filter((c) => c.token === TOKEN_B && c.method === 'setMyProfilePhoto')
+    ).toHaveLength(0)
     expect(fake.profilePhotos.list(TOKEN_B)).toHaveLength(0)
   })
 })
