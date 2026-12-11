@@ -94,7 +94,7 @@ export function codePointWidthAt(text: string, index: number): number {
 const SHORT_CLIP_INPUT = 160
 
 /** Collapse whitespace into single spaces up to `limit + 1` code units to bound output allocation on large inputs. */
-function collapsedPrefix(value: string, limit: number): string {
+export function collapsedPrefix(value: string, limit: number): string {
   if (value.length <= SHORT_CLIP_INPUT) {
     return value.replace(/\s+/g, ' ').trim()
   }

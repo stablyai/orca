@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BotItemSchema } from './bot-item-schema'
+import { botItemQuestionView } from './bot-item-question-view'
 import { makeTestBotItem } from './bot-item.test-fixture'
 
 function dispatchLink(extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -39,5 +40,37 @@ describe('BotItemSchema dispatch link agent', () => {
       undefined,
       undefined
     ])
+  })
+})
+
+describe('BotItemSchema question images', () => {
+  it('keeps valid question.images, allows absent images from older hosts, and salvages malformed entries', () => {
+    const validImage = { path: '/att/chart.png', name: 'chart.png', bytes: 4200 }
+    const withImages = BotItemSchema.parse({
+      ...makeTestBotItem(2),
+      question: {
+        eventId: 'e10',
+        text: 'Ship?',
+        images: [validImage, { path: 123, name: null }]
+      }
+    })
+    expect(withImages.question?.images).toEqual([validImage])
+
+    const legacy = BotItemSchema.parse({
+      ...makeTestBotItem(3),
+      question: { eventId: 'e11', text: 'Ship?' }
+    })
+    expect(legacy.question?.images).toBeUndefined()
+
+    const malformed = BotItemSchema.parse({
+      ...makeTestBotItem(4),
+      question: { eventId: 'e12', text: 'Ship?', images: 'not-an-array' }
+    })
+    expect(malformed.question?.images).toBeUndefined()
+
+    expect(
+      botItemQuestionView('e13', { text: 'Check chart', images: [validImage, { path: 99 }] }).images
+    ).toEqual([validImage])
+    expect(botItemQuestionView('e14', { text: 'No images' }).images).toBeUndefined()
   })
 })
