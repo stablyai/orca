@@ -8,6 +8,8 @@ import type {
   ExecutionHostId,
   ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
+import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectVisibleSidebarWorktrees,
@@ -116,7 +118,9 @@ export function computeVisibleWorktrees(
   return selectVisibleSidebarWorktrees({
     rows: withoutCompanionTaskFolderWorktrees(
       withoutBotListedWorktrees(
-        getIndexedAllWorktrees(worktreesByRepo),
+        withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
+          getRepoRowsBehindMap(opts.repoMap, repoId)
+        ),
         opts.botListedWorktreeIdentities
       )
     ),

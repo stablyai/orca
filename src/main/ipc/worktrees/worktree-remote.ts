@@ -41,6 +41,7 @@ import type {
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
 import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
+import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
@@ -74,7 +75,7 @@ import type {
 } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
-import { getEffectiveHooks, loadHooks } from '../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
   resolveSetupRunnerShell
@@ -728,7 +729,8 @@ export async function prepareWorktreePushTarget(
             repoId,
             hostId
           )
-        : false
+        : false,
+    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions)
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
@@ -1229,7 +1231,7 @@ async function performLocalWorktreeCreate(
   const workspaceRoot = await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
-  const primarySetupScript = getEffectiveHooks(repo)?.scripts.setup
+  const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup
   if (primarySetupScript) {
     shouldRunSetupForCreate(repo, args.setupDecision)
   }
@@ -1626,10 +1628,13 @@ async function performLocalWorktreeCreate(
       ? { ...remoteTrackingBaseOption, suggestLocalBaseRefUpdate }
       : remoteTrackingBaseOption
   )
-  const newBranchOptions =
-    args.branchIntent === 'open-existing-v2'
+  const newBranchOptions: AddWorktreeOptions = {
+    ...(args.branchIntent === 'open-existing-v2'
       ? addProjectGitOptions(existingBranchOption)
-      : preparedWorktreeOptions
+      : preparedWorktreeOptions),
+    // pathIsAvailable only picks a path that does not exist and claims it.
+    pathProvenAbsent: true
+  }
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation keeps older detected scans from publishing pre-create catalogs.
@@ -1949,7 +1954,7 @@ async function performLocalWorktreeCreate(
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   let setupTrustMismatch: SetupTrustMismatch | undefined
   await timing.time('prepare_setup', async () => {
-    const createdYamlHooks = loadHooks(worktreePath)
+    const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
     setupTrustMismatch = checkCreatedWorktreeSetupTrust(
       repo,

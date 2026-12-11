@@ -101,8 +101,7 @@ function stampedAsker(
   }
 }
 
-/** One turn's messages, such as exactly those the running turn accepted (its opener and the steers
- *  its provider took) with `sends` over their submissions; `index` 0 is the newest turn. Null when
+/** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when
  *  no message in it opened a turn, such as a turn only a worker's report woke. */
 export function readTurnWindow(
   window: readonly AgentJournalRenderItem[],

@@ -82,6 +82,7 @@ function harness(answers: Answer[], paused?: () => boolean) {
     exit: (exit) => seen.push(`exit:${exit.code}`),
     ackWanted: () => {},
     disconnected: () => {},
+    hostStopped: () => {},
     unbound: () => {}
   }
   channel.bind(RELAY, sink)

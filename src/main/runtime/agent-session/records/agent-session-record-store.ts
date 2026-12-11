@@ -26,6 +26,7 @@ import type {
 import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-attention'
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionProcessIdentityCommit } from '../ownership/agent-session-lease-transitions'
 import type {
   AgentSessionFailedAcquisitionSettlement,
@@ -154,6 +155,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   /** The chats answering to `key` under `keys`, in listing order, without walking the history. */
   conversationsKeyedBy = (keys: AgentSessionConversationKeys, key: string) =>
     this.titles.all(this.transactions.keyIndexes.conversations(this.state, keys, key))
+  /** Session ids answering to `key` under `keys`, directly from the index without projecting titles. */
+  conversationIdsKeyedBy = (keys: AgentSessionConversationKeys, key: string): string[] =>
+    this.transactions.keyIndexes.get(this.state, keys).sessionIds(key)
   senderIdentityRevision = (): number => this.transactions.senderIdentityRevision
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
   /** Sessions a committed /clear continued into this one. */
@@ -277,13 +281,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   renewLease = (args: AgentSessionLeaseRenewal): Promise<AgentSessionRecord> =>
     this.renewLeases([args]).then(([renewed]) => renewed)
 
-  async renewLeases(renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> {
-    return this.commitStoreCommand({
-      kind: 'renew',
-      renewals,
-      leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS
-    })
-  }
+  renewLeases = (renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> =>
+    this.commitStoreCommand({ kind: 'renew', renewals, leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS })
 
   async evictProvenDeadOwner(args: {
     sessionId: string
@@ -350,9 +349,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   usageLimitContinueCancelReceipt = (
     id: string,
     cut: usageLimitContinue.UsageLimitContinueIdentity
-  ): JournalOperationReceipt | undefined => {
-    return this.transactions.mutationReceipt({ kind: 'cancel-continue', sessionId: id, cut })
-  }
+  ): JournalOperationReceipt | undefined =>
+    this.transactions.mutationReceipt({ kind: 'cancel-continue', sessionId: id, cut })
 
   /** Automatic queue admission uses the same record transition as a client's send receipt. */
   submissionReceipt = (sessionId: string) =>
@@ -360,9 +358,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   onAcceptedSend = (listener: (sessionId: string) => void): (() => void) => {
     this.transactions.acceptedSendListeners.add(listener)
-    return () => {
-      this.transactions.acceptedSendListeners.delete(listener)
-    }
+    return () => void this.transactions.acceptedSendListeners.delete(listener)
   }
 
   admittedSendCount = (sessionId: string) => this.transactions.admittedSendCount(sessionId)
@@ -379,4 +375,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
+
+  replaceAtRestOptions = (replacements: readonly AtRestAgentSessionOptionsReplacement[]) =>
+    this.commitStoreCommand({ kind: 'replace-options-batch', replacements })
 }

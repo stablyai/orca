@@ -24,16 +24,17 @@ import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentS
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { launchDirectoryForCreate } from './structured-session-launch-directory'
+import {
+  launchDirectoryForCreate,
+  localBotHomeLaunchDirectory
+} from './structured-session-launch-directory'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
-import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
-type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
-type CreateSupport = StructuredAgentCreateSupportReply & {
-  installation?: AgentCliInstallationProblem
-}
+type CreateSupportOptions = Pick<
+  Parameters<typeof structuredAgentCreateSupportAt>[0],
+  'requireInstalledChatProgram' | 'requireChatToolIdentity'
+>
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
@@ -44,14 +45,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']
   >
 
-  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does.
-   *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install. */
+  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
     agent: StructuredAgentId,
     options?: CreateSupportOptions
-  ): Promise<CreateSupport> {
-    const at = { ...options, agent, runtime: this }
+  ): ReturnType<typeof structuredAgentCreateSupportAt> {
+    const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
+    const at = { ...options, agent, runtime: this, accountHome }
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
@@ -111,9 +112,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
+    const botHomeLaunchDirectory = localBotHomeLaunchDirectory(this.requireStore(), input.worktree)
     const resolveWorkspaceRoot = async (worktree: string): Promise<string> =>
       (await this.resolveRuntimeFileTarget(worktree)).worktree.path
-    const hostLaunchDirectory = await launchDirectoryForCreate(input, resolveWorkspaceRoot)
+    const hostLaunchDirectory =
+      (await launchDirectoryForCreate(input, resolveWorkspaceRoot)) ?? botHomeLaunchDirectory
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -132,10 +135,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
           )
         )
     // Why: an adoption saved at the workspace root carries no pin of its own, and a requested
-    // (task group) folder must not move it; only a floating workspace's root pin still applies.
+    // (task group) folder must not move it; only a floating root or a bot's home still applies.
     const pin =
       resolved.adopt && input.launchDirectory
-        ? await launchDirectoryForCreate({ worktree: input.worktree }, resolveWorkspaceRoot)
+        ? ((await launchDirectoryForCreate({ worktree: input.worktree }, resolveWorkspaceRoot)) ??
+          botHomeLaunchDirectory)
         : hostLaunchDirectory
     return !resolved.hostLaunchDirectory && pin
       ? { ...resolved, hostLaunchDirectory: pin }

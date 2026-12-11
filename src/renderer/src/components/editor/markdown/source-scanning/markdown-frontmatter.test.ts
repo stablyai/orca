@@ -41,3 +41,12 @@ it('saves an unedited mostly CRLF body with its original bytes', () => {
   const editing = frontMatterRichEditing(extractFrontMatter(original)!)
   expect(editing.join(editing.body)).toBe(original)
 })
+
+it('saves an unedited front-matter-only file without adding a newline at EOF', () => {
+  for (const original of ['---\ntitle: X\n---', '+++\r\ntitle = "X"\r\n+++']) {
+    const editing = frontMatterRichEditing(extractFrontMatter(original)!)
+    expect(editing.join(editing.body)).toBe(original)
+  }
+  const lf = frontMatterRichEditing(extractFrontMatter('---\ntitle: X\n---')!)
+  expect(lf.join('Text')).toBe('---\ntitle: X\n---\nText')
+})

@@ -35,7 +35,7 @@ import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/Seve
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { useSidebarOfficeSection } from '@/components/office/SidebarOfficeSection'
 import { useSidebarSectionOrder } from './use-sidebar-section-order'
-import { WslBridgeMovePromptSlot } from '../wsl-move/WslBridgeMovePromptSlot'
+import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
@@ -278,7 +278,7 @@ function Sidebar({
           {projectsCollapsed ? null : (
             <>
               <LocalGitToolchainScanBanner />
-              <WslBridgeMovePromptSlot />
+              <WslSidebarAskSlot />
               <StartupWorktreeRefreshStatus />
               <WorktreeCardsIntroNotice />
             </>

@@ -46,6 +46,7 @@ export function nativeChatComposerSendState(
           | 'sendBlockedReason'
           | 'threadGoal'
           | 'sendFollowUp'
+          | 'harnessSwitch'
           | 'steerInterrupts'
           | 'optionSnapshot'
           | 'mcpPanel'
@@ -61,6 +62,8 @@ export function nativeChatComposerSendState(
     goalMode?: boolean
     /** A picked bot chat that can't take the message, or isn't checked yet: Send waits. */
     mentionHold?: boolean
+    /** Why the picked bot chat holds Send, shown on hover. */
+    mentionHoldReason?: string
     /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
     sideChatOpening?: boolean
     /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
@@ -75,7 +78,6 @@ export function nativeChatComposerSendState(
   const localHold =
     input.pastedTextSaving ||
     input.disabled ||
-    transport?.sendOut === true ||
     imageBlock.holdsSend ||
     input.mentionHold === true ||
     sideChatHold
@@ -105,20 +107,34 @@ export function nativeChatComposerSendState(
       ? !input.canStop
       : draftHeld || !hasDraft
   // The send's own resolver, so the hint withdraws wherever Cmd/Ctrl+Enter would send no differently.
-  const followUp = transport?.sendFollowUp
+  const switchesAgent = transport?.harnessSwitch?.pickedTargetSelection !== undefined
+  const followUp = switchesAgent
+    ? { action: 'queue' as const, offersChoice: false }
+    : transport?.sendFollowUp
   const alternateSend: NativeChatFollowUpBehavior | undefined =
     input.messageDelivery && !input.editSession && followUp?.offersChoice
       ? followUp.action === 'queue'
         ? 'steer'
         : 'queue'
       : undefined
+  const translateText = t ?? translate
   return {
     // The host's reason labels Send only while it holds this draft.
     sendBlockedReason:
       (sideChatHold
-        ? (t ?? translate)('components.native-chat.fork.pending', 'Forking this chat…')
+        ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      (input.pastedTextSaving
+        ? translateText('components.native-chat.composer.pasteSaving', 'Saving pasted text…')
+        : null) ??
+      (input.mentionHold === true
+        ? (input.mentionHoldReason ??
+          translateText(
+            'components.native-chat.composer.mentionChecking',
+            "Checking the bot's chat…"
+          ))
+        : null) ??
       (hostHold && !runsWhileHostHolds ? transport?.sendBlockedReason : null) ??
       null,
     sendHeld,
