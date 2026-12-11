@@ -1,10 +1,13 @@
 // Who acts from an Items panel, the owner or a teammate on a shared agent with the same powers, and
 // their own seen mark: one place for every bots.items.owner.* method.
-import { botItemEventId } from '../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
 import type { BotChatPerson } from '../../../../shared/bots/bot-chat-tree'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
+import {
+  sameBotItemActivityMarks,
+  type BotItemActivityMark
+} from '../../../../shared/bots/bot-item-activity-marks'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
@@ -115,14 +118,49 @@ export function itemMarksOf(context: RpcContext, bot: Bot): Record<string, BotIt
   return (share ? bot.itemActivityMarksBy?.[share.accountId] : bot.itemActivityMarks) ?? {}
 }
 
-/** The bot change that saves `marks` as the caller's own, leaving everyone else's as they are. */
-export function withItemMarks(
+/** The caller's own clear of every item of the bot, through an event id; 0 when none. */
+export function itemsClearedOf(context: RpcContext, bot: Bot): number {
+  const share = actingTeammateOf(context)
+  return (share ? bot.itemsClearedBy?.[share.accountId] : bot.itemsCleared) ?? 0
+}
+
+/** The event a mark call clears every item through, never past the bot's newest: a later item is news nobody
+ *  cleared. 0 when the call names none. */
+export async function itemsClearToOf(
+  context: RpcContext,
+  botId: string,
+  clearedThrough: string | undefined
+): Promise<number> {
+  const at = clearedThrough === undefined ? 0 : parseBotItemEventId(clearedThrough)
+  if (at === null) {
+    throw new BotItemError('invalid_argument', 'clearedThrough takes an event id such as e41.')
+  }
+  return at > 0 ? Math.min(at, await context.runtime.botItems.store().latestEventId(botId)) : 0
+}
+
+/**
+ * The bot change that saves `marks` and a clear through `clearTo` as the caller's own, leaving everyone else's as
+ * they are; null when neither moves, so there is no bot write and no notice making every client re-read the list.
+ */
+export function itemMarksChange(
   context: RpcContext,
   bot: Bot,
-  marks: Record<string, BotItemActivityMark>
-): Partial<Bot> {
+  marks: Record<string, BotItemActivityMark>,
+  clearTo: number
+): Partial<Bot> | null {
+  const cleared = itemsClearedOf(context, bot)
+  if (sameBotItemActivityMarks(itemMarksOf(context, bot), marks) && clearTo <= cleared) {
+    return null
+  }
   const share = actingTeammateOf(context)
-  return share
-    ? { itemActivityMarksBy: { ...bot.itemActivityMarksBy, [share.accountId]: marks } }
-    : { itemActivityMarks: marks }
+  const through = Math.max(cleared, clearTo)
+  if (share) {
+    return {
+      itemActivityMarksBy: { ...bot.itemActivityMarksBy, [share.accountId]: marks },
+      ...(through > 0
+        ? { itemsClearedBy: { ...bot.itemsClearedBy, [share.accountId]: through } }
+        : {})
+    }
+  }
+  return { itemActivityMarks: marks, ...(through > 0 ? { itemsCleared: through } : {}) }
 }

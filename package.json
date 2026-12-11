@@ -90,6 +90,9 @@
     "check:mobile-shared-dependency-versions": "node config/scripts/package-manager/lockfile-contracts/check-mobile-shared-dependency-versions.mjs",
     "build:orcad": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs",
     "build:orcad:bun": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs",
+    "build:orcad:bun-aot": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot",
+    "build:cli:bun-aot": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/cli-distribution/build-cli-bun-aot.mjs",
+    "build:desktop:bun-aot": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs",
     "build:orcad-template": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs",
     "build:orcad-prebuilds": "pnpm run build:packages && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs",
     "smoke:orcad-terminal": "node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node && pnpm run build:orcad && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/daemon-lifecycle/runtime-serve-terminal-smoke.mjs --target orcad",
@@ -241,6 +244,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.330",
+    "@larksuiteoapi/node-sdk": "^1.77.0",
     "@orca/process-host": "workspace:*",
     "@parcel/watcher": "^2.5.6",
     "i18next": "^26.7.2",

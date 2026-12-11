@@ -17,6 +17,9 @@ import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-clou
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
+import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installTelegramHost } from '../telegram/telegram-host-install'
+import { installLarkHost } from '../lark/lark-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -196,6 +199,45 @@ export function installConnectorHost({
   runtime.botAccessWatch = accessWatch
   runtime.connectorGitHubInstallations = gitHubInstallations
   stops.push(accessWatch.start())
+  const telegramInstall = installTelegramHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      updateBot: (id, updater) => runtime.bots.update(id, updater),
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+    },
+    onInstance: (service) => {
+      runtime.telegramHost = service
+    }
+  })
+  runtime.ensureTelegramHost = telegramInstall.ensureStarted
+  stops.push(() => {
+    runtime.ensureTelegramHost = null
+    telegramInstall.stop()
+  })
+  const larkInstall = installLarkHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      onOwnerPaired: async (botId, appId, ownerOpenId) => {
+        await runtime.bots
+          .update(botId, (saved) => ({
+            larkApps: (saved.larkApps ?? []).map((entry) =>
+              entry.appId === appId ? { ...entry, ownerOpenId } : entry
+            )
+          }))
+          .catch(() => undefined)
+      }
+    },
+    onInstance: (service) => {
+      runtime.larkHost = service
+    }
+  })
+  stops.push(larkInstall.stop)
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {
     void import('../linear/accounts/linear-login-refresh')

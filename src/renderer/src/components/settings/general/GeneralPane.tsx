@@ -90,7 +90,11 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   useEffect(() => {
     if (showAbout && !remoteUpdatesRequested.current) {
       remoteUpdatesRequested.current = true
-      void refreshRemoteUpdates()
+      // Passive check: an options-less check keeps earlier failure details; the server list
+      // reports its own check's failure.
+      refreshRemoteUpdates().catch((error: unknown) =>
+        console.warn('[remote-server-updates] passive check failed:', error)
+      )
     }
   }, [showAbout, refreshRemoteUpdates])
   return <GeneralPaneView key={props.subPage ?? 'root'} {...props} query={query} />

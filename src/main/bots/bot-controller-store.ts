@@ -1,6 +1,12 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import {
+  botHome,
+  withBotHome,
+  withUnrecordedBotHomeAgents,
+  type BotHomeOf,
+  type BotHomePointer
+} from '../../shared/bots/bot-home-of'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
@@ -93,7 +99,7 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  sessionId: string,
+  pointer: BotHomePointer,
   agent?: BotAgent
 ): Promise<{ previous: Bot; next: Bot }> {
   const bot = requireStoredBot(store, botId)
@@ -101,10 +107,12 @@ export async function saveBotHomeChange(
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const home = agentChanged ? await readBotHomePicture(deps, bot) : null
   const base = home ? home.bot : bot
-  const updatedBot = agentChanged ? botOnSetup(base, { agent }) : base
+  const updatedBot = agentChanged
+    ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
+    : base
   const next: Bot = {
     ...updatedBot,
-    ...withBotHome(updatedBot, of, sessionId),
+    ...withBotHome(updatedBot, of, pointer),
     updatedAt: Date.now()
   }
   if (home?.known) {
@@ -112,7 +120,11 @@ export async function saveBotHomeChange(
   }
   store.saveBot(next)
   // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-  if ((bot.remoteOfferKickoff && bot.firstRun) || previousHome !== sessionId || agentChanged) {
+  if (
+    (bot.remoteOfferKickoff && bot.firstRun) ||
+    previousHome !== pointer.sessionId ||
+    agentChanged
+  ) {
     await persistBotStore(store).catch(async (error: unknown) => {
       store.saveBot(bot)
       if (home?.known) {

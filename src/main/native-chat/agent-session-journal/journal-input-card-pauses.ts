@@ -1,22 +1,23 @@
 import type { DerivedQueuePause } from './queued-messages/queued-message-pause'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
+  journalQueueReopenBoundary,
   journalQueueStopHolds,
-  type JournalQueuePauseMarks
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
 } from './queued-messages/queued-message-pause-marks'
 
 export function journalInputCardPauseInputs(
   epoch: string,
   marks: JournalQueuePauseMarks,
   latestAcceptedTurnSequence: number,
-  floor: AgentJournalCursor | null
+  floor: JournalReopenFloor | null
 ): readonly [
   JournalQueuePauseMarks['latestStop'],
   number,
   NonNullable<JournalQueuePauseMarks['cleared']> | null
 ] {
   const lifted = Math.max(latestAcceptedTurnSequence, marks.resumedSequence)
-  const reopened = Math.max(marks.reopenedSequence, floor?.epoch === epoch ? floor.sequence : 0)
+  const reopened = journalQueueReopenBoundary(epoch, marks, floor)
   return [
     journalQueueStopHolds(marks, latestAcceptedTurnSequence) ? marks.latestStop : null,
     reopened > lifted ? reopened : 0,

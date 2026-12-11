@@ -155,10 +155,11 @@ async function applyApiKeyChange(
 
 export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
+    // Re-reads the vault quietly; forces a usage fetch only when the active account changed.
     name: 'accounts.antigravityList',
     ...notShared('workspace'),
     params: paramsSchema.AntigravityAccountTargetParams,
-    handler: accountsAnswer((service) => service.listAccounts())
+    handler: accountsAnswer((service) => service.listAccounts(), 'sync')
   }),
   defineMethod({
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.
@@ -193,9 +194,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: ({ target, accountId }, ctx) =>
       accountsAnswer(
         (service) =>
-          service
-            .removeAccount(accountId)
-            .then((state) => chatBackend.evictRemovedAgyAccount(target, accountId, state)),
+          service.removeAccount(accountId).then((state) => {
+            ctx.runtime.getUsageRateLimits?.()?.deleteAccountReadings('antigravity', accountId)
+            return chatBackend.evictRemovedAgyAccount(target, accountId, state)
+          }),
         'remove'
       )(target, ctx)
   }),

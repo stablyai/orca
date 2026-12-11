@@ -175,11 +175,12 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree.'
       )
     }
-    const command = getOptionalStringFlag(flags, 'command')
+    // An empty --command/--shell from an unset variable must fail: the host would run nothing or its default shell.
+    const command = getPresentStringFlag(flags, 'command')
     const useRendererBackedInteractiveTerminal =
       !client.isRemote && shouldUseRendererBackedInteractiveTerminal(command)
     const focus = flags.get('focus') === true
-    const shell = getOptionalStringFlag(flags, 'shell')
+    const shell = getPresentStringFlag(flags, 'shell')
     let preflightRuntimeId: string | null | undefined
     if (shell !== undefined) {
       if (!isSupportedWindowsShellOverride(shell)) {
@@ -237,6 +238,8 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     ) {
       throw new RuntimeClientError('invalid_argument', '--direction must be horizontal or vertical')
     }
+    // An empty --command must fail: the split would open a bare pane instead of running it.
+    const command = getPresentStringFlag(flags, 'command')
     // A blank id (an unset variable) must not fall through to a fresh split of the same command.
     const retrySplit = flags.has('retry-split')
       ? getRequiredStringFlag(flags, 'retry-split')
@@ -268,7 +271,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       {
         terminal: await getTerminalHandle(flags, cwd, client),
         direction: directionFlag,
-        command: getOptionalStringFlag(flags, 'command'),
+        command,
         ...(retrySplit !== undefined ? { retrySplit } : {}),
         ...(flags.has('keep-open') ? { keepOpen: true } : {})
       },

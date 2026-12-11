@@ -8,18 +8,25 @@ import type {
   BotItemNoteView
 } from './bot-item-note'
 import { botItemStatusName } from './bot-item-status-name'
-import { botAct, type BotAct } from './bot-item-note-acts'
+import {
+  botAct,
+  botItemNoteAskPreview,
+  NOTE_LINE_CHAT as CHAT,
+  NOTE_LINE_ITEMS as ITEMS,
+  NOTE_LINE_LINK as LINK,
+  splitNoteLineAround as around,
+  type BotAct,
+  type BotItemNoteAskPreview,
+  type BotItemNoteLineChat,
+  type BotItemNoteLineLink,
+  type NoteLineAround as Around
+} from './bot-item-note-acts'
 import type { BotItemCommentImage } from './bot-items'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
+export type { BotItemNoteAskPreview, BotItemNoteLineChat, BotItemNoteLineLink }
+
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
-
-/** The chat a line names, drawn as a chip that opens it (Home Chat by its live session); `after`:
- *  the words between it and the items. */
-export type BotItemNoteLineChat = { chatId: string; name: string; after: string; home?: true }
-
-/** The one link a line names, a worker's by `dispatchId`; `after`: the words before the items. */
-export type BotItemNoteLineLink = { name: string; after: string; dispatchId?: string }
 
 export type BotItemNoteLine =
   | {
@@ -30,6 +37,7 @@ export type BotItemNoteLine =
       items: BotItemNoteItem[]
       tail?: string
       detail?: string
+      askPreview?: BotItemNoteAskPreview
     }
   | { kind: 'comment'; item: BotItemNoteItem; text: string; images?: BotItemCommentImage[] }
 
@@ -51,46 +59,6 @@ function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
 function chipOf(entries: readonly BotItemNoteEntry[]): BotItemNoteItem {
   const last = entries.at(-1)!
   return { uid: last.uid, number: last.number, title: last.title, status: last.status }
-}
-
-/** Where a sentence's chips go: the translated sentence splits there into lead and tail. */
-const ITEMS = '\uE000'
-/** Where the acting chat's chip goes, before the items' chips. */
-const CHAT = '\uE001'
-/** Where the one link's name goes, just before the items. */
-const LINK = '\uE002'
-
-type Around = Pick<BotItemNoteLine & { kind: 'line' }, 'lead' | 'chat' | 'link' | 'tail'>
-
-/** A translated whole sentence ("Added and moved {{items}} to {{status}}", `items: ITEMS`) as the
- *  words around its chips; either side may be empty, so a translation puts the chips where its
- *  grammar wants them. A chat chip a translation puts after the items reads as its plain name. */
-function around(
-  sentence: string,
-  chat?: Omit<BotItemNoteLineChat, 'after'>,
-  named?: { name: string | null; dispatchId?: string }
-): Around {
-  const linkName = named?.name ?? undefined
-  const [head = '', rest = ''] = sentence.split(ITEMS)
-  // A translation that names the link after the items, or before the chat, reads it as words.
-  const tail = (chat ? rest.replace(CHAT, chat.name) : rest).replace(LINK, linkName ?? '')
-  const [lead = '', after] = head.split(CHAT)
-  const byChat = chat && after !== undefined
-  const [before = '', afterLink] = (byChat ? after : lead).split(LINK)
-  return {
-    lead: (byChat ? lead.replace(LINK, linkName ?? '') : before).trim(),
-    ...(byChat ? { chat: { ...chat, after: before.trim() } } : {}),
-    ...(linkName !== undefined && afterLink !== undefined
-      ? {
-          link: {
-            name: linkName,
-            after: afterLink.trim(),
-            ...(named?.dispatchId ? { dispatchId: named.dispatchId } : {})
-          }
-        }
-      : {}),
-    ...(tail.trim() ? { tail: tail.trim() } : {})
-  }
 }
 
 /** The line's words: one whole-sentence key per result. */
@@ -228,9 +196,16 @@ function botLines(
     const key = actKey(act)
     const same = lines.get(key)
     if (same) {
-      same.items.push(chipOf(itemEntries))
+      const { askPreview: _dropped, ...rest } = same
+      lines.set(key, { ...rest, items: [...same.items, chipOf(itemEntries)] })
     } else {
-      lines.set(key, { kind: 'line', ...sentence(act), items: [chipOf(itemEntries)] })
+      const askPreview = act.act === 'ask' ? botItemNoteAskPreview(itemEntries) : undefined
+      lines.set(key, {
+        kind: 'line',
+        ...sentence(act),
+        items: [chipOf(itemEntries)],
+        ...(askPreview ? { askPreview } : {})
+      })
     }
   }
   return [...lines.values()]

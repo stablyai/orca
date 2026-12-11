@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
+import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Search, X } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -129,6 +129,13 @@ export function SettingsSearchResultsList({
   onSelect
 }: SettingsSearchResultsListProps): React.JSX.Element {
   const t = useTranslate()
+  const titleMatchRanges = useMemo(
+    () =>
+      searchResults.map((result) =>
+        getSettingsSearchTitleMatchRanges(result.entry.title, searchQuery)
+      ),
+    [searchResults, searchQuery]
+  )
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4">
       {searchResults.length > 0 ? (
@@ -182,10 +189,7 @@ export function SettingsSearchResultsList({
                   <span className="block break-words text-[13px] leading-[18px] text-worktree-sidebar-foreground">
                     <HighlightedText
                       text={result.entry.title}
-                      matchRanges={getSettingsSearchTitleMatchRanges(
-                        result.entry.title,
-                        searchQuery
-                      )}
+                      matchRanges={titleMatchRanges[index]}
                     />
                   </span>
                   <span className="block break-words text-xs leading-4 text-muted-foreground">
