@@ -10,7 +10,8 @@ export function githubWorktreeSharedReadScope(
   environment: NodeJS.ProcessEnv = options.env ?? process.env
 ): string {
   const { cwd, signal: _signal, ...shared } = options
-  const wslDistro = options.wslDistro ?? (cwd ? parseWslUncPath(cwd)?.distro : undefined)
+  // Same precedence as resolveCommand: the cwd's distro runs gh, the saved distro only covers cwd-less calls.
+  const wslDistro = (cwd ? parseWslUncPath(cwd)?.distro : undefined) ?? options.wslDistro
   const configPaths = wslDistro || process.platform !== 'win32' ? posix : win32
   const configEnvironment =
     configPaths === win32 ? mergeCommandEnvironment(environment, {}, 'win32') : environment
