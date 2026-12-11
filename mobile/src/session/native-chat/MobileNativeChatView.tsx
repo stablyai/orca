@@ -5,7 +5,7 @@ import { useMobileNativeChatSendSurface } from './use-mobile-native-chat-send-su
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { useCallback, useContext, useMemo } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { MobileBotPausedContext } from './use-mobile-paused-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
@@ -49,10 +49,7 @@ import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobi
 import { MobileNativeChatDeliveryContext } from './transcript/notices/mobile-native-chat-delivery'
 import { useMobileNativeChatRefusedSends } from './transcript/notices/use-mobile-native-chat-refused-sends'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
-import {
-  MobileNativeChatSubagentSheetHost,
-  mobileNativeChatSubagentWaitingPrompt
-} from './transcript/rows/MobileNativeChatSubagentSheetHost'
+import { MobileNativeChatSubagentSheetHost } from './transcript/rows/MobileNativeChatSubagentSheetHost'
 import { MobileNativeChatDockMotion } from './lower-region/MobileNativeChatDockMotion'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
@@ -367,11 +364,17 @@ export function MobileNativeChatView({
   )
 
   // The open subagent's own prompt is answered in its drawer, so the chat must not draw it too.
-  const drawerPrompt = mobileNativeChatSubagentWaitingPrompt(subagents?.openId ?? null, {
-    permission,
-    question
-  })
-  const drawerPromptCard = drawerPrompt !== null
+  const shownPrompt = ask ? null : (permission ?? question)
+  const drawerPromptCard =
+    subagents?.openId != null &&
+    subagents.rows.has(subagents.openId) &&
+    !collapsed &&
+    shownPrompt?.subagentId === subagents.openId
+  // The card returning from the drawer must not raise the keyboard over the chat.
+  const drawnKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    drawnKeyRef.current = drawerPromptCard ? (promptKey ?? '') : null
+  }, [drawerPromptCard, promptKey])
   const promptCard = (
     <MobileNativeChatPromptCard
       key={promptKey ?? undefined}
@@ -383,6 +386,7 @@ export function MobileNativeChatView({
       questionAttachTo={questionAttachTo}
       {...{ onAnswerInTerminal, notice }}
       collapsedPrompt={collapsed}
+      autoFocus={drawnKeyRef.current !== (promptKey ?? '')}
     />
   )
 
@@ -500,8 +504,6 @@ export function MobileNativeChatView({
           prompts={{
             receipts,
             actionablePromptIds,
-            permission,
-            question,
             promptCard: drawerPromptCard ? promptCard : null
           }}
           history={{ header, onLoadEarlier: loadEarlierNearTop }}

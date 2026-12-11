@@ -45,6 +45,7 @@ export function MobileNativeChatPromptCard({
   onCollapseAsk,
   onCollapsePrompt,
   collapsedPrompt,
+  autoFocus = true,
   permission,
   onRespondPermission,
   question,
@@ -78,6 +79,8 @@ export function MobileNativeChatPromptCard({
   onCollapseAsk?: () => void
   onCollapsePrompt?: () => void
   collapsedPrompt?: MobileNativeChatCollapsedPrompt | null
+  /** False when the card returns from the drawer, so the keyboard doesn't rise over the chat. */
+  autoFocus?: boolean
   permission?: MobileChatPermission | null
   onRespondPermission?: (send: string, words?: string) => Promise<boolean>
   question?: MobileChatQuestion | null
@@ -86,11 +89,7 @@ export function MobileNativeChatPromptCard({
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
-  const askDraftKey =
-    ask && sendSurfaceId
-      ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
-      : undefined
-  const askOccurrence = useMobileNativeChatAskCardOccurrence(askDraftKey, askWait ?? null)
+  const permissionKey = permission ? JSON.stringify({ ...permission, options: undefined }) : ''
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
@@ -122,14 +121,15 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        onCollapse={onCollapseAsk}
-        autoFocus={!collapsedPrompt}
+        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
+        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
+        autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
       <MobileNativeChatPermission
-        // One card per occurrence, so an in-flight answer keeps its card locked.
-        key={mobileChatPermissionKey(permission)}
+        // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
+        key={permissionKey}
         permission={permission}
         onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}
@@ -145,7 +145,7 @@ export function MobileNativeChatPromptCard({
         attachTo={questionAttachTo}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
-        autoFocus={!collapsedPrompt}
+        autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : null

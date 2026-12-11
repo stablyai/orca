@@ -48,7 +48,7 @@ export function MobileNativeChatQuestion({
       autoFocus={autoFocus}
       files={files}
       onStepChange={setStep}
-      draftKey={question.draftKey}
+      draftKey={key}
     />
   )
 }

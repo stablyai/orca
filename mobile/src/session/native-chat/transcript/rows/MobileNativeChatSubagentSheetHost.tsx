@@ -5,8 +5,6 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { MobileChatPermission } from '../../input/prompts/mobile-native-chat-permission'
-import type { MobileChatQuestion } from '../../input/prompts/mobile-native-chat-question'
 import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
 import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
@@ -23,29 +21,10 @@ export type MobileNativeChatSubagentsProp = {
   onClose: () => void
 }
 
-/** The prompt the session waits on that the open child produced, by its journal item's producer; null otherwise. */
-export function mobileNativeChatSubagentWaitingPrompt(
-  agentId: string | null,
-  prompts: { permission?: MobileChatPermission | null; question?: MobileChatQuestion | null }
-): { kind: 'permission' | 'question' } | null {
-  if (agentId === null) {
-    return null
-  }
-  if (prompts.permission?.subagentId === agentId) {
-    return { kind: 'permission' }
-  }
-  if (prompts.question?.subagentId === agentId) {
-    return { kind: 'question' }
-  }
-  return null
-}
-
 /** The chat's receipts and open prompts, which the sheet shows read-only and never answers. */
 export type MobileNativeChatSubagentPrompts = {
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
-  permission?: MobileChatPermission | null
-  question?: MobileChatQuestion | null
   /** The shown child's own prompt card, drawn at the bottom of the drawer while it is open. */
   promptCard?: React.ReactNode
 }

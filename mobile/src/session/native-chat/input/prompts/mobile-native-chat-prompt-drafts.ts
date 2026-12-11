@@ -22,127 +22,21 @@ import { chatIdentityHostId } from '../../transcript/persistence/mobile-native-c
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
 import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
 
-export type TerminalAskWait = {
-  startedAt: number
-  source: 'lead' | 'entry' | 'update' | 'snapshot'
-  authorityId?: string
-  legacyRowStart?: number
-}
+// Held outside the cards so a card that remounts (chat to drawer and back) keeps a half-typed answer.
+const MAX_KEPT = 20
+const askAnswers = new Map<string, Record<string, MobileNativeChatAskDraft>>()
+const declineWords = new Map<string, string>()
 
-type TerminalContinuity = 'gap' | 'continuous'
-
-type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
-  /** The note typed to go with a decline. */
-  words?: string
-  wait?: TerminalAskWait | null
-  occurrence?: number
-  discards?: number
-  /** Only questions edited while the wait was unknown can move to a different wait. */
-  pending?: MobileNativeChatAskDrafts['saved']
-}
-
-// In memory for this app session, as an item's answer card is kept.
-const drafts = new Map<string, PromptDraft>()
-
-/** `chat` names the chat on its host, `occurrence` one asking of the prompt. */
-export function mobileNativeChatPromptDraftKey(
-  chat: string,
-  ...occurrence: readonly (string | number | null)[]
-): string {
-  return `${chat}\0${JSON.stringify(occurrence)}`
-}
-
-function earlierWait(
-  draft: PromptDraft,
-  wait: TerminalAskWait | null,
-  continuity?: TerminalContinuity
-): boolean {
-  const previous = draft.wait
-  if (!previous || !wait) {
-    return false
-  }
-  // A child can take over a lead's wait without changing the row time.
-  if (previous.source === 'lead' || wait.source === 'lead') {
-    if (previous.source === wait.source) {
-      return previous.startedAt !== wait.startedAt
-    }
-    // An older host can omit the lead without changing the row.
-    return previous.legacyRowStart == null || previous.legacyRowStart !== wait.legacyRowStart
-  }
-  if (previous.startedAt === wait.startedAt) {
-    return false
-  }
-  // A lease can restate a later wait as a snapshot on the same receiver.
-  if (wait.authorityId !== undefined && wait.authorityId === previous.authorityId) {
-    return true
-  }
-  // After a gap or remount, keep unedited answers only for an explicit replay.
-  return (
-    wait.source !== 'snapshot' &&
-    (wait.source === 'entry' ||
-      continuity === 'gap' ||
-      (continuity === undefined && !draft.pending))
-  )
-}
-
-function hasEarlierAnswers(
-  draft: PromptDraft,
-  wait: TerminalAskWait | null,
-  continuity?: TerminalContinuity
-): boolean {
-  return (
-    earlierWait(draft, wait, continuity) &&
-    (!draft.pending ||
-      Object.entries(draft.saved ?? {}).some(
-        ([question, answer]) =>
-          !draft.pending?.[question] && (answer.picks.length > 0 || answer.other !== '')
-      ))
-  )
-}
-
-// A frozen card can miss several claims in Terminal view before it sees the current wait.
-function occurrenceOf(
-  draft: PromptDraft,
-  wait: TerminalAskWait | null,
-  continuity: TerminalContinuity = 'continuous'
-): number {
-  return (draft.occurrence ?? 0) + (hasEarlierAnswers(draft, wait, continuity) ? 1 : 0)
-}
-
-function held(
-  key: string,
-  wait: TerminalAskWait | null,
-  terminal?: TerminalContinuity
-): PromptDraft | undefined {
-  const draft = drafts.get(key)
-  if (!draft || !earlierWait(draft, wait, terminal === 'gap' ? 'gap' : undefined)) {
-    return draft
-  }
-  return {
-    saved: draft.pending,
-    step: draft.pending ? draft.step : undefined,
-    occurrence: occurrenceOf(draft, wait, terminal),
-    discards: (draft.discards ?? 0) + (draft.pending || terminal === 'continuous' ? 0 : 1)
+function keep<T>(store: Map<string, T>, key: string, value: T): void {
+  store.delete(key)
+  store.set(key, value)
+  if (store.size > MAX_KEPT) {
+    store.delete(store.keys().next().value!)
   }
 }
 
-function save(
-  key: string,
-  change: PromptDraft,
-  wait: TerminalAskWait | null = null,
-  editedKey?: string
-): void {
-  const draft = held(key, wait)
-  const next = { ...draft, ...change, wait: wait ?? draft?.wait }
-  if (wait !== null) {
-    next.pending = undefined
-  } else if (change.saved && draft?.wait != null) {
-    next.pending =
-      editedKey === undefined
-        ? change.saved
-        : { ...draft.pending, [editedKey]: change.saved[editedKey]! }
-  }
-  setBoundedScopeCacheEntry(drafts, key, next)
+export function promptAskDrafts(key: string): MobileNativeChatAskDrafts {
+  return { saved: askAnswers.get(key), onChange: (answers) => keep(askAnswers, key, answers) }
 }
 
 // A chat's one saved note and one saved answer, each behind the key of the request it is for.
