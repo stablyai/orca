@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotFolderDeleteDialog } from './BotSidebarFolderDeleteDialog'
 import {
   BOT_SIDEBAR_FOLDER_NAME_MAX,
   botSidebarFolderNameProblem
@@ -165,65 +166,6 @@ function BotFolderNameDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function BotFolderDeleteDialog({
-  name,
-  count,
-  onClose,
-  onConfirm
-}: {
-  name: string
-  count: number
-  onClose: () => void
-  onConfirm: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const confirmRef = useRef<HTMLButtonElement>(null)
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        size="compact"
-        showCloseButton={false}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          confirmRef.current?.focus()
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle size="compact">
-            {t('bots.folders.deleteTitle', 'Delete “{{name}}”?', { name })}
-          </DialogTitle>
-          <DialogDescription>
-            {count > 0
-              ? t(
-                  'bots.folders.deleteDescription',
-                  'Its {{count}} bots move out of the folder. No bot is deleted.',
-                  { count, defaultValue_one: 'Its bot moves out of the folder. No bot is deleted.' }
-                )
-              : t('bots.folders.deleteEmptyDescription', 'The folder is empty.')}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            {t('common.cancel', 'Cancel')}
-          </Button>
-          <Button
-            ref={confirmRef}
-            type="button"
-            variant="destructive"
-            size="sm"
-            onClick={() => {
-              onConfirm()
-              onClose()
-            }}
-          >
-            {t('bots.folders.deleteConfirm', 'Delete folder')}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
