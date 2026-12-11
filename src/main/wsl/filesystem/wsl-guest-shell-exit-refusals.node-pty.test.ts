@@ -93,11 +93,15 @@ async function signalThenLine(
   await pane.awaitPromptAfter('false')
   if (busy) {
     // fish runs a handler fired at its prompt inside the prompt's command substitution, which
-    // hides it from the marker anyway; a running command keeps the handler out of it.
-    pane.write("printf 'BU%sY\\n' S; sleep 2")
+    // hides it from the marker anyway; a running command keeps the handler out of it. `head` runs
+    // until the empty line below ends it, so the signal surely lands while it runs.
+    pane.write("printf 'BU%sY\\n' S; head -n 1")
     await pane.printed('BUSY')
   }
   pane.signal(signal)
+  if (busy) {
+    pane.write('')
+  }
   if (pane.isRunning()) {
     pane.write("printf 'AF%sER\\n' T")
   }
@@ -108,7 +112,6 @@ async function signalThenLine(
   return pane.ended()
 }
 
-// A user's signal handler that exits is that signal, not the shell's own exit.
 // Each handler prints USER-TRAP, so both runs show it actually ran.
 const USER_SIGNAL_EXITS: [string, string, NodeJS.Signals, string, string][] = [
   [
