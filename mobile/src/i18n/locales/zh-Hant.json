@@ -5434,7 +5434,23 @@
     "itemComments": {
       "noComments": "尚無留言",
       "oneComment": "1 則留言",
-      "commentCount": "{{commentCount}} 則留言"
+      "commentCount": "{{commentCount}} 則留言",
+      "gitlabTodoKind": "{{target}} 待辦",
+      "linearTicket": "Linear 工單",
+      "openInGitLab": "在 GitLab 中開啟",
+      "openInJira": "在 Jira 中開啟",
+      "openInLinear": "在 Linear 中開啟",
+      "reopenPullRequest": "重新開啟 PR",
+      "closePullRequest": "關閉 PR",
+      "reopenIssue": "重新開啟議題",
+      "closeIssue": "關閉議題",
+      "reopenMergeRequest": "重新開啟合併請求",
+      "closeMergeRequest": "關閉合併請求",
+      "resolvedReview": "已解決的審查",
+      "review": "審查",
+      "resolvedReviewThread": "已解決的審查討論串",
+      "reviewThread": "審查討論串",
+      "topLevelComment": "頂層留言"
     },
     "listState": {
       "loading": "正在載入任務…"
@@ -6062,6 +6078,29 @@
       "partialLoadFailed_other": "共 {{count}} 個存放庫，其中 {{failed}} 個載入失敗。",
       "localHooks": "本機鉤子",
       "repositoryHooks": "存放庫鉤子"
+    },
+    "itemMapping": {
+      "status": {
+        "restricted": "受限",
+        "locked": "已鎖定"
+      },
+      "target": {
+        "gitlabTodo": "GitLab 待辦"
+      },
+      "gitlabTodoAction": {
+        "assigned": "已指派",
+        "mentioned": "已提及",
+        "buildFailed": "建置失敗",
+        "marked": "已標記",
+        "approvalRequired": "需要核准",
+        "unmergeable": "無法合併",
+        "directlyAddressed": "直接提及",
+        "mergeTrainRemoved": "已從合併佇列移除",
+        "reviewRequested": "要求審查",
+        "reviewSubmitted": "已送出審查",
+        "okToMerge": "可以合併",
+        "memberAccessRequested": "要求成員權限"
+      }
     }
   },
   "terminal": {

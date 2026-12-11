@@ -68,13 +68,13 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       {comment.path ? (
         // Only a review comment says where it sits; a plain comment needs no label.
         <Text style={styles.commentSource} numberOfLines={1}>
-          {commentSourceLabel(comment)}
+          {commentSourceLabel(comment, t)}
         </Text>
       ) : null}
       <Text style={styles.commentMeta}>
-        <Text style={styles.commentAuthor}>{commentAuthor(comment)}</Text>
-        {formatUpdatedAt(comment.createdAt ?? '')
-          ? ` · ${formatUpdatedAt(comment.createdAt ?? '')}`
+        <Text style={styles.commentAuthor}>{commentAuthor(comment, t)}</Text>
+        {formatUpdatedAt(comment.createdAt ?? '', t)
+          ? ` · ${formatUpdatedAt(comment.createdAt ?? '', t)}`
           : ''}
       </Text>
       <MobileMarkdown content={comment.body} autoLoadRemoteImages />
@@ -150,14 +150,14 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
                   'tasks.detailCommentRenderers.resolvedThreadBy',
                   'Resolved thread by {{author}}',
                   {
-                    author: commentAuthor(root)
+                    author: commentAuthor(root, t)
                   }
                 )
               : t(
                   'tasks.detailCommentRenderers.resolvedCommentBy',
                   'Resolved comment by {{author}}',
                   {
-                    author: commentAuthor(root)
+                    author: commentAuthor(root, t)
                   }
                 )}
           </Text>

@@ -94,7 +94,9 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                 <Text style={styles.detailMetaLabel}>
                   {t('tasks.projectDetailDrawer.status', 'Status')}
                 </Text>
-                <Text style={styles.detailMetaValue}>{projectRowStatusLabel(projectRowItem)}</Text>
+                <Text style={styles.detailMetaValue}>
+                  {projectRowStatusLabel(projectRowItem, t)}
+                </Text>
               </View>
             </View>
             {SHOW_MOBILE_DETAIL_LABEL_CHIPS &&
