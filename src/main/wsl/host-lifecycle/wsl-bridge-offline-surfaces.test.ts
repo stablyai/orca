@@ -112,7 +112,7 @@ describe('the offline bridge around its chokepoint', () => {
     const settings = new RuntimeRepositorySettingsController({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove reads only removeProjectForHost.
       getStore: () => ({ removeProjectForHost }) as never,
-      resolveRepo: async () => repo,
+      selectRepos: () => [repo],
       forgetTerminalTopology: () => undefined,
       invalidateResolvedWorktrees: () => undefined,
       invalidateWorktreeScan: () => undefined,
