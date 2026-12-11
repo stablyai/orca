@@ -40,6 +40,7 @@ const noop = () => {}
 
 function mountComposer(scope: string, owner: NativeChatAttachmentOwner, acceptsImages = true) {
   const setNotice = vi.fn()
+  const setDraft = vi.fn()
   const textareaRef = { current: null }
   const hook = renderHook(
     ({ targetKey, disabled, attachmentOwner }) => {
@@ -54,12 +55,13 @@ function mountComposer(scope: string, owner: NativeChatAttachmentOwner, acceptsI
         resolveTarget: () => null,
         textareaRef,
         setCaret: noop,
-        setDraft: noop,
+        setDraft,
         setNotice
       })
       const paste = useNativeChatComposerPaste({
         ...attachments,
         attachmentScopeKey: scope,
+        acceptsImages,
         targetKey,
         disabled,
         caret: 0,
@@ -74,7 +76,7 @@ function mountComposer(scope: string, owner: NativeChatAttachmentOwner, acceptsI
     },
     { initialProps: { targetKey: 'pending', disabled: false, attachmentOwner: owner } }
   )
-  return { ...hook, setNotice }
+  return { ...hook, setNotice, setDraft }
 }
 
 async function pasteImage(composer: ReturnType<typeof mountComposer>) {
@@ -551,4 +553,58 @@ it('keeps BotGroupChat (bot-group:*) clipboard image pastes on the non-staged re
   await act(async () => save.resolve('/paired/attachments/group.png'))
   expect(hasNativeChatStagedFiles(scope)).toBe(false)
   expect(uploadPathsToAgentSessionAttachments).not.toHaveBeenCalled()
+})
+
+it('uses the server upload path without local staging when acceptsImages is false on a paired host', async () => {
+  const scope = 'agent-session:paired-no-images'
+  const owner = {
+    kind: 'runtime-session' as const,
+    environmentId: 'paired',
+    pairingRevision: 1,
+    sessionId: 'paired-no-images'
+  }
+  publishPairedChat('paired-no-images')
+  const composer = mountComposer(scope, owner, false)
+  const save = Promise.withResolvers<string>()
+  const saveClipboardImageAsTempFile = vi.fn(
+    (_args?: Parameters<typeof window.api.ui.saveClipboardImageAsTempFile>[0]) => save.promise
+  )
+  const uploadPathsToAgentSessionAttachments = vi.fn()
+  vi.stubGlobal('api', {
+    ui: { saveClipboardImageAsTempFile },
+    runtimeEnvironments: {
+      call: async () => ({
+        ok: true,
+        result: { capabilities: ['agent-session.attachments.v1'], runtimeId: 'paired-runtime' }
+      })
+    },
+    fs: { uploadPathsToAgentSessionAttachments }
+  })
+
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File(['image'], 'paste.png', { type: 'image/png' }))
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+
+  expect(saveClipboardImageAsTempFile).toHaveBeenCalledTimes(1)
+  expect(saveClipboardImageAsTempFile.mock.calls[0][0]).toMatchObject({
+    runtimeEnvironmentId: 'paired',
+    agentSessionAttachment: {
+      sessionId: 'paired-no-images',
+      expectedEnvironmentPairingRevision: 1,
+      expectedEnvironmentRuntimeId: 'paired-runtime'
+    }
+  })
+
+  await act(async () => save.resolve('/paired/attachments/text-ref.png'))
+  expect(hasNativeChatStagedFiles(scope)).toBe(false)
+  expect(uploadPathsToAgentSessionAttachments).not.toHaveBeenCalled()
+  expect(composer.result.current.imageAttachments).toEqual([])
+  const draftUpdater = composer.setDraft.mock.calls.at(-1)?.[0]
+  expect(typeof draftUpdater === 'function' ? draftUpdater('') : draftUpdater).toContain(
+    '@/paired/attachments/text-ref.png'
+  )
 })

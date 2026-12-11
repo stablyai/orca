@@ -50,6 +50,7 @@ function runtimeHostKnownToLackAttachments(owner: NativeChatAttachmentOwner): bo
 export function useNativeChatComposerPaste({
   targetKey,
   attachmentScopeKey,
+  acceptsImages = true,
   disabled,
   caret,
   resolveAttachmentOwner,
@@ -87,6 +88,7 @@ export function useNativeChatComposerPaste({
     )
 
   const saveClipboardImage = useNativeChatClipboardImagePaste({
+    acceptsImages,
     attachmentScopeKey,
     disabled,
     resolveAttachmentOwner,
@@ -188,6 +190,7 @@ export function useNativeChatComposerPaste({
       }
       const caretAtPaste = caret
       const stagedRemote =
+        acceptsImages &&
         owner.kind === 'runtime-session' &&
         attachmentScopeKey !== undefined &&
         nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
@@ -210,6 +213,7 @@ export function useNativeChatComposerPaste({
       })
     },
     [
+      acceptsImages,
       attachmentScopeKey,
       attachCopiedFiles,
       canPaste,

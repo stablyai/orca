@@ -67,6 +67,7 @@ function imagePasteDestinationCanUsePath(
 
 type ClipboardImagePasteOptions = Pick<
   UseNativeChatComposerPasteArgs,
+  | 'acceptsImages'
   | 'attachmentScopeKey'
   | 'disabled'
   | 'resolveAttachmentOwner'
@@ -79,6 +80,7 @@ type ClipboardImagePasteOptions = Pick<
 }
 
 export function useNativeChatClipboardImagePaste({
+  acceptsImages = true,
   attachmentScopeKey,
   disabled,
   resolveAttachmentOwner,
@@ -131,6 +133,7 @@ export function useNativeChatClipboardImagePaste({
       fileName?: string
     ): Promise<boolean> => {
       const stageLocally =
+        acceptsImages &&
         owner.kind === 'runtime-session' &&
         attachmentScopeKey !== undefined &&
         nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
@@ -218,6 +221,7 @@ export function useNativeChatClipboardImagePaste({
       return false
     },
     [
+      acceptsImages,
       attachmentScopeKey,
       canComplete,
       canPaste,
