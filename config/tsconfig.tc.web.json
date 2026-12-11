@@ -119,7 +119,6 @@
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-change.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture.ts",
     "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice-load.ts",
-    "../src/main/persistence/terminal-topology/pane-admission/pane-admission-slice-records.ts",
     "../src/main/persistence/terminal-topology/pane-admission/sliced-command-load-oracle.ts",
     "../src/main/runtime/terminal/surface/committed-slice-partition-projection.ts",
     "../src/main/runtime/terminal/surface/deferred-partition-merge.ts",
