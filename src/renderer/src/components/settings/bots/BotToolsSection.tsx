@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -54,11 +54,20 @@ function OwnToolRow(props: {
   const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
   const editButtonRef = useRef<HTMLButtonElement>(null)
-  const checkAgainFocused = useRef(false)
+  const restoreFocus = useRef(false)
   const hasCheckAgain = Boolean(other)
-  useEffect(() => {
-    if (!hasCheckAgain && checkAgainFocused.current) {
-      checkAgainFocused.current = false
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const checkAgainRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasCheckAgain && restoreFocus.current) {
+      restoreFocus.current = false
       const active = document.activeElement
       if (!active || active === document.body) {
         editButtonRef.current?.focus({ preventScroll: true })
@@ -124,18 +133,11 @@ function OwnToolRow(props: {
         </p>
         {other ? (
           <Button
+            ref={checkAgainRef}
             variant="ghost"
             size="xs"
             disabled={busy}
             onClick={retryBotToolCheck}
-            onFocus={() => {
-              checkAgainFocused.current = true
-            }}
-            onBlur={(event) => {
-              if (event.currentTarget.isConnected) {
-                checkAgainFocused.current = false
-              }
-            }}
           >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>

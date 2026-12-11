@@ -1,5 +1,5 @@
 // The pieces a connector row's header is made of, shared by the row in a list and its own page.
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   CircleStop,
   Ellipsis,
@@ -273,11 +273,20 @@ export function RowFixOrStatus({
   fallbackFocusRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { fix, actions } = props
-  const fixFocused = useRef(false)
+  const restoreFocus = useRef(false)
   const hasFix = Boolean(fix && !fix.listOnly)
-  useEffect(() => {
-    if (!hasFix && fixFocused.current) {
-      fixFocused.current = false
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const fixButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasFix && restoreFocus.current) {
+      restoreFocus.current = false
       const active = document.activeElement
       if (!active || active === document.body) {
         fallbackFocusRef?.current?.focus({ preventScroll: true })
@@ -288,17 +297,10 @@ export function RowFixOrStatus({
     return (
       <span className="relative shrink-0">
         <Button
+          ref={fixButtonRef}
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}
-          onFocus={() => {
-            fixFocused.current = true
-          }}
-          onBlur={(event) => {
-            if (event.currentTarget.isConnected) {
-              fixFocused.current = false
-            }
-          }}
           onClick={() => {
             if (fix.opensRow) {
               onOpen()
