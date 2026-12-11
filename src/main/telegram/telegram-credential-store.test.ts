@@ -1,11 +1,18 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
-import { TelegramCredentialStore } from './telegram-credential-store'
+import {
+  defaultTelegramCredentialStorePath,
+  TelegramCredentialStore
+} from './telegram-credential-store'
+import { TelegramHostService } from './telegram-host-service'
+import { defaultTelegramStatePath } from './telegram-state-store'
 
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const FAKE_TOKEN_SCOUT = ['100001001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const FAKE_TOKEN_PIP = ['100002002', `TEST_ONLY_pip_${'b'.repeat(22)}`].join(':')
@@ -21,9 +28,11 @@ function xorBuffer(data: Buffer): Buffer {
 describe('TelegramCredentialStore', () => {
   const dirs: string[] = []
   let previousSecretStore: PropertyDescriptor | undefined
+  let previousAppEnv: PropertyDescriptor | undefined
 
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
+    previousAppEnv = Object.getOwnPropertyDescriptor(globalThis, APP_ENV_SLOT)
     setSecretStore({
       isEncryptionAvailable: () => true,
       describeProtectionGap: () => null,
@@ -43,6 +52,11 @@ describe('TelegramCredentialStore', () => {
       globalThis,
       SECRET_STORE_SLOT,
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
+    )
+    Object.defineProperty(
+      globalThis,
+      APP_ENV_SLOT,
+      previousAppEnv ?? { value: undefined, writable: true, configurable: true }
     )
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
@@ -160,5 +174,72 @@ describe('TelegramCredentialStore', () => {
       })
     ).rejects.toThrow(CredentialDecryptionError)
     expect(readFileSync(filePath).equals(futurePayload)).toBe(true)
+  })
+
+  it('keeps standard-profile Telegram credential and state paths under ~/.orca/telegram', () => {
+    const fakeAppData = join(tmpdir(), 'orca-app-data-standard-telegram')
+    setAppEnvironment({
+      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Orca')),
+      getAppPath: () => fakeAppData,
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+
+    for (const userDataPath of [
+      join(fakeAppData, 'Orca'),
+      join(fakeAppData, 'orca-dev'),
+      join(homedir(), '.orca')
+    ]) {
+      expect(defaultTelegramCredentialStorePath(userDataPath)).toBe(
+        join(homedir(), '.orca', 'telegram', 'bots.enc')
+      )
+      expect(defaultTelegramStatePath(userDataPath)).toBe(
+        join(homedir(), '.orca', 'telegram', 'state.json')
+      )
+      const service = new TelegramHostService({
+        userDataPath,
+        getBots: () => [],
+        seam: () => null,
+        host: () => ({}),
+        isEnabled: () => false
+      })
+      expect(service.credentialStore.path).toBe(join(homedir(), '.orca', 'telegram', 'bots.enc'))
+      expect(service.stateStore.path).toBe(join(homedir(), '.orca', 'telegram', 'state.json'))
+      service.stop()
+    }
+  })
+
+  it('isolates non-standard profile Telegram stores under <userData>/telegram', async () => {
+    const isolatedDir = mkdtempSync(join(tmpdir(), 'telegram-isolated-profile-'))
+    dirs.push(isolatedDir)
+
+    const service = new TelegramHostService({
+      userDataPath: isolatedDir,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      expect(service.credentialStore.path).toBe(join(isolatedDir, 'telegram', 'bots.enc'))
+      expect(service.stateStore.path).toBe(join(isolatedDir, 'telegram', 'state.json'))
+
+      await service.credentialStore.saveBot({
+        telegramBotId: '100001001',
+        botToken: FAKE_TOKEN_SCOUT,
+        botUsername: 'scout_isolated_bot',
+        botId: 'bot-isolated'
+      })
+      await service.stateStore.setOffset('100001001', 12)
+      await service.stateStore.flush()
+
+      expect(existsSync(join(isolatedDir, 'telegram', 'bots.enc'))).toBe(true)
+      expect(existsSync(join(isolatedDir, 'telegram', 'state.json'))).toBe(true)
+    } finally {
+      service.stop()
+    }
   })
 })

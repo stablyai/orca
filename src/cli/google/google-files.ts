@@ -21,6 +21,8 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import {
   formatDocsRead,
@@ -41,8 +43,11 @@ type Flags = HandlerContext['flags']
 function optional(flags: Flags, names: Record<string, string>) {
   return Object.fromEntries(
     Object.entries(names).flatMap(([flag, param]) => {
-      const value = getOptionalStringFlag(flags, flag)
-      return value ? [[param, value]] : []
+      const value = getPresentStringFlag(flags, flag)
+      if (value?.trim() === '') {
+        invalid(`Missing value for --${flag}`)
+      }
+      return value !== undefined ? [[param, value]] : []
     })
   )
 }
@@ -92,7 +97,9 @@ async function pairs(flags: Flags, cwd: string) {
   }
   const replacement = flags.get('new')
   if (typeof replacement !== 'string') {
-    invalid('Give the exact old text and the new text: orca docs replace <doc> "<old>" "<new>".')
+    invalid(
+      `Give the exact old text and the new text: ${resolveInvokedCliCommand()} docs replace <doc> "<old>" "<new>".`
+    )
   }
   return [{ old: getRequiredStringFlag(flags, 'old'), new: replacement }]
 }
@@ -108,31 +115,39 @@ const sheetValues = async (flags: Flags, cwd: string) => ({
 export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
   'drive search': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    // Why: empty words list the newest files and an empty --page is page one; neither is an error.
     const query = getOptionalStringFlag(flags, 'query')
+    const page = getOptionalStringFlag(flags, 'page')
     const result = await callGoogle<DriveListView>(client, 'google.drive.search', {
       ...googleCallParams(flags),
-      ...optional(flags, { query: 'query', in: 'in', page: 'pageToken' }),
+      ...(query ? { query } : {}),
+      ...optional(flags, { in: 'in' }),
+      ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
     const inFolder = getOptionalStringFlag(flags, 'in')
     const again = [
-      'orca drive search',
-      ...(query ? [JSON.stringify(query)] : []),
-      ...(inFolder ? [`--in ${JSON.stringify(inFolder)}`] : [])
+      `${resolveInvokedCliCommand()} drive search`,
+      ...(query ? [quoteCliCommandArgument(query)] : []),
+      ...(inFolder ? [`--in ${quoteCliCommandArgument(inFolder)}`] : [])
     ]
     printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
   },
   'drive list': async ({ flags, client, json }) => {
     const folder = getRequiredStringFlag(flags, 'folder')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const page = getOptionalStringFlag(flags, 'page')
     const result = await callGoogle<DriveListView>(client, 'google.drive.list', {
       ...googleCallParams(flags),
       folder,
-      ...optional(flags, { page: 'pageToken' }),
+      ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, (view) =>
-      formatDriveList(view, `orca drive list ${JSON.stringify(folder)}`)
+      formatDriveList(
+        view,
+        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`
+      )
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {

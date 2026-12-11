@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { changeOffscreenPageViewport } from '../../../backends/offscreen-page-viewport-capture-gate'
-import { webContents } from 'electron'
+import { ipcMain, webContents } from 'electron'
 import {
   BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID,
   buildBrowserAnnotationViewportBridgeScript
@@ -8,13 +9,22 @@ import type { BrowserAnnotationViewportBridgeOptions } from '../../../../../shar
 import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import {
+  BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
+  BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL
+} from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
+import {
   bumpGuestDeviceMetricsEpoch,
   sendGuestCdpCommand
 } from '../../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 
+// Renderer answers on the next animation frame (~16ms); cap waits for throttled or hidden windows.
+const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
+
 export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
+  private readonly screencastHostViewportGenByTabId = new Map<string, number>()
+
   /** Sizes the pane's page box to an agent's viewport as a preset does: wider pages scroll, not crop. */
   showAgentViewportInPane(guestWebContentsId: number, override: BrowserViewportOverride): void {
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
@@ -40,6 +50,97 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
     }
   }
 
+  /** Sizes a webview's hosting box to an active screencast viewport so wider clients aren't cropped; null restores desktop sizing. */
+  async setScreencastViewportInPane(
+    browserPageId: string,
+    guestWebContentsId: number,
+    size: { width: number; height: number } | null,
+    options?: { deadlineAt?: number; restorePreset?: boolean }
+  ): Promise<boolean> {
+    const renderer = this.resolveRendererForBrowserTab(browserPageId)
+    if (size === null) {
+      const restoreGen = this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0
+      if (renderer && !renderer.isDestroyed()) {
+        try {
+          renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size: null })
+        } catch {
+          // Disposed frames throw; desktop restore continues.
+        }
+      }
+      if (options?.restorePreset) {
+        await this.enqueueViewportOp(browserPageId, () => {
+          // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
+          if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) !== restoreGen) {
+            return Promise.resolve(false)
+          }
+          this.screencastHostViewportGenByTabId.delete(browserPageId)
+          const preset = this.viewportPresetByTabId.get(browserPageId)
+          if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
+            return Promise.resolve(false)
+          }
+          this.viewportScrollStateByTabId.delete(browserPageId)
+          return this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId)
+        }).catch(() => false)
+      }
+      return true
+    }
+    this.screencastHostViewportGenByTabId.set(
+      browserPageId,
+      (this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) + 1
+    )
+    if (!renderer || renderer.isDestroyed()) {
+      return false
+    }
+    const deadlineAt = options?.deadlineAt
+    const remainingMs =
+      deadlineAt === undefined ? SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS : deadlineAt - Date.now()
+    const waitMs = Math.min(SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS, remainingMs)
+    if (waitMs <= 0) {
+      try {
+        renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size })
+        return true
+      } catch {
+        return false
+      }
+    }
+    const token = randomUUID()
+    return await new Promise<boolean>((resolve) => {
+      let settled = false
+      const finish = (delivered: boolean): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        clearTimeout(timer)
+        ipcMain.removeListener(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, onReady)
+        if (!renderer.isDestroyed()) {
+          renderer.removeListener('destroyed', onDestroyed)
+        }
+        resolve(delivered)
+      }
+      const onDestroyed = (): void => finish(false)
+      const onReady = (event: Electron.IpcMainEvent, reply: unknown): void => {
+        if (
+          event.sender.id === renderer.id &&
+          reply !== null &&
+          typeof reply === 'object' &&
+          'token' in reply &&
+          reply.token === token
+        ) {
+          finish(true)
+        }
+      }
+      const timer = setTimeout(() => finish(true), waitMs)
+      ipcMain.on(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, onReady)
+      renderer.once('destroyed', onDestroyed)
+      try {
+        renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size, token })
+      } catch {
+        finish(false)
+      }
+    })
+  }
+
   // Never detach here: other CDP clients, including the agent bridge, would lose their state.
   async setViewportOverride(
     browserTabId: string,
@@ -57,10 +158,17 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
     }
     // Host resize precedes CDP completion; discard stale wheel bounds until the renderer updates them.
     this.viewportScrollStateByTabId.delete(browserTabId)
+    return this.enqueueViewportOp(browserTabId, () =>
+      this.doSetViewportOverrideImpl(browserTabId, override, expectedWebContentsId)
+    )
+  }
+
+  private async enqueueViewportOp(
+    browserTabId: string,
+    task: () => Promise<boolean>
+  ): Promise<boolean> {
     const prev = this.viewportOpsByTabId.get(browserTabId) ?? Promise.resolve()
-    const next = prev
-      .catch(() => {})
-      .then(() => this.doSetViewportOverrideImpl(browserTabId, override, expectedWebContentsId))
+    const next = prev.catch(() => {}).then(task)
     this.viewportOpsByTabId.set(browserTabId, next)
     try {
       return await next
