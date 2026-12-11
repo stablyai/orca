@@ -6,9 +6,8 @@ import type { RpcContext } from '../rpc/core'
 import { FILE_MUTATION_METHODS } from '../rpc/methods/files/files-mutation-methods'
 import { RuntimeFileMutations } from './file-mutations'
 
-vi.mock('./chat-scratch-file-root', () => ({
-  resolveRuntimeAuthorizedPath: async (path: string) => path
-}))
+const authorize = vi.hoisted(() => vi.fn(async (path: string) => path))
+vi.mock('./chat-scratch-file-root', () => ({ resolveRuntimeAuthorizedPath: authorize }))
 
 const dir = mkdtempSync(join(tmpdir(), 'orca-editor-save-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -87,4 +86,22 @@ it("records a MEMORY.md save from the owner, never a teammate's", async () => {
 
   await handle('files.write', write, owner)
   expect(beforeEditorSave).toHaveBeenCalledWith(path)
+})
+
+it('reads nothing for a save whose path is not authorized', async () => {
+  authorize.mockRejectedValueOnce(new Error('Access denied'))
+  const beforeEditorSave = vi.fn(async () => null)
+  // Untyped mocks: authorization is stubbed above, so the store itself is never read.
+  const mutations = new RuntimeFileMutations({
+    requireStore: vi.fn(),
+    resolveRuntimeFileTarget: vi
+      .fn()
+      .mockResolvedValue({ worktree: { path: dir }, executionHostId: 'local' }),
+    beforeEditorSave
+  })
+
+  await expect(
+    mutations.writeFileExplorerFile('wt', 'MEMORY.md', 'new\n', undefined, undefined, 'local')
+  ).rejects.toThrow('Access denied')
+  expect(beforeEditorSave).not.toHaveBeenCalled()
 })

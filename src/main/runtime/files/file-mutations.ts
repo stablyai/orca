@@ -68,10 +68,11 @@ export class RuntimeFileMutations {
       expectedSshConnectionGeneration
     )
     const provider = requireRuntimeFileProvider(target, this.host)
-    const saved =
-      !teammate && runtimeFileRouteForTarget(target).kind === 'local'
-        ? await this.host.beforeEditorSave?.(target.path)
-        : null
+    const store = this.host.requireStore()
+    // Only an authorized path is looked at, as the desktop save does.
+    const saved = teammate
+      ? null
+      : await this.host.beforeEditorSave?.(await resolveRuntimeAuthorizedPath(target.path, store))
     const result = await provider.writeFileWithDiskPrecondition(
       target.path,
       content,

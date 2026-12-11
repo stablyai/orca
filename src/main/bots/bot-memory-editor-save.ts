@@ -16,7 +16,7 @@ export async function botMemoryEditorSave(
     bots: () => readonly Pick<Bot, 'id' | 'folder'>[]
     botsRoot: () => string
     fs: Pick<BotHomeFilesystem, 'readText'>
-    record: Pick<BotMemoryRecord, 'change'>
+    record: Pick<BotMemoryRecord, 'change' | 'started'>
   }
 ): Promise<((saved: string) => void) | null> {
   if (basename(path) !== 'MEMORY.md') {
@@ -33,6 +33,8 @@ export async function botMemoryEditorSave(
     return null
   }
   return (saved) => {
+    // Before any chat read MEMORY.md, the record starts from the file this save replaced.
+    record.started(bot.id, replaced)
     void record
       .change(bot.id, botHomeFolder(bot, botsRoot), { kind: 'owner' }, () =>
         botMemoryChange(replaced, saved)

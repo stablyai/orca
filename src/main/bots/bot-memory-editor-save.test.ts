@@ -2,8 +2,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
+import type { BotMemoryChange } from '../../shared/bot-memory-lines'
+import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
 import { localBotHomeFilesystem } from './bot-home'
 import { botMemoryEditorSave } from './bot-memory-editor-save'
+import { NO_BOT_MEMORY_HISTORY } from './bot-memory-history'
+import { createBotMemoryRecord } from './bot-memory-record'
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bots-root-')))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -16,7 +20,7 @@ const host = (botsRoot: string) => {
       bots: () => [{ id: 'bot-1', folder: 'scout' }],
       botsRoot: () => botsRoot,
       fs: localBotHomeFilesystem,
-      record: { change }
+      record: { change, started: () => {} }
     }
   }
 }
@@ -42,4 +46,27 @@ it('records nothing when the file it replaces cannot be read', async () => {
   const { host: missing } = host(join(dir, 'none'))
 
   expect(await botMemoryEditorSave(join(dir, 'none', 'scout', 'MEMORY.md'), missing)).toBeNull()
+})
+
+it('records a save made before any chat read MEMORY.md as the owner taking the line out', async () => {
+  mkdirSync(join(dir, 'cold', 'scout'), { recursive: true })
+  const path = join(dir, 'cold', 'scout', 'MEMORY.md')
+  writeFileSync(path, '- keep\n- drop\n')
+  const rows: { by: BotMemoryAuthor; change: BotMemoryChange }[] = []
+  const record = createBotMemoryRecord(localBotHomeFilesystem, {
+    ...NO_BOT_MEMORY_HISTORY,
+    append: async (_botId, by, change) => void rows.push({ by, change })
+  })
+
+  const saved = await botMemoryEditorSave(path, { ...host(join(dir, 'cold')).host, record })
+  writeFileSync(path, '- keep\n')
+  saved?.('- keep\n')
+  await record.after('bot-1', async () => undefined)
+
+  expect(rows).toEqual([
+    {
+      by: { kind: 'owner' },
+      change: { added: [], removed: [expect.objectContaining({ line: '- drop' })] }
+    }
+  ])
 })
