@@ -33,6 +33,7 @@ import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-serv
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
   pluginFrameEventPayload,
+  pluginGrantedEventPayload,
   pluginFrameWorkspaceContext
 } from '../workers/host-api/plugin-workspace-projection'
 
@@ -137,7 +138,15 @@ export class PluginPanelBridge {
         this.subscriptions.get(panelId)?.has(event) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        channel.deliver({
+          kind: 'event',
+          event,
+          payload: pluginGrantedEventPayload(
+            event,
+            payload,
+            this.deps.grantedCapabilities(channel.pluginKey)
+          )
+        })
       }
     }
   }
@@ -228,7 +237,15 @@ export class PluginPanelBridge {
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        channel.deliver({
+          kind: 'event',
+          event,
+          payload: pluginGrantedEventPayload(
+            event,
+            payload,
+            this.deps.grantedCapabilities(channel.pluginKey)
+          )
+        })
         delivered += 1
       }
     }
