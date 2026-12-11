@@ -8,7 +8,6 @@ import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/lis
 import { MacosTccPromptNoticeHost } from '../hooks/MacosTccPromptNoticeHost'
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
 import { useAppStore } from '../store/index'
-import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge'
 import { StructuredAgentSessionStatusBridge } from '../components/native-chat/session/status/StructuredAgentSessionStatusBridge'
 import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
@@ -16,6 +15,9 @@ import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devic
 import { useBotSlackIcons } from '../components/bots/use-bot-slack-icons'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 
+const ActiveWorkspaceSyncGate = lazy(() =>
+  import('./ActiveWorkspaceSyncGate').then((m) => ({ default: m.ActiveWorkspaceSyncGate }))
+)
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
 )
@@ -41,7 +43,9 @@ export function AppBackgroundServices(): React.JSX.Element {
     <>
       <NativeChatVisualGuestThemePublisher />
       <WorkspacePortScanner enabled={workspaceSessionReady} />
-      <ActiveWorkspaceSyncGate />
+      <Suspense fallback={null}>
+        <ActiveWorkspaceSyncGate />
+      </Suspense>
       {/* Keep permission notices available across app surfaces. */}
       <MacosTccPromptNoticeHost />
       <RemoteHostBrowserControlNoticeHost />

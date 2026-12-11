@@ -1,5 +1,5 @@
-import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -8,7 +8,6 @@ import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-pro
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
-import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
@@ -56,6 +55,17 @@ import { useAppStore } from './store'
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
 
+const PluginUpdateReviewHost = lazy(() =>
+  import('./components/plugins/dialogs/PluginUpdateReviewHost').then((m) => ({
+    default: m.PluginUpdateReviewHost
+  }))
+)
+const SkillFreshnessNudge = lazy(() =>
+  import('./components/skills/freshness/SkillFreshnessNudge').then((m) => ({
+    default: m.SkillFreshnessNudge
+  }))
+)
+
 function AppGlobalKeybindings({
   layout,
   floatingWorkspace
@@ -69,6 +79,7 @@ function AppGlobalKeybindings({
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
+  const settingsLoaded = useAppStore((s) => s.settings !== null)
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
   )
@@ -156,7 +167,9 @@ function App(): React.JSX.Element {
             </ConfirmationDialogProvider>
             <PlainSshTerminalPanels />
             <PluginShotReplayMount />
-            <PluginUpdateReviewHost />
+            <Suspense fallback={null}>
+              <PluginUpdateReviewHost />
+            </Suspense>
           </>
         )}
         {createPortal(
@@ -166,7 +179,11 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          <SkillFreshnessNudge />
+          {settingsLoaded ? (
+            <Suspense fallback={null}>
+              <SkillFreshnessNudge />
+            </Suspense>
+          ) : null}
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
           <AccountSwitchDialog agent="claude" />

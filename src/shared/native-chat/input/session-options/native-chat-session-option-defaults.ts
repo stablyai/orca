@@ -22,7 +22,7 @@ import {
   decodeStructuredAgentSessionOptionValue,
   encodeStructuredAgentSessionOptionValue
 } from '../../../agent-session/options/selection/structured-agent-session-option-codec'
-import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/antigravity-level-model'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 export function resolveNativeChatSessionOptionDefaults(

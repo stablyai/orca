@@ -2,14 +2,11 @@ import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/stru
 import { useEffect, useRef } from 'react'
 import { restoreLocalStructuredChatsAtStartup } from '@/runtime/native-chat/local-sessions/local-structured-chats'
 import { syncZoomCSSVar } from '@/app-shell/chrome/ui-zoom'
-import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { installCodexDetachedPaneRestartExecutor } from '@/components/terminal-pane/account-restart/detached/codex-detached-pane-restart-scheduler'
 import { useAppStore } from '../../store/index'
-import { reconcileHydratedWorkspaceTabModels } from './reconcile-hydrated-workspace-tab-models'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { WORKTREE_REFRESH_CONCURRENCY } from '../../store/slices/worktrees/listing/worktree-slice-constants'
-import { sweepRestoredCodexPanesForStaleAccounts } from '../../lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import {
   collectFolderWorkspaceKeysFromSession,
@@ -21,9 +18,6 @@ import {
   timeRendererStartupStep,
   timeRendererStartupSyncStep
 } from '../../startup/startup-diagnostics'
-import { recoverFromDegradedStartup } from '../../startup/startup-degraded-recovery'
-import { restoreSshConnectionsForStartup } from '../../startup/startup-ssh-connection-restore'
-import { collectActiveWorkspaceSshTargetIds } from '../../startup/active-workspace-ssh-targets'
 import { publishTerminalViewAttributesAtAppStart } from '../../components/terminal-pane/appearance/terminal-appearance'
 import { getSystemPrefersDark } from '../../lib/terminal/appearance/terminal-theme'
 import { refreshTerminalProviderSnapshotCapabilities } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
@@ -45,6 +39,14 @@ import {
   refreshStartupWorktrees
 } from '../../startup/startup-worktree-refresh'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+
+import {
+  loadCodexStalePaneSweep,
+  loadDegradedStartupRecovery,
+  loadReconcileTabModels,
+  loadStartupSshRestore,
+  loadStrandedEditorDraftRecovery
+} from './startup-hydration-lazy-modules'
 
 /** Hydrate settings/UI/catalog/session, reconnect and restore terminals before unlocking saves. Failure boots in degraded no-save mode to protect disk state. */
 export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingState) => void): void {
@@ -167,6 +169,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           )
           return sessionRead
         })
+        // Overlap tab-model reconciliation chunk load with async session IPC so first paint stays lean at 0 ms cost.
+        const reconcileTabModelsPromise = loadReconcileTabModels()
+        reconcileTabModelsPromise.catch(() => {})
         // Settle hydration writers before recovery so no late writer mutates recovered state.
         const [sessionOutcome, catalogOutcome] = await Promise.allSettled([
           hydrationSessionChain,
@@ -184,6 +189,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         await timeRendererStartupStep('repo-catalog-final-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
         )
+        const { reconcileHydratedWorkspaceTabModels } = await reconcileTabModelsPromise
         if (!cancelled) {
           const sessionHydrationOptions = {
             additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(
@@ -210,7 +216,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             )
           })
           restoreStructuredLaunchSurfaces()
-          recoverStrandedEditorDrafts()
+          void loadStrandedEditorDraftRecovery().then(
+            ({ recoverStrandedEditorDrafts }) => !cancelled && recoverStrandedEditorDrafts()
+          )
           // Discovery must not wait for terminal or SSH restoration.
           const startupWorktreeRefresh = refreshStartupWorktrees(actions, () => cancelled)
           await timeRendererStartupStep('prepare-terminal-startup-restoration', () =>
@@ -241,6 +249,8 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           )
           if (connectionIds.length > 0) {
             try {
+              const [{ collectActiveWorkspaceSshTargetIds }, { restoreSshConnectionsForStartup }] =
+                await loadStartupSshRestore()
               // Await only targets needed for immediately mounted panes; dead background hosts must not stall local restoration.
               const blockingConnectionIds = collectActiveWorkspaceSshTargetIds(
                 useAppStore.getState()
@@ -283,7 +293,10 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             return
           }
           // After reconnect publishes PTY IDs, re-offer stale Codex accounts even for tabs that never mount.
-          sweepRestoredCodexPanesForStaleAccounts(useAppStore.getState())
+          const { sweepRestoredCodexPanesForStaleAccounts } = await loadCodexStalePaneSweep()
+          if (!cancelled) {
+            sweepRestoredCodexPanesForStaleAccounts(useAppStore.getState())
+          }
           syncZoomCSSVar()
           // Unlock writes only after all hydration/dependent steps succeed; never save partially restored state (#1158).
           actions.setHydrationSucceeded(true)
@@ -307,6 +320,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           })
         }
       } catch (error) {
+        const { recoverFromDegradedStartup } = await loadDegradedStartupRecovery()
         await recoverFromDegradedStartup({
           error,
           uiHydrated,
