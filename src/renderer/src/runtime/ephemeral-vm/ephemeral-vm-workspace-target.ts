@@ -27,6 +27,7 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   workspaceName: string
   branch?: string
   ref?: string
+  pinSourceRef?: boolean
   provisionId?: string
   setupExistingFolder: (
     args: ProjectHostSetupExistingFolderArgs
@@ -60,6 +61,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),
     ...(args.ref ? { ref: args.ref } : {}),
+    ...(args.pinSourceRef !== undefined ? { pinSourceRef: args.pinSourceRef } : {}),
     ...(args.provisionId ? { provisionId: args.provisionId } : {})
   })
   if (!provisioned.ok) {
@@ -148,11 +150,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
     setup,
     runtimeId: provisioned.runtime.id,
     checkoutMode,
-    ...(checkoutMode === 'provisioned-root' &&
-    provisioned.connectionType === 'ssh' &&
-    provisioned.expectedRefHead
-      ? { expectedRefHead: provisioned.expectedRefHead }
-      : {}),
+    ...(provisioned.expectedRefHead ? { expectedRefHead: provisioned.expectedRefHead } : {}),
     stderr: provisioned.stderr,
     warnings: provisioned.warnings
   } satisfies PrepareEphemeralVmWorkspaceTargetResult

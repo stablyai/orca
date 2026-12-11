@@ -1,23 +1,24 @@
-import type { Store } from '../persistence/loading-store/store'
-import type { Repo } from '../../shared/repository/repo-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
-import { resolveDefaultBaseRefWithLocalGit } from '../git/refs/resolution/repo-default-base-ref'
-import { getLocalProjectGitExecOptions } from '../workspaces/execution-host/project-runtime-git-options'
+import {
+  resolveDefaultBaseRefWithLocalGit,
+  type LocalDefaultBaseRefGitOptions
+} from '../git/refs/resolution/repo-default-base-ref'
 import { resolveWorktreeCreateBase } from '../workspaces/creation/worktree-create-base'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-ref'
 
+const COMMIT_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+const REMOTE_REFS_PREFIX = 'refs/remotes/'
+
 const PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS = 15_000
 
+type UnsupportedFetchMapping = { unsupportedFetchMapping: true }
+
 export async function resolveProvisionedRootSource(
-  store: Store,
-  repo: Repo,
+  gitOptions: LocalDefaultBaseRefGitOptions & { signal?: AbortSignal },
+  repoWorktreeBaseRef: string | undefined,
   requestedRef?: string,
-  signal?: AbortSignal
-): Promise<{ ref: string; head: string; remoteUrl?: string } | null> {
-  const gitOptions = {
-    ...getLocalProjectGitExecOptions(store, repo),
-    ...(signal ? { signal } : {})
-  }
+  pinRemote = false
+): Promise<{ ref: string; head: string; remoteUrl?: string } | UnsupportedFetchMapping | null> {
   const resolveHead = async (ref: string): Promise<string | null> => {
     try {
       const { stdout } = await gitExecFileAsync(
@@ -31,31 +32,37 @@ export async function resolveProvisionedRootSource(
   }
   const ref = await resolveWorktreeCreateBase({
     requestedBaseBranch: requestedRef?.trim() || undefined,
-    repoWorktreeBaseRef: repo.worktreeBaseRef,
+    repoWorktreeBaseRef,
     resolveDefaultBaseRef: () => resolveDefaultBaseRefWithLocalGit(gitOptions),
     isBaseUsable: async (candidate) => Boolean(await resolveHead(candidate))
   })
   if (!ref) {
     return null
   }
-  const head = await resolveHead(ref)
-  if (!head) {
+  const qualify = () =>
+    resolveWorktreeAddBaseRef(ref, (candidate) => resolveHead(candidate).then(Boolean))
+  const pinnedRef = pinRemote ? await qualify() : undefined
+  const head = await resolveHead(pinnedRef ?? ref)
+  if (!head || (pinRemote && !COMMIT_OID.test(head))) {
     return null
   }
-  const remoteSource = await resolveRemoteSource(ref, resolveHead, gitOptions)
-  return remoteSource ? { ...remoteSource, head } : { ref, head }
+  const remoteSource = await resolveRemoteSource(
+    pinnedRef ?? (await qualify()),
+    gitOptions,
+    pinRemote
+  )
+  if (remoteSource && 'unsupportedFetchMapping' in remoteSource) {
+    return remoteSource
+  }
+  return remoteSource ? { ...remoteSource, head } : pinRemote ? null : { ref, head }
 }
 
 async function resolveRemoteSource(
-  ref: string,
-  resolveHead: (ref: string) => Promise<string | null>,
-  gitOptions: { cwd: string; wslDistro?: string; signal?: AbortSignal }
-): Promise<{ ref: string; remoteUrl: string } | null> {
-  const qualified = await resolveWorktreeAddBaseRef(ref, async (candidate) =>
-    Boolean(await resolveHead(candidate))
-  )
-  const prefix = 'refs/remotes/'
-  if (!qualified.startsWith(prefix)) {
+  qualified: string,
+  gitOptions: { cwd: string; wslDistro?: string; signal?: AbortSignal },
+  pinRemote: boolean
+): Promise<{ ref: string; remoteUrl: string } | UnsupportedFetchMapping | null> {
+  if (!qualified.startsWith(REMOTE_REFS_PREFIX)) {
     return null
   }
   try {
@@ -63,15 +70,27 @@ async function resolveRemoteSource(
       ...gitOptions,
       timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
     })
-    const shortRef = qualified.slice(prefix.length)
+    const shortRef = qualified.slice(REMOTE_REFS_PREFIX.length)
     const remote = stdout
       .split(/\r?\n/)
       .map((entry) => entry.trim())
       .filter((entry) => shortRef.startsWith(`${entry}/`))
       .sort((left, right) => right.length - left.length)[0]
     const branch = remote ? shortRef.slice(remote.length + 1) : ''
-    if (!remote || !branch) {
+    if (!remote || !branch || (pinRemote && branch === 'HEAD')) {
       return null
+    }
+    if (pinRemote) {
+      const { stdout: fetch } = await gitExecFileAsync(
+        ['config', '--local', '--get-all', `remote.${remote}.fetch`],
+        {
+          ...gitOptions,
+          timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
+        }
+      )
+      if (fetch.trim().replace(/^\+/, '') !== `refs/heads/*:${REMOTE_REFS_PREFIX}${remote}/*`) {
+        return { unsupportedFetchMapping: true }
+      }
     }
     const { stdout: remoteUrl } = await gitExecFileAsync(['remote', 'get-url', remote], {
       ...gitOptions,

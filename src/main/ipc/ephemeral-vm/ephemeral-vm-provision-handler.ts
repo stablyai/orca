@@ -6,7 +6,10 @@ import {
   type EphemeralVmRecipeResultWarning
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import { redactEphemeralVmRecipeDiagnosticText } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
-import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
+import {
+  getPinnedRecipeRepoUrl,
+  getProvisionedRootRecipeRepoUrl
+} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
 import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   requireEphemeralVmRecipeResult,
@@ -26,6 +29,7 @@ import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-conte
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
+import { getLocalProjectGitExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import {
@@ -40,6 +44,7 @@ export type EphemeralVmProvisionIpcResult =
       connectionType: 'orca-server'
       runtime: EphemeralVmProvisionedRuntimeRecord
       environment: PublicKnownRuntimeEnvironment
+      expectedRefHead?: string
       stderr: string
       warnings: EphemeralVmRecipeResultWarning[]
     }
@@ -68,6 +73,7 @@ export type EphemeralVmProvisionIpcArgs = {
   workspaceId?: string
   branch?: string
   ref?: string
+  pinSourceRef?: boolean
   provisionId?: string
 }
 
@@ -101,6 +107,9 @@ export async function handleEphemeralVmProvision(
   if (!recipe) {
     return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
   }
+  if (recipe.pinSourceRef === 'invalid') {
+    return provisionFailure(ephemeralVmFailure('pinnedSourceInvalid'))
+  }
   const controller = args.provisionId ? new AbortController() : null
   if (args.provisionId && controller) {
     activeProvisionControllers.set(args.provisionId, controller)
@@ -120,15 +129,25 @@ export async function handleEphemeralVmProvision(
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
     let expectedRefHead: string | undefined
-    if (recipe.checkoutMode === 'provisioned-root') {
+    const pinSourceRef = recipe.checkoutMode !== 'provisioned-root' && recipe.pinSourceRef === true
+    if (args.pinSourceRef !== undefined && args.pinSourceRef !== pinSourceRef) {
+      return provisionFailure(ephemeralVmFailure('pinnedSourceChanged'))
+    }
+    if (recipe.checkoutMode === 'provisioned-root' || pinSourceRef) {
       const source = await resolveProvisionedRootSource(
-        store,
-        repo.repo,
+        { ...getLocalProjectGitExecOptions(store, repo.repo), signal: controller?.signal },
+        repo.repo.worktreeBaseRef,
         args.ref,
-        controller?.signal
+        pinSourceRef
       )
       if (controller?.signal.aborted) {
         return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+      }
+      if (source && 'unsupportedFetchMapping' in source) {
+        return provisionFailure(ephemeralVmFailure('pinnedSourceMappingUnsupported'))
+      }
+      if (pinSourceRef && !source) {
+        return provisionFailure(ephemeralVmFailure('pinnedSourceUnresolved'))
       }
       if (!source) {
         return provisionFailure(
@@ -139,9 +158,14 @@ export async function handleEphemeralVmProvision(
       }
       sourceRef = source.ref
       expectedRefHead = source.head
-      recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
+      recipeRepoUrl = pinSourceRef ? source.remoteUrl : (source.remoteUrl ?? recipeRepoUrl)
     }
-    const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
+    const repoUrl = pinSourceRef
+      ? getPinnedRecipeRepoUrl(recipeRepoUrl)
+      : getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
+    if (pinSourceRef && !repoUrl) {
+      return provisionFailure(ephemeralVmFailure('pinnedSourceUnresolved'))
+    }
     const projectCtx = await resolveProjectRuntimeContext({
       store,
       repoId: repo.repo.id,
@@ -246,6 +270,7 @@ export async function handleEphemeralVmProvision(
       connectionType: 'orca-server',
       runtime,
       environment: redactRuntimeEnvironment(environment),
+      ...(expectedRefHead ? { expectedRefHead } : {}),
       stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
       warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
     }

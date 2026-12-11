@@ -24,7 +24,12 @@ export async function readPluginVmRecipeIdentities(
         )
       )
       identities.push(
-        JSON.stringify([recipe.id, recipe.checkoutMode ?? null, listPluginVmRecipeCommands(recipe)])
+        JSON.stringify([
+          recipe.id,
+          recipe.checkoutMode ?? null,
+          listPluginVmRecipeCommands(recipe),
+          ...(recipe.pinSourceRef ? [true] : [])
+        ])
       )
     }
     return identities

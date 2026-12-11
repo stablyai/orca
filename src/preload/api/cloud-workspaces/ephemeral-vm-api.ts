@@ -40,6 +40,7 @@ export type EphemeralVmApi = {
     workspaceId?: string
     branch?: string
     ref?: string
+    pinSourceRef?: boolean
     provisionId?: string
   }) => Promise<
     | {
@@ -47,6 +48,7 @@ export type EphemeralVmApi = {
         connectionType: 'orca-server'
         runtime: EphemeralVmProvisionedRuntimeRecord
         environment: PublicKnownRuntimeEnvironment
+        expectedRefHead?: string
         stderr: string
         warnings: EphemeralVmRecipeResultWarning[]
       }

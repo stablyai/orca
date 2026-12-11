@@ -91,7 +91,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
 
   const seenIds = new Set<string>()
   const recipes = value
-    .map((entry, index) => {
+    .map<OrcaVmRecipe | null>((entry, index) => {
       const record = asRecord(entry)
       if (!record) {
         diagnostics.push({
@@ -133,6 +133,15 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       }
       seenIds.add(id)
       const description = asTrimmedString(record.description)
+      const invalidPinSourceRef =
+        record.pinSourceRef !== undefined && typeof record.pinSourceRef !== 'boolean'
+      if (invalidPinSourceRef) {
+        diagnostics.push({
+          index,
+          field: 'pinSourceRef',
+          message: `Recipe "${id}" pinSourceRef must be true or false.`
+        })
+      }
       const checkoutMode = asTrimmedString(record.checkoutMode)
       if (checkoutMode && checkoutMode !== 'orca-worktree' && checkoutMode !== 'provisioned-root') {
         diagnostics.push({
@@ -171,7 +180,14 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         id,
         name,
         create,
-        ...(checkoutMode ? { checkoutMode } : {}),
+        ...(checkoutMode === 'orca-worktree' || checkoutMode === 'provisioned-root'
+          ? { checkoutMode }
+          : {}),
+        ...(invalidPinSourceRef
+          ? { pinSourceRef: 'invalid' }
+          : record.pinSourceRef === true
+            ? { pinSourceRef: true }
+            : {}),
         ...(description ? { description } : {}),
         ...(suspend ? { suspend } : {}),
         ...(resume ? { resume } : {}),

@@ -45,6 +45,14 @@ export function doctorEphemeralVmRecipe(args: {
     return buildDoctorResult(args.recipeId, args.repoPath, checks)
   }
 
+  if (recipe.pinSourceRef === 'invalid') {
+    checks.push({
+      id: 'recipe.pin_source_ref',
+      status: 'fail',
+      message: 'pinSourceRef must be true or false.',
+      remediation: 'Use an unquoted YAML boolean for pinSourceRef.'
+    })
+  }
   checks.push(checkCommandPath(args.repoPath, recipe.create, 'recipe.create'))
   if (recipe.destroyDisabled) {
     checks.push({
