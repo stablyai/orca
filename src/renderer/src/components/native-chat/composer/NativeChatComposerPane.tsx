@@ -104,7 +104,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       terminalTabId,
       targetPtyId,
       onOptimisticSendCanceled,
-      { inputOwnedByCard, onPendingSendRetired: optimisticSendOutcome?.reject }
+      { inputOwnedByCard, sendOutcome: optimisticSendOutcome }
     )
 
     // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
