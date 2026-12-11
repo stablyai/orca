@@ -33,16 +33,10 @@ describe('LarkWsClient against FakeLarkServer', () => {
     return server
   }
 
-  it('discovers endpoint with locale=zh, sends control pings, and updates ping interval from pong config', async () => {
+  it('discovers endpoint with locale=zh, sends control ping, and rejects invalid fake chunk counts', async () => {
     const server = await startServer()
     server.wsClientConfig = {
-      PingInterval: 0.05,
-      ReconnectCount: -1,
-      ReconnectInterval: 0.05,
-      ReconnectNonce: 0
-    }
-    server.pongConfig = {
-      PingInterval: 0.03,
+      PingInterval: 30,
       ReconnectCount: -1,
       ReconnectInterval: 0.05,
       ReconnectNonce: 0
@@ -61,10 +55,7 @@ describe('LarkWsClient against FakeLarkServer', () => {
     await server.waitForClient(APP_ID)
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1))
     expect(server.endpointCalls[0]).toEqual({ appId: APP_ID, locale: 'zh' })
-
-    await vi.waitFor(() => expect(server.pings.length).toBeGreaterThanOrEqual(3), {
-      timeout: 2_000
-    })
+    await vi.waitFor(() => expect(server.pings.length).toBeGreaterThanOrEqual(1))
     expect(server.pings[0]).toMatchObject({
       seqId: 0n,
       logId: 0n,
@@ -72,6 +63,9 @@ describe('LarkWsClient against FakeLarkServer', () => {
       method: 0,
       headers: [{ key: 'type', value: 'ping' }]
     })
+    await expect(
+      server.pushEvent(APP_ID, 'im.message.receive_v1', {}, { chunks: 1.5 })
+    ).rejects.toThrow(RangeError)
   })
 
   it('reassembles out-of-order multi-part frames, echoes 64-bit IDs in ACK, reports 500 on handler error, and survives malformed frames', async () => {
@@ -272,5 +266,78 @@ describe('LarkWsClient against FakeLarkServer', () => {
     server.forceDisconnect(APP_ID, 1006)
     await vi.waitFor(() => expect(exhaustedErrors).toHaveLength(1), { timeout: 2_000 })
     expect(exhaustedErrors[0]).toContain('exhausted after 2 attempts')
+  })
+
+  it('keeps ReconnectCount budget stable across reconnect attempts and allows one reconnect after ReconnectCount=0 startup failure', async () => {
+    const server = await startServer()
+    server.wsClientConfig = {
+      PingInterval: 30,
+      ReconnectCount: 2,
+      ReconnectInterval: 0.02,
+      ReconnectNonce: 0
+    }
+
+    const onReconnected = vi.fn()
+    const onError = vi.fn()
+    const client = new LarkWsClient({
+      appId: APP_ID,
+      appSecret: APP_SECRET,
+      domain: server.baseUrl,
+      onReconnected,
+      onError
+    })
+    clients.push(client)
+    client.start({})
+    await server.waitForClient(APP_ID)
+
+    // During reconnect cycle (budget=2), attempt 1 receives ReconnectCount=1 and fails handshake; snapshot keeps budget at 2 so attempt 2 reconnects.
+    server.endpointOverrides.push({
+      httpStatus: 200,
+      body: {
+        code: 0,
+        data: {
+          URL: 'ws://127.0.0.1:1/ws?service_id=1',
+          ClientConfig: {
+            PingInterval: 30,
+            ReconnectCount: 1,
+            ReconnectInterval: 0.02,
+            ReconnectNonce: 0
+          }
+        }
+      }
+    })
+    server.forceDisconnect(APP_ID, 1006)
+    await vi.waitFor(() => expect(onReconnected).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+    expect(onError).not.toHaveBeenCalled()
+
+    // Startup where discovery supplies ReconnectCount=0 + ReconnectNonce=0 and handshake fails still performs 1 reconnect attempt and connects.
+    server.endpointOverrides.push({
+      httpStatus: 200,
+      body: {
+        code: 0,
+        data: {
+          URL: 'ws://127.0.0.1:1/ws?service_id=1',
+          ClientConfig: {
+            PingInterval: 30,
+            ReconnectCount: 0,
+            ReconnectInterval: 0.02,
+            ReconnectNonce: 0
+          }
+        }
+      }
+    })
+    const onReady2 = vi.fn()
+    const onError2 = vi.fn()
+    const client2 = new LarkWsClient({
+      appId: APP_ID,
+      appSecret: APP_SECRET,
+      domain: server.baseUrl,
+      onReady: onReady2,
+      onError: onError2
+    })
+    clients.push(client2)
+    client2.start({})
+    await vi.waitFor(() => expect(onReady2).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+    expect(onError2).not.toHaveBeenCalled()
   })
 })

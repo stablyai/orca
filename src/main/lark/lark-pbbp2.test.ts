@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { decodePbbp2Frame, encodePbbp2Frame, type Pbbp2Frame } from './lark-pbbp2'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  applyLarkWsConfig,
+  decodePbbp2Frame,
+  defaultLarkWsConfig,
+  encodePbbp2Frame,
+  processLarkWsFrame,
+  type LarkFragmentMap,
+  type Pbbp2Frame
+} from './lark-pbbp2'
 
 describe('lark-pbbp2 codec', () => {
   it('round-trips full frames including 64-bit uint64 IDs and negative int32 values', () => {
@@ -90,6 +98,12 @@ describe('lark-pbbp2 codec', () => {
 
   it('rejects malformed frames with bounds, varint, and wire-type errors', () => {
     const malformedCases: [string, Buffer][] = [
+      ['empty buffer (missing required fields)', Buffer.alloc(0)],
+      ['missing required method field', Buffer.from([0x08, 0x01, 0x10, 0x01, 0x18, 0x01])],
+      [
+        'embedded Header missing required value',
+        Buffer.from([0x08, 0x00, 0x10, 0x00, 0x18, 0x00, 0x20, 0x00, 0x2a, 0x03, 0x0a, 0x01, 0x6b])
+      ],
       ['field number 0 tag', Buffer.from([0x00, 0x01])],
       ['truncated varint', Buffer.from([0x08, 0x80])],
       [
@@ -117,5 +131,82 @@ describe('lark-pbbp2 codec', () => {
     for (const [label, buf] of malformedCases) {
       expect(() => decodePbbp2Frame(buf), label).toThrow(/pbbp2/)
     }
+  })
+
+  it('updates config from pong, rejects delays overflowing Node setTimeout, and sweeps stale fragments on pong', async () => {
+    const cfg = defaultLarkWsConfig()
+    cfg.pingMs = 50
+    const fragments: LarkFragmentMap = new Map([
+      ['stale_msg', { chunks: [Buffer.from('{'), undefined], at: Date.now() - 20_000 }]
+    ])
+    const pongFrame = encodePbbp2Frame({
+      seqId: 0n,
+      logId: 0n,
+      service: 1,
+      method: 0,
+      headers: [{ key: 'type', value: 'pong' }],
+      payload: Buffer.from(
+        JSON.stringify({
+          PingInterval: 0.03,
+          ReconnectCount: 4,
+          ReconnectInterval: 0,
+          ReconnectNonce: 0
+        })
+      )
+    })
+    await processLarkWsFrame(pongFrame, cfg, fragments, {})
+    expect(cfg).toEqual({ pingMs: 30, reconnectCount: 4, intervalMs: 0, nonceMs: 0 })
+    expect(fragments.has('stale_msg')).toBe(false)
+
+    // Out-of-range delays (> 2_147_483_647 ms) must keep previous values rather than overflowing setTimeout.
+    applyLarkWsConfig(cfg, {
+      PingInterval: 2_147_484,
+      ReconnectInterval: 2_147_484,
+      ReconnectNonce: 2_147_484
+    })
+    expect(cfg).toEqual({ pingMs: 30, reconnectCount: 4, intervalMs: 0, nonceMs: 0 })
+  })
+
+  it('evicts only the oldest fragment entry at cap 64 and dispatches v1 envelopes by event.type', async () => {
+    const cfg = defaultLarkWsConfig()
+    const fragments: LarkFragmentMap = new Map()
+    for (let i = 0; i < 65; i += 1) {
+      const chunk0 = encodePbbp2Frame({
+        seqId: BigInt(i),
+        logId: BigInt(i),
+        service: 1,
+        method: 1,
+        headers: [
+          { key: 'type', value: 'event' },
+          { key: 'message_id', value: `m_${i}` },
+          { key: 'sum', value: '2' },
+          { key: 'seq', value: '0' }
+        ],
+        payload: Buffer.from('{"token":"t","event":')
+      })
+      expect(await processLarkWsFrame(chunk0, cfg, fragments, {})).toBeNull()
+    }
+    expect(fragments.size).toBe(64)
+    expect(fragments.has('m_0')).toBe(false)
+    expect(fragments.has('m_1')).toBe(true)
+
+    // Completing m_1 with a v1 envelope (no schema) dispatches to event.type and returns 200 ACK.
+    const onV1 = vi.fn()
+    const chunk1 = encodePbbp2Frame({
+      seqId: 1n,
+      logId: 1n,
+      service: 1,
+      method: 1,
+      headers: [
+        { key: 'type', value: 'event' },
+        { key: 'message_id', value: 'm_1' },
+        { key: 'sum', value: '2' },
+        { key: 'seq', value: '1' }
+      ],
+      payload: Buffer.from('{"type":"app_open","app_id":"cli_123"}}')
+    })
+    const ack = await processLarkWsFrame(chunk1, cfg, fragments, { app_open: onV1 })
+    expect(ack).not.toBeNull()
+    expect(onV1).toHaveBeenCalledWith({ type: 'app_open', app_id: 'cli_123', token: 't' })
   })
 })

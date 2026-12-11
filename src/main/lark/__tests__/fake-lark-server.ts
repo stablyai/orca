@@ -192,7 +192,10 @@ export class FakeLarkServer {
       event: eventPayload
     }
     const payloadBytes = Buffer.from(JSON.stringify(envelope), 'utf-8')
-    const chunkCount = Math.max(1, options.chunks ?? 1)
+    const chunkCount = options.chunks ?? 1
+    if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > 1024) {
+      return Promise.reject(new RangeError(`Invalid chunks count: ${chunkCount}`))
+    }
     const chunkSize = Math.ceil(payloadBytes.byteLength / chunkCount)
     const parts: { seq: number; bytes: Buffer }[] = []
     for (let i = 0; i < chunkCount; i++) {

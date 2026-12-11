@@ -1,5 +1,5 @@
 // Protobuf wire codec for Feishu/Lark pbbp2.Header (lib/index.js:101512-101631) and pbbp2.Frame (101739-101969),
-// plus pure wire payload helpers: ClientConfig patch (102639-102642, 102931-102937), DataCache fragments (102241-102291), and v2 event dispatch/ACK (100910-100916, 102942-102992).
+// plus pure wire helpers: ClientConfig patch (102639-102642, 102931-102937), DataCache fragments (102241-102291), and v1/v2 event dispatch/ACK (100910-100916, 102942-102992).
 import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
 
 export type Pbbp2Header = { key: string; value: string }
@@ -22,6 +22,9 @@ export type LarkWsTimingConfig = {
 }
 export type LarkFragmentMap = Map<string, { chunks: (Buffer | undefined)[]; at: number }>
 export type LarkWsEventHandlers = Record<string, (payload: unknown) => unknown>
+
+// Node setTimeout overflows signed 32-bit delays (>2^31-1 ms) down to 1ms.
+const MAX_TIMER_MS = 0x7fff_ffff
 
 function encodeVarint(value: bigint): Buffer {
   const bytes: number[] = []
@@ -60,6 +63,15 @@ export function encodePbbp2Frame(frame: Pbbp2Frame): Buffer {
     ...(frame.logIdNew !== undefined ? [strField(9, frame.logIdNew)] : [])
   ])
 }
+
+export const encodeLarkPingFrame = (service: number): Buffer =>
+  encodePbbp2Frame({
+    seqId: 0n,
+    logId: 0n,
+    service,
+    method: 0,
+    headers: [{ key: 'type', value: 'ping' }]
+  })
 
 function readVarint(buf: Uint8Array, pos: number, end: number): { value: bigint; next: number } {
   let result = 0n
@@ -107,6 +119,7 @@ function skipField(buf: Uint8Array, pos: number, end: number, wire: number): num
 function decodeHeader(buf: Uint8Array): Pbbp2Header {
   let key = ''
   let value = ''
+  let seen = 0
   for (let pos = 0; pos < buf.byteLength;) {
     const tag = readVarint(buf, pos, buf.byteLength)
     const field = Number(tag.value >> 3n)
@@ -114,6 +127,7 @@ function decodeHeader(buf: Uint8Array): Pbbp2Header {
     if (wire === 2 && (field === 1 || field === 2)) {
       const data = readBytes(buf, tag.next, buf.byteLength)
       pos = data.next
+      seen |= field
       const text = data.slice.toString('utf-8')
       if (field === 1) {
         key = text
@@ -124,11 +138,15 @@ function decodeHeader(buf: Uint8Array): Pbbp2Header {
       pos = skipField(buf, tag.next, buf.byteLength, wire)
     }
   }
+  if (seen !== 3) {
+    throw new Error('pbbp2 missing required header field')
+  }
   return { key, value }
 }
 
 export function decodePbbp2Frame(buf: Uint8Array): Pbbp2Frame {
   const frame: Pbbp2Frame = { seqId: 0n, logId: 0n, service: 0, method: 0, headers: [] }
+  let seen = 0
   const end = buf.byteLength
   for (let pos = 0; pos < end;) {
     const tag = readVarint(buf, pos, end)
@@ -140,6 +158,7 @@ export function decodePbbp2Frame(buf: Uint8Array): Pbbp2Frame {
     if (wire === 0 && field >= 1 && field <= 4) {
       const v = readVarint(buf, tag.next, end)
       pos = v.next
+      seen |= 1 << (field - 1)
       if (field === 1) {
         frame.seqId = v.value
       } else if (field === 2) {
@@ -164,40 +183,58 @@ export function decodePbbp2Frame(buf: Uint8Array): Pbbp2Frame {
       pos = skipField(buf, tag.next, end, wire)
     }
   }
+  if (seen !== 0b1111) {
+    throw new Error('pbbp2 missing required frame field')
+  }
   return frame
 }
+
+export const defaultLarkWsConfig = (): LarkWsTimingConfig => ({
+  pingMs: 120_000,
+  reconnectCount: -1,
+  intervalMs: 120_000,
+  nonceMs: 30_000
+})
 
 export function applyLarkWsConfig(target: LarkWsTimingConfig, raw: unknown): void {
   const r = asLarkRecord(raw)
   if (!r) {
     return
   }
-  const ping = asLarkNumber(r.PingInterval)
-  const count = asLarkNumber(r.ReconnectCount)
-  const interval = asLarkNumber(r.ReconnectInterval)
-  const nonce = asLarkNumber(r.ReconnectNonce)
-  if (ping !== undefined && ping > 0) {
-    target.pingMs = ping * 1000
+  const setMs = (val: unknown, min: number, key: 'pingMs' | 'intervalMs' | 'nonceMs'): void => {
+    const sec = asLarkNumber(val)
+    if (sec !== undefined && sec >= min && sec * 1000 <= MAX_TIMER_MS) {
+      target[key] = sec * 1000
+    }
   }
+  setMs(r.PingInterval, Number.MIN_VALUE, 'pingMs')
+  setMs(r.ReconnectInterval, 0, 'intervalMs')
+  setMs(r.ReconnectNonce, 0, 'nonceMs')
+  const count = asLarkNumber(r.ReconnectCount)
   if (count !== undefined && Number.isInteger(count)) {
     target.reconnectCount = count
-  }
-  if (interval !== undefined && interval >= 0) {
-    target.intervalMs = interval * 1000
-  }
-  if (nonce !== undefined && nonce >= 0) {
-    target.nonceMs = nonce * 1000
   }
 }
 
 export async function processLarkWsFrame(
-  buf: Uint8Array,
+  raw: Buffer | ArrayBuffer | Buffer[],
   cfg: LarkWsTimingConfig,
   fragments: LarkFragmentMap,
   handlers: LarkWsEventHandlers,
   onWarn?: (msg: string, err: unknown) => void
 ): Promise<Buffer | null> {
+  const buf = Buffer.isBuffer(raw)
+    ? raw
+    : Array.isArray(raw)
+      ? Buffer.concat(raw)
+      : Buffer.from(raw)
   const frame = decodePbbp2Frame(buf)
+  const cutoff = Date.now() - 10_000
+  for (const [k, v] of fragments) {
+    if (v.at < cutoff) {
+      fragments.delete(k)
+    }
+  }
   const h = Object.fromEntries(frame.headers.map((entry) => [entry.key, entry.value]))
   if (frame.method === 0) {
     if (h.type === 'pong' && frame.payload && frame.payload.byteLength > 0) {
@@ -213,29 +250,19 @@ export async function processLarkWsFrame(
   const msgId = h.message_id ?? ''
   const sum = Number(h.sum)
   const seq = Number(h.seq)
-  if (
-    !msgId ||
-    !Number.isInteger(sum) ||
-    sum <= 0 ||
-    sum > 1024 ||
-    !Number.isInteger(seq) ||
-    seq < 0 ||
-    seq >= sum
-  ) {
+  const okMeta = msgId && Number.isInteger(sum) && sum > 0 && sum <= 1024 && Number.isInteger(seq)
+  if (!okMeta || seq < 0 || seq >= sum) {
     throw new Error(`invalid event fragment metadata (sum: ${sum}, seq: ${seq})`)
-  }
-  const cutoff = Date.now() - 10_000
-  for (const [k, v] of fragments) {
-    if (v.at < cutoff) {
-      fragments.delete(k)
-    }
   }
   let data = frame.payload ?? Buffer.alloc(0)
   if (sum > 1) {
     let entry = fragments.get(msgId)
     if (!entry) {
       if (fragments.size >= 64) {
-        fragments.clear()
+        const oldest = fragments.keys().next().value
+        if (oldest !== undefined) {
+          fragments.delete(oldest)
+        }
       }
       entry = { chunks: Array.from<Buffer | undefined>({ length: sum }), at: Date.now() }
       fragments.set(msgId, entry)
@@ -255,16 +282,19 @@ export async function processLarkWsFrame(
   if (!merged) {
     throw new Error('event payload is not a JSON object')
   }
+  const hasSchema = 'schema' in merged
   const { header: rawHeader, event: rawEvent, ...rest } = merged
-  const header = asLarkRecord(rawHeader)
+  const header = hasSchema ? asLarkRecord(rawHeader) : null
   const event = asLarkRecord(rawEvent)
-  const eventType = asLarkString(header?.event_type)
+  const eventType = asLarkString(hasSchema ? header?.event_type : event?.type)
   const resp: { code: number; data?: string } = { code: 200 }
   const startTime = Date.now()
   const handler = eventType && Object.hasOwn(handlers, eventType) ? handlers[eventType] : undefined
   if (handler) {
     try {
-      const result = await handler({ ...rest, ...header, ...event })
+      const result = await handler(
+        hasSchema ? { ...rest, ...header, ...event } : { ...event, ...rest }
+      )
       if (result !== undefined && result !== null && result !== false && result !== '') {
         resp.data = Buffer.from(JSON.stringify(result), 'utf-8').toString('base64')
       }
