@@ -3,71 +3,30 @@ import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
-import type { LarkStateStore } from './lark-state-store'
+import type {
+  LarkBufferedLine,
+  LarkPendingPrompt,
+  LarkRouterDeps,
+  PendingPairing
+} from './lark-router-types'
 import type {
   LarkCardActionEvent,
   LarkCardActionResponse,
   LarkInboundMessageEvent
 } from './lark-ws-events'
 
+export type {
+  LarkBufferedLine,
+  LarkPendingPrompt,
+  LarkRoutedMessage,
+  LarkRouterDeps
+} from './lark-router-types'
 export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 
 const UNAUTHORIZED_NOTICE_TTL_MS = 60 * 60 * 1_000
 const MAX_TEAMMATE_CONTEXT_LINES = 20
 export const MAX_PAIRING_ATTEMPTS_PER_SENDER = 5
 export const MAX_PAIRING_ATTEMPTS_PER_CODE = 10
-
-export type LarkBufferedLine = { userId: string; name?: string; text: string }
-
-export type LarkRoutedMessage = {
-  app: LarkAppCredential
-  bot: Bot
-  event: LarkInboundMessageEvent
-  text: string
-  role: 'owner' | 'member'
-  senderName?: string
-  isGroup: boolean
-  existingThreadId?: string
-  existingRootMessageId?: string
-  teammateContext: LarkBufferedLine[]
-}
-
-export type LarkPendingPrompt = {
-  appId: string
-  externalId: string
-  promptId: string
-  kind: 'approval' | 'question'
-  title: string
-  openMessageId: string
-  ownerOnly: boolean
-}
-
-export type LarkRouterDeps = {
-  stateStore: LarkStateStore
-  getApp: (appId: string) => LarkAppCredential | null
-  getBot: (botId: string) => Bot | null
-  onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
-  sendUnauthorizedNotice: (
-    app: LarkAppCredential,
-    event: LarkInboundMessageEvent,
-    text: string
-  ) => Promise<void>
-  onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
-  onPromptAnswer?: (
-    prompt: LarkPendingPrompt,
-    optionId: string,
-    actorOpenId: string
-  ) => Promise<boolean>
-  onStopRequested?: (appId: string, externalId: string) => Promise<boolean>
-  now?: () => number
-}
-
-type PendingPairing = {
-  code: string
-  expiresAt: number
-  totalAttempts: number
-  senderAttempts: Map<string, number>
-}
 
 function deletePrefixedKeys(map: Map<string, unknown>, prefix: string): void {
   for (const key of map.keys()) {
@@ -196,17 +155,23 @@ export class LarkRouter {
     }
     const teammateContext = this.teammateContext.get(ctxKey) ?? []
     this.teammateContext.delete(ctxKey)
-    await this.deps.onAuthorizedMessage({
-      app,
-      bot,
-      event,
-      text,
-      role,
-      isGroup: true,
-      existingThreadId: thread.threadId,
-      existingRootMessageId: thread.rootMessageId,
-      teammateContext
-    })
+    try {
+      await this.deps.onAuthorizedMessage({
+        app,
+        bot,
+        event,
+        text,
+        role,
+        isGroup: true,
+        existingThreadId: thread.threadId,
+        existingRootMessageId: thread.rootMessageId,
+        teammateContext
+      })
+    } catch (error) {
+      const restored = [...teammateContext, ...(this.teammateContext.get(ctxKey) ?? [])]
+      this.teammateContext.set(ctxKey, restored.slice(-MAX_TEAMMATE_CONTEXT_LINES))
+      throw error
+    }
   }
 
   async handleCardAction(event: LarkCardActionEvent): Promise<LarkCardActionResponse> {
@@ -226,8 +191,8 @@ export class LarkRouter {
       if (!externalId || !parsed || parsed.appId !== app.appId) {
         return toast('warning', 'This stop button does not belong to this bot.')
       }
-      await this.deps.onStopRequested?.(app.appId, externalId)
-      return toast('info', 'Stopping…')
+      const stopped = await this.deps.onStopRequested?.(app.appId, externalId)
+      return stopped ? toast('info', 'Stopping…') : toast('info', 'No active turn to stop.')
     }
     if (action !== 'answer') {
       return toast('info', 'Action received.')
@@ -260,10 +225,7 @@ export class LarkRouter {
       return 'owner'
     }
     const allowed = bot.members.some(
-      (m) =>
-        botMemberSource(m) === 'lark' &&
-        m.id === openId &&
-        (m.workspaceId === undefined || m.workspaceId === app.appId)
+      (m) => botMemberSource(m) === 'lark' && m.id === openId && m.workspaceId === app.appId
     )
     return allowed ? 'member' : null
   }
@@ -282,12 +244,15 @@ export class LarkRouter {
       this.pairingCodes.delete(app.appId)
       return false
     }
+    const match = /^(?:pair\s+)?(\d{6})$/i.exec(text.trim())
+    if (!match) {
+      return false
+    }
     const senderTries = pending.senderAttempts.get(event.senderOpenId) ?? 0
     if (senderTries >= MAX_PAIRING_ATTEMPTS_PER_SENDER) {
       return false
     }
-    const match = /^(?:pair\s+)?(\d{6})$/i.exec(text.trim())
-    if (match && match[1] === pending.code) {
+    if (match[1] === pending.code) {
       this.pairingCodes.delete(app.appId)
       await this.deps.onOwnerPaired?.(app, event.senderOpenId, event.chatId)
       return true
@@ -307,6 +272,11 @@ export class LarkRouter {
   ): Promise<void> {
     const key = `${app.appId}:${event.chatId}:${event.senderOpenId}`
     const now = this.now()
+    for (const [k, sentAt] of this.noticeCooldown) {
+      if (now - sentAt >= UNAUTHORIZED_NOTICE_TTL_MS) {
+        this.noticeCooldown.delete(k)
+      }
+    }
     const lastSent = this.noticeCooldown.get(key)
     if (lastSent !== undefined && now - lastSent < UNAUTHORIZED_NOTICE_TTL_MS) {
       return

@@ -42,8 +42,9 @@ export function extractLarkMessageText(
   let cleaned = rawText
   for (const mention of mentions) {
     if (botOpenId && mention.openId === botOpenId) {
-      cleaned = cleaned.split(mention.key).join('')
+      const escaped = mention.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
     }
   }
-  return cleaned.replace(/\s+/g, ' ').trim()
+  return cleaned.trim()
 }

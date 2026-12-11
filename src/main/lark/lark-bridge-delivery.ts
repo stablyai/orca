@@ -203,16 +203,17 @@ export async function deliverLarkAnswer(
     fileType: 'stream',
     bytes: delivery.fileBytes
   })
-  if (uploaded.fileKey) {
-    await deliverLarkMessage(
-      client,
-      target,
-      'file',
-      { file_key: uploaded.fileKey },
-      {
-        replyInThreadDisabled: options.replyInThreadDisabled,
-        uuid: options.uuid ? `${options.uuid}:file` : undefined
-      }
-    )
+  if (!uploaded.fileKey) {
+    throw new Error('Lark file upload returned no file key')
   }
+  await deliverLarkMessage(
+    client,
+    target,
+    'file',
+    { file_key: uploaded.fileKey },
+    {
+      replyInThreadDisabled: options.replyInThreadDisabled,
+      uuid: options.uuid ? `${options.uuid}:file` : undefined
+    }
+  )
 }
