@@ -32,7 +32,11 @@ export type CallerStopRemovalOutcome<T> =
  */
 export async function replyBeforeCallerStop<T>(
   run: (beforeCallerStop: BeforeCallerStop) => Promise<T>,
-  options: { graceMs?: number; onLateFailure: (error: unknown) => void }
+  options: {
+    graceMs?: number
+    onLateFailure: (error: unknown) => void
+    onLateResult?: (result: T) => void
+  }
 ): Promise<CallerStopRemovalOutcome<T>> {
   const graceMs = options.graceMs ?? CALLER_STOP_GRACE_MS
   let accept!: (fields: CallerStopAcceptedFields) => void
@@ -55,13 +59,13 @@ export async function replyBeforeCallerStop<T>(
   const outcome = await Promise.race([work, accepted])
   if (outcome.kind === 'accepted') {
     // The caller already has its answer; nobody is left to read a later failure but the log.
-    work.catch(options.onLateFailure)
+    work.then(({ result }) => options.onLateResult?.(result), options.onLateFailure)
   }
   return outcome
 }
 
 /** Runs `remove` as before, or answers its caller first when the caller runs inside the target. */
-export function removeAnsweringCallerFirst<T>(
+export function removeAnsweringCallerFirst<T extends object>(
   params: { replyBeforeCallerStop?: boolean },
   label: string,
   remove: (beforeCallerStop?: BeforeCallerStop) => Promise<T>
@@ -71,7 +75,13 @@ export function removeAnsweringCallerFirst<T>(
   }
   return replyBeforeCallerStop(remove, {
     onLateFailure: (error) =>
-      console.warn(`[workspace-removal] ${label} failed after answering its caller:`, error)
+      console.warn(`[workspace-removal] ${label} failed after answering its caller:`, error),
+    // Git can keep the workspace without throwing, e.g. when a checkout reappeared at its path.
+    onLateResult: (result) => {
+      if ('replacementCheckoutAtPath' in result && result.replacementCheckoutAtPath === true) {
+        console.warn(`[workspace-removal] ${label} was kept after answering its caller`, result)
+      }
+    }
   })
 }
 

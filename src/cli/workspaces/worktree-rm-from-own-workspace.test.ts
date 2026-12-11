@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
 import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -21,6 +24,10 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
   vi.stubEnv('ORCA_ENVIRONMENT', '')
   vi.stubEnv('ORCA_PAIRING_CODE', '')
   vi.stubEnv('ORCA_REMOTE_PAIRING', '')
+  // A foreign runtime source makes the caller someone else's, so the lookup is skipped.
+  vi.stubEnv('ORCA_RUNTIME_SOURCE_ID', '')
+  vi.stubEnv('ORCA_RUNTIME_SOURCE_INCARNATION', '')
+  vi.stubEnv('ORCA_RUNTIME_SOURCE_PROFILE_PATH', '')
   const sent: { method: string; params: unknown }[] = []
   vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(
     async (method, params, options?: { requestSelection?: RuntimeRequestSelection }) => {
@@ -66,4 +73,18 @@ it('sends nothing to an older host that would stop the calling terminal before r
     ])
   ).toEqual([])
   expect(process.exitCode).toBe(1)
+})
+
+it('asks a capable host to answer before stopping the calling terminal, for worktrees and folders', async () => {
+  const capable = [
+    FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+    WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
+  ]
+  // Without replyBeforeCallerStop the host stops this terminal before it can answer (#47665).
+  for (const selector of [`id:${WORKTREE_ID}`, 'folder:f1']) {
+    vi.restoreAllMocks()
+    const [request] = await runRmFromOwnTerminal(selector, capable)
+    expect(request?.params).toMatchObject({ replyBeforeCallerStop: true })
+    expect(process.exitCode).toBeUndefined()
+  }
 })
