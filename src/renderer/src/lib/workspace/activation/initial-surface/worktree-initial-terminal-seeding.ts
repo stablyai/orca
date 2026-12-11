@@ -26,6 +26,7 @@ import {
 import { applyDefaultTerminalTabs } from '@/lib/workspace/activation/initial-surface/worktree-default-terminal-tabs'
 import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { emptyWorkspaceAutoOpensTab } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { findPendingWorktreeCreationId } from '../../creation/pending-worktree-creation'
 
 function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'windows' | 'posix' {
@@ -193,8 +194,10 @@ export function ensureWorktreeHasInitialTerminal(
   const shouldAutoCreate =
     hostAuthority === 'none' &&
     shouldAutoCreateInitialTerminal(renderableTabCount, shouldHonourClosedTerminalTombstone) &&
-    // Requested default tabs are explicit content; only the bare default yields to a waiting split chooser.
-    (Boolean(defaultTabs?.tabs.length) || !hasSplitLandingGroup(useAppStore.getState(), worktreeId))
+    // Requested default tabs are explicit content; only the bare default yields to a waiting split chooser or the user's empty-workspace preference.
+    (Boolean(defaultTabs?.tabs.length) ||
+      (!hasSplitLandingGroup(useAppStore.getState(), worktreeId) &&
+        (opts?.seedUserDefaultSurface !== true || emptyWorkspaceAutoOpensTab())))
   const shouldCreateForExplicitWork = renderableTabCount === 0 && hasExplicitLaunchWork
   const shouldCreateNewStartupTerminal =
     opts?.createNewTerminalForStartup === true && sequencedStartup !== undefined

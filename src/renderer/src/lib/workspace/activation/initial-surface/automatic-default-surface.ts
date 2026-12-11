@@ -13,3 +13,8 @@ export function shouldSeedDefaultSurface(
     !hasSplitLandingGroup(useAppStore.getState(), worktreeId)
   )
 }
+
+/** Off stops the automatic first tab in a tabless workspace (user opens, launch restore); creation and explicit launches still seed. */
+export function emptyWorkspaceAutoOpensTab(): boolean {
+  return useAppStore.getState().settings?.autoOpenTabInEmptyWorkspace !== false
+}
