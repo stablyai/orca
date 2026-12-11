@@ -111,7 +111,11 @@ const tick = () => {
     // Exiting hands checkpoints back to main rather than letting the WAL grow.
     if (++failures >= 3) throw error;
   }
-  setTimeout(tick, interval);
+  const nextDelay =
+    idleSince !== null && workerData.idleRetireMs > 0
+      ? Math.min(interval, Math.max(0, workerData.idleRetireMs - (Date.now() - idleSince)))
+      : interval;
+  setTimeout(tick, nextDelay);
 };
 setTimeout(tick, interval);
 `

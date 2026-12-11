@@ -23,7 +23,7 @@ import type {
 const DISCOVER_TIMEOUT_MS = 30_000
 const PARSE_TIMEOUT_MS = 15_000
 const CAPTURE_TIMEOUT_MS = 30_000
-const IDLE_TEARDOWN_MS = 30_000
+const IDLE_TEARDOWN_MS = 5_000
 const MAX_CONSECUTIVE_DEATHS = 3
 
 class OrcaJournalWorkerUnavailableError extends Error {}

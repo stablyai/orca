@@ -14,7 +14,7 @@ const CHECKPOINT_BATCH_FRAMES = 1000
 // 32-byte WAL header + 1000 * (4 KiB page + 24-byte frame header); smaller WALs cannot reach CHECKPOINT_BATCH_FRAMES.
 const WAL_SPAWN_THRESHOLD_BYTES = 32 + CHECKPOINT_BATCH_FRAMES * (4096 + 24)
 const WAL_WATCH_POLL_MS = 5000
-const WORKER_IDLE_RETIRE_MS = 10_000
+const WORKER_IDLE_RETIRE_MS = 4_000
 // Pages per short write transaction, and the most one ask may hold the writer lock across them.
 const RECLAIM_PAGES_PER_STEP = 64
 // At quit, after teardown: the vacuum steps; the checkpoint of what they wrote follows, within quit's 2.5 s cap.

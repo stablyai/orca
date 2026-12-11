@@ -65,18 +65,18 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000
 }
-// Keep workers alive across nearby reads without pinning an idle isolate permanently.
+// Keep workers alive across nearby reads without holding idle isolates resident.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
-  cursorProfile: 30_000,
-  // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
-  openCodeBinderSessions: 30_000,
-  openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000,
-  codexStateThreadInfo: 30_000,
-  codexThreadGoalStatus: 30_000,
-  codexStateDbBackfill: 30_000,
-  codexStateDbIndexedThreads: 30_000,
-  browserHistory: 30_000
+  cursorProfile: 5_000,
+  // Unchanged binder polls skip the worker via file stats, so 5s covers active bursts.
+  openCodeBinderSessions: 5_000,
+  openCodePromptFailure: 5_000,
+  openCodeGoCredential: 5_000,
+  codexStateThreadInfo: 5_000,
+  codexThreadGoalStatus: 5_000,
+  codexStateDbBackfill: 5_000,
+  codexStateDbIndexedThreads: 5_000,
+  browserHistory: 5_000
 }
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
