@@ -1814,7 +1814,7 @@
       "agent": "Agent",
       "agentModelDescription": "Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.",
       "permissions": "Permissions",
-      "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
+      "permissionsDescription": "Applies to new chats and existing Home Chats.",
       "active": "Active",
       "memoryFact": "Memory",
       "cancel": "Cancel",
@@ -2130,7 +2130,8 @@
         "notInstalled": "Not installed"
       },
       "noDiscordBots": "No bots on Discord yet",
-      "noTelegramBots": "No bots on Telegram yet"
+      "noTelegramBots": "No bots on Telegram yet",
+      "noLarkBots": "No bots on Feishu / Lark yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -8663,7 +8664,13 @@
           "attachWhileSending": "Wait for the current feedback to finish sending before attaching more images.",
           "imagesNotDelivered": "Feedback sent, but image delivery could not be confirmed.",
           "imagesRejected": "Feedback sent. Your screenshots were too large to upload and were not included.",
-          "imagesNotIncluded": "Feedback sent. Your screenshots could not be uploaded and were not included."
+          "imagesNotIncluded": "Feedback sent. Your screenshots could not be uploaded and were not included.",
+          "updateFirstTitle": "Update Orca first?",
+          "updateFirstDescription": "New version {{version}} is out and may already fix this.",
+          "updateFirstScreenshotsLost": "Screenshots won't be kept after the restart.",
+          "sendAnyway": "Send anyway",
+          "updateFirstStopped": "The update didn't finish.",
+          "updateFirstTextKept": "Your text will be back the next time you send feedback."
         },
         "SidebarFilter": {
           "e3b3898218": "Add project",
@@ -10928,7 +10935,7 @@
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
           "workerAutoReleaseTitle": "Auto-close finished workers",
-          "workerAutoReleaseDescription": "Closes a worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes.",
+          "workerAutoReleaseDescription": "Orca closes an orchestration worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes.",
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
@@ -19166,6 +19173,7 @@
           "noPython": "Python was not found on this computer. Install it from [python.org](https://www.python.org/downloads/), then run the cell again.",
           "kernelDied": "The kernel died.",
           "outputTruncated": "Output truncated: Orca kept the start of this cell's output and discarded the rest. To keep all of it, write it to a file instead.",
+          "outputNotDrawn": "Output not shown: this notebook has too much output to draw. It's kept in the file.",
           "localOnly": "Notebook cells can only run for files on this computer.",
           "pythonOnly": "Only Python notebooks can run in Orca.",
           "ownerUnresolved": "Orca can't tell which computer this notebook is on yet, so its cells can't run.",
@@ -24559,6 +24567,8 @@
         "openRemoteImageInBrowser": "Open in browser"
       },
       "steer": {
+        "notAnswered": "Not answered",
+        "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
       }
     },
@@ -25944,13 +25954,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
         "bannerRunning": "Closes {{minutes}} min after finishing",
         "bannerFinished": "Finished · closes in {{countdown}}",
+        "bannerFinishedShort": "Closes in {{countdown}}",
         "bannerFinishedStatus": "Worker finished · closes soon",
         "boundRunning": "Closes with {{worker}}",
-        "boundFinished": "{{worker}} finished · Closes in {{countdown}}",
+        "boundFinished": "{{worker}} finished · closes in {{countdown}}",
+        "boundFinishedShort": "{{worker}} · closes in {{countdown}}",
         "boundFallbackName": "its worker"
       }
     },
@@ -27678,9 +27691,7 @@
     "delete": {
       "detachingChildren": "Detaching children...",
       "nestedChildrenCannotBeKept": "Child workspace folders inside this workspace must be moved outside it before they can be kept.",
-      "childrenChanged": "Child workspaces changed. Review the workspace list and try again.",
       "childrenChangedClearPreserve": "Child workspaces changed. Clear this option to review deletion.",
-      "detachFailed": "Could not detach all child workspaces. The parent was not deleted. {{error}}",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",
@@ -27735,7 +27746,9 @@
       "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry.",
       "reason": {
         "submodulesNoForce": "This workspace has submodules."
-      }
+      },
+      "notDeletedChildrenChanged": "Workspace not deleted: its child workspaces changed while this was open. Try again.",
+      "notDeletedChildrenUpdateFailed": "Workspace not deleted: couldn't update its child workspaces. Try again."
     }
   },
   "projectBoard": {
@@ -29015,7 +29028,8 @@
       "notDriveMount": "In this distro, that folder isn’t {{drivePath}}: it isn’t mounted from that Windows drive.",
       "notConvertible": "This project isn’t on a Windows drive on this computer.",
       "differingState": "Orca saved different details for this folder under both its WSL path and {{drivePath}}, so nothing changed.",
-      "projectSplit": "This project also holds a repository that isn’t converting, so nothing changed."
+      "projectSplit": "This project also holds a repository that isn’t converting, so nothing changed.",
+      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep opening this project through WSL."
     }
   },
   "runtime": {
@@ -30277,7 +30291,8 @@
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
-      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages."
+      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -30668,6 +30683,7 @@
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -32253,7 +32269,8 @@
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
-        "telegram": "Groups, topics, and direct messages"
+        "telegram": "Groups, topics, and direct messages",
+        "lark": "Groups, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -33172,7 +33189,7 @@
     },
     "tools": {
       "pasteInvalid": "The paste is invalid.",
-      "checkUnfinished": "The native check did not finish. Check again to retry.",
+      "checkUnfinished": "The check did not finish. Check again to retry.",
       "signIn": {
         "notThisSignIn": "That address isn’t from this sign-in. Paste the address you landed on."
       },
@@ -33327,7 +33344,8 @@
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
         "addToDiscord": "Add to Discord",
-        "linkButton": "Link Discord"
+        "linkButton": "Link Discord",
+        "done": "Done"
       },
       "connection": {
         "installedBy": "installed by {{name}}",
@@ -33456,6 +33474,118 @@
         "noMatchDetail": "People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.",
         "outsiders": "Anyone else gets a polite reply to ask you.",
         "notYet": "Reconnect Telegram to add people."
+      }
+    },
+    "lark": {
+      "setup": {
+        "isIn": "{{name}} is in {{service}}",
+        "pendingTitle": "Waiting for admin approval",
+        "pendingBody": "{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.",
+        "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
+        "pendingStatus": "Waiting for approval in {{org}}…",
+        "copyAdminLink": "Copy admin approval link",
+        "checkAgain": "Check again",
+        "useQrInstead": "Use QR code instead",
+        "step1Title": "Choose Feishu or Lark",
+        "step2Title": "Scan QR code in {{service}}",
+        "manualShort": "Set up manually",
+        "openInBrowser": "Open in browser",
+        "showQr": "Show QR code",
+        "tryIt": "Try it in {{service}}",
+        "tryItDm": "Direct message {{name}}",
+        "tryItGroup": "or mention in any group {{name}} is in",
+        "doneNote": "Only you can ask {{name}} right now. Add people anytime in Connectors.",
+        "hostAwakeLocal": "{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.",
+        "hostAwakeServer": "{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.",
+        "openService": "Open in {{service}}",
+        "signedInInOrg": "{{owner}} in {{org}}",
+        "disconnectTitle": "Disconnect {{service}}?",
+        "disconnectDescription": "This removes {{name}}’s {{service}} app from this host so you can connect another account.",
+        "disconnectConfirm": "Disconnect",
+        "yourOrg": "Your organization",
+        "tryItDmExample": "Summarize today's deploy",
+        "tryItGroupExample": "@{{name}} check staging logs",
+        "connectBotTitle": "Connect {{name}} to {{service}}",
+        "scanLead": "Scan with the {{service}} app, or open it in your browser.",
+        "linkExpiredLead": "Link expired,",
+        "getNewLink": "get a new one",
+        "waitingShort": "Waiting for scan…",
+        "copyLink": "Copy link"
+      },
+      "service": {
+        "feishu": "Feishu",
+        "lark": "Lark",
+        "combined": "Feishu / Lark"
+      },
+      "manual": {
+        "devConsole": "Open {{service}} Developer Console",
+        "step1Tail": "and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>.",
+        "step2": "In <strong>Add Features</strong>, enable <strong>Bot</strong>. In <strong>Permissions & Scopes</strong>, batch-import this permissions JSON:",
+        "copyPermissions": "Copy permissions JSON",
+        "step3": "In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.",
+        "back": "Back",
+        "appId": "App ID",
+        "appSecret": "App Secret",
+        "secretPlaceholder": "Paste App Secret",
+        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
+        "connect": "Connect",
+        "copyPairingCode": "Copy pairing message",
+        "appIdPlaceholder": "cli_…",
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app."
+      },
+      "manualFinish": {
+        "title": "Finish in {{service}}",
+        "connectedLine": "Connected · persistent connection is live",
+        "step1": "<strong>Events & Callbacks → Event configuration:</strong> set Subscription mode to <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>.",
+        "step2": "<strong>Add Events:</strong> add the message event",
+        "copyMessageEvent": "Copy im.message.receive_v1",
+        "step2Hint": "Messenger tab → “Message received”, or search the name.",
+        "step3": "<strong>Callback configuration:</strong> choose persistent connection, <strong>Save</strong>, then add",
+        "copyCallbackEvent": "Copy card.action.trigger",
+        "step4": "<strong>Version Management & Release:</strong> create a version and publish.",
+        "step5": "<strong>DM {{name}} in {{service}}</strong> to test.",
+        "step5Pairing": "<strong>DM {{name}} in {{service}}</strong> with this code to verify and link your account.",
+        "waiting": "Waiting for your first message…",
+        "openConsole": "Open {{service}} Console",
+        "newCodeSoon": "A new code will appear here shortly."
+      },
+      "region": {
+        "feishu": "Feishu (中国大陆)",
+        "lark": "Lark"
+      },
+      "error": {
+        "generic": "Could not connect to {{service}}. Try again or set up manually.",
+        "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
+        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
+      },
+      "whoCanAsk": {
+        "searchIn": "Search people in {{org}}",
+        "peopleIn": "People in {{org}}",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
+        "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
+        "notYet": "Reconnect {{service}} to add people from {{org}}.",
+        "loadFailed": "Could not load people from {{service}}. Try again."
+      },
+      "connection": {
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{name}} from {{place}}?",
+        "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
+        "removeConfirm": "Remove",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "pendingAdmin": "Pending admin approval",
+        "pendingAdminDetail": "An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.",
+        "appSettings": "{{service}} app settings",
+        "exportDiagnostics": "Export diagnostics",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{name}}",
+        "disconnected": "Disconnected",
+        "pairingNeeded": "Pairing needed",
+        "checkFailed": "Could not check {{service}} approval status.",
+        "diagnosticsFailed": "Could not export {{service}} diagnostics.",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
+        "removeFailed": "Could not remove {{service}}. Try again."
       }
     }
   },
@@ -34011,6 +34141,14 @@
       "open": "Open",
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
+    }
+  },
+  "orcaProfiles": {
+    "reopenNotice": {
+      "okButton": "OK",
+      "detail": "Reopen Orca to finish.",
+      "switchedTitle": "Profile switched",
+      "movedTitle": "Project moved"
     }
   }
 }

@@ -608,3 +608,20 @@ it('uses the server upload path without local staging when acceptsImages is fals
     '@/paired/attachments/text-ref.png'
   )
 })
+
+it('says the chat is not ready when a paste brings text and an image, instead of dropping the image', async () => {
+  const composer = mountComposer('agent-session:not-ready', { kind: 'not-ready' })
+  const saveClipboardImageAsTempFile = vi.fn()
+  vi.stubGlobal('api', { ui: { saveClipboardImageAsTempFile } })
+  const clipboardData = new DataTransfer()
+  clipboardData.setData('text/plain', 'see this')
+  clipboardData.items.add(new File(['image'], 'shot.png', { type: 'image/png' }))
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+
+  expect(saveClipboardImageAsTempFile).not.toHaveBeenCalled()
+  expect(composer.setNotice.mock.lastCall).toEqual(['Worktree not ready — try again in a moment.'])
+})

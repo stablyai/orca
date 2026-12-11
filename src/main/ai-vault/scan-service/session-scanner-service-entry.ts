@@ -291,7 +291,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
   }
   if (raw?.type === 'wslDistroNote' && typeof raw.distro === 'string') {
     if (raw.kind === 'stopped') {
-      noteWslDistroMayHaveStopped(raw.distro)
+      noteWslDistroMayHaveStopped(raw.distro, { shellExit: raw.shellExit === true })
     } else {
       noteWslDistroWoken(raw.distro)
     }
