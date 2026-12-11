@@ -8688,6 +8688,7 @@
       "on": "On",
       "repeats": "Repeats",
       "cancelWait": "Cancel wait",
+      "runsSchedule": "Runs",
       "cancelWaitRetained": "Cancel “{{name}}” and delete its runs?",
       "once": "Once",
       "moreActions": "More actions",

@@ -17,9 +17,12 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
-import { automationDueAt, automationNextRunShortLabel } from './automation-next-run-label'
+import {
+  automationDueAt,
+  automationNextRunShortLabel,
+  automationShortDate
+} from './automation-next-run-label'
 import { automationLastRunFailed, automationWaitSpent } from './automation-attention'
-import { automationDate } from './automation-run-presentation'
 import { AutomationRecentRuns } from './AutomationRunList'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -163,12 +166,12 @@ export function AutomationDetail(props: {
         <ListRow
           title={
             automation.once
-              ? t('automations.mobile.runs', 'Runs')
+              ? t('automations.mobile.runsSchedule', 'Runs')
               : t('automations.mobile.repeats', 'Repeats')
           }
           value={[
             automationScheduleText(automation, t, intlLocale),
-            due === undefined ? null : automationDate(due, t, intlLocale)
+            due === undefined ? null : automationShortDate(due, intlLocale)
           ]
             .filter(Boolean)
             .join(' · ')}

@@ -1,3 +1,4 @@
+import { automationRunFailed } from './automation-attention'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { History, SlidersHorizontal } from 'lucide-react-native'
@@ -36,7 +37,9 @@ function AutomationRunRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { run } = props
+  const colors = useMobileColors()
   const status = automationRunStatusLabel(run.status, t)
+  const failed = automationRunFailed(run.status)
   const time = mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, props.now, intlLocale)
   const trigger =
     run.trigger === 'manual'
@@ -47,7 +50,11 @@ function AutomationRunRow(props: {
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
+      destructive={props.ownPage && failed}
+      subtitle={props.ownPage || failed ? trigger : `${status} · ${trigger}`}
+      subtitleLead={
+        !props.ownPage && failed ? { text: status, color: colors.statusRed } : undefined
+      }
       subtitleLines={1}
       value={time}
       navigates

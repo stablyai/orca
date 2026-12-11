@@ -38,9 +38,7 @@ export function homeAutomationGroup(row: MobileAutomationRow, now: number): Home
   if (!row.automation.enabled) {
     return 'paused'
   }
-  return row.item.selector.kind === 'orphan' || automationLastRunFailed(row)
-    ? 'attention'
-    : 'active'
+  return row.item.selector.kind === 'orphan' || failed ? 'attention' : 'active'
 }
 
 function matchesKind(row: MobileAutomationRow, kind: HomeAutomationKind): boolean {
