@@ -125,6 +125,7 @@ export class RuntimeBrowserCommands {
 
   readonly browserProfileDetectBrowsers: RuntimeBrowserProfiles['browserProfileDetectBrowsers']
   readonly browserProfileImportFromBrowser: RuntimeBrowserProfiles['browserProfileImportFromBrowser']
+  readonly browserProfileListSourceSites: RuntimeBrowserProfiles['browserProfileListSourceSites']
   readonly browserProfileClearGoogleCookies: RuntimeBrowserProfiles['browserProfileClearGoogleCookies']
   readonly browserProfileClearDefaultCookies: RuntimeBrowserProfiles['browserProfileClearDefaultCookies']
   readonly browserProfileClearCookies: RuntimeBrowserProfiles['browserProfileClearCookies']
@@ -157,6 +158,7 @@ export class RuntimeBrowserCommands {
     const pageMenu = new RuntimeBrowserPageMenu(targets)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
+    this.browserProfileListSourceSites = profiles.browserProfileListSourceSites.bind(profiles)
     this.browserProfileClearGoogleCookies = profiles.browserProfileClearGoogleCookies.bind(profiles)
     this.browserProfileClearDefaultCookies =
       profiles.browserProfileClearDefaultCookies.bind(profiles)

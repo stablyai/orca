@@ -153,6 +153,13 @@ export const ProfileImportFromBrowser = lazyZodSchema(() =>
   })
 )
 
+export const ProfileListSourceSites = lazyZodSchema(() =>
+  z.object({
+    browserFamily: requiredString('Missing required --browser-family'),
+    browserProfile: OptionalString
+  })
+)
+
 /** A separate method so an older host refuses chosen sites instead of importing every site. */
 export const ProfileImportSitesFromBrowser = lazyZodSchema(() =>
   z.object({

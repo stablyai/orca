@@ -132,6 +132,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'Cookie import is unavailable in the web client.'
         )
       }),
+    sessionListSourceSites: () =>
+      Promise.resolve({
+        ok: false as const,
+        reason: translate(
+          'browser.import.unavailableInWeb',
+          'Browser data import is unavailable in the web client.'
+        )
+      }),
     sessionImportDataFromBrowser: () =>
       Promise.resolve({
         ok: false as const,
