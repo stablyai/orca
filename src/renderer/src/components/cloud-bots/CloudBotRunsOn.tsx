@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotComputerPicker } from '../bots/BotComputerPicker'
 import type { BotCreateHostChoice } from '../bots/bot-create-hosts'
 import { CloudBotAgentField } from './CloudBotAgentField'
+import { CloudBotMemberCreateNote } from './CloudBotMemberCreateNote'
 import { CloudBotNewBotFields } from './CloudBotNewBotFields'
 import type { CloudBotNewBot } from './use-cloud-bot-new-bot'
 
@@ -32,7 +33,7 @@ export function CloudBotRunsOn({
         </div>
         <CloudBotAgentField />
       </div>
-      <CloudBotNewBotFields form={cloud.form} />
+      {cloud.admin ? <CloudBotNewBotFields form={cloud.form} /> : <CloudBotMemberCreateNote />}
     </>
   )
 }

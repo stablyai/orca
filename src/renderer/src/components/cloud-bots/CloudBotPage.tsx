@@ -35,6 +35,7 @@ import { useCloudBotsQuery } from './use-cloud-bots-query'
 import { cloudBotLoginProvider, cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 
 const LIST_POLL_MS = 15_000
+const HIDDEN_PAUSE = { pauseWhileHidden: true }
 
 function useMeUserId(): string | null {
   return useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId ?? null)
@@ -47,8 +48,8 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
   const meUserId = useMeUserId()
   const botId = request.botId
   const bot = useCloudBotsQuery('getBot', { botId })
-  const runs = useCloudBotsQuery('listRuns', { botId, limit: 50 }, LIST_POLL_MS)
-  const needsYou = useCloudBotsQuery('needsYou', {}, LIST_POLL_MS)
+  const runs = useCloudBotsQuery('listRuns', { botId, limit: 50 }, LIST_POLL_MS, HIDDEN_PAUSE)
+  const needsYou = useCloudBotsQuery('needsYou', {}, LIST_POLL_MS, HIDDEN_PAUSE)
   const needs = useCloudBotNeedsYou(() => {
     needsYou.reload()
     runs.reload()
@@ -67,6 +68,14 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
         : bot.value.bot.pauseReason === 'setup_required'
           ? t('cloudBots.ask.setupRequired', 'Finish its setup checks in Settings to use this bot.')
           : t('cloudBots.ask.paused', 'This bot is paused.')
+      : null
+  // The connector answers 403 capability_required at Send; say so before anyone types.
+  const cannotAsk =
+    bot.state === 'ready' && !bot.value.me.capabilities.includes('ask')
+      ? t(
+          'cloudBots.ask.noAccess',
+          'You can see this bot but not ask it. A team admin can add you under its Settings › Teammates.'
+        )
       : null
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeCloudBotPage())}>
@@ -142,7 +151,7 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                   <>
                     <CloudBotAskComposer
                       botName={name}
-                      disabled={paused}
+                      disabled={cannotAsk ?? paused}
                       onSend={async (text, { noPr }) => {
                         const result = await cloudBotsCall('startConversation', {
                           botId,

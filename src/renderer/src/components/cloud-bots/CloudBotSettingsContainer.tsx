@@ -120,6 +120,22 @@ export function CloudBotSettingsContainer({
           : undefined
       }
       {...(initialSection ? { focusSection: initialSection } : {})}
+      sharing={
+        configure
+          ? {
+              saving: runner.pending.has('grants'),
+              // Against the etag this page read: a set changed meanwhile is refused, and the
+              // runner re-reads the bot either way.
+              put: async (grants) => {
+                const result = await runner.run('grants', 'putGrants', (requestId) => ({
+                  botId: id,
+                  body: { v, requestId, expectedEtag: value.grantsEtag, grants }
+                }))
+                return result.ok
+              }
+            }
+          : undefined
+      }
       slack={
         configure ? (
           <CloudBotSlackMount botId={id} routes={value.routes} reloadBot={bot.reload} />

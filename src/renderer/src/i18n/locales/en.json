@@ -3093,40 +3093,46 @@
         "askAdmin": "Ask an owner or admin to turn on Orca Cloud for this project.",
         "createNew": "Creates this project in Orca Cloud with its repository, variables and declared secrets.",
         "description": "Run this project’s workspaces in Orca Cloud with the same repository, variables and secrets.",
-        "hasValue": "Has a value",
         "inSync": "Up to date",
         "linkExisting": "Uses the Orca Cloud project “{{name}}”, which has the same repository.",
         "loading": "Checking Orca Cloud…",
         "localOnly": "These variables stay on this computer because Orca Cloud manages them or takes them only as secrets: {{names}}",
         "missing": "This project no longer exists in Orca Cloud, or it belongs to another team.",
-        "noSecrets": "No secrets declared. Add them in Secrets & environment.",
-        "noValue": "No project value",
         "pending": "Changes not in Orca Cloud yet",
         "readOnly": "Only owners and admins can change this project in Orca Cloud, so your changes stay on this computer.",
         "readOnlyBadge": "View only",
         "refusedMultiRepo": "Orca Cloud runs projects with one repository for now. This project has more than one.",
         "refusedNoGithub": "Orca Cloud needs the project’s repository on GitHub. Add its GitHub remote first.",
         "removeValue": "Remove value",
-        "replaceValue": "Replace value",
         "scope": {
           "none": "Not set",
-          "org": "Shared",
           "personal": "Personal",
           "project": "Project",
-          "repo": "Repository",
-          "thread": "This workspace"
+          "thread": "This workspace",
+          "repoLegacy": "Project (saved earlier)",
+          "team": "Team"
         },
-        "secretsDescription": "Values are write-only. Orca sends them to Orca Cloud and never shows them again.",
-        "secretsTitle": "Secrets in Orca Cloud",
-        "setValue": "Set value",
         "syncNow": "Sync now",
         "title": "Orca Cloud",
         "turnOff": "Turn off",
         "turnOn": "Turn on Orca Cloud",
         "valueFor": "Value for {{name}}",
-        "valuePlaceholder": "Value",
         "workspaceUses": "Workspaces use: {{scope}}",
-        "variablesVisible": "Variables in this project will be visible to your team in Orca Cloud. Use secrets for keys and tokens."
+        "variablesVisible": "Variables in this project will be visible to your team in Orca Cloud. Use secrets for keys and tokens.",
+        "secretsMoved": "Set secret values in Secrets & environment: pick Orca Cloud as the host.",
+        "replaceShared": "Replace shared value",
+        "setShared": "Set shared value",
+        "replaceMine": "Replace my value",
+        "setMine": "Set my value",
+        "sharedSet": "Shared value",
+        "sharedUnset": "No shared value",
+        "mineSet": "Your value",
+        "notSyncedYet": "Not in Orca Cloud yet",
+        "sharedPlaceholder": "Shared value",
+        "minePlaceholder": "Your value",
+        "secretsHostDetail": "Values Orca Cloud keeps for this project’s cloud workspaces and bots",
+        "secretsDescriptionScopes": "Values are write-only. A workspace uses the closest value: one set for that workspace, then yours, then the project’s shared value. Bots get only shared values you grant them.",
+        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}"
       }
     },
     "projectGroup": {
@@ -30951,7 +30957,9 @@
       "cloudGithubNotConnected": "Connect GitHub to your Orca account so Orca Cloud can clone this repository.",
       "cloudNoGithubRemote": "Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.",
       "cloudCloneFailed": "Orca Cloud couldn’t clone this repository, so it deleted the sandbox. Try again.",
-      "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again."
+      "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again.",
+      "cloudMultiRepoUnavailable": "Orca Cloud can’t run multi-repo projects yet.",
+      "cloudMultiRepoNotGithub": "Orca Cloud clones every repository of this project from GitHub, up to 10 of them. Give each one a GitHub remote, then try again."
     }
   },
   "installDirAcl": {
@@ -35720,22 +35728,22 @@
       "workspacePrivate": "Not shared",
       "workspaceShared": "Shared with your team",
       "sharedNote": "Workspaces shared with your team don’t get personal secrets, so only shared and repository values are listed.",
-      "privateNote": "Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only shared and repository values."
+      "privateNoteTeam": "Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only team and project values."
     },
     "repo": {
-      "label": "Repository",
-      "choose": "Choose a repository",
-      "none": "No repository",
-      "noReposTitle": "No GitHub repositories yet",
-      "noReposDetail": "Repository secrets follow a GitHub repository. Add a project with a GitHub remote to set them.",
-      "description": "Cloud workspaces of this repository get these, for whoever starts them.",
-      "emptyTitle": "No secrets for this repository",
       "emptyDetail": "Add the variables this project needs to run, such as DATABASE_URL, or paste its .env file.",
-      "addProject": "Add project"
+      "addProject": "Add project",
+      "projectLabel": "Project",
+      "chooseProject": "Choose a project",
+      "noProject": "No project",
+      "noProjectsTitle": "No projects on GitHub yet",
+      "noProjectsDetail": "Project secrets follow the project’s GitHub repository. Add a project with a GitHub remote to set them.",
+      "projectDescription": "Cloud workspaces of this project get these, for whoever starts them. A project on Orca Cloud also sets them in Project Settings → Secrets & environment.",
+      "projectEmptyTitle": "No secrets for this project"
     },
     "readOnly": {
-      "shared": "Ask an owner or admin to change shared secrets.",
-      "repo": "Ask an owner or admin to change this repository’s secrets."
+      "team": "Ask an owner or admin to change team secrets.",
+      "project": "Ask an owner or admin to change this project’s secrets."
     },
     "tab": {
       "effective": "What workspaces get"
@@ -35791,8 +35799,8 @@
     },
     "scope": {
       "personal": "Personal",
-      "org": "Shared",
-      "repo": "Repository"
+      "team": "Team",
+      "project": "Project"
     },
     "error": {
       "invalidName": "Use capital letters, digits and underscores, not starting with a digit.",
@@ -37227,7 +37235,8 @@
       "paused": "This bot is paused.",
       "noPr": "Don’t open a PR; leave the work on its branch",
       "setupRequired": "Finish its setup checks in Settings to use this bot.",
-      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login."
+      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login.",
+      "noAccess": "You can see this bot but not ask it. A team admin can add you under its Settings › Teammates."
     },
     "inspect": {
       "back": "Run",
@@ -37254,7 +37263,10 @@
       "searchRepos": "Search repositories",
       "pickRepo": "Pick a repository",
       "noRepoMatch": "No repositories match",
-      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots."
+      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
+      "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
+      "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
+      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs."
     },
     "page": {
       "runs": "Runs",
@@ -37497,7 +37509,8 @@
       "notFound": "Not found on Orca Cloud, or not available there yet.",
       "notAvailableYet": "Not available on Orca Cloud yet.",
       "takenOver": "Someone has taken over this workspace.",
-      "paused": "The bot is paused."
+      "paused": "The bot is paused.",
+      "adminsOnly": "Only team admins can do this."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",
@@ -37558,7 +37571,9 @@
       "reload": "Reload",
       "cancel": "Cancel",
       "save": "Save channels",
-      "tokenRefused": "Slack refused that token. Generate a new one and paste it."
+      "tokenRefused": "Slack refused that token. Generate a new one and paste it.",
+      "linkFoot": "It answers people who linked their Slack account in Orca, under Settings › Orca account › Linked accounts.",
+      "linkYours": "Link yours"
     },
     "status": {
       "on": "On",
@@ -37579,6 +37594,18 @@
       "needsChecks": "Run the setup checks below until they pass, then turn it on.",
       "needsLogin": "It needs a member’s {{provider}} login first. Use yours or ask a member under Agent login.",
       "admissionClosed": "Orca Cloud isn’t taking new bot work for this team right now. Try again later."
+    },
+    "sharing": {
+      "foot": "Only people on your Orca team. Orca checks again on every request, so someone who leaves the team loses access.",
+      "everyone": "Everyone on the team",
+      "everyoneDetail": "Can ask {{name}} and see its runs",
+      "admins": "Team owners and admins",
+      "adminsDetail": "Can also change its settings and who can use it",
+      "aMember": "A team member",
+      "removeTitle": "Remove {{name}}?",
+      "removeTeamOn": "Everyone on the team can still ask {{bot}}, so they keep that until you turn it off.",
+      "removeTeamOff": "They can no longer ask {{bot}} or see its runs.",
+      "remove": "Remove"
     }
   },
   "activityInbox": {

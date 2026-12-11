@@ -10,10 +10,13 @@ export function cloudSecretScopeLabel(scope: CloudSecretScope, t: Translate): st
   switch (scope) {
     case 'personal':
       return t('cloudSecrets.scope.personal', 'Personal')
+    // Team-wide: every project's workspaces. Stored as `org`.
     case 'org':
-      return t('cloudSecrets.scope.org', 'Shared')
+      return t('cloudSecrets.scope.team', 'Team')
+    // One project's shared values (D4). Stored per GitHub repository as `repo`, which is the
+    // project's repository while Orca Cloud projects have one.
     case 'repo':
-      return t('cloudSecrets.scope.repo', 'Repository')
+      return t('cloudSecrets.scope.project', 'Project')
   }
 }
 
