@@ -41,16 +41,27 @@ export function applyAgentSessionStoreCacheRows(
   }
   if (writes.sessionTabs !== null) {
     const prior = draft.sessionTabs
-    draft.sessionTabs = writes.sessionTabs.recorded
-      ? agentSessionTabTableFromStored(
-          writes.sessionTabs.tabs.map(({ tabId, sessionId }) => [tabId, sessionId]),
-          {
-            ids: writes.sessionTabs.background ?? prior?.backgroundSessionIds() ?? [],
-            backfilled:
-              writes.sessionTabs.backgroundBackfilled || (prior?.backgroundBackfilled ?? false)
-          }
-        )
-      : null
+    if (writes.sessionTabs.recorded) {
+      const backgroundIds = new Set(prior?.backgroundSessionIds() ?? [])
+      if (writes.sessionTabs.background) {
+        for (const id of writes.sessionTabs.background.remove) {
+          backgroundIds.delete(id)
+        }
+        for (const id of writes.sessionTabs.background.add) {
+          backgroundIds.add(id)
+        }
+      }
+      draft.sessionTabs = agentSessionTabTableFromStored(
+        writes.sessionTabs.tabs.map(({ tabId, sessionId }) => [tabId, sessionId]),
+        {
+          ids: [...backgroundIds],
+          backfilled:
+            writes.sessionTabs.backgroundBackfilled || (prior?.backgroundBackfilled ?? false)
+        }
+      )
+    } else {
+      draft.sessionTabs = null
+    }
   }
 }
 

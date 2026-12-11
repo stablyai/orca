@@ -16,7 +16,7 @@ describe('installLarkHost (switch OFF dark & free)', () => {
     }
   })
 
-  it('creates no SQLite file and loads neither LarkHostService nor @larksuiteoapi/node-sdk while switch is OFF', async () => {
+  it('creates no SQLite file and loads neither LarkHostService nor LarkWsClient while switch is OFF', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'lark-switch-off-'))
     dirs.push(dir)
 
@@ -41,9 +41,9 @@ describe('installLarkHost (switch OFF dark & free)', () => {
     expect(instances).toEqual([])
     expect(existsSync(join(dir, 'lark-state.json'))).toBe(false)
     expect(existsSync(join(dir, 'lark-state.sqlite'))).toBe(false)
-    expect(
-      Object.keys(requireFromHere.cache).some((id) => id.includes('@larksuiteoapi/node-sdk'))
-    ).toBe(false)
+    expect(Object.keys(requireFromHere.cache).some((id) => id.includes('lark-ws-client'))).toBe(
+      false
+    )
 
     installed.stop()
   })

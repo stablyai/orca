@@ -3,6 +3,7 @@ import { inspect } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TelegramApiError } from './telegram-api-types'
 import {
+  buildTelegramReplyParameters,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
   TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES,
   TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES,
@@ -268,5 +269,102 @@ describe('TelegramBotApiClient', () => {
       expect(timeoutErr.kind).toBe('network')
       expect(inspect(timeoutErr)).not.toContain(FAKE_TOKEN)
     }
+  })
+
+  it('omits reply_parameters in private chats and keeps them in groups across JSON and multipart sends', async () => {
+    expect(buildTelegramReplyParameters({ chatId: 500001, replyToMessageId: 42 })).toBeUndefined()
+    expect(buildTelegramReplyParameters({ chatId: '500001', replyToMessageId: 42 })).toBeUndefined()
+    expect(
+      buildTelegramReplyParameters({ chatId: -100500, chatType: 'private', replyToMessageId: 42 })
+    ).toBeUndefined()
+    expect(buildTelegramReplyParameters({ chatId: -100500 })).toBeUndefined()
+    expect(buildTelegramReplyParameters({ chatId: -500, replyToMessageId: 42 })).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true
+    })
+    expect(
+      buildTelegramReplyParameters({
+        chatId: -100500,
+        chatType: 'supergroup',
+        replyToMessageId: 42
+      })
+    ).toEqual({ message_id: 42, allow_sending_without_reply: true })
+    expect(buildTelegramReplyParameters({ chatId: '-100500', replyToMessageId: 42 })).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true
+    })
+    expect(buildTelegramReplyParameters({ chatId: '@ops_channel', replyToMessageId: 42 })).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true
+    })
+
+    const recorded: { method: string; raw: string }[] = []
+    const server = await startMockServer((req, body, res) => {
+      const method = req.url?.split('/').pop() ?? ''
+      const raw = body.toString('utf8')
+      recorded.push({ method, raw })
+      res.setHeader('content-type', 'application/json')
+      if (method === 'sendMessage' && raw.includes('"parse_mode":"HTML"')) {
+        res.statusCode = 400
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error_code: 400,
+            description: "Bad Request: can't parse entities"
+          })
+        )
+        return
+      }
+      res.end(
+        JSON.stringify({
+          ok: true,
+          result: { message_id: 99, chat: { id: 1, type: 'private' }, date: 1700000000 }
+        })
+      )
+    })
+    closers.push(server.close)
+    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: server.baseUrl })
+
+    for (const chatId of [500001, -100500]) {
+      await client.sendMessage({ chatId, text: 'hello', replyToMessageId: 77 })
+      await client.sendMessageWithHtmlFallback({
+        chatId,
+        html: '<b>broken',
+        plainFallback: 'broken',
+        replyToMessageId: 77
+      })
+      await client.sendPhoto({
+        chatId,
+        photo: Buffer.from('img'),
+        filename: 'shot.png',
+        replyToMessageId: 77
+      })
+      await client.sendDocument({
+        chatId,
+        document: Buffer.from('# doc'),
+        filename: 'reply.md',
+        replyToMessageId: 77
+      })
+    }
+
+    const dmCalls = recorded.slice(0, 5)
+    const groupCalls = recorded.slice(5)
+    expect(dmCalls.map((c) => c.method)).toEqual([
+      'sendMessage',
+      'sendMessage',
+      'sendMessage',
+      'sendPhoto',
+      'sendDocument'
+    ])
+    expect(dmCalls.every((c) => !c.raw.includes('reply_parameters'))).toBe(true)
+    expect(groupCalls).toHaveLength(5)
+    expect(
+      groupCalls.every(
+        (c) =>
+          c.raw.includes('reply_parameters') &&
+          c.raw.includes('"message_id":77') &&
+          c.raw.includes('"allow_sending_without_reply":true')
+      )
+    ).toBe(true)
   })
 })

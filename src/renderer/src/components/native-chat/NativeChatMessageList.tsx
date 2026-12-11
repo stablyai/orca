@@ -359,7 +359,7 @@ export function NativeChatMessageList({
             {showOlderHistory && (
               <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
             )}
-            <div className={nativeChatTranscriptOuterClass(rail.visible, scope.inSheet)}>
+            <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
               <NativeChatTranscriptColumn
                 ref={measureContent}
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}

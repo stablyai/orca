@@ -174,7 +174,6 @@ function MobileNativeChatMessageImpl({
       expanded={turnExpanded ?? false}
       fontScale={fontScale}
       onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
-      spaced
       live={turnStatusLive}
     />
   ) : null

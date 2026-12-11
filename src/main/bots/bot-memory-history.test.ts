@@ -63,7 +63,15 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
   const history = createBotMemoryHistory(io, () => now)
   const record = createBotMemoryRecord(fs, history)
   const context = createBotTurnContext(fs, undefined, undefined, undefined, record)
-  context.launched('chat', 'bot-1', FOLDER, { soul: 'Be brief.', memory }, true, HELD_BOT_RULES)
+  context.launched(
+    'chat',
+    'bot-1',
+    FOLDER,
+    { soul: 'Be brief.', memory },
+    true,
+    HELD_BOT_RULES,
+    false
+  )
   const journal: AgentJournalRenderItem[] = []
   return {
     read: () => files.get(MEMORY) ?? '',
@@ -180,6 +188,28 @@ describe("a bot's memory history", () => {
     await forgotten.forget('releases on Tuesday')
     expect(await forgotten.undo((await forgotten.rows())[1].id)).toBe(false)
     expect(forgotten.read()).toBe('# Memory\n')
+  })
+
+  it('undoes a Forget or a rewording whose old line a stale rewrite brought back and Orca kept out', async () => {
+    const NOON = '- 2026-11-02 deploys at noon'
+    const forgotten = bot(`${OLD}${NOON}\n`)
+    const earlier = forgotten.read()
+    expect(await forgotten.forget('deploys at noon')).toBe(true)
+    const [forgot] = await forgotten.rows()
+    forgotten.write(earlier)
+    await forgotten.turnEnded()
+    expect(forgotten.read()).toBe(OLD)
+    expect(await forgotten.undo(forgot.id)).toBe(true)
+    expect(forgotten.read()).toBe(`${OLD}${NOON}\n`)
+
+    const reworded = bot(`${OLD}${NOON}\n`)
+    await reworded.reword('deploys at noon', 'deploys at 1pm')
+    const [edit] = await reworded.rows()
+    reworded.write(earlier)
+    await reworded.turnEnded()
+    expect(reworded.read()).toBe(`${OLD}- 2026-11-02 deploys at 1pm\n`)
+    expect(await reworded.undo(edit.id)).toBe(true)
+    expect(reworded.read()).toBe(`${OLD}${NOON}\n`)
   })
 
   it('records a Forget of a fact a chat had just written over, and can undo it', async () => {

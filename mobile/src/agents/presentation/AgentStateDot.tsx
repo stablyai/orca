@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
 import { useAgentRowVisible, useAgentSpinnerActive } from './agent-spinner-visibility'
 
@@ -56,7 +56,7 @@ export function WorkingRing({
   const contextActive = useAgentSpinnerActive()
   const rowVisible = useAgentRowVisible(visibilityKey)
   // Unknown counts as reduced, the same as LoadingSpinner.
-  const reduced = useReducedMotionEnabled() !== false
+  const reduced = useReduceMotion() !== false
   const animate = !reduced && !paused && contextActive && rowVisible
   const ring = useWorkingRingRotation(animate)
   return (

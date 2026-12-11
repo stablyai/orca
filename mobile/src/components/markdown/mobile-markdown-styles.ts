@@ -9,6 +9,13 @@ export const MOBILE_MARKDOWN_DOCUMENT_SCALE = 14 / 13
 const BLOCK_GAP: number = spacing.lg
 const LIST_GAP: number = spacing.sm
 
+// Typed as numbers, not the spacing tokens' literals, so the chat ramp can pad its cells more and still
+// share this sheet's type.
+const tableCellPadding: { paddingHorizontal: number; paddingVertical: number } = {
+  paddingHorizontal: spacing.sm,
+  paddingVertical: spacing.xs
+}
+
 export const stylesSheet = themedStyleSheet((colors) => ({
   root: { gap: BLOCK_GAP },
   paragraph: {
@@ -206,8 +213,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: colors.borderSubtle,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    ...tableCellPadding,
     fontSize: 12,
     lineHeight: 17,
     color: colors.textPrimary,

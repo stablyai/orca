@@ -18,7 +18,7 @@
 2 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # main's split of the pane index (#54488): its walks skip a viewed teammate's tabs, as ownWorkspaceEntries did
 1 src/renderer/src/lib/agent-session/open/structured-session-restore.ts # device-scoped reveal: a teammate's device requests caller-scoped navigation
 1 src/renderer/src/lib/workspace/ownership/fixed-workspace-operation-route.ts # ownership: the one place a view's workspace resolves to its view environment
-3 src/renderer/src/lib/workspace/ownership/own-workspace-entries.ts # own-workspaces filter: the walk helper every whole-map walk goes through, and its viewed-only side for acts that refuse them
+2 src/renderer/src/lib/workspace/ownership/own-workspace-entries.ts # own-workspaces filter: the walk helper every whole-map walk goes through, and its viewed-only side for acts that refuse them
 6 src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts # old saves: a saved view key loads as the owner's own workspace
 10 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts # saves: a view's entries route to a partition never written
 1 src/renderer/src/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog.ts # a view's Home row is read from the shared agent's host, as detected-worktree-meta resolves it

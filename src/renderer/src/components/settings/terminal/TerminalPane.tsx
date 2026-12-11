@@ -41,12 +41,6 @@ type TerminalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslAvailable?: boolean
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslDistros?: string[]
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslCapabilitiesLoading?: boolean
   /** Whether PowerShell 7+ (pwsh.exe) is installed on this Windows machine. */
   pwshAvailable?: boolean
   /** Whether Git for Windows bash.exe is installed on this machine. */

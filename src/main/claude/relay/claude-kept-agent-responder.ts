@@ -4,6 +4,7 @@ import type {
   OnUserDialog,
   Options as ClaudeAgentSdkOptions
 } from '@anthropic-ai/claude-agent-sdk'
+import { CLAUDE_AGENT_ENDED_ABORT } from '../claude-agent-ended-abort'
 
 type ControlRequest = { request_id: string; request: Record<string, unknown> }
 
@@ -155,7 +156,7 @@ export class ClaudeKeptAgentResponder {
   /** The agent ended: nothing it asked can be answered any more. */
   dispose(): void {
     for (const controller of this.cancels.values()) {
-      controller.abort()
+      controller.abort(CLAUDE_AGENT_ENDED_ABORT)
     }
     this.cancels.clear()
   }

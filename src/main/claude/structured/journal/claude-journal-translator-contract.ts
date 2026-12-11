@@ -51,7 +51,7 @@ export type ClaudeJournalTranslator = {
   handle: (event: ClaudeStructuredSessionEvent) => void
   journalPrompts: Pick<
     ClaudeJournalPrompts,
-    'resolve' | 'handOver' | 'cancel' | 'openCards' | 'whenWritten'
+    'resolve' | 'handOver' | 'cancel' | 'openCards' | 'whenWritten' | 'markTurnStopped'
   >
   /** Canonical provider turn ID used by the journal row and client Stop requests. */
   readonly currentTurnId: string | null

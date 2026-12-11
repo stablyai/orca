@@ -3,12 +3,14 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { markBotItemsOpened } from './bot-item-operations'
 
 /** The seen mark as the panel opened: rows changed since keep their dot while it stays open; opening
- *  moves the one mark (shared with the desktop) once the first read says where it was. */
+ *  moves the one mark (shared with the desktop) once this open's first read says where it was (`read`,
+ *  null until one lands), and `onSeen` takes where the host moved it. */
 export function useBotItemsSeenAtOpen(
   visible: boolean,
   read: { seenEventId: string } | null,
   client: RpcClient | null,
-  botId: string
+  botId: string,
+  onSeen: (seenEventId: string) => void
 ): string | null {
   const [seenAtOpen, setSeenAtOpen] = useState<string | null>(null)
   const marked = useRef(false)
@@ -25,8 +27,8 @@ export function useBotItemsSeenAtOpen(
     }
     if (seenAtOpen !== null && !marked.current && client) {
       marked.current = true
-      markBotItemsOpened(client, botId)
+      void markBotItemsOpened(client, botId).then((seen) => seen && onSeen(seen))
     }
-  }, [visible, seenAtOpen, client, botId])
+  }, [visible, seenAtOpen, client, botId, onSeen])
   return seenAtOpen
 }

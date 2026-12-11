@@ -213,19 +213,16 @@ async function connectCodexAppServer(
     })
   }
 
-  function writeResponse(payload: Record<string, unknown>): void {
-    if (
-      managed.rootVerdict === 'exited' ||
-      terminalError ||
-      child.stdin.destroyed ||
-      !child.stdin.writable
-    ) {
-      return
-    }
+  /** False when the turn that asked is already gone with the child. */
+  function writeResponse(payload: Record<string, unknown>): boolean {
+    const open = managed.rootVerdict !== 'exited' && !terminalError && child.stdin.writable
     try {
-      sendLine(payload)
+      if (open) {
+        sendLine(payload)
+      }
+      return open
     } catch {
-      // The turn that asked is already gone with the child.
+      return false
     }
   }
 

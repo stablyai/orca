@@ -37,6 +37,7 @@ import {
   effectiveImportCategories,
   failedCategoriesFromResults,
   hasAnyCategorySelected,
+  resolveActiveOrcaProfileAccountEmail,
   supportsChromiumOnlyCategories,
   type BrowserImportDestinationRoute,
   type BrowserImportSourceOption,
@@ -94,6 +95,7 @@ function BrowserDataImportDialogOpen({
 
   const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
   const storeLoaded = useAppStore((s) => (propBrowsers ? true : s.detectedBrowsersLoaded))
+  const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
 
@@ -132,8 +134,10 @@ function BrowserDataImportDialogOpen({
   }, [])
 
   const selectedOption =
-    options.find((opt) => opt.key === selectedKey) ??
-    defaultBrowserImportSourceOption(detectedBrowsers, options)
+    phase === 'importing' && activeSource
+      ? activeSource
+      : (options.find((opt) => opt.key === selectedKey) ??
+        defaultBrowserImportSourceOption(detectedBrowsers, options, activeProfileAccount))
   const supportsChromium = selectedOption
     ? supportsChromiumOnlyCategories(selectedOption.browserFamily)
     : false

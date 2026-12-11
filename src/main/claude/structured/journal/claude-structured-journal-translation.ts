@@ -199,7 +199,7 @@ export function createClaudeJournalTranslator(
       prompts.handle(event)
     } else if (event.type === 'prompt-cancelled') {
       prompts.retryPendingCancellations()
-      prompts.cancel(event.promptKey)
+      prompts.cancel(event.promptKey, event.agentEnded)
     } else if (event.type === 'message' && event.message.type === 'result') {
       journalClaudeResult(resultContext, event.message, at)
     } else if (event.type === 'message') {

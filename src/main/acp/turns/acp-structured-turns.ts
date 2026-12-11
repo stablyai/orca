@@ -174,6 +174,7 @@ export class AcpStructuredTurns {
       if (this.stopAt === null) {
         this.stopAt = at
         this.stopCancel = reason
+        this.flight.waiting.stopped()
         if (agentTurn !== null) {
           void this.deps.lane.whenTurnLeaves(agentTurn).then(() => {
             if (this.stopAt === at) {

@@ -127,7 +127,16 @@ describe('empty selector flags', () => {
     ],
     ['terminal create', 'command', ['terminal', 'create'], []],
     ['terminal create', 'shell', ['terminal', 'create'], []],
-    ['terminal split', 'command', ['terminal', 'split'], []]
+    ['terminal split', 'command', ['terminal', 'split'], []],
+    [
+      'computer type-text',
+      'element-index',
+      ['computer', 'type-text'],
+      [
+        ['app', 'x'],
+        ['text', 'hi']
+      ]
+    ]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])

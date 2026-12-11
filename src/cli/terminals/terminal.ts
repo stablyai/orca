@@ -47,8 +47,7 @@ import {
 } from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
   getBrowserWorktreeSelector,
-  getOptionalWorktreeSelector,
-  getRequiredWorktreeSelector
+  getOptionalWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
 import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
@@ -142,16 +141,6 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       // Chained commands such as wait && send need a failing exit for an unsatisfied condition.
       process.exitCode = 1
     }
-  },
-  'terminal stop': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ stopped: number }>('terminal.stop', {
-      worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    })
-    printResult(
-      result,
-      json,
-      (value) => `Stopped ${value.stopped} ${value.stopped === 1 ? 'terminal' : 'terminals'}.`
-    )
   },
   'terminal rename': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ rename: RuntimeTerminalRename }>('terminal.rename', {

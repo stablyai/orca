@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
-import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -9,9 +9,16 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { BackgroundTaskKindIcon } from '../../input/tasks/MobileNativeChatBackgroundTasks'
-import { scaledType } from './mobile-native-chat-message-styles'
+import {
+  scaledType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from './mobile-native-chat-message-styles'
+import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
-const ICON_SIZE = 14
+// The title reads as an update row; its status and details as the row's times.
+const TITLE_SIZE = 17
+const DETAIL_SIZE = 15
 
 export function MobileNativeChatBackgroundTaskRun({
   block,
@@ -24,22 +31,23 @@ export function MobileNativeChatBackgroundTaskRun({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
-  const meta = scaledType(typography.metaSize, fontScale)
-  // Lines up under the label, past the icon and the dot.
-  const indent = { paddingLeft: ICON_SIZE * fontScale + AGENT_STATE_DOT_SIZE + 2 * spacing.sm }
+  const meta = scaledType(DETAIL_SIZE, fontScale, 5)
   return (
     <View testID="background-task-run" style={styles.run}>
       <View style={styles.header}>
-        {/* Faint for every kind, as on desktop: a settled monitor must not look live. */}
-        <BackgroundTaskKindIcon
-          kind={row.kind}
-          size={ICON_SIZE * fontScale}
-          color={colors.textMuted}
-        />
+        {/* Faint for every kind, as on desktop: a settled monitor must not look live. It keeps the icon
+            column's size at every text size, as event rows' marks do. */}
+        <View style={styles.glyphSlot}>
+          <BackgroundTaskKindIcon
+            kind={row.kind}
+            size={EVENT_GLYPH_SIZE}
+            color={colors.textMuted}
+          />
+        </View>
         <AgentStateDot state={row.dotState} />
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.label, scaledType(typography.bodySize, fontScale)]}
+          style={[styles.label, scaledType(TITLE_SIZE, fontScale, 5)]}
           numberOfLines={1}
         >
           {row.label}
@@ -51,7 +59,7 @@ export function MobileNativeChatBackgroundTaskRun({
       {row.sentence === null ? null : (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, meta, indent, row.dotState === 'failed' && styles.failed]}
+          style={[styles.detail, meta, row.dotState === 'failed' && styles.failed]}
         >
           {row.sentence}
         </Text>
@@ -60,13 +68,7 @@ export function MobileNativeChatBackgroundTaskRun({
         // Captured stdout: its last line, where the result or error is; desktop holds the rest.
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[
-            styles.detail,
-            styles.output,
-            meta,
-            indent,
-            row.dotState === 'failed' && styles.failed
-          ]}
+          style={[styles.detail, styles.output, meta, row.dotState === 'failed' && styles.failed]}
           numberOfLines={1}
         >
           {row.commandOutputLastLine}
@@ -75,7 +77,7 @@ export function MobileNativeChatBackgroundTaskRun({
       {row.output === null ? null : (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, styles.output, meta, indent]}
+          style={[styles.detail, styles.output, meta]}
           numberOfLines={1}
         >
           {row.output}
@@ -93,7 +95,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 28,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm
+    gap: spacing.xsm
+  },
+  // The glyph on the transcript's icon column; the dot and title start on its text column.
+  glyphSlot: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
   label: {
     flexShrink: 1,
@@ -104,8 +112,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0,
     color: colors.textMuted
   },
+  // Under the dot, on the transcript's text column.
   detail: {
-    color: colors.textMuted
+    color: colors.textMuted,
+    paddingLeft: TRANSCRIPT_TEXT_INDENT
   },
   failed: {
     color: colors.statusRed

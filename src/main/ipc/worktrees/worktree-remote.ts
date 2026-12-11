@@ -75,7 +75,7 @@ import type {
 } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
-import { getEffectiveHooks, loadHooks } from '../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
   resolveSetupRunnerShell
@@ -1231,7 +1231,7 @@ async function performLocalWorktreeCreate(
   const workspaceRoot = await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
-  const primarySetupScript = getEffectiveHooks(repo)?.scripts.setup
+  const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup
   if (primarySetupScript) {
     shouldRunSetupForCreate(repo, args.setupDecision)
   }
@@ -1954,7 +1954,7 @@ async function performLocalWorktreeCreate(
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   let setupTrustMismatch: SetupTrustMismatch | undefined
   await timing.time('prepare_setup', async () => {
-    const createdYamlHooks = loadHooks(worktreePath)
+    const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
     setupTrustMismatch = checkCreatedWorktreeSetupTrust(
       repo,

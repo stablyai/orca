@@ -39,6 +39,8 @@ export type HostDirectEndpointFollower = {
   /** The saved direct endpoint, moved once the desktop's replacement answered from this phone. */
   directEndpoint(): string
   onConnected(): void
+  /** The phone joined another network, where a recent miss may now answer: one fresh round, on Relay. */
+  onNetworkMoved(): void
   refresh(): void
   /** Abort a verification dial in flight; the next foreground refresh tries again. */
   cancel(): void
@@ -73,9 +75,8 @@ export function createHostDirectEndpointFollower(args: {
   // Where the next read resumes in the desktop's list, so capped reads work through it instead of
   // repeating the same misses; both reset on each connection, where earlier misses may now answer.
   let nextReplacement = 0
+  // Outlives reconnects (a flapping Relay must not redial); a saved move or a network change clears it.
   let missedAt: number | null = null
-  // A throttle outlives reconnects (a flapping Relay must not redial) but not a change of saved endpoint.
-  let missedFor: string | null = null
   let connection = 0
   // Whether the read in flight is trying the other path, which only makes sense while on Relay.
   let crossing = false
@@ -116,7 +117,6 @@ export function createHostDirectEndpointFollower(args: {
     if (replacement === saved.endpoint) {
       // The saved endpoint answers after all: nothing to move, and no reason to dial again at once.
       missedAt = args.now()
-      missedFor = saved.endpoint
       return 'reached'
     }
     missedAt = null
@@ -141,7 +141,6 @@ export function createHostDirectEndpointFollower(args: {
       nextReplacement = index + 1
     }
     missedAt = args.now()
-    missedFor = saved.endpoint
   }
   const read = async (): Promise<void> => {
     const reply = await pairingDirectEndpointsRead.request(client, {})
@@ -156,11 +155,7 @@ export function createHostDirectEndpointFollower(args: {
       syncedWithStorage = true
     }
     answered = true
-    if (
-      missedAt !== null &&
-      missedFor === saved.endpoint &&
-      args.now() - missedAt < FAILED_REPLACEMENT_RETRY_MS
-    ) {
+    if (missedAt !== null && args.now() - missedAt < FAILED_REPLACEMENT_RETRY_MS) {
       return
     }
     crossing = args.onRelay()
@@ -204,6 +199,16 @@ export function createHostDirectEndpointFollower(args: {
       unsupported = false
       nextReplacement = 0
       refresh()
+    },
+    onNetworkMoved() {
+      // A dial still in flight was on the old network: drop it, and let its miss throttle nothing.
+      connection += 1
+      verifying?.abort()
+      nextReplacement = 0
+      missedAt = null
+      if (args.onRelay()) {
+        refresh()
+      }
     },
     refresh,
     cancel() {

@@ -21,6 +21,7 @@ import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-meas
 import {
   measureNativeChatRowElement,
   mermaidDiagramCountChanged,
+  rowWidthChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
@@ -183,7 +184,7 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source); preserve landed jumps.
+  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source or a row reflowing at a new width); preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     const offset = instance.scrollOffset ?? 0
     if (hasUnseenScrollWrite(offset, scrollRef.current)) {
@@ -198,7 +199,8 @@ export function useNativeChatTranscriptWindow({
       (instance.scrollDirection !== 'backward' ||
         !instance.itemSizeCache.has(item.key) ||
         isAlignHeld() ||
-        mermaidDiagramCountChanged(instance, item.key))
+        mermaidDiagramCountChanged(instance, item.key) ||
+        rowWidthChanged(instance, item.key))
     )
   }
 

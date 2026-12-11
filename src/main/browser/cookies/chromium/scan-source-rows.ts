@@ -10,7 +10,8 @@ import { databaseSameSite } from '../sources/browser-cookie-validation'
 import {
   buildUndecryptableWarning,
   cookieEncryptionVersion,
-  decryptCookieValueRaw
+  decodeCookieValueBytes,
+  decryptChromiumCookieValue
 } from '../sources/browser-cookie-decryption'
 import { diag } from '../browser-cookie-import-diagnostics'
 import type { ChromiumImportContext } from './import-context'
@@ -46,11 +47,11 @@ export function scanChromiumCookieRows(
         version === 'v11' &&
         sourceKey?.mode === 'aes-128-cbc' &&
         sourceKey.keyringUnavailable === true
-      const raw =
+      const decrypted =
         sourceKey && !appBoundIneligible && !keyringIneligible
-          ? decryptCookieValueRaw(encBuf, sourceKey, domain)
+          ? decryptChromiumCookieValue(encBuf, sourceKey, domain, context.sourceSchemaVersion)
           : null
-      if (!raw) {
+      if (decrypted === null) {
         // Attribute failures while the encryption version is still available.
         context.decryptFailed++
         if (appBoundIneligible) {
@@ -61,7 +62,7 @@ export function scanChromiumCookieRows(
         context.skipped++
         continue
       }
-      value = decodeCookieValueBytes(raw)
+      value = decrypted
     } else if (plainRaw instanceof Uint8Array) {
       value = decodeCookieValueBytes(Buffer.from(plainRaw))
     } else if (typeof plainRaw === 'string') {
@@ -132,15 +133,4 @@ export function scanChromiumCookieRows(
     }
   }
   return null
-}
-
-const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-
-/** Decode valid UTF-8 cookie bytes without double-encoding; fall back to latin1 for raw octets. */
-export function decodeCookieValueBytes(bytes: Buffer): string {
-  try {
-    return strictUtf8Decoder.decode(bytes)
-  } catch {
-    return bytes.toString('latin1')
-  }
 }

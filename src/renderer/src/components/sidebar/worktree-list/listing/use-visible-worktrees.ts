@@ -34,6 +34,7 @@ import {
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
+const EMPTY_WORKTREE_IDS: readonly string[] = []
 
 function createSidebarPairedDeviceIdsSelector(enabled: boolean) {
   let inputs: readonly unknown[] = []
@@ -116,9 +117,15 @@ export function useVisibleSidebarWorktrees(args: {
       ? EMPTY_WORKTREE_ID_SET
       : selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
   )
+  const restoringWorktreeIds = useAppStore((s) =>
+    !showSleepingWorkspaces && !s.workspaceSessionReady
+      ? s.pendingReconnectWorktreeIds
+      : EMPTY_WORKTREE_IDS
+  )
   const sleepingSweepExemptWorktreeIds = useSleepingSweepRetention({
     enabled: !showSleepingWorkspaces,
     worktreesByRepo,
+    restoringWorktreeIds,
     tabsByWorktree,
     ptyIdsByTabId,
     browserTabsByWorktree,

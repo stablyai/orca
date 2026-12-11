@@ -244,10 +244,28 @@ it('commits on rail click for switcher variant without browseOnTab, and only bro
 
   cleanup()
   const onBrowsePick = vi.fn()
-  renderDropdown({ variant: 'switcher', browseOnTab: true, onPick: onBrowsePick })
+  renderDropdown({
+    variant: 'switcher',
+    browseOnTab: true,
+    entries: [...ENTRIES, entry('opencode', 'OpenCode', { surfaces: [] })],
+    onPick: onBrowsePick
+  })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'OpenCode' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  const uninstalledFooter = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(uninstalledFooter?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-disabled')).toBe('true')
+
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(onBrowsePick).not.toHaveBeenCalled()
   expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  const footer = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(footer?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' })).toBeTruthy()
 
   await act(async () => fireEvent.change(search(), { target: { value: 'Codex' } }))
   await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))

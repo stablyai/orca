@@ -208,7 +208,7 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
       await vi.waitFor(() => expect(settle).toHaveLength(count))
       settle[count - 1]!()
     }
-    return { follower, dialed, answer, settleDial }
+    return { follower, dialed, answer, settleDial, reads: () => host.requests.length }
   }
 
   it('moves a LAN row onto Tailscale when LAN stops answering away from home', async () => {
@@ -304,6 +304,79 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     follower.onConnected()
     await answer(3, [TAILNET, LAN])
     await vi.waitFor(() => expect(dialed).toEqual([LAN, TAILNET, LAN]))
+    follower.stop()
+  })
+
+  it('tries again at once when the phone arrives on a network where the desktop answers', async () => {
+    await savedRow(TAILNET)
+    let now = 1_000
+    const answering = new Set<string>()
+    const { follower, dialed, answer, settleDial } = follow({
+      saved: TAILNET,
+      answering,
+      onRelay: () => true,
+      now: () => now
+    })
+    follower.onConnected()
+    await answer(1, [TAILNET, LAN])
+    await settleDial(1)
+    await settleDial(2)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Home Wi-Fi joins seconds later, well inside the throttle that round booked.
+    now += 5_000
+    answering.add(LAN)
+    follower.onNetworkMoved()
+    await answer(2, [TAILNET, LAN])
+    await settleDial(3)
+    await settleDial(4)
+    await vi.waitFor(() => expect(follower.directEndpoint()).toBe(LAN))
+    expect(dialed).toEqual([TAILNET, LAN, TAILNET, LAN])
+    follower.stop()
+  })
+
+  it('drops a dial still in flight from the old network and starts over', async () => {
+    await savedRow(LAN)
+    const { follower, dialed, answer } = follow({
+      saved: LAN,
+      answering: new Set(),
+      onRelay: () => true
+    })
+    follower.onConnected()
+    await answer(1, [TAILNET, LAN])
+    await vi.waitFor(() => expect(dialed).toEqual([LAN]))
+    // The old dial never settles; only the abort lets the new network's round begin.
+    follower.onNetworkMoved()
+    await answer(2, [TAILNET, LAN])
+    await vi.waitFor(() => expect(dialed).toEqual([LAN, LAN]))
+    follower.stop()
+  })
+
+  it('makes one round per network change, and none off Relay', async () => {
+    await savedRow(LAN)
+    let now = 1_000
+    let onRelay = true
+    const { follower, dialed, answer, settleDial, reads } = follow({
+      saved: LAN,
+      answering: new Set(),
+      onRelay: () => onRelay,
+      now: () => now
+    })
+    follower.onNetworkMoved()
+    await answer(1, [TAILNET, LAN])
+    await settleDial(1)
+    await settleDial(2)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    now += 5_000
+    follower.refresh()
+    await answer(2, [TAILNET, LAN])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(dialed).toEqual([LAN, TAILNET])
+    // Direct carries the session: a network change asks the desktop nothing.
+    onRelay = false
+    follower.onNetworkMoved()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(reads()).toBe(2)
+    expect(dialed).toEqual([LAN, TAILNET])
     follower.stop()
   })
 

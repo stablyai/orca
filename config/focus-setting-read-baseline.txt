@@ -178,7 +178,6 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/pane-connection-context.ts
 1 src/renderer/src/components/terminal-pane/viewport/terminal-fit-restore.ts
 1 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
-2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-bulk-actions.ts
 2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-create.ts
 5 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-create-actions.ts
 2 src/renderer/src/components/worktree-jump/results/use-worktree-jump-palette-filter.ts

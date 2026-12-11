@@ -300,6 +300,7 @@ export class TelegramRouter {
       kind: 'notice',
       botRef,
       chatId: msg.chat.id,
+      chatType: msg.chat.type,
       messageThreadId: threadId,
       replyToMessageId: msg.message_id,
       text: `Only the owner or invited people can ask ${bot.name}.`

@@ -229,7 +229,7 @@ export function RemoteBrowserPagePane({
     setPaneBusy
   })
 
-  const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
+  const { markup, pickerAvailable, onGrab, annotateTools, annotateOverlays, pagePointerOwned } =
     useRemoteBrowserPageAnnotate({
       browserTab,
       workspaceId,
@@ -266,6 +266,7 @@ export function RemoteBrowserPagePane({
     ...remotePageTarget,
     busy,
     pickerAvailable,
+    onGrabToggle: onGrab,
     pagePointerOwned,
     hostContextMenus: lifecycle.hostContextMenus,
     inputQueue,

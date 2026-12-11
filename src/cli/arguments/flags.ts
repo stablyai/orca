@@ -196,6 +196,21 @@ export function getOptionalNonNegativeIntegerFlag(
   return value
 }
 
+// A present but blank numeric selector (e.g. `--element-index "$IDX"`) must fail, not fall back to another target.
+export function getPresentNonNegativeIntegerFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = getOptionalNonNegativeIntegerFlag(flags, name)
+  if (value === undefined) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return value
+}
+
 export function getRequiredPositiveNumber(
   flags: Map<string, string | boolean>,
   name: string

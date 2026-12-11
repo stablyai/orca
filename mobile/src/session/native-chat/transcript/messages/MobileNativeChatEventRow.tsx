@@ -6,7 +6,7 @@ import {
   workerActivityBadgeLabel,
   type WorkerActivityBadge
 } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
@@ -18,9 +18,13 @@ import {
 } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
-const ROW_SIZE = 13
-const ROW_LEADING = 7
-const ICON = 14
+const ROW_SIZE = 17
+const ROW_LEADING = 5
+const TIME_SIZE = 15
+const CHEVRON_SIZE = 16
+/** A row's glyph, centred in the transcript's 24 pt icon column. */
+export const EVENT_GLYPH_SIZE = 18
+const ICON = EVENT_GLYPH_SIZE
 
 /** The row words' type, for a part drawn beside them such as an action that reads as words. */
 export function mobileNativeChatEventRowType(fontScale: number) {
@@ -29,7 +33,7 @@ export function mobileNativeChatEventRowType(fontScale: number) {
 
 export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed'
 
-/** The row's 14pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
+/** The row's 18 pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
 export function MobileNativeChatEventIcon({
   children,
   badge,
@@ -85,7 +89,7 @@ export function MobileNativeChatEventRow({
   testID
 }: {
   icon: ReactNode
-  /** True when `icon` is a multi-icon stack wider than a single 14pt mark. */
+  /** True when `icon` is a multi-icon stack wider than a single 18 pt mark. */
   wideIcon?: boolean
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
@@ -162,21 +166,18 @@ export function MobileNativeChatEventRow({
           <View style={subtitle ? styles.trailing : [styles.action, line]}>{action}</View>
         ) : null}
         {subtitle ? null : <View pointerEvents="none" style={styles.spacer} />}
+        {time ? (
+          <Text pointerEvents="none" style={[styles.time, scaledType(TIME_SIZE, fontScale, 5)]}>
+            {time.short}
+          </Text>
+        ) : null}
         {toggles ? (
           <View
             pointerEvents="none"
             style={[styles.icon, subtitle ? styles.trailing : line, open && styles.chevronOpen]}
           >
-            <ChevronRight size={ICON} color={colors.textMuted} strokeWidth={2} />
+            <ChevronRight size={CHEVRON_SIZE} color={colors.textMuted} strokeWidth={2} />
           </View>
-        ) : null}
-        {time ? (
-          <Text
-            pointerEvents="none"
-            style={[styles.time, scaledType(typography.metaSize, fontScale, ROW_LEADING + 1)]}
-          >
-            {time.short}
-          </Text>
         ) : null}
       </View>
       {toggles && open ? <View style={styles.details}>{details}</View> : null}
@@ -207,16 +208,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   icon: { flexShrink: 0, justifyContent: 'center' },
-  // The transcript's 24 pt glyph slot; with the row's 6 pt gap its words start 8 past it.
+  // The transcript's 24 pt glyph slot; with the row's 6 pt gap its words start on the text column.
   glyphSlot: {
     width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
-    marginRight: spacing.sm - spacing.xsm
+    marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
   chevronOpen: { transform: [{ rotate: '90deg' }] },
   wordsBox: { flexShrink: 1, minWidth: 0 },
   stack: { flex: 1, minWidth: 0 },
-  words: { color: colors.textMuted },
+  words: { color: colors.textSecondary },
   // Centred on the words and their subtitle, past the stack's minimum gap.
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
   name: { color: colors.textPrimary },
@@ -236,6 +237,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     // The quietest fill that still reads on the chat canvas, as the desktop's comment fill.
     backgroundColor: colors.bgRaised
   },
+  // A 24 pt avatar overflows the glyph's box evenly, so it fills the column.
   mark: { width: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
   markWide: { minWidth: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
   badge: {

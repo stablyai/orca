@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
-import { memo, Suspense } from 'react'
+import { lazy, memo, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -73,6 +73,10 @@ import {
   StatusBar,
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
+
+const WorkspaceCleanupSetupDialog = lazy(
+  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog')
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -201,6 +205,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             resetKey={activeModal === 'workspace-cleanup'}
           >
             <WorkspaceCleanupDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'workspace-cleanup-setup' ? (
+          <ModalBoundary boundaryId="modal.workspace-cleanup-setup" resetKey>
+            <WorkspaceCleanupSetupDialog />
           </ModalBoundary>
         ) : null}
       </Suspense>

@@ -76,6 +76,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'asks'],
+    summary:
+      'List your newest asks: pending, answered-delivered, answered, answered-not-delivered or cancelled:<cause>',
+    usage: 'orca bot asks [--json]',
+    allowedFlags: [...GLOBAL_FLAGS]
+  },
+  {
     path: ['bot', 'chats', 'open'],
     summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
     usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',

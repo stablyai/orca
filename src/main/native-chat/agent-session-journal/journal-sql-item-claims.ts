@@ -60,7 +60,7 @@ export function claimJournalSqlItemInputs(
       referencedUploads.push(...claim.referenced)
     }
     // Files on a question's answer are new client references: a gone upload refuses the answer.
-    if (operation.kind === 'prompt-mutate') {
+    if (operation.kind === 'prompt-mutate' && 'resolution' in operation.input) {
       const claim = claimAgentSessionAttachmentsInTransaction(db, {
         stateDirectory,
         sessionId: target.sessionId,

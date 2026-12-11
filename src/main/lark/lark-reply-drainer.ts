@@ -34,7 +34,7 @@ export class LarkReplyDrainer {
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
-  private epoch = 0
+  private readonly drainTokens = new Map<string, object>()
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
@@ -42,7 +42,7 @@ export class LarkReplyDrainer {
   }
 
   stop(): void {
-    this.epoch += 1
+    this.drainTokens.clear()
     this.inFlight.clear()
     this.again.clear()
     for (const timer of this.retryTimers.values()) {
@@ -53,7 +53,7 @@ export class LarkReplyDrainer {
   }
 
   clearApp(appId: string): void {
-    this.epoch += 1
+    this.drainTokens.delete(appId)
     this.again.delete(appId)
     const timer = this.retryTimers.get(appId)
     if (timer) {
@@ -96,13 +96,14 @@ export class LarkReplyDrainer {
       return
     }
     const account = larkReplyAccount(appId)
-    const epoch = this.epoch
+    const token = this.drainTokens.get(appId) ?? {}
+    this.drainTokens.set(appId, token)
     let page: JournalConnectorReplyRow[]
     try {
       page = await journal.readOwed(account, null, OUTBOX_PAGE_SIZE)
     } catch (error) {
       console.warn('[lark-bridge] could not read reply outbox', error)
-      if (epoch === this.epoch) {
+      if (this.drainTokens.get(appId) === token) {
         this.scheduleRetry(appId)
       }
       return
@@ -124,7 +125,7 @@ export class LarkReplyDrainer {
     let hadFailure = false
     let sentCount = 0
     for (const { head, ids } of claimed) {
-      if (epoch !== this.epoch) {
+      if (this.drainTokens.get(appId) !== token) {
         ids.forEach((id) => this.inFlight.delete(id))
         continue
       }
@@ -139,7 +140,7 @@ export class LarkReplyDrainer {
         ids.forEach((id) => this.inFlight.delete(id))
       }
     }
-    if (epoch !== this.epoch) {
+    if (this.drainTokens.get(appId) !== token) {
       return
     }
     if (hadFailure) {

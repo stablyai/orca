@@ -3,7 +3,7 @@ import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/w
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { removeFolderSetupRunnerFiles } from '../../workspace-hooks/folder-setup-runner-files'
-import { getEffectiveHooks, runHook } from '../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, runHook } from '../../workspace-hooks/hooks'
 import type { HookRuntimeTarget } from '../../workspace-hooks/hook-runtime-target'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -31,7 +31,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   if (wslBridgeOfflineDistroOfPath(args.workspacePath || repo.path)) {
     return undefined
   }
-  const hooks = getEffectiveHooks(repo)
+  const hooks = await getEffectiveHooksAsync(repo)
   if (!hooks?.scripts.archive) {
     return undefined
   }

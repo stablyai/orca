@@ -6,16 +6,28 @@ import {
   handleFakeLarkHttp,
   readFakeRecord,
   type FakeLarkAppConfig,
+  type FakeLarkEndpointOverride,
+  type FakeLarkWsClientConfig,
   type RecordedMessageOp
 } from './fake-lark-http'
-import { decodePbbp2Frame, encodePbbp2Frame } from './fake-lark-protobuf'
+import { decodePbbp2Frame, encodePbbp2Frame, type Pbbp2Frame } from '../lark-pbbp2'
 
-export type { FakeLarkAppConfig, RecordedMessageOp } from './fake-lark-http'
+export type {
+  FakeLarkAppConfig,
+  FakeLarkEndpointOverride,
+  FakeLarkWsClientConfig,
+  RecordedMessageOp
+} from './fake-lark-http'
 
 export type FakeLarkPushAck = {
   ackCode: number
   ackData: unknown
   latencyMs: number
+  bizRt?: string
+  seqId: bigint
+  logId: bigint
+  payloadEncoding?: string
+  payloadType?: string
 }
 
 export class FakeLarkServer {
@@ -37,6 +49,17 @@ export class FakeLarkServer {
   readonly reactions: { messageId: string; emojiType: string }[] = []
   readonly uploads: { fileName: string; fileKey: string }[] = []
   readonly connectCounts = new Map<string, number>()
+  readonly pings: Pbbp2Frame[] = []
+  readonly endpointOverrides: FakeLarkEndpointOverride[] = []
+  readonly endpointCalls: { appId: string; locale?: string }[] = []
+  wsClientConfig: FakeLarkWsClientConfig = {
+    PingInterval: 30,
+    ReconnectCount: -1,
+    ReconnectInterval: 0.1,
+    ReconnectNonce: 0.02
+  }
+  pongConfig: FakeLarkWsClientConfig | null = null
+  suppressPong = false
 
   constructor() {
     this.server = createServer((req, res) => {
@@ -52,7 +75,10 @@ export class FakeLarkServer {
             ops: this.ops,
             reactions: this.reactions,
             uploads: this.uploads,
-            nextMessageId: (prefix) => `${prefix}_${this.msgCounter++}`
+            nextMessageId: (prefix) => `${prefix}_${this.msgCounter++}`,
+            wsClientConfig: this.wsClientConfig,
+            endpointOverrides: this.endpointOverrides,
+            endpointCalls: this.endpointCalls
           },
           req,
           Buffer.concat(chunks).toString('utf-8'),
@@ -122,22 +148,41 @@ export class FakeLarkServer {
     }
   }
 
+  sendRawFrame(appId: string, bytes: Buffer): void {
+    const socket = this.socketsByApp.get(appId)
+    if (!socket || socket.readyState !== socket.OPEN) {
+      throw new Error(`No open WS connection for ${appId}`)
+    }
+    socket.send(bytes)
+  }
+
   pushEvent(
     appId: string,
     eventType: string,
     eventPayload: Record<string, unknown>,
-    options: { eventId?: string; timeoutMs?: number } = {}
+    options: {
+      eventId?: string
+      timeoutMs?: number
+      chunks?: number
+      reverseOrder?: boolean
+      seqId?: bigint
+      logId?: bigint
+      payloadEncoding?: string
+      payloadType?: string
+    } = {}
   ): Promise<FakeLarkPushAck> {
     const socket = this.socketsByApp.get(appId)
     if (!socket || socket.readyState !== socket.OPEN) {
       return Promise.reject(new Error(`No open WS connection for ${appId}`))
     }
-    const seqId = this.seqCounter++
-    const messageId = `ws_frame_${seqId}`
+    const seqCounter = this.seqCounter++
+    const seqId = options.seqId ?? BigInt(seqCounter)
+    const logId = options.logId ?? BigInt(seqCounter)
+    const messageId = `ws_frame_${seqCounter}`
     const envelope = {
       schema: '2.0',
       header: {
-        event_id: options.eventId ?? `evt_${seqId}`,
+        event_id: options.eventId ?? `evt_${seqCounter}`,
         event_type: eventType,
         app_id: appId,
         create_time: String(Date.now()),
@@ -146,20 +191,45 @@ export class FakeLarkServer {
       },
       event: eventPayload
     }
-    const frame = encodePbbp2Frame({
-      seqId,
-      logId: seqId,
-      service: 1,
-      method: 1,
-      headers: [
-        { key: 'type', value: 'event' },
-        { key: 'message_id', value: messageId },
-        { key: 'sum', value: '1' },
-        { key: 'seq', value: '0' },
-        { key: 'trace_id', value: `trace_${seqId}` }
-      ],
-      payload: Buffer.from(JSON.stringify(envelope), 'utf-8')
-    })
+    const payloadBytes = Buffer.from(JSON.stringify(envelope), 'utf-8')
+    const chunkCount = options.chunks ?? 1
+    if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > 1024) {
+      return Promise.reject(new RangeError(`Invalid chunks count: ${chunkCount}`))
+    }
+    const chunkSize = Math.ceil(payloadBytes.byteLength / chunkCount)
+    const parts: { seq: number; bytes: Buffer }[] = []
+    for (let i = 0; i < chunkCount; i++) {
+      parts.push({
+        seq: i,
+        bytes: payloadBytes.subarray(
+          i * chunkSize,
+          Math.min((i + 1) * chunkSize, payloadBytes.byteLength)
+        )
+      })
+    }
+    if (options.reverseOrder) {
+      parts.reverse()
+    }
+    const frames = parts.map((part) =>
+      encodePbbp2Frame({
+        seqId,
+        logId,
+        service: 1,
+        method: 1,
+        headers: [
+          { key: 'type', value: 'event' },
+          { key: 'message_id', value: messageId },
+          { key: 'sum', value: String(chunkCount) },
+          { key: 'seq', value: String(part.seq) },
+          { key: 'trace_id', value: `trace_${seqCounter}` }
+        ],
+        ...(options.payloadEncoding !== undefined
+          ? { payloadEncoding: options.payloadEncoding }
+          : {}),
+        ...(options.payloadType !== undefined ? { payloadType: options.payloadType } : {}),
+        payload: part.bytes
+      })
+    )
 
     return new Promise<FakeLarkPushAck>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -174,7 +244,9 @@ export class FakeLarkServer {
           resolve(ack)
         }
       })
-      socket.send(frame)
+      for (const frame of frames) {
+        socket.send(frame)
+      }
     })
   }
 
@@ -197,6 +269,10 @@ export class FakeLarkServer {
       const frame = decodePbbp2Frame(buf)
       const headers = Object.fromEntries(frame.headers.map((h) => [h.key, h.value]))
       if (frame.method === 0 && headers.type === 'ping') {
+        this.pings.push(frame)
+        if (this.suppressPong) {
+          return
+        }
         socket.send(
           encodePbbp2Frame({
             seqId: frame.seqId,
@@ -204,15 +280,7 @@ export class FakeLarkServer {
             service: frame.service,
             method: 0,
             headers: [{ key: 'type', value: 'pong' }],
-            payload: Buffer.from(
-              JSON.stringify({
-                PingInterval: 30,
-                ReconnectCount: -1,
-                ReconnectInterval: 0.1,
-                ReconnectNonce: 0.02
-              }),
-              'utf-8'
-            )
+            payload: Buffer.from(JSON.stringify(this.pongConfig ?? this.wsClientConfig), 'utf-8')
           })
         )
         return
@@ -231,7 +299,16 @@ export class FakeLarkServer {
             ackData = JSON.parse(Buffer.from(resp.data, 'base64').toString('utf-8'))
           } catch {}
         }
-        pending.resolve({ ackCode, ackData, latencyMs: Date.now() - pending.sentAt })
+        pending.resolve({
+          ackCode,
+          ackData,
+          latencyMs: Date.now() - pending.sentAt,
+          bizRt: headers.biz_rt,
+          seqId: frame.seqId,
+          logId: frame.logId,
+          payloadEncoding: frame.payloadEncoding,
+          payloadType: frame.payloadType
+        })
       }
     })
   }

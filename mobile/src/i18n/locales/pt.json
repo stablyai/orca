@@ -372,6 +372,16 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Memória editada fora deste chat",
+      "soul": "Alma atualizada aplicada"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Memória organizada",
+      "changes_one": "{{count}} mudança",
+      "changes_many": "{{count}} mudanças",
+      "changes_other": "{{count}} mudanças"
+    },
     "ask": {
       "send": "Enviar",
       "notNow": "Agora não",
@@ -1392,6 +1402,11 @@
       "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para os bots daqui?",
       "allow": "Permitir",
       "notNow": "Agora não"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Arrumação desativada: {{count}} arrumação falhou. {{error}}",
+      "turnedOff_many": "Arrumação desativada: as últimas {{count}} arrumações falharam. {{error}}",
+      "turnedOff_other": "Arrumação desativada: as últimas {{count}} arrumações falharam. {{error}}"
     },
     "mcp": {
       "status": {
