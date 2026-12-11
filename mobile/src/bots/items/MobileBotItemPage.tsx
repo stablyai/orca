@@ -197,7 +197,10 @@ export function MobileBotItemPage({
           hostName={hostName}
           onRetry={view.retry}
         />
-        {stepRow}
+        {/* Measured as the dock is, so a toast sits above the row. */}
+        <View onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}>
+          {stepRow}
+        </View>
       </View>
     )
   }

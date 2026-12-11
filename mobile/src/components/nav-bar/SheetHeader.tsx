@@ -112,13 +112,14 @@ export function SheetHeader({
             )}
           </View>
           {!titleAboveActions ? (
-            // Without onTitlePress it is disabled and takes no touches, as a View; accessible={false} keeps the
-            // title a header for screen readers, the tap being a sighted shortcut.
+            // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
+            // one header (title and subtitle) that a double tap activates.
             <Pressable
               style={styles.center}
               onPress={onTitlePress}
               disabled={!onTitlePress}
-              accessible={false}
+              accessible={!!onTitlePress}
+              accessibilityRole={onTitlePress ? 'header' : undefined}
             >
               {title && titleLeading ? (
                 <View style={styles.titleRow}>
