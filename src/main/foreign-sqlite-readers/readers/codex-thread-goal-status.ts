@@ -21,10 +21,13 @@ export function readCodexThreadGoalStatus(
     db = new SyncDatabase(dbPath, { readonly: true, fileMustExist: true, timeout: 250 })
     const query = db.prepare('SELECT status FROM thread_goals WHERE thread_id = ? LIMIT 1')
     const lower = threadId.toLowerCase()
-    const row = (query.get(threadId) ?? (lower !== threadId ? query.get(lower) : undefined)) as
-      | { status?: unknown }
-      | undefined
-    return { status: typeof row?.status === 'string' ? row.status : null }
+    const row: unknown = query.get(threadId) ?? (lower !== threadId ? query.get(lower) : undefined)
+    return {
+      status:
+        typeof row === 'object' && row !== null && 'status' in row && typeof row.status === 'string'
+          ? row.status
+          : null
+    }
   } catch {
     return { status: null }
   } finally {
