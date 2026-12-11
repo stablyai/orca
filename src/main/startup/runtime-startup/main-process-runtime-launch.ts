@@ -11,7 +11,6 @@ import type { MainWindowOpenOptions } from '../../window/main-window/main-window
 import { registerLazyMobileHandlers } from '../../ipc/register-lazy-mobile-handlers'
 import { createRuntimeEnvironmentMobileRelayHosts } from '../../ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import { getDesktopRelayStatus } from '../cloud-startup/main-process-relay-status'
-import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
 import {
   bindTerminalRuntimeStartupServices,
@@ -19,7 +18,6 @@ import {
 } from '../pty-startup/main-process-pty-startup'
 import { installCloudSessionShutdownFlush } from '../cloud-startup/cloud-session-shutdown-flush'
 import { triggerStartupNotificationRegistration } from '../../ipc/notifications/startup-notification-registration'
-import { startDesktopPushService } from '../cloud-startup/main-process-push-startup'
 import {
   connectMainProcessConnectorCloud,
   installMainProcessConnectorCloud
@@ -192,12 +190,16 @@ async function launchDesktopMode(
     })
   }
   // Register before proxy await so concurrent token mints wait rather than fail provider_missing; installer requests are already guarded.
-  startMainProcessRelayService(runtimeRpc)
+  void import('../cloud-startup/main-process-relay-startup').then(
+    ({ startMainProcessRelayService }) => startMainProcessRelayService(runtimeRpc)
+  )
   connectMainProcessConnectorCloud()
   // Create the window before awaiting proxy readiness; the request guard already fences fetches.
   await state.initialProxyApplicationReady
   // Apply persisted proxy before the push gateway's first request.
-  startDesktopPushService(runtimeRpc)
+  void import('../cloud-startup/main-process-push-startup').then(({ startDesktopPushService }) =>
+    startDesktopPushService(runtimeRpc)
+  )
   // Request macOS notification permission after reveal or the maximized window can hide it.
   win.once('show', () => {
     // Await i18n so the one-time prompt is not stuck in the English fallback.
