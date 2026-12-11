@@ -1,7 +1,7 @@
 import type { ComputerAppQuery } from '../../shared/computer/computer-use-runtime-types'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 
 export type ComputerCliTarget = {
@@ -16,8 +16,8 @@ export async function getComputerCommandTarget(
   client: RuntimeClient
 ): Promise<ComputerCliTarget> {
   const app = getRequiredStringFlag(flags, 'app')
-  const session = getOptionalStringFlag(flags, 'session')
-  const worktree = getOptionalStringFlag(flags, 'worktree')
+  const session = getPresentStringFlag(flags, 'session')
+  const worktree = getPresentStringFlag(flags, 'worktree')
   if (session && worktree) {
     throw new RuntimeClientError(
       'invalid_argument',
