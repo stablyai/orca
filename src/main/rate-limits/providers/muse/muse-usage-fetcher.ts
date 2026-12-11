@@ -20,6 +20,7 @@ import {
   writeMuseProbeAccountRecord
 } from './muse-probe-policy'
 import { coordinateMuseQuotaProbe } from './muse-probe-coordinator'
+import { withMuseProbeAccountGuard } from './muse-probe-claim-lock'
 import { musePassiveFailure, readOnlyMuseUsage } from './muse-read-only-usage'
 import type { runMuseServeQuotaProbe } from './muse-serve-probe'
 
@@ -161,24 +162,25 @@ export async function fetchMuseRateLimits(
       }
     }
 
-    const { reading: readOnly, accountHint } = await readOnlyMuseUsage({
-      install,
-      runMuseCommand,
-      signal: options.signal,
-      now
-    })
+    const readVerifiedUsage = () =>
+      readOnlyMuseUsage({ install, runMuseCommand, signal: options.signal, now })
+    const { reading: readOnly, accountHint } = await readVerifiedUsage()
     if (options.signal?.aborted) {
       return cancelled()
     }
 
     const accountKey = deriveMuseAccountKey({
       env,
-      installProgram: install.program,
       accountHint
     })
+    const environmentKey = deriveMuseAccountKey({ env })
     const taggedReadOnly: ProviderRateLimits = {
       ...readOnly,
-      usageMetadata: { ...readOnly.usageMetadata, accountKey }
+      usageMetadata: {
+        ...readOnly.usageMetadata,
+        accountKey,
+        accountIdentityVerified: accountHint !== null
+      }
     }
 
     // Fresh passive reading: zero model quota consumed; clear any prior probe failure streak.
@@ -186,12 +188,23 @@ export async function fetchMuseRateLimits(
       taggedReadOnly.status === 'ok' &&
       !isMuseQuotaReadingStale(taggedReadOnly, now(), probeSettings.inactivityThresholdMinutes)
     ) {
-      const existingRecord = await readMuseProbeAccountRecord(stateDir, accountKey)
-      if (existingRecord.consecutiveFailures > 0) {
-        await writeMuseProbeAccountRecord(stateDir, accountKey, {
-          ...existingRecord,
-          consecutiveFailures: 0,
-          lastError: null
+      for (const key of new Set([accountKey, environmentKey])) {
+        await withMuseProbeAccountGuard(stateDir, key, async () => {
+          const existingRecord = await readMuseProbeAccountRecord(stateDir, key)
+          const observedAt = taggedReadOnly.usageMetadata?.observedAtMs
+          if (
+            existingRecord &&
+            existingRecord.consecutiveFailures > 0 &&
+            observedAt !== undefined &&
+            (existingRecord.lastFailureAtMs === null ||
+              observedAt >= existingRecord.lastFailureAtMs)
+          ) {
+            await writeMuseProbeAccountRecord(stateDir, key, {
+              ...existingRecord,
+              consecutiveFailures: 0,
+              lastError: null
+            })
+          }
         })
       }
       return {
@@ -202,6 +215,8 @@ export async function fetchMuseRateLimits(
 
     return await coordinateMuseQuotaProbe({
       accountKey,
+      environmentKey,
+      accountHint,
       stateDir,
       install,
       cwd,
@@ -213,8 +228,7 @@ export async function fetchMuseRateLimits(
       readOnly: taggedReadOnly,
       previousReading,
       runServeProbe: options.runServeProbe,
-      verifyReadOnly: async () =>
-        (await readOnlyMuseUsage({ install, runMuseCommand, signal: options.signal, now })).reading
+      verifyReadOnly: readVerifiedUsage
     })
   } catch (error) {
     if (options.signal?.aborted) {

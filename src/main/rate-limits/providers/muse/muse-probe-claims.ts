@@ -1,0 +1,43 @@
+import {
+  acquireMuseProbeClaimLock,
+  type MuseProbeClaimHandle,
+  type MuseProbeClaimResult
+} from './muse-probe-claim-lock'
+
+export async function releaseMuseProbeClaims(claim: MuseProbeClaimHandle): Promise<void> {
+  if (!(await claim.release())) {
+    const timer = setTimeout(() => void releaseMuseProbeClaims(claim), 1_000)
+    timer.unref?.()
+  }
+}
+
+export async function acquireMuseProbeClaims(
+  stateDir: string,
+  environmentKey: string,
+  accountKey: string,
+  nowMs: number,
+  ttlMs: number
+): Promise<MuseProbeClaimResult> {
+  const environment = await acquireMuseProbeClaimLock(stateDir, environmentKey, nowMs, ttlMs)
+  if (!environment.acquired || accountKey === environmentKey) {
+    return environment
+  }
+  const account = await acquireMuseProbeClaimLock(stateDir, accountKey, nowMs, ttlMs)
+  if (!account.acquired) {
+    await releaseMuseProbeClaims(environment)
+    return account
+  }
+  return {
+    acquired: true,
+    token: account.token,
+    isOwned: async () => (await environment.isOwned()) && (await account.isOwned()),
+    renew: async (nextNowMs, nextTtlMs) =>
+      (await environment.renew(nextNowMs, nextTtlMs)) &&
+      (await account.renew(nextNowMs, nextTtlMs)),
+    release: async () => {
+      const accountReleased = await account.release()
+      const environmentReleased = await environment.release()
+      return accountReleased && environmentReleased
+    }
+  }
+}

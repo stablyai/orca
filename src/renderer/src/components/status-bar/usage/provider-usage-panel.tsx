@@ -39,21 +39,9 @@ import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-wind
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
+import { formatTimeAgo } from './provider-usage-time-format'
 
-export function formatTimeAgo(ts: number, t: Translate = translate): string {
-  const diff = Date.now() - ts
-  if (diff < 60_000) {
-    return t('auto.components.status.bar.tooltip.justNow', 'just now')
-  }
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 60) {
-    return t('auto.components.status.bar.tooltip.minutesAgo', '{{minutes}}m ago', {
-      minutes: mins
-    })
-  }
-  const hours = Math.floor(mins / 60)
-  return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
-}
+export { formatTimeAgo } from './provider-usage-time-format'
 
 export function formatResetCreditExpiry(
   expiresAt: number | null | undefined,
@@ -421,7 +409,7 @@ export function ProviderPanel({
           inverted={inverted}
         />
       ) : isStaleReading && hasUsageData(p) ? (
-        <ErrorMessage
+        <ProviderUsageErrorMessage
           label={t(
             'auto.components.status.bar.tooltip.staleQuotaLabel',
             'Stale quota — showing last valid reading'

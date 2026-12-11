@@ -21,7 +21,7 @@ const LOW_COST_MODEL_PATTERNS: readonly RegExp[] = [
 
 const MUSE_SUBSCRIPTION_PROVIDER_RE = /^muse(?:[-_](?:code|subscription|everyday|pro|max))?$/i
 const DISALLOWED_BILLING_TOKEN_RE =
-  /\b(?:api|metered|contributor|payg|pay[-_]?as[-_]?you[-_]?go)\b/i
+  /(?<![a-z0-9])(?:api|metered|contributor|payg|pay[-_]?as[-_]?you[-_]?go)(?![a-z0-9])/i
 
 function readNonEmptyString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''

@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,7 +34,8 @@ import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup, SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_MUSE_SECTION_ID } from '../accounts-muse-search'
-import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-panel'
+import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-time-format'
+import { NumericProbeInput } from './MuseProbeNumericInput'
 
 const SEARCH_KEYWORDS = ['muse', 'quota', 'probe', 'usage', 'rate limit', 'inactivity', 'cooldown']
 
@@ -71,7 +71,7 @@ async function executeMuseRefresh(options: {
           refreshProvider: 'muse',
           ...(options.allowProbe ? { allowMuseQuotaProbe: true } : {})
         },
-        { timeoutMs: 65_000 }
+        { timeoutMs: 120_000 }
       )
       options.onRemoteRefreshed?.()
     } else {
@@ -185,7 +185,7 @@ export function MuseAccountsSection({
       ),
       description: t(
         'auto.components.settings.MuseAccountsSection.probeIntervalHelp',
-        'Wait at least this long between successful automatic probes for the same account.'
+        'Wait at least this long between automatic probe attempts for the same account.'
       ),
       min: MIN_MUSE_PROBE_INTERVAL_MINUTES,
       max: MAX_MUSE_PROBE_INTERVAL_MINUTES
@@ -388,20 +388,13 @@ export function MuseAccountsSection({
                   </Label>
                   <p className="text-xs text-muted-foreground">{row.description}</p>
                 </div>
-                <Input
+                <NumericProbeInput
                   id={`muse-probe-${row.field}`}
-                  type="number"
                   min={row.min}
                   max={row.max}
                   disabled={!canEdit}
                   value={policy[row.field]}
-                  onChange={(event) => {
-                    const parsed = Number(event.target.value)
-                    if (Number.isFinite(parsed)) {
-                      savePolicy({ [row.field]: parsed })
-                    }
-                  }}
-                  className="h-7 w-20 shrink-0 text-right"
+                  onCommit={(value) => savePolicy({ [row.field]: value })}
                 />
               </div>
             ))}

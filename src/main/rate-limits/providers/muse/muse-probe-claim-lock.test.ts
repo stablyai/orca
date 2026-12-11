@@ -1,9 +1,20 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  rmdirSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
+import { acquireMuseProbeClaimLock, withMuseProbeAccountGuard } from './muse-probe-claim-lock'
 
 const NOW = 1_800_000_000_000
 
@@ -45,6 +56,10 @@ describe('Muse cross-process probe claim lock', () => {
     if (winners[0]?.acquired) {
       expect(await winners[0].isOwned()).toBe(true)
       expect(await winners[0].renew(NOW + 5_000, 30_000)).toBe(true)
+      expect(await acquireMuseProbeClaimLock(lockDir, 'acct-race', NOW + 31_000, 30_000)).toEqual({
+        acquired: false,
+        retryAtMs: NOW + 35_000
+      })
       await winners[0].release()
     }
 
@@ -123,6 +138,8 @@ describe('Muse cross-process probe claim lock', () => {
         }),
         'utf8'
       )
+      const aged = new Date(Date.now() - 10_000)
+      utimesSync(unreadablePath, aged, aged)
       chmodSync(unreadablePath, 0o000)
       try {
         const unreadableClaim = await acquireMuseProbeClaimLock(
@@ -137,5 +154,50 @@ describe('Muse cross-process probe claim lock', () => {
         chmodSync(unreadablePath, 0o600)
       }
     }
+  })
+
+  it('keeps a failed release retryable until its guard becomes available', async () => {
+    const dir = makeTempDir('muse-probe-release-retry-')
+    const claim = await acquireMuseProbeClaimLock(dir, 'retry', NOW, 30_000)
+    expect(claim.acquired).toBe(true)
+    if (!claim.acquired) {
+      return
+    }
+    const guard = path.join(dir, 'account-retry.lock.guard')
+    mkdirSync(guard)
+    const owner = path.join(guard, `${process.pid}-00000000-0000-4000-8000-000000000000`)
+    writeFileSync(owner, '')
+    expect(await claim.release()).toBe(false)
+    expect(await claim.isOwned()).toBe(true)
+    unlinkSync(owner)
+    rmdirSync(guard)
+    expect(await claim.release()).toBe(true)
+    const next = await acquireMuseProbeClaimLock(dir, 'retry', NOW, 30_000)
+    expect(next.acquired).toBe(true)
+    if (next.acquired) {
+      await next.release()
+    }
+  })
+
+  it('serializes simultaneous stale-guard recovery without removing a replacement guard', async () => {
+    const dir = makeTempDir('muse-probe-guard-recovery-')
+    const guard = path.join(dir, 'account-race.lock.guard')
+    mkdirSync(guard)
+    const owner = path.join(guard, `${getExitedPid()}-00000000-0000-4000-8000-000000000000`)
+    writeFileSync(owner, '')
+    const aged = new Date(Date.now() - 20_000)
+    utimesSync(owner, aged, aged)
+    let active = 0
+    let peak = 0
+    const run = () =>
+      withMuseProbeAccountGuard(dir, 'race', async () => {
+        active += 1
+        peak = Math.max(peak, active)
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        active -= 1
+      })
+    const outcomes = await Promise.all([run(), run()])
+    expect(outcomes.map((outcome) => outcome.ok)).toEqual([true, true])
+    expect(peak).toBe(1)
   })
 })

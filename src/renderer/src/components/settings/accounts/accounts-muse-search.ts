@@ -20,6 +20,22 @@ export const getAccountsMuseSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.muse.kw.probe', 'probe'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.muse.kw.quota', 'quota'),
       ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.muse.kw.cooldown',
+        'cooldown'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.muse.kw.inactivity',
+        'inactivity threshold'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.muse.kw.interval',
+        'minimum probe interval'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.muse.kw.retries',
+        'maximum retries'
+      ),
+      ...translateSearchKeyword(
         'auto.components.settings.accounts.search.cursor.kw.usage',
         'usage'
       ),

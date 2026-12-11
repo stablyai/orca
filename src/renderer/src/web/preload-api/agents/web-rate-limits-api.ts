@@ -21,6 +21,7 @@ import {
 // Paired server accounts snapshots already carry usage; share that stream instead of polling providers here.
 
 const ACCOUNTS_REFRESH_TIMEOUT_MS = 30_000
+const MUSE_PROBE_REFRESH_TIMEOUT_MS = 120_000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
 export function fetchAccountsSnapshot(
@@ -37,7 +38,9 @@ export function fetchAccountsSnapshot(
       ...(displayedAccounts?.length ? { displayedAccounts } : {}),
       ...(allowMuseQuotaProbe ? { allowMuseQuotaProbe: true } : {})
     },
-    ACCOUNTS_REFRESH_TIMEOUT_MS
+    allowMuseQuotaProbe || refreshProvider === 'muse' || (refreshUsage && !refreshProvider)
+      ? MUSE_PROBE_REFRESH_TIMEOUT_MS
+      : ACCOUNTS_REFRESH_TIMEOUT_MS
   )
 }
 

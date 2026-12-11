@@ -278,17 +278,21 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     const { client, json } = ctx
     const usageRefresh = parseAccountListUsageRefreshFlags(ctx.flags)
     // JSON carries usage: refresh stale windows within throttles; explicit --refresh-provider refreshes one provider.
-    const response = await client.call<AccountsListSnapshot>('accounts.list', {
-      refreshUsage: false,
-      ...(usageRefresh.refreshProvider
-        ? {
-            refreshProvider: usageRefresh.refreshProvider,
-            ...(usageRefresh.allowMuseQuotaProbe ? { allowMuseQuotaProbe: true } : {})
-          }
-        : json
-          ? { refreshStaleUsage: true }
-          : {})
-    })
+    const response = await client.call<AccountsListSnapshot>(
+      'accounts.list',
+      {
+        refreshUsage: false,
+        ...(usageRefresh.refreshProvider
+          ? {
+              refreshProvider: usageRefresh.refreshProvider,
+              ...(usageRefresh.allowMuseQuotaProbe ? { allowMuseQuotaProbe: true } : {})
+            }
+          : json
+            ? { refreshStaleUsage: true }
+            : {})
+      },
+      usageRefresh.refreshProvider === 'muse' ? { timeoutMs: 120_000 } : undefined
+    )
     // Why separate: Antigravity accounts live in their own native vault, not in the
     // accounts.list snapshot, and an older host simply has none to show.
     const antigravity = await readAntigravityAccountsForList(ctx)

@@ -108,6 +108,6 @@ export async function readOnlyMuseUsage(options: {
   }
   return {
     reading: musePassiveFailure('unavailable', parsed.failureKind, parsed.message, now()),
-    accountHint: null
+    accountHint: parsed.accountHint
   }
 }

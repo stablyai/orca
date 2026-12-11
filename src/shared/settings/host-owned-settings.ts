@@ -2,7 +2,6 @@ import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
-import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-owned-settings-compat'
 import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import {
   ProviderAccountOrderSchema,
@@ -11,15 +10,8 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
-import {
-  DEFAULT_MUSE_QUOTA_PROBE_SETTINGS,
-  MuseQuotaProbeSettingsSchema
-} from '../agent-usage/rate-limits/muse-quota-probe-settings'
-import {
-  DEFAULT_TERMINAL_THEME_DARK,
-  DEFAULT_TERMINAL_THEME_LIGHT,
-  TERMINAL_THEME_NAME_MAX_LENGTH
-} from '../terminal-themes/terminal-theme-defaults'
+import * as museQuotaProbe from '../agent-usage/rate-limits/muse-quota-probe-settings'
+import * as terminalThemeDefaults from '../terminal-themes/terminal-theme-defaults'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
@@ -173,8 +165,8 @@ const HostOwnedSettingsSchema = z.object({
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: z.enum(['chat', 'terminal']),
   // Unbounded catalog check omitted so custom/plugin and newer-host theme IDs survive mixed versions.
-  terminalThemeDark: z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
-  terminalThemeLight: z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
+  terminalThemeDark: z.string().max(terminalThemeDefaults.TERMINAL_THEME_NAME_MAX_LENGTH),
+  terminalThemeLight: z.string().max(terminalThemeDefaults.TERMINAL_THEME_NAME_MAX_LENGTH),
   terminalUseSeparateLightTheme: z.boolean(),
   // Retired with Orca's Antigravity server; still accepted so older clients' updates don't fail.
   antigravityGoogleSignIn: z.enum(['auto', 'agy', 'orca']),
@@ -186,7 +178,7 @@ const HostOwnedSettingsSchema = z.object({
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
   giteaApiBaseUrl: z.string().nullable(),
-  museQuotaProbe: MuseQuotaProbeSettingsSchema
+  museQuotaProbe: museQuotaProbe.MuseQuotaProbeSettingsSchema
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -213,8 +205,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',
-  terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
-  terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
+  terminalThemeDark: terminalThemeDefaults.DEFAULT_TERMINAL_THEME_DARK,
+  terminalThemeLight: terminalThemeDefaults.DEFAULT_TERMINAL_THEME_LIGHT,
   terminalUseSeparateLightTheme: true,
   antigravityGoogleSignIn: 'auto',
   antigravityServerAutoUpdateEnabled: true,
@@ -224,7 +216,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   giteaApiBaseUrl: null,
-  museQuotaProbe: { ...DEFAULT_MUSE_QUOTA_PROBE_SETTINGS }
+  museQuotaProbe: { ...museQuotaProbe.DEFAULT_MUSE_QUOTA_PROBE_SETTINGS }
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
@@ -253,6 +245,32 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled'
 ]
+
+// COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.
+const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOwnedSettingKey>([
+  'branchPrefix',
+  'branchPrefixCustom',
+  'nestWorkspaces',
+  'refreshLocalBaseRefOnWorktreeCreate',
+  'localBaseRefSuggestionDismissed',
+  'codexShareHistoryAcrossAccounts',
+  'deleteChatHistoryWithWorkspace',
+  'deleteOrcaChatsWithWorkspace',
+  'deleteAgentTranscriptsWithWorkspace',
+  'nativeChatAutoContinueAfterUsageLimit',
+  'nativeChatIdleStopMinutes',
+  'nativeChatInheritShellEnvironment',
+  'nativeChatShellEnvironmentVariables',
+  'agentDefaultSurface',
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme',
+  'antigravityGoogleSignIn',
+  'antigravityServerAutoUpdateEnabled',
+  'providerAccountOrder',
+  'nativeChatAutoName',
+  'museQuotaProbe'
+])
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */

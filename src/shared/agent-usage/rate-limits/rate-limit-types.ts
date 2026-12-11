@@ -130,6 +130,8 @@ export type UsageRateLimitMetadata = {
   stale?: boolean
   /** Non-secret account digest used for cross-session probe deduplication when available. */
   accountKey?: string
+  /** False for an environment-scoped key, which cannot identify a Muse login. */
+  accountIdentityVerified?: boolean
 }
 
 /** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */

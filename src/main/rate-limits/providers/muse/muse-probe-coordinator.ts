@@ -4,15 +4,18 @@ import {
   type MuseQuotaProbeSettings
 } from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
 import { readMuseVersionFile, type MuseInstall } from './muse-install-layout'
-import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
+import { acquireMuseProbeClaims, releaseMuseProbeClaims } from './muse-probe-claims'
 import {
   applyMuseProbeFallback,
   classifyMuseReadOnlyState,
-  detectUnauthorizedMuseProbeEnv,
-  evaluateMuseProbeEligibility,
-  readMuseProbeAccountRecord,
-  writeMuseProbeAccountRecord
+  detectUnauthorizedMuseProbeEnv
 } from './muse-probe-policy'
+import {
+  cancelMuseProbeLedgers,
+  completeMuseProbeLedgers,
+  startMuseProbeLedgers
+} from './muse-probe-ledger'
+import { verifyMuseProbeResult } from './muse-probe-verification'
 import { MUSE_PROBE_TIMEOUT_MS, runMuseServeQuotaProbe } from './muse-serve-probe'
 
 // In-process account-level deduplication for active quota probes (registered synchronously before any await).
@@ -20,6 +23,8 @@ const inFlightProbeByAccount = new Map<string, Promise<ProviderRateLimits>>()
 
 export function coordinateMuseQuotaProbe(options: {
   accountKey: string
+  environmentKey: string
+  accountHint: string | null
   stateDir: string
   install: MuseInstall
   cwd: string
@@ -31,16 +36,37 @@ export function coordinateMuseQuotaProbe(options: {
   readOnly: ProviderRateLimits
   previousReading: ProviderRateLimits | null
   runServeProbe?: typeof runMuseServeQuotaProbe
-  verifyReadOnly: () => Promise<ProviderRateLimits>
+  verifyReadOnly: () => Promise<{ reading: ProviderRateLimits; accountHint: string | null }>
 }): Promise<ProviderRateLimits> {
-  const { accountKey, stateDir, install, cwd, env, signal, now, probeSettings, allowProbe } =
-    options
+  const {
+    accountKey,
+    environmentKey,
+    stateDir,
+    install,
+    cwd,
+    env,
+    signal,
+    now,
+    probeSettings,
+    allowProbe
+  } = options
 
   // Scope fallback quota strictly to the active Muse account so account switches never leak prior quota.
   const previousReading =
-    options.previousReading?.usageMetadata?.accountKey === accountKey
+    options.accountHint !== null &&
+    options.previousReading?.usageMetadata?.accountIdentityVerified === true &&
+    options.previousReading.usageMetadata.accountKey === accountKey
       ? options.previousReading
       : null
+  const fallback = (probeError?: string | null, retryAtMs?: number): ProviderRateLimits =>
+    applyMuseProbeFallback({
+      previousReading,
+      readOnly: options.readOnly,
+      accountKey,
+      probeError,
+      retryAtMs,
+      markStale: true
+    })
 
   // Return definitive passive readings unchanged even if another process holds the probe claim.
   const readOnlyState = classifyMuseReadOnlyState(options.readOnly, now(), probeSettings)
@@ -50,113 +76,98 @@ export function coordinateMuseQuotaProbe(options: {
 
   const authorized = probeSettings.enabled || allowProbe
   if (!authorized) {
-    return Promise.resolve(
-      applyMuseProbeFallback({
-        previousReading,
-        readOnly: options.readOnly,
-        accountKey,
-        markStale: true
-      })
-    )
+    return Promise.resolve(fallback())
   }
 
   // Never join or start a probe when metered API billing or Contributor Mode is active in env.
   const envRejection = detectUnauthorizedMuseProbeEnv(env)
   if (envRejection) {
-    return Promise.resolve(
-      applyMuseProbeFallback({
-        previousReading,
-        readOnly: options.readOnly,
-        probeError: envRejection,
-        accountKey,
-        markStale: true
-      })
-    )
+    return Promise.resolve(fallback(envRejection))
   }
 
   const existing = inFlightProbeByAccount.get(accountKey)
   if (existing) {
-    return existing
+    return options.accountHint
+      ? existing
+      : Promise.resolve(
+          fallback('Another Muse quota probe is already in progress for this environment.')
+        )
   }
 
   const execute = async (): Promise<ProviderRateLimits> => {
     // Atomically claim cross-process ownership before reading eligibility so Desktop + orcad cannot race.
-    const claim = await acquireMuseProbeClaimLock(
+    const claim = await acquireMuseProbeClaims(
       stateDir,
+      environmentKey,
       accountKey,
       now(),
       MUSE_PROBE_TIMEOUT_MS
     )
     if (!claim.acquired) {
-      return applyMuseProbeFallback({
-        previousReading,
-        readOnly: options.readOnly,
-        probeError: 'Another Muse quota probe is already in progress for this account.',
-        retryAtMs: claim.retryAtMs,
-        accountKey,
-        markStale: true
-      })
+      return fallback(
+        'Another Muse quota probe is already in progress for this account.',
+        claim.retryAtMs
+      )
     }
 
     try {
-      const record = await readMuseProbeAccountRecord(stateDir, accountKey)
-      const decision = evaluateMuseProbeEligibility({
+      if (signal?.aborted) {
+        return options.readOnly
+      }
+      const startedAt = now()
+      if (!(await claim.renew(startedAt, MUSE_PROBE_TIMEOUT_MS))) {
+        return fallback('Another Muse quota probe is already in progress for this account.')
+      }
+
+      const start = await startMuseProbeLedgers({
+        stateDir,
+        accountKey,
+        environmentKey,
+        startedAt,
+        signal,
         readOnly: options.readOnly,
         settings: probeSettings,
         allowProbe,
         env,
-        record,
-        now: now()
+        now
       })
-      if (!decision.allow) {
+      if (!start.ok || start.value.kind === 'unavailable') {
+        return fallback('The Muse quota probe attempt could not be recorded.')
+      }
+      if (start.value.kind === 'cancelled') {
+        return options.readOnly
+      }
+      if (start.value.kind === 'denied') {
+        const { decision } = start.value
         if (decision.reason === 'non-recoverable-failure' || decision.reason === 'reading-fresh') {
           return options.readOnly
         }
-        return applyMuseProbeFallback({
-          previousReading,
-          readOnly: options.readOnly,
-          probeError: decision.detail ?? null,
-          retryAtMs: decision.retryAtMs,
-          accountKey,
-          markStale: true
-        })
+        return fallback(decision.detail ?? null, decision.retryAtMs)
       }
-
-      const startedAt = now()
-      if (!(await claim.renew(startedAt, MUSE_PROBE_TIMEOUT_MS))) {
-        return applyMuseProbeFallback({
-          previousReading,
-          readOnly: options.readOnly,
-          probeError: 'Another Muse quota probe is already in progress for this account.',
-          accountKey,
-          markStale: true
-        })
+      const { records } = start.value
+      const cancelBeforeTurn = () => cancelMuseProbeLedgers(stateDir, startedAt, records)
+      if (signal?.aborted) {
+        await cancelBeforeTurn()
+        return options.readOnly
       }
-
-      await writeMuseProbeAccountRecord(stateDir, accountKey, {
-        ...record,
-        inFlightUntilMs: startedAt + MUSE_PROBE_TIMEOUT_MS,
-        lastProbeStartedAtMs: startedAt
-      })
 
       // Re-verify claim ownership right before launching the turn in case this coordinator stalled.
       if (!(await claim.isOwned())) {
-        return applyMuseProbeFallback({
-          previousReading,
-          readOnly: options.readOnly,
-          probeError: 'Another Muse quota probe is already in progress for this account.',
-          accountKey,
-          markStale: true
-        })
+        return fallback('Another Muse quota probe is already in progress for this account.')
       }
 
       const runProbe = options.runServeProbe ?? runMuseServeQuotaProbe
+      let turnStarting = false
       let probeResult: ProviderRateLimits = await runProbe({
         program: install.program,
         cwd,
         env,
         signal,
-        now
+        now,
+        inactivityThresholdMinutes: probeSettings.inactivityThresholdMinutes,
+        onTurnStarting: () => {
+          turnStarting = true
+        }
       }).catch((error): ProviderRateLimits => ({
         provider: 'muse',
         session: null,
@@ -171,6 +182,10 @@ export function coordinateMuseQuotaProbe(options: {
           failureKind: 'server'
         }
       }))
+      if (signal?.aborted && !turnStarting) {
+        await cancelBeforeTurn()
+        return options.readOnly
+      }
 
       if (
         probeResult.status === 'ok' &&
@@ -193,53 +208,47 @@ export function coordinateMuseQuotaProbe(options: {
         }
       }
 
-      const probeReturnedFresh =
-        probeResult.status === 'ok' &&
-        !isMuseQuotaReadingStale(probeResult, now(), probeSettings.inactivityThresholdMinutes)
-
-      // If MSP failed, omitted usage, or returned a stale observation, verify with zero-cost `muse usage --json`.
-      if (!probeReturnedFresh && !signal?.aborted) {
-        const verified = await options.verifyReadOnly().catch(() => null)
-        if (
-          verified?.status === 'ok' &&
-          (!isMuseQuotaReadingStale(verified, now(), probeSettings.inactivityThresholdMinutes) ||
-            probeResult.status !== 'ok')
-        ) {
-          probeResult = {
-            ...verified,
-            usageMetadata: {
-              ...verified.usageMetadata,
-              probeMode: 'active-probe',
-              accountKey
-            }
-          }
-        }
+      let identityUncertain = false
+      let resultAccountKey = accountKey
+      let resultIdentityVerified = options.accountHint !== null
+      // Confirm the login even when the MSP result itself is fresh.
+      if (!signal?.aborted) {
+        const verified = await verifyMuseProbeResult({
+          accountHint: options.accountHint,
+          accountKey,
+          env,
+          probeResult,
+          verifyReadOnly: options.verifyReadOnly,
+          now
+        })
+        probeResult = verified.reading
+        identityUncertain = verified.identityUncertain
+        resultAccountKey = verified.accountKey
+        resultIdentityVerified = verified.identityVerified
       }
 
       const completedAt = now()
       // Only commit probe success when the returned observation is actually fresh, not the same stale reading.
       const isFreshObservation =
         probeResult.status === 'ok' &&
+        typeof probeResult.usageMetadata?.observedAtMs === 'number' &&
+        Number.isFinite(probeResult.usageMetadata.observedAtMs) &&
         !isMuseQuotaReadingStale(probeResult, completedAt, probeSettings.inactivityThresholdMinutes)
       const stillOwnsClaim = await claim.isOwned()
-      if (isFreshObservation) {
-        if (stillOwnsClaim) {
-          await writeMuseProbeAccountRecord(stateDir, accountKey, {
-            inFlightUntilMs: null,
-            lastProbeStartedAtMs: startedAt,
-            lastProbeCompletedAtMs: completedAt,
-            lastProbeSucceededAtMs: completedAt,
-            consecutiveFailures: 0,
-            lastFailureAtMs: record.lastFailureAtMs,
-            lastError: null
-          })
-        }
+      if (isFreshObservation && stillOwnsClaim) {
+        await completeMuseProbeLedgers(
+          stateDir,
+          records.map(({ key }) => key),
+          completedAt,
+          null
+        )
         return {
           ...probeResult,
           usageMetadata: {
             ...probeResult.usageMetadata,
             probeMode: 'active-probe',
-            accountKey,
+            accountKey: resultAccountKey,
+            accountIdentityVerified: resultIdentityVerified,
             stale: false
           }
         }
@@ -251,26 +260,20 @@ export function coordinateMuseQuotaProbe(options: {
           : (probeResult.error ?? 'Muse quota refresh probe failed.')
 
       if (stillOwnsClaim) {
-        await writeMuseProbeAccountRecord(stateDir, accountKey, {
-          inFlightUntilMs: null,
-          lastProbeStartedAtMs: startedAt,
-          lastProbeCompletedAtMs: completedAt,
-          lastProbeSucceededAtMs: record.lastProbeSucceededAtMs,
-          consecutiveFailures: record.consecutiveFailures + 1,
-          lastFailureAtMs: completedAt,
-          lastError: failureError
-        })
+        await completeMuseProbeLedgers(
+          stateDir,
+          records.map(({ key }) => key),
+          completedAt,
+          failureError
+        )
       }
 
-      return applyMuseProbeFallback({
-        previousReading,
-        readOnly: options.readOnly,
-        probeError: failureError,
-        accountKey,
-        markStale: true
-      })
+      if (identityUncertain) {
+        return probeResult
+      }
+      return fallback(failureError)
     } finally {
-      await claim.release()
+      await releaseMuseProbeClaims(claim)
     }
   }
 

@@ -8,6 +8,7 @@ import { isRecord } from './muse-usage-response'
 export type JsonRpcMessage = Record<string, unknown>
 
 export type MuseProbeChild = {
+  pid?: number
   stdin: {
     write(data: string): unknown
     end(): unknown
@@ -21,7 +22,6 @@ export type MuseProbeChild = {
 }
 
 const DEFAULT_SIGTERM_GRACE_MS = 2_000
-const DEFAULT_SIGKILL_GRACE_MS = 1_000
 
 export function museProbeFailure(
   status: 'unavailable' | 'error',
@@ -43,6 +43,14 @@ export function museProbeFailure(
       failureKind
     }
   }
+}
+
+export function expectMuseResponseOk(message: JsonRpcMessage, step: string): JsonRpcMessage {
+  if (message.error !== undefined) {
+    const detail = isRecord(message.error) ? message.error.message : undefined
+    throw new Error(`${step}: ${typeof detail === 'string' ? detail : 'failed'}`)
+  }
+  return message
 }
 
 export function uuidV7(nowMs: number): string {
@@ -83,13 +91,11 @@ export function createMuseMspConnection(options: {
 }): MuseMspConnection {
   const { child, signal, timeoutMs, now, onNotification, onSettled, resolve } = options
   const sigtermGraceMs = options.sigtermGraceMs ?? DEFAULT_SIGTERM_GRACE_MS
-  const sigkillGraceMs = options.sigkillGraceMs ?? DEFAULT_SIGKILL_GRACE_MS
   let settled = false
   let resolved = false
   let childExited = false
   let pendingResult: ProviderRateLimits | null = null
   let sigtermTimer: ReturnType<typeof setTimeout> | null = null
-  let sigkillTimer: ReturnType<typeof setTimeout> | null = null
   let buffer = ''
   let nextId = 1
   const pending = new Map<
@@ -103,10 +109,6 @@ export function createMuseMspConnection(options: {
     if (sigtermTimer !== null) {
       clearTimeout(sigtermTimer)
       sigtermTimer = null
-    }
-    if (sigkillTimer !== null) {
-      clearTimeout(sigkillTimer)
-      sigkillTimer = null
     }
   }
 
@@ -158,8 +160,7 @@ export function createMuseMspConnection(options: {
     try {
       child.kill('SIGTERM')
     } catch {
-      markChildExited()
-      return
+      // A failed signal does not prove the child has exited.
     }
     if (childExited) {
       settleResolution()
@@ -175,17 +176,11 @@ export function createMuseMspConnection(options: {
       try {
         child.kill('SIGKILL')
       } catch {
-        markChildExited()
-        return
+        // Keep waiting for exit so the account claim cannot be released early.
       }
       if (childExited) {
         settleResolution()
-        return
       }
-      sigkillTimer = setTimeout(() => {
-        sigkillTimer = null
-        settleResolution()
-      }, sigkillGraceMs)
     }, sigtermGraceMs)
   }
 
@@ -240,7 +235,12 @@ export function createMuseMspConnection(options: {
   })
 
   child.on('error', (error) => {
-    markChildExited()
+    if (settled) {
+      return
+    }
+    if (child.pid === undefined) {
+      markChildExited()
+    }
     finish(
       museProbeFailure(
         'unavailable',

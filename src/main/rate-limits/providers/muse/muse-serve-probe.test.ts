@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { selectLowestCostMuseSubscriptionModel } from './muse-probe-model-selection'
+import { parseMuseServeUsage } from './muse-usage-response'
+import { isMuseSubscriptionLogin } from './muse-probe-environment'
 import {
   buildSanitizedMuseProbeEnv,
   MUSE_PROBE_PROMPT,
@@ -22,14 +24,22 @@ function createFakeServeChild(options: {
   terminal?: string
   hangTurn?: boolean
   ignoreSigterm?: boolean
+  ignoreSigkill?: boolean
+  signalErrorOnTerm?: boolean
   requestApprovalOnTurn?: boolean
   onTurnCompleted?: () => void
+  pushedUsage?: Record<string, unknown>
+  usageOnRead?: Record<string, unknown>
+  accountState?: string
+  experimentalApi?: boolean
+  changeAccountDuringSession?: boolean
 }): {
   child: MuseProbeChild
   sent: Record<string, unknown>[]
   lateWrites: string[]
   killSignals: (NodeJS.Signals | undefined)[]
   stdinEvents: EventEmitter
+  exit: () => void
   killed: boolean
 } {
   const stdout = new EventEmitter()
@@ -66,6 +76,7 @@ function createFakeServeChild(options: {
   }
 
   const child: MuseProbeChild = {
+    pid: process.pid,
     stdin: {
       write(data: string) {
         if (state.stdinEnded) {
@@ -79,7 +90,18 @@ function createFakeServeChild(options: {
         const msg: Record<string, unknown> = Object.fromEntries(Object.entries(parsed))
         sent.push(msg)
         if (msg.method === 'initialize') {
-          emit({ id: msg.id, result: { serverInfo: { name: 'muse' } } })
+          emit({
+            id: msg.id,
+            result: {
+              serverInfo: { name: 'muse' },
+              experimentalApi: options.experimentalApi ?? true
+            }
+          })
+        } else if (msg.method === 'account/read') {
+          emit({
+            id: msg.id,
+            result: { state: options.accountState ?? 'accountLogin' }
+          })
         } else if (msg.method === 'model/list') {
           if (options.modelListError) {
             emit({ id: msg.id, error: { code: -32601, message: options.modelListError } })
@@ -96,6 +118,9 @@ function createFakeServeChild(options: {
           }
         } else if (msg.method === 'session/start') {
           emit({ id: msg.id, result: { session: { sessionId: 'sess-ephemeral-1' } } })
+          if (options.changeAccountDuringSession) {
+            emit({ method: 'account/changed', params: { state: 'accountLogin' } })
+          }
         } else if (msg.method === 'turn/start') {
           emit({ id: msg.id, result: { turnId: 'turn-1' } })
           if (options.requestApprovalOnTurn) {
@@ -106,11 +131,14 @@ function createFakeServeChild(options: {
             return
           }
           if (options.pushUsage) {
-            emit({ method: 'usage/changed', params: usagePayload })
+            emit({ method: 'usage/changed', params: options.pushedUsage ?? usagePayload })
           }
           emit({ method: 'turn/completed', params: { terminal: options.terminal ?? 'completed' } })
           queueMicrotask(() => options.onTurnCompleted?.())
         } else if (msg.method === 'usage/read') {
+          if (options.usageOnRead) {
+            emit({ method: 'usage/changed', params: options.usageOnRead })
+          }
           emit({ id: msg.id, result: { usage: options.readUsage ? usagePayload : null } })
         }
       },
@@ -133,6 +161,12 @@ function createFakeServeChild(options: {
       state.killed = true
       killSignals.push(signal)
       if (signal === 'SIGTERM' && options.ignoreSigterm) {
+        if (options.signalErrorOnTerm) {
+          queueMicrotask(() => events.emit('error', new Error('kill failed')))
+        }
+        return
+      }
+      if (signal === 'SIGKILL' && options.ignoreSigkill) {
         return
       }
       exitChild(signal ?? 'SIGTERM')
@@ -145,6 +179,7 @@ function createFakeServeChild(options: {
     lateWrites,
     killSignals,
     stdinEvents,
+    exit: () => exitChild('SIGKILL'),
     get killed() {
       return state.killed
     }
@@ -218,6 +253,14 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
       })
     ).toBeNull()
     expect(selectLowestCostMuseSubscriptionModel(['muse-ember'])).toBeNull()
+    for (const profileId of ['team_contributor', 'api_pro', 'team_metered', 'pay_as_you_go']) {
+      expect(
+        selectLowestCostMuseSubscriptionModel({
+          providerId: 'muse',
+          models: [{ modelId: 'muse-ember', profileId }]
+        })
+      ).toBeNull()
+    }
     expect(
       selectLowestCostMuseSubscriptionModel({
         providerId: 'muse',
@@ -295,6 +338,9 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
     expect(fake.killed).toBe(true)
 
     expect(fake.sent.some((m) => m.method === 'model/list')).toBe(true)
+    expect(fake.sent.find((m) => m.method === 'initialize')?.params).toMatchObject({
+      capabilities: { experimentalApi: true, userInputDialogs: false }
+    })
     const sessionStart = fake.sent.find((m) => m.method === 'session/start')
     expect(sessionStart?.params).toMatchObject({
       workspaceRoot: '/tmp/hidden-probe',
@@ -306,6 +352,9 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
       }
     })
     expect(sessionStart?.params).not.toHaveProperty('model')
+    expect((sessionStart!.params as { config: { mcpServers: unknown } }).config.mcpServers).toEqual(
+      {}
+    )
     const turnStart = fake.sent.find((m) => m.method === 'turn/start')
     expect(turnStart?.params).toMatchObject({
       reasoningEffort: 'none',
@@ -411,7 +460,9 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
       const stuck = createFakeServeChild({
         models: [{ modelId: 'muse-ember', displayLabel: 'Muse Ember', providerId: 'muse' }],
         hangTurn: true,
-        ignoreSigterm: true
+        ignoreSigterm: true,
+        ignoreSigkill: true,
+        signalErrorOnTerm: true
       })
       let settled = false
       const timeoutPromise = readMuseUsageViaServe({
@@ -430,13 +481,75 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
       expect(settled).toBe(false)
 
       await vi.advanceTimersByTimeAsync(50)
+      expect(stuck.killSignals).toEqual(['SIGTERM', 'SIGKILL'])
+      expect(settled).toBe(false)
+      stuck.exit()
       const timedOut = await timeoutPromise
       expect(settled).toBe(true)
-      expect(stuck.killSignals).toEqual(['SIGTERM', 'SIGKILL'])
       expect(timedOut.status).toBe('error')
       expect(timedOut.error).toContain('in time')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('requires an observation timestamp and keeps the newest pushed or cached usage', async () => {
+    expect(isMuseSubscriptionLogin({ state: 'accountLogin', label: 'display-only' })).toBe(true)
+    expect(isMuseSubscriptionLogin({ state: 'apiKey', label: 'display-only' })).toBe(false)
+    expect(parseMuseServeUsage({ window: { usedPercent: 10 } }, NOW)).toBeNull()
+    const old = { observedAtMs: NOW - 2 * 60 * 60_000, window: { usedPercent: 41 } }
+    const fresh = { observedAtMs: NOW - 1_000, window: { usedPercent: 7 } }
+    const fake = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      pushUsage: true,
+      pushedUsage: old,
+      readUsage: true
+    })
+    const cached = await readMuseUsageViaServe({
+      child: fake.child,
+      workspaceRoot: '/tmp',
+      postTurnWaitMs: 0,
+      now: () => NOW
+    })
+    expect(fake.sent.some((message) => message.method === 'usage/read')).toBe(true)
+    expect(cached.usageMetadata?.observedAtMs).toBe(NOW + 500)
+
+    const notification = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      pushUsage: true,
+      pushedUsage: old,
+      usageOnRead: fresh
+    })
+    const pushed = await readMuseUsageViaServe({
+      child: notification.child,
+      workspaceRoot: '/tmp',
+      postTurnWaitMs: 0,
+      now: () => NOW
+    })
+    expect(pushed.session?.usedPercent).toBe(7)
+    expect(pushed.usageMetadata?.observedAtMs).toBe(NOW - 1_000)
+
+    const changedAccount = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      accountState: 'apiKey'
+    })
+    await readMuseUsageViaServe({
+      child: changedAccount.child,
+      workspaceRoot: '/tmp',
+      now: () => NOW
+    })
+    expect(changedAccount.sent.some((message) => message.method === 'turn/start')).toBe(false)
+    const notEnabled = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      experimentalApi: false
+    })
+    await readMuseUsageViaServe({ child: notEnabled.child, workspaceRoot: '/tmp', now: () => NOW })
+    expect(notEnabled.sent.some((message) => message.method === 'turn/start')).toBe(false)
+    const switched = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      changeAccountDuringSession: true
+    })
+    await readMuseUsageViaServe({ child: switched.child, workspaceRoot: '/tmp', now: () => NOW })
+    expect(switched.sent.some((message) => message.method === 'turn/start')).toBe(false)
   })
 })

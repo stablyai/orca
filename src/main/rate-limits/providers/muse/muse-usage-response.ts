@@ -15,6 +15,7 @@ export type MuseUsageReading =
       failureKind: UsageRateLimitFailureKind
       message: string
       reason: string | null
+      accountHint: string | null
     }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,14 +62,15 @@ function extractAccountHint(
   payload: Record<string, unknown>,
   allowance?: Record<string, unknown>
 ): string | null {
-  for (const source of [allowance, payload]) {
+  for (const source of [payload, allowance]) {
     if (!source) {
       continue
     }
     for (const key of ['accountId', 'userId', 'email', 'subject']) {
       const value = source[key]
       if (typeof value === 'string' && value.trim()) {
-        return value.trim()
+        const normalized = value.trim()
+        return `${key}:${key === 'email' ? normalized.toLowerCase() : normalized}`
       }
     }
   }
@@ -116,7 +118,11 @@ export function parseMuseUsageStdout(stdout: string, now: number): MuseUsageRead
   }
   const allowance = payload.allowance
   if (allowance === null) {
-    return { kind: 'no-allowance', ...describeMissingAllowance(payload.reason) }
+    return {
+      kind: 'no-allowance',
+      ...describeMissingAllowance(payload.reason),
+      accountHint: extractAccountHint(payload)
+    }
   }
   if (!isRecord(allowance)) {
     return null
@@ -127,7 +133,11 @@ export function parseMuseUsageStdout(stdout: string, now: number): MuseUsageRead
     return null
   }
   if (!session && !weekly) {
-    return { kind: 'no-allowance', ...describeMissingAllowance(payload.reason) }
+    return {
+      kind: 'no-allowance',
+      ...describeMissingAllowance(payload.reason),
+      accountHint: extractAccountHint(payload, allowance)
+    }
   }
   const observedAtMs = isTimestampMs(allowance.asOfMs) ? allowance.asOfMs : undefined
   return {
@@ -166,7 +176,10 @@ export function parseMuseServeUsage(value: unknown, now: number): ProviderRateLi
     ? value.observedAtMs
     : isTimestampMs(value.asOfMs)
       ? value.asOfMs
-      : now
+      : null
+  if (observedAtMs === null) {
+    return null
+  }
   return {
     provider: 'muse',
     session,
@@ -182,4 +195,19 @@ export function parseMuseServeUsage(value: unknown, now: number): ProviderRateLi
       observedAtMs
     }
   }
+}
+
+export function newestMuseUsage(
+  previous: ProviderRateLimits | null,
+  next: ProviderRateLimits | null
+): ProviderRateLimits | null {
+  if (!next) {
+    return previous
+  }
+  if (!previous) {
+    return next
+  }
+  return (next.usageMetadata?.observedAtMs ?? 0) > (previous.usageMetadata?.observedAtMs ?? 0)
+    ? next
+    : previous
 }

@@ -1,4 +1,4 @@
-import { RateLimitServiceResultPolicy } from './service-result-policy'
+import { RateLimitServiceMuseHost } from './service-muse-host'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import {
   isSystemDefaultClaudeAuth,
@@ -50,7 +50,7 @@ function codexResetUsageVisible(
   return sessionImproved || weeklyImproved
 }
 
-export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResultPolicy {
+export abstract class RateLimitServiceFetchTargets extends RateLimitServiceMuseHost {
   protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
     skip: boolean
     homePath: string | null

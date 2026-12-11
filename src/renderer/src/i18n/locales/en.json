@@ -16242,7 +16242,7 @@
           "inactivityThreshold": "Inactivity threshold (minutes)",
           "inactivityThresholdHelp": "Treat a cached observation as stale once it is older than this window.",
           "probeInterval": "Minimum probe interval (minutes)",
-          "probeIntervalHelp": "Wait at least this long between successful automatic probes for the same account.",
+          "probeIntervalHelp": "Wait at least this long between automatic probe attempts for the same account.",
           "cooldown": "Probe cooldown (minutes)",
           "cooldownHelp": "Minimum wait after any probe attempt before another probe may start.",
           "maxRetries": "Maximum retries",

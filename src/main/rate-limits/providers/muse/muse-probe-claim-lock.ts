@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { link, mkdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { errorCode, isProcessAlive, withMuseProbeAccountGuard } from './muse-probe-account-guard'
+
+export { withMuseProbeAccountGuard } from './muse-probe-account-guard'
 
 export type MuseProbeClaimHandle = {
   acquired: true
   token: string
   isOwned: () => Promise<boolean>
   renew: (nextNowMs: number, nextTtlMs: number) => Promise<boolean>
-  release: () => Promise<void>
+  release: () => Promise<boolean>
 }
 
 export type MuseProbeClaimResult = MuseProbeClaimHandle | { acquired: false; retryAtMs?: number }
@@ -19,24 +22,10 @@ type ClaimPayload = {
   expiresAtMs: number
 }
 
-const GUARD_RETRY_LIMIT = 40
-const GUARD_RETRY_DELAY_MS = 10
-const GUARD_STALE_MS = 15_000
 const INCOMPLETE_CLAIM_GRACE_MS = 5_000
 
 function claimLockPath(stateDir: string, accountKey: string): string {
   return path.join(stateDir, `account-${accountKey}.lock`)
-}
-
-function claimGuardDir(stateDir: string, accountKey: string): string {
-  return path.join(stateDir, `account-${accountKey}.lock.guard`)
-}
-
-function errorCode(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return null
-  }
-  return typeof error.code === 'string' ? error.code : null
 }
 
 function parseClaimPayload(content: string): ClaimPayload | null {
@@ -68,70 +57,6 @@ function parseClaimPayload(content: string): ClaimPayload | null {
   } catch {
     return null
   }
-}
-
-function isProcessAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false
-  }
-  if (pid === process.pid) {
-    return true
-  }
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return errorCode(error) === 'EPERM'
-  }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-async function withLockGuard<T>(
-  stateDir: string,
-  accountKey: string,
-  fn: () => Promise<T>
-): Promise<{ ok: true; value: T } | { ok: false }> {
-  const guardDir = claimGuardDir(stateDir, accountKey)
-  for (let attempt = 0; attempt < GUARD_RETRY_LIMIT; attempt += 1) {
-    try {
-      await mkdir(guardDir)
-      try {
-        return { ok: true, value: await fn() }
-      } finally {
-        await rmdir(guardDir).catch(() => {})
-      }
-    } catch (error) {
-      if (errorCode(error) !== 'EEXIST') {
-        return { ok: false }
-      }
-      const guardStat = await stat(guardDir).catch((statErr) => {
-        if (errorCode(statErr) === 'ENOENT') {
-          return 'missing' as const
-        }
-        return null
-      })
-      if (guardStat === 'missing') {
-        continue
-      }
-      if (guardStat !== null && Date.now() - guardStat.mtimeMs > GUARD_STALE_MS) {
-        const staleDir = `${guardDir}.stale-${randomUUID()}`
-        const moved = await rename(guardDir, staleDir)
-          .then(() => true)
-          .catch(() => false)
-        if (moved) {
-          await rm(staleDir, { recursive: true, force: true }).catch(() => {})
-          continue
-        }
-      }
-      await sleep(GUARD_RETRY_DELAY_MS)
-    }
-  }
-  return { ok: false }
 }
 
 async function publishStagingFile(
@@ -196,7 +121,7 @@ export async function acquireMuseProbeClaimLock(
   let stagingConsumed = false
   try {
     await writeFile(stagingPath, JSON.stringify(payload), { encoding: 'utf8', flag: 'wx' })
-    const guarded = await withLockGuard<
+    const guarded = await withMuseProbeAccountGuard<
       { acquired: true } | { acquired: false; retryAtMs?: number }
     >(stateDir, accountKey, async () => {
       const existingRead = await readClaimFile(lockPath)
@@ -291,7 +216,7 @@ export async function acquireMuseProbeClaimLock(
           expiresAtMs: nextNowMs + nextTtlMs
         }
         await writeFile(renewPath, JSON.stringify(updated), { encoding: 'utf8', flag: 'wx' })
-        const guarded = await withLockGuard(stateDir, accountKey, async () => {
+        const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
           const current = await readClaimFile(lockPath)
           if (current.kind !== 'ok' || parseClaimPayload(current.content)?.token !== token) {
             return false
@@ -311,18 +236,30 @@ export async function acquireMuseProbeClaimLock(
     },
     release: async () => {
       if (released) {
-        return
+        return true
       }
-      released = true
-      await withLockGuard(stateDir, accountKey, async () => {
+      const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
         const current = await readClaimFile(lockPath)
-        if (current.kind !== 'ok') {
-          return
+        if (current.kind === 'missing') {
+          return true
         }
-        if (parseClaimPayload(current.content)?.token === token) {
-          await unlink(lockPath).catch(() => {})
+        if (current.kind === 'error') {
+          return false
         }
+        const owner = parseClaimPayload(current.content)
+        if (!owner) {
+          return false
+        }
+        if (owner.token !== token) {
+          return true
+        }
+        return unlink(lockPath).then(
+          () => true,
+          () => false
+        )
       })
+      released = guarded.ok && guarded.value
+      return released
     }
   }
 }

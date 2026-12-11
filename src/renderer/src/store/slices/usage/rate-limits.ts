@@ -86,7 +86,13 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       copilot: state.refreshCopilotRateLimits,
       'opencode-go': state.refreshOpenCodeGoRateLimits,
       zcode: state.refreshZcodeRateLimits,
-      muse: () => state.refreshMuseRateLimits(),
+      muse: async () => {
+        try {
+          await state.refreshMuseRateLimits()
+        } catch (error) {
+          console.error('Failed to refresh Muse usage:', error)
+        }
+      },
       deepseek: state.refreshDeepSeekRateLimits
     }
     await actions[provider]?.()
@@ -147,12 +153,8 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
   },
 
   refreshMuseRateLimits: async (options) => {
-    try {
-      const state = await window.api.rateLimits.refreshMuse(options)
-      set({ rateLimits: state })
-    } catch (error) {
-      console.error('Failed to refresh Muse usage:', error)
-    }
+    const state = await window.api.rateLimits.refreshMuse(options)
+    set({ rateLimits: state })
   },
 
   refreshDeepSeekRateLimits: async () => {

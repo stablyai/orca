@@ -23,15 +23,13 @@ import {
 } from './api-spend'
 import { formatLocalDay } from '../../usage/reporting/range-query/usage-calendar-range'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
-import type { MuseOnlyCycleHost } from './service-muse-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
   MAX_ACTIVE_FAILURE_STREAK,
   STALE_THRESHOLD_MS,
   type ActiveRateLimitProvider,
-  type InternalRateLimitState,
-  type MuseQuotaProbeSettingsResolver
+  type InternalRateLimitState
 } from './service-types'
 
 export function hasUsageWindows(limits: ProviderRateLimits): boolean {
@@ -212,11 +210,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Muse probe fallback explicitly preserves the last valid reading with a stale marker.
     if (
       fresh.provider === 'muse' &&
-      fresh.usageMetadata?.stale === true &&
-      hasUsageWindows(fresh)
+      (fresh.usageMetadata?.stale === true ||
+        fresh.usageMetadata?.accountIdentityVerified !== true ||
+        previous?.usageMetadata?.accountIdentityVerified !== true ||
+        !fresh.usageMetadata?.accountKey ||
+        fresh.usageMetadata.accountKey !== previous?.usageMetadata?.accountKey)
     ) {
       return fresh
     }
@@ -311,23 +311,6 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return current
     }
     return { ...current, status: 'fetching' }
-  }
-
-  setMuseQuotaProbeSettingsResolver(resolver: MuseQuotaProbeSettingsResolver): void {
-    this.museQuotaProbeSettingsResolver = resolver
-  }
-
-  protected museUsageHost(): MuseOnlyCycleHost {
-    return {
-      isEnabled: () => this.providerUsageGate.isEnabled('muse', this.usageViewers > 0),
-      providerSignal: () => this.providerUsageGate.signal('muse'),
-      getCurrent: () => this.state.muse,
-      setCurrent: (muse) => this.updateState({ ...this.state, muse }),
-      getProbeSettings: () => this.museQuotaProbeSettingsResolver?.(),
-      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-      onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
-    }
   }
 
   protected copilotUsageHost(): CopilotUsageHost {
