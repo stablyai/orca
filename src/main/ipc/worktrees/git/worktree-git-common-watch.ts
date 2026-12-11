@@ -27,7 +27,7 @@ async function hasReftableStore(commonDirPath: string): Promise<boolean> {
   try {
     return (await stat(join(commonDirPath, 'reftable'))).isDirectory()
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
     return code !== 'ENOENT' && code !== 'ENOTDIR'
   }
 }
