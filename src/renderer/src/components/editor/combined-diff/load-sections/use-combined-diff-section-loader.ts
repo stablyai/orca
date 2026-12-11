@@ -14,6 +14,7 @@ import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import { stagedReviewGuard } from './combined-diff-saved-staged-review'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -87,16 +88,19 @@ export function useCombinedDiffSectionLoader({
       ) {
         return
       }
+      const entry = entries[index]
+      if (!entry) {
+        return
+      }
+      // A commit can remove the staged source before a deferred refresh starts or finishes.
+      const preserveSavedStagedReview = stagedReviewGuard(file, entry, section, registry, index)
+      if (preserveSavedStagedReview()) {
+        return
+      }
       loadingIndicesRef.current.add(index)
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
-      const entry = entries[index]
-      if (!entry) {
-        loadingIndicesRef.current.delete(index)
-        return
-      }
-
       let result: GitDiffResult
       let operation: ReturnType<typeof acquireCombinedDiffSectionOperation> | undefined
       let error: string | undefined
@@ -131,6 +135,9 @@ export function useCombinedDiffSectionLoader({
         return
       }
       loadingIndicesRef.current.delete(index)
+      if (preserveSavedStagedReview()) {
+        return
+      }
       const nextSettings = useAppStore.getState().settings
       if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
         queueMicrotask(() => requestSectionReloadRef.current(index))
@@ -242,6 +249,7 @@ export function useCombinedDiffSectionLoader({
       commitCompare?.parentOid,
       file.filePath,
       file.runtimeEnvironmentId,
+      file.uncommittedEntriesSnapshot,
       file.worktreeId,
       isAllMode,
       isBranchMode,
