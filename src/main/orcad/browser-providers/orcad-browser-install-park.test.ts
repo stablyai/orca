@@ -12,6 +12,9 @@ import {
   watchOrcadBrowserInstallPark
 } from './orcad-browser-install-park'
 
+/** Fixed wall-clock timestamp so the lock-staleness test never depends on Date.now(). */
+const LOCK_TIME_MS = 1_700_000_000_000
+
 /** Above Linux pid_max (4194304) and macOS PID_MAX (99999); always reports ESRCH without spawning. */
 const DEAD_PID = 2_000_000_000
 
@@ -47,30 +50,37 @@ describe('Windows orcad browser install lock', () => {
     expect(openWindowsBrowserInstallPark({ platform: 'linux', env })).toBeNull()
     expect(openWindowsBrowserInstallPark({ platform: 'darwin', env })).toBeNull()
 
-    let now = Date.now()
-    const park = openWindowsBrowserInstallPark({ platform: 'win32', env, now: () => now })
+    const freshDate = new Date(LOCK_TIME_MS)
+    const park = openWindowsBrowserInstallPark({
+      platform: 'win32',
+      env,
+      now: () => LOCK_TIME_MS
+    })
     expect(park).not.toBeNull()
     expect(await park!.holds()).toBe(false)
 
     writeFileSync(lockPath, String(process.pid))
+    utimesSync(lockPath, freshDate, freshDate)
     expect(await park!.holds()).toBe(true)
 
     // A stale lock past the commit deadline releases even if the PID was recycled.
-    const oldDate = new Date(now - SERVE_COMMIT_DEADLINE_MS - 1_000)
+    const oldDate = new Date(LOCK_TIME_MS - SERVE_COMMIT_DEADLINE_MS - 1_000)
     utimesSync(lockPath, oldDate, oldDate)
     expect(await park!.holds()).toBe(false)
 
     // A dead installer PID releases immediately without waiting for the deadline.
     writeFileSync(lockPath, String(DEAD_PID))
+    utimesSync(lockPath, freshDate, freshDate)
     expect(await park!.holds()).toBe(false)
 
     // Malformed or empty lock contents never hold.
     writeFileSync(lockPath, 'not-a-pid')
+    utimesSync(lockPath, freshDate, freshDate)
     expect(await park!.holds()).toBe(false)
 
     // Restoring a live installer PID holds until the installer removes the lock.
-    now = Date.now()
     writeFileSync(lockPath, `${process.pid}\r\n`)
+    utimesSync(lockPath, freshDate, freshDate)
     expect(await park!.holds()).toBe(true)
     rmSync(lockPath, { force: true })
     expect(await park!.holds()).toBe(false)
