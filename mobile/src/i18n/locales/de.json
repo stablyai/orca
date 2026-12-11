@@ -6576,7 +6576,9 @@
       "starting": "Wird gestartet…",
       "peerReadReplyFrom": "{{reader}} hat die Antwort von {{peer}} gelesen",
       "stopValue": "{{value0}} stoppen",
-      "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig."
+      "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
+      "stoppedBeforeReply": "Vor der Antwort gestoppt",
+      "noReply": "Ohne Antwort beendet"
     },
     "templates": {
       "title": "Bot-Vorlagen",

@@ -6745,7 +6745,9 @@
       "starting": "Iniciando…",
       "peerReadReplyFrom": "{{reader}} leu a resposta de {{peer}}",
       "stopValue": "Parar {{value0}}",
-      "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente."
+      "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
+      "stoppedBeforeReply": "Interrompido antes de responder",
+      "noReply": "Encerrado sem resposta"
     },
     "templates": {
       "title": "Modelos de bots",

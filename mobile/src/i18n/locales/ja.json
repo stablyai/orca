@@ -6558,7 +6558,9 @@
       "starting": "開始中…",
       "peerReadReplyFrom": "{{reader}} が {{peer}} からの返信を読みました",
       "stopValue": "{{value0}} を停止",
-      "peerNeedsNewerOrca": "そのボットをグループに追加するには新しいバージョンが必要です。"
+      "peerNeedsNewerOrca": "そのボットをグループに追加するには新しいバージョンが必要です。",
+      "stoppedBeforeReply": "返信する前に停止しました",
+      "noReply": "返信なしで終了しました"
     },
     "templates": {
       "title": "ボットテンプレート",

@@ -6558,7 +6558,9 @@
       "starting": "正在啟動…",
       "peerReadReplyFrom": "{{reader}} 已讀取 {{peer}} 的回覆",
       "stopValue": "停止 {{value0}}",
-      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。"
+      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。",
+      "stoppedBeforeReply": "回覆前已停止",
+      "noReply": "已結束，未回覆"
     },
     "templates": {
       "title": "機器人範本",

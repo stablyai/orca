@@ -6505,7 +6505,9 @@
       "membersHere": "{{names}} 都在这里",
       "starting": "正在启动…",
       "peerReadReplyFrom": "{{reader}} 已读取 {{peer}} 的回复",
-      "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。"
+      "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
+      "stoppedBeforeReply": "回复前已停止",
+      "noReply": "已结束，没有回复"
     },
     "templates": {
       "title": "Bot 模板",
