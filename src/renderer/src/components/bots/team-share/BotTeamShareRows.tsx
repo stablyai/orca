@@ -1,7 +1,7 @@
 // An agent's people list (the Share dialog's and Settings › Sharing's): a row per person with access,
 // and the Add field's suggestions.
 import { createContext, useContext } from 'react'
-import { Ellipsis, Mail, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { Ellipsis, Mail, Search, Trash2, UserPlus, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -253,11 +253,22 @@ export function TeamShareSuggestionOption({
       )}
     >
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Mail className="size-3.5" />
+        {suggestion.kind === 'member' ? (
+          <UserRound className="size-3.5" />
+        ) : (
+          <Mail className="size-3.5" />
+        )}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
-        {t('bots.teamShare.invite', 'Invite {{email}}', { email: suggestion.email })}
-      </span>
+      {suggestion.kind === 'member' ? (
+        <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
+          {suggestion.name}
+          <span className="ml-1.5 text-xs text-muted-foreground">{suggestion.email}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
+          {t('bots.teamShare.invite', 'Invite {{email}}', { email: suggestion.email })}
+        </span>
+      )}
     </div>
   )
 }
