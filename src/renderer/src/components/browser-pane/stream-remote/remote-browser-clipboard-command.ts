@@ -14,6 +14,8 @@ export type RemoteBrowserClipboardCommandResult = {
   /** Focus is in a frame the page script cannot reach. */
   forwardKeypress: boolean
   tooLarge: boolean
+  /** Copy found no live text selection outside editable targets, so the grab chord may take it. */
+  grabEligible: boolean
 }
 
 const PENDING_CUT_KEY = `Symbol.for('orca.remoteBrowserPendingCut')`
@@ -75,7 +77,8 @@ export function buildRemoteClipboardCommandExpression(
       }
       const text = readSelection();
       if (command === 'copy') {
-        return { text };
+        const editable = Boolean(field || target.isContentEditable || target.tagName === 'SELECT');
+        return { text, grabEligible: !text && !editable };
       }
       // Like native cut, only an editable selection is cut.
       if (!text || !doc.queryCommandEnabled('delete')) {
@@ -135,7 +138,13 @@ export function buildRemoteCutDeleteExpression(cutId: string): string {
 export function readRemoteClipboardCommandResult(
   result: unknown
 ): RemoteBrowserClipboardCommandResult {
-  const empty = { text: '', cutPending: false, forwardKeypress: false, tooLarge: false }
+  const empty = {
+    text: '',
+    cutPending: false,
+    forwardKeypress: false,
+    tooLarge: false,
+    grabEligible: false
+  }
   const raw = result && typeof result === 'object' && 'result' in result ? result.result : null
   if (typeof raw !== 'string') {
     return empty
@@ -149,7 +158,8 @@ export function readRemoteClipboardCommandResult(
       text: 'text' in parsed && typeof parsed.text === 'string' ? parsed.text : '',
       cutPending: 'cutPending' in parsed && parsed.cutPending === true,
       forwardKeypress: 'forwardKeypress' in parsed && parsed.forwardKeypress === true,
-      tooLarge: 'tooLarge' in parsed && parsed.tooLarge === true
+      tooLarge: 'tooLarge' in parsed && parsed.tooLarge === true,
+      grabEligible: 'grabEligible' in parsed && parsed.grabEligible === true
     }
   } catch {
     return empty

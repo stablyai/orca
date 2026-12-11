@@ -400,6 +400,7 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
     const runtimeTarget = () => ({ kind: 'environment' as const, environmentId: 'env-1' })
     const undo = vi.fn()
     const redo = vi.fn()
+    const onCancel = vi.fn()
     const isMac = navigator.userAgent.includes('Mac')
     const modInit = isMac ? { metaKey: true } : { ctrlKey: true }
 
@@ -428,7 +429,7 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
       })
       return (
         <div ref={viewportRef} data-browser-annotate-page={TAB.id}>
-          {drawOpen ? <DrawShortcutOwner undo={undo} redo={redo} /> : null}
+          {drawOpen ? <DrawShortcutOwner undo={undo} redo={redo} onCancel={onCancel} /> : null}
           <ComposingKeyboardProxy
             data-browser-keyboard-proxy=""
             aria-label="Remote browser"
@@ -440,13 +441,17 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
       )
     }
 
-    function DrawShortcutOwner(props: { undo: () => void; redo: () => void }) {
+    function DrawShortcutOwner(props: {
+      undo: () => void
+      redo: () => void
+      onCancel: () => void
+    }) {
       useMarkupKeyboardShortcuts({
         pendingText: null,
         setPendingText: () => {},
         undo: props.undo,
         redo: props.redo,
-        onCancel: () => {},
+        onCancel: props.onCancel,
         ownerPageId: TAB.id
       })
       return null
@@ -460,10 +465,12 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
       proxy.focus()
       fireEvent.keyDown(proxy, { key: 'z', code: 'KeyZ', ...modInit })
       fireEvent.keyDown(proxy, { key: 'z', code: 'KeyZ', shiftKey: true, ...modInit })
+      fireEvent.keyDown(proxy, { key: 'Escape', code: 'Escape' })
     })
 
     expect(undo).toHaveBeenCalledTimes(1)
     expect(redo).toHaveBeenCalledTimes(1)
+    expect(onCancel).toHaveBeenCalledTimes(1)
     expect(rpcCalls.filter((c) => c.method === 'browser.keypress')).toEqual([])
 
     // Once Draw closes, Cmd/Ctrl+Z forwards to the remote page again.

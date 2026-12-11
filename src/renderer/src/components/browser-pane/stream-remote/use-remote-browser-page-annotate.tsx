@@ -188,9 +188,36 @@ export function useRemoteBrowserPageAnnotate({
     notes: annotate.notes
   }
 
+  const grabIsInteractive = annotate.grab.state !== 'idle' && annotate.grab.state !== 'error'
+  const hasSelectedElements =
+    annotate.grabAnnotations.selectedPayloads.length > 0 ||
+    annotate.grabAnnotations.pendingAnnotationPayload !== null
+  const triggerGrabChord = useCallback((): void => {
+    if (!toolsAvailable || markup.isActive || (!canPickElements && !grabIsInteractive)) {
+      return
+    }
+    if (
+      grabIsInteractive &&
+      hasSelectedElements &&
+      annotate.grabAnnotations.handleCopySelectedElements?.()
+    ) {
+      return
+    }
+    toolSwitch.toggleTool('copy')
+  }, [
+    annotate.grabAnnotations,
+    canPickElements,
+    grabIsInteractive,
+    hasSelectedElements,
+    markup.isActive,
+    toolSwitch,
+    toolsAvailable
+  ])
+
   return {
     markup,
     pickerAvailable: toolsAvailable,
+    triggerGrabChord,
     annotateTools,
     annotateOverlays: (
       <BrowserGuestAnnotateOverlays

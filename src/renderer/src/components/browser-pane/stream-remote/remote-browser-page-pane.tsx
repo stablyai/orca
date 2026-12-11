@@ -229,29 +229,28 @@ export function RemoteBrowserPagePane({
     setPaneBusy
   })
 
-  const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
-    useRemoteBrowserPageAnnotate({
-      browserTab,
-      workspaceId,
-      worktreeId,
-      isActive,
-      chromeShortcutScope,
-      busy,
-      hasFrame: frameState.hasFrame,
-      subscribeFrames: frameState.subscribeFrames,
-      stagedPage,
-      grabSupported,
-      grabNavigateSupported,
-      imageRef,
-      remoteViewportRef,
-      markupPortalContainer,
-      runtimeEnvironmentId,
-      remotePageId,
-      runtimeTarget,
-      runtimeWorktree,
-      lifecycle,
-      inputQueue
-    })
+  const annotate = useRemoteBrowserPageAnnotate({
+    browserTab,
+    workspaceId,
+    worktreeId,
+    isActive,
+    chromeShortcutScope,
+    busy,
+    hasFrame: frameState.hasFrame,
+    subscribeFrames: frameState.subscribeFrames,
+    stagedPage,
+    grabSupported,
+    grabNavigateSupported,
+    imageRef,
+    remoteViewportRef,
+    markupPortalContainer,
+    runtimeEnvironmentId,
+    remotePageId,
+    runtimeTarget,
+    runtimeWorktree,
+    lifecycle,
+    inputQueue
+  })
 
   const {
     getRemoteImagePoint,
@@ -265,8 +264,9 @@ export function RemoteBrowserPagePane({
   } = useRemoteBrowserPageInput({
     ...remotePageTarget,
     busy,
-    pickerAvailable,
-    pagePointerOwned,
+    pickerAvailable: annotate.pickerAvailable,
+    onGrabToggle: annotate.triggerGrabChord,
+    pagePointerOwned: annotate.pagePointerOwned,
     hostContextMenus: lifecycle.hostContextMenus,
     inputQueue,
     imageRef,
@@ -310,7 +310,7 @@ export function RemoteBrowserPagePane({
   const { contextMenu, setContextMenu, handleRemoteContextMenu } = useRemoteBrowserPageContextMenu({
     ...remotePageTarget,
     busy,
-    pagePointerOwned,
+    pagePointerOwned: annotate.pagePointerOwned,
     hostContextMenus: lifecycle.hostContextMenus,
     browserTabUrl: browserTab.url,
     imageRef,
@@ -369,8 +369,8 @@ export function RemoteBrowserPagePane({
         addressBarEditSession={addressBarEditSession}
         busy={busy}
         history={history}
-        pickerAvailable={pickerAvailable}
-        annotateTools={annotateTools}
+        pickerAvailable={annotate.pickerAvailable}
+        annotateTools={annotate.annotateTools}
         onBack={() => void runRemoteNavigation('browser.back')}
         onForward={() => void runRemoteNavigation('browser.forward')}
         onReload={(ignoreCache) =>
@@ -393,7 +393,7 @@ export function RemoteBrowserPagePane({
         pagePointer={pagePointer}
         pageDriver={pageDriver}
         busy={busy}
-        markupActive={markup.isActive && markup.baseImage !== null}
+        markupActive={annotate.markup.isActive && annotate.markup.baseImage !== null}
         onMarkupPortalContainerChange={setMarkupPortalContainer}
         browserTab={browserTab}
         remoteError={remoteError}
@@ -414,7 +414,7 @@ export function RemoteBrowserPagePane({
         handleRemoteContextMenu={handleRemoteContextMenu}
         keyboardProxyHandlers={keyboardProxyHandlers}
         handleRemotePointerMove={handleRemotePointerMove}
-        annotateOverlays={annotateOverlays}
+        annotateOverlays={annotate.annotateOverlays}
       />
     </div>
   )

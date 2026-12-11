@@ -6,11 +6,14 @@ import { ComposingKeyboardProxy } from '@/lib/text-input/ime/composing-keyboard-
 import { createHarness } from './remote-browser-stream-lifecycle-test-harness'
 
 const calls = vi.hoisted((): { method: string; params: Record<string, unknown> }[] => [])
+const evalReply = vi.hoisted((): { current: Record<string, unknown> } => ({
+  current: { inReach: true, handled: true }
+}))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params: Record<string, unknown>) => {
     calls.push({ method, params })
-    return { result: JSON.stringify({ inReach: true, handled: true }) }
+    return { result: JSON.stringify(evalReply.current) }
   }
 }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => ({ keybindings: {} }) } }))
@@ -19,13 +22,14 @@ const { useRemoteBrowserPageKeyboard } = await import('./use-remote-browser-page
 
 beforeEach(() => {
   calls.length = 0
+  evalReply.current = { inReach: true, handled: true }
 })
 
 afterEach(() => {
   cleanup()
 })
 
-function renderLazyProxyPage(): {
+function renderLazyProxyPage(options?: { pickerAvailable?: boolean; onGrabToggle?: () => void }): {
   mountProxy: () => HTMLTextAreaElement
   flush: () => Promise<void>
 } {
@@ -39,7 +43,8 @@ function renderLazyProxyPage(): {
     const [hasFrame, setHasFrame] = useState(false)
     showProxy = () => setHasFrame(true)
     const keyboard = useRemoteBrowserPageKeyboard({
-      pickerAvailable: false,
+      pickerAvailable: options?.pickerAvailable ?? false,
+      onGrabToggle: options?.onGrabToggle,
       runtimeTarget: () => ({ kind: 'environment', environmentId: 'env-1' }),
       lifecycle,
       runtimeWorktree: 'wt',
@@ -253,4 +258,29 @@ it('holds mid-composition input and edits in the proxy even when mobile omits In
   await flush()
   expect(populatedDelete.defaultPrevented).toBe(false)
   expect(calls).toHaveLength(1)
+})
+
+it('triggers grab on Mod+C when the streamed page reports no selection, and copies when text is selected', async () => {
+  const writeClipboardText = vi.fn(async () => {})
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ui: { writeClipboardText } }
+  })
+  const onGrabToggle = vi.fn()
+  const { mountProxy, flush } = renderLazyProxyPage({ pickerAvailable: true, onGrabToggle })
+  const proxy = mountProxy()
+  const isMac = navigator.userAgent.includes('Mac')
+  const modInit = isMac ? { metaKey: true } : { ctrlKey: true }
+
+  evalReply.current = { text: '', grabEligible: true }
+  fireEvent.keyDown(proxy, { key: 'c', code: 'KeyC', ...modInit })
+  await flush()
+  expect(onGrabToggle).toHaveBeenCalledTimes(1)
+  expect(writeClipboardText).not.toHaveBeenCalled()
+
+  evalReply.current = { text: 'selected copy', grabEligible: false }
+  fireEvent.keyDown(proxy, { key: 'c', code: 'KeyC', ...modInit })
+  await flush()
+  expect(onGrabToggle).toHaveBeenCalledTimes(1)
+  expect(writeClipboardText).toHaveBeenCalledWith('selected copy')
 })

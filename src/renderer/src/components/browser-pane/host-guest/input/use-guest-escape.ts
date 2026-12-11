@@ -11,7 +11,7 @@ export function useGuestEscape(
     if (!enabled) {
       return
     }
-    return window.api.browser.onGuestEscape((event) => {
+    return window.api?.browser?.onGuestEscape?.((event) => {
       if (event.browserPageId === browserPageId) {
         handleEscape()
       }
