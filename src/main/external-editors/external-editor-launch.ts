@@ -182,9 +182,16 @@ function buildExecutableLaunchSpec(
 function buildShellLaunchSpec(
   command: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  position?: RuntimeFileOpenPosition
 ): ExternalEditorLaunchSpec {
-  const shellCommand = `${command} ${escapePathForShell(pathValue, platform)}`
+  const editorArgs =
+    isPositiveSafeInteger(position?.line) &&
+    isVsCodeLauncherExecutable(getLauncherBaseName(command, { shellCommand: true })) &&
+    !/[;&|<>\r\n]/.test(command)
+      ? buildExecutableArgs('code', pathValue, platform, position)
+      : [pathValue]
+  const shellCommand = `${command} ${editorArgs.map((arg) => escapePathForShell(arg, platform)).join(' ')}`
   if (platform === 'win32') {
     // Do not wrap shell commands in start: it consumes quoted titles and can leave cmd /K running.
     return {
@@ -228,7 +235,7 @@ export function resolveExternalEditorLaunchSpec(
   }
 
   if (isCompoundShellCommand(trimmed)) {
-    return buildShellLaunchSpec(trimmed, pathValue, platform)
+    return buildShellLaunchSpec(trimmed, pathValue, platform, options.position)
   }
 
   return buildExecutableLaunchSpec(
