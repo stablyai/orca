@@ -1,22 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger
-} from '@/components/ui/context-menu'
-import {
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger
-} from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -30,27 +13,11 @@ import {
 import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeSessionMoveRefusal } from '../../../../shared/agent-accounts/claude/claude-session-move'
-
-type MenuKind = 'context' | 'dropdown'
-
-const MENU_PARTS = {
-  context: {
-    Sub: ContextMenuSub,
-    SubTrigger: ContextMenuSubTrigger,
-    SubContent: ContextMenuSubContent,
-    Item: ContextMenuItem,
-    Label: ContextMenuLabel,
-    Separator: ContextMenuSeparator
-  },
-  dropdown: {
-    Sub: DropdownMenuSub,
-    SubTrigger: DropdownMenuSubTrigger,
-    SubContent: DropdownMenuSubContent,
-    Item: DropdownMenuItem,
-    Label: DropdownMenuLabel,
-    Separator: DropdownMenuSeparator
-  }
-} as const
+import {
+  ClaudeAccountMoveSubmenuView,
+  type ClaudeAccountMoveChoice,
+  type ClaudeAccountMoveMenuKind
+} from './ClaudeAccountMoveSubmenuView'
 
 /** "Claude account ▸": names the account a Claude terminal runs on and moves that terminal
  *  alone to another one, resuming its conversation. Renders nothing for other terminals. */
@@ -60,7 +27,7 @@ export function ClaudeAccountMoveSubmenu({
   leafId,
   separator
 }: {
-  menuKind: MenuKind
+  menuKind: ClaudeAccountMoveMenuKind
   tabId: string
   /** The pane; omitted for a tab, whose active Claude pane is meant. */
   leafId?: string | null
@@ -91,7 +58,6 @@ export function ClaudeAccountMoveSubmenu({
   if (!pane) {
     return null
   }
-  const { Sub, SubTrigger, SubContent, Item, Label, Separator } = MENU_PARTS[menuKind]
   const folder = accounts
     ? resolveClaudeAccountMovePaneFolder(savedAccounts ?? [], pane, accounts)
     : undefined
@@ -103,72 +69,28 @@ export function ClaudeAccountMoveSubmenu({
           ? getClaudeAccountLabel(accounts, null)
           : t('components.agentSessionAccountMove.ownFolder', 'Own Claude folder')
       : null
-  const choices = accounts
-    ? [
-        { id: null, label: getClaudeAccountLabel(accounts, null), needsSignIn: false },
-        ...accounts.accounts
-          .filter((account) => account.managedAuthRuntime !== 'wsl')
-          .map((account) => ({
-            id: account.id,
-            label: getClaudeAccountLabel(accounts, account.id),
-            needsSignIn: account.needsSignIn === true
-          }))
-      ]
-    : []
-
+  const choices: ClaudeAccountMoveChoice[] | null = accounts
+    ? [null, ...accounts.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')].map(
+        (account) => {
+          const id = account?.id ?? null
+          return {
+            id,
+            label: getClaudeAccountLabel(accounts, id),
+            needsSignIn: account?.needsSignIn === true,
+            current: Boolean(folder && isClaudePaneOnAccount(folder, id, accounts))
+          }
+        }
+      )
+    : null
   return (
-    <>
-      {separator === 'before' ? <Separator /> : null}
-      <Sub>
-        <SubTrigger disabled={pane.blocked !== null}>
-          <UserRound className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">
-            {t('components.agentSessionAccountMove.trigger', 'Claude account')}
-          </span>
-          {currentLabel ? (
-            <span className="ml-3 max-w-40 truncate text-xs text-muted-foreground">
-              {currentLabel}
-            </span>
-          ) : null}
-        </SubTrigger>
-        <SubContent className="max-w-80 min-w-56">
-          <Label>
-            {t(
-              'components.agentSessionAccountMove.hint',
-              'Restarts this terminal and resumes its conversation on the chosen account.'
-            )}
-          </Label>
-          <Separator />
-          {accounts === null ? (
-            <Item disabled>
-              {t('components.agentSessionAccountMove.loading', 'Loading accounts…')}
-            </Item>
-          ) : (
-            choices.map((choice) => {
-              const current = Boolean(folder && isClaudePaneOnAccount(folder, choice.id, accounts))
-              return (
-                <Item
-                  key={choice.id ?? 'system-default'}
-                  disabled={current || choice.needsSignIn}
-                  onSelect={() => void runClaudeAccountMove(t, pane, choice.id, choice.label)}
-                >
-                  <span className="flex size-3.5 shrink-0 items-center justify-center">
-                    {current ? <Check className="size-3.5" /> : null}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{choice.label}</span>
-                  {choice.needsSignIn ? (
-                    <span className="ml-3 text-xs text-muted-foreground">
-                      {t('components.agentSessionAccountMove.needsSignIn', 'Sign in first')}
-                    </span>
-                  ) : null}
-                </Item>
-              )
-            })
-          )}
-        </SubContent>
-      </Sub>
-      {separator === 'after' ? <Separator /> : null}
-    </>
+    <ClaudeAccountMoveSubmenuView
+      menuKind={menuKind}
+      separator={separator}
+      disabled={pane.blocked !== null}
+      currentLabel={currentLabel}
+      choices={choices}
+      onPick={(choice) => void runClaudeAccountMove(t, pane, choice.id, choice.label)}
+    />
   )
 }
 
