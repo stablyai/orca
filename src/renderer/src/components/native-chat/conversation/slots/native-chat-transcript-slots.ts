@@ -22,6 +22,7 @@ import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import type { NativeChatTaskList } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagent-scope'
 import { compareNativeChatDisplayMessages as compareMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
 import { isImageOperation } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image'
@@ -105,6 +106,8 @@ export type NativeChatMessageSlot = {
   turnDiff: NativeChatTurnDiff | undefined
   /** Pull requests this row's turn opened, drawn after it. */
   openedPullRequests?: readonly NativeChatOpenedPullRequest[]
+  /** Task list anchored to this earlier turn once a later turn superseded the composer dock. */
+  turnTaskList?: NativeChatTaskList
   estimatedHeight: number
   /** Members of an unbroken work run, with message as its head. */
   workRun?: readonly NativeChatMessage[]
@@ -143,6 +146,7 @@ export function buildNativeChatTranscript(
     turnStatuses,
     turnDiffs,
     openedPullRequests: openedPullRequestsByTurn,
+    turnTaskLists: turnTaskListsByTurn,
     expandedTurnKeys,
     isWorking,
     lifecycleWorking,
@@ -234,6 +238,7 @@ export function buildNativeChatTranscript(
     const endsTurn = turnKey !== undefined && lastRowByTurn.get(turnKey) === index
     const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
+    const turnTaskList = endsTurn ? turnTaskListsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
     const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
@@ -244,31 +249,31 @@ export function buildNativeChatTranscript(
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId)
-    if (drawsRow || status || turnDiff || openedPullRequests) {
+    if (drawsRow || status || turnDiff || openedPullRequests || turnTaskList) {
+      const chrome = {
+        receipt,
+        status: status ?? undefined,
+        turnDiff,
+        openedPullRequests,
+        turnTaskList,
+        folded
+      }
       slots.push({
         kind: 'message',
         message,
         turnKey,
         activeTurnIsWorking: workingRows[index]!,
         trailingRun: index === trailingRunIndex,
-        receipt,
-        status: status ?? undefined,
+        ...chrome,
         statusAbove: bar?.above === true && status !== undefined,
         ...(!input.unfoldBotUpdates && leaving.rows.has(index)
           ? { leaving: 'row' as const }
           : status !== undefined && leaving.turns.has(turnKey!) && { leaving: 'bar' as const }),
-        folded,
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
         ...(turnKey !== undefined && automationTurns.has(turnKey) && { inAutomationTurn: true }),
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
-        turnDiff,
-        openedPullRequests,
-        estimatedHeight: nativeChatMessageSlotHeight(
-          message,
-          { receipt, status: status ?? undefined, turnDiff, openedPullRequests, folded },
-          typography
-        )
+        estimatedHeight: nativeChatMessageSlotHeight(message, chrome, typography)
       })
     }
   }

@@ -55,6 +55,7 @@ export function nativeChatSlotIsBotUpdate(
     slot.status !== undefined ||
     slot.turnDiff !== undefined ||
     slot.openedPullRequests !== undefined ||
+    slot.turnTaskList !== undefined ||
     slot.workRun !== undefined ||
     slot.itemNotes !== undefined ||
     slot.needsYou !== undefined

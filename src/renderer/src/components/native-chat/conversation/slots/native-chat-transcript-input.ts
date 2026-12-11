@@ -3,6 +3,7 @@ import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import type { NativeChatTaskList } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { NativeChatRowTypography } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatSideChatForkOffer } from '../../messages/actions/native-chat-side-chat-fork-point'
 import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagent-scope'
@@ -25,6 +26,7 @@ export type NativeChatTranscriptSlotsInput = {
   }
   turnDiffs: ReadonlyMap<string, NativeChatTurnDiff>
   openedPullRequests?: ReadonlyMap<string, readonly NativeChatOpenedPullRequest[]>
+  turnTaskLists?: ReadonlyMap<string, NativeChatTaskList>
   /** Turns the reader opened. Everything else with a duration stays folded. */
   expandedTurnKeys: ReadonlySet<string>
   isWorking: boolean

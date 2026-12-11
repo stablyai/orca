@@ -33,6 +33,7 @@ export type NativeChatRowChromeMetrics = {
   hasTurnDiff: boolean
   turnDiffFileCount?: number
   hasOpenedPullRequests?: boolean
+  hasTurnTaskList?: boolean
   /** Folded prose/tools paint only a roster and must not reserve their expanded height. */
   folded?: boolean
   /** Clamped single-line Needs you cards drawn in place of the message body. */
@@ -75,6 +76,7 @@ const STATUS_ROW_PX = 28
 /** A turn's "Worked for" bar (`min-h-6`). */
 const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 28
+const TURN_TASK_LIST_PX = 36
 const RECEIPT_PX = 56
 /** The response's action row under its words (`h-5`). */
 const AGENT_CONTROLS_PX = 20
@@ -265,6 +267,10 @@ export function estimateNativeChatRowHeight(
   if (chrome.hasOpenedPullRequests) {
     // One status row, however many it lists once opened.
     height += STATUS_ROW_PX * scale
+    partCount += 1
+  }
+  if (chrome.hasTurnTaskList) {
+    height += TURN_TASK_LIST_PX * scale
     partCount += 1
   }
   height += Math.max(0, partCount - 1) * NATIVE_CHAT_ROW_GAP_PX

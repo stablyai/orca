@@ -7,7 +7,7 @@ import {
   buildNativeChatTaskListRows,
   nativeChatTaskListPredecessors
 } from './native-chat-task-list-history'
-import { nativeChatDockedTaskList } from './native-chat-task-list-state'
+import { nativeChatDockedTaskList, nativeChatTurnTaskLists } from './native-chat-task-list-state'
 
 const msg = (
   id: string,
@@ -112,4 +112,56 @@ it('projects historical ACP frames and isolates named plan dock & predecessor hi
     [{ content: 'A1', status: 'pending' }],
     undefined
   ])
+})
+
+it('moves a turn task list from the composer dock to its originating turn when a new user turn begins', () => {
+  const u1 = msg('u1', 'user', [{ type: 'text', text: 'do task 1' }])
+  const step1a = stepCall('t1a', {
+    steps: [
+      { title: 'Step 1', status: 'in_progress' },
+      { title: 'Step 2', status: 'pending' }
+    ]
+  }).msg
+  const step1b = stepCall('t1b', {
+    steps: [
+      { title: 'Step 1', status: 'done' },
+      { title: 'Step 2', status: 'done' }
+    ]
+  }).msg
+  const a1 = msg('a1', 'assistant', [{ type: 'text', text: 'done 1' }])
+  const u2 = msg('u2', 'user', [{ type: 'text', text: 'follow up' }])
+  const a2 = msg('a2', 'assistant', [{ type: 'text', text: 'answer' }])
+  const u3 = msg('u3', 'user', [{ type: 'text', text: 'do task 3' }])
+  const step3 = stepCall('t3', {
+    steps: [{ title: 'Step 3', status: 'in_progress' }]
+  }).msg
+
+  const turn1Msgs = [u1, step1a, step1b, a1]
+  const turn1Keys = ['turn-1', 'turn-1', 'turn-1', 'turn-1']
+  expect(nativeChatDockedTaskList(turn1Msgs)?.tasks).toEqual([
+    { content: 'Step 1', status: 'completed' },
+    { content: 'Step 2', status: 'completed' }
+  ])
+  expect(nativeChatTurnTaskLists(turn1Msgs, turn1Keys).size).toBe(0)
+
+  const twoTurnMsgs = [...turn1Msgs, u2, a2]
+  const twoTurnKeys = [...turn1Keys, 'turn-2', 'turn-2']
+  expect(nativeChatDockedTaskList(twoTurnMsgs)).toBeNull()
+  expect(nativeChatTurnTaskLists(twoTurnMsgs, twoTurnKeys).get('turn-1')?.tasks).toEqual([
+    { content: 'Step 1', status: 'completed' },
+    { content: 'Step 2', status: 'completed' }
+  ])
+  expect(nativeChatTurnTaskLists(twoTurnMsgs, twoTurnKeys).has('turn-2')).toBe(false)
+
+  const threeTurnMsgs = [...twoTurnMsgs, u3, step3]
+  const threeTurnKeys = [...twoTurnKeys, 'turn-3', 'turn-3']
+  expect(nativeChatDockedTaskList(threeTurnMsgs)?.tasks).toEqual([
+    { content: 'Step 3', status: 'in_progress' }
+  ])
+  const anchored = nativeChatTurnTaskLists(threeTurnMsgs, threeTurnKeys)
+  expect(anchored.get('turn-1')?.tasks).toEqual([
+    { content: 'Step 1', status: 'completed' },
+    { content: 'Step 2', status: 'completed' }
+  ])
+  expect(anchored.has('turn-3')).toBe(false)
 })

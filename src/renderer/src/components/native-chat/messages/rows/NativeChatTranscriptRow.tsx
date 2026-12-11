@@ -8,6 +8,7 @@ import { NativeChatResolutionReceipt } from '../../prompts/NativeChatResolutionR
 import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatQuietTurnLeave } from '../../conversation/turns/NativeChatQuietTurnLeave'
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
+import { NativeChatTaskList } from '../../tools/tasks/NativeChatTaskList'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
 import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
@@ -139,6 +140,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     receipt,
     turnDiff,
     openedPullRequests,
+    turnTaskList,
     workRun,
     itemNotes,
     updates,
@@ -289,6 +291,13 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         <NativeChatOpenedPullRequestCard
           pullRequests={openedPullRequests}
           timestamp={message.timestamp}
+        />
+      ) : null}
+      {turnTaskList ? (
+        <NativeChatTaskList
+          list={turnTaskList}
+          presentation="composer"
+          disclosureKey={`turn-tasks:${turnKey ?? message.id}`}
         />
       ) : null}
       {members.flatMap(

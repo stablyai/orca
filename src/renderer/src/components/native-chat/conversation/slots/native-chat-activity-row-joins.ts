@@ -44,10 +44,11 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
   const bar = slot.status !== undefined
   return {
     top: edges.top && !(bar && slot.statusAbove),
-    // The opened pull request line is drawn last, under the bar and diff.
+    // The opened pull request line is drawn last, under the bar and diff, unless a task list card sits below it.
     bottom:
-      slot.openedPullRequests !== undefined ||
-      (edges.bottom && !(bar && !slot.statusAbove) && slot.turnDiff === undefined)
+      slot.turnTaskList === undefined &&
+      (slot.openedPullRequests !== undefined ||
+        (edges.bottom && !(bar && !slot.statusAbove) && slot.turnDiff === undefined))
   }
 }
 
@@ -58,7 +59,8 @@ export function nativeChatSlotEndsOnBar(slot: NativeChatMessageSlot): boolean {
     slot.status !== undefined &&
     (slot.statusAbove !== true || !slot.drawsMessage) &&
     slot.turnDiff === undefined &&
-    slot.openedPullRequests === undefined
+    slot.openedPullRequests === undefined &&
+    slot.turnTaskList === undefined
   )
 }
 
@@ -75,6 +77,7 @@ function endsWorkAboveReply(
     (slot.status === undefined || slot.statusAbove === true) &&
     slot.turnDiff === undefined &&
     slot.openedPullRequests === undefined &&
+    slot.turnTaskList === undefined &&
     nativeChatMetricsEndOnWork(nativeChatRowContentMetrics(slot.message, typography)) &&
     nativeChatMetricsDrawProse(nativeChatRowContentMetrics(next.message, typography))
   )

@@ -20,16 +20,25 @@ const NO_QUIET: QuietTurns = { rows: new Set(), turns: new Set() }
 function nativeChatQuietTurns(
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'turnKeys' | 'turnDiffs' | 'openedPullRequests' | 'turnStatuses' | 'leavingTurnKeys'
+    | 'turnKeys'
+    | 'turnDiffs'
+    | 'openedPullRequests'
+    | 'turnTaskLists'
+    | 'turnStatuses'
+    | 'leavingTurnKeys'
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: QuietTurns } {
-  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, leavingTurnKeys } = input
+  const { turnKeys, turnDiffs, openedPullRequests, turnTaskLists, turnStatuses, leavingTurnKeys } =
+    input
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
+    (key) =>
+      turnDiffs.has(key) ||
+      openedPullRequests?.has(key) === true ||
+      turnTaskLists?.has(key) === true
   )
   if (!leavingTurnKeys?.size) {
     return { quiet: all, leaving: NO_QUIET }
@@ -51,7 +60,7 @@ export function nativeChatShownRows(
   settledTurnKeys: ReadonlySet<string>,
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: QuietTurns; messages: readonly NativeChatMessage[] } {
-  const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
+  const { turnKeys, turnDiffs, openedPullRequests, turnTaskLists, workers = [] } = input
   const notes = foldBotItemNotes(input.messages, turnKeys)
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
@@ -67,7 +76,10 @@ export function nativeChatShownRows(
           isHiddenBotRequestMail(message, input.foldedRequestMail) ||
           (message.from !== undefined && nativeChatBotChatRowKind(message) === 'kept')
       : undefined,
-    turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
+    turnEndsDrawing: (key) =>
+      turnDiffs.has(key) ||
+      openedPullRequests?.has(key) === true ||
+      turnTaskLists?.has(key) === true
   })
   return { quiet, leaving, messages }
 }
@@ -98,6 +110,10 @@ export function nativeChatSlotLeavesWhole(slot: NativeChatTranscriptSlot): boole
   return (
     slot.kind === 'message' &&
     (slot.leaving === 'row' ||
-      (slot.leaving === 'bar' && !slot.drawsMessage && !slot.turnDiff && !slot.openedPullRequests))
+      (slot.leaving === 'bar' &&
+        !slot.drawsMessage &&
+        !slot.turnDiff &&
+        !slot.openedPullRequests &&
+        !slot.turnTaskList))
   )
 }

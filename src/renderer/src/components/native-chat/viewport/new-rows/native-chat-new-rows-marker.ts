@@ -176,7 +176,8 @@ export function nativeChatNewRowsMarkerPlacement(
     before.status &&
     !before.statusAbove &&
     !before.turnDiff &&
-    !before.openedPullRequests
+    !before.openedPullRequests &&
+    !before.turnTaskList
     ? { key: nativeChatSlotKey(before), place: 'above-turn-bar' }
     : { key: nativeChatSlotKey(first), place: 'above-row' }
 }

@@ -39,13 +39,19 @@ function messageSnapshots(message: NativeChatMessage): DockEntry[] {
   return entries
 }
 
-/** The plan docked above the composer: the latest active snapshot, gone once emptied or removed. */
-export function nativeChatDockedTaskList(
-  messages: readonly NativeChatMessage[]
-): NativeChatTaskList | null {
+type DockedTaskListMatch = {
+  list: NativeChatTaskList
+  messageIndex: number
+}
+
+function dockedTaskListMatch(messages: readonly NativeChatMessage[]): DockedTaskListMatch | null {
   const removed = new Set<string>()
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!
+    // Once a newer user message opens a subsequent turn, the previous turn's task list stays with its turn.
+    if (message.role === 'user') {
+      return null
+    }
     const clearedPlanId = removedTaskListPlanId(message)
     if (clearedPlanId) {
       removed.add(clearedPlanId)
@@ -61,8 +67,65 @@ export function nativeChatDockedTaskList(
       if (running && list.tasks.length === 0) {
         continue
       }
-      return list.tasks.length > 0 ? list : null
+      return list.tasks.length > 0 ? { list, messageIndex: index } : null
     }
   }
   return null
+}
+
+/** The plan docked above the composer: the latest active snapshot in the current turn, gone once emptied, removed, or superseded by a newer user turn. */
+export function nativeChatDockedTaskList(
+  messages: readonly NativeChatMessage[]
+): NativeChatTaskList | null {
+  return dockedTaskListMatch(messages)?.list ?? null
+}
+
+/**
+ * Latest task-list snapshot anchored to the end of each non-docked turn so task lists from
+ * earlier turns follow their originating turn instead of remaining pinned above the composer.
+ */
+export function nativeChatTurnTaskLists(
+  messages: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[]
+): ReadonlyMap<string, NativeChatTaskList> {
+  const docked = dockedTaskListMatch(messages)
+  const dockedTurnKey = docked !== null ? turnKeys[docked.messageIndex] : undefined
+  const removed = new Set<string>()
+  const seenPlans = new Set<string>()
+  if (docked?.list.planId) {
+    seenPlans.add(docked.list.planId)
+  }
+  const seenTurns = new Set<string>()
+  const byTurn = new Map<string, NativeChatTaskList>()
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!
+    const clearedPlanId = removedTaskListPlanId(message)
+    if (clearedPlanId) {
+      removed.add(clearedPlanId)
+      continue
+    }
+    const turnKey = turnKeys[index]
+    if (turnKey === undefined || seenTurns.has(turnKey)) {
+      continue
+    }
+    const entries = messageSnapshots(message)
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const { list, running } = entries[i]!
+      if (list.planId && (removed.has(list.planId) || seenPlans.has(list.planId))) {
+        continue
+      }
+      if (running && list.tasks.length === 0) {
+        continue
+      }
+      seenTurns.add(turnKey)
+      if (list.planId) {
+        seenPlans.add(list.planId)
+      }
+      if (list.tasks.length > 0 && turnKey !== dockedTurnKey) {
+        byTurn.set(turnKey, list)
+      }
+      break
+    }
+  }
+  return byTurn
 }
