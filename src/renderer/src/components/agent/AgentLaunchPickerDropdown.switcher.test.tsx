@@ -199,7 +199,7 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   const onPaneChange = vi.fn()
   const onPick = vi.fn()
   const reason = (item: AgentPickerEntry) =>
-    item.agent === 'claude' ? null : 'Update Orca on Prod Box to switch agents'
+    item.agent === 'claude' ? null : 'Switching needs a newer version on Prod Box'
   renderDropdown({
     variant: 'switcher',
     agentDisabledReason: reason,
@@ -213,14 +213,20 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   expect(activeTab.getAttribute('aria-description')).toBeNull()
   expect(lockedTab.getAttribute('aria-disabled')).toBe('true')
   expect(lockedTab.getAttribute('aria-description')).toBe(
-    'Update Orca on Prod Box to switch agents'
+    'Switching needs a newer version on Prod Box'
   )
   expect(lockedTab.hasAttribute('disabled')).toBe(false)
 
-  await act(async () => fireEvent.click(lockedTab))
+  await act(async () => {
+    fireEvent.pointerDown(lockedTab, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(lockedTab)
+  })
   expect(onPaneChange).not.toHaveBeenCalled()
   expect(onPick).not.toHaveBeenCalled()
   expect(activeTab.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tooltip').textContent).toBe(
+    'Switching needs a newer version on Prod Box'
+  )
 
   const input = search()
   expect(input.getAttribute('placeholder')).toBe('Search models…')

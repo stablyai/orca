@@ -62,8 +62,11 @@ export type ServerWorktreeRows = {
   refresh: (
     environmentId: string,
     host?: DescribedRelayHost,
-    mode?: ServerRowsMode
+    mode?: ServerRowsMode,
+    retryTooLarge?: boolean
   ) => Promise<MobileDesktopRelayListing | void>
+  /** The server's rows did not fit one reply in this listing's epoch of it. */
+  tooLarge?: (environmentId: string, listing: MobileDesktopRelayListing) => boolean
   /** Last-fetched rows under this pairing; null before a successful fetch. */
   rows: (
     environmentId: string,
@@ -282,7 +285,7 @@ export class MobileRelayHostCatalog {
   async worktrees(
     hostId: string,
     by?: RelayPhoneReader,
-    options?: { coarseActivity: true }
+    options?: { coarseActivity?: true; retryTooLarge?: true }
   ): Promise<MobileRelayHostWorktreesResult> {
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind !== 'runtime') {
@@ -309,7 +312,7 @@ export class MobileRelayHostCatalog {
       snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
     if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
       const refreshedListing = await withinFetchBound(
-        this.options.serverRows.refresh(host.environmentId, host, mode),
+        this.options.serverRows.refresh(host.environmentId, host, mode, options?.retryTooLarge),
         SERVER_FETCH_TIMEOUT_MS
       )
       this.rowsAnnouncer?.refreshed(host.environmentId)
@@ -317,9 +320,11 @@ export class MobileRelayHostCatalog {
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
-    // The request belongs to the pairing that admitted its fetch.
-    if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
-      return { worktrees: null }
+    // The request belongs to the pairing that admitted its fetch. Rows held from before the server
+    // outgrew one reply would show agents that no longer update.
+    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
+    if (!current || relayHostFence(current) !== relayHostFence(host.identity) || tooLarge) {
+      return tooLarge ? { worktrees: null, tooLarge } : { worktrees: null }
     }
     const fence = relayHostFence(current)
     // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
@@ -343,8 +348,7 @@ export class MobileRelayHostCatalog {
         toRuntimeExecutionHostId(host.environmentId)
       )
     } catch {
-      // The tag only decorates rows; an unreadable VM store must not blank the phone's list.
-      recipeEnvironments = undefined
+      // The tag only decorates rows; an unreadable VM store must not blank the phone's list (left undefined).
     }
     const pending = this.options.pendingVmCheckouts?.()
     // Only desktop reads request background-removal support.
