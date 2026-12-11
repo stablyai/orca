@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { useMobileSavedPromptInsertion } from './use-mobile-saved-prompt-insertion'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -29,6 +30,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   controller: MobileSessionController
 }) {
   const t = useMobileTranslation()
+  const insertPrompt = useMobileSavedPromptInsertion(controller)
   const {
     worktreeId,
     isFolderWorkspaceRoute,
@@ -104,6 +106,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         executionHostId={controller.worktreeHostId}
         agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
+        onInsertPrompt={insertPrompt}
       />
       <MobileNewHomeChatConfirm controller={controller} />
       <MobileNewTabSheet

@@ -34683,5 +34683,9 @@
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
     }
+  },
+  "quickCommands": {
+    "insertIntoCurrentChat": "Insert into current chat",
+    "startNewAgent": "Start new agent"
   }
 }

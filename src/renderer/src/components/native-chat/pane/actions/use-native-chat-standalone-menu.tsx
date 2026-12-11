@@ -9,13 +9,24 @@ import {
 export function useNativeChatStandaloneMenu({
   pane,
   source,
-  close
+  close,
+  onInsertPrompt,
+  insertPromptDisabled
 }: {
   pane: { tabId: string; worktreeId: string; groupId: string } | undefined
   source: NativeChatSessionMenuSource | undefined
   close: () => void
+  onInsertPrompt?: (prompt: string) => void
+  insertPromptDisabled?: boolean
 }) {
-  const quickCommands = useNativeChatQuickCommandsMenu(pane, close)
+  const quickCommands = useNativeChatQuickCommandsMenu(
+    pane,
+    close,
+    undefined,
+    'submenu',
+    onInsertPrompt,
+    insertPromptDisabled
+  )
   const context = useNativeChatSessionContextActions(source)
   return {
     quickCommands: quickCommands.menu,
