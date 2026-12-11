@@ -1,3 +1,4 @@
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
 import type {
   AntigravityAccountUsage,
   InactiveAntigravityRead,
@@ -27,13 +28,29 @@ export function neverReadAntigravityAccounts(
     .map((account) => ({ accountId: account.accountId, status: 'not-read' }))
 }
 
+/** Accounts whose ok reading the vault actually kept; it skips a read whose credential changed mid-read. */
+export function savedReadingIds(
+  saved: readonly AntigravityAccountUsage[],
+  inputs: readonly InactiveAntigravityUsageRecordInput[]
+): string[] {
+  return inputs
+    .filter((input) => {
+      const kept = saved.find((a) => a.accountId === input.accountId)?.rateLimits
+      return (
+        input.limits?.status === 'ok' && kept != null && kept.updatedAt >= input.limits.updatedAt
+      )
+    })
+    .map((input) => input.accountId)
+}
+
 /** One pass's edits to the per-account read outcomes; publishes only real changes. */
 export function createReadStatusPass(readStatus: Map<string, Status>, publish: () => void) {
   const beforePass = new Map<string, Status>()
   const handedOff = new Set<string>()
   let changed = false
   const put = (id: string, status: Status | null): void => {
-    if (readStatus.get(id) === (status ?? undefined)) {
+    // A handed-off read is settled by the read that owns it, never by this pass.
+    if (handedOff.has(id) || readStatus.get(id) === (status ?? undefined)) {
       return
     }
     if (status) {
@@ -79,6 +96,14 @@ export function createReadStatusPass(readStatus: Map<string, Status>, publish: (
         }
       }
       this.set(ids, 'reading')
+    },
+    /** A flushed batch: saved reads settle, a failed save fails them, a skipped save stays reading for finish(). */
+    settleFlush(
+      saved: readonly AntigravityAccountUsage[] | null,
+      flushed: readonly InactiveAntigravityUsageRecordInput[]
+    ): void {
+      const read = flushed.filter((u) => u.limits).map((u) => u.accountId)
+      this.set(saved ? savedReadingIds(saved, flushed) : read, saved ? null : 'failed')
     },
     /** Another read owns this account's ok result; that read clears "reading" once it saves it. */
     handOff(id: string): void {

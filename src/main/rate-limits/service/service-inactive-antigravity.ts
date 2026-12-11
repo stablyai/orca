@@ -173,9 +173,10 @@ async function runInactiveAntigravityPass(
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }
-    // Why: an ok read stays "reading" until its row has the reading, so it never flashes unavailable.
-    const read = flushed.filter((u) => u.limits).map((u) => u.accountId)
-    reads.set(read, updated ? null : 'failed')
+    // Why: a read stays "reading" until saved; a skipped save or a stopped pass is left to finish().
+    if (!isCancelled()) {
+      reads.settleFlush(updated, flushed)
+    }
   }
   const waitActiveIdle = async (): Promise<boolean> => {
     while (host.isActiveLaneFetching() && !isCancelled()) {
@@ -222,12 +223,14 @@ async function runInactiveAntigravityPass(
         }
       }
       // Hard 60 s floor per account even on explicit Refresh; 5 min floor on popover open.
-      return !isWithinReadFloor(
+      const recent = isWithinReadFloor(
         account.storedReadingUpdatedAt,
         host.state.lastReadAt.get(account.id),
         force,
         now
       )
+      // An account a switch check is already reading joins the pass so its result settles the row.
+      return !recent || host.state.inFlightProbes.has(account.id)
     })
     const eligibleIds = eligible.map((account) => account.id)
     reads.keepOnly(currentIds, unsupportedSignIns)
