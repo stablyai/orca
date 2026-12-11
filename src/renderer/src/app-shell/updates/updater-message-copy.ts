@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { LinuxPackageCommandUnavailableReason } from '../../../../shared/updater/update-status-types'
 import { isReleaseChannel, type ReleaseChannel } from '../../../../shared/updater/release-channel'
+import { PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND } from '../../../../shared/updater/profile-state-build-compatibility'
 import {
   UPDATER_FAILURE_COPY,
   type UpdaterFailureCode
@@ -43,6 +44,17 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
     translate(
       'updates.failure.updateServerUnreachable',
       UPDATER_FAILURE_COPY.updateServerUnreachable
+    ),
+  daemonProtocolDowngrade: () =>
+    translate(
+      'updates.failure.daemonProtocolDowngrade',
+      UPDATER_FAILURE_COPY.daemonProtocolDowngrade
+    ),
+  profileStateRollbackRequired: () =>
+    translate(
+      'updates.failure.profileStateRollbackRequired',
+      UPDATER_FAILURE_COPY.profileStateRollbackRequired,
+      { command: PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND }
     ),
   channelUnsupportedPlatform: (param) => {
     const channel = param('channel')

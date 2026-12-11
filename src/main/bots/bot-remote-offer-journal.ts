@@ -34,7 +34,7 @@ export function reserveBotOffer(
   sourceInstallationId: string,
   destinationInstallationId: string,
   digest: string
-): BotOfferSourceState {
+): { state: BotOfferSourceState; changed: boolean } {
   const proposer = store.getBots().find((bot) => bot.id === offer.botId)
   if (!proposer) {
     throw new Error('The bot that proposed this bot is gone.')
@@ -48,7 +48,7 @@ export function reserveBotOffer(
     ) {
       throw new Error('This offer already has a different reservation.')
     }
-    return existing
+    return { state: existing, changed: false }
   }
   if (proposer.acceptedOffers?.some(({ offerId }) => offerId === offer.offerId)) {
     throw new Error('A bot was already created from this offer on this computer.')
@@ -68,17 +68,17 @@ export function reserveBotOffer(
     acceptedOffers: withAcceptedOffer(proposer, offer.offerId, state.reservation.attemptId)
   })
   store.saveBotOfferRow('botOfferSource', botOfferSourceKey(offer), state)
-  return state
+  return { state, changed: true }
 }
 
 export function settleBotOffer(
   store: BotOfferStore,
   { reservation, result }: BotRemoteOfferReceipt
-) {
+): { state: BotOfferSourceState | null; changed: boolean } {
   const { offer } = reservation
   const current = readBotOfferSource(store, offer)
   if (!current && result.state === 'abandoned') {
-    return null
+    return { state: null, changed: false }
   }
   if (!current || !sameReservation(current.reservation, reservation)) {
     throw new Error('The destination receipt does not match the current reservation.')
@@ -98,19 +98,19 @@ export function settleBotOffer(
       })
     }
     store.saveBotOfferRow('botOfferSource', key)
-    return null
+    return { state: null, changed: true }
   }
   if (current.result) {
     if (current.result.botId !== result.botId) {
       throw new Error('The offer already created a different bot.')
     }
     if (current.result.state === 'deleted' || current.result.state === result.state) {
-      return current
+      return { state: current, changed: false }
     }
   }
   const settled = { reservation, result }
   store.saveBotOfferRow('botOfferSource', key, settled)
-  return settled
+  return { state: settled, changed: true }
 }
 
 export function botOfferDestinationKey({

@@ -1,11 +1,9 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-// oxfmt-ignore
-import { ensureAgentHookBirthProof, runAfterAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
-import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { CodexAccountService } from '../../codex-accounts/service'
 import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
@@ -24,6 +22,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
+import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -38,14 +37,19 @@ export function createProviderAccountServices(
   options: {
     codexAccountLifecycle?: ConstructorParameters<typeof CodexAccountService>[3]
     setClaudeStatusLineListener: (listener: (event: ClaudeStatusLineRateLimits) => void) => void
+    readingsFilePath?: string
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  // A profile created by this launch has no route yet; its first Agent View pass waits for one.
-  runAfterAgentHookBirthProof(ensureAgentHookBirthProof(store, getProfileUserDataPath()), () => {
-    void agentView.reconcile(store.getSettings())
-  })
+  void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
+  if (options.readingsFilePath) {
+    rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
+  }
+  const accountSwitchingEnabled = () => true
+  rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
+  rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
+  setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
     store,
@@ -86,7 +90,7 @@ export function createProviderAccountServices(
       .then(({ noteChatNotMovedToAccount }) =>
         noteChatNotMovedToAccount(getStructuredAgentSessionHost(), {
           ...chat,
-          to: AGY_HOST_SELECTION.email(chat.to) ?? 'the selected account'
+          to: AGY_HOST_SELECTION.label(chat.to) ?? 'the selected account'
         })
       )
       .catch((error: unknown) => {
@@ -110,14 +114,12 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    const birthProof = pendingAgentHookBirthProof()
-    runAfterAgentHookBirthProof(birthProof, () => {
-      void agentView.reconcile(birthProof ? store.getSettings() : settings)
-    })
+    void agentView.reconcile(settings)
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
-      'codexManagedAccounts' in updates
+      'codexManagedAccounts' in updates ||
+      'geminiCliOAuthEnabled' in updates
     ) {
       rateLimits.reconcileProviderUsage()
     }
@@ -133,6 +135,11 @@ export function createProviderAccountServices(
             error
           )
         })
+    }
+    if (updates.geminiCliOAuthEnabled === true) {
+      void rateLimits.refresh().catch((error: unknown) => {
+        console.warn('[rate-limits] Failed to refresh Gemini usage after enabling it:', error)
+      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -175,6 +182,14 @@ export function createProviderAccountServices(
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
   )
+  rateLimits.setSelectedHostClaudeAccountIdResolver(() => {
+    const settings = store.getSettings()
+    return (
+      settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+      settings.activeClaudeManagedAccountId ??
+      null
+    )
+  })
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)
@@ -218,6 +233,7 @@ export function createProviderAccountServices(
     const resolved = await readDeepSeekApiKey()
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
+  rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()

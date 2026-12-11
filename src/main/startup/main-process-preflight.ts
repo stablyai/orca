@@ -35,6 +35,7 @@ import {
   logStartupDiagnostic
 } from './diagnostics/startup-diagnostics'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
+import { readMainPowerContext } from '../power/read-main-power-context'
 import {
   isMainThreadDiagnosticsEnabled,
   recordSubprocessSpawn,
@@ -95,6 +96,7 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -198,7 +200,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
-  startEventLoopDelayProbe('main', getCanonicalUserDataPath())
+  void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
+  startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
   if (process.platform === 'win32') {
     void Promise.all([
       import('../antigravity/hook-service'),

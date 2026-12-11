@@ -3,7 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { stringify as stringifyYaml } from 'yaml'
 import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-probe'
+import { discardAcpListingSessions } from '../acp/discovery/acp-listing-session-discard'
 import { acpListedModels } from '../acp/options/acp-select-choices'
 import { COPILOT_LAUNCH_SPEC } from './copilot-acp-launch-spec'
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
@@ -106,6 +108,82 @@ describe('discardCopilotListingSession', () => {
 
     expect(existsSync(session.sessionDir)).toBe(false)
     expect(existsSync(session.lockPath)).toBe(false)
+  })
+
+  it('refuses oversized workspace.yaml files and parses yaml-folded Application Support paths', async () => {
+    const accountHomePath = await makeTempDir('orca-copilot-home-')
+    const foldedRoot = await makeTempDir('Library Application Support orca ')
+    const foldedCwd = join(
+      foldedRoot,
+      'Application Support',
+      'orca',
+      'acp-listing-sessions',
+      'copilot',
+      'run-1234567890-abcdef'
+    )
+    mkdirSync(foldedCwd, { recursive: true })
+    const oversizedId = '55555555-6666-7777-8888-999999999999'
+    const foldedId = '66666666-7777-8888-9999-aaaaaaaaaaaa'
+
+    const oversized = writeCopilotSession(
+      accountHomePath,
+      oversizedId,
+      `id: ${oversizedId}\ncwd: '${foldedCwd}'\npad: ${'x'.repeat(20 * 1024)}\n`
+    )
+    const foldedYaml = stringifyYaml({ id: foldedId, cwd: foldedCwd })
+    // Verify the serializer actually folded the long path with spaces across lines.
+    expect(foldedYaml.split('\n').some((line) => line.startsWith('  '))).toBe(true)
+    const folded = writeCopilotSession(accountHomePath, foldedId, foldedYaml)
+
+    for (const sessionId of [oversizedId, foldedId]) {
+      await discardCopilotListingSession({ sessionId, cwd: foldedCwd, accountHomePath, runAgent })
+    }
+
+    expect(existsSync(oversized.sessionDir)).toBe(true)
+    expect(existsSync(folded.sessionDir)).toBe(false)
+  })
+
+  it('defers listing-session discard until confirmed exit instead of racing after timeout', async () => {
+    const order: string[] = []
+    let onExitListener: (() => void) | null = null
+    const listingProcess = {
+      onExit: (listener: () => void) => {
+        onExitListener = listener
+      }
+    }
+    let resolveDeferredDone!: () => void
+    const deferredDone = new Promise<void>((resolve) => {
+      resolveDeferredDone = resolve
+    })
+
+    const discardedNow = await discardAcpListingSessions(
+      'copilot',
+      {
+        kind: 'session',
+        listingNamesConfiguredModel: false,
+        discardSession: async ({ sessionId }) => {
+          order.push(`discard:${sessionId}`)
+        }
+      },
+      ['session-1'],
+      listingProcess,
+      { cwd: '/tmp/listing', accountHomePath: '/tmp/home', runAgent },
+      {
+        exitWaitMs: 10,
+        onDeferredComplete: () => {
+          order.push('folder-removed')
+          resolveDeferredDone()
+        }
+      }
+    )
+
+    expect(discardedNow).toBe(false)
+    expect(order).toEqual([])
+    expect(onExitListener).not.toBeNull()
+
+    onExitListener!()
+    await deferredDone
+    expect(order).toEqual(['discard:session-1', 'folder-removed'])
   })
 })
 

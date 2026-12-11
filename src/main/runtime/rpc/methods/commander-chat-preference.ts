@@ -5,6 +5,7 @@ import { defineMethod, InvalidArgumentError } from '../core'
 export const COMMANDER_CHAT_ASK_PREFERENCE = defineMethod({
   name: 'commanderChat.askPreference',
   permission: 'workspace',
+  share: 'not-shared',
   params: CommanderChatAskPreferenceParams,
   handler: (params, context) => {
     if (

@@ -14,6 +14,9 @@ import {
 } from './google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
+import { useOwnedDiscordSetup } from './discord/DiscordSetupMount'
+import { useOwnedSlackSetup } from './slack/slack-setup-request'
+import { openTelegramSetup } from './telegram/TelegramSetupMount'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
@@ -22,9 +25,9 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
-const BotSlackSetupDialog = lazy(() =>
-  import('./slack/BotSlackSetupDialog').then((module) => ({
-    default: module.BotSlackSetupDialog
+const BotLarkSetupDialog = lazy(() =>
+  import('./lark/BotLarkSetupDialog').then((module) => ({
+    default: module.BotLarkSetupDialog
   }))
 )
 const GoogleAccountsDialog = lazy(() =>
@@ -45,6 +48,8 @@ export function useConnectorSetup(bot: Bot): {
   dialogs: React.JSX.Element
 } {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
+  const openSlackSetup = useOwnedSlackSetup(bot)
+  const openDiscordSetup = useOwnedDiscordSetup(bot)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
@@ -89,22 +94,34 @@ export function useConnectorSetup(bot: Bot): {
       openGitHubInstall(bot)
       return
     }
+    if (connector === 'slack') {
+      openSlackSetup()
+      return
+    }
+    if (connector === 'discord') {
+      openDiscordSetup()
+      return
+    }
+    if (connector === 'telegram') {
+      openTelegramSetup(bot)
+      return
+    }
     setSetupOpen(connector)
   }
   const dialogs = (
     <Suspense fallback={null}>
-      {setupOpen === 'slack' ? (
-        <BotSlackSetupDialog
-          bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'slack' : null)}
-        />
-      ) : null}
       {setupOpen === 'linear' ? (
         <BotLinearSetupDialog
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
+        />
+      ) : null}
+      {setupOpen === 'lark' ? (
+        <BotLarkSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (

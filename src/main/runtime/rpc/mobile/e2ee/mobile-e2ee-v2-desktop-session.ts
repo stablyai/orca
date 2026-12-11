@@ -18,13 +18,17 @@ import {
   openNodeAes256Gcm,
   sealNodeAes256Gcm
 } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import {
+  REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 
 const TEXT_DECODER = new TextDecoder()
 
-const MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES = 82
 export const MAX_MOBILE_E2EE_V2_TEXT_FRAME_BASE64_CHARACTERS =
-  Math.ceil((REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES) / 3) * 4
+  Math.ceil(
+    (REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES + REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES) / 3
+  ) * 4
 
 export type DesktopMobileE2EEV2Context = {
   transport: MobileE2EETransport

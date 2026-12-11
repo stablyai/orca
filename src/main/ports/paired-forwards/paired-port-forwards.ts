@@ -24,7 +24,8 @@ import {
   savedPairedPortForwards,
   savePairedPortForwards,
   setPairedPortForwardStore,
-  type PairedPortForwardStore
+  type PairedPortForwardStore,
+  type SavedForwardChange
 } from './paired-port-forward-saved'
 import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
 import { serializePortForwardChange } from '../../ipc/ssh/ssh-managed-port-forward-restore'
@@ -96,7 +97,7 @@ export function addPairedPortForward(spec: ForwardSpec): Promise<PortForwardEntr
         spec.label
       )
       .catch(retireIdleTunnelAfter(spec.environmentId))
-    save(spec.environmentId, hostKey)
+    save(spec.environmentId, hostKey, [], { entry, source: 'manual' })
     deps?.onChanged(spec.environmentId)
     return entry
   })
@@ -128,7 +129,7 @@ export function updatePairedPortForward(
         spec.label
       )
       dropPairedPortForwardSession(spec.id)
-      save(spec.environmentId, hostKey, [current])
+      save(spec.environmentId, hostKey, [current], { entry, source: 'manual' })
       return entry
     } catch (error) {
       // A disconnect closed every forward; saving that would erase what reconnecting restores.
@@ -200,7 +201,7 @@ export function ensurePairedPortForward(args: {
       retireIdleTunnel(args.environmentId)
       throw new Error('This emulator session has ended.')
     }
-    save(args.environmentId, hostKey)
+    save(args.environmentId, hostKey, [], { entry, source: 'link' })
     deps?.onChanged(args.environmentId)
     return { entry, created: true }
   })
@@ -330,8 +331,8 @@ function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'
   return deps.resolveConnection
 }
 
-const save = (id: string, hostKey: string | undefined, dropped?: readonly ForwardMapping[]): void =>
-  savePairedPortForwards(id, hostKey, manager.listForwards(id), dropped)
+const save = (id: string, hostKey: string | undefined, ...change: SavedForwardChange): void =>
+  savePairedPortForwards(id, hostKey, manager.listForwards(id), ...change)
 
 function retireIdleTunnel(environmentId: string): void {
   if (manager.listForwards(environmentId).length === 0) {

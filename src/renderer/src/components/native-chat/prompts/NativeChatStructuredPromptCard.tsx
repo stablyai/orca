@@ -14,6 +14,9 @@ import {
   useNativeChatDockJoinedCard
 } from '../pane/dock/native-chat-dock-joined-card'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
+import type { NativeChatQuestionAttachTo } from './use-native-chat-question-attachments'
+import { useNativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
+import type { NativeChatApprovalDeclineReply } from './use-native-chat-approval-decline-words'
 
 type PromptResponse = ReturnType<typeof useStructuredPromptResponseHold>
 type PromptItem = Parameters<PromptResponse['holds']>[0]
@@ -23,17 +26,25 @@ type PromptItem = Parameters<PromptResponse['holds']>[0]
 export function NativeChatStructuredPromptCard({
   prompt,
   promptResponse,
+  awaitingAuthority = false,
   onCancel,
   shouldFocus,
-  answerInputRef
+  answerInputRef,
+  attachTo,
+  declineReply
 }: {
   prompt: PromptItem | null
   promptResponse: PromptResponse
+  /** True while history stands in for the host's first currentRequests answer: keep card mounted, disable actions. */
+  awaitingAuthority?: boolean
+  declineReply?: NativeChatApprovalDeclineReply
   onCancel: () => void
   shouldFocus: boolean
   answerInputRef: RefObject<HTMLTextAreaElement | null>
+  attachTo?: NativeChatQuestionAttachTo
 }): React.JSX.Element | null {
   const joined = useNativeChatDockJoinedCard('prompt')
+  const declineWords = useNativeChatApprovalDeclineWords(prompt, promptResponse, declineReply)
   const promptKey = prompt ? `${prompt.itemId}:${prompt.revision}` : undefined
   // Kept with the chat tab: a released chat returns with the question folded if the reader folded it.
   const [collapsed, setCollapsed] = useNativeChatViewState(
@@ -42,16 +53,24 @@ export function NativeChatStructuredPromptCard({
     KEPT_PROMPT_VIEWS
   )
   if (prompt?.body.kind === 'approval') {
+    const busy = awaitingAuthority || promptResponse.holds(prompt)
     return (
       <>
         <NativeChatDockDetachedCardSlot card={joined} />
         <NativeChatApprovalCard
           approval={chatApprovalFromJournal(prompt.body)}
           memoryKey={promptKey}
-          onChoose={(optionId) => void promptResponse.respond(prompt, { kind: 'option', optionId })}
-          isSubmitting={promptResponse.holds(prompt)}
-          onCancel={onCancel}
+          onChoose={(optionId) =>
+            awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })
+          }
+          isSubmitting={busy}
+          onCancel={awaitingAuthority ? () => {} : onCancel}
           shouldFocus={shouldFocus}
+          declineWords={
+            declineWords && awaitingAuthority
+              ? { ...declineWords, disabled: true, onSend: () => {} }
+              : declineWords
+          }
         />
       </>
     )
@@ -70,14 +89,18 @@ export function NativeChatStructuredPromptCard({
           <NativeChatStructuredQuestionCard
             questions={questions}
             memoryKey={promptKey}
-            onAnswer={(response) => void promptResponse.respond(prompt, response)}
-            isSubmitting={promptResponse.holds(prompt)}
-            onCancel={onCancel}
+            onAnswer={(response) =>
+              awaitingAuthority || void promptResponse.respond(prompt, response)
+            }
+            isSubmitting={awaitingAuthority || promptResponse.holds(prompt)}
+            onCancel={awaitingAuthority ? () => {} : onCancel}
             onCollapse={() => setCollapsed(true)}
             shouldFocus={shouldFocus && !collapsed}
             // Detached while collapsed so a paste cannot edit the hidden draft.
             answerInputRef={collapsed ? undefined : answerInputRef}
             joinedAbove={collapsed ? null : joined}
+            attachTo={attachTo}
+            collapsed={collapsed}
           />
         </div>
         {/* No composer follows the strip, so it keeps the card's bottom gutter. */}

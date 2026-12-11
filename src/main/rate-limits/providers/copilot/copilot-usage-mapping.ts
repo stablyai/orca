@@ -28,6 +28,8 @@ const copilotQuotaSnapshotSchema = lazyZodSchema(() =>
 export const copilotUserResponseSchema = lazyZodSchema(() =>
   z.object({
     login: z.string().trim().min(1).optional(),
+    // Why lenient: the SKU only drives the plan label, so an odd value must not fail the parse.
+    access_type_sku: z.string().optional().catch(undefined),
     copilot_plan: z.string().trim().min(1).optional(),
     endpoints: z.object({ api: z.string().trim().min(1).optional() }).optional(),
     quota_reset_date_utc: z.string().trim().min(1).optional(),
@@ -45,7 +47,14 @@ export const copilotUserResponseSchema = lazyZodSchema(() =>
 export type CopilotUserResponse = z.infer<typeof copilotUserResponseSchema>
 type CopilotQuotaSnapshot = z.infer<typeof copilotQuotaSnapshotSchema>
 
-export function formatCopilotPlanType(rawPlan: string | null | undefined): string | null {
+export function formatCopilotPlanType(
+  response: Pick<CopilotUserResponse, 'access_type_sku' | 'copilot_plan'> | null | undefined
+): string | null {
+  // Why: GitHub reports Copilot Free as copilot_plan 'individual' (same as Pro); only the SKU differs.
+  if (response?.access_type_sku === 'free_limited_copilot') {
+    return 'Free'
+  }
+  const rawPlan = response?.copilot_plan
   const normalized = rawPlan?.trim().toLowerCase()
   if (!normalized) {
     return null
@@ -90,6 +99,12 @@ function usedPercentFromSnapshot(snapshot: CopilotQuotaSnapshot | undefined): nu
   }
   if (snapshot.unlimited === true) {
     return 0
+  }
+  // Why: a zero entitlement means the plan includes no allowance (e.g. Free premium
+  // requests); percent_remaining 0 there is not "100% used". has_quota is not used
+  // because it is also false for an exhausted quota, which must still read 100%.
+  if (snapshot.entitlement === 0) {
+    return null
   }
   if (
     typeof snapshot.percent_remaining === 'number' &&
@@ -159,7 +174,7 @@ export function mapCopilotUserToRateLimits(args: {
     weekly: null,
     monthly: null,
     buckets,
-    planType: formatCopilotPlanType(response.copilot_plan),
+    planType: formatCopilotPlanType(response),
     updatedAt: args.updatedAt ?? Date.now(),
     error: buckets.length === 0 ? 'Copilot returned no quota allowance for this account.' : null,
     status: buckets.length === 0 ? 'unavailable' : 'ok',

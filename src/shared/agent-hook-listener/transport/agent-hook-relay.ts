@@ -19,6 +19,7 @@ const AGENT_HOOK_SOURCES = [
   'qoder-cn',
   'qwen-code',
   'codebuddy',
+  'gemini',
   'antigravity',
   'amp',
   'opencode',
@@ -58,6 +59,8 @@ export type AgentHookRelayEnvelope = {
   source: AgentHookSource
   paneKey: string
   agentPresence?: AgentProcessPresence
+  /** The agent's end hook named a user's quit; older relays omit it, leaving the command mark. */
+  endedByUser?: true
   /** Ephemeral Orca launch identity stamped into the PTY env for this process. */
   launchToken?: string
   /** Optional support proof and exact host turn fence for explicit interrupt reconciliation. */

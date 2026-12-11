@@ -1,10 +1,8 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import {
-  splitBotSearchText,
-  type BotSearchRange
-} from '../../../src/shared/bots/bot-sidebar-search'
+import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
+import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
@@ -66,7 +64,7 @@ export function MobileBotHomeRow({
   // search that found the bot by what it's for shows that in its place.
   const line = bot.searchPurpose ? null : mobileBotRowLine(bot, item.agents ?? [], now, t)
   // The line's count, so the badge never disagrees with it; a down host's row keeps its last, greyed.
-  const needsYou = mobileBotRowNeedsYou(bot.line, item.agents ?? [], now)
+  const needsYou = mobileBotRowNeedsYou(bot.line, item.agents ?? [], now, bot.othersWork)
   // A down server's bot shows only where it runs and that computer's word: its last activity isn't live.
   const down = bot.host?.word !== undefined
   const asking = !down && line?.kind === 'needYouElsewhere'
@@ -99,6 +97,16 @@ export function MobileBotHomeRow({
     !down && !limitText && line?.kind === 'activity' ? (line.place?.source ?? null) : null
   const count = view.lineageChildCount ?? 0
   const Chevron = view.lineageCollapsed ? ChevronRight : ChevronDown
+  // As on the desktop, every bot folds; a down host's bot is its row alone.
+  const fold =
+    !down && onToggle
+      ? {
+          label: view.lineageCollapsed
+            ? t('bots.chats.unfold', 'Unfold {{name}}', { name: item.displayName })
+            : t('bots.chats.fold', 'Fold {{name}}', { name: item.displayName }),
+          toggle: onToggle
+        }
+      : null
   return (
     <MobileBotRowView
       avatar={
@@ -132,6 +140,10 @@ export function MobileBotHomeRow({
       disabled={isReadOnly}
       onPress={onPress}
       onLongPress={onLongPress}
+      // The chevron sits inside the row's button, which VoiceOver reads as one element.
+      accessibilityAction={
+        fold ? { label: fold.label, run: fold.toggle, expanded: !view.lineageCollapsed } : undefined
+      }
       titleTrailing={
         <>
           {/* The line already says "N need you": the count once. */}
@@ -139,24 +151,14 @@ export function MobileBotHomeRow({
             <MobileBotNeedsYouCount count={needsYou} />
           ) : null}
           {bot.upNext ? <MobileBotUpNextCount count={bot.upNext} /> : null}
-          {/* Its live chats list under it unfolded, so only a folded bot, or one whose chats this host
-              can't list, keeps a chevron; a down host's bot is its row alone. */}
-          {!down && (view.lineageCollapsed || (!bot.listsChats && count > 0)) && onToggle ? (
+          {fold ? (
             <Pressable
               onPress={(event) => {
                 event.stopPropagation()
-                onToggle()
+                fold.toggle()
               }}
               accessibilityRole="button"
-              accessibilityLabel={
-                view.lineageCollapsed
-                  ? t('bots.workspaces.show', 'Show {{name}}’s workspaces', {
-                      name: item.displayName
-                    })
-                  : t('bots.workspaces.hide', 'Hide {{name}}’s workspaces', {
-                      name: item.displayName
-                    })
-              }
+              accessibilityLabel={fold.label}
               accessibilityState={{ expanded: !view.lineageCollapsed }}
               aria-expanded={!view.lineageCollapsed}
               style={styles.fold}
@@ -257,7 +259,9 @@ export function MobileBotRowView({
   disabled = false,
   onPress,
   onLongPress,
-  titleTrailing = null
+  titleTrailing = null,
+  titleMark = null,
+  accessibilityAction
 }: {
   avatar: React.ReactNode
   title: string
@@ -281,6 +285,10 @@ export function MobileBotRowView({
   onPress: () => void
   onLongPress?: () => void
   titleTrailing?: React.ReactNode
+  /** Right after the title, e.g. a shared agent's people mark. */
+  titleMark?: React.ReactNode
+  /** A control inside the row offered as a screen reader action on the row itself. */
+  accessibilityAction?: { label: string; run: () => void; expanded: boolean }
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -292,6 +300,21 @@ export function MobileBotRowView({
       onLongPress={onLongPress}
       delayLongPress={400}
       disabled={disabled}
+      accessibilityActions={
+        accessibilityAction ? [{ name: 'rowAction', label: accessibilityAction.label }] : undefined
+      }
+      onAccessibilityAction={
+        accessibilityAction
+          ? (event) => {
+              if (event.nativeEvent.actionName === 'rowAction') {
+                accessibilityAction.run()
+              }
+            }
+          : undefined
+      }
+      accessibilityState={
+        accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
+      }
       accessibilityRole="button"
       accessibilityLabel={[
         title,
@@ -316,10 +339,21 @@ export function MobileBotRowView({
             <View style={styles.titleRow}>
               <Text
                 numberOfLines={1}
-                style={[styles.title, unread && styles.unread, dimmed && styles.titleDimmed]}
+                style={[
+                  styles.title,
+                  titleMark ? styles.titleMarked : null,
+                  unread && styles.unread,
+                  dimmed && styles.titleDimmed
+                ]}
               >
                 {title}
               </Text>
+              {titleMark ? (
+                <>
+                  {titleMark}
+                  <View style={styles.fill} />
+                </>
+              ) : null}
               {titleTrailing}
             </View>
             <View style={styles.activity}>
@@ -340,42 +374,6 @@ export function MobileBotRowView({
         </MotionView>
       )}
     </Pressable>
-  )
-}
-
-const WORD_CHAR = /[\p{L}\p{N}]/u
-// Scripts written without spaces, where any character can start a word.
-const UNSPACED =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u
-
-/** A search's matches that start a word, drawn bold within the line, keyed by where each starts;
- *  a match inside a word stays plain, as half a word in bold reads as a typo. */
-function BoldMatches({ text, ranges }: { text: string; ranges: readonly BotSearchRange[] }) {
-  const styles = useThemedStyles(stylesSheet)
-  const parts = splitBotSearchText(
-    text,
-    ranges.filter(
-      (range) =>
-        range.start === 0 ||
-        !WORD_CHAR.test(text.charAt(range.start - 1)) ||
-        UNSPACED.test(text.charAt(range.start))
-    )
-  )
-  const starts = parts.map((_, at) =>
-    parts.slice(0, at).reduce((length, part) => length + part.text.length, 0)
-  )
-  return (
-    <>
-      {parts.map((part, at) =>
-        part.marked ? (
-          <Text key={starts[at]} style={styles.previewMatch}>
-            {part.text}
-          </Text>
-        ) : (
-          part.text
-        )
-      )}
-    </>
   )
 }
 
@@ -401,6 +399,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   main: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { ...type.rowTitle, flex: 1, fontWeight: '500', color: colors.textPrimary },
+  titleMarked: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  fill: { flex: 1 },
   unread: { fontWeight: '600' },
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
@@ -418,7 +418,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   preview: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
   previewDimmed: { color: colors.textMuted },
   previewAsking: { color: colors.agentQuestion },
-  previewMatch: { fontWeight: '600', color: colors.textPrimary },
   age: { ...type.meta, color: colors.textMuted },
   active: { backgroundColor: colors.bgPanel }
 }))

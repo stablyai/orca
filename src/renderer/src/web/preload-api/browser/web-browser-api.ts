@@ -19,7 +19,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     reportGuestVisibility: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
-    reserveGuestDiscard: () => false,
+    reserveGuestDiscard: async () => false,
     acknowledgeGuestRemoval: async () => false,
     wakeClientPage: async () => false,
     registerGuest: () => Promise.resolve(false),
@@ -37,6 +37,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGuestLoadFailed: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
     onPasskeyRequestChanged: () => noopUnsubscribe,
+    listPasskeyRequests: () => Promise.resolve([]),
     cancelPasskeyRequest: () => Promise.resolve(false),
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
@@ -129,6 +130,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
         error: translate(
           'auto.web.web.preload.api.67ec964791',
           'Cookie import is unavailable in the web client.'
+        )
+      }),
+    sessionImportDataFromBrowser: () =>
+      Promise.resolve({
+        ok: false as const,
+        reason: translate(
+          'browser.import.unavailableInWeb',
+          'Browser data import is unavailable in the web client.'
         )
       }),
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),

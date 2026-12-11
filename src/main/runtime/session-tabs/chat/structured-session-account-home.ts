@@ -2,10 +2,12 @@ import type { StructuredAgentId } from '../../../../shared/agent-session/lifecyc
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
+import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
@@ -50,6 +52,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           stateDirectory: getProfileUserDataPath(),
           hostLaunchEnvironment: (agent) =>
             resolveHostStructuredAgentLaunchEnvironment(agent, this.requireStore().getSettings()),
+          launchArgs: (agent) =>
+            structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
           hostSettings: () => this.requireStore().getSettings()
         }
       )
@@ -79,6 +83,30 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return (await read?.({ launchEnv, location })) ?? null
   }
 
+  /** This desktop selects the real System Default for Codex now: no managed account, and the
+   *  installed read-only route keeps ~/.codex under the current launch overlay. Only a synchronous
+   *  answer counts; any doubt is false. */
+  codexSystemDefaultHomeSelected(): boolean {
+    const read = this.resolveCodexStructuredLaunchHomeFn
+    if (!read || process.versions.electron === undefined) {
+      return false
+    }
+    const settings = this.requireStore().getSettings()
+    if (normalizeCodexRuntimeSelection(settings).host !== null) {
+      return false
+    }
+    try {
+      const home = read({ launchEnv: this.structuredAgentLaunchEnv('codex', settings) })
+      if (home instanceof Promise) {
+        home.catch(() => {})
+        return false
+      }
+      return home === null
+    } catch {
+      return false
+    }
+  }
+
   /** The same account, prepared for a start in `launchDirectory` as a create prepares it. */
   async prepareStructuredAgentLaunchAccountHome(
     record: AgentSessionRecord,
@@ -102,6 +130,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       worktree?: string
       location?: AgentSessionRecord['location'] | null
       launchDirectory?: string
+      /** ACP agents pick their backend by it, as chat creation does. */
+      permissionMode?: string
     }
   ): Promise<AgentSessionAccountHome> {
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
@@ -118,6 +148,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     // Read and catalog lookups still await the initial host account push (null = no agent prep).
     await this.accounts.prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
     const launchEnv = this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-    return resolveAccountHome({ launchEnv, location: scope?.location ?? null })
+    return resolveAccountHome(
+      { launchEnv, location: scope?.location ?? null },
+      scope?.permissionMode
+    )
   }
 }

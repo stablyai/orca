@@ -1,6 +1,7 @@
 import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
 import type {
   GitLabDiscussionResolveResult,
+  GitLabProjectRef,
   GitLabWorkItemDetails
 } from '../../../../../../shared/gitlab/gitlab-types'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
@@ -28,6 +29,7 @@ export async function fetchGitLabMRDetailsForChecks(args: {
   iid: number
   repoOwnerExecutionHostId?: string
   background?: boolean
+  projectRef?: GitLabProjectRef
 }): Promise<GitLabWorkItemDetails | null> {
   return gitLabApiFor(args).workItemDetails({
     repoPath: args.repoPath,
@@ -36,6 +38,7 @@ export async function fetchGitLabMRDetailsForChecks(args: {
     iid: args.iid,
     type: 'mr',
     includeReviewDetails: false,
+    projectRef: args.projectRef,
     ...(args.background ? { background: true } : {})
   })
 }
@@ -47,12 +50,14 @@ export async function resolveGitLabMRDiscussionForChecks(args: {
   discussionId: string
   resolved: boolean
   repoOwnerExecutionHostId?: string
+  projectRef?: GitLabProjectRef
 }): Promise<GitLabDiscussionResolveResult> {
   return gitLabApiFor(args).resolveMRDiscussion({
     repoPath: args.repoPath,
     repoId: args.repoId,
     iid: args.iid,
     discussionId: args.discussionId,
-    resolved: args.resolved
+    resolved: args.resolved,
+    projectRef: args.projectRef
   })
 }

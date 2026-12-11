@@ -48,6 +48,7 @@ describe('Commander Chat owner entry', () => {
   it('selects the configured runnable provider from a paired phone and reports a host without one', async () => {
     vi.mocked(hostBotAgentChoices).mockResolvedValueOnce({
       agents: ['claude', 'codex'],
+      newChatAgents: [],
       defaultAgent: 'codex',
       unavailable: {}
     })
@@ -56,6 +57,7 @@ describe('Commander Chat owner entry', () => {
     })
     vi.mocked(hostBotAgentChoices).mockResolvedValueOnce({
       agents: [],
+      newChatAgents: [],
       defaultAgent: undefined,
       unavailable: { claude: 'not-installed', codex: 'not-installed' }
     })

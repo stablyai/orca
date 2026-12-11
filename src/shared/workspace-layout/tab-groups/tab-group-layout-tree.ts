@@ -1,4 +1,4 @@
-import type { TabGroupLayoutNode } from './tab-types'
+import type { TabGroupLayoutNode, TabGroupSplitDirection } from './tab-types'
 
 export function buildSplitNode(
   existingGroupId: string,
@@ -57,19 +57,45 @@ function findFirstLeaf(root: TabGroupLayoutNode): string {
   return root.type === 'leaf' ? root.groupId : findFirstLeaf(root.first)
 }
 
-export function findSiblingGroupId(root: TabGroupLayoutNode, targetGroupId: string): string | null {
+type LeafPlacement = {
+  sibling: TabGroupLayoutNode
+  direction: TabGroupSplitDirection
+  isFirst: boolean
+}
+
+function findLeafPlacement(root: TabGroupLayoutNode, groupId: string): LeafPlacement | null {
   if (root.type === 'leaf') {
     return null
   }
-  if (root.first.type === 'leaf' && root.first.groupId === targetGroupId) {
-    return root.second.type === 'leaf' ? root.second.groupId : findFirstLeaf(root.second)
+  if (root.first.type === 'leaf' && root.first.groupId === groupId) {
+    return { sibling: root.second, direction: root.direction, isFirst: true }
   }
-  if (root.second.type === 'leaf' && root.second.groupId === targetGroupId) {
-    return root.first.type === 'leaf' ? root.first.groupId : findFirstLeaf(root.first)
+  if (root.second.type === 'leaf' && root.second.groupId === groupId) {
+    return { sibling: root.first, direction: root.direction, isFirst: false }
   }
-  return (
-    findSiblingGroupId(root.first, targetGroupId) ?? findSiblingGroupId(root.second, targetGroupId)
-  )
+  return findLeafPlacement(root.first, groupId) ?? findLeafPlacement(root.second, groupId)
+}
+
+export function findSiblingGroupId(root: TabGroupLayoutNode, targetGroupId: string): string | null {
+  const placement = findLeafPlacement(root, targetGroupId)
+  return placement ? findFirstLeaf(placement.sibling) : null
+}
+
+/** The group to focus once `closedGroupId` closes: the sibling leaf touching the freed edge, as panes do. */
+export function findClosedGroupSuccessorId(
+  root: TabGroupLayoutNode,
+  closedGroupId: string
+): string | null {
+  const placement = findLeafPlacement(root, closedGroupId)
+  if (!placement) {
+    return null
+  }
+  let node = placement.sibling
+  while (node.type === 'split') {
+    // Why: an orthogonal split touches the closed edge with every child; reading order breaks the tie.
+    node = node.direction === placement.direction && !placement.isFirst ? node.second : node.first
+  }
+  return node.groupId
 }
 
 export function removeGroupLayoutLeaf(
@@ -131,7 +157,7 @@ export function collapseGroupLayout(
   }
 }
 
-/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry. */
+/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry; an active group other than the closed one keeps focus. */
 export function collapseWorktreeGroupLayout<A extends string | undefined>(
   currentLayout: TabGroupLayoutNode,
   currentActiveGroupId: A,
@@ -141,7 +167,11 @@ export function collapseWorktreeGroupLayout<A extends string | undefined>(
   return {
     layout: removeGroupLayoutLeaf(currentLayout, groupId),
     activeGroupId:
-      findSiblingGroupId(currentLayout, groupId) ?? fallbackGroupId ?? currentActiveGroupId
+      currentActiveGroupId === undefined || currentActiveGroupId === groupId
+        ? (findClosedGroupSuccessorId(currentLayout, groupId) ??
+          fallbackGroupId ??
+          currentActiveGroupId)
+        : currentActiveGroupId
   }
 }
 
@@ -174,7 +204,8 @@ export function moveGroupLeafBesideBranch(
   groupId: string,
   fromGroupId: string,
   toGroupId: string,
-  side: 'left' | 'right' | 'up' | 'down'
+  side: 'left' | 'right' | 'up' | 'down',
+  ratio = 0.5
 ): TabGroupLayoutNode | null {
   const leaf: TabGroupLayoutNode = { type: 'leaf', groupId }
   const direction = side === 'left' || side === 'right' ? 'horizontal' : 'vertical'
@@ -198,7 +229,7 @@ export function moveGroupLeafBesideBranch(
       direction,
       first: leafFirst ? leaf : node,
       second: leafFirst ? node : leaf,
-      ratio: 0.5
+      ratio
     }
   }
   const rest = removeGroupLayoutLeaf(root, groupId)

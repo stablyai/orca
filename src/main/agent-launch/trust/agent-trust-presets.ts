@@ -3,12 +3,14 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
 import { recordOrcaCreatedAntigravityTrust } from './antigravity-workspace-trust-ownership'
 import type { TuiAgentConfig } from '../../../shared/agent-launch/catalog/tui-agent-config-types'
+import { cursorWorkspaceSlug } from '../../../shared/agent-launch/cursor-workspace-slug'
 
 export type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
 
@@ -112,8 +114,7 @@ export function markAntigravityWorkspaceTrusted(
   let config: Record<string, unknown> = {}
   try {
     if (existsSync(configPath)) {
-      const raw = readFileSync(configPath, 'utf-8')
-      const parsed = JSON.parse(raw)
+      const parsed = parseJsonWithoutByteOrderMark(readFileSync(configPath, 'utf-8'))
       if (parsed && typeof parsed === 'object') {
         config = parsed as Record<string, unknown>
       }
@@ -131,7 +132,7 @@ export function markAntigravityWorkspaceTrusted(
   }
   config.trustedWorkspaces = [...existing.filter((e) => typeof e === 'string'), absPath]
   if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true })
+    mkdirSync(configDir, { recursive: true, mode: 0o700 })
   }
   writeFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
   recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
@@ -176,12 +177,4 @@ export function markCodexProjectTrusted(
     () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
   )
   return write()
-}
-
-function cursorWorkspaceSlug(absPath: string): string {
-  // Mirrors cursor-agent's project-directory name; any mismatch leaves the trust menu up.
-  return absPath
-    .replace(/[^a-zA-Z0-9]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }

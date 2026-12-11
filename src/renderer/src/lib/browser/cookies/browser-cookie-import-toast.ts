@@ -148,16 +148,6 @@ function cookieImportLocationDescription(execution: BrowserCookieImportExecution
       )
 }
 
-function emitGoogleCookieImportWarning(
-  summary: BrowserCookieImportSummary,
-  execution: BrowserCookieImportExecution
-): void {
-  if (!summary.googleCookiesSkipped) {
-    return
-  }
-  toast.warning(googleCookiesSkippedMessage(execution), { duration: 12000 })
-}
-
 // Sign-in must use the populated jar: the named workspace remotely, any Orca browser locally; client-hosted pages stay on this desktop.
 function googleCookiesSkippedMessage(execution: BrowserCookieImportExecution): string {
   if (isSshPageImport(execution)) {
@@ -189,9 +179,9 @@ function googleCookiesSkippedMessage(execution: BrowserCookieImportExecution): s
 }
 
 // Skipped partitioned cookies are not downgraded to unpartitioned; warn about loss beyond the success count (STA-4300).
-function emitPartitionSkippedImportWarning(summary: BrowserCookieImportSummary): void {
+function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): string | null {
   if (!summary.partitionSkippedCookies) {
-    return
+    return null
   }
   const breakdown = summary.partitionSkipBreakdown
   if (
@@ -204,57 +194,59 @@ function emitPartitionSkippedImportWarning(summary: BrowserCookieImportSummary):
     breakdown.unreadableCookies + breakdown.preservedRelatedCookies ===
       summary.partitionSkippedCookies
   ) {
-    toast.warning(
-      translate(
-        'auto.lib.browser.cookie.import.toast.partitionSkippedCounts',
-        'Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.',
-        { value0: breakdown.unreadableCookies, value1: breakdown.preservedRelatedCookies }
-      ),
-      { duration: 12000 }
+    return translate(
+      'auto.lib.browser.cookie.import.toast.partitionSkippedCounts',
+      'Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.',
+      { value0: breakdown.unreadableCookies, value1: breakdown.preservedRelatedCookies }
     )
-    return
   }
-  toast.warning(
-    translate(
-      'auto.lib.browser.cookie.import.toast.partitionSkipped',
-      '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.',
-      { value0: summary.partitionSkippedCookies }
-    ),
-    { duration: 12000 }
+  return translate(
+    'auto.lib.browser.cookie.import.toast.partitionSkipped',
+    '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.',
+    { value0: summary.partitionSkippedCookies }
   )
 }
 
 // Degraded imports still return ok:true; every caller must surface their warning instead of unqualified success (#9355).
+// One import is one toast: stacked toasts let a later warning hide the imported count (#59254).
 export function emitBrowserCookieImportToast(
   summary: BrowserCookieImportSummary,
   successMessage: string,
   execution: BrowserCookieImportExecution
 ): void {
   const warning = summary.warning
-  if (warning) {
-    toast.warning(formatCookieImportWarning(warning))
-  } else {
-    const skipped = Math.max(
-      0,
-      summary.skippedCookies -
-        (summary.googleCookiesSkipped ?? 0) -
-        (summary.partitionSkippedCookies ?? 0)
-    )
-    const message =
-      skipped > 0
-        ? `${successMessage} ${translate(
-            'auto.lib.browser.cookie.import.toast.cookiesSkipped',
-            '{{value0}} cookies skipped.',
-            { value0: skipped }
-          )}`
-        : successMessage
-    const description = cookieImportLocationDescription(execution)
-    if (description) {
-      toast.success(message, { description })
-    } else {
-      toast.success(message)
-    }
-  }
-  emitGoogleCookieImportWarning(summary, execution)
-  emitPartitionSkippedImportWarning(summary)
+  const warningNote = warning ? formatCookieImportWarning(warning) : null
+  // An undecryptable profile that imported nothing must not lead with an "Imported 0 cookies" title.
+  const warningIsTitle = warningNote !== null && summary.importedCookies === 0
+  // Undecryptable cookies are part of skippedCookies, so the warning note replaces this count.
+  const skipped = warning
+    ? 0
+    : Math.max(
+        0,
+        summary.skippedCookies -
+          (summary.googleCookiesSkipped ?? 0) -
+          (summary.partitionSkippedCookies ?? 0)
+      )
+  const skippedSuffix =
+    skipped > 0
+      ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped })}`
+      : ''
+  const title = warningIsTitle ? warningNote : `${successMessage}${skippedSuffix}`
+  const partitionNote = partitionSkippedImportMessage(summary)
+  const googleNote = summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null
+  const notes = [
+    cookieImportLocationDescription(execution),
+    warningIsTitle ? null : warningNote,
+    partitionNote,
+    googleNote
+  ].filter((note): note is string => note !== null)
+  // Google cookies are withheld by design, so on their own they leave the import a success.
+  const show = warning || partitionNote ? toast.warning : toast.success
+  show(title, {
+    ...(notes.length > 0
+      ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
+      : {}),
+    // Notes need longer than the default 4 s to read.
+    duration: warning || partitionNote || googleNote ? 12000 : undefined
+  })
 }

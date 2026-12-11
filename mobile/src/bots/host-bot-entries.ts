@@ -1,8 +1,8 @@
 import {
   botPreviewFacts,
-  botPreviewSignal,
   botStatusNeedsAttention
 } from '../../../src/shared/bots/bot-collapsed-preview'
+import { hostBotActivity } from './host-bot-activity'
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -42,6 +42,7 @@ import {
   listedHostBotGroups
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
+import { readersRows } from './mobile-bot-row-line'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { hostBotFoldKey } from './host-bot-fold-key'
@@ -58,6 +59,8 @@ export type HostBotSectionInputs = {
   search: string
   /** The search shows paused bots the Bot options hide. */
   showPaused?: boolean
+  /** The Paused section lists its bots; folded, it is its header alone. */
+  pausedOpen?: boolean
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
   purposes?: ReadonlyMap<string, string>
   /** How the list draws a row, e.g. this phone's highlight. */
@@ -113,9 +116,8 @@ function phonePurposeSnippet(
     : cut
 }
 
-function matches(row: Worktree, query: string): boolean {
-  return row.displayName.toLowerCase().includes(query)
-}
+const matches = (row: Worktree, query: string): boolean =>
+  row.displayName.toLowerCase().includes(query)
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 function placeWorkerLine(
@@ -195,12 +197,15 @@ export function drawHostBotEntries(
       continue
     }
     const { bot } = entry
-    const { workers, allLines, lines, branches } = hostBotWorkerLines({
+    // Its fold lists every worker; its status counts the reader's own work alone.
+    const othersWork = listing.othersWork?.[bot.id]
+    const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
       listing,
       homeRow: home.row,
       lineage: lineageOf(),
       drawRow: shown,
-      paused: bot.paused
+      paused: bot.paused,
+      ...(othersWork ? { others: othersWork } : {})
     })
     if (listing.hideBotCreated) {
       allLines.forEach((line) => listed.add(identity(line.row)))
@@ -209,7 +214,7 @@ export function drawHostBotEntries(
     const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
     const own = getWorktreeDotStatus(home.row)
-    const workspaceStatuses = workers.map(getWorktreeDotStatus)
+    const workspaceStatuses = statusWorkers.map(getWorktreeDotStatus)
     const preview = botPreviewFacts({
       own,
       workspaces: workspaceStatuses,
@@ -266,12 +271,12 @@ export function drawHostBotEntries(
     const workerCounts = countLiveBotWorkspaces(offline ? [] : workspaceStatuses)
     const botFacts = {
       botId: bot.id,
-      ...(chatItems ? { listsChats: true as const } : {}),
       avatar: mobileBotAvatarSource(bot),
       status,
       dot,
       foldLive: offline ? null : botFoldLiveStatus(workerCounts),
-      workspaceIds: [home.row.worktreeId, ...workers.map((worker) => worker.worktreeId)],
+      workspaceIds: [home.row.worktreeId, ...statusWorkers.map((worker) => worker.worktreeId)],
+      ...(othersWork ? { othersWork } : {}),
       ...(upNext > 0 ? { upNext } : {}),
       line: {
         chatSessionId: bot.chatSessionId ?? null,
@@ -310,8 +315,6 @@ export function drawHostBotEntries(
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
-    // As on the desktop: nothing live, asking or unread (a down host shows none), and not open.
-    const idle = botPreviewSignal(preview) === null && !botFacts.line.itemsNeedingYou
     drawn.push({
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
@@ -327,15 +330,14 @@ export function drawHostBotEntries(
         // its last read, not live.
         needs: offline
           ? { line: {}, agents: [] }
-          : { line: botFacts.line, agents: home.row.agents ?? [] },
+          : { line: botFacts.line, agents: readersRows(home.row.agents ?? [], othersWork) },
         // A down host's bots carry no live mark.
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
-        asleep:
-          (Boolean(offline) || idle) && ![drawnHome, ...lines].some((line) => line.row.isActive),
-        needsYou: preview.attention === true,
-        activityAt: activityAt([home.row, ...workers])
+        ...hostBotActivity(preview, botFacts.line, offline, [drawnHome, ...lines]),
+        // Other people's work never moves it up the list.
+        activityAt: activityAt([home.row, ...statusWorkers])
       }
     })
   }

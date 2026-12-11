@@ -41,7 +41,7 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import * as waitVerdicts from './agent-conversation-wait-verdict'
+import { finishAfterFirstVerdict } from './agent-conversation-send-wait.test-fixture'
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `orca_session_id:${CHAT}`
@@ -120,32 +120,6 @@ function resultOf<T>(response: RpcResponse): T {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call names the method whose result type it reads
   return response.result as T
-}
-
-async function finishAfterFirstVerdict(
-  startWait: () => Promise<AgentWaitResult>,
-  finish: () => void | Promise<unknown>
-): Promise<AgentWaitResult> {
-  const firstVerdict = Promise.withResolvers<void>()
-  const read = waitVerdicts.readAgentSendVerdict
-  const spy = vi
-    .spyOn(waitVerdicts, 'readAgentSendVerdict')
-    .mockImplementationOnce(async (...args) => {
-      const verdict = await read(...args)
-      // Let the wait retain the verdict and enter its long poll before the test releases it.
-      setImmediate(firstVerdict.resolve)
-      return verdict
-    })
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-  try {
-    const waiting = startWait()
-    await Promise.race([firstVerdict.promise, waiting])
-    await finish()
-    return await waiting
-  } finally {
-    vi.useRealTimers()
-    spy.mockRestore()
-  }
 }
 
 function receiptOf(response: RpcResponse): AgentSendReceipt {
@@ -497,6 +471,53 @@ it('a lost reply after admission replays once after a restart, never sending twi
   ).toHaveLength(1)
 })
 
+it('a lone /compact compacts the chat, or is refused by its command gate; /compact text stays text', async () => {
+  const { send, agentWait, rig: current } = await start()
+  const bodyOf = async (id: string) => {
+    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+    const { items } = await readTestHostJournal(current.host, CHAT)
+    return items.find((item) => item.itemId === agentJournalSubmissionKey(id))?.body
+  }
+  const sent = receiptOf(await send(REQUEST_A, '/Compact'))
+  expect(await bodyOf(sent.chat.operationId)).toMatchObject({ command: { name: 'compact' } })
+  await eventually(() => expect(current.compact).toHaveBeenCalledTimes(1))
+  current.finishCompact()
+  await current.host.flushStreamedEvents(CHAT)
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+
+  // Background tasks and no turn: the composer's gate refuses it, rather than a bare /compact row.
+  const { clientDelivery } = current.host.collaboratorsForTests()
+  vi.spyOn(clientDelivery, 'childWorkOpen').mockReturnValue(true)
+  const refused = resultOf<AgentSendResult>(await send(REQUEST_C, '/compact'))
+  expect(refused.status === 'refused' && refused.message).toMatch(/^Wait for background tasks/)
+
+  const prose = receiptOf(await send(REQUEST_B, '/compact is what I meant'))
+  expect(await bodyOf(prose.chat.operationId)).not.toHaveProperty('command')
+  expect(current.compact).toHaveBeenCalledTimes(1)
+})
+
+it('a pending /compact admitted as text replays as text after a restart', async () => {
+  const { send, restart, db, rig: current } = await start()
+  vi.spyOn(current.host.deps.agents, 'capabilities').mockReturnValue(null)
+  const realSend = current.host.send
+  vi.spyOn(current.host, 'send').mockImplementationOnce(async (caller, params) => {
+    await realSend(caller, params)
+    throw new Error('connection to the chat lost')
+  })
+  expect((await send(REQUEST_A, '/compact')).ok).toBe(false)
+  const row = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)
+  const { chat }: AgentSendReceipt = JSON.parse(row?.receipt ?? 'null')
+  vi.restoreAllMocks()
+  await restart()
+
+  expect(resultOf(await send(REQUEST_A, '/compact', { replayOnly: true }))).toMatchObject({
+    status: 'accepted',
+    receipt: { chat: { operationId: chat.operationId, fingerprint: chat.fingerprint } }
+  })
+  const { submissions } = await readTestHostJournal(current.host, CHAT)
+  expect(submissions.filter((entry) => entry.clientMessageId === chat.operationId)).toHaveLength(1)
+})
+
 it('a retry replays its receipt, refuses changed input, and sends nothing without a receipt', async () => {
   const { send, rig: current } = await start()
   const sent = receiptOf(await send(REQUEST_A, 'once'))
@@ -765,19 +786,20 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
   expect(submission?.source?.kind).toBe('user')
 
   // A receipt miss on a profile with no orchestration DB returns receipt_unavailable without opening one.
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
   const getDbSpy = vi.spyOn(runtime, 'getOrchestrationDb')
+  const getReceiptDbSpy = vi.spyOn(runtime, 'getOrchestrationDbForReceipts')
   expect(
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId: REQUEST_B, timeoutMs: 50 }))
   ).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
   // A local replay-only retry miss also does not open/create an orchestration DB.
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
   expect(await send(REQUEST_B, 'missing', { replayOnly: true })).toMatchObject({
     ok: false,
     error: { code: 'retry_not_replayable' }
   })
   // A fresh send to an unsupported terminal handle on a cold profile also opens no DB.
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
   expect(
     await dispatch(
       'agent.send',
@@ -786,6 +808,7 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
     )
   ).toMatchObject({ ok: false, error: { code: 'agent_terminal_handle' } })
   expect(getDbSpy).not.toHaveBeenCalled()
+  expect(getReceiptDbSpy).not.toHaveBeenCalled()
 })
 
 it('preserves local short-RPC connection headroom and aborts queued receipt reads on disconnect or deadline', async () => {

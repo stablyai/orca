@@ -65,6 +65,12 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
+      case 'exportHandoverState':
+      case 'importHandoverState':
+      case 'abortHandoverState':
+      case 'completeHandoverRetirement':
+      case 'rebindEndpoint':
+        throw new Error('Handover requests are answered before routing')
       case 'startHistorySeedTransfer':
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
@@ -177,12 +183,16 @@ export class DaemonRequestRouter {
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
         return {}
-      case 'listSessions':
+      case 'listSessions': {
+        const ids = request.payload?.sessionIds
+        // A malformed target lists everything: a caller filtering the reply still finds its rows.
+        const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
-          sessions: this.options.host.listSessions(),
-          liveRelays: this.options.relays.liveCount,
-          runningRelays: this.options.relays.runningCount
+          sessions: this.options.host.listSessions(targeted ? ids : undefined),
+          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
+          ...(targeted ? {} : this.options.relays.sessionCounts())
         }
+      }
       case 'shutdownIfIdle':
         return answerShutdownIfIdle(this.options, clientId, request.id)
       case 'getSnapshot':

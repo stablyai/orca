@@ -3,11 +3,8 @@ import { commanderBriefing } from './commander-briefing'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -89,9 +86,9 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     }>('orchestration.runList', {
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
-        getOptionalPositiveIntegerFlag(flags, 'limit') ??
+        getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
         (flags.has('full') ? ORCHESTRATION_RUN_PAGE_LIMIT : RUN_LIST_DEFAULT_LIMIT),
-      cursor: getOptionalStringFlag(flags, 'cursor')
+      cursor: getPresentStringFlag(flags, 'cursor')
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
@@ -120,7 +117,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-show': async ({ flags, client, json }) => {
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     const removed = flags.has('removed') || cursor !== undefined
     const result = await client.call<{
       run: {

@@ -1,0 +1,146 @@
+import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
+import { resolveConfiguredRemoteBranchName } from '../snapshot/branch-ref-snapshot-data'
+
+export type BranchNamespaceConflictScope = 'local' | 'remote'
+
+export function foldGitRefNameCase(name: string): string {
+  return name.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
+}
+
+export class BranchNamespaceConflictError extends WorktreeCreateCollisionError {
+  readonly branchName: string
+  readonly blockingBranchName: string
+  readonly conflictKind: BranchNamespaceConflictScope
+
+  constructor(
+    branchName: string,
+    blockingBranchName: string,
+    conflictKind: BranchNamespaceConflictScope = 'local'
+  ) {
+    const scope = conflictKind === 'remote' ? 'existing remote branch' : 'existing branch'
+    super(
+      `Branch "${branchName}" is blocked by ${scope} "${blockingBranchName}". Pick a different branch name.`
+    )
+    this.name = 'BranchNamespaceConflictError'
+    this.branchName = branchName
+    this.blockingBranchName = blockingBranchName
+    this.conflictKind = conflictKind
+  }
+}
+
+export function getBranchAncestorNames(branchName: string): string[] {
+  const segments = branchName.split('/')
+  const ancestors: string[] = []
+  for (let index = 1; index < segments.length; index += 1) {
+    ancestors.push(segments.slice(0, index).join('/'))
+  }
+  return ancestors
+}
+
+export function buildRemoteBranchConflictRefs(
+  remoteNames: readonly string[],
+  branchName: string,
+  allowedBaseRef: string | undefined
+): string[] {
+  const refs = new Set<string>()
+  for (const remoteName of remoteNames) {
+    const ref = `refs/remotes/${remoteName}/${branchName}`
+    if (!isSafeGitRefName(ref)) {
+      continue
+    }
+    // Matching the checkout base is allowed even when multiple remotes carry the same branch.
+    if (
+      isAllowedRemoteBaseRef(ref, allowedBaseRef) &&
+      resolveConfiguredRemoteBranchName(ref, remoteNames) === branchName
+    ) {
+      return []
+    }
+    // Prefer the longest configured remote prefix when names overlap.
+    if (
+      !isAllowedRemoteBaseRef(ref, allowedBaseRef) &&
+      resolveConfiguredRemoteBranchName(ref, remoteNames) === branchName
+    ) {
+      refs.add(ref)
+    }
+  }
+  return [...refs]
+}
+
+function isAllowedRemoteBaseRef(refName: string, allowedBaseRef: string | undefined): boolean {
+  if (!allowedBaseRef) {
+    return false
+  }
+  const normalizedAllowedRef = allowedBaseRef.startsWith('refs/remotes/')
+    ? allowedBaseRef
+    : `refs/remotes/${allowedBaseRef}`
+  return refName === normalizedAllowedRef
+}
+
+export function buildRemoteAncestorConflictRefs(
+  remoteNames: readonly string[],
+  branchName: string
+): Map<string, string> {
+  const refs = new Map<string, string>()
+  for (const ancestor of getBranchAncestorNames(branchName)) {
+    for (const remoteName of remoteNames) {
+      const ref = `refs/remotes/${remoteName}/${ancestor}`
+      if (
+        refs.has(ref) ||
+        !isSafeGitRefName(ref) ||
+        resolveConfiguredRemoteBranchName(ref, remoteNames) !== ancestor
+      ) {
+        continue
+      }
+      refs.set(ref, ancestor)
+    }
+  }
+  return refs
+}
+
+/** Replace the slash after a blocking ancestor branch with `-` to turn a D/F conflict into a sibling ref. */
+export function flattenBlockedBranchSegment(
+  branchName: string,
+  blockingBranchName: string
+): string | null {
+  const segments = branchName.split('/')
+  const blockingSegments = blockingBranchName.split('/')
+  if (segments.length <= blockingSegments.length) {
+    return null
+  }
+  const prefix = segments.slice(0, blockingSegments.length).join('/')
+  if (foldGitRefNameCase(prefix) !== foldGitRefNameCase(blockingBranchName)) {
+    return null
+  }
+  const merged = `${segments[blockingSegments.length - 1]}-${segments[blockingSegments.length]}`
+  return [
+    ...segments.slice(0, blockingSegments.length - 1),
+    merged,
+    ...segments.slice(blockingSegments.length + 1)
+  ].join('/')
+}
+
+/** Repeatedly flatten blocked ancestor slashes until the candidate is free of D/F parent conflicts. */
+export async function resolveBranchConflictOrFlatten<T extends BranchNamespaceConflictScope>(args: {
+  branchName: string
+  checkConflict: (candidateBranch: string) => Promise<T | null>
+}): Promise<{ branchName: string; conflict: T | null }> {
+  let candidate = args.branchName
+  const seen = new Set<string>([candidate])
+  for (;;) {
+    try {
+      const conflict = await args.checkConflict(candidate)
+      return { branchName: candidate, conflict }
+    } catch (error) {
+      if (!(error instanceof BranchNamespaceConflictError)) {
+        throw error
+      }
+      const flattened = flattenBlockedBranchSegment(candidate, error.blockingBranchName)
+      if (!flattened || seen.has(flattened)) {
+        throw error
+      }
+      seen.add(flattened)
+      candidate = flattened
+    }
+  }
+}

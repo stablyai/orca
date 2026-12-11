@@ -18,6 +18,7 @@ function requireCommanderOwner(context: RpcContext): void {
 export const COMMANDER_CHAT_OPEN = defineMethod({
   name: 'commanderChat.open',
   permission: 'workspace',
+  share: 'not-shared',
   params: null,
   handler: async (_params, context) => {
     requireCommanderOwner(context)
@@ -39,6 +40,7 @@ export const COMMANDER_CHAT_OPEN = defineMethod({
 export const COMMANDER_CHAT_RECENT = defineMethod({
   name: 'commanderChat.recent',
   permission: 'workspace',
+  share: 'not-shared',
   params: null,
   handler: async (_params, context) => {
     requireCommanderOwner(context)

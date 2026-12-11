@@ -40,12 +40,15 @@ export function useWorktreeCardReviewDetails({
       : null
     : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
-  // Why: project groups gate folder workspaces, so folder paths stay hidden from identity surfaces until that capability exists.
-  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
-  const folderPathIdentityDisplay =
-    isFolder && hasProjectGroups && worktree.path.trim().length > 0 ? worktree.path : undefined
-  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const hasPathIdentityEnabled = cardProps.includes('branch')
+  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
+  // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
+  // cards that never showed it keep hiding it until someone turns that row on.
+  const folderPathIdentityDisplay =
+    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+      ? worktree.path
+      : undefined
+  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)

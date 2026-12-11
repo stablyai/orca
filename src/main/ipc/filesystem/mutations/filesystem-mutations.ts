@@ -1,7 +1,8 @@
 import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { constants } from 'node:fs'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { copyFile } from '../../../filesystem/asar-transparent-fs'
 import { basename, dirname } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -10,16 +11,19 @@ import {
   resolveLocalRequestPath
 } from '../access/local-file-access-resolution'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import {
+  FileWriteRefusedError,
+  type LocalFileRenameResult
+} from '../../../../shared/file-write/file-write-disk-precondition'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveLocalDroppedPathsForAgent } from './dropped-path-resolution'
 import type { SshMutationExpectation } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { assertSshMutationExpectation } from '../../../ssh/connection/authority/ssh-connection-generation'
 import { renameLocalPathSerializedByDestination } from '../../../filesystem/destination-serialized-local-rename'
 import {
-  assertNotExists,
+  createLocalDir,
   createLocalFile
 } from '../../../filesystem/local-file-io/filesystem-create-path'
-import { assertWindowsUsableNewPath } from '../../../filesystem/windows-entry-name'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -79,9 +83,7 @@ export function registerFilesystemMutationHandlers(
         throw new SshHostNotServedError(args.connectionId)
       }
       const dirPath = windowsFsPath(await resolveDesktopAuthorizedPath(args.dirPath, store))
-      await assertNotExists(dirPath)
-      await assertWindowsUsableNewPath(dirPath)
-      await mkdir(dirPath, { recursive: true })
+      await createLocalDir(dirPath)
     }
   )
 
@@ -96,7 +98,7 @@ export function registerFilesystemMutationHandlers(
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ): Promise<void> => {
+    ): Promise<LocalFileRenameResult> => {
       assertSshMutationExpectation(
         args.connectionId,
         args.expectedSshTargetId,
@@ -113,7 +115,14 @@ export function registerFilesystemMutationHandlers(
         args.access,
         store
       )
-      await renameLocalPathSerializedByDestination(from, to)
+      try {
+        await renameLocalPathSerializedByDestination(from, to)
+      } catch (error) {
+        if (error instanceof FileWriteRefusedError) {
+          return { ok: false, message: error.message }
+        }
+        throw error
+      }
     }
   )
 

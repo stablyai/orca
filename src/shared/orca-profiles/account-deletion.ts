@@ -29,7 +29,6 @@ export type AccountDeletionStartResult =
   | { status: 'deleting' }
   | { status: 'started_with_problem' }
   | { status: 'blocked'; blockerReason?: AccountDeletionBlockerReason | null }
-  | { status: 'cancelled' }
   | { status: 'failed'; error: string; errorCode?: string }
 
 /** UI gate only: the server enforces eligibility on GET/POST /v1/desktop/account/deletion. */

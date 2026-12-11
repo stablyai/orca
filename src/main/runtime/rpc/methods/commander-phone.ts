@@ -37,6 +37,7 @@ export const COMMANDER_PHONE_METHODS = [
   defineMethod({
     name: 'commanderPhone.recurringAnswers',
     permission: 'workspace',
+    share: 'not-shared',
     params: CommanderPhoneRecurringAnswersParams,
     handler: async ({ account, change }, ctx) => {
       requirePairedPhone(ctx)
@@ -50,6 +51,7 @@ export const COMMANDER_PHONE_METHODS = [
   defineMethod({
     name: 'commanderPhone.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, ctx) => {
       requirePairedPhone(ctx)
@@ -59,6 +61,7 @@ export const COMMANDER_PHONE_METHODS = [
   defineMethod({
     name: 'commanderPhone.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: CommanderPhoneListParams,
     handler: async ({ account, after, projectId, includeDeleted, handoffsOnly, q, order }, ctx) => {
       requirePairedPhone(ctx)
@@ -89,6 +92,7 @@ export const COMMANDER_PHONE_METHODS = [
   defineMethod({
     name: 'commanderPhone.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: CommanderPhoneReadParams,
     handler: async ({ account, pageId, beforeVersion, version }, ctx) => {
       requirePairedPhone(ctx)
@@ -117,6 +121,7 @@ export const COMMANDER_PHONE_METHODS = [
   defineMethod({
     name: 'commanderPhone.save',
     permission: 'workspace',
+    share: 'not-shared',
     params: CommanderPhoneSaveParams,
     handler: async ({ account, write }, ctx) => {
       requirePairedPhone(ctx)

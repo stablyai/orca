@@ -13,6 +13,7 @@ export const projectStages = [
   'needs-you',
   'working',
   'done',
+  'failed',
   'idle',
   'interrupted',
   'last-seen'
@@ -61,7 +62,15 @@ export function commanderProjects(
           name: name || repoId,
           live: host.live && executionHostId === 'local',
           rows: [],
-          counts: { 'needs-you': 0, working: 0, done: 0, idle: 0, interrupted: 0, 'last-seen': 0 }
+          counts: {
+            'needs-you': 0,
+            working: 0,
+            done: 0,
+            failed: 0,
+            idle: 0,
+            interrupted: 0,
+            'last-seen': 0
+          }
         }
         projects.set(key, project)
       }

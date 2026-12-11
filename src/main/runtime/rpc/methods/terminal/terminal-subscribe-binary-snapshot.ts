@@ -50,7 +50,7 @@ async function publishSnapshot(
   } = args
   const { signal } = registration
   if (isMobile && clientId) {
-    await registration.addMobilePresence(ptyId, clientId, params.viewport)
+    await registration.addMobilePresence(ptyId, clientId, params.viewport, params.intent)
   } else if (clientId && params.viewport) {
     // Subscribe observes geometry; only explicit activity/claim may suppress the host.
     state.registeredRemoteDesktopDriver = true

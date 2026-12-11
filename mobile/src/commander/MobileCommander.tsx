@@ -6,7 +6,7 @@ import { FlatList, Pressable, Text, View } from 'react-native'
 import { agentListPreview } from '../agents/agent-list-row-text'
 import { agentStatusGroup, rowNeedsYou } from '../agents/agent-list-rows'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
-import { MobileHomeTabHeader } from '../home/tabs/MobileHomeTabHeader'
+import { NavBar } from '../components/nav-bar/NavBar'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -39,7 +39,7 @@ export function MobileCommander({
       fallback={() => (panel === 'overview' ? onExit() : setPanel('overview'))}
     >
       <View style={styles.fill}>
-        <MobileHomeTabHeader title={t('commander.title', 'Commander Center')} />
+        <NavBar grouped title={t('commander.title', 'Commander Center')} />
         {active && <CommanderTalkButton data={data} hostScoped={hostScoped} />}
         <View style={styles.segments}>
           <Segment
@@ -127,6 +127,7 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
     working: t('agents.sections.working', 'Working'),
     done: t('agents.sections.done', 'Done'),
+    failed: t('agents.sections.failed', 'Failed'),
     idle: agentStateLabel('idle', t),
     interrupted: agentStateLabel('interrupted', t),
     'last-seen': t('commander.lastSeen', 'Last known')
@@ -135,6 +136,7 @@ export function CommanderOverview({ data, handlers, hostScoped, active }: Comman
     'needs-you': colors.agentQuestion,
     working: colors.statusGreen,
     done: colors.accentBlue,
+    failed: colors.statusRed,
     idle: colors.textMuted,
     interrupted: colors.statusAmber,
     'last-seen': colors.inputBorder

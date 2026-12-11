@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import {
   decideWorkerStartMode,
-  downgradeWorkerStartModeForHost
+  downgradeWorkerStartModeForHost,
+  resolveWorkerStartModeOnHost
 } from '../../structured-workers/orchestration-worker-start-mode'
 import { BotItemsStore } from '../../../../../../bots/bot-items-store'
 import {
@@ -18,7 +19,7 @@ describe('a chat-lineage worker start', () => {
   it('never picks a terminal for an agent whose chat can run here, whatever the settings say', () => {
     const agents = STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent)
     expect(agents.length).toBeGreaterThan(20)
-    for (const agent of agents.filter((name) => name !== 'hermes')) {
+    for (const agent of agents) {
       const settings = { ...TERMINAL_SETTINGS, nativeChatProviders: { [agent]: false } }
       expect(decideWorkerStartMode({ params: { agent }, settings, chatLineage: true }).mode).toBe(
         'structured'
@@ -36,12 +37,6 @@ describe('a chat-lineage worker start', () => {
     })
     expect(reused).toMatchObject({ mode: 'terminal', reason: 'reused_terminal' })
     expect(reused.detail).toContain(lead)
-    const hermes = decideWorkerStartMode({
-      params: { agent: 'hermes' },
-      settings: TERMINAL_SETTINGS,
-      chatLineage: true
-    })
-    expect(hermes).toMatchObject({ mode: 'terminal', reason: 'chat_cannot_run_orca_commands' })
     const chosen = decideWorkerStartMode({
       params: { agent: 'codex' },
       settings: TERMINAL_SETTINGS,
@@ -50,6 +45,42 @@ describe('a chat-lineage worker start', () => {
     const wsl = downgradeWorkerStartModeForHost(chosen, { supported: false, reason: 'wsl' })
     expect(wsl).toMatchObject({ mode: 'terminal', reason: 'wsl_execution_runtime' })
     expect(wsl.detail).toContain(lead)
+  })
+
+  it("starts a terminal where the agent's chat couldn't run Orca commands as itself", async () => {
+    const gap =
+      "Orca's agent status hooks for Hermes are off in the Hermes profile its chats run in"
+    const getStructuredAgentSessionCreateSupport = vi.fn(
+      async (_place: unknown, _agent: unknown, options?: { requireChatToolIdentity?: boolean }) =>
+        options?.requireChatToolIdentity
+          ? { supported: false, chatToolIdentityGap: gap }
+          : { supported: true }
+    )
+    const runtime = { getStructuredAgentSessionCreateSupport }
+    const place = { worktreeId: 'bot-home' }
+    const lineage = decideWorkerStartMode({
+      params: { agent: 'hermes' },
+      settings: TERMINAL_SETTINGS,
+      chatLineage: true
+    })
+    const fallback = await resolveWorkerStartModeOnHost(runtime, lineage, place, 'hermes')
+    expect(fallback).toMatchObject({ mode: 'terminal', reason: 'chat_cannot_run_orca_commands' })
+    expect(fallback.detail).toBe(
+      `Workers started from a persistent agent's home, and their workers, run as structured chat sessions, but ${gap}, so its chats here can't run Orca commands as themselves; started a terminal agent worker instead.`
+    )
+    // A chat the settings chose keeps the check it had.
+    const chosen = decideWorkerStartMode({
+      params: { agent: 'hermes' },
+      settings: { ...TERMINAL_SETTINGS, nativeChatProviders: { hermes: true } }
+    })
+    await expect(resolveWorkerStartModeOnHost(runtime, chosen, place, 'hermes')).resolves.toBe(
+      chosen
+    )
+    expect(getStructuredAgentSessionCreateSupport).toHaveBeenLastCalledWith(
+      'id:bot-home',
+      'hermes',
+      { requireInstalledChatProgram: true, requireChatToolIdentity: false }
+    )
   })
 })
 

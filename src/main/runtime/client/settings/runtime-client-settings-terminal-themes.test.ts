@@ -48,7 +48,7 @@ describe('host terminal theme settings over settings.get / settings.update', () 
   it('accepts, persists, and live-notifies mobile terminal theme subscribers', async () => {
     const { store, controller } = createHeadlessSettingsHarness()
     const onPaletteChanged = vi.fn()
-    const readMobileTheme = hostMobileTerminalTheme(store, onPaletteChanged)
+    const readMobileTheme = hostMobileTerminalTheme(store, onPaletteChanged).read
 
     expect(controller.get()).toMatchObject({
       terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,

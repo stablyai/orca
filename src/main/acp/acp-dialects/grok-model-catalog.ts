@@ -28,7 +28,7 @@ const effortEntrySchema = lazyZodSchema(() =>
       value: z.string().min(1),
       id: z.string().min(1).optional(),
       label: z.string().min(1).optional(),
-      description: z.string().optional(),
+      description: z.string().nullish(),
       default: z.boolean().optional()
     })
   ])

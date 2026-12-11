@@ -8,14 +8,14 @@ import { useAppStore } from '@/store/index'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
-import {
-  isMacOs,
-  type resolveWindowsPowerShellImplementationSetting
-} from '../model/use-tab-bar-runtime-model'
+import { isMacOs } from '../model/use-tab-bar-runtime-model'
+import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarProps } from '../tab-bar-props'
-import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
 import { TabBarCreateRow } from './TabBarCreateRow'
-import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
+import {
+  NEW_TAB_MENU_LAYOUT_SETTING,
+  type NewTabMenuSurface
+} from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
   CREATE_ROW_MOBILE_EMULATOR_ID,
   CREATE_ROW_TERMINAL_ID,
@@ -26,14 +26,16 @@ const ICON_CLASS = 'size-4'
 
 export type TabBarStaticCreateMenuActions = Pick<
   TabBarProps,
-  | 'newTabMenuSurface'
   | 'onNewTerminalTab'
   | 'onNewTerminalWithShell'
   | 'onNewBrowserTab'
   | 'onNewSimulatorTab'
   | 'onNewFileTab'
   | 'onOpenFileTab'
->
+> & {
+  /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
+  newTabMenuSurface?: NewTabMenuSurface
+}
 
 export function TabBarStaticCreateMenu({
   groupId,
@@ -45,8 +47,7 @@ export function TabBarStaticCreateMenu({
   showMobileEmulatorIntroCallout,
   props,
   windowsShellEntries,
-  defaultWindowsPowerShellImplementation,
-  pwshAvailable,
+  shellLaunchTarget,
   queueNewActiveTerminalFocusAfterNewTabMenuClose
 }: {
   props: TabBarStaticCreateMenuActions
@@ -58,10 +59,7 @@ export function TabBarStaticCreateMenu({
   workspaceHasSimulatorTab: boolean
   showMobileEmulatorIntroCallout: boolean
   windowsShellEntries: WindowsShellMenuEntry[] | undefined
-  defaultWindowsPowerShellImplementation: ReturnType<
-    typeof resolveWindowsPowerShellImplementationSetting
-  >
-  pwshAvailable: boolean
+  shellLaunchTarget: TabBarCreateMenuController['shellLaunchTarget']
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
 }): React.ReactNode {
   const t = useTranslate()
@@ -75,7 +73,9 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
-  const simulatorAvailable = !terminalOnly && mobileEmulatorEnabled && mobileEmulatorCreationEnabled
+  // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
+  const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
+  const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
 
   const terminalItems: TabBarCreateRowItem[] =
     windowsShellEntries && onNewTerminalWithShell
@@ -87,15 +87,8 @@ export function TabBarStaticCreateMenu({
           icon: <ShellIcon shell={entry.shell} size={16} />,
           actionId: index === 0 ? 'tab.newTerminal' : undefined,
           run: () => {
-            // Why: menu models shell categories not executables; preserve the user's chosen PowerShell 7+ over inbox powershell.exe.
             queueNewActiveTerminalFocusAfterNewTabMenuClose()
-            onNewTerminalWithShell(
-              resolveWindowsShellLaunchTarget(
-                entry.shell,
-                defaultWindowsPowerShellImplementation,
-                pwshAvailable
-              )
-            )
+            onNewTerminalWithShell(shellLaunchTarget(entry.shell))
           }
         }))
       : [
@@ -177,10 +170,7 @@ export function TabBarStaticCreateMenu({
           }
         ]
       : // Only surfaces that can host an emulator offer turning it back on.
-        newTabMenuSurface === 'tab-bar' &&
-          !terminalOnly &&
-          !mobileEmulatorEnabled &&
-          mobileEmulatorCreationEnabled
+        newTabMenuSurface === 'tab-bar' && emulatorOffered && !mobileEmulatorEnabled
         ? [
             {
               // Why: the customizer is where people look for a missing icon, so it can turn the feature back on.

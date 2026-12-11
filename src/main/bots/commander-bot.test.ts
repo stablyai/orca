@@ -58,7 +58,7 @@ describe('designated Commander bot', () => {
     })
     expect(second.id).toBe(first.id)
     await bots.update(first.id, { name: 'Fleet coordinator' })
-    await bots.setChatSession(first.id, 'saved-conversation')
+    await bots.setHome(first.id, 'owner', { sessionId: 'saved-conversation', agent: 'codex' })
     store.flush()
     await closeTestStores()
     store = createStore()
