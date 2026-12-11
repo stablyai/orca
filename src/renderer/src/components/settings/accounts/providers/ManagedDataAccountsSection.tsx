@@ -20,7 +20,11 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { AccountCard } from '../account-card'
 import { AccountRowActionButton, SavedAccountList } from '../provider-account-list'
 
-type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
+type Snapshot = {
+  opencode?: ManagedDataAccountsState
+  devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
+}
 
 export function ManagedDataAccountsSection({
   provider,
@@ -94,7 +98,9 @@ export function ManagedDataAccountsSection({
       title={
         provider === 'opencode'
           ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
-          : t('auto.lib.agent.catalog.fc80296033', 'Devin')
+          : provider === 'mistral-vibe'
+            ? t('auto.lib.agent.catalog.mistralVibe', 'Mistral Vibe')
+            : t('auto.lib.agent.catalog.fc80296033', 'Devin')
       }
       description={t(
         'accounts.managedData.description',

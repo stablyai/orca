@@ -4,11 +4,9 @@ import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import type {
-  ManagedDataAccountProvider,
-  ManagedDataAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
+import { MANAGED_DATA_ACCOUNT_PROVIDERS, type ManagedDataAccountProvider, type ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
+import { mistralVibeAccountEnvironment } from './mistral-vibe-key'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
 import {
   captureManagedDataAccountOriginalEnvironment,
@@ -51,7 +49,7 @@ export class ManagedDataAccountService {
       removeDirectory
     )
     if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin'] as const) {
+      for (const provider of MANAGED_DATA_ACCOUNT_PROVIDERS) {
         void this.mutate(async () => {
           const registered = new Set(this.list(provider).accounts.map((account) => account.id))
           await this.profileRemoval.retry(provider, registered)
@@ -225,6 +223,8 @@ export class ManagedDataAccountService {
     state = this.list(provider)
   ): Record<string, string> {
     const { directory } = this.requireAccount(provider, accountId, state)
+    // Vibe keeps its whole home under VIBE_HOME; the account key is pinned so an inherited one cannot win.
+    if (provider === 'mistral-vibe') { return mistralVibeAccountEnvironment(directory) }
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),

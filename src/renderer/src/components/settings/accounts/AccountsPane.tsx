@@ -301,7 +301,7 @@ export function AccountsPane({
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
-  const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const managedDataShown = !searchQuery || /opencode|devin|mistral|vibe|account/i.test(searchQuery)
   const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
@@ -310,6 +310,7 @@ export function AccountsPane({
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const devinKey = `devin:${accountOwnerKey}`
+  const mistralVibeKey = `mistral-vibe:${accountOwnerKey}`
   const visibleSections = [
     automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
       <AutomaticAccountSwitchingSetting
@@ -364,6 +365,13 @@ export function AccountsPane({
     matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
     managedDataShown ? (
       <ManagedDataAccountsSection key={devinKey} provider="devin" target={accountOwner} />
+    ) : null,
+    managedDataShown ? (
+      <ManagedDataAccountsSection
+        key={mistralVibeKey}
+        provider="mistral-vibe"
+        target={accountOwner}
+      />
     ) : null,
     ...renderAccountsUsageSections({
       searchQuery,

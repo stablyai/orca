@@ -9,6 +9,9 @@ const OPENCODE_ACCOUNT_STORE =
 const DEVIN_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]devin[\\/]([0-9a-f-]{36})[\\/]data[\\/]devin[\\/]cli[\\/]/i
 
+const MISTRAL_VIBE_ACCOUNT_STORE =
+  /[\\/]managed-data-accounts[\\/]mistral-vibe[\\/]([0-9a-f-]{36})[\\/]data[\\/]/i
+
 /** A resume must target the store holding the row, not the currently selected account. */
 export function managedDataAccountResumeEnv(session: {
   agent: string
@@ -19,7 +22,9 @@ export function managedDataAccountResumeEnv(session: {
       ? DEVIN_ACCOUNT_STORE
       : session.agent === 'opencode' || session.agent === 'opencode2'
         ? OPENCODE_ACCOUNT_STORE
-        : null
+        : session.agent === 'mistral-vibe' || session.agent === 'vibe'
+          ? MISTRAL_VIBE_ACCOUNT_STORE
+          : null
   if (!store || !session.filePath) {
     return {}
   }

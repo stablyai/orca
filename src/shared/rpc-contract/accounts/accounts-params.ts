@@ -4,10 +4,11 @@ import {
   CLAUDE_RESET_GRANT_ID_REGEX,
   CLAUDE_RESET_REQUEST_ID_REGEX
 } from '../../agent-usage/rate-limits/claude-reset-grants'
+import { MANAGED_DATA_ACCOUNT_PROVIDERS } from '../../agent-accounts/managed-account-types'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
-    provider: z.enum(['opencode', 'devin'])
+    provider: z.enum(MANAGED_DATA_ACCOUNT_PROVIDERS)
   })
 )
 export const AddDataAccountParams = lazyZodSchema(() =>

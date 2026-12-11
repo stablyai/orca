@@ -1,5 +1,5 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
@@ -140,12 +140,9 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-    if (!hasAppEnvironment()) {
-      return {}
-    }
-    const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin' | 'mistral-vibe'> {
+    // Per-provider isolation: one unreadable registry must not hide the others' accounts.
+    return readStreamDataAccountsSnapshot()
   }
 
   addDataFromHome(

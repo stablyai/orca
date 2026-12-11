@@ -23,7 +23,7 @@ export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'Update or restart this Orca host to manage OpenCode and Devin accounts.'
+      'Update or restart this Orca host to manage OpenCode, Devin and Mistral Vibe accounts.'
     )
   }
 }
@@ -78,7 +78,7 @@ export async function addDataAccount(
     async () => {
       const dataHome = join(directory, 'data')
       await login(
-        provider,
+        provider === 'mistral-vibe' ? 'vibe' : provider,
         provider === 'opencode'
           ? [
               'auth',
@@ -87,7 +87,9 @@ export async function addDataAccount(
               ...loginOptions,
               '--standalone'
             ]
-          : ['auth', 'login', '--force-manual-token-flow'],
+          : provider === 'devin'
+            ? ['auth', 'login', '--force-manual-token-flow']
+            : ['--setup'],
         {
           XDG_DATA_HOME: dataHome,
           XDG_CONFIG_HOME: join(directory, 'config'),
@@ -99,7 +101,9 @@ export async function addDataAccount(
                 OPENCODE_AUTH_CONTENT: '',
                 OPENCODE_DB: 'opencode.db'
               }
-            : {})
+            : {}),
+          // Vibe keeps its whole home (auth included) under VIBE_HOME.
+          ...(provider === 'mistral-vibe' ? { VIBE_HOME: dataHome } : {})
         },
         ctx.json,
         session
@@ -162,10 +166,10 @@ function readOpenCodeLoginOptions(
   ]
 }
 
-export async function listDataAccounts(ctx: HandlerContext, provider: unknown): Promise<void> {
-  if (provider !== 'opencode' && provider !== 'devin') {
-    throw new RuntimeClientError('invalid_argument', 'Use --agent opencode or --agent devin.')
-  }
+export async function listDataAccounts(
+  ctx: HandlerContext,
+  provider: ManagedDataAccountProvider
+): Promise<void> {
   await assertDataAccountsSupported(ctx)
   const result =
     await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
@@ -179,6 +183,17 @@ export async function listDataAccounts(ctx: HandlerContext, provider: unknown): 
         'Managed accounts are unavailable on this host.'
       )
     }
-    return formatDataAccounts(provider, state)
+    return formatDataAccounts(dataAccountProviderLabel(provider), state)
   })
+}
+
+export function dataAccountProviderLabel(provider: ManagedDataAccountProvider): string {
+  switch (provider) {
+    case 'opencode':
+      return 'OpenCode'
+    case 'devin':
+      return 'Devin'
+    case 'mistral-vibe':
+      return 'Mistral Vibe'
+  }
 }
