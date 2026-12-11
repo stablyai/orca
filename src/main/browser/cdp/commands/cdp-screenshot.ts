@@ -11,6 +11,7 @@ import {
   readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
 import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
+import { runSerializedClippedCapture } from './cdp-clipped-capture-queue'
 import { withTimeout } from './cdp-command-timeout'
 
 export { withTimeout }
@@ -126,7 +127,7 @@ export function captureUntilDrawn(
       }
       settled = true
       clearTimeout(deadline)
-      probes.forEach(clearTimeout)
+      clearProbes()
       settle()
     }
     const checkAccess = (): boolean => {
@@ -166,36 +167,36 @@ export function captureUntilDrawn(
     }
     const deadline = setTimeout(() => finish(() => resolve(null)), timeoutMs)
     let probes: NodeJS.Timeout[] = []
-    let captureSent = false
-    const sendCapture = (): void => {
-      if (captureSent || settled) {
-        return
-      }
-      captureSent = true
-      send(params)?.then(
-        (result) => finish(() => resolve(result?.data ? { data: result.data } : null)),
-        (error: unknown) =>
-          finish(() => reject(error instanceof Error ? error : new Error(String(error))))
-      )
+    const clearProbes = (): void => {
+      probes.forEach(clearTimeout)
+      probes = []
     }
+    const onCaptureResult = (result: { data?: string } | undefined): void =>
+      finish(() => resolve(result?.data ? { data: result.data } : null))
+    const onCaptureError = (error: unknown): void =>
+      finish(() => reject(error instanceof Error ? error : new Error(String(error))))
     if (params.clip || params.captureBeyondViewport) {
-      // Prime the guest compositor at the same clip (still cheap jpeg q=1, replacing the unclipped
-      // probe) so CopyFromSurface does not read a stale y=0 frame, and wait for it to settle so two
-      // clipped captures never overlap. Only nudge an undrawn page before the real capture starts.
-      probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
-        setTimeout(() => {
-          if (!settled && checkAccess() && !captureSent) {
-            tryInvalidateGuest(webContents)
-          }
-        }, offsetMs)
-      )
-      const clipProbeParams = { ...params, format: 'jpeg', quality: 1 }
-      send(clipProbeParams)?.then(sendCapture, sendCapture)
+      // Prime at the same clip so CopyFromSurface does not read a stale y=0 frame, and serialize
+      // per WebContents until each native capture settles so two clipped captures never overlap.
+      runSerializedClippedCapture({
+        target: webContents,
+        isSettled: () => settled,
+        sendProbe: () => send({ ...params, format: 'jpeg', quality: 1 }),
+        sendCapture: () => send(params),
+        onProbeStarted: () => {
+          probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
+            setTimeout(() => !settled && checkAccess() && tryInvalidateGuest(webContents), offsetMs)
+          )
+        },
+        onCaptureStarted: clearProbes,
+        onResult: onCaptureResult,
+        onError: onCaptureError
+      })
     } else {
       probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
         setTimeout(() => send(FRAME_PROBE_PARAMS)?.catch(() => {}), offsetMs)
       )
-      sendCapture()
+      send(params)?.then(onCaptureResult, onCaptureError)
     }
   })
 }
@@ -208,12 +209,8 @@ function readHostWindowDipSize(webContents: WebContents): WindowDipSize | null {
     if (!window || window.isDestroyed()) {
       return null
     }
-    const [width, height] = window.isMinimized()
-      ? (() => {
-          const bounds = window.getNormalBounds()
-          return [bounds.width, bounds.height]
-        })()
-      : window.getContentSize()
+    const normal = window.isMinimized() ? window.getNormalBounds() : null
+    const [width, height] = normal ? [normal.width, normal.height] : window.getContentSize()
     if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
       return null
     }
@@ -242,11 +239,8 @@ export async function measureCaptureViewport(
     returnByValue: true
   }).catch(() => null)
   const ratio = isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.value : null
-  return readCaptureViewport(
-    metrics,
-    typeof ratio === 'number' ? ratio : null,
-    readHostWindowDipSize(webContents)
-  )
+  const hostDip = readHostWindowDipSize(webContents)
+  return readCaptureViewport(metrics, typeof ratio === 'number' ? ratio : null, hostDip)
 }
 
 export type OversizedViewportCapture = (
@@ -272,20 +266,15 @@ export async function captureScreenshot(
   }
 
   const screenshotParams: Record<string, unknown> = {}
-  if (params?.format) {
-    screenshotParams.format = params.format
+  for (const key of ['format', 'quality', 'clip'] as const) {
+    if (params?.[key]) {
+      screenshotParams[key] = params[key]
+    }
   }
-  if (params?.quality) {
-    screenshotParams.quality = params.quality
-  }
-  if (params?.clip) {
-    screenshotParams.clip = params.clip
-  }
-  if (params?.captureBeyondViewport != null) {
-    screenshotParams.captureBeyondViewport = params.captureBeyondViewport
-  }
-  if (params?.fromSurface != null) {
-    screenshotParams.fromSurface = params.fromSurface
+  for (const key of ['captureBeyondViewport', 'fromSurface'] as const) {
+    if (params?.[key] != null) {
+      screenshotParams[key] = params[key]
+    }
   }
 
   const release = holdPaint()
@@ -295,18 +284,25 @@ export async function captureScreenshot(
       const viewport = await measureCaptureViewport(webContents, OPTIONAL_MEASURE_TIMEOUT_MS).catch(
         () => null
       )
-      if (viewport?.viewportExceedsSurface && captureOversizedViewport) {
+      const fmt = screenshotParams.format
+      const tiledFormat =
+        fmt === undefined || fmt === 'png' ? 'png' : fmt === 'jpeg' ? 'jpeg' : null
+      if (
+        tiledFormat &&
+        screenshotParams.fromSurface !== false &&
+        viewport?.viewportExceedsSurface &&
+        captureOversizedViewport
+      ) {
         // Tile an oversized viewport at native density so pixels stay sharp without GPU wrap-around.
-        const format = screenshotParams.format === 'jpeg' ? 'jpeg' : 'png'
         const quality = normalizeQuality(screenshotParams.quality)
-        const result = await captureOversizedViewport(
+        const tiled = await captureOversizedViewport(
           webContents,
           viewport,
-          format,
+          tiledFormat,
           quality,
           holdPaint
         )
-        return { data: result.data }
+        return { data: tiled.data }
       }
       if (viewport?.emulatedDensity) {
         // Chromium copies an emulated ratio's full pixel count from the smaller drawn surface and tiles it.
