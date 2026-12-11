@@ -1,5 +1,5 @@
 import { isTuiAgent } from '../catalog/tui-agent-config'
-import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
+import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-options-guard'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
 

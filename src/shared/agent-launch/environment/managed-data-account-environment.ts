@@ -1,15 +1,49 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+type ManagedDataAccountOriginalEnvironment = {
+  XDG_DATA_HOME: string | null
+  XDG_STATE_HOME: string | null
+  OPENCODE_AUTH_CONTENT: string | null
+  OPENCODE_DB: string | null
+  inlineAuthReference?: string
+}
 
-const originalEnvironment = lazyZodSchema(() =>
-  z.object({
-    XDG_DATA_HOME: z.string().nullable(),
-    XDG_STATE_HOME: z.string().nullable(),
-    OPENCODE_AUTH_CONTENT: z.string().nullable(),
-    OPENCODE_DB: z.string().nullable(),
-    inlineAuthReference: z.uuid().optional()
-  })
-)
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string'
+}
+
+function parseOriginalEnvironment(value: unknown): ManagedDataAccountOriginalEnvironment | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const { XDG_DATA_HOME, XDG_STATE_HOME, OPENCODE_AUTH_CONTENT, OPENCODE_DB, inlineAuthReference } =
+    value
+  if (
+    !isStringOrNull(XDG_DATA_HOME) ||
+    !isStringOrNull(XDG_STATE_HOME) ||
+    !isStringOrNull(OPENCODE_AUTH_CONTENT) ||
+    !isStringOrNull(OPENCODE_DB)
+  ) {
+    return null
+  }
+  if (
+    inlineAuthReference !== undefined &&
+    (typeof inlineAuthReference !== 'string' || !UUID_PATTERN.test(inlineAuthReference))
+  ) {
+    return null
+  }
+  return {
+    XDG_DATA_HOME,
+    XDG_STATE_HOME,
+    OPENCODE_AUTH_CONTENT,
+    OPENCODE_DB,
+    ...(inlineAuthReference !== undefined ? { inlineAuthReference } : {})
+  }
+}
 const ORIGINAL_ENV = 'ORCA_DATA_ACCOUNT_ORIGINAL_ENV'
 export const MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS = [
   'XDG_DATA_HOME',
@@ -48,11 +82,11 @@ export function restoreManagedDataAccountEnvironment(
   if (provider !== undefined && provider !== 'opencode' && provider !== 'devin') {
     return
   }
-  let original: z.infer<typeof originalEnvironment> | undefined
+  let original: ManagedDataAccountOriginalEnvironment | undefined
   try {
-    const parsed = originalEnvironment.safeParse(JSON.parse(environment[ORIGINAL_ENV] ?? 'null'))
-    if (restoreOriginal && parsed.success) {
-      original = parsed.data
+    const parsed = parseOriginalEnvironment(JSON.parse(environment[ORIGINAL_ENV] ?? 'null'))
+    if (restoreOriginal && parsed) {
+      original = parsed
     }
   } catch {
     // Older panes have no baseline snapshot; strip only their owned overrides.
