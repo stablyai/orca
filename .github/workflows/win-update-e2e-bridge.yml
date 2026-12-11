@@ -850,7 +850,7 @@ jobs:
             throw "Embedded uninstaller receipt mismatch: $actualUSha !== $expectedUSha"
           }
 
-          $7za = (node config/scripts/desktop-distribution/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+          $7za = (node config/scripts/archives/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
           $extractDir = Join-Path $work 'pre-submit-extracted'
           New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
           & $7za x 'dist/orca-windows-setup.exe' "-o$extractDir" -y | Out-Null
