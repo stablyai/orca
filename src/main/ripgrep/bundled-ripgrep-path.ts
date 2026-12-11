@@ -6,7 +6,6 @@ import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot
 } from '../worker-threads/worker-thread-entry-path'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   BUNDLED_RIPGREP_PACKAGE_BIN_DIR,
   BUNDLED_RIPGREP_RESOURCE_DIR,
@@ -86,10 +85,9 @@ export function resolveBundledRipgrepPath(platform: BundledRipgrepPlatform): str
   return resolvedPaths.get(platform) ?? null
 }
 
-/** Use bundled host rg, or Linux rg for WSL; PATH fallback is dev/test only. */
-export function bundledRipgrepCommand(options: { wsl?: boolean } = {}): string {
-  const os = options.wsl ? 'linux' : process.platform
-  const platform = toBundledRipgrepPlatform(os, process.arch)
+/** Use bundled host rg; PATH fallback is dev/test only. */
+export function bundledRipgrepCommand(): string {
+  const platform = toBundledRipgrepPlatform(process.platform, process.arch)
   const resolved = platform ? resolveBundledRipgrepPath(platform) : null
   if (resolved) {
     return resolved
@@ -98,19 +96,9 @@ export function bundledRipgrepCommand(options: { wsl?: boolean } = {}): string {
     return PATH_RIPGREP_COMMAND
   }
   // Even unsupported/missing packaged builds must use an expected absolute path: bare rg lets Windows execute checkout-local rg.exe.
-  return candidatePaths(platform ?? `${os}-${process.arch}`)[0] ?? PATH_RIPGREP_COMMAND
-}
-
-/** Guest uname selects Linux rg architecture, which can differ from Windows Orca; wslpath honors custom automount roots.
- * Inaccessible installs follow missing-tool handling. */
-export function bundledRipgrepWslSpawnOptions(command: string): { wslShellCommand?: string } {
-  const ripgrepRoot = command.replace(/[\\/][^\\/]+[\\/][^\\/]+$/, '')
-  if (command === PATH_RIPGREP_COMMAND || ripgrepRoot === command) {
-    return {}
-  }
-  return {
-    wslShellCommand: `"$(d=$(wslpath -u ${quotePosixShell(ripgrepRoot)} 2>/dev/null); case "$(uname -m)" in aarch64|arm64) a=linux-arm64;; *) a=linux-x64;; esac; if [ -n "$d" ]; then printf %s "$d/$a/rg"; else printf /dev/null/orca-ripgrep-unavailable; fi)"`
-  }
+  return (
+    candidatePaths(platform ?? `${process.platform}-${process.arch}`)[0] ?? PATH_RIPGREP_COMMAND
+  )
 }
 
 /** Hash shipped bytes so package changes, rebuilds and signing changes invalidate SSH upload caches. */

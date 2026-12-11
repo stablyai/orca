@@ -23,7 +23,6 @@ import {
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
 } from '../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
@@ -39,16 +38,12 @@ export function runBundledRipgrepTextSearch({
   options,
   rootPath,
   resultRootPath,
-  wslDistro,
-  wslDistroForOutput,
   signal,
   onSpawn
 }: {
   options: SearchOptions
   rootPath: string
   resultRootPath: string
-  wslDistro?: string
-  wslDistroForOutput?: string
   signal?: AbortSignal
   onSpawn: (child: ChildProcess) => () => void
 }): Promise<SearchResult> {
@@ -62,9 +57,8 @@ export function runBundledRipgrepTextSearch({
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
-    // rg routed through wsl.exe runs on Linux and reports Linux errno values.
     const diagnostics = new RipgrepSearchDiagnostics(
-      process.platform === 'win32' && !wslDistroForOutput
+      process.platform === 'win32'
         ? WINDOWS_UNOPENABLE_PATH_OS_ERRORS
         : POSIX_UNOPENABLE_PATH_OS_ERRORS
     )
@@ -74,15 +68,6 @@ export function runBundledRipgrepTextSearch({
     let child: ChildProcess | null = null
     let killTimeout: ReturnType<typeof setTimeout> | undefined
     let releaseChild: (() => void) | undefined
-
-    const transformAbsPath = wslDistroForOutput
-      ? (path: string): string | null =>
-          path.includes('\\')
-            ? null
-            : path.startsWith('/')
-              ? toWindowsWslPath(path, wslDistroForOutput)
-              : path
-      : undefined
 
     const finish = (result: SearchResult | PromiseLike<SearchResult>): void => {
       if (resolved) {
@@ -109,7 +94,7 @@ export function runBundledRipgrepTextSearch({
     const onAbort = (): void => {
       finish(Promise.reject(abortSignalReason(signal!)))
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
     }
     const resolveOnce = (code = 0, signal: NodeJS.Signals | null = null): void => {
@@ -118,15 +103,13 @@ export function runBundledRipgrepTextSearch({
     }
     const rejectUnavailable = (): void => finish(Promise.reject(bundledRipgrepUnavailableError()))
     const processLine = (line: string): void => {
-      ingestRgJsonLine(line, resultRootPath, acc, maxResults, transformAbsPath)
+      ingestRgJsonLine(line, resultRootPath, acc, maxResults)
     }
 
     let nextChild: ReturnType<typeof spawnBundledRipgrep>
     try {
       nextChild = spawnBundledRipgrep(rgArgs, {
         cwd: rootPath,
-        wslDistro,
-        wslDistroForOutput,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
@@ -148,7 +131,7 @@ export function runBundledRipgrepTextSearch({
         child?.once('error', ignoreCompletedSearchTerminationError)
         resolveOnce()
         if (child) {
-          stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+          stopBundledRipgrep(child)
         }
       }
     }
@@ -182,7 +165,7 @@ export function runBundledRipgrepTextSearch({
       }
       finish(Promise.reject(error))
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
     }
     const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
@@ -223,7 +206,7 @@ export function runBundledRipgrepTextSearch({
     killTimeout = setTimeout(() => {
       acc.truncated = true
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
       resolveOnce()
     }, SEARCH_TIMEOUT_MS)

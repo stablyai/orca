@@ -26,10 +26,7 @@ import {
   RipgrepLaunchFailureError,
   RipgrepUnavailableError
 } from '../../../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../../shared/file-listing/file-inventory-budget'
 import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
@@ -58,20 +55,8 @@ export async function searchQuickOpenFilePaths(
   if (args.limit <= 0 || !args.query.trim() || isQuickOpenQueryTooLarge(args.query)) {
     return { paths: [], totalCount: 0, truncated: false }
   }
-  await assertBundledRipgrepRootDistroRunning(rootPath, store, {
-    followSymlinks: args.followSymlinks
-  })
+  await assertBundledRipgrepRootDistroRunning(rootPath)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
-  const localGitOptions = getLocalGitOptionsForRegisteredWorktree(
-    store,
-    rootPath,
-    authorizedRootPath
-  )
-  const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-    authorizedRootPath,
-    localGitOptions.wslDistro,
-    { followSymlinks: args.followSymlinks }
-  )
 
   const excludePathPrefixes = [
     ...new Set([
@@ -92,10 +77,8 @@ export async function searchQuickOpenFilePaths(
       args: args.includeIgnored === false ? primary : ignoredPass,
       authorizedRootPath,
       excludePathPrefixes,
-      wslDistro,
       ranker,
-      signal: args.signal,
-      wslDistroForOutput
+      signal: args.signal
     })
     const result = ranker.result()
     return { ...result, truncated: result.totalCount > args.limit }
@@ -124,10 +107,8 @@ function scanRipgrepPaths(args: {
   args: string[]
   authorizedRootPath: string
   excludePathPrefixes: readonly string[]
-  wslDistro?: string
   ranker: QuickOpenPathRanker
   signal?: AbortSignal
-  wslDistroForOutput?: string
 }): Promise<void> {
   if (args.signal?.aborted) {
     return Promise.reject(fileListingCancellationError(args.signal))
@@ -136,7 +117,7 @@ function scanRipgrepPaths(args: {
     const filenameDecoder = new RipgrepFilenameDecoder((error) => {
       killSpawnedRipgrepProcess(child)
       finish(error)
-    }, Boolean(args.wslDistroForOutput))
+    })
     let done = false
     let parseablePathCount = 0
     let processErrorObserved = false
@@ -145,8 +126,6 @@ function scanRipgrepPaths(args: {
     try {
       child = spawnBundledRipgrep(args.args, {
         cwd: args.authorizedRootPath,
-        wslDistro: args.wslDistro,
-        wslDistroForOutput: args.wslDistroForOutput,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
@@ -160,13 +139,9 @@ function scanRipgrepPaths(args: {
     let timer: ReturnType<typeof setTimeout>
 
     const processLine = (rawLine: string): void => {
-      const translated =
-        args.wslDistroForOutput && rawLine.startsWith('/')
-          ? toWindowsWslPath(rawLine, args.wslDistroForOutput)
-          : rawLine
       const relPath = normalizeQuickOpenRgLine(
-        translated,
-        getQuickOpenRgOutputMode(rawLine, translated, args.authorizedRootPath)
+        rawLine,
+        getQuickOpenRgOutputMode(rawLine, rawLine, args.authorizedRootPath)
       )
       if (relPath === null) {
         return

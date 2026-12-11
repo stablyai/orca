@@ -173,54 +173,34 @@ export function createLocalFilesystemProvider(
     search: async (searchOptions, { signal } = {}) => {
       throwIfSignalAborted(signal)
       const store = options.requireStore()
-      const [
-        { assertBundledRipgrepRootDistroRunning },
-        { resolveBundledRipgrepWslRouting },
-        { runBundledRipgrepTextSearch },
-        { getLocalGitOptionsForRegisteredWorktree }
-      ] = await Promise.all([
-        import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
-        import('../../ripgrep/bundled-ripgrep-wsl-routing'),
-        import('../../ripgrep/bundled-ripgrep-text-search'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
-      ])
-      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
+      const [{ assertBundledRipgrepRootDistroRunning }, { runBundledRipgrepTextSearch }] =
+        await Promise.all([
+          import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
+          import('../../ripgrep/bundled-ripgrep-text-search')
+        ])
+      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath)
       const rootPath = await waitForPromiseWithSignal(
         resolveAuthorizedPath(searchOptions.rootPath, store),
         signal
       )
       throwIfSignalAborted(signal)
-      const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, searchOptions.rootPath, rootPath).wslDistro
-      )
       return runBundledRipgrepTextSearch({
         options: searchOptions,
         rootPath,
         resultRootPath: rootPath,
-        wslDistro,
-        wslDistroForOutput,
         signal,
         // Request abort owns cancellation; only renderer IPC needs a by-id registry.
         onSpawn: () => () => undefined
       })
     },
     listMarkdownDocuments: async (rootPath) => {
-      const store = options.requireStore()
-      const [
-        { assertBundledRipgrepRootDistroRunning },
-        { listMarkdownDocuments },
-        { getLocalGitOptionsForRegisteredWorktree }
-      ] = await Promise.all([
-        import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
-        import('../../ipc/filesystem/search/markdown-documents'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
-      ])
-      await assertBundledRipgrepRootDistroRunning(rootPath, store)
-      return listMarkdownDocuments(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, rootPath, rootPath)
-      )
+      const [{ assertBundledRipgrepRootDistroRunning }, { listMarkdownDocuments }] =
+        await Promise.all([
+          import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
+          import('../../ipc/filesystem/search/markdown-documents')
+        ])
+      await assertBundledRipgrepRootDistroRunning(rootPath)
+      return listMarkdownDocuments(rootPath)
     }
   }
 }
