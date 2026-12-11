@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import type { AcpSessionModelDiscovery } from '../acp/discovery/acp-model-discovery-policy'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
@@ -12,6 +13,11 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import {
+  dshDesktopProfilePatch,
+  dshDesktopProviderPatchArgs,
+  prepareDshDesktopProviderArgs
+} from './dsh-desktop-provider-patch'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -63,7 +69,9 @@ function dshInstallDirectories(input: {
 }
 
 /** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+const dshListingSessionFolderArgs: NonNullable<
+  AcpSessionModelDiscovery['argsInSessionFolder']
+> = async (folder, args, env, options) => {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
   const patchPath = join(folder, 'listing-persistence.patch.json')
@@ -72,7 +80,10 @@ async function dshListingSessionFolderArgs(folder: string, args: string[]): Prom
     { id: 'session-query-sqlite', disabled: true }
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
-  return [...args, '--patch', patchPath]
+  const desktopArgs = options?.dumpConfig
+    ? await dshDesktopProviderPatchArgs(env, options.dumpConfig, async () => folder)
+    : []
+  return [...args, ...desktopArgs, '--patch', patchPath]
 }
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
@@ -111,6 +122,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   // The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.
   ignoreAgentCommandSetting: true,
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
+  prepareConfigArgs: prepareDshDesktopProviderArgs,
   env: {},
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
@@ -136,6 +148,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
       join(dshHome, 'settings.yml'),
       join(dshHome, 'settings.yaml'),
       join(dshHome, 'storages', 'settings.json'),
+      dshDesktopProfilePatch(dshHome),
       join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
       join(dshHome, 'profiles', 'acp', 'package.json')
     ]

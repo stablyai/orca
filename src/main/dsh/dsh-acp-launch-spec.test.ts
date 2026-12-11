@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 import { afterEach, describe, expect, it } from 'vitest'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -167,5 +168,54 @@ describe('DSH ACP environment isolation (#58846)', () => {
     )
     expect(posixEnv).toEqual({ dsh_permission_mode: 'custom' })
     expect(posixRemoved).toEqual(['DSH_PERMISSION_MODE'])
+  })
+})
+
+describe('DSH ACP desktop provider overlay', () => {
+  it('preserves effective ACP configuration when adding desktop provider routes', async () => {
+    const dshHome = tempDir('dsh-acp-profile-')
+    const desktopProfile = join(dshHome, 'profiles', 'desktop')
+    mkdirSync(desktopProfile, { recursive: true })
+    const fixture = { models: [{ id: 'fixture-model', name: 'Fixture Model' }] }
+    writeFileSync(
+      join(desktopProfile, 'cordis.patch.yml'),
+      JSON.stringify([
+        { id: 'sandbox', disabled: true },
+        { id: 'llm-pi-ai', config: { providers: { shared: { displayName: 'desktop' }, fixture } } }
+      ])
+    )
+    const launch = await DSH_LAUNCH_SPEC.prepareConfigArgs?.({
+      env: { DSH_HOME: dshHome },
+      dataDirectory: join(dshHome, 'orca'),
+      dumpConfig: async () => `- id: llm-pi-ai
+  config:
+    providers:
+      shared: { displayName: ACP }
+      bundled: { displayName: Bundled }
+    option: !!js someExpression()
+`
+    })
+    expect(launch?.args[0]).toBe('--patch')
+    const patch = launch!.args[1]
+    try {
+      const patchText = readFileSync(patch, 'utf8')
+      expect(parse(patchText, { logLevel: 'silent' })).toEqual([
+        {
+          id: 'llm-pi-ai',
+          config: {
+            providers: {
+              shared: { displayName: 'ACP' },
+              bundled: { displayName: 'Bundled' },
+              fixture
+            },
+            option: 'someExpression()'
+          }
+        }
+      ])
+      expect(patchText).toContain('!!js someExpression()')
+    } finally {
+      await launch?.release()
+    }
+    expect(existsSync(patch)).toBe(false)
   })
 })

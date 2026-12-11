@@ -12,6 +12,7 @@ import {
 } from '../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { acpPrivateTempConnect } from './acp-private-temp'
+import { applyAcpConfigArgs } from './acp-config-args'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
@@ -34,7 +35,7 @@ type StoreLaunchBase = AcpSessionMigrationLaunch & {
 }
 
 export function prepareAcpStructuredLaunch(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch'>,
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch' | 'dataDirectory'>,
   acquire: Pick<StructuredAgentSessionAcquireInput, 'identity' | 'spawnToken' | 'permissionMode'>,
   closedBeforeSpawn: () => void
 ): Promise<AcpStructuredLaunch> {
@@ -44,7 +45,14 @@ export function prepareAcpStructuredLaunch(
       spawnToken: acquire.spawnToken,
       ...(acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {})
     })
-  return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
+  return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn).then((launch) =>
+    applyAcpConfigArgs(
+      launch,
+      deps.dataDirectory,
+      closedBeforeSpawn,
+      preparationFailureFor(closedBeforeSpawn)
+    )
+  )
 }
 
 /** Prepares the backend the launch resolved to, which the chat's account home pins. */
