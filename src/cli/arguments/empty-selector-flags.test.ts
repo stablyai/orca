@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
+import { REPEATED_FLAG_SEPARATOR } from './args'
 
 // An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
@@ -22,6 +23,8 @@ function clientWithSpy() {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   return { client, call }
 }
+
+const MIXED_FILES = `report.txt${REPEATED_FLAG_SEPARATOR}`
 
 describe('empty selector flags', () => {
   beforeEach(() => vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined))
@@ -208,6 +211,53 @@ describe('empty selector flags', () => {
     ['slack find', 'search', ['slack', 'find'], [], '   '],
     ['slack find', 'workspace', ['slack', 'find'], [['search', 'deploy']]],
     ['slack find <query>', 'workspace', ['slack', 'find'], [['query', '#general']]],
+    // A blank repeated file flag used to post the message without the file it named.
+    ['bot reply', 'file', ['bot', 'reply'], [['text', 'Report is ready']]],
+    [
+      'bot item comment',
+      'file',
+      ['bot', 'item', 'comment'],
+      [
+        ['id', '1'],
+        ['text', 'Report is attached']
+      ]
+    ],
+    ['gmail draft', 'attach', ['gmail', 'draft'], [['body', 'See the report']]],
+    // A blank entry among real ones (`--file a --file ""`) used to drop only that file.
+    [
+      'bot reply (blank among files)',
+      'file',
+      ['bot', 'reply'],
+      [['text', 'Report is ready']],
+      MIXED_FILES
+    ],
+    [
+      'bot item comment (blank among files)',
+      'file',
+      ['bot', 'item', 'comment'],
+      [
+        ['id', '1'],
+        ['text', 'Report is attached']
+      ],
+      MIXED_FILES
+    ],
+    [
+      'orchestration send (blank among files)',
+      'file',
+      ['orchestration', 'send'],
+      [
+        ['to', 'term_1'],
+        ['subject', 'Report']
+      ],
+      MIXED_FILES
+    ],
+    [
+      'gmail draft (blank among files)',
+      'attach',
+      ['gmail', 'draft'],
+      [['body', 'See the report']],
+      MIXED_FILES
+    ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
@@ -220,8 +270,8 @@ describe('empty selector flags', () => {
       ]
     ]
   ] as const)('%s rejects a blank --%s', async (_name, flag, path, base, value: string = '') => {
-    // Slack verbs refuse outside a bot session before they read any flag.
-    if (path[0] === 'slack') {
+    // Slack verbs and bot reply refuse outside a bot session before they read any flag.
+    if (path[0] === 'slack' || (path[0] === 'bot' && path[1] === 'reply')) {
       vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
     }
     const { client, call } = clientWithSpy()

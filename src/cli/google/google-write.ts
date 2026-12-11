@@ -17,6 +17,7 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
@@ -131,7 +132,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const attachments: { name: string; data: string }[] = []
     // The files travel as base64 in one request, which a paired server caps; they share the cap.
     let room = GMAIL_DRAFT_ATTACH_MAX_BYTES
-    for (const path of getRepeatedStringFlag(flags, 'attach')) {
+    for (const path of getPresentNonBlankRepeatedStringFlag(flags, 'attach')) {
       const file = await attachedFile(cwd, path, {
         maxBytes: room,
         verb: 'a draft (share a Drive link for bigger files)'
