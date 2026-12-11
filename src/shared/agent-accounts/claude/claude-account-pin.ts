@@ -12,6 +12,10 @@ export type ClaudeAccountPin =
 /** Carries a pin in a terminal's spawn env to the spawn step that lays it over the selection's env. */
 export const CLAUDE_ACCOUNT_PIN_ENV = 'ORCA_CLAUDE_ACCOUNT_PIN'
 
+/** A pinned terminal's Claude folder, which the `claude` shell functions launch in ahead of the
+ *  selection and of a CLAUDE_CONFIG_DIR the user's startup files export. */
+export const CLAUDE_PINNED_CONFIG_DIR_ENV = 'ORCA_CLAUDE_PINNED_CONFIG_DIR'
+
 const CLAUDE_CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR'
 const CLAUDE_OAUTH_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN'
 
@@ -45,9 +49,10 @@ export function decodeClaudeAccountPin(value: string | undefined): ClaudeAccount
 
 /**
  * The spawn env with its pin, if any, laid over the selection's Claude routing; the marker never
- * reaches the shell. Every `claude` shell function runs a CLAUDE_CONFIG_DIR that is not Orca's
- * injected one as the terminal's own folder, and cmd reads it directly, so one env works in every
- * shell. System default drops the selection's pointer and restores the user's own folder, if any.
+ * reaches the shell. A folder pin also sets ORCA_CLAUDE_PINNED_CONFIG_DIR, which every `claude`
+ * shell function launches in even after a startup file exports another CLAUDE_CONFIG_DIR, and cmd
+ * reads CLAUDE_CONFIG_DIR directly, so one env works in every shell. System default drops the
+ * selection's pointer and restores the user's own folder, if any.
  * `apply: false` (a pane Orca cannot pin, such as WSL or SSH) only strips the marker.
  */
 export function applyClaudeAccountPinEnv(
@@ -66,17 +71,31 @@ export function applyClaudeAccountPinEnv(
   if (pin.kind === 'config-dir') {
     delete rest[CLAUDE_OAUTH_TOKEN_ENV]
     rest[CLAUDE_CONFIG_DIR_ENV] = pin.configDir
+    rest[CLAUDE_PINNED_CONFIG_DIR_ENV] = pin.configDir
     return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, CLAUDE_OAUTH_TOKEN_ENV] }
   }
+  delete rest[CLAUDE_PINNED_CONFIG_DIR_ENV]
   delete rest[CLAUDE_PROFILE_POINTER_ENV]
   const own = rest[CLAUDE_USER_CONFIG_DIR_ENV]
   if (own) {
     rest[CLAUDE_CONFIG_DIR_ENV] = own
-    return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, CLAUDE_PROFILE_POINTER_ENV] }
+    return {
+      env: rest,
+      envToDelete: [
+        CLAUDE_INJECTED_CONFIG_DIR_ENV,
+        CLAUDE_PINNED_CONFIG_DIR_ENV,
+        CLAUDE_PROFILE_POINTER_ENV
+      ]
+    }
   }
   delete rest[CLAUDE_CONFIG_DIR_ENV]
   return {
     env: rest,
-    envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, CLAUDE_PROFILE_POINTER_ENV, CLAUDE_CONFIG_DIR_ENV]
+    envToDelete: [
+      CLAUDE_INJECTED_CONFIG_DIR_ENV,
+      CLAUDE_PINNED_CONFIG_DIR_ENV,
+      CLAUDE_PROFILE_POINTER_ENV,
+      CLAUDE_CONFIG_DIR_ENV
+    ]
   }
 }
