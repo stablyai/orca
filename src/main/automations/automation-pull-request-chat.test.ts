@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { runTriggerDelivery } from '../connector-cloud/connector-triggers'
+import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
 import { AUTOMATION_HANDLERS } from '../../cli/automations/automations'
 import { RuntimeClient } from '../../cli/runtime/client'
 import type { RpcContext } from '../runtime/rpc/core'
@@ -14,12 +15,16 @@ import { bot, storeWith, TURN_ENDED } from './automation-launch.test-fixture'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
 import { AutomationRetryableStartError } from './launch/automation-launch'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { reservePullRequestChat } from './bot-automation-launch-facts'
+import { recordOpenedPullRequest } from './automation-opened-pr-provenance'
+import { resolveBotAutomationRunTarget } from './bot-run-target'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
 const SESSION = 'e883bf16-5431-4ed7-b63c-9ee3363cb4b8'
 const EVENT_PR = 'Example/Project#29'
 const PR = EVENT_PR.toLowerCase()
+const GITHUB = { repositoryId: '9007199254740993', pullRequestNumber: 29 }
 
 async function reviewAutomation(
   kind: 'pr_opened' | 'ci_finished',
@@ -30,6 +35,10 @@ async function reviewAutomation(
     eventSubject?: string
     linked?: boolean
     repository?: string
+    repositoryName?: string
+    subjectName?: string
+    github?: typeof GITHUB
+    untrustedGithub?: typeof GITHUB
     failure?:
       | 'post-create'
       | 'post-create-retry'
@@ -49,7 +58,21 @@ async function reviewAutomation(
             id: 'review-rule',
             source: 'github',
             event: kind,
-            in: [options.repository ?? 'Example/Project']
+            in: [options.repository ?? 'Example/Project'],
+            ...(options.subject ? { subject: options.subject } : {}),
+            ...((options.repository && options.repositoryName) ||
+            (options.subject && options.subjectName)
+              ? {
+                  names: {
+                    ...(options.repository && options.repositoryName
+                      ? { [options.repository]: options.repositoryName }
+                      : {}),
+                    ...(options.subject && options.subjectName
+                      ? { [options.subject]: options.subjectName }
+                      : {})
+                  }
+                }
+              : {})
           }
         : {
             id: 'review-rule',
@@ -116,6 +139,37 @@ async function reviewAutomation(
   )
   const service = new AutomationService(store, { botDispatcher: dispatcher })
   try {
+    const delivery = ConnectorDelivery.parse({
+      kind: 'trigger',
+      deliveryId: 'delivery-1',
+      seq: 1,
+      expiresAt: Date.now() + 60_000,
+      conversation: { source: 'github', externalId: 'thread-1' },
+      automationId: automation.id,
+      triggerId: automation.on?.[0]?.id ?? '',
+      botId: bot.id,
+      event: {
+        key: 'delivery-1',
+        subject: options.eventSubject ?? EVENT_PR,
+        actorId: 'github-user',
+        occurredAt: Date.now(),
+        ...(options.untrustedGithub ? { openedGitHubPullRequest: options.untrustedGithub } : {}),
+        ...(options.github
+          ? {
+              pr: {
+                repoId: options.github.repositoryId,
+                number: options.github.pullRequestNumber,
+                headRef: 'review-fixture',
+                headSha: 'a'.repeat(40)
+              }
+            }
+          : {})
+      },
+      ...(options.linked ? { inThread: true as const } : {})
+    })
+    if (delivery.kind !== 'trigger') {
+      throw new Error('expected a trigger delivery')
+    }
     const tookEvent = await runTriggerDelivery(
       {
         automations: [automation],
@@ -123,23 +177,7 @@ async function reviewAutomation(
         webhook: () => false,
         run: (id, event) => service.runForEvent(id, event)
       },
-      {
-        kind: 'trigger',
-        deliveryId: 'delivery-1',
-        seq: 1,
-        expiresAt: Date.now() + 60_000,
-        conversation: { source: 'github', externalId: 'thread-1' },
-        automationId: automation.id,
-        triggerId: automation.on?.[0]?.id ?? '',
-        botId: bot.id,
-        event: {
-          key: 'delivery-1',
-          subject: options.eventSubject ?? EVENT_PR,
-          actorId: 'github-user',
-          occurredAt: Date.now()
-        },
-        ...(options.linked ? { inThread: true as const } : {})
-      }
+      delivery
     )
     expect(tookEvent).toBe(true)
     await vi.waitFor(() => {
@@ -165,10 +203,98 @@ describe('PR chat run-history receipt', () => {
     vi.restoreAllMocks()
   })
 
-  it.each(['pr_opened', 'ci_finished'] as const)(
-    'records a newly created private chat for a live %s rule',
-    async (kind) => {
-      const { store, automation, service, startConversation } = await reviewAutomation(kind)
+  it('records stable GitHub IDs from an authenticated PR opening envelope', async () => {
+    const { store, automation, service } = await reviewAutomation('pr_opened', {
+      github: GITHUB,
+      repository: `github:10:${GITHUB.repositoryId}`,
+      repositoryName: 'example/project',
+      subject: `github:20:${GITHUB.repositoryId}:29`,
+      subjectName: PR
+    })
+    try {
+      const [run] = store.listAutomationRuns(automation.id)
+      expect(run?.pullRequestChat).toMatchObject({ pullRequest: PR, github: GITHUB })
+      expect(run?.pullRequestChat?.github).toEqual(GITHUB)
+      expect(run?.event).not.toHaveProperty('pr')
+      expect(run?.event).not.toHaveProperty('openedGitHubPullRequest')
+      if (!run?.event || !automation.bot) {
+        throw new Error('expected a bot event run')
+      }
+      const target = resolveBotAutomationRunTarget(store, automation.bot)
+      if (!target.ok) {
+        throw new Error('expected a valid bot target')
+      }
+      const repeat = reservePullRequestChat(automation, run, target)
+      expect(repeat).toMatchObject({ pullRequest: PR })
+      expect(repeat).not.toHaveProperty('github')
+      recordOpenedPullRequest(run.event, GITHUB)
+      expect(reservePullRequestChat(automation, structuredClone(run), target)).not.toHaveProperty(
+        'github'
+      )
+      const folded = { ...run, eventKeys: ['an-earlier-event'] }
+      const foldedReceipt = reservePullRequestChat(automation, folded, target)
+      expect(foldedReceipt).toMatchObject({ pullRequest: PR })
+      expect(foldedReceipt).not.toHaveProperty('github')
+    } finally {
+      service.stop()
+    }
+  })
+
+  const legacyCases = [
+    {
+      name: 'an older delivery containing only the textual subject',
+      options: {}
+    },
+    {
+      name: 'a PR number different from the opening envelope',
+      options: { github: { ...GITHUB, pullRequestNumber: 30 } }
+    },
+    {
+      name: 'a noncanonical repository ID',
+      options: { github: { ...GITHUB, repositoryId: '01234' } }
+    },
+    {
+      name: 'a stale repository ref with an unchanged label',
+      options: {
+        github: GITHUB,
+        repository: 'github:10:888',
+        repositoryName: 'example/project'
+      }
+    },
+    {
+      name: 'a stale PR ref with an unchanged label',
+      options: {
+        github: GITHUB,
+        subject: `github:20:${GITHUB.repositoryId}:30`,
+        subjectName: PR
+      }
+    },
+    {
+      name: 'an unrecognized field outside the connector PR envelope',
+      options: { untrustedGithub: GITHUB }
+    }
+  ]
+  it.each(legacyCases)('retains a text-only receipt for $name', async ({ options }) => {
+    const { store, automation, service } = await reviewAutomation('pr_opened', options)
+    try {
+      const [run] = store.listAutomationRuns(automation.id)
+      expect(run?.pullRequestChat).toMatchObject({ pullRequest: PR })
+      expect(run?.pullRequestChat).not.toHaveProperty('github')
+      expect(run?.event).not.toHaveProperty('openedGitHubPullRequest')
+    } finally {
+      service.stop()
+    }
+  })
+
+  it.each([
+    { kind: 'pr_opened', github: GITHUB, expected: GITHUB },
+    { kind: 'ci_finished', github: GITHUB, expected: undefined }
+  ] as const)(
+    'records a newly created private chat for a live $kind rule',
+    async ({ kind, github, expected }) => {
+      const { store, automation, service, startConversation } = await reviewAutomation(kind, {
+        github
+      })
       try {
         expect(startConversation).toHaveBeenCalledTimes(1)
         const [actual] = store.listAutomationRuns(automation.id)
@@ -176,7 +302,8 @@ describe('PR chat run-history receipt', () => {
         expect(actual?.pullRequestChat).toEqual({
           pullRequest: PR,
           botId: bot.id,
-          sessionId
+          sessionId,
+          ...(expected ? { github: expected } : {})
         })
         const runsRpc = AUTOMATION_METHODS.find((method) => method.name === 'automation.runs')!
         const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
@@ -216,9 +343,9 @@ describe('PR chat run-history receipt', () => {
             store.listAutomationRuns(automation.id).find(({ id }) => id === replay.id)?.status
           ).toBe('completed')
         })
-        expect(
-          store.listAutomationRuns(automation.id).find(({ id }) => id === replay.id)
-        ).not.toHaveProperty('pullRequestChat')
+        const replayed = store.listAutomationRuns(automation.id).find(({ id }) => id === replay.id)
+        expect(replayed).not.toHaveProperty('pullRequestChat')
+        expect(replayed?.event).not.toHaveProperty('openedGitHubPullRequest')
         if (actual) {
           const later = store.updateAutomationRun({
             runId: actual.id,
@@ -227,18 +354,36 @@ describe('PR chat run-history receipt', () => {
             pullRequestChat: {
               pullRequest: 'example/project#30',
               botId: bot.id,
-              sessionId
+              sessionId,
+              github: { repositoryId: '888', pullRequestNumber: 30 }
             }
           })
           expect(later.pullRequestChat).toEqual(actual.pullRequestChat)
         }
+        // The test bot and folder are fixtures, not durable profile records.
+        const originalTarget = automation.bot
+          ? resolveBotAutomationRunTarget(store, automation.bot)
+          : undefined
         service.stop()
         await closeTestStores()
-        expect(
-          createStore()
-            .listAutomationRuns(automation.id)
-            .find(({ id }) => id === actual?.id)
-        ).toHaveProperty('pullRequestChat', actual?.pullRequestChat)
+        const reopenedStore = createStore()
+        const reopened = reopenedStore
+          .listAutomationRuns(automation.id)
+          .find(({ id }) => id === actual?.id)
+        expect(reopened).toHaveProperty('pullRequestChat', actual?.pullRequestChat)
+        if (expected) {
+          if (!reopened || !originalTarget?.ok) {
+            throw new Error('expected the reopened run and its fixture target')
+          }
+          // Loading durable history is not an authenticated connector delivery.
+          const retry = reservePullRequestChat(
+            automation,
+            { ...reopened, status: 'pending' },
+            originalTarget
+          )
+          expect(retry).toMatchObject({ pullRequest: PR })
+          expect(retry).not.toHaveProperty('github')
+        }
       } finally {
         service.stop()
       }

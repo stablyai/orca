@@ -123,9 +123,17 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+/** A GitHub repository's numeric ID (kept as digits) and the PR number in that repository. */
+export type AutomationGitHubPullRequestIdentity = {
+  readonly repositoryId: string
+  readonly pullRequestNumber: number
+}
+
 /** The private bot conversation this GitHub PR event run opened, not a reused chat or a provider thread ID. */
 export type AutomationPullRequestChat = {
   pullRequest: string
+  /** Optional audit identity known at launch. Its presence does not authorize any lifecycle action. */
+  github?: AutomationGitHubPullRequestIdentity
   botId: string
   sessionId: string
 }

@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto'
+import type { AutomationConnectorEventTrigger } from '../../shared/automation-event-triggers'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type {
+  AutomationGitHubPullRequestIdentity,
   AutomationPullRequestChat,
   AutomationRun
 } from '../../shared/automations/history/automation-run'
 import { normalizePrWatchSubject } from '../bots/bot-pr-watch-triggers'
 import type { AutomationBotRunTarget } from './bot-run-target'
 import { AutomationRunLaunchError } from './launch/automation-launch'
+import { takeOpenedPullRequest } from './automation-opened-pr-provenance'
 
 export type ReadCreatedConversation = (sessionId: string) =>
   | {
@@ -17,7 +20,7 @@ export type ReadCreatedConversation = (sessionId: string) =>
   | undefined
 
 /** A live PR event, not Run now's replay or a different event folded into the pending run. */
-function launchingPullRequest(automation: Automation, run: AutomationRun): string | null {
+function launchingPullRequest(automation: Automation, run: AutomationRun) {
   const event = run.event
   if (
     run.trigger !== 'event' ||
@@ -48,8 +51,46 @@ function launchingPullRequest(automation: Automation, run: AutomationRun): strin
     return null
   }
   return !rule.subject || normalizePrWatchSubject(rule.names?.[rule.subject] ?? rule.subject) === pr
-    ? pr
+    ? { pullRequest: pr, rule }
     : null
+}
+
+// GitHub app installations can change. A resolved rule must still agree on repository and,
+// for a subject, PR number, even if its display label matches a stale delivery.
+function stablePullRequestIdentity(
+  identity: AutomationGitHubPullRequestIdentity | undefined,
+  pullRequest: string,
+  rule: Extract<AutomationConnectorEventTrigger, { source: 'github' }>
+) {
+  if (!identity || rule.event !== 'pr_opened') {
+    return undefined
+  }
+  const split = pullRequest.lastIndexOf('#')
+  const repo = pullRequest.slice(0, split)
+  const number = pullRequest.slice(split + 1)
+  if (number !== String(identity.pullRequestNumber)) {
+    return undefined
+  }
+  const matchesRef = (scope: string, subject: boolean) => {
+    const ref = /^github:[1-9]\d{0,19}:([1-9]\d{0,19})(?::([1-9]\d{0,19}))?$/.exec(scope)
+    if (!ref) {
+      return subject
+        ? normalizePrWatchSubject(scope) === pullRequest
+        : scope.trim().toLowerCase() === repo
+    }
+    return ref[1] === identity.repositoryId && ref[2] === (subject ? number : undefined)
+  }
+  if (
+    (rule.subject && !matchesRef(rule.subject, true)) ||
+    (rule.in?.length &&
+      !rule.in.some(
+        (scope) =>
+          (rule.names?.[scope] ?? scope).trim().toLowerCase() === repo && matchesRef(scope, false)
+      ))
+  ) {
+    return undefined
+  }
+  return identity
 }
 
 export function reservePullRequestChat(
@@ -57,6 +98,8 @@ export function reservePullRequestChat(
   run: AutomationRun,
   target: AutomationBotRunTarget
 ): AutomationPullRequestChat | undefined {
+  // The connector attestation is one launch's only, never a persisted retry or replay.
+  const identity = takeOpenedPullRequest(run.event)
   // Only startConversation owns a fresh chat; a thread answer, Home, or existing chat does not.
   if (
     target.runsIn !== 'new' ||
@@ -66,8 +109,20 @@ export function reservePullRequestChat(
   ) {
     return undefined
   }
-  const pullRequest = launchingPullRequest(automation, run)
-  return pullRequest ? { pullRequest, botId: target.bot.id, sessionId: randomUUID() } : undefined
+  const launch = launchingPullRequest(automation, run)
+  if (!launch) {
+    return undefined
+  }
+  const { pullRequest, rule } = launch
+  const github = run.eventKeys?.length
+    ? undefined
+    : stablePullRequestIdentity(identity, pullRequest, rule)
+  return {
+    pullRequest,
+    ...(github ? { github } : {}),
+    botId: target.bot.id,
+    sessionId: randomUUID()
+  }
 }
 
 export function failedPullRequestChat(
