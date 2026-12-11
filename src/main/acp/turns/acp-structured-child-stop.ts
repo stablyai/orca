@@ -34,7 +34,7 @@ export function acpChildStopCapabilities(
           (session.childStops?.subagents === true || session.childStops?.backgroundTasks === true),
         supportsStopAll: false,
         // The timeline settles a listed task locally; the provider need not route a stop.
-        supportsDismiss: true
+        supportsDismiss: isAcpReadySession(session)
       }
     : undefined
 }
@@ -158,7 +158,8 @@ async function stopAcpSubagent(
 async function stopAcpBackgroundTask(
   session: AcpStructuredSession,
   control: BackgroundTaskStop,
-  taskId: string
+  taskId: string,
+  now: () => number
 ): Promise<ChildStopResult> {
   const request = control.request(session.lane.translator.providerSessionId, taskId)
   let value: unknown
@@ -177,7 +178,7 @@ async function stopAcpBackgroundTask(
   }
   // Settle missing tasks now; later provider completion replaces this with its actual result.
   if (outcome === 'gone') {
-    session.lane.apply(session.lane.translator.reconcileBackgroundTask(taskId))
+    session.lane.apply(session.lane.translator.reconcileBackgroundTask(taskId, now()))
   }
   return { cancelled: true }
 }
@@ -185,9 +186,9 @@ async function stopAcpBackgroundTask(
 /** Settle listed shells on Orca's side only: OpenCode v2 never reports a background shell's exit
  *  (anomalyco/opencode#67647), so a stale row is cleared by the person who sees it. Anything not
  *  running, or a session from another fence, is left to its own report. */
-export function dismissAcpBackgroundTasks(
+function dismissAcpBackgroundTasks(
   session: AcpStructuredChild | undefined,
-  input: { fence: number; taskIds: readonly string[] }
+  input: { fence: number; taskIds: readonly string[]; at: number }
 ): boolean {
   if (!isAcpReadySession(session) || session.fence !== input.fence) {
     return false
@@ -197,10 +198,10 @@ export function dismissAcpBackgroundTasks(
   for (const id of input.taskIds) {
     // The renderer names a task by its published child-work handle, as Stop does.
     const taskId = acpBackgroundTaskStopId(id)
-    if (taskId === undefined || !translator.backgroundTasks.runningIds.includes(taskId)) {
+    if (taskId === undefined || !translator.backgroundTasks.isRunning(taskId)) {
       continue
     }
-    session.lane.apply(translator.backgroundTasks.reconcile(taskId, translator.providerSessionId))
+    session.lane.apply(translator.reconcileBackgroundTask(taskId, input.at))
     dismissed = true
   }
   return dismissed
@@ -209,13 +210,17 @@ export function dismissAcpBackgroundTasks(
 /** Handles come from the host's authoritative stoppable-child records. */
 export async function stopAcpChildren(
   session: AcpStructuredSession,
-  fence: number,
-  taskIds: readonly string[],
-  acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {},
-  dismiss = false
+  input: {
+    fence: number
+    taskIds: readonly string[]
+    acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
+    dismiss?: boolean
+  },
+  now: () => number = Date.now
 ): Promise<{ cancelled: boolean; stillRunning?: true }> {
+  const { fence, taskIds, acknowledge = () => {}, dismiss = false } = input
   if (dismiss) {
-    return { cancelled: dismissAcpBackgroundTasks(session, { fence, taskIds }) }
+    return { cancelled: dismissAcpBackgroundTasks(session, { fence, taskIds, at: now() }) }
   }
   const childSessions =
     session.childStops?.subagents === true && !!session.spec.dialect.childSessionStop
@@ -240,7 +245,7 @@ export async function stopAcpChildren(
     const taskId = acpBackgroundTaskStopId(id)
     const result: ChildStopResult =
       taskId !== undefined && taskStop
-        ? await stopAcpBackgroundTask(session, taskStop, taskId)
+        ? await stopAcpBackgroundTask(session, taskStop, taskId, now)
         : childSessions
           ? await closeAcpChildSession(session, id)
           : subagentStop
