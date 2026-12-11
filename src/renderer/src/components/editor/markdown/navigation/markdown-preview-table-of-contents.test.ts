@@ -35,7 +35,12 @@ it.each([
   ],
   ['image alt text', '## Logo ![brand](a.png) here\n', ['logo--here']],
   ['inline HTML', '## A <em>B</em> <!-- note -->\n', ['a-b-']],
-  ['an empty slug', '## ???\n\n## Next\n', ['', 'next']]
+  ['an empty slug', '## ???\n\n## Next\n', ['', 'next']],
+  [
+    'an unclosed table tag pulling later headings into one',
+    '## The <table> element\n\ntext\n\n## Next\n\n### Sub\n\n## Another\n',
+    ['the--elementtextnextsubanother', 'next', 'sub', 'another']
+  ]
 ])('outline ids match the rendered heading ids: %s', (_case, markdown, expectedIds) => {
   const renderedIds = tocIds(parseMarkdownPreviewDocument(markdown).document.toc).filter(
     (id) => id !== 'user-content-footnote-label'

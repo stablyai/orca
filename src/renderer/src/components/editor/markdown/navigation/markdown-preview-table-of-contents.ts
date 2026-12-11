@@ -31,31 +31,41 @@ function isInlineMath(node: Element): boolean {
   return node.tagName === 'code' && Array.isArray(className) && className.includes('language-math')
 }
 
-// Raw HTML blocks inside a heading render on their own lines, so their text gets a separating space.
-const TITLE_BREAKING_TAGS = new Set(['div', 'p', 'li', 'tr', 'td', 'th', 'hr'])
+// Why: unclosed raw HTML (`## The <table> tag`) can pull later blocks into a heading; its title ends there.
+const TITLE_ENDING_TAGS = new Set(
+  'h1 h2 h3 h4 h5 h6 p ul ol dl pre blockquote table hr details section figure'.split(' ')
+)
 
-// Why: footnote numbers are rendered-only markers; the title reads as the author wrote it.
-function headingTitleText(node: Nodes): string {
-  if (node.type === 'text') {
-    return node.value
+// Footnote numbers are rendered-only markers, so the title reads as the author wrote it.
+function headingTitleText(heading: Element): string {
+  let text = ''
+  let ended = false
+  const append = (node: Nodes): void => {
+    if (ended) {
+      return
+    }
+    if (node.type === 'text') {
+      text += node.value
+      return
+    }
+    if (node.type !== 'element' || node.properties.dataFootnoteRef !== undefined) {
+      return
+    }
+    if (TITLE_ENDING_TAGS.has(node.tagName)) {
+      ended = true
+    } else if (node.tagName === 'img') {
+      text += String(node.properties.alt ?? '')
+    } else if (node.tagName === 'br') {
+      text += ' '
+    } else {
+      const wrap = isInlineMath(node) ? '$' : node.tagName === 'div' ? ' ' : ''
+      text += wrap
+      node.children.forEach(append)
+      text += wrap
+    }
   }
-  if (node.type !== 'element') {
-    return 'children' in node ? node.children.map(headingTitleText).join('') : ''
-  }
-  if (node.properties.dataFootnoteRef !== undefined) {
-    return ''
-  }
-  if (node.tagName === 'img') {
-    return String(node.properties.alt ?? '')
-  }
-  if (node.tagName === 'br') {
-    return ' '
-  }
-  const text = node.children.map(headingTitleText).join('')
-  if (isInlineMath(node)) {
-    return `$${text}$`
-  }
-  return TITLE_BREAKING_TAGS.has(node.tagName) ? ` ${text} ` : text
+  heading.children.forEach(append)
+  return text
 }
 
 /**
@@ -89,7 +99,6 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
         if (title) {
           appendTocItem(stack, { children: [], id, level, title })
         }
-        return
       }
     }
     if ('children' in node) {
