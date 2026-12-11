@@ -400,6 +400,21 @@ describe('redactLocalPaths', () => {
   })
 
   it.each([
+    '근무는 월~금/주말 제외입니다',
+    '서울~부산/대구 노선',
+    '東京~大阪/京都',
+    'Пн~Пт/выходные'
+  ])('keeps a ~ that joins two words in any script %#', (text) => {
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+
+  it('still reduces a home path that non-ASCII text touches', () => {
+    expect(redactLocalPaths('파일은 ~/notes/plan.md에 있습니다')).toBe('파일은 plan.md에 있습니다')
+    expect(redactLocalPaths('경로는~/notes/plan.md')).toBe('경로는plan.md')
+    expect(redactLocalPaths('/Users/홍길동/문서/회의록.md')).toBe('회의록.md')
+  })
+
+  it.each([
     ['see file:///C:/Users/ada/report.pdf ok', 'see report.pdf ok'],
     ['[report](file:///C:/Users/ada/report.pdf)', 'report'],
     ['![](FILE:///c:/Users/ada/shots/a.png)', 'a.png'],
@@ -451,4 +466,22 @@ describe('redactLocalPaths', () => {
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
     expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('My Docs\\deck.pdf')
   })
+
+  it.each([
+    ["![](/Users/ada/shots/before.png 'before shot')", 'before.png'],
+    ["[](/Users/ada/My Docs/a.png 'dir/sub')", 'a.png'],
+    ["[deck](</Users/ada/My Docs/deck.pdf> 'Q4 deck')", 'deck'],
+    ['![](/Users/ada/shots/before.png (before shot))', 'before.png'],
+    ['[deck](</Users/ada/My Docs/deck.pdf> (Q4 deck))', 'deck'],
+    [String.raw`[deck](</Users/ada/My Docs/deck.pdf> "Q4 \"final\" deck")`, 'deck'],
+    [String.raw`![](/Users/ada/shots/before.png "a \"b\" c")`, 'before.png'],
+    [String.raw`![](/Users/ada/shots/before.png 'it\'s a shot')`, 'before.png'],
+    [String.raw`![](/Users/ada/shots/before.png "a\\")`, 'before.png']
+  ])(
+    'strips single-quoted, parenthesized and escaped Markdown titles from local targets %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
 })

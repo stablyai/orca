@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import {
   normalizeCompatibleAgentTitleForOwner,
@@ -25,7 +26,11 @@ export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): 
     if (!routing) {
       return
     }
-    const title = currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const title = readLiveRuntimePaneTitle(
+      currentState.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const authoritativePaneAgent = session.getAuthoritativePaneAgent()
     const agentType = resolveCompatibleAgentTypeForOwner(payload.agentType, authoritativePaneAgent)
     const statusPayload = agentType === payload.agentType ? payload : { ...payload, agentType }

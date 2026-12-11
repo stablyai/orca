@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   buildConfiguredProxyEnv,
   normalizeProxyBypassRules,
@@ -10,23 +11,34 @@ import {
 } from '../../../../shared/network/network-proxy'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 
-const settingsEnvSchema = lazyZodSchema(() => z.object({ env: z.record(z.string(), z.unknown()) }))
+const settingsSchema = lazyZodSchema(() =>
+  z.object({
+    env: z.record(z.string(), z.unknown()).optional(),
+    apiKeyHelper: z.unknown().optional()
+  })
+)
 // Claude Code's API proxy lookup (2.1.332): first set key wins; ALL_PROXY is not read.
 const CLAUDE_PROXY_KEYS = ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'] as const
 const CLAUDE_PROXY_ENV_KEYS = new Set<string>([...CLAUDE_PROXY_KEYS, 'no_proxy', 'NO_PROXY'])
 
 type Env = Record<string, string | undefined>
 
-async function readSettingsEnv(path: string): Promise<Record<string, string>> {
+export type ClaudeSettingsFile = { env: Record<string, string>; apiKeyHelper?: unknown }
+
+/** The string env and apiKeyHelper of a Claude settings file; empty when missing or unreadable. */
+export async function readClaudeSettingsFile(path: string): Promise<ClaudeSettingsFile> {
   try {
-    const env = settingsEnvSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data?.env
-    return Object.fromEntries(
-      Object.entries(env ?? {}).filter(
+    const settings = settingsSchema.safeParse(
+      JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8')))
+    ).data
+    const env = Object.fromEntries(
+      Object.entries(settings?.env ?? {}).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string'
       )
     )
+    return { env, apiKeyHelper: settings?.apiKeyHelper }
   } catch {
-    return {}
+    return { env: {} }
   }
 }
 
@@ -62,11 +74,11 @@ export async function readClaudeSettingsProxy(
   configDir: string,
   networkProxySettings: NetworkProxySettings | undefined
 ): Promise<NetworkProxySettings | null> {
-  const [userEnv, managedEnv] = await Promise.all([
-    readSettingsEnv(join(configDir, 'settings.json')),
-    readSettingsEnv(claudeManagedSettingsFile())
+  const [user, managed] = await Promise.all([
+    readClaudeSettingsFile(join(configDir, 'settings.json')),
+    readClaudeSettingsFile(claudeManagedSettingsFile())
   ])
-  const settingsEnv = layerEnv(userEnv, managedEnv)
+  const settingsEnv = layerEnv(user.env, managed.env)
   if (!Object.keys(settingsEnv).some((key) => CLAUDE_PROXY_ENV_KEYS.has(key))) {
     return null
   }

@@ -12,13 +12,20 @@ import { hasRecentUserGestureFor, isBackgroundRuntimeCall } from './runtime-rpc-
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
+import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
+  /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
+  responseTimeoutMs?: number
   suppressFeatureInteraction?: boolean
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
   signal?: AbortSignal
+  /** Opt-in: route a local call through runtime:subscribe so aborting `signal` cancels main-process work. */
+  abortableLocal?: boolean
   /** Stops waiting for compatibility without changing how the admitted RPC is transported. */
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
@@ -43,11 +50,115 @@ export async function callRuntimeRpc<TResult>(
   return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
 }
 
+async function callLocalRuntimeRpcAbortable(
+  method: string,
+  params: unknown,
+  signal: AbortSignal
+): Promise<RuntimeRpcResponse<unknown>> {
+  if (signal.aborted) {
+    throw createRuntimeRpcAbortError()
+  }
+  return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) => {
+    let settled = false
+    let handle: { unsubscribe: () => void } | null = null
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort)
+      handle?.unsubscribe()
+      handle = null
+    }
+    const onAbort = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
+      reject(createRuntimeRpcAbortError())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    void window.api.runtime
+      .subscribe({ method, params }, (response) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        cleanup()
+        resolve(response)
+      })
+      .then(
+        (opened) => {
+          if (settled) {
+            opened.unsubscribe()
+            return
+          }
+          handle = opened
+        },
+        (error) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          cleanup()
+          reject(error)
+        }
+      )
+  })
+}
+
 export async function callRuntimeRpcResponse<TResult>(
   target: RuntimeClientTarget,
   method: string,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
+): Promise<RuntimeRpcSuccess<TResult>> {
+  try {
+    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+  } catch (error) {
+    if (relayedHostRefused(target, error)) {
+      void relistRelayedWslHostAfterRefusal(target.environmentId)
+    }
+    if (!relayedRuntimeMoved(target, error)) {
+      throw error
+    }
+    // Why: another window taught main this relayed WSL host's new runtime; read it once here too.
+    clearRuntimeCompatibilityCache(target.environmentId)
+    await ensureRuntimeEnvironmentCompatible(target.environmentId, { timeoutMs: options.timeoutMs })
+    // A caller's own pin is its fence: it reads the new runtime on its next attempt, never here.
+    if (options.expectedEnvironmentRuntimeId !== undefined) {
+      throw error
+    }
+    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+  }
+}
+
+function relayedHostRefused(
+  target: RuntimeClientTarget,
+  error: unknown
+): target is Extract<RuntimeClientTarget, { kind: 'environment' }> {
+  return (
+    target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(target.environmentId) !== null &&
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'remote_runtime_unavailable'
+  )
+}
+
+function relayedRuntimeMoved(
+  target: RuntimeClientTarget,
+  error: unknown
+): target is Extract<RuntimeClientTarget, { kind: 'environment' }> {
+  return (
+    target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(target.environmentId) !== null &&
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'runtime_environment_changed'
+  )
+}
+
+async function callRuntimeRpcResponseOnce<TResult>(
+  target: RuntimeClientTarget,
+  method: string,
+  params: unknown,
+  options: RuntimeRpcCallOptions
 ): Promise<RuntimeRpcSuccess<TResult>> {
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
@@ -89,12 +200,19 @@ export async function callRuntimeRpcResponse<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? await window.api.runtime.call({ method, params: nextParams })
+      ? options.abortableLocal &&
+        options.signal &&
+        typeof window.api.runtime.subscribe === 'function'
+        ? await callLocalRuntimeRpcAbortable(method, nextParams, options.signal)
+        : await window.api.runtime.call({ method, params: nextParams })
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,
           params: nextParams,
           timeoutMs: options.timeoutMs,
+          ...(options.responseTimeoutMs !== undefined
+            ? { responseTimeoutMs: options.responseTimeoutMs }
+            : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:
@@ -106,6 +224,13 @@ export async function callRuntimeRpcResponse<TResult>(
             ? { orchestrationRequestId: options.orchestrationRequestId }
             : {})
         })
+  return successOf<TResult>(response, target)
+}
+
+function successOf<TResult>(
+  response: unknown,
+  target: RuntimeClientTarget
+): RuntimeRpcSuccess<TResult> {
   const envelope = response as RuntimeRpcResponse<TResult>
   if (!envelope.ok) {
     throw new RuntimeRpcCallError(envelope, target)

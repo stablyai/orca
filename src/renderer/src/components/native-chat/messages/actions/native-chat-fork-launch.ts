@@ -1,4 +1,4 @@
-import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
+import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-fork-source-failure-words'
 import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'

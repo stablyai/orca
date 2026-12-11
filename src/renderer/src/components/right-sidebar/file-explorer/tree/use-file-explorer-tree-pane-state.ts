@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import type { RefObject } from 'react'
 import { useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -6,6 +6,7 @@ import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { TreeNode } from './file-explorer-types'
@@ -23,8 +24,8 @@ import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-
 import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
 import { useFileExplorerWatch } from '../watching/useFileExplorerWatch'
-import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -38,15 +39,17 @@ type UseFileExplorerTreePaneStateParams = {
   activeRepo: Repo | null
   worktreePath: string | null
   visibleFilesWorktreePath: string | null
+  /** Where the watch listens: stays set while a Files search covers the tree. */
+  listeningFilesWorktreePath: string | null
   displayRootPath: string | null
   effectiveExpanded: Set<string>
   expanded: Set<string>
   activeFileId: string | null
   openFiles: OpenFile[]
-  hasNameFilter: boolean
+  /** Search results cover the tree. */
   hasNameFilterQuery: boolean
-  setNameFilterQuery: Dispatch<SetStateAction<string>>
-  handleToggleNameFilterDir: (worktreeId: string, dirPath: string) => void
+  clearNameFilter: () => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   tree: ReturnType<typeof useFileExplorerTree>
   selection: ReturnType<typeof useFileExplorerSelection>
   selectedNode: TreeNode | null
@@ -78,15 +81,15 @@ export function useFileExplorerTreePaneState({
   activeRepo,
   worktreePath,
   visibleFilesWorktreePath,
+  listeningFilesWorktreePath,
   displayRootPath,
   effectiveExpanded,
   expanded,
   activeFileId,
   openFiles,
-  hasNameFilter,
   hasNameFilterQuery,
-  setNameFilterQuery,
-  handleToggleNameFilterDir,
+  clearNameFilter,
+  onOpenSearch,
   tree,
   selection,
   selectedNode,
@@ -119,13 +122,6 @@ export function useFileExplorerTreePaneState({
     selectedPaths
   } = selection
 
-  useClearNameFilterForReveal({
-    activeWorktreeId,
-    visibleFilesWorktreePath,
-    hasNameFilter,
-    setNameFilterQuery
-  })
-
   const scrollRef = useRef<HTMLDivElement>(null)
   const canOpenWorkspaceFileBrowserForPath =
     useWorkspaceFileBrowserActionPredicate(activeWorktreeId)
@@ -135,8 +131,9 @@ export function useFileExplorerTreePaneState({
   const toggleDir = useAppStore((s) => s.toggleDir)
   const openFile = useAppStore((s) => s.openFile)
   const makePreviewFilePermanent = useAppStore((s) => s.makePreviewFilePermanent)
+  const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
   const entries = useAppStore((s) =>
-    activeWorktreeId
+    activeWorktreeId && showGitDecorations
       ? (s.gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
       : NO_GIT_STATUS_ENTRIES
   )
@@ -193,7 +190,7 @@ export function useFileExplorerTreePaneState({
     refreshTree,
     resetAndLoad,
     resetSelection,
-    setNameFilterQuery
+    clearNameFilter
   })
 
   const inlineInputState = useFileExplorerInlineInput({
@@ -207,14 +204,22 @@ export function useFileExplorerTreePaneState({
   })
 
   useFileExplorerWatch({
-    worktreePath: visibleFilesWorktreePath,
+    worktreePath: listeningFilesWorktreePath,
     activeWorktreeId,
     dirCache,
     setDirCache,
-    expanded: effectiveExpanded,
+    expanded,
+    displayRootPath:
+      visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
     refreshTree,
+    getCacheOwner: tree.getCacheOwner,
+    getLoadSession: tree.getLoadSession,
+    hasUnverifiedRestore: tree.hasUnverifiedRestore,
+    invalidateDirLoads: tree.invalidateDirLoads,
+    isDirLoadOutstanding: tree.isDirLoadOutstanding,
+    subscribeRestoreSettled: tree.subscribeRestoreSettled,
     inlineInput: inlineInputState.inlineInput,
     dragSourcePath: dragDrop.dragSourcePath,
     isNativeDragOver: dragDrop.isNativeDragOver,
@@ -266,7 +271,7 @@ export function useFileExplorerTreePaneState({
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
     openFile,
     makePreviewFilePermanent,
-    toggleDir: hasNameFilter ? handleToggleNameFilterDir : toggleDir,
+    toggleDir,
     loadDir,
     statPath,
     markPathAsDirectory,
@@ -291,8 +296,9 @@ export function useFileExplorerTreePaneState({
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
-    toggleDir: hasNameFilter ? handleToggleNameFilterDir : toggleDir,
+    toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
+    onOpenSearch,
     pathOwner
   })
 

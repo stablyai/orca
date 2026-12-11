@@ -14,7 +14,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { workspaceSessionPartitionIdsForHost } from '../../restoring-sessions/session-owner-removal'
+import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
@@ -31,6 +31,7 @@ import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../
 import {
   getAllWorktreeMetaForHost as getAllWorktreeMetaForHostOperation,
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
+  listAllWorktreeMetaEntries as listAllWorktreeMetaEntriesOperation,
   migrateWorktreeMetadataLocator,
   removeWorktreeMetadataForHost,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
@@ -78,12 +79,8 @@ export class MetadataLineageOperations {
     worktreeId: string,
     executionHostId: ExecutionHostId
   ): WorktreeMeta | undefined {
-    return getWorktreeMetaForHostOperation(
-      this[metadataLineageOperationsContext].runtime,
-      this[metadataLineageOperationsContext].scheduling,
-      worktreeId,
-      executionHostId
-    )
+    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    return getWorktreeMetaForHostOperation(runtime, scheduling, worktreeId, executionHostId)
   }
 
   getAllWorktreeMeta(): Record<string, WorktreeMeta> {
@@ -94,8 +91,15 @@ export class MetadataLineageOperations {
     hostId: ExecutionHostId,
     repoId?: string
   ): Record<string, WorktreeMeta> {
-    const { runtime } = this[metadataLineageOperationsContext]
-    return getAllWorktreeMetaForHostOperation(runtime, hostId, repoId)
+    return getAllWorktreeMetaForHostOperation(
+      this[metadataLineageOperationsContext].runtime,
+      hostId,
+      repoId
+    )
+  }
+
+  listAllWorktreeMetaEntries() {
+    return listAllWorktreeMetaEntriesOperation(this[metadataLineageOperationsContext].runtime)
   }
 
   captureNativeLocalWorktreeMetadataScanExpectation(
@@ -111,13 +115,8 @@ export class MetadataLineageOperations {
     target: HostWorktreeTarget,
     meta: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation
   ): WorktreeMeta {
-    return setWorktreeMetaForHostOperation(
-      this[metadataLineageOperationsContext].runtime,
-      this[metadataLineageOperationsContext].scheduling,
-      target.id,
-      target.hostId,
-      meta
-    )
+    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    return setWorktreeMetaForHostOperation(runtime, scheduling, target.id, target.hostId, meta)
   }
 
   removeWorktreeMeta(target: HostWorktreeTarget): void {
@@ -156,8 +155,8 @@ export class MetadataLineageOperations {
       hostId
     )
     // Do not materialize partitions: that would fence sibling worktrees the host never persisted.
-    const partitions = new Set<ExecutionHostId>(
-      workspaceSessionPartitionIdsForHost(owner).filter(
+    const partitions = new Set(
+      workspaceSessionPartitionIdsFor(worktreeId, owner).filter(
         (partition) =>
           hasPersistedWorkspaceSession(
             this[metadataLineageOperationsContext].sessions,
@@ -205,7 +204,7 @@ export class MetadataLineageOperations {
       )
     }
     // Removal may release identity collisions that previously blocked unrelated metadata pruning.
-    invalidateLocalWorktreeMetadataPruneInputs()
+    invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
     saveDomains(this, saved.WORKTREE_METADATA_REMOVAL_DOMAINS)
   }
 
@@ -270,11 +269,11 @@ export class MetadataLineageOperations {
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
-  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): void {
+  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
     const state = this[metadataLineageOperationsContext].runtime.state
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
-      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId)
+      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
     const canonicalChanged = migrateWorktreeMetadataLocator(
       state,
       target.id,

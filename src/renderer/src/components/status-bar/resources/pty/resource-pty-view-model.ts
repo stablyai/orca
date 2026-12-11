@@ -17,6 +17,8 @@ import {
 } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
+// oxfmt-ignore
+import { readLiveRuntimePaneTitle, readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { recentStamp } from '../../../../../../shared/sidebar-list/sorting/stamp-order'
 import {
   selectActivityStampsFor,
@@ -58,14 +60,8 @@ export type ResourcePtyGroup = {
 }
 
 export function resourcePtyProcessBaseName(process: string | undefined): string {
-  return (
-    process
-      ?.trim()
-      .split(/[\\/]/)
-      .pop()
-      ?.toLowerCase()
-      .replace(/\.exe$/, '') ?? ''
-  )
+  const leaf = process?.trim().split(/[\\/]/).pop()
+  return leaf ? leaf.toLowerCase().replace(/\.exe$/, '') : ''
 }
 
 export function resourcePtyRowLabel(
@@ -83,7 +79,7 @@ export function resourcePtyRowLabel(
     const paneId = mounted?.getManager()?.getNumericIdForLeaf(leafId)
     const title =
       paneId != null && mounted?.getPtyIdForPane(paneId) === row.session.id
-        ? runtimePaneTitlesByTabId[row.tabId]?.[paneId]
+        ? readLiveRuntimePaneTitle(runtimePaneTitlesByTabId, row.tabId, paneId)
         : undefined
     const paneTitle = title?.trim() || layouts?.[row.tabId]?.titlesByLeafId?.[leafId]?.trim()
     if (paneTitle) {
@@ -91,7 +87,8 @@ export function resourcePtyRowLabel(
     }
   }
   const tab = getTerminalTab(liveTabs, row.tabId)
-  return tab?.defaultTitle?.trim() || tab?.title?.trim() || row.label
+  const fallback = tab ? readLiveTerminalTabTitle(tab.id, tab.title).trim() : ''
+  return tab?.defaultTitle?.trim() || fallback || row.label
 }
 
 export function buildResourcePtyRows(args: {

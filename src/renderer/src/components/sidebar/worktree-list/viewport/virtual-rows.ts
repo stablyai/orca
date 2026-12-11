@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -126,11 +127,35 @@ export function getStickyHeaderIndexes(rows: readonly RenderRow[]): number[] {
 // Keep pinned host height in sync with HostSectionHeader; its group tier pins one pixel up.
 export const HOST_STICKY_PINNED_HEIGHT = HOST_HEADER_ROW_HEIGHT
 
+/** Scroll offsets over which the next sticky header pushes a pinned one out of its slot. */
+export type StickyPushRange = { start: number; end: number }
+
 export type ActiveStickyIndexes = {
   /** Pinned host card (tier 1), or null outside host sections. */
   hostIndex: number | null
   /** Pinned group header (tier 2), offset below the host when one is pinned. */
   groupIndex: number | null
+  hostPush: StickyPushRange | null
+  groupPush: StickyPushRange | null
+}
+
+// Why: a scroll-driven animation (main.css) pushes the pinned header out on the compositor, with no per-scroll JS or React render.
+export function getStickyHeaderRowProps(
+  pinned: boolean,
+  start: number,
+  push: StickyPushRange | null
+): { style?: CSSProperties; 'data-worktree-sticky-push'?: '' } {
+  if (!pinned) {
+    return { style: { transform: getVirtualRowTransform(start) } }
+  }
+  if (!push) {
+    return {}
+  }
+  const style: CSSProperties & Record<`--${string}`, string> = {
+    '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
+    '--worktree-sticky-push': `${push.start - push.end}px`
+  }
+  return { style, 'data-worktree-sticky-push': '' }
 }
 
 function getHostStickyIndexes(rows: readonly RenderRow[], sticky: readonly number[]): number[] {
@@ -209,7 +234,28 @@ export function getActiveStickyIndexesForScroll(args: {
     hostIndex === null
   )
 
-  return { hostIndex, groupIndex }
+  // An incoming host (z-30) paints over the pinned headers, leaving a strip of the outgoing label above it.
+  // Incoming groups slide under the pinned tiers instead; pushing for them would expose the incoming group
+  // under the host until a range render re-pins it.
+  const pushBy = (nextHost: number | null, pinnedBottom: number) => {
+    const next = nextHost === null ? undefined : virtualItemsByIndex.get(nextHost)
+    return next ? { start: next.start - pinnedBottom, end: next.start } : null
+  }
+  const hostPush = pushBy(nextHostIndex, HOST_STICKY_PINNED_HEIGHT)
+  // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
+  const nextStickyAfterGroup =
+    groupIndex === null
+      ? undefined
+      : args.stickyHeaderIndexes[args.stickyHeaderIndexes.indexOf(groupIndex) + 1]
+  const groupPush =
+    nextStickyAfterGroup !== undefined && args.rows[nextStickyAfterGroup]?.type === 'host-header'
+      ? pushBy(
+          nextStickyAfterGroup,
+          (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+        )
+      : null
+
+  return { hostIndex, groupIndex, hostPush, groupPush }
 }
 
 export function getActiveStickyHeaderIndex(

@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
-import IssueSourceSelector from '@/components/github/IssueSourceSelector'
+import IssueSourceSelector, { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import {
   Select,
   SelectTrigger,
@@ -137,6 +137,11 @@ export function TaskPageGitHubIssueDialog({
                   // Why: composer only files issues, so the source tooltip is redundant here (kept on the Tasks header, which also lists PRs).
                   suppressTooltip
                   onChange={(next) => {
+                    if (next !== effectiveIssueSource(newIssueTargetRepo.issueSourcePreference)) {
+                      const reset = resolveUserRepoSwitchReset()
+                      setNewIssueLabels(reset.labels)
+                      setNewIssueAssignees(reset.assignees)
+                    }
                     void setIssueSourcePreference(
                       newIssueTargetRepo.id,
                       newIssueTargetRepo.path,

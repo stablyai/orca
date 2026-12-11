@@ -1,8 +1,9 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
-import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
-import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
+import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
 
@@ -17,7 +18,8 @@ export const MCP_CONFIG_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'amp'
+  'amp',
+  'antigravity'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -33,6 +35,8 @@ export type AgentMcpConfigContext = {
   homeDir: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
+  /** `env` is one session's launch environment, not Orca's own. */
+  forLaunch?: boolean
 }
 
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
@@ -53,21 +57,18 @@ export async function claudeGlobalConfigFile(
   context: AgentMcpConfigContext,
   configDir: string | undefined
 ): Promise<string> {
-  const args = {
+  return resolveClaudeGlobalConfigFileAsync({
     env: {
       CLAUDE_CONFIG_DIR: configDir,
-      CLAUDE_CODE_CUSTOM_OAUTH_URL: context.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
+      CLAUDE_CODE_CUSTOM_OAUTH_URL: readEnvironmentVariable(
+        context.env,
+        'CLAUDE_CODE_CUSTOM_OAUTH_URL',
+        context.platform
+      )
     },
     homeDir: context.homeDir,
-    style: context.platform === 'win32' ? ('win32' as const) : ('posix' as const)
-  }
-  // The resolver checks for one legacy file; look for it here without blocking.
-  const legacy = resolveClaudeGlobalConfigFile({ ...args, exists: () => true })
-  const present = await access(legacy).then(
-    () => true,
-    () => false
-  )
-  return present ? legacy : resolveClaudeGlobalConfigFile({ ...args, exists: () => false })
+    style: context.platform === 'win32' ? 'win32' : 'posix'
+  })
 }
 
 async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext): Promise<string[]> {
@@ -75,7 +76,7 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
   switch (agent) {
     case 'claude':
       // A config dir Orca injected for a managed account is not the user's own.
-      return [await claudeGlobalConfigFile(context, readUserClaudeConfigDir(env))]
+      return [await claudeGlobalConfigFile(context, readUserClaudeConfigDir(env, context.platform))]
     case 'codex':
       return [join(codexSourceHome(context), 'config.toml')]
     case 'opencode': {
@@ -101,6 +102,15 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       return [join(envDir(env, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
+    case 'antigravity': {
+      // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
+      const geminiHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      const chatHome =
+        geminiHome && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome })
+          ? geminiHome
+          : undefined
+      return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
+    }
   }
 }
 
@@ -127,6 +137,7 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
       return [join(projectPath, '.factory', 'mcp.json')]
     case 'copilot':
     case 'amp':
+    case 'antigravity':
       return []
   }
 }
@@ -241,6 +252,7 @@ export function agentMcpServerBlocks(
     case 'copilot':
     case 'cursor':
     case 'droid':
+    case 'antigravity':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

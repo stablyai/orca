@@ -71,6 +71,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
   readonly epochReplacements = new JournalEpochReplacements()
+  readonly stateDirectory: string
 
   private constructor(
     private readonly database: JournalSqlDatabase,
@@ -80,6 +81,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     opened: JournalWriterCommit
   ) {
     super()
+    this.stateDirectory = database.stateDirectory
     this.goalAttachments = new JournalGoalAttachmentInverse(identity.sessionId)
     this.reads = journalSqlReads(database.readers, identity.sessionId)
     this.stopMarks = new SqlJournalStopMarks(this.reads, (run) => this.readInOrder(run))
@@ -297,9 +299,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
 
   readWork<K extends JournalWorkRead['kind']>(
     capture: () => JournalCurrentWorkAuthority,
-    operation: Extract<JournalWorkRead, { kind: K }>
+    operation: Extract<JournalWorkRead, { kind: K }>,
+    signal?: AbortSignal
   ): Promise<JournalWorkAnswer<K>> {
-    return readJournalSqlWorkAnswer(this, capture, operation)
+    return readJournalSqlWorkAnswer(this, capture, operation, signal)
   }
 
   /** Refuse admission now; already admitted work retains its ownership until it drains. */
@@ -310,8 +313,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.queuedMessages.editLeases.dispose()
     const released = this.write({ kind: 'edit-lease', operation: { kind: 'release-owner' } })
     this.closed = true
-    this.closing = released.then(() => undefined)
-    return this.closing
+    return (this.closing = released.then(() => undefined))
   }
 
   private admit<T>(

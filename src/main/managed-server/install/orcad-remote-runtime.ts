@@ -8,6 +8,7 @@ import {
   ORCAD_RUNTIMES_DIRNAME,
   orcadBunRuntimeFilename
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { assertPosixOrcadHost } from './orcad-remote-host-support'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -17,12 +18,17 @@ function assignOrcadSlot(directory: string): string {
   return `orcad_slot=${quotePosixShell(directory.replace(/\/+$/, ''))}; `
 }
 
-// Rollback must still accept legacy single-entry slots.
+// Rollback must still accept legacy single-entry slots; standalone binaries need no script entry.
 export function selectOrcadSlotEntryCommand(host: RemoteHostPlatform, directory: string): string {
   assertPosixOrcadHost(host)
+  const standalone = `"$orcad_slot"/${quotePosixShell(ORCAD_STANDALONE_POSIX_EXECUTABLE)}`
   const server = `"$orcad_slot"/${quotePosixShell(ORCAD_SERVER_ENTRY_FILENAME)}`
   const launcher = `"$orcad_slot"/${quotePosixShell(ORCAD_LAUNCHER_FILENAME)}`
-  return `${assignOrcadSlot(directory)}if [ -f ${server} ]; then orcad_entry=${server}; else orcad_entry=${launcher}; fi`
+  return (
+    `${assignOrcadSlot(directory)}` +
+    `if [ -x ${standalone} ]; then orcad_entry=; ` +
+    `elif [ -f ${server} ]; then orcad_entry=${server}; else orcad_entry=${launcher}; fi`
+  )
 }
 
 /** Set $orcad_runtime or exit 78; callers decide what an absent marker means. */
@@ -55,6 +61,9 @@ export function selectOrcadSlotRuntimeCommand(
   legacyNodePath: string
 ): string {
   assertPosixOrcadHost(host)
+  const standalone = quotePosixShell(
+    joinRemotePath(host, directory, ORCAD_STANDALONE_POSIX_EXECUTABLE)
+  )
   const nodeMarker = quotePosixShell(
     joinRemotePath(host, directory, ORCAD_NODE_RUNTIME_MARKER_FILENAME)
   )
@@ -62,7 +71,8 @@ export function selectOrcadSlotRuntimeCommand(
   const target = quotePosixShell(joinRemotePath(host, directory, ORCAD_BUILD_TARGET_FILENAME))
   return (
     // One compound command: launch chains it with && after cd.
-    `if [ -e ${nodeMarker} ]; then ${orcadNodeSlotRuntimeCommand(host, directory)}` +
+    `if [ -x ${standalone} ]; then orcad_runtime=${standalone}; orcad_runtime_flags=; ` +
+    `elif [ -e ${nodeMarker} ]; then ${orcadNodeSlotRuntimeCommand(host, directory)}` +
     `orcad_runtime_flags=${quotePosixShell(ORCAD_PINNED_NODE_FLAGS)}; ` +
     `elif [ -e ${target} ] || [ -e ${runtime} ]; then ` +
     `[ -x ${runtime} ] || exit 78; orcad_runtime=${runtime}; orcad_runtime_flags=; ` +

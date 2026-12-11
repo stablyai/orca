@@ -36,6 +36,10 @@ export class RendererPublicationThrottle {
     Set<(leased: boolean) => void>
   >()
 
+  isLeased(target: RendererPublicationThrottleTarget): boolean {
+    return this.leasesByTarget.has(target)
+  }
+
   /** Tells an owner when the target's first lease starts and its last one ends. */
   observe(
     target: RendererPublicationThrottleTarget,

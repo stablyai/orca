@@ -53,7 +53,12 @@ export type ClaudeOpenTurnDeps = {
   turnSuperseded: () => void
   /** Ends what the ending turn left open, at the instant it ended; no later frame will. */
   endOpenWork: (sessionId: string | null, completedAt: number, settles?: boolean) => void
-  onOpen?: () => void
+  onOpen?: (turn: ClaudeCurrentTurn) => void
+  /** Fold any throttled mid-turn context reading into this turn's terminal revision. */
+  takePendingContextUsage?: (
+    identity: AgentJournalItemIdentity
+  ) => AgentSessionContextUsage | undefined
+  onContextUsagePersisted?: () => void
 }
 
 export class ClaudeOpenTurn {
@@ -69,11 +74,7 @@ export class ClaudeOpenTurn {
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
   private steerHandoffEnd: ClaudeTurnEnd | null = null
   private startedSend: ClaudeStartedSend | null = null
-  private readonly opener: (
-    frame: Record<string, unknown>,
-    source: ClaudeTurnSource | null,
-    observedAt: number
-  ) => void
+  private readonly opener: ReturnType<typeof createClaudeTurnOpener>
 
   constructor(private readonly deps: ClaudeOpenTurnDeps) {
     this.opener = createClaudeTurnOpener({
@@ -137,6 +138,9 @@ export class ClaudeOpenTurn {
   /** Reset per frame so send ownership cannot leak into later frames. */
   observeStartedSend(send: ClaudeStartedSend | null): void {
     this.startedSend = send
+    if (send) {
+      this.opener.clearOrigin()
+    }
   }
 
   /** Stop or idle before the steer runs ends the turn as that step ended, not as completed. */
@@ -156,20 +160,7 @@ export class ClaudeOpenTurn {
 
   /** Supersede the previous turn before opening another; a missing result must not leave old work live. */
   open(turn: ClaudeCurrentTurn, observedAt: number): void {
-    this.steerHandoffEnd = null
-    this.usageLimitEvidence = null
-    this.deps.onOpen?.()
-    if (this.current) {
-      this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, observedAt)
-      this.publish(this.current, {
-        state: 'interrupted',
-        completedAt: observedAt,
-        outcome: 'superseded'
-      })
-    }
-    this.current = turn
-    this.cycleTurn = turn
+    this.startTurn(turn, observedAt)
     this.publish(turn)
     this.deps.sink.setActivity?.(null)
     // Every open clears, since a relaunch can leave the host holding the last process's guess.
@@ -188,22 +179,27 @@ export class ClaudeOpenTurn {
 
   /** The host already wrote the command row; only publish its eventual end. */
   beginCommand(turn: ClaudeCurrentTurn): void {
+    this.startTurn(turn, turn.startedAt)
+    this.deps.sink.setActivity?.(null)
+    this.deps.sink.setPromptSuggestion?.(null)
+  }
+
+  private startTurn(turn: ClaudeCurrentTurn, observedAt: number): void {
+    this.opener.clearOrigin()
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
-    this.deps.onOpen?.()
+    this.deps.onOpen?.(turn)
     if (this.current) {
       this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, turn.startedAt)
+      this.deps.endOpenWork(this.current.sessionId, observedAt)
       this.publish(this.current, {
         state: 'interrupted',
-        completedAt: turn.startedAt,
+        completedAt: observedAt,
         outcome: 'superseded'
       })
     }
     this.current = turn
     this.cycleTurn = turn
-    this.deps.sink.setActivity?.(null)
-    this.deps.sink.setPromptSuggestion?.(null)
   }
 
   commandInterruptRequested(turnId: string): void {
@@ -226,9 +222,11 @@ export class ClaudeOpenTurn {
   ensureOpen(
     frame: Record<string, unknown>,
     source: ClaudeTurnSource | null,
-    observedAt: number
+    observedAt: number,
+    origin?: string
   ): void {
-    this.opener(frame, source, observedAt)
+    this.opener.noteOrigin(origin)
+    this.opener.ensureOpen(frame, source, observedAt)
   }
 
   /** Settle activity and context facts in the same turn revision. */
@@ -243,6 +241,7 @@ export class ClaudeOpenTurn {
       held && settled.outcome === undefined && settled.state === 'completed'
         ? { state: held.state, outcome: held.outcome, completedAt: settled.completedAt }
         : settled
+    this.opener.clearOrigin()
     this.steerHandoffEnd = null
     const quotaEnd = (ending: ClaudeTurnEnd) =>
       this.current !== null &&
@@ -297,10 +296,17 @@ export class ClaudeOpenTurn {
     stopped?: ClaudeStoppedTurnEnd & { quotaEnd: boolean }
   ): void {
     const item = claudeTurnLifecycleItem(turn, end)
-    const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
+    const pending = end ? this.deps.takePendingContextUsage?.(item.identity) : undefined
+    const usage = pending || contextUsage ? { ...pending, ...contextUsage } : undefined
+    const write = { lifecycle: item.body, ...(usage ? { contextUsage: usage } : {}) }
+    const finishWrite = () => {
+      if (end) {
+        this.deps.onContextUsagePersisted?.()
+      }
+    }
     if (end && stopped) {
-      const ran = claudeTurnEndResolution(turn, end, contextUsage, quotaEnd)
-      const other = claudeTurnEndResolution(turn, stopped.end, contextUsage, stopped.quotaEnd)
+      const ran = claudeTurnEndResolution(turn, end, usage, quotaEnd)
+      const other = claudeTurnEndResolution(turn, stopped.end, usage, stopped.quotaEnd)
       const readings = {
         ran: ran.resolution,
         stopped: other.resolution,
@@ -313,10 +319,12 @@ export class ClaudeOpenTurn {
         })
       ) {
         this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+        finishWrite()
         return
       }
     }
     if (quotaEnd && refineClaudeQuotaTurnEnd(this.deps.sink, item.identity, write)) {
+      finishWrite()
       return
     }
     writeAgentJournalTurnRow(this.deps.sink, { identity: item.identity }, write, {
@@ -325,6 +333,7 @@ export class ClaudeOpenTurn {
     })
     // Separate keys preserve a queued start publication when the end arrives.
     this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+    finishWrite()
   }
 }
 

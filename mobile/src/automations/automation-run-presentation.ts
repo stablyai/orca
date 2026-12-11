@@ -144,11 +144,18 @@ const COPY: Record<
       ? t('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
+  wslBridgeOffline: (params, t) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      : null
+  },
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
   botFolderMissing: (_params, t) =>
     t('automations.runFailures.botFolderMissing', EN.botFolderMissing),
+  runCancelled: (_params, t) => t('automations.runFailures.runCancelled', EN.runCancelled),
   botPaused: (params, t) => {
     const bot = params?.bot
     return typeof bot === 'string'

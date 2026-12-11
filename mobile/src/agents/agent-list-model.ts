@@ -218,7 +218,10 @@ export function buildAgentList(
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({
-          key: `${row.hostId}:${row.entry.worktreeId}`,
+          // A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
+          key: row.entry.executionHost
+            ? `${row.hostId}:${row.entry.executionHost.id}:${row.entry.worktreeId}`
+            : `${row.hostId}:${row.entry.worktreeId}`,
           title: row.entry.workspaceName,
           hostId: row.hostId
         }))

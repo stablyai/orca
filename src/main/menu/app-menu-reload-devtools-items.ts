@@ -6,8 +6,11 @@ import { reloadWithRendererCheckpoint } from '../window/renderer-relays/native-u
 export function createAppMenuReloadAndDevToolsItems(options: {
   forceReloadShortcutLabel: string
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
-  /** False when the focused contents belong to no browser page. */
-  toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
+  /** False when the focused contents belong to no managed browser page. */
+  toggleFocusedPageDevTools?: (
+    focused: Electron.WebContents,
+    window: Electron.BrowserWindow | null
+  ) => boolean
 }): Electron.MenuItemConstructorOptions[] {
   const nativeDevToolsItem = new MenuItem({ role: 'toggleDevTools' })
   const reloadFocusedWindow = (ignoreCache: boolean): void => {
@@ -36,7 +39,9 @@ export function createAppMenuReloadAndDevToolsItems(options: {
       accelerator: nativeDevToolsItem.accelerator ?? undefined,
       click: (_item, window, event) => {
         const focused = webContents.getFocusedWebContents()
-        if (focused && options.toggleFocusedPageDevTools?.(focused)) {
+        const invokingWindow =
+          window instanceof BrowserWindow ? window : BrowserWindow.getFocusedWindow()
+        if (focused && options.toggleFocusedPageDevTools?.(focused, invokingWindow)) {
           return
         }
         nativeDevToolsItem.click(event, window, focused)

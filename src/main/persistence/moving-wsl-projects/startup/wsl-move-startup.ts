@@ -21,10 +21,18 @@ import {
   restoreWslHostAutomations
 } from '../../../wsl/host-lifecycle/wsl-host-automation-disable'
 import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestration-db-file'
-import { productionWslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-store'
+import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 
-/** Resolves once interrupted moves are reset or finished; main-process-ready waits on it, bounded. */
-export function startWslMoveStartup(userDataPath: string, store: Store): Promise<void> {
+import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+/**
+ * Resolves once interrupted moves are reset or finished; the core's startup waits on it, bounded.
+ * The browser sessions live in main, so the caller supplies the cookie copy's access to them.
+ */
+export function startWslMoveStartup(
+  userDataPath: string,
+  store: Store,
+  browserCookies: WslMoveBrowserCookieCopyDependencies
+): Promise<void> {
   setWslMoveHostAutomationRestorer({
     restore: (environmentId, ids, signal) =>
       restoreWslHostAutomations(userDataPath, environmentId, ids, signal),
@@ -39,24 +47,26 @@ export function startWslMoveStartup(userDataPath: string, store: Store): Promise
       enable: (environmentId, ids, signal, onSettled) =>
         enableWslHostAutomations(userDataPath, environmentId, ids, signal, onSettled)
     },
-    browserCookies: productionWslMoveBrowserCookieCopyDependencies(userDataPath)
+    browserCookies
   })
   // Resets a move interrupted before commit, then finishes one that committed. Gated off,
   // neither runs.
   const ready = runWslMoveStartupRewrite(
     { userDataPath },
     {
-      recover: async () => {
-        await recoverInterruptedWslMoves(userDataPath, undefined, (distro, distroGuid) =>
-          isWslDistroRegistered(distro, distroGuid)
-        )
-        sweepOrphanedWslMoveSleptSpools(userDataPath)
-        settleInterruptedWslMoveUndos(userDataPath)
-        // Best-effort: a copy left on here only skips its runs, as before this catch-up existed.
-        await disableLocalAutomationsOfEarlierWslMoves(userDataPath, store).catch((error) => {
-          console.warn('[wsl-move] Could not turn off moved automations here:', error)
+      // Resetting a move puts the project back as it was, which may read it while offline.
+      recover: () =>
+        runAsWslBridgeMove(async () => {
+          await recoverInterruptedWslMoves(userDataPath, undefined, (distro, distroGuid) =>
+            isWslDistroRegistered(distro, distroGuid)
+          )
+          sweepOrphanedWslMoveSleptSpools(userDataPath)
+          settleInterruptedWslMoveUndos(userDataPath)
+          // Best-effort: a copy left on here only skips its runs, as before this catch-up existed.
+          await disableLocalAutomationsOfEarlierWslMoves(userDataPath, store).catch((error) => {
+            console.warn('[wsl-move] Could not turn off moved automations here:', error)
+          })
         })
-      }
     }
   )
   // Re-marks retained rows a downgrade stripped; never awaited, since nothing it writes gates a read.

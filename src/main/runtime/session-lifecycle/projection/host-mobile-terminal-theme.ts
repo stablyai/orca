@@ -28,32 +28,53 @@ function hasTerminalPalette(
   )
 }
 
-/** The phone palette from this host's saved settings, for terminal rows no window themed.
- *  `system` reads as dark, as this host's OSC 10/11 replies do when no window answers.
- *  Phones keep the palette of the last frame, so a palette change re-sends the rows. */
+export type HostMobileTerminalTheme = {
+  read: () => RuntimeMobileTerminalTheme | undefined
+  /** A desktop host's OS appearance, for the `system` theme; re-sends rows when it changes. */
+  followSystemAppearance: (
+    prefersDark: () => boolean,
+    onUpdated: (changed: () => void) => void
+  ) => void
+}
+
+/** The phone palette from this host's saved settings, for terminal rows main writes or no window themed.
+ *  `system` reads as dark unless a desktop gives its OS appearance, as this host's OSC 10/11 replies do
+ *  when no window answers. Phones keep the palette of the last frame, so a palette change re-sends the rows. */
 export function hostMobileTerminalTheme(
   store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> | null,
   onChanged: () => void
-): () => RuntimeMobileTerminalTheme | undefined {
+): HostMobileTerminalTheme {
+  let prefersDark = (): boolean => true
   let cachedSettings: unknown
+  let cachedDark: boolean | null = null
   let cached: RuntimeMobileTerminalTheme | undefined
   const read = (): RuntimeMobileTerminalTheme | undefined => {
     const settings = store?.getSettings?.()
-    if (settings !== cachedSettings) {
+    const dark = prefersDark()
+    if (settings !== cachedSettings || dark !== cachedDark) {
       cachedSettings = settings
-      cached = hasTerminalPalette(settings) ? resolveMobileTerminalTheme(settings, true) : undefined
+      cachedDark = dark
+      cached = hasTerminalPalette(settings) ? resolveMobileTerminalTheme(settings, dark) : undefined
     }
     return cached
   }
   let published = JSON.stringify(read() ?? null)
-  store?.onSettingsChanged?.(() => {
+  const recheck = (): void => {
     const next = JSON.stringify(read() ?? null)
     if (next !== published) {
       published = next
       onChanged()
     }
-  })
-  return read
+  }
+  store?.onSettingsChanged?.(recheck)
+  return {
+    read,
+    followSystemAppearance: (reader, onUpdated) => {
+      prefersDark = reader
+      recheck()
+      onUpdated(recheck)
+    }
+  }
 }
 
 /** True when at least one terminal row in the snapshot falls back to the host's own palette. */

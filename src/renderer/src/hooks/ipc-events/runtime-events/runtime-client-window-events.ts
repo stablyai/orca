@@ -5,6 +5,7 @@ import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
+import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 
 /** Re-emits a server's events that renderer pages listen for as window events; true when handled. */
 export function emitRuntimeClientWindowEvent(
@@ -30,6 +31,10 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'agentOrchestrationChanged') {
     noteRemoteAgentOrchestrationChanged(environmentId)
+    return true
+  }
+  if (event.type === 'activityMarksChanged') {
+    noteRemoteActivityMarksChanged(environmentId)
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {

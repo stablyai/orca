@@ -229,6 +229,8 @@ export function applyIncrementalActivityPaneUpdates(params: {
   )
 
   let events = previousResult.output.events
+  // Derived from history only, so a working-only change keeps it.
+  let readOverflow = previousResult.output.readOverflow
   let history = previousResult.history
   let working = previousResult.working
   if (anyEventsChanged) {
@@ -263,6 +265,7 @@ export function applyIncrementalActivityPaneUpdates(params: {
       }
       const capped = capActivityEventsWithHistory(collector.events)
       events = capped.events
+      readOverflow = capped.readOverflow
       history = capped.history
       working = capped.working
     }
@@ -270,9 +273,10 @@ export function applyIncrementalActivityPaneUpdates(params: {
 
   const output: ActivityEventsBuildOutput =
     events === previousResult.output.events &&
+    readOverflow === previousResult.output.readOverflow &&
     liveAgentByPaneKey === previousResult.output.liveAgentByPaneKey &&
     paneEntryByPaneKey === previousResult.output.paneEntryByPaneKey
       ? previousResult.output
-      : { events, liveAgentByPaneKey, paneEntryByPaneKey }
+      : { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
   return { output, history, working, hasAliasedOrDuplicatePaneKey: false }
 }

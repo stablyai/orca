@@ -18,12 +18,21 @@ import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
+function countCodeLines(code: string): number {
+  let count = 1
+  for (let index = code.indexOf('\n'); index !== -1; index = code.indexOf('\n', index + 1)) {
+    count += 1
+  }
+  return count
+}
+
 export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   code,
   language,
   codeText,
   textScale,
-  sourceLine
+  sourceLine,
+  streaming = false
 }: {
   code: string
   language: string | undefined
@@ -32,6 +41,8 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   textScale: number
   /** The fence's line in the message; with the chat row it names this block's wrap choice. */
   sourceLine?: number
+  /** Defer full lowlight highlighting while an open code fence is actively streaming tokens. */
+  streaming?: boolean
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -43,11 +54,12 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
     false
   )
   const segments = useMemo(
-    () => (language ? highlightMobileCode(code, language.toLowerCase()).segments : null),
-    [code, language]
+    () =>
+      !streaming && language ? highlightMobileCode(code, language.toLowerCase()).segments : null,
+    [code, language, streaming]
   )
   const lineNumbers = useMemo(
-    () => Array.from({ length: code.split('\n').length }, (_, index) => index + 1).join('\n'),
+    () => Array.from({ length: countCodeLines(code) }, (_, index) => index + 1).join('\n'),
     [code]
   )
   const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]

@@ -18,6 +18,10 @@ import {
   isLocalSshBrowserPartition
 } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
 import {
+  ensureLocalBrowserWebRtcGuard,
+  syncLocalBrowserWebRtcPolicyForGuest
+} from '../../browser/network/egress/local-browser-webrtc-policy'
+import {
   browserRouteSessionRegistry,
   browserRouteWebContentsRegistry
 } from '../../browser/routing/sessions/browser-route-session-runtime'
@@ -90,6 +94,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
   // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+  ensureLocalBrowserWebRtcGuard()
   // Why here and on every fresh shell document: the renderer holds the only record of which
   // preview owns which grant, and a reload throws that record away. Grants it can no longer
   // release would stay live read authorities for the rest of the process.
@@ -249,6 +254,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
     enforceLocalSshWebRtcPolicyForGuest(guest)
+    // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for direct local profiles.
+    if (!routeGuest) {
+      syncLocalBrowserWebRtcPolicyForGuest(guest)
+    }
     let domReadyFired = false
     const onEarlyDomReady = (): void => {
       domReadyFired = true
