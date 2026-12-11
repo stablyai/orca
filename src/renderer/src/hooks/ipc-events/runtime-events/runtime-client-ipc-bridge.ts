@@ -56,8 +56,7 @@ import {
   catchUpHostAfterGap,
   createRelayedStreamFollower,
   refreshStreamHostStatus,
-  syncStreamsOnRelayedWslHostLists,
-  withRelayedStreamErrorRelist
+  syncStreamsOnRelayedWslHostLists
 } from './relayed-wsl-host-client-events'
 
 const readSyncState = () =>
@@ -244,7 +243,8 @@ export function registerRuntimeClientIpcBridge(
       const sshGeneration = getEnvironmentSshStateGeneration(environmentId)
       const runtimeGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
       const runtimeRevision = getRuntimeEnvironmentRevision(environmentId)
-      const open = (onReady: () => void) =>
+      // The follower notes each stream's end, so a read waits for the next stream's admission.
+      return followRelayedStream(environmentId, { onError, onClose }, (stream, onStreamError) =>
         subscribeRuntimeClientEvents(
           environmentId,
           (event) => {
@@ -256,7 +256,7 @@ export function registerRuntimeClientIpcBridge(
               onEvent(event)
             }
           },
-          withRelayedStreamErrorRelist(environmentId, onError),
+          onStreamError,
           () => {
             if (!isCurrent()) {
               return
@@ -272,9 +272,9 @@ export function registerRuntimeClientIpcBridge(
               sync: () => runtimeClientEventsSync.sync([environmentId])
             })
           },
-          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose, onReady }
+          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
         )
-      return followRelayedStream(environmentId, open)
+      )
     },
     onEvent: handleRuntimeClientEvent
   })

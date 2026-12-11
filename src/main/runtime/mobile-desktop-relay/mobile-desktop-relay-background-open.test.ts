@@ -103,4 +103,20 @@ describe('a relayed request opening a link to a WSL host', () => {
     await vi.waitFor(() => expect(replies.length).toBeGreaterThanOrEqual(2))
     relay.dispose()
   })
+
+  it('lets a second poll join a link still opening for the first, without ending it', async () => {
+    const pollOpen = Promise.withResolvers<null>()
+    const { relay, resolve, client, replies } = relayWithResolve(async () => pollOpen.promise)
+    const first = { id: 'poll-1', method: 'repo.list', idlePassive: true }
+    await relay.forward(client, 'wsl-1', first, JSON.stringify(first))
+    const second = { id: 'poll-2', method: 'worktree.list', idlePassive: true }
+    await relay.forward(client, 'wsl-1', second, JSON.stringify(second))
+    // One opening serves both polls; the first poll's is neither ended nor opened twice.
+    expect(resolve).toHaveBeenCalledOnce()
+    expect(replies).toEqual([])
+    pollOpen.resolve(null)
+    await vi.waitFor(() => expect(replies).toHaveLength(2))
+    expect(resolve).toHaveBeenCalledOnce()
+    relay.dispose()
+  })
 })
