@@ -4,7 +4,10 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
@@ -23,6 +26,8 @@ export type AgentSessionLaunchDirectoryDeps = {
   store: Pick<AgentSessionRecordStore, 'pinLaunchDirectory'>
   /** Absolute path of a workspace on this host, by the workspace's current directory policy. */
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Whether Orca's saved catalog no longer has the workspace; absent: never final. */
+  isWorkspaceGone?: (workspaceId: string, hostId: ExecutionHostId) => boolean
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -51,10 +56,13 @@ export async function resolveAgentSessionLaunchDirectory(
     }
     return pinned
   }
-  const resolved = await deps.resolveWorkspacePath(record.location.workspaceId).catch((error) => {
-    // Only a removed workspace record; an unreachable SSH or paired host's workspace throws otherwise.
-    throw error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND
-      ? agentSessionLaunchFolderMissing(record.location.workspaceId)
+  const { workspaceId, executionHostId } = record.location
+  const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
+    // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
+    throw error instanceof Error &&
+      error.message === WORKSPACE_SELECTOR_NOT_FOUND &&
+      deps.isWorkspaceGone?.(workspaceId, executionHostId) === true
+      ? agentSessionLaunchFolderMissing(workspaceId)
       : error
   })
   const shouldPin =

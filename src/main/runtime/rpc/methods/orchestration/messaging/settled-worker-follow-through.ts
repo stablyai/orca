@@ -130,13 +130,13 @@ async function continueUnreadMail(
           })
         : plan
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    noticeUnreadMailNotContinued(runtime, db, dispatchId, reason)
-    // A removed workspace never comes back: unmarked, its mail waits for a send, not a restart.
-    if (error instanceof Error && 'code' in error && error.code === 'worker_workspace_gone') {
-      return clearFollowUpMail(db, dispatchId)
-    }
     // The mail stays unread and marked, so the next start, report replay or send retries it.
+    noticeUnreadMailNotContinued(
+      runtime,
+      db,
+      dispatchId,
+      error instanceof Error ? error.message : String(error)
+    )
     const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
     if (claimed) {
       markUnreadFollowUpMail(db, claimed.id)

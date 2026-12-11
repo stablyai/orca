@@ -36,23 +36,29 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only location and launchDirectory.
   const record = {
     sessionId: SESSION,
-    location: { workspaceId: WORKTREE, workspaceKind: 'git-worktree' }
+    location: { workspaceId: WORKTREE, workspaceKind: 'git-worktree', executionHostId: 'local' }
   } as unknown as AgentSessionRecord
-  const launch = (error: Error) =>
+  const launch = (error: Error, catalog: ReturnType<typeof store>) =>
     resolveAgentSessionLaunchDirectory(
       {
         store: { pinLaunchDirectory: async () => record },
         resolveWorkspacePath: async () => {
           throw error
-        }
+        },
+        isWorkspaceGone: (id, host) => workspaceRecordGone(catalog, id, host)
       },
       record
     )
-  await expect(launch(new Error('selector_not_found'))).rejects.toMatchObject({
+  const removed = store([{ id: 'repo-1' }], {})
+  const notFound = new Error('selector_not_found')
+  await expect(launch(notFound, removed)).rejects.toMatchObject({
     reason: 'launchFolderMissing'
   })
+  // A failed scan can miss a live twin-host checkout; that stays the retryable error it was.
+  const twins = store([{ id: 'repo-1' }, { id: 'repo-1' }], {})
+  await expect(launch(notFound, twins)).rejects.toBe(notFound)
   const offline = new Error('folder_workspace_path_unavailable:/remote/feature')
-  await expect(launch(offline)).rejects.toBe(offline)
+  await expect(launch(offline, removed)).rejects.toBe(offline)
   expect(
     dispatchRejectedByTransientStartFailure({
       dispatchState: 'rejected',
