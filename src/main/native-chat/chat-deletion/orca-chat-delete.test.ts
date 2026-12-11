@@ -3,6 +3,7 @@ import { foldAgentSessionStatusEvent } from '../../../shared/agent-session/view/
 import type { AgentSessionStatusEvent } from '../../../shared/agent-session/agent-session-wire'
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { setProviderRelayRunPlacement } from '../../provider-relay/app-provider-relays'
+import { forgetProviderRelayRunPlacement } from '../../provider-relay/provider-relay-run-placements'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -20,6 +21,7 @@ import { deleteOrcaChat } from './orca-chat-delete'
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
   vi.restoreAllMocks()
+  forgetProviderRelayRunPlacement(SESSION)
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
 })
@@ -190,5 +192,64 @@ it('keeps the open chat tab intact when stopKeptChat refuses delete, and retires
   expect(closeChatTabs).toHaveBeenCalledTimes(1)
   expect(retireTab).toHaveBeenCalledWith(SESSION, 'ui-tab-1', 'wt-1')
   expect(removeSavedTabs).toHaveBeenCalledWith(SESSION, [])
+  expect(store.getRecord(SESSION)).toBeNull()
+})
+
+it('retries stopChat rather than committing without tab retirement when a reopened session is closing', async () => {
+  setProviderRelayRunPlacement(SESSION, {
+    kind: 'relayed',
+    relayId: 'pool-relay',
+    daemon: { instance: 'daemon-1', pid: 7, startedAtMs: 1 },
+    workload: 'w-reopen-closing'
+  })
+  rig = await createQueuedMessageTestRig()
+  const { host, store } = rig
+  setStructuredAgentSessionHost(host)
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await host.setSessionTabVisibility(SESSION, true)
+
+  const closeChatTabs = vi.fn(async () => ({ hostList: true }))
+  const retireTab = vi.fn()
+  const removeSavedTabs = vi.fn()
+  const presentation = {
+    raw: { worktreeId: 'wt-1', tabId: 'ui-tab-reopen' },
+    saved: []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
+  const runtime = {
+    ensureStructuredAgentSessionHost: async () => {},
+    bots: { list: () => [] },
+    chatTabPeople: () => [],
+    closeChatTabs,
+    captureStructuredAgentSessionPresentation: () => presentation,
+    currentLocalStructuredSessionPresentation: () => presentation.raw,
+    retireStructuredAgentSessionTabFromSnapshot: retireTab,
+    removeCapturedStructuredSessionSavedTabs: removeSavedTabs,
+    getOrchestrationDb: () => {
+      throw new Error('no orchestration db in this test')
+    }
+  } as unknown as OrcaRuntimeService
+
+  let pendingEvict: Promise<void> | undefined
+  const stopKeptChat = vi
+    .spyOn(sharedCodexServerPool(), 'stopKeptChat')
+    .mockImplementationOnce(async () => {
+      // Simulate a concurrent reopen whose close (e.g. idle/sleep eviction) is queued in the lane:
+      // hasSession is still true when stopChat checks it, then false once the lane drains.
+      await host.conversation(SESSION)
+      pendingEvict = host.close(SESSION, 'evict')
+      return true
+    })
+    .mockResolvedValueOnce(true)
+
+  expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
+  await pendingEvict
+  expect(stopKeptChat).toHaveBeenCalledTimes(2)
+  expect(closeChatTabs).toHaveBeenCalledTimes(1)
+  expect(retireTab).toHaveBeenCalledWith(SESSION, 'ui-tab-reopen', 'wt-1')
+  expect(removeSavedTabs).toHaveBeenCalledWith(SESSION, [])
+  expect(host.isSessionTabVisible(SESSION)).toBe(false)
   expect(store.getRecord(SESSION)).toBeNull()
 })
