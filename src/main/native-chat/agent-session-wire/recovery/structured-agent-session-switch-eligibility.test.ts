@@ -8,7 +8,12 @@ const FLOOR = 1_000
 const CUT: HostUsageLimitCut = { turnItemId: 'turn-1', turnEndedAt: FLOOR + 1, fence: 2, chain: 0 }
 const HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/selected' }
 
-const record = (provider: string, workspaceId: string) => ({
+const record = (
+  provider: string,
+  workspaceId: string,
+  sessionId = `${provider}-${workspaceId}`
+) => ({
+  sessionId,
   provider,
   location: { executionHostId: HOST, workspaceId, wslDistro: null },
   launchedAccount: { fence: 2, accountHome: HOME },
@@ -18,7 +23,8 @@ const record = (provider: string, workspaceId: string) => ({
 const RECORDS = new Map([
   ['pinned', record('claude', 'bot-home')],
   ['unpinned', record('claude', 'project')],
-  ['codex-in-bot-home', record('codex', 'bot-home')]
+  ['codex-in-bot-home', record('codex', 'bot-home')],
+  ['launched', record('claude', 'project', 'launched')]
 ])
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: eligibility reads only these fields
@@ -64,5 +70,14 @@ it('considers only the unpinned chats when pinned and unpinned ones hit their li
   })
   const considered = [...RECORDS.keys()].filter((id) => eligible(id) !== null)
   // A pin names a Claude account, so a Codex chat in the bot's home still switches as before.
-  expect(considered).toEqual(['unpinned', 'codex-in-bot-home'])
+  expect(considered).toEqual(['unpinned', 'codex-in-bot-home', 'launched'])
+})
+
+it('keeps a chat started on its own account with --account out of automatic switching', () => {
+  installClaudeAccountPins({
+    bot: () => null,
+    launch: (sessionId) => (sessionId === 'launched' ? 'chosen-account' : null)
+  })
+  expect(eligible('launched')).toBeNull()
+  expect(eligible('unpinned')).toMatchObject({ id: 'unpinned', home: HOME })
 })
