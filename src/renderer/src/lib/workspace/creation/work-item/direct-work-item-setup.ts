@@ -8,6 +8,7 @@ import './launch-work-item-direct-preflight'
 import { inspectRequiredWorkspaceSetup as resolveDirectSetupDecision } from '../setup/workspace-setup-preparation'
 import type { WorkspaceSetupInspection as DirectSetupInspection } from '../setup/workspace-setup-preparation'
 import { confirmWorkspaceSetupDecision } from '../setup/workspace-setup-trust'
+import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
@@ -76,7 +77,8 @@ export async function prepareDirectWorkItemSetup(
   signal?: AbortSignal,
   onSetupRequired?: () => void
 ): Promise<SetupDecision | 'cancelled' | 'review-request'> {
-  const inspection = await resolveDirectSetupDecision(repo.id, repo, ownerHostId)
+  const setupRepo = withClientSetupSettings(repo, useAppStore.getState().repos) ?? repo
+  const inspection = await resolveDirectSetupDecision(repo.id, setupRepo, ownerHostId)
   if (signal?.aborted) {
     return 'cancelled'
   }
@@ -90,7 +92,7 @@ export async function prepareDirectWorkItemSetup(
       : await requestDirectWorkItemSetup(
           repo.displayName,
           inspection,
-          () => resolveDirectSetupDecision(repo.id, repo, ownerHostId),
+          () => resolveDirectSetupDecision(repo.id, setupRepo, ownerHostId),
           signal
         )
   if (decision === 'cancelled' || signal?.aborted) {

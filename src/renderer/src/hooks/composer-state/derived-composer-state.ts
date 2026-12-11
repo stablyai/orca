@@ -3,6 +3,8 @@ import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-set
 import type { DerivedComposerStateInput } from './composer-target-input-contracts'
 
 import { useMemo } from 'react'
+import { useAppStore } from '@/store/index'
+import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import {
   normalizeSparseDirectoryLines,
   sparseDirectoriesMatch
@@ -141,9 +143,15 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
 
   const setupSupport = useFolderSetupSupport(selectedRepo)
   const setupSupported = setupSupport === 'supported'
+  const allRepos = useAppStore((s) => s.repos)
+  // Why: a runtime create ships this desktop's setup script, so the prompt must see it too.
+  const setupRepo = useMemo(
+    () => withClientSetupSettings(selectedRepo, allRepos),
+    [selectedRepo, allRepos]
+  )
   const setupConfig = useMemo(
-    () => (selectedRepo && setupSupported ? getSetupConfig(selectedRepo, currentYamlHooks) : null),
-    [currentYamlHooks, selectedRepo, setupSupported]
+    () => (setupRepo && setupSupported ? getSetupConfig(setupRepo, currentYamlHooks) : null),
+    [currentYamlHooks, setupRepo, setupSupported]
   )
   const isSetupCheckPending =
     setupSupport === 'pending' ||
@@ -157,7 +165,7 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
     resolvedSetupDecision,
     shouldWaitForSetupCheck
   } = deriveWorkspaceSetupState(
-    selectedRepo,
+    setupRepo,
     setupConfig,
     setupDecision,
     setupSupport !== 'unsupported',

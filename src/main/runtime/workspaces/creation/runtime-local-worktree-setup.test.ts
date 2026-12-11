@@ -29,7 +29,10 @@ vi.mock('../../../workspace-hooks/worktree-runner-script', () => ({
   resolveSetupRunnerShell: vi.fn(() => ({ family: 'posix' as const }))
 }))
 
-import { prepareRuntimeLocalWorktreeSetup } from './runtime-local-worktree-setup'
+import {
+  buildRuntimeSetupReceipt,
+  prepareRuntimeLocalWorktreeSetup
+} from './runtime-local-worktree-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the setup-prep path under test only reads settings defaults, so an empty object satisfies the contract for this unit.
@@ -89,6 +92,27 @@ describe('prepareRuntimeLocalWorktreeSetup', () => {
     expect(prepared.didStartInProcessSetupHook).toBe(true)
     expect(prepared.warning).toBe(`Setup did not run: the setup hook failed in ${worktreePath}.`)
     expect(runHookMock).toHaveBeenCalledTimes(1)
+    expect(buildRuntimeSetupReceipt(prepared, false, null).state).toBe('failed')
+  })
+
+  it('reports a finished in-process setup hook as succeeded, not running', async () => {
+    loadHooksMock.mockReturnValue(null)
+    runHookMock.mockReset()
+    runHookMock.mockResolvedValue({ success: true, output: '' })
+
+    const prepared = await prepareRuntimeLocalWorktreeSetup({
+      request: { setupDecision: 'run' },
+      repo: makeRepo({
+        commandSourcePolicy: 'local-only',
+        scripts: { setup: 'true', archive: '' }
+      }),
+      worktreePath,
+      settings,
+      runtimeTarget: undefined,
+      shouldUseSetupRunner: false
+    })
+
+    expect(buildRuntimeSetupReceipt(prepared, false, null).state).toBe('succeeded')
   })
 
   it('prepares the runner from client-shipped hook settings when this host has no local script', async () => {
