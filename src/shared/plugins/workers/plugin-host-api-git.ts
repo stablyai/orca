@@ -80,7 +80,8 @@ const historyResult = lazyZodSchema(() =>
     commits: z.array(
       z.object({
         sha,
-        parents: z.array(sha).max(64),
+        // An octopus merge may name any number of parents; a cap here fails the whole page.
+        parents: z.array(sha),
         /** Author name; absent when the host could not read it. */
         author: z.string().max(PLUGIN_GIT_AUTHOR_MAX_LENGTH).nullable(),
         /** Epoch milliseconds of the commit, as the host's history rows carry it. */

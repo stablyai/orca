@@ -37,7 +37,7 @@ export class RuntimeGitDiffCommands {
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, { diffEncoding: encoding }).getDiff(
-        await gitRepoRootFor(target.worktree.path, repoPath),
+        await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
         relativePath,
         staged,
         compareAgainstHead,
@@ -65,7 +65,7 @@ export class RuntimeGitDiffCommands {
   ): Promise<GitCommitCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getCommitCompare(
-      await gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
       commitId
     )
   }

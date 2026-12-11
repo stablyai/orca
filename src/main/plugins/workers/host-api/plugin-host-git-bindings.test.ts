@@ -226,6 +226,55 @@ function gitDiff(routes: Record<string, unknown>) {
   return { runtimeRpc, run, callOf }
 }
 
+describe('git.commitFiles', () => {
+  const runCommitFiles = (answer: unknown) => {
+    const runtimeRpc = vi.fn(async () => answer)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the runtimeRpc service.
+    const services = { runtimeRpc } as unknown as PluginHostServices
+    const ctx: PluginHostMethodContext = {
+      pluginId: 'plugin-1',
+      surface: 'worker',
+      services,
+      scope: UNSCOPED_PLUGIN_HOST_CALL
+    }
+    const prepared = PLUGIN_GIT_HOST_HANDLERS['git.commitFiles'].prepare({
+      workspaceId: 'ws-1',
+      repo: '',
+      sha: 'a'.repeat(40)
+    })
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+
+  it('TC-021-1 refuses a sha the repository does not have', async () => {
+    await expect(
+      runCommitFiles({
+        summary: { commitOid: 'a'.repeat(40), parentOid: null, status: 'invalid-commit' },
+        entries: []
+      })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+  })
+
+  it('TC-021-2 refuses an unreadable change list instead of reporting an empty one', async () => {
+    await expect(
+      runCommitFiles({
+        summary: { commitOid: 'a'.repeat(40), parentOid: null, status: 'error' },
+        entries: []
+      })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+  })
+
+  it('TC-021-3 keeps a ready comparison with no entries', async () => {
+    const answer = {
+      summary: { commitOid: 'a'.repeat(40), parentOid: null, status: 'ready' },
+      entries: []
+    }
+    await expect(runCommitFiles(answer)).resolves.toEqual({ value: { entries: [] } })
+  })
+})
+
 describe('git.diff', () => {
   const diffAnswer = { kind: 'text', originalContent: 'old', modifiedContent: 'new' }
 
@@ -729,6 +778,30 @@ describe('git.commit', () => {
       { worktree: 'id:ws-1', limit: 1, refs: 'head' },
       expect.anything()
     )
+  })
+
+  it('TC-019-5 answers the commit id the runtime captured, without a second read', async () => {
+    const sha = 'a'.repeat(40)
+    const { runtimeRpc, run } = gitCommitBindings('git.commit', async () => ({ success: true, sha }))
+
+    await expect(run({ workspaceId: 'ws-1', repo: '', message: 'fix: x' })).resolves.toEqual({
+      value: { ok: true, sha }
+    })
+    expect(runtimeRpc.mock.calls.map(([method]) => method)).toEqual(['git.commit'])
+  })
+
+  it('TC-019-6 keeps a completed commit when the history read fails', async () => {
+    const { run } = gitCommitBindings('git.commit', async (method) => {
+      if (method === 'git.history') {
+        throw new Error('paired server disconnected')
+      }
+      return { success: true }
+    })
+
+    // The commit landed; only its id is unknown, so the answer reports it as null.
+    await expect(run({ workspaceId: 'ws-1', repo: '', message: 'fix: x' })).resolves.toEqual({
+      value: { ok: true, sha: null }
+    })
   })
 
   it('TC-019-3 keeps the reason Git refused the commit and never reads HEAD', async () => {

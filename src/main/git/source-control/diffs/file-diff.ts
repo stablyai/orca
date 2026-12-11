@@ -54,7 +54,7 @@ export async function getDiff(
     filePath,
     staged,
     compareAgainstHead,
-    staged ? (options.oldPath ?? null) : null,
+    staged || compareAgainstHead ? (options.oldPath ?? null) : null,
     gitDiffEncodingKey(options),
     ...gitRuntimeOptionsKey(options)
   ])
@@ -83,7 +83,14 @@ async function loadDiffThroughSettledCache(
   // Start the mutation fence before awaited stats so writes during stamp collection also invalidate the read.
   const readGeneration = settledDiffCache.beginRead()
   const hasCachedDiff = settledDiffCache.peek(readKey) !== undefined
-  const stamp = await readFileDiffStamp(worktreePath, filePath, staged, options, hasCachedDiff)
+  const stamp = await readFileDiffStamp(
+    worktreePath,
+    filePath,
+    staged,
+    compareAgainstHead,
+    options,
+    hasCachedDiff
+  )
   const cached = settledDiffCache.get(readKey, stamp)
   if (cached) {
     return cached
@@ -100,13 +107,21 @@ async function readFileDiffStamp(
   worktreePath: string,
   filePath: string,
   staged: boolean,
+  compareAgainstHead: boolean,
   options: FileDiffOptions,
   revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
+  const renameSourceApplies = (staged || compareAgainstHead) && options.oldPath !== undefined
   const [baseStamp, textconvStamp] = await Promise.all([
     // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
     readWorktreePathsDiffStamp(worktreePath, staged ? [] : [filePath], options),
-    readTextconvInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
+    readTextconvInputsStamp(
+      worktreePath,
+      filePath,
+      renameSourceApplies,
+      options,
+      revalidateAgedConfigByStat
+    )
   ])
   if (!baseStamp || !textconvStamp) {
     return null
@@ -122,13 +137,13 @@ async function readFileDiffStamp(
 async function readTextconvInputsStamp(
   worktreePath: string,
   filePath: string,
-  staged: boolean,
+  renameSourceApplies: boolean,
   options: FileDiffOptions,
   revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
   if (
     isImageOrPdfPreviewPath(filePath) &&
-    (!staged || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
+    (!renameSourceApplies || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
   ) {
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
   }
@@ -147,7 +162,7 @@ async function readTextconvInputsStamp(
   const gitattributesPaths = new Set<string>()
   // Windows callers pass backslash-separated paths; the ancestor walk splits on '/'.
   addGitattributesStampPaths(gitattributesPaths, gitReportedPath(filePath, worktreePath, options))
-  if (staged && options.oldPath !== undefined) {
+  if (renameSourceApplies && options.oldPath !== undefined) {
     addGitattributesStampPaths(
       gitattributesPaths,
       gitReportedPath(options.oldPath, worktreePath, options)
@@ -242,10 +257,11 @@ async function loadDiff(
     // The working-tree side is editable, so show the Git side as checkout would write it.
     staged ? 'textconv' : 'checkout'
   )
+  // A staged rename's original lives at `oldPath`; the same is true of a working-tree read whose
+  // original comes from HEAD.
+  const renameSource = staged || compareAgainstHead ? options.oldPath : undefined
   const leftConversion =
-    staged && options.oldPath !== undefined
-      ? blobConversion(worktreePath, options.oldPath, options)
-      : conversion
+    renameSource !== undefined ? blobConversion(worktreePath, renameSource, options) : conversion
 
   try {
     if (staged) {
@@ -273,7 +289,13 @@ async function loadDiff(
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
       const [leftBlob, workingTreeBlob] = await Promise.all([
         compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+          ? readGitBlobAtOidPath(
+              worktreePath,
+              'HEAD',
+              options.oldPath ?? filePath,
+              options,
+              leftConversion
+            )
           : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(

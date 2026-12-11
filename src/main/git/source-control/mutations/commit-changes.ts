@@ -34,11 +34,16 @@ async function runCommit(
   worktreePath: string,
   args: string[],
   options: GitRuntimeOptions
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; sha?: string }> {
   invalidateGitReadCaches()
   try {
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-    return { success: true }
+    // Read HEAD in the same operation: a later, separate lookup could name another process's commit.
+    const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], {
+      ...gitOptionsForWorktree(worktreePath, options)
+    })
+    const sha = stdout.trim()
+    return { success: true, ...(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(sha) ? { sha } : {}) }
   } catch (error) {
     // Hook/GPG failures use stderr; nothing-to-commit output can be on stdout.
     const readStringField = (field: string): string | null => {

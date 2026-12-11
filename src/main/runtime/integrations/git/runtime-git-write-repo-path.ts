@@ -13,9 +13,10 @@ import { gitRepoRootFor } from './runtime-git-repo-path'
  */
 export async function writeRepoRootFor(
   worktreePath: string,
-  repoPath: string | undefined
+  repoPath: string | undefined,
+  options: { wslDistro?: string } = {}
 ): Promise<string> {
-  const root = await gitRepoRootFor(worktreePath, repoPath)
+  const root = await gitRepoRootFor(worktreePath, repoPath, options)
   if (repoPath === undefined || repoPath === '') {
     return root
   }

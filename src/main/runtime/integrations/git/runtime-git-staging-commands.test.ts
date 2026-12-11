@@ -141,6 +141,23 @@ describe('runtime Git bulk writes with repoPath', () => {
     await expect(git(worktreePath, 'status', '--porcelain')).resolves.toBe('M  root.txt\n')
   })
 
+  it('TC-009-6 waits for a concurrent index lock on a scoped stage of a nested repository', async () => {
+    const { subPath, commands } = await createWorkspace()
+    await writeFile(join(subPath, 'tracked.txt'), 'sub v2\n')
+    const lockPath = join(subPath, '.git', 'index.lock')
+    await writeFile(lockPath, '')
+    const release = setTimeout(() => {
+      void rm(lockPath, { force: true })
+    }, 150)
+    try {
+      await commands.bulkStageRuntimeGitPaths('id:ws-1', [], 'tracked', 'sub')
+    } finally {
+      clearTimeout(release)
+      await rm(lockPath, { force: true })
+    }
+    await expect(git(subPath, 'status', '--porcelain')).resolves.toBe('M  tracked.txt\n')
+  })
+
   // Windows needs Developer Mode or the symlink privilege to create a directory link. Skip there
   // rather than fail with EPERM before the containment check this test exists to prove runs.
   const symlinkIt = process.platform === 'win32' ? it.skip : it

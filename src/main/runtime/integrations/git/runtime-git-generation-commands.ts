@@ -57,7 +57,7 @@ export class RuntimeGitGenerationCommands {
   ): Promise<GenerateCommitMessageResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     // Generation only reads the repository, so the lexical containment rule is enough.
-    const repoRoot = await gitRepoRootFor(target.worktree.path, repoPath)
+    const repoRoot = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     const route = runtimeGitRouteForTarget(target)
     const discoveryHostKey =
       settingsOverride?.commitMessageDiscoveryHostKey ??

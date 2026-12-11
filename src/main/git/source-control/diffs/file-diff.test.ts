@@ -108,6 +108,50 @@ it.each([
   })
 })
 
+it.runIf(process.platform !== 'win32')(
+  'reads a tracked symbolic link as its link text in the working-tree diff',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    const { symlink } = await import('node:fs/promises')
+    await git(['init', '-q'])
+    await writeFile(join(dir, 'target.txt'), 'target body\n')
+    await symlink('target.txt', join(dir, 'link.txt'))
+    await git(['add', '--', 'target.txt', 'link.txt'])
+    await commitFixture(git)
+
+    // Git stores the link text; following it would report `target body` and show a phantom change.
+    expect(await getDiff(dir, 'link.txt', false, true)).toMatchObject({
+      kind: 'text',
+      originalContent: 'target.txt',
+      modifiedContent: 'target.txt'
+    })
+  }
+)
+
+it('reads a staged rename source from HEAD when comparing the working tree against it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await writeFile(join(dir, 'old.txt'), 'before\n')
+  await git(['add', '--', 'old.txt'])
+  await commitFixture(git)
+  // Staged, not committed: HEAD still holds `old.txt`, which is the rename source to read.
+  await git(['mv', 'old.txt', 'new.txt'])
+  await writeFile(join(dir, 'new.txt'), 'before\nafter\n')
+
+  // The WIP read compares HEAD of the rename source; without `oldPath` HEAD:new.txt is empty.
+  expect(
+    await getDiff(dir, 'new.txt', false, true, { oldPath: 'old.txt' })
+  ).toMatchObject({
+    kind: 'text',
+    originalContent: 'before\n',
+    modifiedContent: 'before\nafter\n'
+  })
+})
+
 async function commitFixture(git: (args: string[]) => Promise<unknown>): Promise<void> {
   await git([
     '-c',

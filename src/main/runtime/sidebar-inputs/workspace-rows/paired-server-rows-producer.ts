@@ -246,6 +246,14 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
           if (!confirmed || this.servers.get(environmentId) !== entry) {
             return undefined
           }
+          // A watch event during the listing read sets `refreshAgain` and joins this promise; the
+          // fetch loop has already exited, so read again before claiming the listing confirmed.
+          while (entry.refreshAgain && this.servers.get(environmentId) === entry) {
+            const refreshed = await this.fetchUntilCurrent(hosts, entry)
+            if (!refreshed) {
+              return undefined
+            }
+          }
           const listing = await hosts.list()
           // A contact gap while the listing was read withdraws the confirmation this call would
           // otherwise claim; the caller then answers unconfirmed instead of routing a write.

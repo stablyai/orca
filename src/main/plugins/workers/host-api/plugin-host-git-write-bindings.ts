@@ -23,7 +23,7 @@ type RuntimeCreateBranchAnswer = {
 /** A switch answers the branch the checkout now has; `warning` is for Orca's own notice. */
 type RuntimeSwitchBranchAnswer = { branch: string }
 /** Commit answers whether Git landed it; `error` is Git's own reason, as Source Control shows it. */
-type RuntimeCommitAnswer = { success: boolean; error?: string }
+type RuntimeCommitAnswer = { success: boolean; error?: string; sha?: string }
 /** The one history row the binding reads back as the new HEAD. */
 type RuntimeHistoryPage = { items: { id: string }[] }
 
@@ -183,16 +183,20 @@ export const PLUGIN_GIT_WRITE_HOST_HANDLERS = {
         answer.error ?? 'Orca could not commit the staged changes'
       )
     }
-    // The lightest read that answers the new HEAD in the same repository: one history page
-    // (status scans the whole working tree, refs lists every ref). The commit above already
-    // proved a paired server scopes `repoPath`, so this read does not probe `status.get` again.
-    const head = await callGitOnWorkspace<RuntimeHistoryPage>(deps, {
-      workspaceId: params.workspaceId,
-      repo: params.repo,
-      method: 'git.history',
-      params: { limit: 1, refs: 'head' },
-      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
-    })
-    return { ok: true as const, sha: head.items[0]?.id ?? null }
+    // The runtime answers the commit it created. An older server does not, and only then does the
+    // lightest read that names HEAD supply an id — and a failed read must not undo a commit that
+    // already landed, so its answer is null rather than an error.
+    const sha =
+      answer.sha ??
+      (await callGitOnWorkspace<RuntimeHistoryPage>(deps, {
+        workspaceId: params.workspaceId,
+        repo: params.repo,
+        method: 'git.history',
+        params: { limit: 1, refs: 'head' },
+        ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+      })
+        .then((head) => head.items[0]?.id ?? null)
+        .catch(() => null))
+    return { ok: true as const, sha }
   })
 } satisfies Record<string, ReturnType<typeof bind>>

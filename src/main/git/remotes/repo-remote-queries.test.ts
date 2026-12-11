@@ -142,6 +142,31 @@ describe('listRemoteUrls', () => {
     ])
   })
 
+  it('TC-020-1 strips an HTTPS token whose password is empty', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://TOKEN:@example.com/org/repo.git'])
+
+    // Git's credential helper treats `TOKEN:` as a password; the worker must never see it.
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'origin', url: 'https://example.com/org/repo.git' }
+    ])
+  })
+
+  it.each(['true', 'yes', 'on', '1'])(
+    'TC-020-2 reads a remote defined only in config.worktree when extensions.worktreeConfig is %s',
+    async (value) => {
+      const repoPath = await createRepo()
+      git(repoPath, ['config', 'extensions.worktreeConfig', value])
+      git(repoPath, ['config', '--worktree', 'remote.worktree-only.url', 'https://example.com/wt.git'])
+
+      // Git itself enables worktree config for every true spelling; a literal `true` match misses three.
+      await expect(listRemoteUrls(repoPath)).resolves.toContainEqual({
+        name: 'worktree-only',
+        url: 'https://example.com/wt.git'
+      })
+    }
+  )
+
   it('TC-007-3 refuses a repository whose remote names cannot be read', async () => {
     const missing = join(tmpdir(), `orca-missing-repo-${process.pid}-${Date.now()}`)
 

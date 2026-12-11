@@ -61,13 +61,26 @@ export async function listRemoteUrls(
     // With extensions.worktreeConfig, `git config --worktree` defines remotes the local file does
     // not; Git resolves them for this worktree, so a read that omits them reports an incomplete list.
     // Records are `key\nvalue`, NUL-terminated; keys print as the file writes them, so compare loosely.
-    if (stdout.split('\0').some((record) => /^extensions\.worktreeconfig\ntrue$/i.test(record))) {
+    if (stdout.split('\0').some(isWorktreeConfigEnabled)) {
       stdout += await readConfig(['--worktree'])
     }
   } catch {
     throw new Error('failed to list git remotes')
   }
   return parseConfiguredRemoteUrls(stdout)
+}
+
+/** A `--null` record is `key\\nvalue`; a key with no value is the record's key alone. */
+function isWorktreeConfigEnabled(record: string): boolean {
+  const newline = record.indexOf('\n')
+  const key = newline === -1 ? record : record.slice(0, newline)
+  if (key.toLowerCase() !== 'extensions.worktreeconfig') {
+    return false
+  }
+  // Git's own boolean: no value, `true`, `yes`, `on` and `1` enable the key; every other spelling
+  // (`false`, `no`, `off`, `0`, anything else) leaves it off.
+  const value = newline === -1 ? '' : record.slice(newline + 1).trim()
+  return value === '' || /^(?:true|yes|on|1)$/i.test(value)
 }
 
 /**

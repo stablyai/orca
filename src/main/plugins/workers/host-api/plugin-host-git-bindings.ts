@@ -237,6 +237,16 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       params: { commitId: params.sha },
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
+    // `invalid-commit` and `error` both carry an empty entry list; reporting them as a successful
+    // empty listing would hide a failed read behind a valid answer.
+    if (answer.summary.status !== 'ready') {
+      throw new PluginHostCallError(
+        'action_failed',
+        answer.summary.status === 'invalid-commit'
+          ? 'sha is not a commit of this repository'
+          : 'Orca could not read this commit'
+      )
+    }
     return {
       entries: answer.entries.map((entry) => ({
         path: entry.path,

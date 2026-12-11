@@ -38,7 +38,7 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
     case 'workspace.gitChanged':
       return t(
         'auto.components.settings.PluginContributionActionEvents.workspaceGitChanged',
-        'When a workspace’s Git state changes'
+        'When a workspace’s Git state changes (this Orca’s own workspaces; not a paired server’s)'
       )
     case 'editor.typography.changed':
       return t(
