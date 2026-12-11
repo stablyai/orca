@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
-const RELEASE = process.argv[2] ?? 'v1.4.280'
+const RELEASE = process.argv[2] ?? 'v1.4.304'
 const ROOT = process.cwd()
 const SAMPLES = resolve(ROOT, 'src/shared/workspace-layout/wire-samples')
 
