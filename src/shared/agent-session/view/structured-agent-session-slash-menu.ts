@@ -4,6 +4,7 @@ import {
   sessionSlashCommandSuggestions,
   type SlashCommandSuggestion
 } from '../../native-chat/input/commands/native-chat-slash-commands'
+import { INTERACTION_MODE_COMMAND_AGENTS } from '../options/permissions/agent-session-interaction-mode'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../agent-session-wire'
 
@@ -73,7 +74,8 @@ export function structuredSessionSlashCommands(
   const modeCommands: SlashCommandSuggestion[] = interactionModeSupported
     ? [
         { name: 'plan', description: 'Switch to Plan mode', orcaOwned: true },
-        ...(agent === 'codex'
+        // The same gate the composer uses to classify a typed /default.
+        ...(INTERACTION_MODE_COMMAND_AGENTS.has(agent)
           ? [{ name: 'default', description: 'Switch to Build mode', orcaOwned: true as const }]
           : [])
       ]
