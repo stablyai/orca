@@ -40,6 +40,7 @@ import { McpServerAgentsGroup } from './McpServerAgentsGroup'
 import { McpServerWorkspacesGroup } from './McpServerWorkspacesGroup'
 import { McpServerSignInDialog, type McpSignInServer } from './McpServerSignInDialog'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
+import { McpServerCloudGroup } from '../orca-cloud/mcp/McpServerCloudGroup'
 
 function SignInRow({
   target,
@@ -376,6 +377,8 @@ export function McpServerPage({
         retrying={workspacesCatalog.retrying}
         onRetry={workspacesCatalog.canRetry ? workspacesCatalog.retry : undefined}
       />
+      {/* Orca Cloud: only this computer's own servers can be added there. */}
+      {target.kind === 'local' && !plugin ? <McpServerCloudGroup server={server} /> : null}
       {plugin ? null : (
         <div>
           <Button
