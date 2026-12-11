@@ -7705,6 +7705,11 @@
             "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
             "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
             "listPrices": "Estimated at API list prices"
+          },
+          "ProviderDetailsMenu": {
+            "hiddenToast": "{{provider}} hidden from the status bar",
+            "hiddenToastHint": "Turn it back on in Settings → Appearance → Status bar.",
+            "hideFromStatusBar": "Hide from status bar"
           }
         }
       },
