@@ -182,14 +182,14 @@ describe.skipIf(!isLinux)('AppImage no-follow descriptor extraction (#17321)', (
       `${[
         '#!/bin/sh',
         'set -eu',
-        `touch ${originalRan}`,
+        `touch "${originalRan}"`,
         'mkdir -p squashfs-root/resources/bin',
         'printf "#!/bin/sh\\necho ORIGINAL\\n" > squashfs-root/resources/bin/orca-ide',
         'chmod +x squashfs-root/resources/bin/orca-ide'
       ].join('\n')}\n`,
       { mode: 0o755 }
     )
-    writeFileSync(evilTarget, `#!/bin/sh\ntouch ${evilMarker}\n`, { mode: 0o755 })
+    writeFileSync(evilTarget, `#!/bin/sh\ntouch "${evilMarker}"\n`, { mode: 0o755 })
 
     const descriptor = openAppImageDescriptor(appImagePath)
     expect(descriptor).not.toBeNull()
@@ -218,9 +218,10 @@ describe.skipIf(!isLinux)('AppImage no-follow descriptor extraction (#17321)', (
     const dir = makeTempDir()
     const cacheRootPath = join(dir, 'cache')
     const appImagePath = join(dir, 'Orca.AppImage')
+    const fixedTime = new Date(1_700_000_000_000)
     createFakeAppImageScript(appImagePath, 'MARKER_AAA')
+    utimesSync(appImagePath, fixedTime, fixedTime)
 
-    const initialStats = lstatSync(appImagePath)
     const descriptor = openAppImageDescriptor(appImagePath)
     expect(descriptor).not.toBeNull()
 
@@ -233,9 +234,10 @@ describe.skipIf(!isLinux)('AppImage no-follow descriptor extraction (#17321)', (
           await runAppImageExtract(path, cwd, timeoutMs, undefined, appImageFd)
           // In-place ABA overwrite: identical byte length and restored mtime, but kernel advances ctime.
           createFakeAppImageScript(path, 'MARKER_BBB')
-          utimesSync(path, initialStats.atime, initialStats.mtime)
+          utimesSync(path, fixedTime, fixedTime)
         }
       })
+      expect(resolveAppImageCacheKey(appImagePath)).toBe(descriptor!.cacheKey)
       expect(result).toBeNull()
     } finally {
       descriptor!.close()

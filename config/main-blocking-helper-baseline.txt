@@ -201,12 +201,13 @@
 2 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/claude/transcripts/claude-transcript-catch-up.ts
 1 src/main/claude/transcripts/claude-transcript-recovery.ts
-10 src/main/cli/appimage/appimage-copy-pre-extraction.ts
-7 src/main/cli/appimage/appimage-extracted-root.ts
+14 src/main/cli/appimage/appimage-copy-pre-extraction.ts # one-shot AppImage pre-extraction opens O_NOFOLLOW descriptor before extracting (#17321)
+4 src/main/cli/appimage/appimage-extract-runner.ts # one-shot AppImage extraction runner split out of appimage-extracted-root.ts (whose row shrank by 14, #17321)
+15 src/main/cli/appimage/appimage-extracted-root.ts
 5 src/main/cli/appimage/appimage-extraction-pruning.ts
 1 src/main/cli/appimage/appimage-generation-residency.ts
 1 src/main/cli/appimage/appimage-generation-stable-launcher.ts
-2 src/main/cli/appimage/appimage-serve-preparation.ts
+4 src/main/cli/appimage/appimage-serve-preparation.ts # one-shot AppImage serve preparation opens O_NOFOLLOW descriptor before extracting (#17321)
 22 src/main/cli/appimage/appimage-stable-launcher.ts
 6 src/main/cli/cli-installer.ts
 1 src/main/cli/installation/cli-command-installation.ts
@@ -367,7 +368,7 @@
 6 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
 1 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
 3 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
-3 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
+4 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
 1 src/main/daemon/executable-host/macos/macos-daemon-bundle.ts
 3 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
@@ -1303,7 +1304,7 @@
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
 3 src/main/startup/serve-launch/main-process-serve.ts
-2 src/main/startup/serve-launch/serve-cli-registration.ts
+3 src/main/startup/serve-launch/serve-cli-registration.ts
 1 src/main/startup/serve-launch/serve-user-data-path-guard.ts
 4 src/main/startup/shell-environment/windows-shell-path-hydration.ts
 1 src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
@@ -1339,7 +1340,8 @@
 2 src/main/updater/lifecycle/updater-remote-status.ts
 4 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
-8 src/main/updater/linux-package/appimage-runtime-identity.ts
+14 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
+10 src/main/updater/linux-package/appimage-runtime-identity.ts
 2 src/main/updater/linux-package/linux-package-downloaded-status.ts
 3 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-package-update-recovery.ts

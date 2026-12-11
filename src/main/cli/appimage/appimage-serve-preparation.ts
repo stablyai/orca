@@ -84,7 +84,7 @@ export async function prepareAppImageCopyForServe(
         () => ensureAppImageExtractedRoot({ ...boundOptions, deadlineAt }),
         { deadlineAt }
       )
-      if (!extracted) {
+      if (!extracted || !descriptor.matchesCurrentStats()) {
         const reason =
           Date.now() >= deadlineAt
             ? `it did not finish within ${formatSeconds(budgetMs)}`

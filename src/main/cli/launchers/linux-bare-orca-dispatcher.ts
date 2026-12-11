@@ -162,7 +162,7 @@ async function resolveStableLauncherPath(
         runExtract: options.appImageExtractRunner,
         deadlineAt: options.appImageDeadlineAt
       }
-      return await withAppImageRegistrationLock(
+      const stableLauncherPath = await withAppImageRegistrationLock(
         resolveAppImageCacheRootPath(extractionOptions),
         async () => {
           const extractedRoot = await ensureAppImageExtractedRoot(extractionOptions)
@@ -176,6 +176,9 @@ async function resolveStableLauncherPath(
         },
         { deadlineAt: options.appImageDeadlineAt }
       )
+      return runtimeIdentity && !runtimeIdentity.descriptor.matchesCurrentStats()
+        ? null
+        : stableLauncherPath
     }
     const stableLauncher = resolveGenerationStableLauncherPath(options.resourcesPath)
     if (stableLauncher) {

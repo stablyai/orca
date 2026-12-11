@@ -1,5 +1,4 @@
-import { lstatSync } from 'node:fs'
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { APPIMAGE_SOURCE_RECORD_NAME } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
@@ -24,6 +23,34 @@ export type AppImageExtractRunner = (
   signal?: AbortSignal
 ) => Promise<void>
 
+export type AppImageExtractedRoot = {
+  rootPath: string
+  payloadLauncherPath: string
+  stableLauncherPath: string
+}
+
+export type AppImageExtractionOptions = {
+  appImagePath: string
+  /** Retained no-follow descriptor from runtime validation; avoids re-opening the pathname. */
+  appImageDescriptor?: AppImageDescriptor
+  /** When set, validate and bind to the running AppImage via O_NOFOLLOW instead of opening appImagePath directly. */
+  runtimeIdentity?: AppImageRuntimeIdentityInput
+  /** Where the AppImage will run from once installed, when that is not `appImagePath` yet. */
+  installedAppImagePath?: string
+  cacheRootPath?: string
+  runExtract?: AppImageExtractRunner
+  /** Absolute time (ms) by which every extraction attempt must have finished. */
+  deadlineAt?: number
+  signal?: AbortSignal
+}
+
+export function remainingAppImageExtractionMs(
+  deadlineAt: number | undefined,
+  timeoutMs: number
+): number {
+  return deadlineAt === undefined ? timeoutMs : Math.min(timeoutMs, deadlineAt - Date.now())
+}
+
 export function acquireAppImageExtractionDescriptor(options: {
   appImagePath: string
   appImageDescriptor?: AppImageDescriptor
@@ -47,9 +74,9 @@ export function acquireAppImageExtractionDescriptor(options: {
   return descriptor ? { descriptor, owned: true } : null
 }
 
-export function hasPayloadLauncher(rootPath: string): boolean {
+export async function hasPayloadLauncherAsync(rootPath: string): Promise<boolean> {
   try {
-    const stats = lstatSync(join(rootPath, 'resources', 'bin', LINUX_CLI_COMMAND_NAME))
+    const stats = await lstat(join(rootPath, 'resources', 'bin', LINUX_CLI_COMMAND_NAME))
     return stats.isFile() && (stats.mode & 0o111) !== 0
   } catch {
     return false
@@ -60,20 +87,20 @@ export async function publishExtractedRoot(
   extractedPath: string,
   rootPath: string
 ): Promise<boolean> {
-  if ((await renameRoot(extractedPath, rootPath)) || hasPayloadLauncher(rootPath)) {
+  if ((await renameRoot(extractedPath, rootPath)) || (await hasPayloadLauncherAsync(rootPath))) {
     return true
   }
 
   // Claim the destination atomically so a raced complete winner can be restored.
   const displacedPath = `${extractedPath}.displaced`
   if (!(await renameRoot(rootPath, displacedPath))) {
-    return (await renameRoot(extractedPath, rootPath)) || hasPayloadLauncher(rootPath)
+    return (await renameRoot(extractedPath, rootPath)) || (await hasPayloadLauncherAsync(rootPath))
   }
-  if (hasPayloadLauncher(displacedPath)) {
-    return (await renameRoot(displacedPath, rootPath)) || hasPayloadLauncher(rootPath)
+  if (await hasPayloadLauncherAsync(displacedPath)) {
+    return (await renameRoot(displacedPath, rootPath)) || (await hasPayloadLauncherAsync(rootPath))
   }
   await removeExtractedAppImagePayload(displacedPath)
-  return (await renameRoot(extractedPath, rootPath)) || hasPayloadLauncher(rootPath)
+  return (await renameRoot(extractedPath, rootPath)) || (await hasPayloadLauncherAsync(rootPath))
 }
 
 /** Names the AppImage a namespace came from, so a server running from it notices that file being replaced. */

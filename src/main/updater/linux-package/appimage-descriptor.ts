@@ -1,4 +1,12 @@
-import { closeSync, constants, fstatSync, openSync, readSync, type BigIntStats } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readSync,
+  type BigIntStats,
+  type Stats
+} from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { appImageCacheKeyFromStats } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
 
@@ -56,7 +64,7 @@ function isAbsolutePath(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && !value.includes('\0') && isAbsolute(value)
 }
 
-function readExactAt(fd: number, length: number): Buffer | null {
+export function readExactAt(fd: number, length: number): Buffer | null {
   const bytes = Buffer.alloc(length)
   let offset = 0
   while (offset < length) {
@@ -113,6 +121,36 @@ function closeFdQuietly(fd: number): void {
   }
 }
 
+function openNoFollowReadOnly(filePath: string): number {
+  return openSync(filePath, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
+}
+
+function readStats(fd: number): Stats {
+  return fstatSync(fd)
+}
+
+function readBigIntStats(fd: number): BigIntStats {
+  return fstatSync(fd, { bigint: true })
+}
+
+export function inspectRegularFileNoFollow<T>(
+  filePath: string,
+  inspect: (fd: number, stats: Stats) => T
+): T | null {
+  let fd: number | undefined
+  try {
+    fd = openNoFollowReadOnly(filePath)
+    const stats = readStats(fd)
+    return stats.isFile() ? inspect(fd, stats) : null
+  } catch {
+    return null
+  } finally {
+    if (fd !== undefined) {
+      closeFdQuietly(fd)
+    }
+  }
+}
+
 /** Open an AppImage with O_NOFOLLOW and retain its descriptor and fstat identity until closed. */
 export function openAppImageDescriptor(
   appImagePath: string,
@@ -124,11 +162,12 @@ export function openAppImageDescriptor(
 
   let fd: number | undefined
   try {
-    const flags = constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0)
-    fd = openSync(appImagePath, flags)
-    const stats = fstatSync(fd)
-    const bigStats = fstatSync(fd, { bigint: true })
-    if (!stats.isFile() || (stats.mode & 0o111) === 0 || bigStats.nlink <= 0n) {
+    fd = openNoFollowReadOnly(appImagePath)
+    const beforeStats = readBigIntStats(fd)
+    const stats = readStats(fd)
+    const afterStats = readBigIntStats(fd)
+    const snapshot = snapshotFromBigIntStats(beforeStats)
+    if (!matchesSnapshot(snapshot, afterStats)) {
       closeFdQuietly(fd)
       return null
     }
@@ -139,7 +178,6 @@ export function openAppImageDescriptor(
 
     const retainedFd = fd
     const cacheKey = appImageCacheKeyFromStats(stats)
-    const snapshot = snapshotFromBigIntStats(bigStats)
     let closed = false
 
     const close = (): void => {
@@ -164,7 +202,7 @@ export function openAppImageDescriptor(
           return false
         }
         try {
-          return matchesSnapshot(snapshot, fstatSync(retainedFd, { bigint: true }))
+          return matchesSnapshot(snapshot, readBigIntStats(retainedFd))
         } catch {
           return false
         }

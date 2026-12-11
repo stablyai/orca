@@ -180,10 +180,9 @@ async function preExtract(
   const log = options.log ?? ((line: string) => console.log(line))
   const cacheRootPath = resolveAppImageCacheRootPath(options)
   try {
-    const refusal = await (options.probeCache ?? probeAppImageCache)(
-      cacheRootPath,
-      options.appImagePath
-    )
+    const refusal = options.probeCache
+      ? await options.probeCache(cacheRootPath, options.appImagePath)
+      : await probeAppImageCache(cacheRootPath, options.appImagePath, options.appImageDescriptor)
     if (refusal) {
       log(`[appimage-copy] Not unpacking ${subject}: ${refusal}`)
       return false

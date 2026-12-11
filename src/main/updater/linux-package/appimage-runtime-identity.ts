@@ -1,15 +1,11 @@
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  openSync,
-  readSync,
-  realpathSync,
-  statSync,
-  type Stats
-} from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { openAppImageDescriptor, type AppImageDescriptor } from './appimage-descriptor'
+import {
+  inspectRegularFileNoFollow,
+  openAppImageDescriptor,
+  readExactAt,
+  type AppImageDescriptor
+} from './appimage-descriptor'
 
 const ORCA_PACKAGE_MARKER_MAX_BYTES = 1_024
 const PACKAGE_TYPE_MARKER_MAX_BYTES = 32
@@ -33,41 +29,6 @@ function isAbsolutePath(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && !value.includes('\0') && isAbsolute(value)
 }
 
-function readExact(fd: number, length: number): Buffer | null {
-  const bytes = Buffer.alloc(length)
-  let offset = 0
-  while (offset < length) {
-    const count = readSync(fd, bytes, offset, length - offset, offset)
-    if (count === 0) {
-      return null
-    }
-    offset += count
-  }
-  return bytes
-}
-
-function inspectRegularFile<T>(
-  filePath: string,
-  inspect: (fd: number, stats: Stats) => T
-): T | null {
-  let fd: number | undefined
-  try {
-    fd = openSync(filePath, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
-    const stats = fstatSync(fd)
-    return stats.isFile() ? inspect(fd, stats) : null
-  } catch {
-    return null
-  } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd)
-      } catch {
-        // Advisory cleanup must not override the verified inspection result.
-      }
-    }
-  }
-}
-
 function isInside(rootPath: string, candidatePath: string): boolean {
   const candidateRelative = relative(rootPath, candidatePath)
   return (
@@ -81,8 +42,12 @@ function isInside(rootPath: string, candidatePath: string): boolean {
 function isExecutablePayloadFile(runtimeRoot: string, filePath: string): boolean {
   try {
     const canonicalPath = realpathSync(filePath)
-    const stats = statSync(canonicalPath)
-    return stats.isFile() && (stats.mode & 0o111) !== 0 && isInside(runtimeRoot, canonicalPath)
+    if (!isInside(runtimeRoot, canonicalPath)) {
+      return false
+    }
+    return (
+      inspectRegularFileNoFollow(canonicalPath, (_fd, stats) => (stats.mode & 0o111) !== 0) === true
+    )
   } catch {
     return false
   }
@@ -98,10 +63,10 @@ function readPayloadMarker(
     if (!isInside(runtimeRoot, canonicalPath)) {
       return null
     }
-    return inspectRegularFile(canonicalPath, (fd, stats) =>
+    return inspectRegularFileNoFollow(canonicalPath, (fd, stats) =>
       stats.size === 0 || stats.size > maxBytes
         ? null
-        : (readExact(fd, stats.size)?.toString('utf8') ?? null)
+        : (readExactAt(fd, stats.size)?.toString('utf8') ?? null)
     )
   } catch {
     return null
