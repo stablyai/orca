@@ -3,13 +3,6 @@ import { stat } from 'node:fs/promises'
 // Chromium's `disabled:` and the `none:` marker name no usable bus, like an unset address.
 const NO_SESSION_BUS_ADDRESSES = ['', 'autolaunch:', 'disabled:', 'none:']
 
-async function isSocket(path: string): Promise<boolean> {
-  return stat(path).then(
-    (info) => info.isSocket(),
-    () => false
-  )
-}
-
 // Address escapes are bytes, so a multi-byte UTF-8 path decodes as a whole.
 function unescapeAddressValue(value: string): string {
   // Split on escapes so unescaped runs (including emoji surrogate pairs) encode as whole strings.
@@ -24,9 +17,7 @@ function unescapeAddressValue(value: string): string {
 }
 
 /** Candidate unix sockets for the session bus, in address order; abstract sockets get Node's leading NUL. */
-export async function sessionBusSocketPaths(
-  env: NodeJS.ProcessEnv = process.env
-): Promise<string[]> {
+export function sessionBusSocketPaths(env: NodeJS.ProcessEnv = process.env): string[] {
   const address = env.DBUS_SESSION_BUS_ADDRESS ?? ''
   const paths: string[] = []
   for (const entry of address.split(';')) {
@@ -41,7 +32,7 @@ export async function sessionBusSocketPaths(
       })
     )
     const path = values.get('path')
-    if (path && (await isSocket(path))) {
+    if (path) {
       paths.push(path)
     }
     const abstract = values.get('abstract')
@@ -51,10 +42,7 @@ export async function sessionBusSocketPaths(
   }
   if (NO_SESSION_BUS_ADDRESSES.includes(address)) {
     const runtimeDir = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
-    const bus = `${runtimeDir}/bus`
-    if (await isSocket(bus)) {
-      paths.push(bus)
-    }
+    paths.push(`${runtimeDir}/bus`)
   }
   return paths
 }

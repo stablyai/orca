@@ -10,7 +10,23 @@ import {
 } from './dbus-wire-types'
 
 function toBigInt(value: unknown): bigint {
-  return typeof value === 'bigint' ? value : BigInt(dbusNumber(value))
+  return typeof value === 'bigint' ? value : BigInt(dbusInt(value))
+}
+
+function dbusInt(value: unknown): number {
+  const num = dbusNumber(value)
+  if (!Number.isInteger(num)) {
+    throw new TypeError('Expected an integer D-Bus value')
+  }
+  return num
+}
+
+function dbusCString(value: unknown): Buffer {
+  const text = dbusString(value)
+  if (text.includes('\0')) {
+    throw new Error('D-Bus string must not contain embedded NUL')
+  }
+  return Buffer.from(text, 'utf8')
 }
 
 class Writer {
@@ -58,40 +74,39 @@ class Writer {
 function writeValue(writer: Writer, type: string, value: unknown): void {
   switch (type[0]) {
     case 'y':
-      return writer.fixed(1, 1, (b, o) => b.writeUInt8(Number(value), o))
+      return writer.fixed(1, 1, (b, o) => b.writeUInt8(dbusInt(value), o))
     case 'b':
       if (typeof value !== 'boolean') {
         throw new TypeError('Expected a D-Bus boolean value')
       }
       return writer.fixed(4, 4, (b, o) => b.writeUInt32LE(value ? 1 : 0, o))
     case 'n':
-      return writer.fixed(2, 2, (b, o) => b.writeInt16LE(Number(value), o))
+      return writer.fixed(2, 2, (b, o) => b.writeInt16LE(dbusInt(value), o))
     case 'q':
-      return writer.fixed(2, 2, (b, o) => b.writeUInt16LE(Number(value), o))
+      return writer.fixed(2, 2, (b, o) => b.writeUInt16LE(dbusInt(value), o))
     case 'i':
-      return writer.fixed(4, 4, (b, o) => b.writeInt32LE(Number(value), o))
+      return writer.fixed(4, 4, (b, o) => b.writeInt32LE(dbusInt(value), o))
     case 'u':
     case 'h':
-      return writer.fixed(4, 4, (b, o) => b.writeUInt32LE(Number(value), o))
+      return writer.fixed(4, 4, (b, o) => b.writeUInt32LE(dbusInt(value), o))
     case 'x':
       return writer.fixed(8, 8, (b, o) => b.writeBigInt64LE(toBigInt(value), o))
     case 't':
       return writer.fixed(8, 8, (b, o) => b.writeBigUInt64LE(toBigInt(value), o))
     case 'd':
-      return writer.fixed(8, 8, (b, o) => b.writeDoubleLE(Number(value), o))
+      return writer.fixed(8, 8, (b, o) => b.writeDoubleLE(dbusNumber(value), o))
     case 's':
-    case 'o': {
-      const bytes = Buffer.from(String(value), 'utf8')
-      writer.fixed(4, 4, (b, o) => b.writeUInt32LE(bytes.length, o))
-      writer.raw(bytes)
-      return writer.raw(Buffer.from([0]))
-    }
+    case 'o':
     case 'g': {
-      const bytes = Buffer.from(String(value), 'utf8')
-      if (bytes.length > 255) {
-        throw new Error('D-Bus signatures are limited to 255 bytes')
+      const bytes = dbusCString(value)
+      if (type[0] === 'g') {
+        if (bytes.length > 255) {
+          throw new Error('D-Bus signatures are limited to 255 bytes')
+        }
+        writer.raw(Buffer.from([bytes.length]))
+      } else {
+        writer.fixed(4, 4, (b, o) => b.writeUInt32LE(bytes.length, o))
       }
-      writer.raw(Buffer.from([bytes.length]))
       writer.raw(bytes)
       return writer.raw(Buffer.from([0]))
     }
@@ -113,17 +128,21 @@ function writeValue(writer: Writer, type: string, value: unknown): void {
       const start = writer.offset
       if (elementType === 'y') {
         writer.raw(dbusBuffer(value))
-      } else if (elementType[0] === '{') {
-        const [keyType, valueType] = splitSignature(elementType.slice(1, -1))
-        for (const pair of dbusArray(value)) {
-          const [key, entry] = dbusArray(pair)
-          writer.align(8)
-          writeValue(writer, keyType, key)
-          writeValue(writer, valueType, entry)
-        }
       } else {
+        const entryTypes =
+          elementType[0] === '{' ? splitSignature(elementType.slice(1, -1)) : undefined
         for (const element of dbusArray(value)) {
-          writeValue(writer, elementType, element)
+          if (entryTypes) {
+            const pair = dbusArray(element)
+            if (pair.length !== 2) {
+              throw new Error(`D-Bus dict entry needs 2 fields, got ${pair.length}`)
+            }
+            writer.align(8)
+            writeValue(writer, entryTypes[0], pair[0])
+            writeValue(writer, entryTypes[1], pair[1])
+          } else {
+            writeValue(writer, elementType, element)
+          }
         }
       }
       return writer.patchUint32(lengthOffset, writer.offset - start)
@@ -131,9 +150,11 @@ function writeValue(writer: Writer, type: string, value: unknown): void {
     case '(': {
       writer.align(8)
       const fields = dbusArray(value)
-      splitSignature(type.slice(1, -1)).forEach((fieldType, index) =>
-        writeValue(writer, fieldType, fields[index])
-      )
+      const fieldTypes = splitSignature(type.slice(1, -1))
+      if (fields.length !== fieldTypes.length) {
+        throw new Error(`D-Bus struct has ${fields.length} values for ${type}`)
+      }
+      fieldTypes.forEach((fieldType, index) => writeValue(writer, fieldType, fields[index]))
       return
     }
     default:

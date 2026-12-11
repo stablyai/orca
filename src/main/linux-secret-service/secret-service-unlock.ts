@@ -75,8 +75,9 @@ export async function unlockSecretItems(
     })
   })
   completed.catch(() => {})
-  let matchAdded = false
+  let matchStarted = false
   try {
+    matchStarted = true
     await connection.call({
       ...DBUS_DAEMON,
       member: 'AddMatch',
@@ -84,7 +85,6 @@ export async function unlockSecretItems(
       body: [rule],
       timeoutMs: remaining()
     })
-    matchAdded = true
     await connection.call({
       destination: owner,
       path: prompt,
@@ -101,10 +101,16 @@ export async function unlockSecretItems(
       : { items: [...unlocked, ...dbusStringArray(result)], dismissed: false }
   } finally {
     cleanup()
-    if (matchAdded) {
+    if (matchStarted) {
       // Not awaited: the unlocked items shouldn't wait on cleanup; closing the connection drops the rule anyway.
       connection
-        .call({ ...DBUS_DAEMON, member: 'RemoveMatch', signature: 's', body: [rule] })
+        .call({
+          ...DBUS_DAEMON,
+          member: 'RemoveMatch',
+          signature: 's',
+          body: [rule],
+          timeoutMs: 1_000
+        })
         .catch(() => {})
     }
   }

@@ -44,34 +44,17 @@ export async function openSessionBus(
   deadline: number,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<DbusSessionConnection | null> {
-  let timer: NodeJS.Timeout | undefined
-  // stat on an unresponsive mount must not outlast the deadline either.
-  const expired = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
-  })
-  const attempt = (async (): Promise<DbusSessionConnection | null> => {
-    for (const path of await sessionBusSocketPaths(env)) {
-      const remainingMs = deadline - Date.now()
-      if (remainingMs <= 0) {
-        return null
-      }
-      const connection = await DbusSessionConnection.open(path, remainingMs).catch(() => null)
-      if (connection) {
-        return connection
-      }
+  for (const path of sessionBusSocketPaths(env)) {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      return null
     }
-    return null
-  })()
-  try {
-    const connection = await Promise.race([attempt, expired])
-    // A connection that lands after the deadline is closed rather than leaked.
-    if (!connection) {
-      void attempt.then((late) => late?.close())
+    const connection = await DbusSessionConnection.open(path, remainingMs).catch(() => null)
+    if (connection) {
+      return connection
     }
-    return connection
-  } finally {
-    clearTimeout(timer)
   }
+  return null
 }
 
 /** One private session-bus connection; Secret Service sessions live only as long as it does. */

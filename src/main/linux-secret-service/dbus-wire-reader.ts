@@ -42,8 +42,13 @@ class Reader {
     switch (type[0]) {
       case 'y':
         return b.readUInt8(this.take(1, 1))
-      case 'b':
-        return (le ? b.readUInt32LE(this.take(4, 4)) : b.readUInt32BE(this.take(4, 4))) !== 0
+      case 'b': {
+        const raw = this.uint32()
+        if (raw !== 0 && raw !== 1) {
+          throw new Error(`Invalid D-Bus boolean value: ${raw}`)
+        }
+        return raw === 1
+      }
       case 'n':
         return le ? b.readInt16LE(this.take(2, 2)) : b.readInt16BE(this.take(2, 2))
       case 'q':
@@ -60,13 +65,9 @@ class Reader {
       case 'd':
         return le ? b.readDoubleLE(this.take(8, 8)) : b.readDoubleBE(this.take(8, 8))
       case 's':
-      case 'o': {
-        const length = this.uint32()
-        const at = this.take(1, length + 1)
-        return b.toString('utf8', at, at + length)
-      }
+      case 'o':
       case 'g': {
-        const length = b.readUInt8(this.take(1, 1))
+        const length = type[0] === 'g' ? b.readUInt8(this.take(1, 1)) : this.uint32()
         const at = this.take(1, length + 1)
         return b.toString('utf8', at, at + length)
       }
@@ -169,5 +170,8 @@ export function decodeDbusMessage(buffer: Buffer): DbusMessage {
   }
   const body = new Reader(buffer.subarray(bodyStart, bodyStart + bodyLength), littleEndian)
   message.body = splitSignature(message.signature).map((type) => body.read(type))
+  if (body.offset !== bodyLength) {
+    throw new Error('Trailing bytes in D-Bus message body')
+  }
   return message
 }
