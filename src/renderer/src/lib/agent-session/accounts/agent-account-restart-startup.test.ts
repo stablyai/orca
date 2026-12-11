@@ -16,7 +16,7 @@ function workingPaneRestartCommand(
   useAppStore.setState((s) => ({
     settings: {
       ...getDefaultSettings('/fixture-home'),
-      claudeAccountSwitchContinueBusySessions: continueBusySessions
+      ...(continueBusySessions ? { claudeAccountSwitchContinueBusySessions: true } : {})
     },
     agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
       [
@@ -51,8 +51,8 @@ it('asks a working lead cut off by an account switch to carry on', () => {
   expect(workingPaneRestartCommand('claude', true)).toContain(SWITCH_MESSAGE)
 })
 
-it('resumes a working lead without the message when the setting is off', () => {
-  expect(workingPaneRestartCommand('claude', false)).not.toContain(SWITCH_MESSAGE)
+it('resumes a working lead with nothing after the session when the setting is off', () => {
+  expect(workingPaneRestartCommand('claude', false)).toMatch(/session-1["']?$/)
 })
 
 it('never sends the message to a working codex pane', () => {
