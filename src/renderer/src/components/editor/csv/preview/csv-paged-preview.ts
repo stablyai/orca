@@ -33,6 +33,7 @@ export class CsvPagedPreview {
     if (
       current.size !== this.file.snapshot.size ||
       current.mtime !== this.file.snapshot.mtime ||
+      current.ctime !== this.file.snapshot.ctime ||
       current.isDirectory
     ) {
       this.clearCache()
