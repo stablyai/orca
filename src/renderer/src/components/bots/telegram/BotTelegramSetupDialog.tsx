@@ -24,9 +24,14 @@ import {
   telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
+import {
+  prepareTelegramPairingAvatar,
+  waitForTelegramPairingAvatar
+} from './telegram-pairing-avatar'
 
 const POLL_MS = 2_000
 const TICK_MS = 1_000
+const AVATAR_READY_WAIT_MS = 1_500
 
 async function runWithBusy(
   setBusy: (busy: boolean) => void,
@@ -67,9 +72,15 @@ export function BotTelegramSetupDialog({
   const service = t('bots.telegram.serviceName', 'Telegram')
 
   const startSeq = useRef(0)
+  const botRef = useRef(bot)
+  useEffect(() => {
+    botRef.current = bot
+  }, [bot])
+  const avatarReadyRef = useRef<Promise<void> | null>(null)
   const cancelActive = useCallback(() => {
     const id = pairingIdRef.current
     pairingIdRef.current = null
+    avatarReadyRef.current = null
     startSeq.current += 1
     if (id) {
       void calls.cancelPairing({ pairingId: id })
@@ -82,6 +93,9 @@ export function BotTelegramSetupDialog({
     cancelActive()
     const seq = startSeq.current
     dispatch({ type: 'reset' })
+    if (!replaceRef.current) {
+      avatarReadyRef.current = prepareTelegramPairingAvatar(botRef.current)
+    }
     const res = await calls.startPairing({
       botId: bot.id,
       ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
@@ -146,7 +160,14 @@ export function BotTelegramSetupDialog({
     }
     return startTelegramPairingPollLoop({
       intervalMs: POLL_MS,
-      poll: () => calls.pollPairing({ pairingId: activePairingId }),
+      poll: async () => {
+        const pendingAvatar = avatarReadyRef.current
+        if (pendingAvatar) {
+          avatarReadyRef.current = null
+          await waitForTelegramPairingAvatar(pendingAvatar, AVATAR_READY_WAIT_MS)
+        }
+        return calls.pollPairing({ pairingId: activePairingId })
+      },
       onResult: (res) => {
         if (!res.ok) {
           dispatch({ type: 'error', error: res.error })
