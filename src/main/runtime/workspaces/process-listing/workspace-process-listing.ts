@@ -316,9 +316,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
             Date.now()
           )
-          return async (now: number) => {
-            await sweep(now)
-          }
+          return (now: number) => sweep(now).then(() => undefined)
         })(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
