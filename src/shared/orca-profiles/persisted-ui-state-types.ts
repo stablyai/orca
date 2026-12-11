@@ -140,6 +140,8 @@ export type PersistedUIState = {
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
   uiZoomLevel: number
+  /** Absent means the sidebar follows `uiZoomLevel`, as it did before it had its own zoom. */
+  sidebarZoomLevel?: number
   editorFontZoomLevel: number
   worktreeCardProperties: WorktreeCardProperty[]
   /** One-shot migration flag for deriving card properties from the two worktree card modes. */

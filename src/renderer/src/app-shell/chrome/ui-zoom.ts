@@ -1,4 +1,5 @@
 import { uiZoomFactorFromLevel } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { republishSidebarZoom } from './sidebar-zoom'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -17,6 +18,7 @@ export function windowDipToCssPx(dip: number): number {
 
 function publishZoomFactor(zoomFactor: number): void {
   document.documentElement.style.setProperty(UI_ZOOM_FACTOR_CSS_VAR, String(zoomFactor))
+  republishSidebarZoom()
   if (isMac) {
     window.api.ui.syncTrafficLights(zoomFactor)
   }

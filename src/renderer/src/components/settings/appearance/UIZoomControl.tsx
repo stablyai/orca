@@ -10,9 +10,16 @@ import {
 } from '../../../../../shared/app-lifecycle/windows/ui-zoom-level'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function UIZoomControl(): React.JSX.Element {
+type UIZoomControlProps = {
+  /** A level the caller owns; without one the control drives the window's UI zoom. */
+  level?: number
+  onChange?: (level: number) => void
+}
+
+export function UIZoomControl({ level, onChange }: UIZoomControlProps): React.JSX.Element {
   const t = useTranslate()
-  const [zoomLevel, setZoomLevel] = useState(() => window.api.ui.getZoomLevel())
+  const [windowZoomLevel, setZoomLevel] = useState(() => window.api.ui.getZoomLevel())
+  const zoomLevel = level ?? windowZoomLevel
 
   useEffect(() => {
     return window.api.ui.onTerminalZoom(() => {
@@ -20,12 +27,19 @@ export function UIZoomControl(): React.JSX.Element {
     })
   }, [])
 
-  const applyZoom = useCallback((level: number) => {
-    const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, level))
-    applyUIZoom(clamped)
-    setZoomLevel(clamped)
-    window.api.ui.set({ uiZoomLevel: clamped })
-  }, [])
+  const applyZoom = useCallback(
+    (next: number) => {
+      const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next))
+      if (onChange) {
+        onChange(clamped)
+        return
+      }
+      applyUIZoom(clamped)
+      setZoomLevel(clamped)
+      window.api.ui.set({ uiZoomLevel: clamped })
+    },
+    [onChange]
+  )
 
   const percent = zoomLevelToPercent(zoomLevel)
 

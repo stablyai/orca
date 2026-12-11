@@ -40,6 +40,8 @@ export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): P
       }),
     uiZoomLevel: 0,
     setUIZoomLevel: (level) => set({ uiZoomLevel: level }),
+    sidebarZoomLevel: undefined,
+    setSidebarZoomLevel: (level) => set({ sidebarZoomLevel: level }),
     editorFontZoomLevel: 0,
     setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level })
   }

@@ -240,7 +240,7 @@ export function AppWorkspaceShell(props: {
                 style={
                   layout.listHiddenByRailPage && layout.savedSidebarOpen
                     ? {
-                        width: layout.appRailWidth + layout.sidebarWidth,
+                        width: `calc(${layout.appRailWidth}px + ${layout.sidebarWidth}px * var(--sidebar-zoom-ratio, 1))`,
                         alignSelf: 'stretch',
                         marginRight: 0
                       }
