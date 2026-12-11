@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import Database from '../../../../sqlite/sync-database'
+import { journalDomainDatabasePath } from '../../../agent-session-journal/database/journal-host-database'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD
+} from './structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+
+// The host says why it reopened a chat's queue: a restart's hold stays releasable for the person
+// later, while closing the chat holds its cards until the person acts.
+let rig: QueuedMessageTestRig
+
+afterEach(() => rig.dispose())
+
+async function queuedBehindRunningTurn(): Promise<void> {
+  const working = await rig.workingSend()
+  await rig.settleAccepted(working, 'working')
+  await rig.journal().appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: `turn-of-${working}`, ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: `turn-of-${working}`,
+      startedAt: HOST_TEST_NOW,
+      userItemId: agentJournalSubmissionKey(working),
+      state: 'running'
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const result = await rig.send('then fix the tests', 'queue-if-active').result
+  if (!result.ok || !('queued' in result.value)) {
+    throw new Error(`expected a queued card, got ${JSON.stringify(result)}`)
+  }
+}
+
+/** The saved head, read through a separate read-only connection. */
+async function savedHolds(): Promise<{ reopened: number; held: number }> {
+  await rig.host.flushAllStreamedEvents()
+  const db = new Database(journalDomainDatabasePath(rig.root), { readonly: true })
+  try {
+    const row = db
+      .prepare(`SELECT queue_reopened_sequence AS reopened, queue_held_sequence AS held
+        FROM journal_chat_state WHERE session_id=?`)
+      .get(SESSION)!
+    return { reopened: Number(row.reopened), held: Number(row.held) }
+  } finally {
+    db.close()
+  }
+}
+
+describe('why a queue was reopened', () => {
+  it('records a restart without a held part', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    await queuedBehindRunningTurn()
+    await rig.restartHostProcess()
+    await rig.queuePause()
+
+    const holds = await savedHolds()
+    expect(holds.reopened).toBeGreaterThan(0)
+    expect(holds.held).toBe(0)
+  })
+
+  it('records a close as held for the person', async () => {
+    rig = await createQueuedMessageTestRig()
+    await queuedBehindRunningTurn()
+    await rig.host.close(SESSION, 'user-close')
+
+    const holds = await savedHolds()
+    expect(holds.reopened).toBeGreaterThan(0)
+    expect(holds.held).toBe(holds.reopened)
+  })
+})

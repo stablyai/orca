@@ -4,10 +4,18 @@ import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-contro
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
+  HostedReviewDetectProvider,
   HostedReviewForBranch
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 
 export const HOSTED_REVIEW_METHODS = [
+  defineMethod({
+    name: 'hostedReview.detectProvider',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: HostedReviewDetectProvider,
+    handler: async (params, { runtime }) => runtime.detectHostedReviewProvider(params.repo)
+  }),
   defineMethod({
     name: 'hostedReview.forBranch',
     permission: 'workspace',

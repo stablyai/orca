@@ -4,12 +4,12 @@ import { buildSleepingAgentLaunchConfig, withLaunchModelArgs } from './sleeping-
 
 function launchedWithModel(): ReturnType<typeof buildSleepingAgentLaunchConfig> {
   const resolved = resolveAgentLaunchCommand({
-    agent: 'claude',
+    agent: 'codex',
     cmdOverrides: {},
     platform: 'linux',
     shell: 'posix',
-    agentArgs: '--dangerously-skip-permissions',
-    sessionOptions: { model: 'claude-sonnet-4-6' }
+    agentArgs: '',
+    sessionOptions: { model: 'gpt-5.5' }
   })
   if (!resolved.ok) {
     throw new Error(resolved.error)
@@ -21,8 +21,8 @@ describe('a pane restart keeps the launch model', () => {
   it('puts the model chosen at launch back into the recipe a chat resumes with', () => {
     const recipe = launchedWithModel()
     // A plain resume still leaves the model out, as it always has.
-    expect(recipe.agentCommand).not.toContain('claude-sonnet-4-6')
-    expect(withLaunchModelArgs(recipe)?.agentCommand).toContain("'--model' 'claude-sonnet-4-6'")
+    expect(recipe.agentCommand).not.toContain('gpt-5.5')
+    expect(withLaunchModelArgs(recipe)?.agentCommand).toContain("'-m' 'gpt-5.5'")
   })
 
   it('never names a model twice', () => {

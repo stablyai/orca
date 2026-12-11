@@ -32,7 +32,7 @@ export function NativeChatVideoNotesHost({
     const scopeKey = request ? nativeChatNotesPrimaryDestination(request.root)?.scopeKey : null
     return scopeKey ? nativeChatSentNotesNumberMax(readNativeChatComposerDraft(scopeKey).text) : 0
   }, [request])
-  const { src, failed, folder } = useNativeChatVideoSrc(request?.path ?? null)
+  const { src, failed, folder, checked } = useNativeChatVideoSrc(request?.path ?? null)
   // A folder named like a video opens where the link would have taken it: as a folder.
   useEffect(() => {
     if (request && folder) {
@@ -40,7 +40,9 @@ export function NativeChatVideoNotesHost({
       request.openInEditor()
     }
   }, [request, folder])
-  if (!request || folder) {
+  // Shown once the path is known not to be a folder, so one named like a video never flashes the
+  // viewer; a slow read then shows "Loading video…" in it, with Esc to close.
+  if (!request || folder || !checked) {
     return null
   }
   return (
