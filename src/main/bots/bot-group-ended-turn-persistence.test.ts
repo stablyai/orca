@@ -125,6 +125,66 @@ function seedGroup(groups: ReturnType<typeof openRuntime>['groups'], id = 'room-
 }
 
 describe('ended group turn persistence and bounded room reads', () => {
+  it('keeps retired turn journals out of a cold room page while preserving their lazy reads and older pages', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const analysis = 'Archived reasoning.\n'.repeat(8_000)
+    for (let index = 1; index <= 41; index += 1) {
+      const operationId = `retired-${index}`
+      const frozenItems = turnSnapshot(
+        operationId,
+        { outcome: 'success', durationMs: 45_000 },
+        {
+          kind: 'message',
+          role: 'reasoning',
+          state: 'completed',
+          blocks: [{ type: 'text', text: analysis }]
+        },
+        say(`Archived answer ${index}.`)
+      ).items
+      groups.store.append({
+        id: `post-${index}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: `Question ${index}`,
+        createdAt: index,
+        turns: [{ ...TURN, operationId, revoked: true, frozenItems }]
+      })
+    }
+
+    db.close()
+    const reopened = openRuntime().groups
+    const page = readBotGroup(reopened, 'room-1')
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(4 * 1024 * 1024)
+    expect(page.messages).toHaveLength(40)
+    expect(page.messages[0]?.id).toBe('post-2')
+    expect(page.hasEarlier).toBe(true)
+    expect(page.messages.at(-1)?.turns[0]).toMatchObject({
+      operationId: 'retired-41',
+      reply: 'Archived answer 41.',
+      outcome: 'success',
+      durationMs: 45_000
+    })
+    expect(page.messages.every((message) => message.turns[0]?.frozenItems === undefined)).toBe(true)
+
+    const rpc = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.turnRows')!
+    const result = await rpc.handler(
+      rpc.params.parse({ groupId: 'room-1', operationId: 'retired-41' }),
+      { runtime: reopened.runtime, caller: { kind: 'paired-device', deviceId: 'phone' } }
+    )
+    expect(result.items).toEqual(reopened.store.message('post-41')?.turns[0]?.frozenItems)
+    expect(result.items[2]?.body).toEqual({
+      kind: 'message',
+      role: 'reasoning',
+      state: 'completed',
+      blocks: [{ type: 'text', text: analysis }]
+    })
+    expect(reopened.store.message('post-41')?.turns[0]?.reply).toBeUndefined()
+    const earlier = readBotGroup(reopened, 'room-1', page.messages[0]?.sequence)
+    expect(earlier.messages.map((message) => message.id)).toEqual(['post-1'])
+    expect(earlier.hasEarlier).toBe(false)
+  })
+
   it('saves reply, outcome, and durationMs, notifies the room, bounds previews at 4,000 units, and survives empty journal windows', async () => {
     const { groups, changed } = openRuntime()
     seedGroup(groups)
