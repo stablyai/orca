@@ -27,6 +27,11 @@ vi.mock('../../../i18n/main-i18n', () => ({ translateMain: (_key: string, text: 
 vi.mock('./plugin-external-open-consent', () => ({
   confirmPluginExternalOpen: async () => 'allowed'
 }))
+vi.mock('../../consent/plugin-action-confirmation', () => ({
+  canConfirmInWindow: () => true,
+  confirmPluginAction: async () => ({ answer: 'allowed' })
+}))
+vi.mock('../../consent/plugin-confirmation-copy', () => ({ pluginConfirmationCopy: () => ({}) }))
 
 const { installPluginDesktopFrameServices, getPluginDesktopFrameServices } =
   await import('./plugin-frame-desktop-services')
@@ -67,5 +72,26 @@ describe('plugin shell.openExternal link routing', () => {
     await openFromFrame('https://github.com/login/device')
     expect(openExternal).toHaveBeenCalledWith('https://github.com/login/device')
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('plugin confirmation gate loading', () => {
+  it('retries the gate import after a failed load instead of caching the rejection', async () => {
+    const confirmDelete = () =>
+      getPluginDesktopFrameServices()!.confirm(
+        'gate.plugin',
+        {
+          kind: 'automation.delete',
+          automation: { id: 'a1', name: 'Nightly', project: null, workspace: null, schedule: '' }
+        },
+        { assertActive: () => {}, callerWebContentsId: 7 }
+      )
+    vi.doMock('../../consent/plugin-confirmation-gate', () => {
+      throw new Error('simulated chunk load failure')
+    })
+    await expect(confirmDelete()).rejects.toThrow()
+
+    vi.doUnmock('../../consent/plugin-confirmation-gate')
+    await expect(confirmDelete()).resolves.toBe('allowed')
   })
 })
