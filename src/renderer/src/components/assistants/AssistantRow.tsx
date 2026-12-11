@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
@@ -20,6 +20,7 @@ import type {
 } from '../../../../shared/assistants/assistant-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { newAssistantChat, openAssistantChat, unpinAssistant } from './assistant-actions'
 
 const NEEDS_YOU = { kind: 'needs', count: 1 } as const
@@ -41,7 +42,18 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
     (s) => selectFolderWorkspaces(s).find((entry) => entry.id === assistant.folderWorkspaceId)?.name
   )
   const [open, setOpen] = useState(false)
-  const [chats, setChats] = useState<AssistantChatRow[]>([])
+  // A chat renamed through its agent keeps its tab label; its shown name comes from the naming feed.
+  const chatNames = useStructuredChatTabNames()
+  const namesHere = useMemo(
+    () =>
+      [...chatNames]
+        .filter(([tab]) => tab.worktreeId === workspaceId)
+        .map(([tab, name]) => `${tab.id}:${name.savedName ?? ''}`)
+        .join('\n'),
+    [chatNames, workspaceId]
+  )
+  // Null until the first read answers, so a pending read never shows as no chats.
+  const [chats, setChats] = useState<AssistantChatRow[] | null>(null)
   // Kept apart from the rows, so a failed refresh still lists the chats it read before.
   const [failed, setFailed] = useState(false)
   const agentLabel = getAgentLabel(assistant.agent)
@@ -61,7 +73,7 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
     if (open) {
       reload()
     }
-  }, [open, reload, status, tabTitles, agentRevision])
+  }, [open, reload, status, tabTitles, agentRevision, namesHere])
 
   return (
     <div data-assistant-row={assistant.id}>
@@ -108,12 +120,16 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
       </div>
       {open ? (
         <div className="ml-6 flex flex-col">
-          {chats.length === 0 && !failed ? (
+          {chats === null && !failed ? (
+            <span className="px-2 py-1 text-xs text-muted-foreground">
+              {t('assistants.loadingChats', 'Loading chats…')}
+            </span>
+          ) : chats?.length === 0 && !failed ? (
             <span className="px-2 py-1 text-xs text-muted-foreground">
               {t('assistants.noChats', 'No chats yet')}
             </span>
           ) : (
-            chats.map((chat) => (
+            (chats ?? []).map((chat) => (
               <button
                 key={chat.sessionId}
                 type="button"
