@@ -31792,6 +31792,11 @@
       "resume_other": "Resume {{count}} Automations",
       "delete_one": "Delete {{count}} Automation…",
       "delete_other": "Delete {{count}} Automations…"
+    },
+    "sidebar": {
+      "empty": "No automations yet.",
+      "pause": "Pause automation",
+      "resume": "Resume automation"
     }
   },
   "codeHost": {
