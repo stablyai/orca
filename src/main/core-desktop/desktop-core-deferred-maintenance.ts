@@ -3,8 +3,6 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
-import type { StarNagService } from '../star-nag/service'
-import type { WorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner'
 import { registerWorkspaceCleanupRunnerLoader } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
@@ -32,14 +30,14 @@ export function registerDeferredDesktopCoreServices(
   isQuitting: () => boolean,
   providerMaintenanceReady: Promise<void>
 ): void {
-  const ensureCleanupRunner = memoizeSuccessfulLoad((): Promise<WorkspaceCleanupRunner | null> =>
+  const ensureCleanupRunner = memoizeSuccessfulLoad(() =>
     import('../workspaces/cleanup/workspace-cleanup-runner-startup').then(
       ({ startWorkspaceCleanupRunner }) => startWorkspaceCleanupRunner(runtime, store)
     )
   )
   registerWorkspaceCleanupRunnerLoader(runtime, ensureCleanupRunner)
 
-  const ensureStarNag = memoizeSuccessfulLoad((): Promise<StarNagService> =>
+  const ensureStarNag = memoizeSuccessfulLoad(() =>
     import('../star-nag/service').then(({ StarNagService }) => {
       const starNag = new StarNagService(store, core.stats!)
       core.starNag = starNag

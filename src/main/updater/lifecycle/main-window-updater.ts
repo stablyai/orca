@@ -246,7 +246,4 @@ export function scheduleMainWindowAutoUpdaterSetup(
     })
   }, UPDATER_SETUP_FALLBACK_MS)
   updaterSetupFallback.unref?.()
-  if (setupAutoUpdaterDeferred.peek()) {
-    clearDeferredSetup()
-  }
 }

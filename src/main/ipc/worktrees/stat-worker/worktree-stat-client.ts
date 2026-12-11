@@ -2,7 +2,6 @@ import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-su
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { LazyWorkerThreadHost } from '../../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
-import type { WorktreeStatQueries } from './worktree-stat-queries'
 import {
   WORKTREE_STAT_CAPACITY,
   type WorktreeStatQuery,
@@ -150,7 +149,7 @@ let nextOwner = 0
 let localRevision = 0
 let hasLocalCheckpoints = false
 let localClearGen = 0
-const loadLocalQueries = memoizeSuccessfulLoad((): Promise<WorktreeStatQueries> =>
+const loadLocalQueries = memoizeSuccessfulLoad(() =>
   import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
 )
 

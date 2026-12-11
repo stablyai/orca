@@ -2,10 +2,7 @@ import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
-import {
-  createDetachedNativeSettingsProjection,
-  type NativeSettingsProjection
-} from '../../core-desktop/native-settings-projection'
+import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 
 const loadUpdaterService = vi.fn<() => Promise<unknown>>(() => new Promise<never>(() => {}))
 const electronApp = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0' })
@@ -37,15 +34,13 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
     vi.useRealTimers()
   })
 
-  async function scheduleForShownWindow(
-    nativeSettings: NativeSettingsProjection = createDetachedNativeSettingsProjection(tmpdir())
-  ): Promise<EventEmitter> {
+  async function scheduleForShownWindow(): Promise<EventEmitter> {
     const { scheduleMainWindowAutoUpdaterSetup } = await import('./main-window-updater')
     const window = Object.assign(new EventEmitter(), { isDestroyed: () => false })
     scheduleMainWindowAutoUpdaterSetup(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scheduling reads only once() and isDestroyed()
       window as unknown as BrowserWindow,
-      nativeSettings
+      createDetachedNativeSettingsProjection(tmpdir())
     )
     window.emit('ready-to-show')
     return window
