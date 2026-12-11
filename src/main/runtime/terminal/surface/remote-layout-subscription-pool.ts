@@ -43,8 +43,7 @@ export function resolveRemotePaneTerminalHandle<
 export type LayoutStreamSubscription = {
   snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
   seq: number
-  /** Present only in main-owned layouts. */
-  epoch?: string
+  epoch: string
   unsubscribe: () => void
 }
 
@@ -57,7 +56,7 @@ export class RemoteLayoutSubscriptionPool {
 
   constructor(
     private readonly deps: {
-      readonly epoch: string | undefined
+      readonly epoch: string
       readonly resolver: RemotePaneHandleResolver | undefined
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
       readonly shownEntries: () => ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>
@@ -71,7 +70,7 @@ export class RemoteLayoutSubscriptionPool {
   }
 
   get active(): boolean {
-    return this.deps.epoch !== undefined && this.deps.resolver !== undefined
+    return this.deps.resolver !== undefined
   }
 
   get hasDirty(): boolean {
@@ -85,7 +84,7 @@ export class RemoteLayoutSubscriptionPool {
   ): {
     snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
     seq: number
-    epoch?: string
+    epoch: string
     unsubscribe: () => void
   } {
     const seq = prepare()
@@ -93,7 +92,7 @@ export class RemoteLayoutSubscriptionPool {
     return {
       snapshot,
       seq,
-      ...(this.deps.epoch ? { epoch: this.deps.epoch } : {}),
+      epoch: this.deps.epoch,
       unsubscribe: () => {
         if (detach()) {
           onDetached()
@@ -112,7 +111,7 @@ export class RemoteLayoutSubscriptionPool {
     }
     try {
       const workspaces = this.projectChanges([], [], dirty, false, 'reconcile-remote-handles')
-      if (!this.deps.epoch || workspaces.length === 0) {
+      if (workspaces.length === 0) {
         return
       }
       const seq = nextSeq()
@@ -235,7 +234,7 @@ export class RemoteLayoutSubscriptionPool {
   }
 
   deliver(seq: number, workspaces: WorkspaceLayoutRecordChange[]): void {
-    if (!this.deps.epoch || this.listeners.size === 0) {
+    if (this.listeners.size === 0) {
       return
     }
     const event: WorkspaceLayoutStreamEvent = {

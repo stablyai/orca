@@ -34,7 +34,6 @@ import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/fee
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
-import { getRenderedWorktreesInSidebarOrder } from '../navigation/worktree-sidebar-row-preference'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import {
   filterFolderWorkspacesForVisibleHosts,
@@ -57,18 +56,6 @@ import {
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
-
-/** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
-export function computeRenderedSidebarWorktrees(
-  state: AppState,
-  statuses: RuntimeStatuses,
-  visibleWorktrees: readonly Worktree[]
-): Worktree[] {
-  return getRenderedWorktreesInSidebarOrder(
-    computeRenderedSidebarRows(state, statuses, visibleWorktrees),
-    getPinnedWorktreeDisplayPolicy(state.settings)
-  )
-}
 
 export function computeRenderedSidebarRows(
   state: AppState,
@@ -228,18 +215,4 @@ export function computeRenderedSidebarRows(
         effectiveCollapsedGroups
       ).sectionRows
     : plan.render(effectiveCollapsedGroups)
-}
-
-export function computeRenderedSidebarWorktreeOrder(
-  state: AppState,
-  statuses: RuntimeStatuses,
-  visibleWorktrees: readonly Worktree[]
-): string[] {
-  return Array.from(
-    new Set(
-      computeRenderedSidebarWorktrees(state, statuses, visibleWorktrees).map(
-        (worktree) => worktree.id
-      )
-    )
-  )
 }

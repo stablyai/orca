@@ -22,11 +22,7 @@ import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import {
-  computeRenderedSidebarRows,
-  computeRenderedSidebarWorktreeOrder,
-  computeRenderedSidebarWorktrees
-} from './rendered-sidebar-worktree-order'
+import { computeRenderedSidebarRows } from './rendered-sidebar-worktree-order'
 import {
   getPinnedWorktreeDisplayPolicy,
   type PinnedWorktreeDisplayPolicy
@@ -56,8 +52,6 @@ import {
 } from '../controls/sidebar-filter-actions'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
-/** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
-let _publishedVisibleIds: string[] | null = null
 export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
@@ -65,11 +59,8 @@ export type VisibleWorktreeShortcutTarget = {
   /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
   focusWindowKey?: string
 }
+/** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
-
-export function setVisibleWorktreeIds(ids: string[] | null): void {
-  _publishedVisibleIds = ids
-}
 
 export function setVisibleWorktreeShortcutTargets(
   targets: VisibleWorktreeShortcutTarget[] | null
@@ -140,19 +131,6 @@ function computeUnmountedVisibleWorktrees(projectWindowScope?: ProjectWindowScop
     repoOf: createHostScopedRepoOf(state.repos, repoMap),
     defaultHostId
   }).scopedWorktrees
-}
-
-export function getVisibleWorktreeIds(): string[] {
-  if (_publishedVisibleIds) {
-    return _publishedVisibleIds
-  }
-  const projectScope = currentWindowProjectScope()
-  // Grouping, pinning and main-worktree hoisting must also govern shortcut numbering.
-  return computeRenderedSidebarWorktreeOrder(
-    useAppStore.getState(),
-    readRuntimeStatuses(),
-    computeUnmountedVisibleWorktrees(projectScope)
-  )
 }
 
 export function computeUnmountedSidebarRows(): HostSectionRow[] {
@@ -241,32 +219,8 @@ export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarg
   if (_publishedVisibleShortcutTargets) {
     return _publishedVisibleShortcutTargets
   }
-  const state = useAppStore.getState()
-  if (!_publishedVisibleIds) {
-    return buildShortcutTargetsFromRenderedRows(
-      computeUnmountedSidebarRows(),
-      getPinnedWorktreeDisplayPolicy(state.settings)
-    )
-  }
-  const visibleIds = _publishedVisibleIds
-  const visibleIdRank = new Map(visibleIds.map((id, index) => [id, index]))
-  const repoMap = getIndexedRepoMap(state.repos)
-  const visibleHostIds = getVisibleWorkspaceHostIdSet(state)
-  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const worktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state))
-    .filter(
-      (worktree) =>
-        !worktree.isArchived &&
-        visibleIdRank.has(worktree.id) &&
-        worktreeMatchesVisibleHost(worktree, visibleHostIds, repoMap, defaultHostId)
-    )
-    .sort((a, b) => (visibleIdRank.get(a.id) ?? 0) - (visibleIdRank.get(b.id) ?? 0))
-  return toShortcutTargets(computeRenderedSidebarWorktrees(state, readRuntimeStatuses(), worktrees))
-}
-
-function toShortcutTargets(worktrees: readonly Worktree[]): VisibleWorktreeShortcutTarget[] {
-  return worktrees.map((worktree) => ({
-    id: worktree.id,
-    ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
-  }))
+  return buildShortcutTargetsFromRenderedRows(
+    computeUnmountedSidebarRows(),
+    getPinnedWorktreeDisplayPolicy(useAppStore.getState().settings)
+  )
 }

@@ -53,10 +53,6 @@ export class RemoteServerPureClientPartitions {
     this.overlay.initialize(profileDirectory)
   }
 
-  configureHooks = (hooks: PureClientPartitionsHooks): void => {
-    this.hooks = hooks
-  }
-
   ready = async (): Promise<void> => {
     await Promise.all([this.lastSeen.ready(), this.overlay.ready()])
   }
@@ -225,9 +221,6 @@ export class RemoteServerPureClientPartitions {
     this.ensureOverlayMigrated(envId, storedSession)
     return projectLastSeenWorkspaceSession(envId, workspaces, this.overlay.getMerged(envId))
   }
-
-  hasLastSeen = (envId: string): boolean =>
-    !this.verifiedNonPureEnvs.has(envId) && this.lastSeen.has(envId)
 
   listLastSeenHostIds = (): ExecutionHostId[] =>
     this.lastSeen

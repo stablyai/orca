@@ -198,10 +198,6 @@ export class RemoteServerLastSeenStore {
     this.file.remove(environmentId)
   }
 
-  flushSync(): void {
-    this.file.flushSync()
-  }
-
   dispose(): void {
     this.file.dispose()
   }

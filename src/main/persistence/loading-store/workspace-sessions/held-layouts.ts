@@ -34,11 +34,10 @@ export type PartitionHeldLayout = Readonly<Record<string, WorkspaceHeldLayout>>
 
 type ViewsRuntime = Pick<StoreRuntimeState, 'heldLayouts'>
 
-/** Window-owned builds retain no main-process views. */
 export function partitionHeldLayoutOf(
   runtime: ViewsRuntime,
   hostId: WorkspaceSessionPartitionId
-): PartitionHeldLayout | undefined {
+): PartitionHeldLayout {
   return runtime.heldLayouts.get(hostId) ?? {}
 }
 

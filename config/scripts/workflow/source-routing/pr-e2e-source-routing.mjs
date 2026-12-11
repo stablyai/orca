@@ -57,7 +57,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers user, CLI, paired-client, and restart workspace-layout invariants; sharded in e2e.yml.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|store\/slices\/tabs)\/|tests\/layout-owner-e2e\/(?:workspace-layout-oracle-known-on-main\.ts$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|store\/slices\/tabs)\/|tests\/layout-owner-e2e\/helpers\/|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
         file
       )
   },
