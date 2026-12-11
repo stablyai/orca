@@ -1,3 +1,5 @@
+// A bot whose MEMORY.md, SOUL.md and chats run in memory, for the memory provenance tests.
+import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 import { basename, dirname, join } from 'node:path'
 import type {
   AgentJournalItemBody,
@@ -6,7 +8,6 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotMemoryChange } from '../../shared/bot-memory-lines'
 import { botMemorySourcesOf } from '../../shared/bots/bot-memory-source'
-import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 import { botMemoryEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
@@ -24,6 +25,25 @@ export const said = (
   blocks: [{ type: 'text', text }],
   ...extra
 })
+export const asker = (name: string) => ({
+  origin: 'connector' as const,
+  asker: {
+    source: 'slack' as const,
+    userId: `U-${name}`,
+    name,
+    role: 'member' as const,
+    place: { kind: 'public_channel' as const, id: 'C1' },
+    url: 'https://app.slack.com/client/T1/C1'
+  }
+})
+/** The bot writing `line` into MEMORY.md, as its edit shows it. */
+export const edits = (line: string): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name: 'Edit',
+  input: { file_path: MEMORY, new_string: line },
+  state: 'completed'
+})
+
 export function bot(memory: string, turnEndWaitMs?: number) {
   const files = new Map([
     [MEMORY, memory],

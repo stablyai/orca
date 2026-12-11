@@ -1,4 +1,3 @@
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionTurnContext } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
@@ -27,8 +26,3 @@ export type BotFirstRun = {
 }
 
 export type Held = string | null | undefined
-
-export type BotWorkNoteRead = (
-  sessionId: string,
-  message: AgentJournalMessageItem
-) => Promise<string | null>

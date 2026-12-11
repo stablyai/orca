@@ -6186,7 +6186,6 @@
             "74f6c16279": "Zurück"
           },
           "backgroundRemoval": {
-            "failed": "Nicht entfernte Arbeitsbereiche: {{value0}}",
             "error": "Bereinigung der Arbeitsbereiche fehlgeschlagen",
             "skippedAncestor": "Übersprungen, weil ein verschachtelter Arbeitsbereich nicht entfernt werden konnte.",
             "timedOut": "Das Entfernen von {{value0}} dauert länger als erwartet. Der Vorgang wird im Hintergrund fortgesetzt.",
@@ -34220,8 +34219,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden",
-      "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
+      "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden"
     },
     "setup": {
       "matchesChanged": "Passende Arbeitsbereiche haben sich geändert. Prüfe die aktualisierte Liste und wende sie erneut an.",
