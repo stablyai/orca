@@ -9,7 +9,7 @@ const SWITCH_MESSAGE = 'Orca restarted this terminal to switch accounts'
 const NOW = 1_700_000_000_000
 
 function workingPaneRestartCommand(
-  agent: 'claude' | 'codex',
+  agent: 'claude' | 'codex' | 'antigravity',
   continueBusySessions: boolean
 ): string {
   const paneKey = makePaneKey(PANE.tabId, PANE.leafId)
@@ -25,7 +25,10 @@ function workingPaneRestartCommand(
           paneKey,
           agentType: agent,
           state: 'working',
-          providerSession: { key: 'session_id', id: 'session-1' },
+          providerSession: {
+            key: agent === 'antigravity' ? 'conversation_id' : 'session_id',
+            id: 'session-1'
+          },
           prompt: 'fix the build',
           terminalTitle: agent,
           updatedAt: NOW,
@@ -55,6 +58,9 @@ it('resumes a working lead with nothing after the session when the setting is of
   expect(workingPaneRestartCommand('claude', false)).toMatch(/session-1["']?$/)
 })
 
-it('never sends the message to a working codex pane', () => {
-  expect(workingPaneRestartCommand('codex', true)).not.toContain(SWITCH_MESSAGE)
-})
+it.each(['codex', 'antigravity'] as const)(
+  'never sends the message to a working %s pane',
+  (agent) => {
+    expect(workingPaneRestartCommand(agent, true)).not.toContain(SWITCH_MESSAGE)
+  }
+)
