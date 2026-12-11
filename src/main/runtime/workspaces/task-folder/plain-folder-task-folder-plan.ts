@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type {
+  TaskFolderMemberCheckout,
+  TaskFolderMemberModes
+} from '../../../../shared/project/task-folder/task-folder-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -87,6 +90,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  memberModes?: TaskFolderMemberModes
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -94,9 +98,12 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   members: TaskFolderMemberCheckout[]
 } | null> {
   if (getRepoExecutionHostId(args.repo) !== LOCAL_EXECUTION_HOST_ID) {
+    if (args.memberModes) {
+      throw new Error('Choose repositories on the host that owns the multi-repo project.')
+    }
     return null
   }
-  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo)
+  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args.memberModes)
   if (!plan) {
     return null
   }

@@ -20,6 +20,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { taskFolderSkipsGitAnchor } from '../task-folder/project-worktree-companion-members'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -115,7 +116,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
-    if (isFolderRepo(repo)) {
+    if (isFolderRepo(repo) || taskFolderSkipsGitAnchor(store, repo, args)) {
       const botOwner =
         args.botOwner ??
         (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))

@@ -115,6 +115,7 @@ export type WorktreeCreationRequest = {
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
   memberBaseBranches?: Record<string, string>
+  memberModes?: CreateWorktreeArgs['memberModes']
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus

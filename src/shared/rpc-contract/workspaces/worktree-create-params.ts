@@ -50,6 +50,9 @@ export const WorktreeCreate = lazyZodSchema(() =>
         )
         .refine((record) => Object.keys(record).length <= 128, 'Too many member base branches')
         .optional(),
+      memberModes: z
+        .record(z.string().trim().min(1).max(256), z.enum(['worktree', 'reference', 'exclude']))
+        .optional(),
       compareBaseRef: OptionalString,
       branchNameOverride: OptionalString,
       branchIntent: z

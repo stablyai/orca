@@ -124,7 +124,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
-  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(args.store, repo)
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request.memberModes)
   const anchorOverrideBase = anchorMemberPlan
     ? qualifyRefWithRemote(
         request.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
@@ -197,7 +197,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       pathClaim
     })
   )
-  const multiMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const multiMemberPlan = anchorMemberPlan
   const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
   const effectiveWorktreePath =
     multiMemberPlan && taskFolderRootPath

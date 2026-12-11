@@ -39,7 +39,10 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
-import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
+import {
+  listDetectedRuntimeFolderWorkspaces,
+  listRuntimeFolderWorkspaces
+} from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import {
   getRetiredNameRegistryForRepo,
@@ -185,6 +188,16 @@ export class RuntimeManagedWorktreeQueries {
       )
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
+    const taskFolders = listRuntimeFolderWorkspaces(store, repo, repoOwnerCount).map((worktree) =>
+      this.toDetected(
+        repo,
+        worktree,
+        matcher,
+        defaultsSupported,
+        visibilitySettings,
+        listed.ownedMeta(worktree.id) ?? null
+      )
+    )
     return {
       repoId: repo.id,
       repoKind: 'git',
@@ -193,7 +206,7 @@ export class RuntimeManagedWorktreeQueries {
       workspaceMetadata: listed.workspaceMetadata,
       // Stamp the scan's starting generation: that is the catalog its rows describe.
       catalogVersion: localWorktreeCatalogVersionAt(scan.scanGeneration),
-      worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected)
+      worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected.concat(taskFolders))
     }
   }
 

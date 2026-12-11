@@ -52,7 +52,7 @@ export type ComposerSubmitModel = {
     repoId: string,
     options?: QuickSubmitOptions,
     handoff?: ComposerCreateHandoff,
-    memberBaseBranches?: Record<string, string>
+    memberOptions?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'memberModes'>
   ) => Promise<void>
   prepareQuickSubmit: (
     resolution: PendingSmartGitHubSubmitResolution,

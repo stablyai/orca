@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Worktree, DetectedWorktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -55,7 +56,8 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo)
   const rootId = getFolderWorkspaceRootId(repo)
   const allMeta = store.getAllWorktreeMeta()
-  const ids: string[] = [rootId]
+  const folderRepo = isFolderRepo(repo)
+  const ids: string[] = folderRepo ? [rootId] : []
   const indexed = getIndexedFolderWorkspaceInstanceIds(allMeta, rootId)
   if (indexed) {
     for (let i = 0; i < indexed.length; i += 1) {
@@ -71,6 +73,7 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   }
 
   return ids
+    .filter((worktreeId) => folderRepo || Boolean(allMeta[worktreeId]?.taskFolderRoot))
     .map((worktreeId) => {
       const existing = allMeta[worktreeId]
       const ownershipUpdates = getProjectHostSetupMetaUpdates(store, repo, existing)
@@ -99,6 +102,9 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
 export function buildFolderDetectedWorktrees(store: Store, repo: Repo): DetectedWorktree[] {
   const settings = store.getSettings()
   const worktrees = listFolderWorkspaces(store, repo)
+  if (worktrees.length === 0) {
+    return []
+  }
   const worktreeVisibilitySourceMatcher = createWorktreeVisibilitySourceMatcher(
     [repo.path, ...worktrees.map((worktree) => worktree.path)],
     resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),

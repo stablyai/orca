@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
+import type { TaskFolderMemberModes } from '../project/task-folder/task-folder-types'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type {
@@ -105,6 +106,8 @@ export type CreateWorktreeArgs = {
   baseBranch?: string
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  /** Per-workspace participation overrides, keyed by ProjectMember.id. */
+  memberModes?: TaskFolderMemberModes
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */

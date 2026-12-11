@@ -1,4 +1,5 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { isFolderWorkspaceInstanceId } from '../../../../shared/worktree/id'
 import {
   parseExactWorktreeIdSelector,
   worktreeRemovalTargetHost,
@@ -134,6 +135,7 @@ export async function captureCheckoutGuardForRemovalTarget(
     hostId !== LOCAL_EXECUTION_HOST_ID ||
     getRepoExecutionHostId(repo) !== hostId ||
     isFolderRepo(repo) ||
+    (target.registered?.taskFolderRoot && isFolderWorkspaceInstanceId(target.id)) ||
     target.registered?.git.isMainWorktree ||
     areWorktreePathsEqual(repo.path, target.path) ||
     (allowTrashOnlyBypass && Boolean(failedWorktreeRemovals.get(target.id)?.trashPath))

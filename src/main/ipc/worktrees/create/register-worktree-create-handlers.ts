@@ -35,6 +35,7 @@ import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-proje
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import { taskFolderSkipsGitAnchor } from '../../../runtime/workspaces/task-folder/project-worktree-companion-members'
 
 export function registerWorktreeCreateHandlers(
   context: WorktreeIpcContext,
@@ -57,13 +58,15 @@ export function registerWorktreeCreateHandlers(
           const createArgs = await applyWorkspaceCreatePluginHook(args, repo)
 
           let result: CreateWorktreeResult
+          const createFolder =
+            isFolderRepo(repo) || taskFolderSkipsGitAnchor(store, repo, createArgs)
           // Keep failure telemetry in the handler so rejected creates retain their stage.
           const telemetry = beginWorkspaceCreateTelemetry({
             source: args.telemetrySource,
             entryPoint: 'app',
             repoPath: repo.path,
             fromExistingBranch: typeof args.baseBranch === 'string' && args.baseBranch.length > 0,
-            isFolder: isFolderRepo(repo)
+            isFolder: createFolder
           })
           const creation = runtime.workspaceLifecycle?.openCreate({
             creationId: args.creationId,
@@ -72,7 +75,7 @@ export function registerWorktreeCreateHandlers(
           })
           try {
             // Track operational failures; malformed IPC rejected above is outside the creation funnel.
-            if (isFolderRepo(repo)) {
+            if (createFolder) {
               // Folder creation registers metadata; its setup prep checks ownership itself.
               result = await createFolderWorkspace(createArgs, repo, store)
             } else {
@@ -105,7 +108,7 @@ export function registerWorktreeCreateHandlers(
 
           telemetry.succeeded(result.timing)
 
-          if (isFolderRepo(repo)) {
+          if (createFolder) {
             notifyWorktreesChanged(mainWindow, repo.id)
           }
 

@@ -37,6 +37,75 @@ afterEach(async () => {
 })
 
 describe('plain-folder multi-repo TaskFolder lifecycle', () => {
+  it('creates branches only for development members when the Git anchor is a reference', async () => {
+    const root = await createTempDir('orca-selected-members-')
+    const taskRoot = path.join(root, 'task')
+    const repos = ['api', 'web', 'infra'].map((name) => path.join(root, name))
+    const [api, web, infra] = repos
+    for (const repoPath of repos) {
+      await fs.mkdir(repoPath)
+      initGitRepo(repoPath)
+    }
+    await fs.writeFile(path.join(api, 'contract.txt'), 'committed contract')
+    execFileSync('git', ['add', 'contract.txt'], { cwd: api, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-m', 'add contract'], { cwd: api, stdio: 'ignore' })
+    await fs.writeFile(path.join(api, 'contract.txt'), 'local edit')
+
+    const workspace = await materializePlainFolderTaskFolder({
+      plan: {
+        projectId: 'project',
+        anchor: {
+          memberId: 'api',
+          displayName: 'api',
+          kind: 'git',
+          sourcePath: api,
+          segment: 'api',
+          mode: 'reference'
+        },
+        companions: [
+          { memberId: 'web', displayName: 'web', kind: 'git', sourcePath: web, segment: 'web' },
+          {
+            memberId: 'infra',
+            displayName: 'infra',
+            kind: 'git',
+            sourcePath: infra,
+            segment: 'infra',
+            mode: 'exclude'
+          }
+        ]
+      },
+      taskRootPath: taskRoot,
+      branchName: 'update-web'
+    })
+
+    expect(workspace.members.map(({ kind, branch }) => ({ kind, branch }))).toEqual([
+      { kind: 'reference', branch: undefined },
+      { kind: 'git', branch: 'update-web' }
+    ])
+    const listBranches = (cwd: string) =>
+      execFileSync('git', ['branch', '--format=%(refname:short)'], { cwd, encoding: 'utf8' })
+        .trim()
+        .split('\n')
+    expect(repos.map(listBranches)).toEqual([['main'], ['main', 'update-web'], ['main']])
+    expect(await fs.readFile(path.join(taskRoot, 'api', 'contract.txt'), 'utf8')).toBe(
+      'committed contract'
+    )
+    await expect(fs.lstat(path.join(taskRoot, 'api', '.git'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    await expect(fs.lstat(path.join(taskRoot, 'infra'))).rejects.toMatchObject({ code: 'ENOENT' })
+
+    await cleanupCompanionMembersForWorktree({
+      taskFolderRoot: taskRoot,
+      members: workspace.members,
+      anchorCheckoutPath: '',
+      deleteBranch: true
+    })
+    await expect(fs.lstat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(repos.map(listBranches)).toEqual([['main'], ['main'], ['main']])
+    expect(await fs.readFile(path.join(api, 'contract.txt'), 'utf8')).toBe('local edit')
+  })
+
   it('materializes aligned worktrees + loose root symlinks and tears down safely without harming parent files', async () => {
     const parentRoot = await createTempDir('orca-plain-parent-')
     const taskRoot = path.join(await createTempDir('orca-plain-task-'), 'feat-billing')
