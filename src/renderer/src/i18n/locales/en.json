@@ -34657,5 +34657,13 @@
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
     }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "skillSourceRepo": "Repo {{name}}",
+    "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
+    "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
+    "skillSourceClaudePlugins": "Claude plugins"
   }
 }

@@ -792,6 +792,10 @@
       "terminals_other": "{{count}} terminals"
     }
   },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "transcriptUnavailable": "Transcript unavailable"
+  },
   "hostScreen": {
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",

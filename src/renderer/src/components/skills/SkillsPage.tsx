@@ -36,6 +36,7 @@ import { useOwnedSkillShares } from './sharing/use-owned-skill-shares'
 import type { SkillsPageView } from './catalog/skills-page-view'
 import { useSkillsPageKeyboardNavigation } from './catalog/use-skills-page-keyboard-navigation'
 import { useTranslate } from '@/i18n/use-translate'
+import { skillSourceLabelsByEnglish } from '@/lib/host-copy/host-copy-text'
 import {
   INSTALLED_AGENT_SKILLS_CHANGED_EVENT,
   INSTALLED_AGENT_SKILLS_REFRESHED_EVENT
@@ -207,9 +208,10 @@ export default function SkillsPage(): React.JSX.Element {
   const local = runtimeTarget?.kind === 'local'
   const agentByRootPath = useMemo(() => skillAgentByRootPath(result), [result])
   const agentOptions = useMemo(() => skillAgentOptions(result), [result])
+  const sourceLabels = useMemo(() => skillSourceLabelsByEnglish(result?.sources, t), [result, t])
   const visibleSkills = useMemo(
-    () => filterSkills(skills, filters, agentByRootPath),
-    [agentByRootPath, filters, skills]
+    () => filterSkills(skills, filters, agentByRootPath, sourceLabels),
+    [agentByRootPath, filters, skills, sourceLabels]
   )
   const sourceCounts = useMemo(() => countSkillsBySource(skills), [skills])
   const sourceEntries = useMemo(() => summarizeSkillSources(result), [result])
@@ -372,6 +374,7 @@ export default function SkillsPage(): React.JSX.Element {
                     runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : UNRESOLVED_OWNER_HOST_ID
                   }
                   agentByRootPath={agentByRootPath}
+                  sourceLabels={sourceLabels}
                   selectedIds={selectedSkillIds}
                   selectionMode={selectionMode}
                   deleteSupported={deleteFlow.supported}

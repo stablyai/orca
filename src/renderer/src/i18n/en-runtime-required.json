@@ -3662,6 +3662,14 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
+    "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
+    "skillSourceClaudePlugins": "Claude plugins",
+    "skillSourceRepo": "Repo {{name}}",
+    "transcriptUnavailable": "Transcript unavailable"
+  },
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}"
