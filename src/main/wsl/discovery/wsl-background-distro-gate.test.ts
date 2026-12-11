@@ -9,6 +9,7 @@ import {
 } from './wsl-background-distro-gate'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../filesystem/wsl-path-blocked-distro'
 import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
 const wsl = vi.hoisted((): { listed: string[]; lists: number; held: Promise<void> | null } => ({
@@ -230,6 +231,31 @@ describe('a list naming a distro right after a link into it died', () => {
     answerProbe()
     await vi.advanceTimersByTimeAsync(0)
     expect(answer()).toBe(true)
+    expect(wsl.lists).toBe(1)
+  })
+
+  // QA: 20 Explorer expands and file opens in ~28 s listed every ~4 s; each settled act voided the lease.
+  it('lists at most once per lease for a burst of user acts on a running distro', async () => {
+    const repo = '\\\\wsl.localhost\\Busy\\repo'
+    wsl.listed = ['Busy']
+    await vi.advanceTimersByTimeAsync(20_000)
+    wsl.lists = 0
+    for (let act = 0; act < 20; act += 1) {
+      // The act itself, then the background Git refresh or read it sets off.
+      await runAsWslUserAct('Busy', async () => {})
+      expect(await blockedWslDistroForPath(repo)).toBeNull()
+      await vi.advanceTimersByTimeAsync(1_400)
+    }
+    // 28 s of acts: one list per 15 s lease, never one per act.
+    expect(wsl.lists).toBeLessThanOrEqual(2)
+
+    // A link dying mid-burst still voids the earlier proof: the next read lists and sees the stop.
+    noteWslDistroMayHaveStopped('Busy')
+    wsl.listed = []
+    wsl.lists = 0
+    const blocked = blockedWslDistroForPath(repo)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await blocked).toEqual({ distro: 'Busy', state: 'stopped' })
     expect(wsl.lists).toBe(1)
   })
 })
