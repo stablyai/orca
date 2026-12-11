@@ -165,6 +165,45 @@ describe('acquisition path', () => {
     ).rejects.toThrow('agent_session_ownership_unknown')
   })
 
+  it('keeps the launched account when the proof is for a reattached agent', async () => {
+    const store = await open()
+    const launchedUnder = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/first/home' }
+    const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/second/home' }
+    const acquire = async (
+      request: Partial<AgentSessionReserveRequest>,
+      proof: Partial<Parameters<typeof store.proveOwner>[0]>
+    ): Promise<AgentSessionRecord> => {
+      const { record } = await store.reserveOwner(reserveRequest(request))
+      const fence = record.lease.runtimeFence
+      const spawnToken = record.lease.reservedSpawnToken ?? 'spawn-a'
+      await store.commitProcessIdentity({
+        sessionId: record.sessionId,
+        fence,
+        process: processIdentity({ spawnToken }),
+        now: NOW
+      })
+      return store.proveOwner({
+        sessionId: record.sessionId,
+        fence,
+        now: NOW,
+        ...proof
+      })
+    }
+
+    const launched = await acquire({}, { link: handleLink(), launchedAccountHome: launchedUnder })
+    expect(launched.launchedAccount).toEqual({ fence: 1, accountHome: launchedUnder })
+    const reattached = await acquire(
+      {
+        expectedFence: 1,
+        probe: { outcome: 'pid-absent' },
+        spawnToken: 'spawn-b',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-2' }
+      },
+      { launchedAccountHome: selectedNow, reattached: true }
+    )
+    expect(reattached.launchedAccount).toEqual({ fence: 2, accountHome: launchedUnder })
+  })
+
   it('accepts provider proof only for the reserved provider at the current fence', async () => {
     const store = await open()
     await store.reserveOwner(reserveRequest())

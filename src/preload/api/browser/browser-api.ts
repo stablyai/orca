@@ -1,3 +1,4 @@
+import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
 import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
@@ -228,12 +229,26 @@ export type BrowserApi = {
     environmentId: string
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserProfileCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      /** Registrable domains to import; omitted imports every site. */
+      sites?: string[]
+    }
   ) => Promise<BrowserCookieImportResult>
+  /** This desktop's source profile sites, most cookies first. */
+  sessionListSourceSites: (args: {
+    browserFamily: string
+    browserProfile?: string
+  }) => Promise<BrowserCookieSourceSitesResult>
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
-    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+    args: BrowserClientHostCookieImportArgs & {
+      browserFamily: string
+      browserProfile?: string
+      sites?: string[]
+    }
   ) => Promise<BrowserCookieImportResult | null>
   /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
   sessionClientRouteImportSources: (

@@ -35,3 +35,30 @@ it('keeps the saved account a launch ran on, in the home it ran in, as a record 
   // Neither a home nor a saved account: nothing is claimed about where this fence ran.
   expect(launchedAgentSessionAccount(started, { fence: 5 })).toBeUndefined()
 })
+
+it('keeps the account a reattached agent launched under, whatever the launch resolved now names', () => {
+  const lovecast = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/lovecast/home' }
+  const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/other/home' }
+  const kept = {
+    ...record([{ handle: { nativeId: 's1' } }]),
+    launchedAccount: { fence: 8, accountHome: lovecast, accountId: 'lovecast' }
+  }
+  expect(
+    launchedAgentSessionAccount(kept, {
+      fence: 10,
+      launchedAccountHome: selectedNow,
+      reattached: true
+    })
+  ).toEqual({ fence: 10, accountHome: lovecast, accountId: 'lovecast' })
+  // No record of its own launch: nothing is claimed, so its limit is charged to no account.
+  expect(
+    launchedAgentSessionAccount(record([]), {
+      fence: 10,
+      launchedAccountHome: selectedNow,
+      reattached: true
+    })
+  ).toBeUndefined()
+  expect(
+    launchedAgentSessionAccount(kept, { fence: 10, launchedAccountHome: selectedNow })
+  ).toEqual({ fence: 10, accountHome: selectedNow })
+})

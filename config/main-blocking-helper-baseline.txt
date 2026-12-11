@@ -123,13 +123,14 @@
 1 src/main/browser/cookies/chromium/scan-source-rows.ts
 1 src/main/browser/cookies/imports/import-cookie-file.ts
 4 src/main/browser/cookies/imports/import-validated-cookies.ts
-2 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
+1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
 3 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
+1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # source profile lookup moved here from browser-route-partition-cookie-import.ts, shared with the site-list worker
 6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
 16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -251,7 +252,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-22 src/main/codex/configuration/homes/codex-home-paths.ts
+23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
 1 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 12 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -1058,7 +1059,7 @@
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 1 src/main/runtime/agent-session/records/local-agent-session-record-store-startup-open.ts
-2 src/main/runtime/browser/commands/browser-profiles.ts
+1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
 2 src/main/runtime/files/chat-scratch-file-root.ts

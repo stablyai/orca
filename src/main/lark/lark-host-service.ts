@@ -83,7 +83,7 @@ export class LarkHostService {
         void recheckLarkApproval(this, routed.app)
         return this.bridge.dispatchInbound(routed)
       },
-      sendUnauthorizedNotice: (app, event, text) =>
+      sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: async (app, ownerOpenId, chatId) => {
         const updated = await this.credentialStore.updateApp(app.appId, { ownerOpenId })

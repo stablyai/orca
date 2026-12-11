@@ -216,6 +216,10 @@ export class ElectronServeBrowserProcess {
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
     let targetPage: ElectronSidecarPage | undefined
     let rpcMethod = electronSidecarRuntimeMethodName(method)
+    // An older sidecar would drop `sites` and import every site; its own method makes it refuse.
+    if (method === 'browserProfileImportFromBrowser' && Array.isArray(original.sites)) {
+      rpcMethod = 'browser.profileImportSitesFromBrowser'
+    }
     if (method === 'browserTabCreate' && requestedPageId) {
       const existing = this.tabs.find(requestedPageId)
       if (existing) {

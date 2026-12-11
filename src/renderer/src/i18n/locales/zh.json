@@ -1486,7 +1486,12 @@
       "teamDisabled": "你的团队已关闭“计算机控制”"
     },
     "browserUse": {
-      "teamDisabled": "你的团队已关闭浏览器使用"
+      "teamDisabled": "你的团队已关闭浏览器使用",
+      "importIntoRepo": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即此仓库新标签页使用的配置文件",
+      "importIntoWorkspace": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即此工作区新标签页使用的配置文件",
+      "importIntoNewTabs": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即新标签页使用的配置文件",
+      "importIntoProfile": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}",
+      "importProfileFailed": "无法创建 {{profile}}，请重试"
     },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享",
@@ -1549,10 +1554,10 @@
         "someOff_other": "已为 {{count}} 个智能体关闭 {{name}}",
         "addedMany_other": "已添加 {{count}} 个服务器",
         "newSessionsAllBusy_other": "对新会话生效。{{count}} 个运行中的会话仍在工作",
-        "newSessionsSomeBusy_other": "对新会话生效。{{count}} 个仍在工作",
+        "newSessionsSomeBusy_other": "对新会话生效，另有 {{count}} 个会话仍在工作",
         "staleTerminalsAllBusy_other": "{{count}} 个运行中的会话仍在工作。空闲后重启它们即可重新连接 Orca 的 MCP 服务器",
-        "staleTerminalsRestartSomeAndBusy_other": "{{restartable}} 个空闲的可在此恢复，{{busy}} 个仍在工作，另有 {{count}} 个需要你手动重启",
-        "staleTerminalsRestartIdleBusy_other": "{{restartable}} 个空闲的可在此恢复。{{count}} 个仍在工作",
+        "staleTerminalsRestartSomeAndBusy_other": "{{restartable}} 个空闲会话可在此恢复，{{busy}} 个仍在工作，另有 {{count}} 个需要你手动重启",
+        "staleTerminalsRestartIdleBusy_other": "{{restartable}} 个空闲会话可在此恢复，另有 {{count}} 个仍在工作",
         "restarted_other": "已重启 {{count}} 个会话",
         "restartedSkippedDetail_other": "{{count}} 个会话被跳过，因为它们仍在工作或无法恢复",
         "restartNone": "未重启任何会话",
@@ -1567,10 +1572,10 @@
         "someOff_one": "已为 {{count}} 个智能体关闭 {{name}}",
         "addedMany_one": "已添加 {{count}} 个服务器",
         "newSessionsAllBusy_one": "将应用于新会话。{{count}} 个运行中的会话仍在工作。",
-        "newSessionsSomeBusy_one": "将应用于新会话。{{count}} 个仍在工作。",
+        "newSessionsSomeBusy_one": "对新会话生效，另有 {{count}} 个会话仍在工作。",
         "staleTerminalsAllBusy_one": "{{count}} 个运行中的会话仍在工作。请在空闲时重启它以重新连接 Orca 的 MCP 服务器。",
-        "staleTerminalsRestartSomeAndBusy_one": "{{restartable}} 个空闲的可在此恢复，{{busy}} 个仍在工作，另有 1 个需要你手动重启。",
-        "staleTerminalsRestartIdleBusy_one": "{{restartable}} 个空闲的可在此恢复。{{count}} 个仍在工作。",
+        "staleTerminalsRestartSomeAndBusy_one": "{{restartable}} 个空闲会话可在此恢复，{{busy}} 个仍在工作，另有 1 个需要你手动重启。",
+        "staleTerminalsRestartIdleBusy_one": "{{restartable}} 个空闲会话可在此恢复，另有 {{count}} 个仍在工作。",
         "restarted_one": "已重启 {{count}} 个会话",
         "restartedSkippedDetail_one": "已跳过 {{count}} 个会话，因为它仍在工作或无法恢复。",
         "restartIdle_one": "重启 {{count}} 个空闲会话"
@@ -1589,8 +1594,8 @@
         "none": "无智能体",
         "some": "{{total}} 个智能体中的 {{on}} 个",
         "blocked": "已被你所在组织的 Claude 设置阻止",
-        "someOff_other": "{{count}} 个智能体已关闭",
-        "someOff_one": "{{count}} 个智能体已关闭"
+        "someOff_other": "{{count}} 个智能体未启用",
+        "someOff_one": "{{count}} 个智能体未启用"
       },
       "stale": "此服务器已在其他地方更改，现显示其当前状态",
       "launch": {
@@ -2054,8 +2059,8 @@
         "agents": "智能体信任与浏览器",
         "mcp": "MCP 服务器",
         "sourceControl": "源代码管理与 GitHub",
-        "memberCount_one": "{{count}} 个成员",
-        "memberCount_other": "{{count}} 个成员",
+        "memberCount_one": "{{count}} 项",
+        "memberCount_other": "{{count}} 项",
         "envCount": "{{count}} 个环境变量",
         "secretCount_one": "{{count}} 个密钥",
         "secretCount_other": "{{count}} 个密钥",
@@ -5162,7 +5167,6 @@
             "unchangedStatus": "无新提交"
           },
           "backgroundRemoval": {
-            "failed": "未删除工作区：{{value0}}",
             "error": "工作区清理失败",
             "skippedAncestor": "由于无法删除嵌套工作区，已跳过",
             "timedOut": "删除 {{value0}} 的时间比预期长，它将在后台继续运行",
@@ -9321,7 +9325,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "管理配置文件",
           "112f70adc4": "上次导入自 {{value0}}",
-          "72d4815523": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面，导入到默认配置文件中",
           "af8c83ed61": "从 Chrome、Edge 或其他浏览器导入 cookie，以便智能体可以重复使用你的登录信息",
           "68ea76eb71": "安装浏览器使用技能，以便智能体可以操作 Orca 的浏览器",
           "96b91c6349": "让编码智能体通过你的登录来驱动此浏览器",
@@ -15858,7 +15861,7 @@
             "b99c33cec5": "设置",
             "15c5d85706": "智能体",
             "1d47db9bf0": "没有启用智能体",
-            "c7ff8cef11": "检测剂...",
+            "c7ff8cef11": "正在检测智能体…",
             "013c9ac04a": "保存范围",
             "23280cbab1": "此模板不包含 {basePrompt}，因此智能体不会收到 Orca 的默认提示词",
             "5421a96acb": "保存并启动智能体",
@@ -22972,6 +22975,22 @@
           "alreadyRedeemed": "该重置额度已被使用"
         }
       },
+      "mcpApp": {
+        "closed": "{{server}} 应用已关闭",
+        "confirmRun": "运行",
+        "confirmSubtitle": "你的智能体在运行应用调用的工具前不会询问。",
+        "confirmTitle": "允许 {{server}} 应用运行 {{tool}} 吗？",
+        "exitFullscreen": "退出全屏",
+        "loading": "正在加载 {{server}} 应用",
+        "messageSend": "发送",
+        "messageTitle": "发送来自 {{server}} 应用的这条消息吗？",
+        "messageTrust": "在此聊天中不再对此应用询问",
+        "retry": "重试",
+        "show": "显示应用",
+        "stopped": "{{server}} 应用已停止",
+        "title": "{{server}} 应用",
+        "unavailable": "{{server}} 应用不可用"
+      },
       "mcp": {
         "title": "MCP 服务器",
         "close": "关闭",
@@ -24550,7 +24569,7 @@
         "protection": {
           "title": "保护",
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
-          "keepIgnoredFilesDescription": "适用于你的工作区，不适用于机器人工作区。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
+          "keepIgnoredFilesDescription": "此保护不适用于“删除已完成的机器人工作区”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
           "alwaysKeptLabel": "始终保留",
           "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
         },
@@ -25617,7 +25636,9 @@
         "macFullDiskAccess": "macOS 拒绝访问 {{browser}} Cookie。请在“系统设置”→“隐私与安全性”→“完全磁盘访问权限”中授予 Orca 权限，然后重启 Orca",
         "sshHostDisconnected": "此页面已不再通过其 SSH 主机连接。请重新连接后重试",
         "pageChanged": "导入期间此页面已关闭或更改了配置文件。请重试",
-        "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。"
+        "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。",
+        "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
+        "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。"
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",
@@ -33602,7 +33623,7 @@
     "notNow": "以后再说",
     "global": {
       "title": "在 Windows 上运行 Windows 驱动器上的新项目",
-      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，Agent 可能需要你重新登录。",
+      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，智能体可能需要你重新登录。",
       "unaffected": "现有项目保持当前的运行时。WSL 内（\\\\wsl.localhost）的项目不受影响。",
       "useWindows": "使用 Windows",
       "dontAskAgain": "不再询问",
@@ -33894,9 +33915,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "已保存的聊天占用 {{size}}。删除已删除工作区中的聊天可释放空间。",
-      "review": "查看设置",
-      "title": "清理旧聊天以释放空间"
+      "review": "查看设置"
     },
     "hiddenTabs": {
       "title": "节省非活动标签页占用的内存",
@@ -34054,8 +34073,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
-      "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
+      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理"
     },
     "setup": {
       "matchesChanged": "匹配的工作区已发生变化。请检查更新后的列表并重新应用。",

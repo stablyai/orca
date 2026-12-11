@@ -1331,7 +1331,12 @@
       "teamDisabled": "팀에서 컴퓨터 사용을 꺼 두었습니다."
     },
     "browserUse": {
-      "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다."
+      "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다.",
+      "importIntoRepo": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 이 저장소의 새 탭이 사용하는 프로필인 {{profile}}(으)로 가져옵니다.",
+      "importIntoWorkspace": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 이 워크스페이스의 새 탭이 사용하는 프로필인 {{profile}}(으)로 가져옵니다.",
+      "importIntoNewTabs": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 새 탭이 사용하는 프로필인 {{profile}}(으)로 가져옵니다.",
+      "importIntoProfile": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. {{profile}}(으)로 가져옵니다.",
+      "importProfileFailed": "{{profile}}을(를) 만들 수 없습니다. 다시 시도하세요."
     },
     "keepAwake": {
       "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
@@ -5162,7 +5167,6 @@
             "74f6c16279": "뒤로"
           },
           "backgroundRemoval": {
-            "failed": "삭제되지 않은 워크스페이스: {{value0}}",
             "error": "워크스페이스 정리 실패",
             "skippedAncestor": "중첩된 워크스페이스를 제거할 수 없어 건너뛰었습니다.",
             "timedOut": "{{value0}} 제거가 예상보다 오래 걸리고 있습니다. 백그라운드에서 계속 실행됩니다.",
@@ -9321,7 +9325,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "프로필 관리",
           "112f70adc4": "{{value0}}에서 마지막으로 가져옴",
-          "72d4815523": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 기본 프로필로 가져옵니다.",
           "af8c83ed61": "에이전트가 로그인을 재사용할 수 있도록 Chrome, Edge 또는 기타 브라우저에서 쿠키를 가져옵니다.",
           "68ea76eb71": "에이전트가 Orca의 브라우저를 작동할 수 있도록 브라우저 사용 스킬을 설치하세요.",
           "96b91c6349": "코딩 에이전트가 로그인을 통해 이 브라우저를 구동하게 하세요.",
@@ -24550,7 +24553,7 @@
         "protection": {
           "title": "보호",
           "keepIgnoredFiles": "무시된 파일이 있는 워크스페이스 유지",
-          "keepIgnoredFilesDescription": "봇 워크스페이스가 아닌 내 워크스페이스에 적용됩니다. .env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함되지 않습니다.",
+          "keepIgnoredFilesDescription": "이 보호 기능은 ‘완료된 봇 워크스페이스 삭제’ 규칙에 적용되지 않습니다. .env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함되지 않습니다.",
           "alwaysKeptLabel": "항상 유지",
           "alwaysKeptList": "고정한 워크스페이스, 실행 중인 에이전트 또는 터미널, 저장하지 않은 편집기 변경, 커밋하지 않은 변경, 푸시하지 않은 커밋."
         },
@@ -25615,7 +25618,9 @@
         "serverRepaired": "가져오는 동안 이 서버가 다시 페어링되었습니다. 다시 시도하세요.",
         "macFullDiskAccess": "macOS가 {{browser}} 쿠키 접근을 거부했습니다. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근에서 Orca에 접근을 허용한 후 Orca를 다시 시작하세요.",
         "sshHostDisconnected": "이 페이지는 더 이상 SSH 호스트를 통해 연결되어 있지 않습니다. 다시 연결한 후 다시 시도하세요.",
-        "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요."
+        "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
+        "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
+        "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -33894,9 +33899,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "저장된 채팅이 {{size}}를 사용하고 있습니다. 공간을 확보하려면 삭제된 워크스페이스의 채팅을 삭제하세요.",
-      "review": "설정 확인",
-      "title": "오래된 채팅을 정리해 공간 확보"
+      "review": "설정 확인"
     },
     "hiddenTabs": {
       "title": "비활성 탭의 메모리 절약",
@@ -34068,8 +34071,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
-      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다"
     },
     "setup": {
       "matchesChanged": "일치하는 워크스페이스가 변경되었습니다. 업데이트된 목록을 검토한 후 다시 적용하세요.",

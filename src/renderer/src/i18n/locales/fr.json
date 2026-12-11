@@ -284,7 +284,9 @@
         "serverRepaired": "Ce serveur a été jumelé à nouveau pendant l'importation. Réessayez.",
         "macFullDiskAccess": "macOS a refusé l’accès aux cookies de {{browser}}. Accordez à Orca un accès complet au disque dans Réglages Système → Confidentialité et sécurité → Accès complet au disque, puis redémarrez Orca.",
         "sshHostDisconnected": "Cette page n’est plus connectée via son hôte SSH. Reconnectez-vous et réessayez.",
-        "pageChanged": "Cette page a été fermée ou a changé de profil pendant l’importation. Réessayez."
+        "pageChanged": "Cette page a été fermée ou a changé de profil pendant l’importation. Réessayez.",
+        "noCookiesForSites": "Aucun cookie trouvé pour {{sites}}.",
+        "serverCantImportSites": "Mettez à jour Orca sur ce serveur pour importer les sites choisis."
       },
       "notice": {
         "failed": "Impossible d'importer les cookies : {{reason}}",
@@ -1848,7 +1850,12 @@
       "teamDisabled": "Computer Use est désactivé par votre équipe."
     },
     "browserUse": {
-      "teamDisabled": "Browser Use est désactivé par votre équipe."
+      "teamDisabled": "Browser Use est désactivé par votre équipe.",
+      "importIntoRepo": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}, le profil utilisé par les nouveaux onglets de ce dépôt.",
+      "importIntoWorkspace": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}, le profil utilisé par les nouveaux onglets de cet espace de travail.",
+      "importIntoNewTabs": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}, le profil utilisé par les nouveaux onglets.",
+      "importIntoProfile": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}.",
+      "importProfileFailed": "Impossible de créer {{profile}}. Réessayez."
     },
     "keepAwake": {
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
@@ -5748,7 +5755,6 @@
             "74f6c16279": "Retour"
           },
           "backgroundRemoval": {
-            "failed": "Espaces de travail non supprimés : {{value0}}",
             "error": "Échec du nettoyage des espaces de travail",
             "skippedAncestor": "Ignoré car un espace de travail imbriqué n'a pas pu être supprimé.",
             "timedOut": "La suppression de {{value0}} prend plus de temps que prévu. Elle continuera en arrière-plan.",
@@ -10037,7 +10043,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Gérer les profils",
           "112f70adc4": "Dernier import depuis {{value0}}",
-          "72d4815523": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans le profil par défaut.",
           "af8c83ed61": "Importez les cookies depuis Chrome, Edge ou d'autres navigateurs pour que les agents réutilisent vos connexions.",
           "68ea76eb71": "Installez la skill Browser Use pour que les agents pilotent le navigateur d'Orca.",
           "96b91c6349": "Permettez aux agents de code de piloter ce navigateur avec vos connexions.",
@@ -25467,7 +25472,7 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Conserver les espaces de travail contenant des fichiers ignorés",
-          "keepIgnoredFilesDescription": "S’applique à vos espaces de travail, pas à ceux des bots. Les fichiers comme .env et la configuration locale ne peuvent pas être récupérés. node_modules et les sorties de build ne comptent pas.",
+          "keepIgnoredFilesDescription": "Cette protection ne s’applique pas à la règle « Supprimer les espaces de travail de bot terminés ». Les fichiers comme .env et la configuration locale ne peuvent pas être récupérés. node_modules et les sorties de build ne comptent pas.",
           "alwaysKeptLabel": "Toujours conservés",
           "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées, commits non poussés."
         },
@@ -34465,9 +34470,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Vos chats enregistrés occupent {{size}}. Supprimez ceux des espaces de travail supprimés pour libérer de l’espace.",
-      "review": "Voir le réglage",
-      "title": "Libérer l’espace occupé par d’anciens chats"
+      "review": "Voir le réglage"
     },
     "hiddenTabs": {
       "title": "Économisez la mémoire des onglets inactifs",
@@ -34649,8 +34652,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé",
-      "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
+      "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé"
     },
     "setup": {
       "matchesChanged": "Les espaces de travail correspondants ont changé. Examinez la liste mise à jour et appliquez à nouveau.",

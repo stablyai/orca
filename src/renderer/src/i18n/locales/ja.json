@@ -1486,7 +1486,12 @@
       "teamDisabled": "コンピュータ操作はチームによってオフにされています。"
     },
     "browserUse": {
-      "teamDisabled": "Browser Use はチームによってオフにされています。"
+      "teamDisabled": "Browser Use はチームによってオフにされています。",
+      "importIntoRepo": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。このリポジトリの新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoWorkspace": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。このワークスペースの新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoNewTabs": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoProfile": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。{{profile}} にインポートします。",
+      "importProfileFailed": "{{profile}} を作成できませんでした。もう一度お試しください。"
     },
     "keepAwake": {
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
@@ -5162,7 +5167,6 @@
             "74f6c16279": "戻る"
           },
           "backgroundRemoval": {
-            "failed": "削除できなかったワークスペース: {{value0}}",
             "error": "ワークスペースのクリーンアップに失敗しました",
             "skippedAncestor": "ネストされたワークスペースを削除できなかったためスキップしました。",
             "timedOut": "{{value0}} の削除に予想より時間がかかっています。バックグラウンドで継続されます。",
@@ -9321,7 +9325,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "プロファイルを管理",
           "112f70adc4": "{{value0}} から最後にインポート",
-          "72d4815523": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。デフォルトのプロファイルにインポートします。",
           "af8c83ed61": "Chrome、Edge、またはその他のブラウザから Cookie をインポートすると、Agent がログインを再利用できるようになります。",
           "68ea76eb71": "Browser Use スキルをインストールすると、Agent が Orca のブラウザを操作できるようになります。",
           "96b91c6349": "コーディング Agent がログイン情報を使用してこのブラウザを操作できるようにします。",
@@ -15236,7 +15239,7 @@
           "placeholder": {
             "provider": "プロバイダー名",
             "plan": "プラン (Codex)",
-            "windows": "ウィンドウごとの使用率",
+            "windows": "時間枠ごとの使用率",
             "reset": "リセットまでの時間 (例: 3h 15m)",
             "resetAt": "リセット時刻 (例: 20:50)",
             "optional": "内側のプレースホルダーが空の場合は省略されます",
@@ -21576,7 +21579,7 @@
         "claudeBackgroundSessionOwned": "この会話はすでに Claude のバックグラウンドセッションで実行中です。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると作業は中断されます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の System Default フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
-        "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} は「代理で承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
+        "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
         "sessionRestoredWithHistory": "{{agent}} は以前のセッションを再開できなかったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
@@ -22883,7 +22886,7 @@
         "turnWorking": "このターンの完了を待ってください。",
         "worktree": "ワークツリー"
       },
-      "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。再試行すると、メッセージを入力した状態でチャットを開きます。",
+      "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。メッセージを含めてチャットを開くには、再試行してください。",
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
       "fork": {
         "action": "この応答から分岐",
@@ -22975,13 +22978,13 @@
         "account": "このチャットで使用するアカウント",
         "retry": "再試行",
         "resetFailed": "Codex の制限をリセットできませんでした。もう一度お試しください。",
-        "confirmReset": "{{account}} の Codex レート制限リセットクレジットを 1 回分使用し、対象となる使用量の時間枠をただちにリセットします。",
+        "confirmReset": "{{account}} の Codex レート制限リセット枠を 1 回使用し、現在の使用量制限を直ちにリセットします。",
         "sharedAccount": "現在の共有アカウント",
         "outcome": {
           "reset": "Codex の制限をリセットしました。",
           "nothingToReset": "現在リセットできるものはありません。",
-          "noCredit": "このアカウントには Codex のリセットクレジットが残っていません。",
-          "alreadyRedeemed": "そのリセットクレジットはすでに使用されています。"
+          "noCredit": "このアカウントには Codex のリセット枠が残っていません。",
+          "alreadyRedeemed": "そのリセット枠はすでに使用されています。"
         }
       },
       "cardKindHidden": {
@@ -24634,7 +24637,7 @@
         "protection": {
           "title": "保護",
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
-          "keepIgnoredFilesDescription": "通常のワークスペースに適用され、ボットのワークスペースには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
+          "keepIgnoredFilesDescription": "「完了したボットのワークスペースを削除」ルールには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
           "alwaysKeptLabel": "常に保持",
           "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。"
         },
@@ -25615,7 +25618,9 @@
         "macFullDiskAccess": "macOS が {{browser}} の Cookie へのアクセスを拒否しました。「システム設定」→「プライバシーとセキュリティ」→「フルディスクアクセス」で Orca にアクセスを許可し、Orca を再起動してください。",
         "sshHostDisconnected": "このページは SSH ホスト経由で接続されなくなりました。再接続してもう一度お試しください。",
         "pageChanged": "インポート中にこのページが閉じられたか、プロファイルが変更されました。もう一度お試しください。",
-        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。"
+        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
+        "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
+        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。"
       },
       "notice": {
         "failed": "Cookie をインポートできませんでした: {{reason}}",
@@ -29197,7 +29202,7 @@
       "titleOne": "1 個のプロジェクトを {{distro}} ホストに移動",
       "titleMany": "{{n}} 個のプロジェクトを {{distro}} ホストに移動",
       "why": "Git とターミナルがより速く、より安定します。",
-      "waits": "実行中の作業があるプロジェクトは、完了するまで移動できません。Orca が自動で停止することはありません。",
+      "waits": "実行中の作業があるプロジェクトは、完了するまで移動できません。Orca がその作業を自動で停止することはありません。",
       "move": "移動…",
       "notNow": "後で",
       "dontAskAgain": "今後表示しない",
@@ -29687,7 +29692,7 @@
       "suspendExitedWithoutCode": "一時停止の処理が不明なコードで終了しました。",
       "resumeExited": "再開の処理がコード {{exitCode}} で終了しました。",
       "resumeExitedWithoutCode": "再開の処理が不明なコードで終了しました。",
-      "recipeTimedOut": "レシピの {{mode}} ステップが {{timeout}} 以内に完了しなかったため、Orca が停止しました。レシピの出力を確認するか、さらに時間が必要な場合は orca.yaml の timeoutSeconds を増やしてください。",
+      "recipeTimedOut": "レシピの {{mode}} ステップが {{timeout}} 以内に完了しなかったため、Orca がそのステップを停止しました。レシピの出力を確認するか、さらに時間が必要な場合は orca.yaml の timeoutSeconds を増やしてください。",
       "provisionInterrupted": "この VM の作成中に Orca が停止しました。プロバイダーのリソースを解放するには、この VM を破棄してください。"
     }
   },
@@ -33894,9 +33899,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "保存したチャットは {{size}} の容量を使用しています。削除済みのワークスペースのチャットを削除すると、空き容量を増やせます。",
-      "review": "設定を確認",
-      "title": "古いチャットを整理して空き容量を増やす"
+      "review": "設定を確認"
     },
     "hiddenTabs": {
       "title": "非アクティブなタブのメモリを節約",
@@ -34068,8 +34071,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
-      "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+      "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした"
     },
     "setup": {
       "matchesChanged": "対象のワークスペースが変更されました。更新された一覧を確認して再度適用してください。",

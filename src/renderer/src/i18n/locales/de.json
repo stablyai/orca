@@ -587,7 +587,9 @@
         "serverRepaired": "Dieser Server wurde während des Imports erneut gekoppelt. Erneut versuchen.",
         "macFullDiskAccess": "macOS hat den Zugriff auf Cookies von {{browser}} verweigert. Gewähre Orca unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff Zugriff und starte Orca neu.",
         "sshHostDisconnected": "Diese Seite ist nicht mehr über ihren SSH-Host verbunden. Verbinde dich erneut und versuche es noch einmal.",
-        "pageChanged": "Diese Seite wurde während des Imports geschlossen oder hat das Profil gewechselt. Versuche es erneut."
+        "pageChanged": "Diese Seite wurde während des Imports geschlossen oder hat das Profil gewechselt. Versuche es erneut.",
+        "noCookiesForSites": "Keine Cookies für {{sites}} gefunden.",
+        "serverCantImportSites": "Aktualisiere Orca auf diesem Server, um ausgewählte Websites zu importieren."
       },
       "notice": {
         "failed": "Cookie-Import fehlgeschlagen: {{reason}}",
@@ -2330,7 +2332,12 @@
       "teamDisabled": "Computer Use ist vom Team ausgeschaltet."
     },
     "browserUse": {
-      "teamDisabled": "Dein Team hat die Browsersteuerung durch Agenten deaktiviert."
+      "teamDisabled": "Dein Team hat die Browsersteuerung durch Agenten deaktiviert.",
+      "importIntoRepo": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}, das Profil, das neue Tabs in diesem Repo verwenden.",
+      "importIntoWorkspace": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}, das Profil, das neue Tabs in diesem Arbeitsbereich verwenden.",
+      "importIntoNewTabs": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}, das Profil, das neue Tabs verwenden.",
+      "importIntoProfile": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}.",
+      "importProfileFailed": "{{profile}} konnte nicht erstellt werden. Versuche es erneut."
     },
     "keepAwake": {
       "teamDisabled": "„Computer wach halten“ ist vom Team ausgeschaltet."
@@ -6031,7 +6038,6 @@
             "74f6c16279": "Zurück"
           },
           "backgroundRemoval": {
-            "failed": "Nicht entfernte Arbeitsbereiche: {{value0}}",
             "error": "Bereinigung der Arbeitsbereiche fehlgeschlagen",
             "skippedAncestor": "Übersprungen, weil ein verschachtelter Arbeitsbereich nicht entfernt werden konnte.",
             "timedOut": "Das Entfernen von {{value0}} dauert länger als erwartet. Der Vorgang wird im Hintergrund fortgesetzt.",
@@ -10202,7 +10208,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Profile verwalten",
           "112f70adc4": "Zuletzt aus {{value0}} importiert",
-          "72d4815523": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in das Standardprofil.",
           "af8c83ed61": "Cookies aus Chrome, Edge oder anderen Browsern importieren, damit Agenten bestehende Anmeldungen wiederverwenden können.",
           "68ea76eb71": "Den Browser Use-Skill installieren, damit Agenten den Browser von Orca bedienen können.",
           "96b91c6349": "Coding-Agenten diesen Browser mit bestehenden Anmeldungen steuern lassen.",
@@ -25406,7 +25411,7 @@
         "protection": {
           "title": "Schutz",
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
-          "keepIgnoredFilesDescription": "Gilt für deine Arbeitsbereiche, nicht für Bot-Arbeitsbereiche. Dateien wie .env und lokale Konfigurationen lassen sich nicht wiederherstellen. node_modules und Build-Ausgaben zählen nicht.",
+          "keepIgnoredFilesDescription": "Gilt nicht für die Regel „Abgeschlossene Bot-Arbeitsbereiche löschen“. Dateien wie .env und lokale Konfigurationen lassen sich nicht wiederherstellen. node_modules und Build-Ausgaben zählen nicht.",
           "alwaysKeptLabel": "Immer behalten",
           "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits."
         },
@@ -33912,9 +33917,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Deine gespeicherten Chats belegen {{size}}. Lösche Chats aus gelöschten Arbeitsbereichen, um Speicherplatz freizugeben.",
-      "review": "Einstellung ansehen",
-      "title": "Mit alten Chats belegten Speicherplatz freigeben"
+      "review": "Einstellung ansehen"
     },
     "hiddenTabs": {
       "title": "Arbeitsspeicher von inaktiven Tabs sparen",
@@ -34065,8 +34068,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden",
-      "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
+      "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden"
     },
     "setup": {
       "matchesChanged": "Passende Arbeitsbereiche haben sich geändert. Prüfe die aktualisierte Liste und wende sie erneut an.",
