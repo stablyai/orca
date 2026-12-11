@@ -18,7 +18,6 @@ import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isTransientRipgrepSpawnError,
   killSpawnedRipgrepProcess,
@@ -26,15 +25,12 @@ import {
   RipgrepLaunchFailureError,
   RipgrepUnavailableError
 } from '../../../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../../shared/file-listing/file-inventory-budget'
 import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
-import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 
 export type QuickOpenFilePathSearchResult = {
@@ -58,20 +54,10 @@ export async function searchQuickOpenFilePaths(
   if (args.limit <= 0 || !args.query.trim() || isQuickOpenQueryTooLarge(args.query)) {
     return { paths: [], totalCount: 0, truncated: false }
   }
-  await assertBundledRipgrepRootDistroRunning(rootPath, store, {
-    followSymlinks: args.followSymlinks
-  })
+  await assertBundledRipgrepRootDistroRunning(rootPath)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
-  const localGitOptions = getLocalGitOptionsForRegisteredWorktree(
-    store,
-    rootPath,
-    authorizedRootPath
-  )
-  const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-    authorizedRootPath,
-    localGitOptions.wslDistro,
-    { followSymlinks: args.followSymlinks }
-  )
+  // A mapped drive can realpath to its share: refuse it as offline here, before any probe.
+  const hostRootPath = bundledRipgrepHostRoot(authorizedRootPath)
 
   const excludePathPrefixes = [
     ...new Set([
@@ -91,11 +77,10 @@ export async function searchQuickOpenFilePaths(
     await scanRipgrepPaths({
       args: args.includeIgnored === false ? primary : ignoredPass,
       authorizedRootPath,
+      hostRootPath,
       excludePathPrefixes,
-      wslDistro,
       ranker,
-      signal: args.signal,
-      wslDistroForOutput
+      signal: args.signal
     })
     const result = ranker.result()
     return { ...result, truncated: result.totalCount > args.limit }
@@ -123,11 +108,10 @@ export async function searchQuickOpenFilePaths(
 function scanRipgrepPaths(args: {
   args: string[]
   authorizedRootPath: string
+  hostRootPath: string
   excludePathPrefixes: readonly string[]
-  wslDistro?: string
   ranker: QuickOpenPathRanker
   signal?: AbortSignal
-  wslDistroForOutput?: string
 }): Promise<void> {
   if (args.signal?.aborted) {
     return Promise.reject(fileListingCancellationError(args.signal))
@@ -136,7 +120,7 @@ function scanRipgrepPaths(args: {
     const filenameDecoder = new RipgrepFilenameDecoder((error) => {
       killSpawnedRipgrepProcess(child)
       finish(error)
-    }, Boolean(args.wslDistroForOutput))
+    })
     let done = false
     let parseablePathCount = 0
     let processErrorObserved = false
@@ -144,29 +128,20 @@ function scanRipgrepPaths(args: {
     let child: ReturnType<typeof spawnBundledRipgrep>
     try {
       child = spawnBundledRipgrep(args.args, {
-        cwd: args.authorizedRootPath,
-        wslDistro: args.wslDistro,
-        wslDistroForOutput: args.wslDistroForOutput,
+        cwd: args.hostRootPath,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
       // Classify synchronous failures too, including file-shaped roots returning ENOTDIR.
-      void classifySynchronousRipgrepSpawnFailure(error, args.authorizedRootPath).then(
-        reject,
-        reject
-      )
+      void classifySynchronousRipgrepSpawnFailure(error, args.hostRootPath).then(reject, reject)
       return
     }
     let timer: ReturnType<typeof setTimeout>
 
     const processLine = (rawLine: string): void => {
-      const translated =
-        args.wslDistroForOutput && rawLine.startsWith('/')
-          ? toWindowsWslPath(rawLine, args.wslDistroForOutput)
-          : rawLine
       const relPath = normalizeQuickOpenRgLine(
-        translated,
-        getQuickOpenRgOutputMode(rawLine, translated, args.authorizedRootPath)
+        rawLine,
+        getQuickOpenRgOutputMode(rawLine, rawLine, args.authorizedRootPath)
       )
       if (relPath === null) {
         return
@@ -236,20 +211,13 @@ function scanRipgrepPaths(args: {
       // ENOENT may mean missing cwd; detach close first so its synchronous failure cannot race the async probe.
       child.off('close', handleClose)
       // A failed cwd probe must not strand the search; preserve the prior classification.
-      void isRipgrepSpawnCwdUsable(args.authorizedRootPath)
+      void isRipgrepSpawnCwdUsable(args.hostRootPath)
         .catch(() => true)
         .then((usable) => {
-          finish(
-            usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(args.authorizedRootPath)
-          )
+          finish(usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(args.hostRootPath))
         })
     }
     const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      // WSL missing-cwd code 97 would otherwise be classified as a broken install.
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(ripgrepMissingCwdError(args.authorizedRootPath))
-        return
-      }
       if (
         isRipgrepUnavailableExit(child, code, signal, {
           classifyNativeLauncherExit: true

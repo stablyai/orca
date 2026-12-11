@@ -124,6 +124,14 @@ function rootKeys(): readonly string[] {
   return cachedRoots.keys
 }
 
+/**
+ * The distro when `path` is a bridge path at all, whatever the policy: a movable `\\wsl.localhost`
+ * path or a drive letter last known to map to one. A distro's drive mount is a Windows folder.
+ */
+export function wslBridgeDistroOfPath(path: string): string | null {
+  return bridgeDistroOf(path)?.distro ?? null
+}
+
 /** The distro when `path` sits in a local bridge project while the bridge is offline, else null. */
 export function wslBridgeOfflineDistroOfPath(path: string | null | undefined): string | null {
   if (!path || !wslBridgeOffline() || moveScope.getStore()) {

@@ -60,8 +60,6 @@ const { resolvePrStartPointUnlessWslStopped } =
   await import('../../github/pull-requests/start-points/pr-start-point-wsl-gate')
 const { admitWslTranscriptPath } =
   await import('../../native-chat/transcript-filesystem/wsl-transcript-running-admission')
-const { partialRuntimeStore } =
-  await import('../../runtime/construction/test-context/runtime-store-partial-fixture')
 const {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,
@@ -108,9 +106,9 @@ describe('the offline bridge at its seams', () => {
   })
 
   it('refuses quick open and search with the offline kind, not "retry in a moment"', async () => {
-    await expect(
-      assertBundledRipgrepRootDistroRunning(REPO, partialRuntimeStore())
-    ).rejects.toBeInstanceOf(WslBridgeOfflineError)
+    await expect(assertBundledRipgrepRootDistroRunning(REPO)).rejects.toBeInstanceOf(
+      WslBridgeOfflineError
+    )
   })
 
   it("fails a scheduled run with the offline code, not 'distro stopped'", async () => {
