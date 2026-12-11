@@ -1431,7 +1431,11 @@
         "title": "Passwords",
         "description": "Saved logins for Orca’s browser: add, import, edit and delete them.",
         "httpSuffix": " · http",
-        "importFromBrowser": "From another browser…"
+        "importFromBrowser": "From another browser…",
+        "csvTooLarge": "The file is too large to import.",
+        "csvMalformed": "The CSV file is not valid.",
+        "csvMissingColumns": "The CSV file is missing required columns. It needs URL, username and password columns.",
+        "csvTooManyRows": "The CSV file has too many rows."
       },
       "memorySaver": {
         "unviewedForLabel": "Unviewed for",
@@ -3332,7 +3336,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "Attach the file again.",
-        "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit"
+        "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+        "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
       }
     },
     "store": {
@@ -4179,7 +4184,11 @@
           "wslHomeUnresolved": "Unable to resolve the WSL home directory.",
           "wslInteropUnavailable": "WSL Windows interop is unavailable; Orca cannot launch the Windows CLI from WSL.",
           "wslRegistrationUnavailable": "WSL CLI registration is unavailable.",
-          "wslWindowsOnly": "WSL CLI registration is only available on Windows."
+          "wslWindowsOnly": "WSL CLI registration is only available on Windows.",
+          "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
+          "wslDistroRemoved": "{{distro}} is no longer an installed WSL distro, so nothing is registered in it.",
+          "wslNotResponding": "WSL ({{distro}}) did not respond in time. It may still be starting; refresh to try again.",
+          "wslNotRespondingRetry": "WSL ({{distro}}) did not respond in time. It may still be starting; try again."
         }
       },
       "ephemeralVm": {
@@ -4345,7 +4354,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+          "ownerChanged": "Couldn't verify which host owns this file. Reopen the file after the connection settles.",
+          "retargetReasonCollision": "collision",
+          "retargetReasonStale": "stale",
+          "retargetOpenEditorsFailed": "Could not retarget open editors for the move ({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} The on-disk move could not be undone and the file may remain at the new path: {{error}}"
         }
       },
       "workspacePorts": {
@@ -4755,7 +4768,9 @@
         "authorOpenedThisIssue": "<author/> opened this issue",
         "middotUpdatedRelativeTime": "· updated {{time}}",
         "resolvedThreadBy": "Resolved thread by {{author}}",
-        "resolvedCommentBy": "Resolved comment by {{author}}"
+        "resolvedCommentBy": "Resolved comment by {{author}}",
+        "unableToIdentifyItem": "Unable to identify this GitHub item. Open it again from Tasks.",
+        "unableToLoadDetails": "Unable to load details for this GitHub item."
       },
       "GitLabItemDialog": {
         "65e784c1f1": "Reopen",
@@ -21280,7 +21295,8 @@
           "partialFailureOfHosts_other": "{{failed}} of {{count}} hosts could not be loaded"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "The saved run host no longer matches this project setup."
+          "hostMismatch": "The saved run host no longer matches this project setup.",
+          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}."
         },
         "launchSettings": {
           "needsFreshSession": "Agent launch settings require a fresh session for every run."

@@ -1338,6 +1338,10 @@
       },
       "passwords": {
         "importFromBrowser": "從其他瀏覽器…",
+        "csvTooLarge": "檔案過大，無法匯入。",
+        "csvMalformed": "CSV 檔案格式不正確。",
+        "csvMissingColumns": "CSV 檔案缺少必要欄位。請確認檔案包含網址、使用者名稱和密碼欄。",
+        "csvTooManyRows": "CSV 檔案列數超出上限。",
         "searchKeywords": {
           "passwords": "密碼",
           "autofill": "自動填入",
@@ -3318,7 +3322,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "請重新附加檔案。",
-        "attachmentOverLimit": "「{{fileName}}」超過 {{maxMb}} MB 的聊天附件大小上限"
+        "attachmentOverLimit": "「{{fileName}}」超過 {{maxMb}} MB 的聊天附件大小上限",
+        "cliManagedOnServer": "CLI 註冊由 Orca 伺服器管理，而非在網頁瀏覽器中進行。"
       }
     },
     "store": {
@@ -4165,7 +4170,11 @@
           "wslHomeUnresolved": "無法解析 WSL 主目錄。",
           "wslInteropUnavailable": "WSL 的 Windows 互通功能無法使用；Orca 無法從 WSL 啟動 Windows CLI。",
           "wslRegistrationUnavailable": "WSL CLI 註冊無法使用。",
-          "wslWindowsOnly": "WSL CLI 註冊僅適用於 Windows。"
+          "wslWindowsOnly": "WSL CLI 註冊僅適用於 Windows。",
+          "appImagePayloadStale": "{{commandPath}} 未指向目前的 Orca AppImage 內容。",
+          "wslDistroRemoved": "{{distro}} 已不再是已安裝的 WSL 發行版，因此其中沒有任何註冊項目。",
+          "wslNotResponding": "WSL（{{distro}}）未在時限內回應。它可能仍在啟動中；請重新整理後再試一次。",
+          "wslNotRespondingRetry": "WSL（{{distro}}）未在時限內回應。它可能仍在啟動中；請再試一次。"
         }
       },
       "ephemeralVm": {
@@ -4331,7 +4340,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "無法確認此檔案屬於哪台主機。連線穩定後請重新開啟檔案。"
+          "ownerChanged": "無法確認此檔案屬於哪台主機。連線穩定後請重新開啟檔案。",
+          "retargetReasonCollision": "路徑衝突",
+          "retargetReasonStale": "狀態已過時",
+          "retargetOpenEditorsFailed": "無法為這次搬移重新對應已開啟的編輯器（{{reason}}）。",
+          "retargetOpenEditorsRollbackFailed": "{{base}}無法復原磁碟上的搬移作業，檔案可能仍留在新路徑：{{error}}"
         }
       },
       "workspacePorts": {
@@ -4740,6 +4753,8 @@
         "middotUpdatedRelativeTime": "· 更新於 {{time}}",
         "resolvedThreadBy": "{{author}} 發起的已解決討論串",
         "resolvedCommentBy": "{{author}} 的已解決留言",
+        "unableToIdentifyItem": "無法識別此 GitHub 項目。請從「任務」重新開啟。",
+        "unableToLoadDetails": "無法載入此 GitHub 項目的詳細資訊。",
         "reactionCount_one": "{{count}} 個「{{reaction}}」反應",
         "filesViewed_one": "已檢視 {{viewed}} / {{count}} 個檔案"
       },
@@ -21266,7 +21281,8 @@
           "partialFailureOfHosts_one": "{{count}} 台主機中有 {{failed}} 台無法載入"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "儲存的執行主機與此專案設定不再相符。"
+          "hostMismatch": "儲存的執行主機與此專案設定不再相符。",
+          "projectSetupNotReady": "所選自動化主機上的專案設定目前為 {{setupState}}。"
         },
         "launchSettings": {
           "needsFreshSession": "代理程式啟動設定要求每次執行都使用新工作階段。"
