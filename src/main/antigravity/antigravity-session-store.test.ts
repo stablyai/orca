@@ -129,6 +129,32 @@ describe('antigravity per-chat session store', () => {
     expect(await readFile(join(canonical, 'plugin_data', 'state.json'), 'utf8')).toBe('{"ok":true}')
   })
 
+  it('keeps the MCP tool cache per slot and unlinks one shared by an earlier build', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mcp-cache-')
+    const canonicalTool = join(canonical, 'mcp', 'srv', 'tool.json')
+    await mkdir(join(canonical, 'mcp', 'srv'), { recursive: true })
+    await mkdir(join(canonical, 'skills'), { recursive: true })
+    await writeFile(canonicalTool, '{"name":"tool"}')
+    const legacySlot = antigravitySessionSlotDir(dataDir, 'chat-legacy')
+    await mkdir(legacySlot, { recursive: true })
+    await symlink(join(canonical, 'mcp'), join(legacySlot, 'mcp'), 'junction')
+    for (const sessionId of ['chat-legacy', 'chat-new']) {
+      const { slotDir } = await prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId,
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+      await expect(lstat(join(slotDir, 'mcp'))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect((await lstat(join(slotDir, 'skills'))).isSymbolicLink()).toBe(true)
+    }
+    expect(await readFile(canonicalTool, 'utf8')).toBe('{"name":"tool"}')
+  })
+
   it.each(installationIdPlatforms)(
     'links every slot to the home installation_id, seeding one only in an existing home (%s)',
     async (platform) => {
