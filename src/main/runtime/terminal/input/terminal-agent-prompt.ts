@@ -66,11 +66,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const permissionBaseline = permission.baseline
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)
-    const launchAgentOf = (record: typeof pty) =>
-      record?.launchAgent ?? (record && !isShellInFront(record) ? record.launchCommandAgent : null)
     // OMP needs paste and submit in one write; the foreground consumer wins, with launchAgent only a startup fallback.
     const submitWithPaste = agentPromptSubmitJoinsPasteFrame(
-      pty?.foregroundAgent ?? launchAgentOf(pty)
+      pty?.foregroundAgent ?? pty?.launchAgent
     )
     const waitTextCache: AgentPromptWaitTextCache = {}
     const preSubmitBaseline = submitWithPaste
@@ -94,14 +92,16 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let renderGate: ReturnType<
       OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
     > = null
-    const ensurePermissionSafe = async (): Promise<void> => {
+    const ensurePermissionSafe = (): Promise<void> | null => {
       assertWritable(admissionSignal)
       const catchUp = permission.checkSafe()
-      if (catchUp) {
-        await catchUp
+      if (!catchUp) {
+        return null
+      }
+      return catchUp.then(() => {
         assertWritable(admissionSignal)
         permission.assertSafe()
-      }
+      })
     }
     const createArmedRenderGate = () => {
       renderGate?.dispose()
@@ -113,7 +113,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     try {
       await beforeWrite(admissionSignal)
-      await ensurePermissionSafe()
+      const prepSafe = ensurePermissionSafe()
+      if (prepSafe) {
+        await prepSafe
+      }
       activeWrite = await waitForAgentPromptPromise(
         prepareWindowsAntigravityPromptWrite({
           platform: writeHostPlatform,
@@ -126,7 +129,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         admissionSignal
       )
       stagedFilePath = activeWrite.filePath
-      await ensurePermissionSafe()
+      const pasteSafe = ensurePermissionSafe()
+      if (pasteSafe) {
+        await pasteSafe
+      }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
       const initialWrite = submitWithPaste
@@ -149,64 +155,59 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           beforeWrite(deliverySignal).catch((error: unknown) => {
             throw options.suffixFailureError ? new Error(options.suffixFailureError) : error
           })
-        const delivered = await deliverPastedAgentPromptSubmit({
-          initialPastedAt: pastedAt,
-          renderGate,
-          composerReady: options.composerReady,
-          pasteIngestMs: activeWrite.pasteIngestMs,
-          pasteByteLength: activeWrite.pasteByteLength,
-          prompt: activeWrite.prompt,
-          writeHostPlatform,
-          signal: deliverySignal,
-          suffixFailureError: options.suffixFailureError,
-          readAgent: () => this.getPtyAgent(ptyId),
-          readLaunchWatch: () =>
-            this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
-          guardSubmit: (currentPastedAt) =>
-            this.guardAgentPromptSubmit(
-              handle,
-              ptyId,
-              { ...options, promptForSchedule: activeWrite.prompt },
-              {
+        ;({ baseline, pastedAt, pasteWrites, enteredAt, renderWait, withheldFor } =
+          await deliverPastedAgentPromptSubmit({
+            initialPastedAt: pastedAt,
+            renderGate,
+            composerReady: options.composerReady,
+            pasteIngestMs: activeWrite.pasteIngestMs,
+            pasteByteLength: activeWrite.pasteByteLength,
+            prompt: activeWrite.prompt,
+            writeHostPlatform,
+            signal: deliverySignal,
+            suffixFailureError: options.suffixFailureError,
+            readAgent: () => this.getPtyAgent(ptyId),
+            readLaunchWatch: () =>
+              this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
+            guardSubmit: (currentPastedAt) =>
+              this.guardAgentPromptSubmit(
+                handle,
+                ptyId,
+                { ...options, promptForSchedule: activeWrite.prompt },
+                {
+                  permissionBaseline,
+                  pastedAt: currentPastedAt,
+                  signal: deliverySignal,
+                  beforeWrite: lastWrite
+                }
+              ),
+            assertWritable: () => assertWritable(deliverySignal),
+            readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+            catchUpPermissionIfLagging: (current) =>
+              permission.catchUpIfLagging(current, deliverySignal, waitTextCache),
+            assertSubmitSafe: (current) => permission.assertSubmitSafe(current),
+            classifyAntigravityComposer: (current, screen) =>
+              this.classifyAntigravityComposerBeforeSubmit(
+                ptyId,
+                options,
                 permissionBaseline,
-                pastedAt: currentPastedAt,
-                signal: deliverySignal,
-                beforeWrite: lastWrite
-              }
-            ),
-          assertWritable: () => assertWritable(deliverySignal),
-          readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-          catchUpPermissionIfLagging: (current) =>
-            permission.catchUpIfLagging(current, deliverySignal, waitTextCache),
-          assertSubmitSafe: (current) => permission.assertSubmitSafe(current),
-          shouldRepasteEmptyAntigravity: (current, screen) =>
-            this.shouldRepasteEmptyAntigravityComposer(
-              ptyId,
-              options,
-              permissionBaseline,
-              current,
-              screen
-            ),
-          rearmRenderGate: () => {
-            renderGate = createArmedRenderGate()
-            return renderGate
-          },
-          writePaste: () => {
-            assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-            return Boolean(
-              this.ptyController?.write(ptyId, activeWrite.pastePayload, options.inputKind)
-            )
-          },
-          writeSubmit: (bytes) =>
-            Boolean(this.ptyController?.write(ptyId, bytes, options.inputKind)),
-          onSubmitWritten: options.onSubmitWritten
-        })
-        baseline = delivered.baseline
-        pastedAt = delivered.pastedAt
-        pasteWrites = delivered.pasteWrites
-        enteredAt = delivered.enteredAt
-        renderWait = delivered.renderWait
-        withheldFor = delivered.withheldFor
+                current,
+                screen
+              ),
+            rearmRenderGate: () => {
+              renderGate = createArmedRenderGate()
+              return renderGate
+            },
+            writePaste: () => {
+              assertTerminalInputAdmitted(this, ptyId, options.inputSource)
+              return Boolean(
+                this.ptyController?.write(ptyId, activeWrite.pastePayload, options.inputKind)
+              )
+            },
+            writeSubmit: (bytes) =>
+              Boolean(this.ptyController?.write(ptyId, bytes, options.inputKind)),
+            onSubmitWritten: options.onSubmitWritten
+          }))
       }
     } catch (error) {
       if (stagedFilePath && (pastedAt === 0 || lifecycleSignal.aborted)) {
@@ -260,7 +261,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
       requestId: options.requestId,
       foregroundAgent: currentPty?.foregroundAgent,
-      launchAgent: launchAgentOf(currentPty),
+      launchAgent:
+        currentPty?.launchAgent ??
+        (currentPty && !isShellInFront(currentPty) ? currentPty.launchCommandAgent : null),
       processIncarnation: binding.processIncarnation,
       generation,
       baseline,

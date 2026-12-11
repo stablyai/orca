@@ -40,10 +40,10 @@ export async function deliverPastedAgentPromptSubmit(args: {
   readActivity: () => AgentPromptActivity
   catchUpPermissionIfLagging: (baseline: AgentPromptActivity) => Promise<void> | null
   assertSubmitSafe: (baseline: AgentPromptActivity) => void
-  shouldRepasteEmptyAntigravity: (
+  classifyAntigravityComposer: (
     baseline: AgentPromptActivity,
     screen: RuntimeVisibleTerminalState | null
-  ) => boolean
+  ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
   writePaste: () => boolean
   writeSubmit: (bytes: string) => boolean
@@ -61,7 +61,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
   let pasteWrites = 1
   let renderWait: RuntimeTerminalPromptSubmit['renderWait']
 
-  for (let pasteAttempt = 0, confirmedEmpty = false, skipWait = false; ;) {
+  for (let pasteAttempt = 0, confirmedEmpty = false, refreshedStale = false, skipWait = false; ;) {
     if (!skipWait) {
       if (renderGate) {
         renderWait = await waitForAgentPromptPromise(renderGate.wait(), args.signal)
@@ -102,29 +102,35 @@ export async function deliverPastedAgentPromptSubmit(args: {
       return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
     }
     args.assertSubmitSafe(baseline)
-    if (
-      pasteAttempt < MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES &&
-      args.shouldRepasteEmptyAntigravity(baseline, submitGuard.screen)
-    ) {
-      // Wait through MIN_SETTLE even after unrelated post-mount output, so a slow paste echo is never doubled.
-      const remainingSettleMs = !confirmedEmpty
-        ? ANTIGRAVITY_EMPTY_COMPOSER_MIN_SETTLE_MS - (Date.now() - pastedAt)
-        : 0
-      if (remainingSettleMs > 0) {
-        confirmedEmpty = true
+    if (pasteAttempt < MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES) {
+      const composerState = args.classifyAntigravityComposer(baseline, submitGuard.screen)
+      if (composerState === 'stale' && !refreshedStale) {
+        refreshedStale = true
         skipWait = true
-        await waitForAgentPromptDelay(remainingSettleMs, args.signal)
         continue
       }
-      renderGate = args.rearmRenderGate()
-      if (!args.writePaste()) {
-        throw new Error('terminal_not_writable')
+      if (composerState === 'empty') {
+        // Wait through MIN_SETTLE even after unrelated post-mount output, so a slow paste echo is never doubled.
+        const remainingSettleMs = !confirmedEmpty
+          ? ANTIGRAVITY_EMPTY_COMPOSER_MIN_SETTLE_MS - (Date.now() - pastedAt)
+          : 0
+        if (remainingSettleMs > 0) {
+          confirmedEmpty = true
+          skipWait = true
+          await waitForAgentPromptDelay(remainingSettleMs, args.signal)
+          continue
+        }
+        renderGate = args.rearmRenderGate()
+        if (!args.writePaste()) {
+          throw new Error('terminal_not_writable')
+        }
+        pasteAttempt += 1
+        pasteWrites += 1
+        pastedAt = Date.now()
+        confirmedEmpty = false
+        refreshedStale = false
+        continue
       }
-      pasteAttempt += 1
-      pasteWrites += 1
-      pastedAt = Date.now()
-      confirmedEmpty = false
-      continue
     }
     if (!args.writeSubmit(AGENT_PROMPT_SUBMIT)) {
       throw new Error(args.suffixFailureError ?? 'terminal_not_writable')

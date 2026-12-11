@@ -239,6 +239,15 @@ export function providerVisibleScreenHasComposerDraft(
 }
 
 function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {
+  // Reject a newer incomplete composer (`rule` + `> draft`) below an older empty box.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (isAntigravityComposerRule(lines[index])) {
+      if (lines.slice(index + 1).some((row) => hasAntigravityCaret(row))) {
+        return false
+      }
+      break
+    }
+  }
   return (
     hasAntigravityIdleComposerBody(lines) &&
     !hasAntigravityWorkingComposerBox(lines) &&

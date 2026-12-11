@@ -247,14 +247,14 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     }
   }
 
-  /** True when a caught-up screen proves an Antigravity worker brief was dropped before submit (#63212). */
-  protected shouldRepasteEmptyAntigravityComposer(
+  /** Classifies an Antigravity worker composer before submit: `'empty'` triggers re-paste, `'stale'` requests one fresh provider screen read (#63212). */
+  protected classifyAntigravityComposerBeforeSubmit(
     ptyId: string,
     options: RuntimeAgentPromptWriteOptions,
     permissionBaseline: AgentPromptActivity,
     baseline: AgentPromptActivity,
     caughtUpScreen: RuntimeVisibleTerminalState | null
-  ): boolean {
+  ): 'empty' | 'stale' | 'ready' {
     if (
       options.composerReady ||
       !options.withholdSubmitOnDialog ||
@@ -262,29 +262,28 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       !options.requestId ||
       (this.getPaneTerminalAgent(ptyId) ?? this.getPtyAgent(ptyId)) !== 'antigravity'
     ) {
-      return false
+      return 'ready'
     }
     const turnStarted =
       baseline.status === 'working' ||
       baseline.workingSequence > permissionBaseline.workingSequence ||
       (baseline.explicitWorkingStartedAt ?? 0) > (permissionBaseline.explicitWorkingStartedAt ?? 0)
     if (turnStarted) {
-      return false
+      return 'ready'
     }
     if (this.providerSnapshotPreferredPtys.has(ptyId)) {
-      return (
-        caughtUpScreen !== null &&
-        caughtUpScreen.sequence >= this.getPtyOutputSequence(ptyId) &&
-        isAntigravityProviderComposerEmpty(caughtUpScreen)
-      )
+      if (caughtUpScreen !== null && caughtUpScreen.sequence < this.getPtyOutputSequence(ptyId)) {
+        return 'stale'
+      }
+      return isAntigravityProviderComposerEmpty(caughtUpScreen) ? 'empty' : 'ready'
     }
     const state = this.readWholeScreenModel(ptyId)
-    return (
-      Boolean(state) &&
+    return Boolean(state) &&
       state!.unrepaintedReflowGrid === undefined &&
       state!.outputSequence >= this.getPtyOutputSequence(ptyId) &&
       isAntigravityEmulatorComposerEmpty(state!.emulator)
-    )
+      ? 'empty'
+      : 'ready'
   }
 
   /** The same check with no await before Enter, on the live grid, plus input someone else typed
