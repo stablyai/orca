@@ -6,6 +6,7 @@ import { createCloudBot } from './cloud-bot-create'
 import { openCloudBotPage } from './cloud-bot-page-open'
 import { useCloudBotPlacement, type CloudBotPlacement } from './cloud-bot-placement'
 import { useCloudBotNewBotForm, type CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { useCloudBotsTeamAdmin } from './use-cloud-bots-access'
 import { useOrcaCloudProjectUnavailableReason } from '@/lib/orca-cloud/orca-cloud-project-support'
 
 export type CloudBotNewBot = {
@@ -13,6 +14,11 @@ export type CloudBotNewBot = {
   placement: CloudBotPlacement | undefined
   /** Orca Cloud is picked: its fields replace the computer's. */
   active: boolean
+  /**
+   * Creating a cloud bot is a team admin's (connector `admins_only`). A member still sees Orca Cloud
+   * offered, with who can create one in place of the fields, so the form never fails on Create.
+   */
+  admin: boolean
   form: CloudBotNewBotForm
   /** Whether Create can run, given the dialog's own name and picture state. */
   canCreate: (args: { busy: boolean; name: string; readingPicture: boolean }) => boolean
@@ -37,13 +43,16 @@ export function useCloudBotNewBot(
   // Offered and picked together: if the account loses cloud.bots while picked, the computer comes back.
   const offered = eligible && placement.offered
   const active = offered && placement.selected && !unavailableReason
-  const form = useCloudBotNewBotForm(open && active)
+  const admin = useCloudBotsTeamAdmin()
+  // A member's form never loads: the repos are admins' too.
+  const form = useCloudBotNewBotForm(open && active && admin)
   return {
     placement: offered ? { ...placement, unavailableReason } : undefined,
     active,
+    admin,
     form,
     canCreate: ({ busy, name, readingPicture }) =>
-      !busy && name.length > 0 && form.ready && !readingPicture,
+      admin && !busy && name.length > 0 && form.ready && !readingPicture,
     create: async (name, instructions, setBusy, close) => {
       setBusy(true)
       const result = await createCloudBot({ name, instructions, form })
