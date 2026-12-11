@@ -40,5 +40,5 @@ export async function recoverStructuredAgentSessionKeptOpen(
   if (result !== null && typeof result === 'object' && 'failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
-  await journal.markQueueReopen(fence, openedSince)
+  await journal.markQueueReopen(fence, 'restart', openedSince)
 }
