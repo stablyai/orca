@@ -92,19 +92,19 @@ export function splitSignature(signature: string): string[] {
 }
 
 // Runtime checks for values crossing the bus, so a malformed message fails loudly instead of mis-encoding.
-function check<T>(ok: boolean, value: unknown, kind: string): T {
-  if (!ok) {
+function check<T>(is: (value: unknown) => value is T, value: unknown, kind: string): T {
+  if (!is(value)) {
     throw new TypeError(`Expected a D-Bus ${kind} value`)
   }
-  return value as T
+  return value
 }
 
 export const dbusArray = (value: unknown): unknown[] =>
-  check(Array.isArray(value), value, 'array or struct')
+  check(Array.isArray, value, 'array or struct')
 export const dbusString = (value: unknown): string =>
-  check(typeof value === 'string', value, 'string')
+  check((v): v is string => typeof v === 'string', value, 'string')
 export const dbusNumber = (value: unknown): number =>
-  check(typeof value === 'number', value, 'number')
+  check((v): v is number => typeof v === 'number', value, 'number')
 export const dbusBuffer = (value: unknown): Buffer =>
-  Buffer.from(check<Uint8Array>(value instanceof Uint8Array, value, 'byte array'))
+  Buffer.from(check((v): v is Uint8Array => v instanceof Uint8Array, value, 'byte array'))
 export const dbusStringArray = (value: unknown): string[] => dbusArray(value).map(dbusString)

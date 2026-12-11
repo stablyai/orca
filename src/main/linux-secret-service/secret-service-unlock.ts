@@ -23,9 +23,9 @@ export async function unlockSecretItems(
     }
     return ms
   }
-  const owner =
-    serviceOwner ??
-    (await connection.resolveOwner(SECRET_SERVICE.destination, { timeoutMs: remaining() }))
+  const owner = await connection.resolveOwner(serviceOwner ?? SECRET_SERVICE.destination, {
+    timeoutMs: remaining()
+  })
   const [rawUnlocked, rawPrompt] = await connection.call({
     ...SECRET_SERVICE,
     destination: owner,

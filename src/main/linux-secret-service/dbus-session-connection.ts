@@ -92,23 +92,23 @@ export class DbusSessionConnection {
   static async open(socketPath: string, timeoutMs: number): Promise<DbusSessionConnection> {
     const deadline = Date.now() + timeoutMs
     const socket = connect({ path: socketPath })
-    await new Promise<void>((resolve, reject) => {
+    const connection = await new Promise<DbusSessionConnection>((resolve, reject) => {
       let handshake = ''
-      const done = (error?: Error): void => {
+      const cleanup = (): void => {
         clearTimeout(timer)
         socket.off('data', onData)
-        socket.off('error', done)
+        socket.off('error', onError)
         socket.off('close', onClose)
-        if (error) {
-          socket.destroy()
-          reject(error)
-        } else {
-          resolve()
-        }
       }
-      const onClose = (): void => done(new Error('D-Bus connection closed during authentication'))
+      const onError = (error: Error): void => {
+        cleanup()
+        socket.destroy()
+        reject(error)
+      }
+      const onClose = (): void =>
+        onError(new Error('D-Bus connection closed during authentication'))
       const timer = setTimeout(
-        () => done(new Error('D-Bus connect timed out')),
+        () => onError(new Error('D-Bus connect timed out')),
         Math.max(0, deadline - Date.now())
       )
       const onData = (chunk: Buffer): void => {
@@ -117,13 +117,16 @@ export class DbusSessionConnection {
           return
         }
         if (!handshake.startsWith('OK ')) {
-          done(new Error('D-Bus authentication rejected'))
+          onError(new Error('D-Bus authentication rejected'))
           return
         }
+        // Attach permanent listeners before removing handshake ones so an EPIPE on BEGIN is caught.
+        const conn = new DbusSessionConnection(socket)
+        cleanup()
         socket.write('BEGIN\r\n')
-        done()
+        resolve(conn)
       }
-      socket.once('error', done)
+      socket.once('error', onError)
       socket.once('close', onClose)
       socket.once('connect', () =>
         socket.write(
@@ -132,7 +135,6 @@ export class DbusSessionConnection {
       )
       socket.on('data', onData)
     })
-    const connection = new DbusSessionConnection(socket)
     try {
       const remainingMs = deadline - Date.now()
       if (remainingMs <= 0) {
