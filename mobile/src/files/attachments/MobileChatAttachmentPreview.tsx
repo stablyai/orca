@@ -1,6 +1,6 @@
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
 import {
   createMobileChatAttachmentReader,
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
@@ -61,25 +61,13 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
         new TextEncoder().encode(JSON.stringify({ value: text })).length + 4096 >
         MOBILE_BRIDGE_MAX_FRAME_BYTES
       ) {
-        throw new Error(
-          translate(
-            'chat.textAttachmentPreview.copyFrame',
-            'Full Copy for this attachment needs the upcoming phone update.'
-          )
-        )
+        throw new Error('Full Copy for this attachment needs the upcoming phone update.')
       }
       source.assertCurrent()
       await clipboard.writeText(text)
     } catch (cause) {
       if (!source.disposed) {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : translate(
-                'chat.textAttachmentPreview.copyFailed',
-                'Unable to copy attachment. Try again.'
-              )
-        )
+        setError(cause instanceof Error ? cause.message : 'Unable to copy attachment. Try again.')
       }
     } finally {
       if (!source.disposed) {
