@@ -2,10 +2,12 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as hydrateShellPath from './hydrate-shell-path'
+import type * as hydrateShellPathModule from './hydrate-shell-path'
 import {
   _resetHydrateShellPathCache,
   configureWindowsShellPathHydration,
+  hydrateShellPath,
+  seedHydratedShellPath,
   withLaunchPath
 } from './hydrate-shell-path'
 import {
@@ -14,7 +16,7 @@ import {
 } from './login-shell-environment'
 
 vi.mock('./hydrate-shell-path', async (actual) => {
-  const module = await actual<typeof hydrateShellPath>()
+  const module = await actual<typeof hydrateShellPathModule>()
   return { ...module, withLaunchPath: vi.fn(module.withLaunchPath) }
 })
 
@@ -132,4 +134,57 @@ it('recaptures while the primary shell keeps failing reuse the newest attempt wi
   expect(spawner).toHaveBeenCalledTimes(24)
   const cached = await captureLoginShellEnvironment({ spawner, cachedOnly: true })
   expect(cached.env.ORCA_PROBE).toBe('primary')
+})
+
+it('seedHydratedShellPath shares a single startup shell probe with hydrateShellPath and clears failed seeds', async () => {
+  const spawner = vi.fn(async () => ({
+    ok: true as const,
+    segments: ['/forced/bin'],
+    failureReason: 'none' as const
+  }))
+
+  expect(
+    seedHydratedShellPath(
+      Promise.resolve({
+        ok: true,
+        segments: ['/seeded/bin'],
+        failureReason: 'none'
+      })
+    )
+  ).toBe(true)
+  expect(await hydrateShellPath({ shellOverride: '/bin/sh', spawner })).toEqual({
+    ok: true,
+    segments: ['/seeded/bin'],
+    failureReason: 'none'
+  })
+  expect(spawner).not.toHaveBeenCalled()
+
+  // Explicit force refresh still spawns a fresh shell probe.
+  expect(await hydrateShellPath({ force: true, shellOverride: '/bin/sh', spawner })).toEqual({
+    ok: true,
+    segments: ['/forced/bin'],
+    failureReason: 'none'
+  })
+  expect(spawner).toHaveBeenCalledTimes(1)
+
+  // A failed seed must clear the cache so the next hydrateShellPath retries cleanly.
+  _resetHydrateShellPathCache()
+  spawner.mockClear()
+  expect(
+    seedHydratedShellPath(
+      Promise.resolve({
+        ok: false,
+        segments: [],
+        failureReason: 'empty_path'
+      })
+    )
+  ).toBe(true)
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(await hydrateShellPath({ shellOverride: '/bin/sh', spawner })).toEqual({
+    ok: true,
+    segments: ['/forced/bin'],
+    failureReason: 'none'
+  })
+  expect(spawner).toHaveBeenCalledTimes(1)
 })

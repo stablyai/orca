@@ -49,18 +49,25 @@ export type LaunchEnvironmentSettings = Pick<
 /** What the check reads from the runtime asking it. */
 type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
 
+export type PreResolvedLaunchContext = {
+  settings: LaunchEnvironmentSettings
+  shellEnv: Record<string, string>
+  cacheRevision?: number
+}
+
 /** Check the installed release with launch env/Command settings in cwd; null means location-only admission. Unrunnable Command settings throw launch refusal. */
 export async function observeStructuredAgentLaunch(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  refreshShellOnMiss: boolean
+  refreshShellOnMiss: boolean,
+  preResolved?: PreResolvedLaunchContext
 ): Promise<AgentCliVersionCheck | null> {
   const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
   if (!check) {
     return null
   }
-  const settings = runtime.requireStore().getSettings()
+  const settings = preResolved?.settings ?? runtime.requireStore().getSettings()
   let directory: Promise<string> | undefined
   const once = () => (directory ??= cwd())
   // Resolved as a launch resolves, sharing its refresh, so an agent installed since the shell was
@@ -68,7 +75,8 @@ export async function observeStructuredAgentLaunch(
   const launch = await resolveAgainAfterRefreshOnMissingProgram(
     async () =>
       check.resolveLaunch(
-        await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
+        preResolved?.shellEnv ??
+          (await resolveHostStructuredAgentLaunchEnvironment(agent, settings)),
         settings
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
@@ -79,7 +87,8 @@ export async function observeStructuredAgentLaunch(
       program: launch.command,
       prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
       cwd: await once(),
-      env: launch.env
+      env: launch.env,
+      ...(preResolved ? { useCache: true, cacheRevision: preResolved.cacheRevision } : {})
     },
     check.minimumVersions
   )
@@ -88,14 +97,16 @@ export async function observeStructuredAgentLaunch(
 /** Whether a new chat would start on the host's own program, as its account home selects one. */
 export async function structuredAgentHostAlternativeReady(
   agent: string,
-  runtime: LaunchSettingsRuntime
+  runtime: LaunchSettingsRuntime,
+  preResolved?: PreResolvedLaunchContext
 ): Promise<boolean> {
   const program = structuredAgentRuntimeMetadata(agent)?.chatProgram
   if (!program?.hostAlternative) {
     return false
   }
-  const settings = runtime.requireStore().getSettings()
-  const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+  const settings = preResolved?.settings ?? runtime.requireStore().getSettings()
+  const env =
+    preResolved?.shellEnv ?? (await resolveHostStructuredAgentLaunchEnvironment(agent, settings))
   return program.hostAlternative(env, settings).catch(() => false)
 }
 

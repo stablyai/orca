@@ -1,4 +1,5 @@
-import { access, constants } from 'node:fs/promises'
+import { access, constants, realpath, stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import {
   assertStructuredAgentResolutionCurrent,
   bareCommandAbsentFromSpawnPath,
@@ -31,6 +32,54 @@ export type AgentCliVersionInput = Pick<ProcessSpec, 'program' | 'cwd' | 'env'> 
   operation?: StructuredAgentResolutionOperation
   timeoutMs?: number | null
   prefixArgs?: readonly string[]
+  /** Reuse stat-keyed version results for unchanged executables across repeated availability passes. */
+  useCache?: boolean
+  /** Caller-supplied revision (e.g. shell env revision) mixed into the cache key. */
+  cacheRevision?: number
+}
+
+const MAX_VERSION_CACHE_ENTRIES = 128
+const versionCache = new Map<string, string>()
+
+/** Drop cached CLI version answers after explicit Refresh or managed runtime updates. */
+export function clearAgentCliVersionCache(): void {
+  versionCache.clear()
+}
+
+async function resolveVersionCacheKey(
+  program: string,
+  prefixArgs: readonly string[],
+  spawnEnv: NodeJS.ProcessEnv,
+  cacheRevision: number | undefined
+): Promise<string | null> {
+  if (!isAbsolute(program)) {
+    return null
+  }
+  try {
+    const [resolvedPath, fileStat] = await Promise.all([realpath(program), stat(program)])
+    return JSON.stringify([
+      resolvedPath,
+      fileStat.mtimeMs,
+      fileStat.size,
+      prefixArgs,
+      cacheRevision ?? 0,
+      spawnEnv.PATH ?? spawnEnv.Path ?? ''
+    ])
+  } catch {
+    return null
+  }
+}
+
+function storeCachedVersion(key: string, version: string): void {
+  if (versionCache.has(key)) {
+    versionCache.delete(key)
+  } else if (versionCache.size >= MAX_VERSION_CACHE_ENTRIES) {
+    const oldest = versionCache.keys().next().value
+    if (oldest !== undefined) {
+      versionCache.delete(oldest)
+    }
+  }
+  versionCache.set(key, version)
 }
 
 export type AgentCliVersionReader = (
@@ -74,9 +123,35 @@ export async function readAgentCliVersion(
   input: AgentCliVersionInput,
   parseVersion: typeof parseCliVersion = parseCliVersion
 ): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
-  const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
+  const {
+    prefixArgs = [],
+    operation,
+    timeoutMs = 5_000,
+    useCache = false,
+    cacheRevision,
+    ...launch
+  } = input
   assertStructuredAgentResolutionCurrent(operation)
   const spawnEnv = launch.env ?? process.env
+  const cacheKey =
+    useCache && parseVersion === parseCliVersion
+      ? await resolveVersionCacheKey(launch.program, prefixArgs, spawnEnv, cacheRevision)
+      : null
+  assertStructuredAgentResolutionCurrent(operation)
+  if (cacheKey !== null) {
+    const cachedVersion = versionCache.get(cacheKey)
+    if (cachedVersion !== undefined) {
+      // Never mask a locked working directory behind a cached executable version.
+      const denied = launch.cwd
+        ? await access(launch.cwd, constants.X_OK).then(() => false, isPermissionError)
+        : false
+      assertStructuredAgentResolutionCurrent(operation)
+      if (denied) {
+        return { version: null, started: false, cwdAccessDenied: true }
+      }
+      return { version: cachedVersion }
+    }
+  }
   // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
   const absent = await bareCommandAbsentFromSpawnPath(
     launch.program,
@@ -133,6 +208,9 @@ export async function readAgentCliVersion(
   if (version === null) {
     warnRefused(input.program, 'printed no version', output)
     return { version: null }
+  }
+  if (cacheKey !== null) {
+    storeCachedVersion(cacheKey, version)
   }
   return { version }
 }

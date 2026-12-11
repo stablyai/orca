@@ -13,14 +13,23 @@ import {
   observeStructuredAgentLaunch,
   resolveHostStructuredAgentLaunchEnvironment,
   structuredAgentHostAlternativeReady,
-  type LaunchEnvironmentSettings
+  type LaunchEnvironmentSettings,
+  type PreResolvedLaunchContext
 } from './structured-agent-launch-support'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata
 } from '../installation/structured-agent-runtime-metadata'
 import type { StructuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-registration-types'
-import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
+import {
+  ensureInitialHostShellEnvironment,
+  hostShellEnvironmentRevision,
+  recaptureHostShellEnvironment,
+  resolveHostAgentBaseEnvironment
+} from '../environment/structured-agent-shell-environment'
+import { structuredAgentSettingsEnv } from '../environment/structured-agent-launch-env'
+import { clearAgentCliVersionCache } from '../../../agent-launch/preflight/agent-cli-version-probe'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -56,10 +65,13 @@ type HealthRuntime = Parameters<typeof observeStructuredAgentLaunch>[2]
 
 async function observeHostAgent(
   { definition: { agent }, supportsLocation, chatProgram }: StructuredAgentRuntimeMetadata,
-  runtime: HealthRuntime
+  runtime: HealthRuntime,
+  preResolved?: PreResolvedLaunchContext
 ): Promise<AgentSessionAgentAvailability> {
   if (chatProgram?.onlyHostAlternative?.() && supportsLocation(HOST_LOCATION)) {
-    const ready = await structuredAgentHostAlternativeReady(agent, runtime).catch(() => null)
+    const ready = await structuredAgentHostAlternativeReady(agent, runtime, preResolved).catch(
+      () => null
+    )
     if (ready !== false) {
       return { agent, state: ready ? 'available' : 'unknown' }
     }
@@ -75,7 +87,8 @@ async function observeHostAgent(
     agent,
     async () => homedir(),
     runtime,
-    false
+    false,
+    preResolved
   ).catch(() => ({ status: 'unknown' as const }))
   if (seen === null || seen.status === 'ready') {
     return { agent, state: 'available' }
@@ -89,7 +102,8 @@ async function observeHostAgent(
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
   runtime: HealthRuntime,
-  cachedOnly = false
+  cachedOnly = false,
+  preResolved?: PreResolvedLaunchContext
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -97,8 +111,10 @@ async function observeChatProgram(
   let shellEnv: Record<string, string>
   let settings: LaunchEnvironmentSettings
   try {
-    settings = runtime.requireStore().getSettings()
-    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly)
+    settings = preResolved?.settings ?? runtime.requireStore().getSettings()
+    shellEnv =
+      preResolved?.shellEnv ??
+      (await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly))
     const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
@@ -208,22 +224,42 @@ export function installStructuredAgentAvailability(
   const readers = new Set<StructuredAgentAvailabilityReader>()
   let latest: readonly AgentSessionAgentAvailability[] | undefined
   let pass = 0
-  const derive = (capture = true): void => {
+  const derive = (capture: 'initial' | 'recapture' | 'none' = 'recapture'): void => {
     const mine = ++pass
-    // Explicit Refresh already captured; first use and settings changes need fresh facts.
-    void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
+    const prepareEnv =
+      capture === 'recapture'
+        ? recaptureHostShellEnvironment()
+        : capture === 'initial'
+          ? ensureInitialHostShellEnvironment()
+          : Promise.resolve()
+    void prepareEnv
       .catch(() => undefined)
       .then(() =>
-        withCliCommandLookupPass(() =>
-          Promise.all(
+        withCliCommandLookupPass(async () => {
+          const settings = runtime.requireStore().getSettings()
+          const baseEnv = await resolveHostAgentBaseEnvironment(settings)
+          const cacheRevision = hostShellEnvironmentRevision()
+          return Promise.all(
             STRUCTURED_AGENT_RUNTIME_METADATA.map(
-              async (agent): Promise<AgentSessionAgentAvailability> => ({
-                ...(await observeHostAgent(agent, runtime)),
-                chatProgram: await observeChatProgram(agent, runtime)
-              })
+              async (agent): Promise<AgentSessionAgentAvailability> => {
+                const preResolved: PreResolvedLaunchContext = {
+                  settings,
+                  shellEnv: overlayEnvironmentVariables(
+                    baseEnv,
+                    structuredAgentSettingsEnv(agent.definition.agent, settings),
+                    process.platform
+                  ),
+                  cacheRevision
+                }
+                const [hostAgent, chatProgram] = await Promise.all([
+                  observeHostAgent(agent, runtime, preResolved),
+                  observeChatProgram(agent, runtime, false, preResolved)
+                ])
+                return { ...hostAgent, chatProgram }
+              }
             )
           )
-        )
+        })
       )
       .then((agents) => {
         // A newer pass supersedes this one, so nothing is owed after it.
@@ -235,14 +271,20 @@ export function installStructuredAgentAvailability(
   }
   store?.onSettingsChanged?.((updates) => {
     if (HEALTH_SETTINGS.some((key) => key in updates)) {
-      derive()
+      derive('recapture')
     }
   })
-  onAgentsRefreshedOnHost(() => derive(false))
-  onManagedRuntimeReleasesChanged(() => derive(false))
+  onAgentsRefreshedOnHost(() => {
+    clearAgentCliVersionCache()
+    derive('none')
+  })
+  onManagedRuntimeReleasesChanged(() => {
+    clearAgentCliVersionCache()
+    derive('none')
+  })
   // A host program's new answer (e.g. agy found incompatible at a chat start) changes its chat program.
-  ACP_LAUNCH_SPECS.forEach((spec) => spec.hostBackend?.onSelectionChanged?.(() => derive(false)))
-  derive()
+  ACP_LAUNCH_SPECS.forEach((spec) => spec.hostBackend?.onSelectionChanged?.(() => derive('none')))
+  derive('initial')
   return {
     /** Reads the latest snapshot and every later one; returns the release. */
     subscribe(read: StructuredAgentAvailabilityReader): () => void {

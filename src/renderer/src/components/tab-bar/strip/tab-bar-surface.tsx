@@ -1,6 +1,5 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -23,20 +22,16 @@ import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRo
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
+import {
+  LazyTabBarNewTabMenuContent,
+  warmTabBarNewTabMenu
+} from '../create-menu/tab-bar-new-tab-menu-preload'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
   stripSizeClassName
 } from './rendered-tab-strip'
-
-const LazyTabBarNewTabMenuContent = lazyWithRetry(
-  () =>
-    import('../create-menu/TabBarNewTabMenuContent').then((module) => ({
-      default: module.TabBarNewTabMenuContent
-    })),
-  { reloadKey: 'tab-bar-new-tab-menu-content' }
-)
 
 function TabBarNewTabMenuContentHost(
   menuProps: TabBarNewTabMenuContentProps
@@ -236,6 +231,8 @@ export function renderTabBarSurface(
             title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             data-contextual-tour-target="tab-create-menu"
+            onPointerEnter={() => warmTabBarNewTabMenu(worktreeId)}
+            onFocus={() => warmTabBarNewTabMenu(worktreeId)}
           >
             <Plus className="w-3.5 h-3.5" />
           </button>

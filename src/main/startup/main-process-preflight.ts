@@ -176,20 +176,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
   )
   patchPackagedProcessPath()
-  // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
+  // The synchronous seed covers early IPC; packaged login-shell hydration captures env + rc PATH in one shell spawn.
   if (app.isPackaged && process.platform !== 'win32') {
-    void import('./shell-environment/hydrate-shell-path').then(
-      async ({ hydrateShellPath, mergePathSegments }) => {
-        const result = await hydrateShellPath()
-        if (result.ok) {
-          mergePathSegments(result.segments)
-        } else {
-          // Failed hydration keeps seeded fallbacks, which may differ from shell choice; log the reason for missing-CLI diagnosis.
-          console.warn(
-            `[shell-path] login-shell probe failed (${result.failureReason}); using seeded PATH`
-          )
-        }
-      }
+    void import('./shell-environment/startup-posix-shell-hydration').then(
+      ({ hydratePackagedPosixShellEnvironment }) => hydratePackagedPosixShellEnvironment()
     )
   }
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.

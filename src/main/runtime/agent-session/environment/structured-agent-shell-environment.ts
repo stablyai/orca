@@ -116,6 +116,11 @@ export async function refreshHostAgentBaseEnvironmentAfterMiss(askedAt: number):
   ).catch(() => {})
 }
 
+/** Reuse an already-captured or in-flight session shell env on first availability load instead of forcing a duplicate shell spawn. */
+export async function ensureInitialHostShellEnvironment(): Promise<void> {
+  await hostShellEnvironment().catch(() => {})
+}
+
 /** First use and settings changes recapture the profile Windows otherwise retains; a capture started within the TTL counts. */
 export async function recaptureHostShellEnvironment(): Promise<void> {
   const startedAfter = Date.now() - SHELL_ENVIRONMENT_TTL_MS
