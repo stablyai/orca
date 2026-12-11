@@ -124,7 +124,8 @@ it('runs agent.launch.before on a teammate’s agent as a launch in the Home, it
 
   await applyAgentLaunchPluginHook(
     { launchAgent: 'claude', command: 'claude', worktreeId: K },
-    undefined
+    undefined,
+    () => 'posix'
   )
 
   expect(seen).toMatchObject([{ workspaceId: 'folder:home-folder', workspaceKind: 'folder' }])

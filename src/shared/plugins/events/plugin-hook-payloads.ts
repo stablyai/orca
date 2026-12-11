@@ -79,6 +79,9 @@ export const pluginHookEnvSchema = lazyZodSchema(() =>
 
 const workspaceKindSchema = lazyZodSchema(() => z.enum(['worktree', 'folder']))
 
+/** Most entries the launch event's `argv` may hold. */
+export const LAUNCH_ARGV_MAX_ENTRIES = 256
+
 export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent CLI, e.g. `claude` or `codex`. */
@@ -90,6 +93,14 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
     terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
     /** The command line Orca runs in the terminal's shell; a prompt given at launch is part of it. */
     command: z.string().min(1).max(TERMINAL_INPUT_MAX_BYTES),
+    /** The shell that parses `command` (`posix` also covers WSL and Git Bash); `unknown` for an SSH host, whose shell Orca cannot see. */
+    shell: z.enum(['posix', 'powershell', 'cmd', 'unknown']),
+    /** `command` as a program and its arguments, present only for plain words separated by single spaces when the first word has no `=`, `shell` is known, and there are at most 256 entries; otherwise absent. When present, return it changed and Orca quotes it for `shell`; one added when absent is ignored. */
+    argv: z
+      .array(z.string().max(TERMINAL_INPUT_MAX_BYTES))
+      .min(1)
+      .max(LAUNCH_ARGV_MAX_ENTRIES)
+      .optional(),
     /** Starts empty: variables to add or override. Orca never shows the agent's environment. */
     env: pluginHookEnvSchema
   })
@@ -172,10 +183,10 @@ export const PLUGIN_HOOK_SPECS = {
   'agent.launch.before': {
     payload: agentLaunchBeforeHookPayloadSchema,
     result: denyResultSchema,
-    mutable: ['command', 'env'],
+    mutable: ['command', 'argv', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      "Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` when the event has one (Orca quotes it for `shell`, and ignores it when `shell` is `unknown` or when it is for `powershell` and an element is empty or holds a double quote; `command` wins if both change; an `argv` added to an event without one is ignored; an invalid `argv` (empty, over 256 elements, or containing a non-string) discards the plugin's entire change, including `command` and `env`, so change `command` instead), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked."
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,
