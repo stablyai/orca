@@ -274,7 +274,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 pb-4 scrollbar-sleek">
-          <SettingsGroup bodyClassName="rounded-none border-0 bg-transparent px-0 shadow-none">
+          <SettingsGroup bodyClassName="-mx-1 rounded-none border-0 bg-transparent px-1 shadow-none">
             <WorkspaceCleanupRuleRows
               rules={next}
               botRule="hidden"
