@@ -22,12 +22,14 @@ function noCopyText(): null {
 export function useBotTranscriptFollow({
   messageCopyText,
   preserveReaderOnViewportResize = false,
+  disableReaderAnchor = false,
   ...input
 }: {
   itemCount: number
   isWorking: boolean
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
+  disableReaderAnchor?: boolean
   messageCopyText?: (messageId: string) => string | null
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -112,7 +114,8 @@ export function useBotTranscriptFollow({
     scrollRef,
     contentRef,
     readerAtEnd: scroll.readerAtEnd,
-    scrollTo
+    scrollTo,
+    enabled: !disableReaderAnchor
   })
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
@@ -143,9 +146,11 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop: scroll.scrollMessageToTop
+    scrollMessageToTop: scroll.scrollMessageToTop,
+    programmaticScrollMarks: marks
   }
 }

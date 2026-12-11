@@ -26,7 +26,6 @@ import { useBotGroupComposerTransport } from './use-bot-group-composer-transport
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
@@ -34,11 +33,10 @@ import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/do
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
-import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, type BotGroupSession } from './BotGroupSessionReader'
-import { BotGroupTurn } from './BotGroupTurn'
-import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { BotGroupMessageList } from './BotGroupMessageList'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
+import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
 import {
@@ -193,7 +191,8 @@ export function BotGroupChat({
       0
     ),
     isWorking: working,
-    isVisible
+    isVisible,
+    disableReaderAnchor: true
   })
   const roomLinkContext = roomContext?.fileLinkContext ?? null
   const linkContextFor = useBotGroupLinkContextFor(fileContexts, roomLinkContext)
@@ -296,6 +295,7 @@ export function BotGroupChat({
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
               onJump={follow.jumpToLatest}
+              memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
             >
               <BotGroupTranscriptOwner
@@ -328,46 +328,30 @@ export function BotGroupChat({
                       </p>
                     </div>
                   ) : (
-                    messages.map((message) => (
-                      <div key={message.id} className="space-y-5 empty:hidden">
-                        {message.detached ? null : ownerRows.has(message.id) ? (
-                          <MessageRow
-                            message={ownerRows.get(message.id)!}
-                            expandSignal={false}
-                            structuredAttachments
-                            runtimeContext={roomContext?.runtimeContext ?? null}
-                            onScrollMessageToTop={follow.scrollMessageToTop}
-                          />
-                        ) : message.fromItems && message.turns.length === 1 ? null : (
-                          <BotGroupPeerRequestLine message={message} />
-                        )}
-                        {message.turns.map((turn) => (
-                          <BotGroupTurn
-                            key={turn.operationId}
-                            hostId={data.group.hostId}
-                            groupId={data.group.id}
-                            threadId={threadId}
-                            turn={turn}
-                            line={
-                              message.fromItems && message.turns.length === 1 ? message : undefined
-                            }
-                            detached={message.detached}
-                            tabId={tabId}
-                            isVisible={isVisible}
-                            files={fileContexts.get(turn.botId) ?? null}
-                            roomLinks={roomLinks}
-                            roomRows={rows}
-                            session={sessions.get(turn.sessionId)}
-                            onStop={stop}
-                            onReply={reply}
-                            scrollMessageToTop={follow.scrollMessageToTop}
-                          />
-                        ))}
-                        {message.remoteAsks?.map((ask) => (
-                          <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
-                        ))}
-                      </div>
-                    ))
+                    <BotGroupMessageList
+                      messages={messages}
+                      hostId={data.group.hostId}
+                      groupId={data.group.id}
+                      threadId={threadId}
+                      tabId={tabId}
+                      isVisible={isVisible}
+                      findActive={
+                        surface.find.isOpen && nativeChatFindQuery(surface.find.query).length > 0
+                      }
+                      scrollRef={follow.scrollRef}
+                      programmaticScrollMarks={follow.programmaticScrollMarks}
+                      readerAtEnd={follow.readerAtEnd}
+                      leaveEnd={follow.leaveEnd}
+                      ownerRows={ownerRows}
+                      roomContext={roomContext}
+                      fileContexts={fileContexts}
+                      roomLinks={roomLinks}
+                      roomRows={rows}
+                      sessions={sessions}
+                      onStop={stop}
+                      onReply={reply}
+                      scrollMessageToTop={follow.scrollMessageToTop}
+                    />
                   )}
                 </NativeChatTranscriptColumn>
               </BotGroupTranscriptOwner>
