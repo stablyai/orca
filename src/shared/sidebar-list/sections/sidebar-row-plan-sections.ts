@@ -1,3 +1,4 @@
+import type { TagSectionOrder } from './tag-section-order'
 import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import type { WorkspaceSortBy } from '../../workspace-view/workspace-row-sort'
@@ -43,6 +44,7 @@ export function buildSidebarOccurrenceSections(args: {
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
   repoOrder?: Map<string, number>
+  tagOrder?: TagSectionOrder
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]
   projectGroupPaths: ReturnType<typeof getProjectGroupOccurrencePaths>
@@ -91,6 +93,7 @@ export function buildSidebarOccurrenceSections(args: {
           pendingByRepo,
           repoOrder,
           projectOrderBy,
+          tagOrder: args.tagOrder,
           folderWorkspaces: renderableFolderWorkspaces
         })
   if (pinned.length > 0) {

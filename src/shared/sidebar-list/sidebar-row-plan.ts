@@ -1,3 +1,5 @@
+import { groupedBy } from '../collections/grouped-by'
+import type { TagSectionOrder } from './sections/tag-section-order'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -89,6 +91,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Read only in Tag mode; clients without tag grouping leave it out. */
+  tagOrder?: TagSectionOrder
 }
 
 const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
@@ -132,18 +136,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
-  let pendingByRepo = EMPTY_PENDING_BY_REPO
-  if (pendingCreations.length > 0) {
-    pendingByRepo = new Map<string, PendingCreationRef[]>()
-    for (const creation of pendingCreations) {
-      const list = pendingByRepo.get(creation.repoId)
-      if (list) {
-        list.push(creation)
-      } else {
-        pendingByRepo.set(creation.repoId, [creation])
-      }
-    }
-  }
+  const pendingByRepo =
+    pendingCreations.length > 0
+      ? groupedBy(pendingCreations, (creation) => creation.repoId)
+      : EMPTY_PENDING_BY_REPO
 
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
@@ -186,6 +182,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         pendingByRepo,
         repoOrder,
         projectOrderBy,
+        tagOrder: inputs.tagOrder,
         renderableFolderWorkspaces,
         projectGroupPaths
       })

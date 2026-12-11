@@ -27,6 +27,7 @@ import {
 } from './root-project-header-drop'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTagHeaderDrag } from './use-tag-header-drag'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const readLiveRepos = (): readonly Repo[] => getAppStoreState().repos
@@ -155,6 +156,12 @@ export function useWorktreeSidebarHeaderDrag(args: {
     }
     return { orderedHostIds: hosts, nonHostRows: nonHosts }
   }, [rows])
+  const { canReorderTagHeaders, tagDrag } = useTagHeaderDrag({
+    rows,
+    groupBy,
+    scrollRef,
+    onScrollIntent
+  })
   const hostDrag = useHostHeaderDrag({
     orderedHostIds,
     onCommit: onReorderHostSections,
@@ -285,6 +292,8 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rootProjectHeaderCountByOccurrenceKey,
     rootProjectHeaderSectionEndByKey,
     canReorderRepoHeaders,
+    canReorderTagHeaders,
+    tagDrag,
     canReorderProjectGroupHeaders,
     rootProjectHeaderKeys,
     orderedHostIds,

@@ -1,16 +1,14 @@
+import type { ManagedWorktreeMetaUpdates } from './metadata/managed-worktree-meta-updates'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
 } from './metadata/runtime-managed-worktree-metadata'
 import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
-import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
@@ -89,18 +87,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
   /** A teammate's write leaves the owner's unread mark (rule 6). */
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
-    requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-      pushTarget?: GitPushTarget | null
-      /** Paired Hand to bot owner stamp; verified against this store's installationId. */
-      handedOverBotOwner?: WorkspaceBotOwner
-      lineage?: {
-        parentWorktree?: string
-        matchFolderWorkspaces?: boolean
-        crossStoreParent?: CrossStoreParentRef
-        crossStoreParentIsBotHome?: true
-        noParent?: boolean
-      }
-    },
+    requested: ManagedWorktreeMetaUpdates,
     writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {

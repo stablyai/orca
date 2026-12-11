@@ -1,5 +1,6 @@
+import type { ManagedWorktreeMetaUpdates } from './managed-worktree-meta-updates'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-import type { GitPushTarget, WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
@@ -16,6 +17,7 @@ import {
   type WorktreeSortOrderRequest
 } from '../../../persistence/worktree-sort-order-write'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { applyWorktreeTagChanges } from '../../../../shared/worktree/metadata/worktree-tags'
 import {
   isWslMoveSourceHost,
   isWslMoveWorkspaceBlocked,
@@ -25,24 +27,8 @@ import {
 import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lineage-error'
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-
-type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-  pushTarget?: GitPushTarget | null
-  handedOverBotOwner?: WorkspaceBotOwner
-  lineage?: {
-    parentWorktree?: string
-    /** path: and name: in parentWorktree may name a folder workspace. */
-    matchFolderWorkspaces?: boolean
-    crossStoreParent?: CrossStoreParentRef
-    crossStoreParentIsBotHome?: true
-    noParent?: boolean
-    /** Write only while the current parent is this workspace key; else refuse, so a newer move stands. */
-    ifParentWorkspace?: string
-  }
-}
 
 type Ports = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -61,12 +47,12 @@ type Ports = {
 
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
-  updates: Updates
+  updates: ManagedWorktreeMetaUpdates
   store: RuntimeStore
   ports: Ports
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, handedOverBotOwner, ...metaUpdates } = args.updates
+  const { lineage, handedOverBotOwner, tagChanges, ...metaUpdates } = args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
@@ -78,7 +64,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     shouldDropWslMoveProjectUpdate(
       args.store,
       wslMoveProjectRefForWorkspace(worktree.id),
-      lineage ? args.updates : metaUpdates
+      lineage || tagChanges ? args.updates : metaUpdates
     )
   ) {
     return worktree
@@ -175,6 +161,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         'A same-id workspace on another host owns this lineage.'
       )
     }
+  }
+  if (tagChanges && (tagChanges.add?.length || tagChanges.remove?.length)) {
+    // Why here: read and write stay in one synchronous step, so concurrent CLI edits cannot drop each other.
+    const stored = args.store.getWorktreeMetaForHost?.(target.id, target.hostId)
+    persisted.tags = applyWorktreeTagChanges(persisted.tags ?? stored?.tags, tagChanges)
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
