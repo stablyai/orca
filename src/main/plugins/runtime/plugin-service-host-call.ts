@@ -153,7 +153,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
 
 /** The bridge as host services: the request carries the calling panel. */
 export function pluginPanelBridgeServices(
-  bridge: Pick<PluginPanelBridge, 'request' | 'dataChanged'> & {
+  bridge: Pick<PluginPanelBridge, 'request' | 'requestBytes' | 'dataChanged'> & {
     subscribe(
       ...args: Parameters<PluginPanelBridge['subscribe']>
     ): ReturnType<PluginPanelBridge['subscribe']> | Promise<void>
@@ -161,6 +161,8 @@ export function pluginPanelBridgeServices(
 ): PluginPanelBridgeServices {
   return {
     request: (pluginKey, request, caller) => bridge.request({ pluginKey, caller, ...request }),
+    requestBytes: (pluginKey, request, caller) =>
+      bridge.requestBytes({ pluginKey, caller, ...request }),
     subscribe: (pluginKey, panelId, event) => bridge.subscribe(pluginKey, panelId, event),
     dataChanged: (pluginKey, area, key) => bridge.dataChanged(pluginKey, area, key)
   }

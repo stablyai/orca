@@ -31,6 +31,14 @@ const pluginRequestParams = lazyZodSchema(() =>
   })
 )
 const pluginRequestResult = lazyZodSchema(() => z.object({ output: z.json() }))
+const pluginRequestBytesResult = lazyZodSchema(() =>
+  z.object({
+    bytes: z
+      .custom<ArrayBuffer>((value) => value instanceof ArrayBuffer, 'bytes must be an ArrayBuffer')
+      // Names the type in the generated reference, which otherwise prints unrepresentable as JSON.
+      .meta({ type: 'ArrayBuffer' })
+  })
+)
 
 export const PLUGIN_AGENT_LIST_LIMIT = 50
 export const PLUGIN_AGENT_TASK_TITLE_MAX = 512
@@ -90,6 +98,17 @@ export const PLUGIN_PANEL_BRIDGE_API = {
     surfaces: FRAMES_ONLY,
     params: pluginRequestParams,
     result: pluginRequestResult
+  }),
+  'plugin.requestBytes': spec({
+    summary:
+      '`plugin.request` for a handler that returns binary data (an `ArrayBuffer` or a typed array): resolves with its bytes as an `ArrayBuffer`, never base64. An answer is at most 2 MiB (`too_large` past it); get more in parts. Each call counts toward the same frame call budget as `plugin.request` (`rate_limited` past it). Desktop app only: a client that cannot carry an `ArrayBuffer` gets `not_permitted`.',
+    since: 11,
+    scope: 'plugin-private',
+    capability: null,
+    mutation: false,
+    surfaces: FRAMES_ONLY,
+    params: pluginRequestParams,
+    result: pluginRequestBytesResult
   }),
   'agents.list': spec({
     summary:

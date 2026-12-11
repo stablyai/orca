@@ -42,6 +42,7 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import { pluginPanelAnswerOutput } from '../../../../shared/plugins/workers/plugin-panel-answer-output'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
@@ -205,12 +206,15 @@ export function createPluginWorkerRuntime(
       return
     }
     try {
-      const { input, panel } = parsed.data
+      const { name, input, panel } = parsed.data
+      const output = await withCancelSignal(request.id, (signal) =>
+        handler(input, { panel, signal })
+      )
+      const answer = pluginPanelAnswerOutput(name, output)
       send(
-        pluginResult(
-          request.id,
-          await withCancelSignal(request.id, (signal) => handler(input, { panel, signal }))
-        )
+        'error' in answer
+          ? pluginFailure(request.id, answer.error)
+          : pluginResult(request.id, answer.output)
       )
     } catch (error) {
       send(pluginFailure(request.id, createPanelHandlerFailure(error)))
