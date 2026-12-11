@@ -32,8 +32,6 @@ export const UPDATER_FAILURE_COPY = {
     'Orca could not verify the installed Linux package format, so it will not install this update automatically. Download the update from the official release page and install it manually.',
   linuxPackageExternallyManaged:
     'This copy of Orca is managed by your system package manager, so Orca cannot install updates itself. Update Orca through your distribution instead.',
-  appImageNotReplaceable:
-    "This installation can't update itself automatically. Update Orca the same way you installed it — for example, through your package manager or by downloading the new release.",
   linuxPackageManualInstall: 'Quit Orca before running the system package install command.',
   linuxPackageMetadataUnusable:
     'The downloaded package metadata could not be verified. Quit Orca before downloading and installing the update from the official release page.',

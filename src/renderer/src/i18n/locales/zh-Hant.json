@@ -13524,6 +13524,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} 台已配對的伺服器",
+          "currentCount": "{{value0}} 個已是最新",
           "manualCount": "{{value0}} 台需手動更新",
           "offlineCount": "{{value0}} 台離線",
           "description": "從此用戶端檢查和更新已配對的 Orca 伺服器。",
@@ -13544,6 +13545,7 @@
           "checking": "正在檢查已配對的伺服器…",
           "empty": "沒有已配對的遠端 Orca 伺服器。",
           "updateAll": "全部更新（{{value0}}）",
+          "noUpdates": "所有伺服器皆為最新版本。",
           "downloadProgress": "{{value0}} 下載進度",
           "liveTabOne": "1 個使用中的分頁",
           "liveTabs": "{{value0}} 個使用中的分頁",
@@ -13555,6 +13557,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "檢查中…",
           "available": "有可用更新",
+          "current": "已是最新",
           "manual": "手動更新",
           "offline": "離線",
           "queued": "已排隊",

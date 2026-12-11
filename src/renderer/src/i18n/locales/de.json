@@ -13646,6 +13646,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} gekoppelte Server",
+          "currentCount": "{{value0}} auf dem neuesten Stand",
           "manualCount": "{{value0}} manuell",
           "offlineCount": "{{value0}} offline",
           "description": "Gekoppelte Orca-Server über diesen Client prüfen und aktualisieren.",
@@ -13666,6 +13667,7 @@
           "checking": "Gekoppelte Server werden geprüft…",
           "empty": "Keine gekoppelten entfernten Orca-Server.",
           "updateAll": "Alle aktualisieren ({{value0}})",
+          "noUpdates": "Alle Server sind auf dem neuesten Stand.",
           "downloadProgress": "Download-Fortschritt von {{value0}}",
           "liveTabOne": "1 aktiver Tab",
           "liveTabs": "{{value0}} aktive Tabs",
@@ -13677,6 +13679,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "Wird geprüft…",
           "available": "Aktualisierung verfügbar",
+          "current": "Auf dem neuesten Stand",
           "manual": "Manuelle Aktualisierung",
           "offline": "Offline",
           "queued": "In der Warteschlange",

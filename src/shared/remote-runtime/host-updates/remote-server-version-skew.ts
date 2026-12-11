@@ -31,23 +31,14 @@ export function getRemoteServerNewerThanClientVersion(entry: {
     : null
 }
 
-export type RemoteServerParity = 'older' | 'equal' | 'newer' | 'unknown'
-
-/** How the server's version compares with this app's; a version match is not proof of "up to date". */
-export function getRemoteServerParity(entry: {
+/** A server whose own check found nothing while it is behind this app: at rest, but not "up to date". */
+export function isRemoteServerCurrentButOlderThanClient(entry: {
+  phase: string
   currentVersion: string | null
   clientVersion?: string | null
-}): RemoteServerParity {
-  const currentVersion = entry.currentVersion?.trim()
-  const clientVersion = entry.clientVersion?.trim()
-  if (
-    !currentVersion ||
-    !clientVersion ||
-    !isValidAppVersion(currentVersion) ||
-    !isValidAppVersion(clientVersion)
-  ) {
-    return 'unknown'
-  }
-  const order = compareAppVersions(currentVersion, clientVersion)
-  return order < 0 ? 'older' : order > 0 ? 'newer' : 'equal'
+}): boolean {
+  return (
+    entry.phase === 'current' &&
+    isRemoteServerOlderThanClientVersion(entry.currentVersion, entry.clientVersion)
+  )
 }

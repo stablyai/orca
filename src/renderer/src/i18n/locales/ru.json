@@ -14361,6 +14361,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "Сопряжённых серверов: {{value0}}",
+          "currentCount": "Актуальны: {{value0}}",
           "manualCount": "Вручную: {{value0}}",
           "offlineCount": "Не в сети: {{value0}}",
           "description": "Проверяйте и обновляйте сопряжённые серверы Orca из этого клиента.",
@@ -14380,6 +14381,7 @@
           "checking": "Проверка сопряжённых серверов…",
           "empty": "Сопряжённых удалённых серверов Orca нет.",
           "updateAll": "Обновить все ({{value0}})",
+          "noUpdates": "Все серверы актуальны.",
           "downloadProgress": "Ход загрузки {{value0}}",
           "liveTabOne": "Активных вкладок: 1",
           "liveTabs": "Активных вкладок: {{value0}}",
@@ -14392,6 +14394,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "Проверка…",
           "available": "Доступно обновление",
+          "current": "Актуален",
           "manual": "Ручное обновление",
           "offline": "Не в сети",
           "queued": "В очереди",

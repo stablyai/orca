@@ -19,7 +19,6 @@ import { UpdaterMenuChecks } from '../lifecycle/updater-menu-checks'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
-import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '../lifecycle/updater-state'
 
 function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
   return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
@@ -98,38 +97,6 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
     return this.releaseBuildCache.list(channel, options)
   }
 
-  /**
-   * The native updater has no file to replace here, so a pinned feed would settle as "no update"
-   * and its pin would pause background checks. Name the chosen build for the user to install and
-   * leave the release feed and its schedule as they were.
-   */
-  private offerPinnedBuildForManualInstall(version: string): void {
-    if (this.backgroundCheckLaunchPending) {
-      // This offer ends a background check still in release preflight; left pending, it would
-      // block later checks, so end it and schedule the next one.
-      this.clearBackgroundCheckLaunchPending()
-      this.backgroundCheckPromotedToUserInitiated = false
-      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
-    }
-    this.restoreReleaseUpdateSource()
-    this.clearAvailableUpdateContext()
-    // A fresh user-initiated cycle, like a launched selection, so choosing it again after a
-    // dismissal shows the card instead of matching the unchanged status.
-    this.sendStatus({ state: 'checking', userInitiated: true })
-    this.availableVersion = version
-    this.manualPinnedOfferVersion = version
-    this.publishUpdateOffer(
-      {
-        state: 'available',
-        version,
-        changelog: null,
-        externallyManaged: true,
-        externallyManagedReason: 'appimage-not-replaceable'
-      },
-      { eligible: false, backgroundCheck: false }
-    )
-  }
-
   /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
   protected async checkForPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
     if (!app.isPackaged) {
@@ -177,10 +144,6 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       }
       if (compareVersions(target.version, app.getVersion()) === 0) {
         this.sendSettledCheckStatus({ state: 'not-available', userInitiated: true })
-        return
-      }
-      if (this.appImageUpdateTargetMissing) {
-        this.offerPinnedBuildForManualInstall(target.version)
         return
       }
       this.closeLocalBuildFeed()

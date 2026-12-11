@@ -12844,6 +12844,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "페어링된 서버 {{value0}}개",
+          "currentCount": "{{value0}}개 최신 상태",
           "manualCount": "{{value0}}개 수동 업데이트",
           "offlineCount": "{{value0}}개 오프라인",
           "description": "이 클라이언트에서 페어링된 Orca 서버를 확인하고 업데이트합니다.",
@@ -12864,6 +12865,7 @@
           "checking": "페어링된 서버 확인 중…",
           "empty": "페어링된 원격 Orca 서버가 없습니다.",
           "updateAll": "모두 업데이트 ({{value0}})",
+          "noUpdates": "사용 가능한 업데이트 없음",
           "downloadProgress": "{{value0}} 다운로드 진행률",
           "liveTabOne": "1개 활성 탭",
           "liveTabs": "{{value0}}개 활성 탭",
@@ -12875,6 +12877,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "확인 중…",
           "available": "업데이트 사용 가능",
+          "current": "최신 상태",
           "manual": "수동 업데이트",
           "offline": "오프라인",
           "queued": "대기 중",

@@ -13028,6 +13028,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} servidores emparejados",
+          "currentCount": "{{value0}} actualizado",
           "manualCount": "{{value0}} requieren actualización manual",
           "offlineCount": "{{value0}} sin conexión",
           "description": "Verifique y actualice los servidores Orca emparejados desde este cliente.",
@@ -13048,6 +13049,7 @@
           "checking": "Checking paired servers…",
           "empty": "No hay servidores Orca remotos emparejados.",
           "updateAll": "Actualizar todos ({{value0}})",
+          "noUpdates": "No updates available",
           "downloadProgress": "{{value0}} download progress",
           "liveTabOne": "1 pestaña activa",
           "liveTabs": "{{value0}} pestañas activas",
@@ -13059,6 +13061,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "Checking…",
           "available": "Update available",
+          "current": "Up to date",
           "manual": "Manual update",
           "offline": "Offline",
           "queued": "Queued",

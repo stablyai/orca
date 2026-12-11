@@ -4386,7 +4386,6 @@
   },
   "updates": {
     "failure": {
-      "appImageNotReplaceable": "This installation can't update itself automatically. Update Orca the same way you installed it — for example, through your package manager or by downloading the new release.",
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",

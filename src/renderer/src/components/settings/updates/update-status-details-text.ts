@@ -57,19 +57,12 @@ export function detailsText(
           )
         : null
     case 'externally-managed':
-      if (status.state !== 'available') {
-        return null
-      }
-      return status.externallyManagedReason === 'appimage-not-replaceable'
+      return status.state === 'available'
         ? t(
-            'auto.components.settings.GeneralUpdateSettingsSection.appImageNotReplaceableVersionAvailable',
-            "Version {{version}} is available. This installation can't auto-update — update Orca the same way you installed it.",
-            { version: status.version }
-          )
-        : t(
             'auto.components.settings.GeneralUpdateSettingsSection.externallyManagedVersionAvailable',
             'Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.',
             { version: status.version }
           )
+        : null
   }
 }

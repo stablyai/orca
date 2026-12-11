@@ -12726,6 +12726,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "ペアリング済みサーバー {{value0}} 台",
+          "currentCount": "最新 {{value0}} 台",
           "manualCount": "手動更新 {{value0}} 台",
           "offlineCount": "オフライン {{value0}} 台",
           "description": "ペアリング済みの Orca サーバーを、このクライアントから確認・更新します。",
@@ -12746,6 +12747,7 @@
           "checking": "ペアリング済みサーバーを確認しています…",
           "empty": "ペアリング済みのリモート Orca サーバーはありません。",
           "updateAll": "すべて更新（{{value0}}）",
+          "noUpdates": "すべてのサーバーが最新です。",
           "downloadProgress": "{{value0}} ダウンロード進捗",
           "liveTabOne": "1つのライブタブ",
           "liveTabs": "{{value0}}つのライブタブ",
@@ -12757,6 +12759,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "確認中…",
           "available": "更新があります",
+          "current": "最新",
           "manual": "手動更新",
           "offline": "オフライン",
           "queued": "キュー待ち",

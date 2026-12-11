@@ -24,9 +24,6 @@ export type UpdateCheckOptions = {
   ignoreUpdateDelay?: boolean
 }
 
-/** 'appimage-not-replaceable': an AppImage-marked copy with no $APPIMAGE file the updater can replace. */
-export type ExternallyManagedReason = 'package-manager' | 'appimage-not-replaceable'
-
 /** A newer release withheld by the user's update delay; ISO timestamps survive IPC/RPC. */
 export type DelayedUpdate = {
   version: string
@@ -101,8 +98,6 @@ export type UpdateStatus = (
       /** Linux only: a package manager owns this install, so Orca cannot apply the update itself.
        *  Additive and optional — older clients simply keep offering their own download. */
       externallyManaged?: boolean
-      /** Why Orca cannot install it; absent means a package manager owns the install (older hosts). */
-      externallyManagedReason?: ExternallyManagedReason
     }
   | {
       state: 'not-available'

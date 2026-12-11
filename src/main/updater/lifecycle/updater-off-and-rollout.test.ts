@@ -37,8 +37,7 @@ vi.mock('../mac-install/macos-shipit-scheduling', () => ({ configureMacShipItSch
 vi.mock('../linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root',
   getLinuxRootPackageType: () => null,
-  getExternallyManagedLinuxInstallReason: () => null,
-  isAppImageWithoutUpdateTarget: () => false
+  isExternallyManagedLinuxInstall: () => false
 }))
 vi.mock('../nudges/nudge-campaign', async (original) => ({
   ...(await original<typeof NudgeCampaign>()),

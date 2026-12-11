@@ -6,11 +6,7 @@ import {
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
-import {
-  getExternallyManagedLinuxInstallReason,
-  isAppImageWithoutUpdateTarget,
-  type LinuxPackageType
-} from '../linux-package/linux-update-package-type'
+import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
@@ -40,10 +36,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     }
 
     const version = this.getPendingInstallVersion()
-    if (
-      this.holdUpdateForTeamPolicy(version) ||
-      this.refuseExternallyManagedLinuxUpdate('install', version)
-    ) {
+    if (this.holdUpdateForTeamPolicy(version)) {
       this.sendToMainWindow('updater:quitAndInstallAborted')
       return
     }
@@ -72,42 +65,6 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     this.pendingQuitAndInstallTimer = setTimeout(() => {
       void this.performRecordedInstall(trigger, isCurrentTeamRestart)
     }, QUIT_AND_INSTALL_DELAY_MS)
-  }
-
-  /** Setup passes its one package-type read; implicit quit install needs a replaceable copy. */
-  protected configureLinuxSelfUpdate(packageType: LinuxPackageType): void {
-    this.appImageUpdateTargetMissing = isAppImageWithoutUpdateTarget(packageType)
-    // Interactive mode and an explicit non-root/AppImage marker are required; serve requires handoff.
-    this.implicitInstallOnQuit =
-      this.updateInstallMode === 'interactive' &&
-      packageType === 'non-root' &&
-      !this.appImageUpdateTargetMissing
-  }
-
-  /** Download and install share this gate, so neither can apply an update over this copy. */
-  private refuseExternallyManagedLinuxUpdate(
-    phase: 'download' | 'install',
-    version: string
-  ): boolean {
-    const reason = getExternallyManagedLinuxInstallReason()
-    if (reason === null) {
-      return false
-    }
-    recordUpdaterLifecycle(`linux_package_externally_managed_${phase}_blocked`, { version })
-    // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
-    this.clearAvailableUpdateContext()
-    this.restoreReleaseUpdateSource()
-    this.sendStatus({
-      state: 'error',
-      ...updaterCodedMessage(
-        reason === 'appimage-not-replaceable'
-          ? 'appImageNotReplaceable'
-          : 'linuxPackageExternallyManaged'
-      ),
-      ...(version ? { version } : {}),
-      retryable: false
-    })
-    return true
   }
 
   protected publishUpdateOffer(
@@ -248,7 +205,19 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.
-    if (this.refuseExternallyManagedLinuxUpdate('download', version)) {
+    if (isExternallyManagedLinuxInstall()) {
+      recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', {
+        version
+      })
+      // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
+      this.clearAvailableUpdateContext()
+      this.restoreReleaseUpdateSource()
+      this.sendStatus({
+        state: 'error',
+        ...updaterCodedMessage('linuxPackageExternallyManaged'),
+        version,
+        retryable: false
+      })
       return
     }
     if (this.deferHeadlessServeInstall('download', version)) {

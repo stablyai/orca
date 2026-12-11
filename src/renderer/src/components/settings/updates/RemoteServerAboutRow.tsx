@@ -7,7 +7,11 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getRemoteServerUpdatePhaseLabel } from '../runtime-environments/updates/RemoteServerUpdateStatus'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import {
+  getRemoteServerUpdateEntryLabel,
+  getRemoteServerUpdatePhaseLabel
+} from '../runtime-environments/updates/RemoteServerUpdateStatus'
 import {
   getRemoteServerEntryHelp,
   getRemoteServerVersionDescription
@@ -24,9 +28,10 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
   switch (entry.phase) {
     case 'available':
       return 'bg-theme-accent'
-    // A resting server states only version parity, never "up to date", so its dot stays neutral.
     case 'current':
-      return 'bg-muted-foreground'
+      return isRemoteServerCurrentButOlderThanClient(entry)
+        ? 'bg-muted-foreground'
+        : 'bg-status-success'
     case 'manual':
       return 'bg-status-warning'
     case 'offline':
@@ -72,10 +77,10 @@ function statusText(
   }
   // Preparing a download is still checking, as far as the row needs to say.
   if (entry.phase === 'checking-update') {
-    return getRemoteServerUpdatePhaseLabel({ ...entry, phase: 'checking' }, t)
+    return getRemoteServerUpdatePhaseLabel('checking', t)
   }
   // The check mark and new version already say it.
-  return entry.phase === 'updated' ? '' : getRemoteServerUpdatePhaseLabel(entry, t)
+  return entry.phase === 'updated' ? '' : getRemoteServerUpdateEntryLabel(entry, t)
 }
 
 export function RemoteServerAboutRow({

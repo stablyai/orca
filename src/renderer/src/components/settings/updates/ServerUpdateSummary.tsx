@@ -1,7 +1,10 @@
 import type React from 'react'
 import { Fragment } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { getRemoteServerParity } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import {
+  getRemoteServerNewerThanClientVersion,
+  isRemoteServerCurrentButOlderThanClient
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { UPDATING_PHASES, getSessionsMayDropLabel } from './server-restart-copy'
 
@@ -12,14 +15,12 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
     entries.filter((entry) => entry.phase === phase).length
   const available = count('available')
   const failed = count('failed')
-  // Settled servers are counted by version parity only; nothing here verifies "up to date".
   const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
-  const parity = (value: ReturnType<typeof getRemoteServerParity>): number =>
-    settled.filter((entry) => getRemoteServerParity(entry) === value).length
-  const older = parity('older')
-  const matching = parity('equal')
-  const newer = parity('newer')
-  const unknownVersion = parity('unknown')
+  // A newer server needs nothing from its own updater; this app is the one behind.
+  const newer = settled.filter((entry) => getRemoteServerNewerThanClientVersion(entry)).length
+  // Behind this app although its own check found nothing: counted apart from "up to date".
+  const older = settled.filter(isRemoteServerCurrentButOlderThanClient).length
+  const current = settled.length - newer - older
   const manual = count('manual')
   const offline = count('offline')
   const parts: SummaryPart[] = [
@@ -47,12 +48,12 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
       )
     },
     {
-      id: 'matching',
-      count: matching,
+      id: 'current',
+      count: current,
       text: t(
-        'auto.components.settings.GeneralRemoteServerUpdates.matchesClientCount',
-        '{{value0}} matching this app',
-        { value0: matching }
+        'auto.components.settings.GeneralRemoteServerUpdates.currentCount',
+        '{{value0}} up to date',
+        { value0: current }
       )
     },
     {
@@ -62,15 +63,6 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
         'auto.components.settings.GeneralRemoteServerUpdates.newerCount',
         '{{value0}} newer than this app',
         { value0: newer }
-      )
-    },
-    {
-      id: 'unknown-version',
-      count: unknownVersion,
-      text: t(
-        'auto.components.settings.GeneralRemoteServerUpdates.unknownVersionCount',
-        '{{value0}} with an unknown version',
-        { value0: unknownVersion }
       )
     },
     {

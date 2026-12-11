@@ -13464,6 +13464,7 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "{{value0}} serveurs jumelés",
+          "currentCount": "{{value0}} à jour",
           "manualCount": "{{value0}} manuels",
           "offlineCount": "{{value0}} hors ligne",
           "description": "Vérifiez et mettez à jour les serveurs Orca jumelés depuis ce client.",
@@ -13484,6 +13485,7 @@
           "checking": "Vérification des serveurs jumelés…",
           "empty": "Aucun serveur distant Orca jumelé.",
           "updateAll": "Tout mettre à jour ({{value0}})",
+          "noUpdates": "Tous les serveurs sont à jour.",
           "downloadProgress": "Progression du téléchargement de {{value0}}",
           "liveTabOne": "1 onglet actif",
           "liveTabs": "{{value0}} onglets actifs",
@@ -13495,6 +13497,7 @@
         "RemoteServerUpdateStatus": {
           "checking": "Vérification…",
           "available": "Mise à jour disponible",
+          "current": "À jour",
           "manual": "Mise à jour manuelle",
           "offline": "Hors ligne",
           "queued": "En file d'attente",

@@ -3,17 +3,17 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getRemoteServerUpdatePhaseLabel } from '../runtime-environments/updates/RemoteServerUpdateStatus'
+import { getRemoteServerUpdateEntryLabel } from '../runtime-environments/updates/RemoteServerUpdateStatus'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 
 afterEach(cleanup)
 
 function server(
-  currentVersion: string | null,
+  currentVersion: string,
   phase: RemoteServerUpdateEntry['phase'] = 'current'
 ): RemoteServerUpdateEntry {
   return {
-    environmentId: `env-${currentVersion}`,
+    environmentId: `env-${currentVersion}-${phase}`,
     name: `host-${currentVersion}`,
     phase,
     currentVersion,
@@ -28,34 +28,22 @@ function server(
   }
 }
 
-// Nothing verifies a server's channel or feed, so a server at rest states only version parity.
+// A server's own check can find nothing while it is behind this app (an inactive updater).
 it.each([
-  ['1.4.281', 'Matches this app'],
-  ['1.4.290', 'Newer than this app'],
   ['1.4.270', 'Older than this app'],
-  [null, 'Version unavailable']
-])('labels a resting server at %s as "%s", never "Up to date"', (version, label) => {
-  expect(getRemoteServerUpdatePhaseLabel(server(version))).toBe(label)
+  ['1.4.281', 'Up to date'],
+  ['1.4.290', 'Up to date']
+])('labels a server at rest on %s as "%s"', (version, label) => {
+  expect(getRemoteServerUpdateEntryLabel(server(version))).toBe(label)
 })
 
-it('counts resting servers by version parity instead of "up to date"', () => {
+it('counts a server at rest that is behind this app apart from "up to date"', () => {
   render(
     <ServerUpdateSummary
       armed={false}
-      entries={[
-        server('1.4.281'),
-        server('1.4.281', 'updated'),
-        server('1.4.290'),
-        server('1.4.270'),
-        server(null)
-      ]}
+      entries={[server('1.4.270'), server('1.4.281'), server('1.4.281', 'updated')]}
     />
   )
 
-  expect(
-    screen.getByText(
-      '1 older than this app · 2 matching this app · 1 newer than this app · 1 with an unknown version'
-    )
-  ).toBeTruthy()
-  expect(screen.queryByText(/up to date/i)).toBeNull()
+  expect(screen.getByText('1 older than this app · 2 up to date')).toBeTruthy()
 })
