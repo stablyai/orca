@@ -49,9 +49,16 @@ function useRetainedKeySequence(itemKeys: readonly string[]): readonly string[] 
 
 // Isolate TanStack's mutating virtualizer instance so callers compile under React Compiler.
 export function useWindowedVirtualizer<TItemElement extends Element = Element>(
-  options: Parameters<typeof useVirtualizer<HTMLDivElement, TItemElement>>[0]
+  options: Parameters<typeof useVirtualizer<HTMLDivElement, TItemElement>>[0],
+  shouldAdjustScrollPositionOnItemSizeChange?: ReturnType<
+    typeof useVirtualizer<HTMLDivElement, TItemElement>
+  >['shouldAdjustScrollPositionOnItemSizeChange']
 ) {
   const virtualizer = useVirtualizer(options)
+  if (shouldAdjustScrollPositionOnItemSizeChange) {
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange =
+      shouldAdjustScrollPositionOnItemSizeChange
+  }
   return {
     virtualizer,
     virtualItems: virtualizer.getVirtualItems(),

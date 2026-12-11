@@ -95,30 +95,48 @@ export function BotGroupMessageList({
         : defaultRangeExtractor(range),
     [findActive]
   )
-  const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer({
-    count: messages.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize,
-    getItemKey,
-    measureElement: measureNativeChatRowElement,
-    rangeExtractor,
-    overscan: BOT_GROUP_WINDOW_OVERSCAN,
-    gap: 0,
-    scrollMargin,
-    useCachedMeasurements: !isVisible,
-    anchorTo: 'end',
-    followOnAppend: false,
-    scrollEndThreshold: -1,
-    scrollToFn: (offset, options, instance) => {
-      const element = instance.scrollElement
-      const previous = element?.scrollTop
-      elementScroll(offset, options, instance)
-      const landing = element?.scrollTop
-      if (element && previous !== undefined && landing !== undefined && landing !== previous) {
-        programmaticScrollMarks.mark(landing)
+  const restoredAnchorKeyRef = useRef<string | null>(null)
+  const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
+    {
+      count: messages.length,
+      getScrollElement: () => scrollRef.current,
+      estimateSize,
+      getItemKey,
+      measureElement: measureNativeChatRowElement,
+      rangeExtractor,
+      overscan: BOT_GROUP_WINDOW_OVERSCAN,
+      gap: 0,
+      scrollMargin,
+      useCachedMeasurements: !isVisible,
+      anchorTo: 'end',
+      followOnAppend: false,
+      scrollEndThreshold: -1,
+      scrollToFn: (offset, options, instance) => {
+        const element = instance.scrollElement
+        const previous = element?.scrollTop
+        elementScroll(offset, options, instance)
+        const landing = element?.scrollTop
+        if (element && previous !== undefined && landing !== undefined && landing !== previous) {
+          programmaticScrollMarks.mark(landing)
+        }
       }
+    },
+    (item, _delta, instance) => {
+      // Do not shift scrollTop when the restored anchor row first measures above the fold.
+      if (
+        restoredAnchorKeyRef.current !== null &&
+        String(item.key) === restoredAnchorKeyRef.current
+      ) {
+        restoredAnchorKeyRef.current = null
+        return false
+      }
+      const offset = instance.scrollOffset ?? 0
+      const firstMeasure = !instance.itemSizeCache.has(item.key)
+      return firstMeasure
+        ? item.start < offset
+        : item.end <= offset && instance.scrollDirection !== 'backward'
     }
-  })
+  )
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
@@ -191,6 +209,7 @@ export function BotGroupMessageList({
       return
     }
     leaveEnd()
+    restoredAnchorKeyRef.current = saved.messageId
     const target = Math.max(0, offset[0] + saved.offsetInRow)
     element.scrollTop = target
     programmaticScrollMarks.mark(element.scrollTop)
