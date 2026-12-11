@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
 import { isTopLevelView } from '../../../shared/ui-chrome/top-level-view'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
 const ACTIVE_VIEW_FILE_NAME = 'active-view.json'
 const SAVE_DEBOUNCE_MS = 100
@@ -14,15 +16,6 @@ type ActiveViewFile = {
 
 export function getActiveViewPreferenceFile(dataFile: string): string {
   return join(dirname(dataFile), ACTIVE_VIEW_FILE_NAME)
-}
-
-function readActiveView(file: string): TopLevelView | null {
-  try {
-    const parsed = JSON.parse(readFileSync(file, 'utf-8')) as Partial<ActiveViewFile>
-    return isTopLevelView(parsed.activeView) ? parsed.activeView : null
-  } catch {
-    return null
-  }
 }
 
 function serializeActiveView(activeView: TopLevelView): string {
@@ -44,10 +37,31 @@ export class ActiveViewPreference {
   private quitFlushStarted = false
   private quitFlushPromise: Promise<void> | null = null
   private maintenancePaused = false
+  /** Baseline read outcome: `missing` (ENOENT/ENOTDIR), `unreadable` (any other read errno), `parsed`
+   *  (file read, even if its body held no valid view). */
+  private baselineState: 'missing' | 'unreadable' | 'parsed' = 'missing'
+  private unreadableError: unknown = null
+  /** Whether the user picked a view explicitly in this session. */
+  private sessionSetExplicitly = false
+  /** How many writes were refused to protect an unreadable baseline (probe/telemetry observable). */
+  private refusedWriteCount = 0
 
   constructor(dataFile: string, legacyActiveView: unknown) {
     this.file = getActiveViewPreferenceFile(dataFile)
-    const storedActiveView = readActiveView(this.file)
+    let storedActiveView: TopLevelView | null = null
+    try {
+      const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<ActiveViewFile>
+      storedActiveView = isTopLevelView(parsed.activeView) ? parsed.activeView : null
+      this.baselineState = 'parsed'
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        this.baselineState = 'missing'
+      } else {
+        this.baselineState = 'unreadable'
+        // Retained verbatim for attribution; not wrapped in a fresh generic Error that would drop the errno.
+        this.unreadableError = error
+      }
+    }
     const fallbackActiveView = isTopLevelView(legacyActiveView) ? legacyActiveView : 'terminal'
     this.activeView = storedActiveView ?? fallbackActiveView
     this.persistedActiveView = storedActiveView
@@ -63,6 +77,7 @@ export class ActiveViewPreference {
     }
     const changed = value !== this.activeView
     this.activeView = value
+    this.sessionSetExplicitly = true
     if (
       value !== this.persistedActiveView ||
       this.writeTimer !== null ||
@@ -71,6 +86,27 @@ export class ActiveViewPreference {
       this.scheduleSave()
     }
     return changed
+  }
+
+  /**
+   * Veto an overwrite only when the baseline file itself was unreadable and this session never chose a
+   * view. An explicit `set()` this session is a legal new preference and still gets persisted; a missing
+   * or readable baseline writes normally.
+   */
+  private vetoesBaselineOverwrite(): boolean {
+    return this.baselineState === 'unreadable' && !this.sessionSetExplicitly
+  }
+
+  private refuseUnreadableBaseline(where: string): void {
+    this.refusedWriteCount += 1
+    console.warn(
+      `[active-view] refusing to overwrite unreadable preference file ${this.file} (${where}, ${errnoCodeOrUnknown(this.unreadableError)}); on-disk baseline is kept.`
+    )
+  }
+
+  /** Number of writes refused to protect an unreadable baseline; for probes/telemetry. */
+  getRefusedWriteCount(): number {
+    return this.refusedWriteCount
   }
 
   private scheduleSave(): void {
@@ -108,6 +144,10 @@ export class ActiveViewPreference {
   }
 
   private async writeAsync(activeView: TopLevelView, generation: number): Promise<void> {
+    if (this.vetoesBaselineOverwrite()) {
+      this.refuseUnreadableBaseline('async write')
+      return
+    }
     const tmpFile = `${this.file}.${process.pid}.${generation}.tmp`
     let renamed = false
     try {
@@ -155,6 +195,10 @@ export class ActiveViewPreference {
     if (this.writeTimer) {
       clearTimeout(this.writeTimer)
       this.writeTimer = null
+    }
+    if (this.vetoesBaselineOverwrite()) {
+      this.refuseUnreadableBaseline('sync flush')
+      return
     }
     const asyncWriteWasInFlight = this.pendingWrite !== null
     this.writeGeneration += 1
@@ -224,6 +268,12 @@ export class ActiveViewPreference {
         this.writeTimer = null
       }
       if (this.pendingWrite === null && this.activeView === this.persistedActiveView) {
+        return
+      }
+      // Quit async flush must not re-enqueue a write that the baseline veto refuses; otherwise the drain
+      // loop would spin on a view that can never be persisted this session.
+      if (this.vetoesBaselineOverwrite()) {
+        this.refuseUnreadableBaseline('async drain')
         return
       }
       const generation = ++this.writeGeneration
