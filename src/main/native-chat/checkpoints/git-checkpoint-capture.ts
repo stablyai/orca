@@ -1,4 +1,5 @@
-import { link, rm, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { link, mkdtemp, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   buildCheckpointEnv,
@@ -37,8 +38,11 @@ import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
+import {
+  sweepStaleCheckpointScratch,
+  trackActiveCheckpointScratchToken
+} from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
-import { allocateCaptureScratch } from './git-checkpoint-scratch-sweep'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
 const WORKSPACE_FILES_MAX_BUFFER = 16 * 1024 * 1024
@@ -88,8 +92,14 @@ async function captureOnce(
 ): Promise<CaptureGitCheckpointResult> {
   const { gitCommonDir, indexPath, topLevel, prefix, headExists, head } =
     await resolveCaptureRepository(target)
-  const { tempIndexPath, keptIndexPath, sharedObjects, privateObjects, privateLfs, cleanup } =
-    await allocateCaptureScratch(gitCommonDir)
+  const token = randomUUID()
+  const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
+  const keptIndexPath = `${tempIndexPath}.keep`
+  const sharedObjects = path.join(gitCommonDir, 'objects')
+  const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
+  const privateLfs = path.join(privateObjects, 'lfs')
+  const releaseScratchToken = trackActiveCheckpointScratchToken(token)
+  void sweepStaleCheckpointScratch(gitCommonDir)
   const quotedObjects = quoteGitAlternatePath(sharedObjects)
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
@@ -171,10 +181,6 @@ async function captureOnce(
         await runCheckpointGit(target, readTreeArgs, { env: commitEnv })
       }
     }
-    if (headExists) {
-      // Never stage into a vanished scratch index: `git add -A -- .` would drop files outside cwd.
-      await stat(tempIndexPath)
-    }
     const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
         target,
@@ -249,7 +255,13 @@ async function captureOnce(
     await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
     return { commitOid, gitCommonDir }
   } finally {
-    await cleanup()
+    await Promise.all([
+      rm(tempIndexPath, { force: true }).catch(() => {}),
+      rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {}),
+      rm(keptIndexPath, { force: true }).catch(() => {}),
+      rm(privateObjects, { recursive: true, force: true }).catch(() => {})
+    ])
+    releaseScratchToken()
   }
 }
 
