@@ -236,10 +236,11 @@ export async function acquireAcpStructuredSession(input: {
     ended: false,
     exitObservedAt: null,
     releaseSpawnWindow,
-    open: (signal) =>
+    open: (signal, openOptions) =>
       initializeAcpStructuredSession({
         acquire: run,
         signal,
+        allowAutoFallback: openOptions?.allowAutoFallback,
         deps,
         generation,
         launch: spawnedLaunch,
