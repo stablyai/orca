@@ -7,13 +7,20 @@ import type { LarkRestClient } from './lark-rest-client'
 const CHAT_MEMBERS_TTL_MS = 60_000
 const chatMembersByApp = new Map<string, { at: number; members: Promise<Map<string, string>> }>()
 
+const CHAT_MEMBERS_FETCH_CONCURRENCY = 5
+
 async function loadChatMembers(client: LarkRestClient): Promise<Map<string, string>> {
   const byId = new Map<string, string>()
   const chats = await client.listChats({ pageSize: 20 })
-  for (const chat of chats.items) {
-    const members = await client.listChatMembers(chat.chatId, { pageSize: 100 })
-    for (const member of members.items) {
-      byId.set(member.openId, member.name)
+  for (let start = 0; start < chats.items.length; start += CHAT_MEMBERS_FETCH_CONCURRENCY) {
+    const batch = chats.items.slice(start, start + CHAT_MEMBERS_FETCH_CONCURRENCY)
+    const results = await Promise.all(
+      batch.map((chat) => client.listChatMembers(chat.chatId, { pageSize: 100 }))
+    )
+    for (const members of results) {
+      for (const member of members.items) {
+        byId.set(member.openId, member.name)
+      }
     }
   }
   return byId

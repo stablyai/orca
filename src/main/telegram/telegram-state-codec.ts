@@ -85,6 +85,32 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
   return { ok: true, state: { version: 1, bots } }
 }
 
+const PRUNE_SEEN_MESSAGES_EVERY = 100
+
+/** O(1) dedup check; amortizes full TTL/cap pruning to once every 100 inserts or at capacity. */
+export function claimSeenMessage(
+  map: Record<string, number>,
+  dedupKey: string,
+  now: number,
+  insertsSincePrune: number
+): { claimed: boolean; insertsSincePrune: number } {
+  const cutoff = now - TELEGRAM_SEEN_MESSAGE_TTL_MS
+  const existingTs = map[dedupKey]
+  if (existingTs !== undefined && existingTs >= cutoff) {
+    return { claimed: false, insertsSincePrune }
+  }
+  map[dedupKey] = now
+  const nextInserts = insertsSincePrune + 1
+  if (
+    nextInserts >= PRUNE_SEEN_MESSAGES_EVERY ||
+    Object.keys(map).length > MAX_SEEN_MESSAGES_PER_BOT
+  ) {
+    pruneSeenMessages(map, now)
+    return { claimed: true, insertsSincePrune: 0 }
+  }
+  return { claimed: true, insertsSincePrune: nextInserts }
+}
+
 export function pruneSeenMessages(map: Record<string, number>, now: number): void {
   const cutoff = now - TELEGRAM_SEEN_MESSAGE_TTL_MS
   const entries = Object.entries(map).filter(([, ts]) => ts >= cutoff)
