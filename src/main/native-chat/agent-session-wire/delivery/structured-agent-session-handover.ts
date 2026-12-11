@@ -1,5 +1,6 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
+import { submissionOptionsOnProvider } from '../operations/structured-agent-session-submission-options'
 import {
   cancelledDispatch,
   dispatchSafely,
@@ -31,7 +32,6 @@ import {
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   buildStructuredAgentSessionProviderHandoffText,
-  submissionOptionsOnProvider,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'

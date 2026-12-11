@@ -19,6 +19,7 @@ import {
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
 import { failureHoldsMail } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import { owedSwitchKeptOff } from '../host/structured-agent-session-owed-switch'
 
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
@@ -148,6 +149,7 @@ export async function commitProviderSwitchOnRecord(
       now
     }
   })
+  owedSwitchKeptOff.delete(session)
   context.deps.owedSwitch?.switched(sessionId)
   const conversation = context.deps.store.getConversation(sessionId)
   if (conversation) {

@@ -9,7 +9,7 @@ import { structuredAgentSessionOptionStamp } from '../../../../../../shared/agen
 import { runtimePermissionReport } from '../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 
 /** The host feed plus a subscription that wakes only for this chat's updates. */
-function useSessionFeed(
+export function useSessionFeed(
   sessionId: string,
   target: RuntimeClientTarget
 ): {

@@ -107,12 +107,13 @@ export function useNativeChatHarnessSwitch(args: {
     if (!watchesPick || !picked) {
       return
     }
-    if (picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent) {
+    const stays = picked.agent === activeAgent && owedAgent !== null && owedAgent !== activeAgent
+    if ((picked.agent === activeAgent && !stays) || picked.pickedFromAgent !== activeAgent) {
       if (readNativeChatComposerDraft(scopeKey).targetSelection === picked) {
         setNativeChatComposerTargetSelection(scopeKey, undefined)
       }
     }
-  }, [activeAgent, picked, scopeKey, watchesPick])
+  }, [activeAgent, owedAgent, picked, scopeKey, watchesPick])
 
   const switchTo = useCallback(
     async (
@@ -126,10 +127,10 @@ export function useNativeChatHarnessSwitch(args: {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
-      // A pick of the running agent clears the stored pick; every send carries { agent: activeAgent } by default.
+      // A pick of the running agent clears the stored pick, unless it declines a switch the chat owes.
       return setNativeChatComposerTargetSelection(
         scopeKey,
-        agent === activeAgent
+        agent === activeAgent && (owedAgent === null || owedAgent === activeAgent)
           ? undefined
           : {
               agent,
@@ -139,7 +140,7 @@ export function useNativeChatHarnessSwitch(args: {
             }
       )
     },
-    [activeAgent, scopeKey, unavailable, transportEnabled]
+    [activeAgent, owedAgent, scopeKey, unavailable, transportEnabled]
   )
 
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
@@ -166,21 +167,25 @@ export function useNativeChatHarnessSwitch(args: {
         ? picked
         : undefined
     const sendReleased = transportEnabled && released
-    // Main applies an owed switch itself; pinning this agent would undo it for a message sent meanwhile.
-    const owed = !current && owedAgent !== activeAgent ? owedAgent : null
+    const owed = owedAgent !== activeAgent ? owedAgent : null
+    // Picked to stay on the running agent: its options mark it as the person's pick, not a stamp.
+    const stays = owed && picked?.agent === activeAgent && picked.pickedFromAgent === activeAgent
+    const shownOwed = !current && !stays ? owed : null
     return {
       activeAgent,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
-      owedAgent: owed,
+      owedAgent: shownOwed,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
-      selectedAgent: current?.agent ?? owed ?? activeAgent,
+      selectedAgent: current?.agent ?? shownOwed ?? activeAgent,
       switching: false,
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(sendReleased && !owed
+      ...(sendReleased
         ? {
-            targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
+            targetSelection: current
+              ? sendableTargetSelection(current)
+              : { agent: activeAgent, ...(stays ? { options: picked.options ?? {} } : {}) }
           }
         : {}),
       ...(current

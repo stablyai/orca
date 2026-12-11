@@ -131,3 +131,18 @@ export function savedChatPermissionMode(
   }
   return support.modes.find((mode) => mode === intent) ?? 'ask'
 }
+
+/** A switch to `agent`, which has no approval modes, would drop the approvals this chat asks for. */
+export function switchDropsApprovals(
+  agent: string,
+  current: { provider: string; permissionMode?: string }
+): boolean {
+  // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
+  const support = agentChatPermissionModes(current.provider)
+  const mode = support
+    ? savedChatPermissionMode(support, current.permissionMode)
+    : current.permissionMode
+  return (
+    !agentChatPermissionModes(agent) && Boolean(mode) && mode !== 'own' && mode !== 'full-access'
+  )
+}

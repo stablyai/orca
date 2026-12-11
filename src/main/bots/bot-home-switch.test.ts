@@ -42,6 +42,8 @@ async function home(
   hooks: {
     account?: (agent: string) => Promise<{ variable: string; path: string }>
     installed?: (agent: string) => Promise<boolean>
+    /** How long the bots store takes to save a Home's agent. */
+    saveMs?: number
   } = {}
 ) {
   let bot = makeTestBot({ id: 'bot-1', agent: 'claude', chatSessionId: SESSION, ...saved })
@@ -49,6 +51,7 @@ async function home(
   const codex = base.definition('codex')!
   const setHome = vi.fn(
     async (_id: string, of: BotHomeOf, pointer: { sessionId: string; agent: Bot['agent'] }) => {
+      await new Promise((resolve) => setTimeout(resolve, hooks.saveMs ?? 0))
       bot =
         of === 'owner'
           ? { ...bot, chatSessionId: pointer.sessionId, chatAgent: pointer.agent }
@@ -105,6 +108,11 @@ async function home(
   return {
     rig: current,
     bot: () => bot,
+    /** A bot saved by a build from before Homes recorded their agent. */
+    forgetHomeAgent: () => {
+      const { chatAgent: _recorded, ...rest } = bot
+      bot = rest
+    },
     /** As Settings and `orca bot set --agent` save it: a new agent with its own model, if any. */
     settings: (agent: Bot['agent'], launch?: Bot['launch']) => {
       bot = { ...bot, agent, launch }
@@ -232,6 +240,40 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
     )
   })
 
+  it('1. messages the desktop queued before a Settings change never switch the Home back', async () => {
+    const chat = await home({ chatAgent: 'claude' })
+    await chat.settle(await chat.rig.workingSend())
+    await chat.turn('turn-2', 'running')
+    const fence = chat.rig.store.getConversation(SESSION)!.currentFence
+    for (const queued of ['Queued 1', 'Queued 2']) {
+      const sent = chat.rig.send(queued, 'queue-if-active', {
+        targetSelection: { agent: 'claude' },
+        fence
+      })
+      expect(await sent.result).toMatchObject({ ok: true })
+    }
+    chat.settings('codex')
+    await chat.turn('turn-2', 'completed')
+    const delivered = async (queued: string) => {
+      let id = ''
+      await eventually(() => {
+        if (
+          chat.rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting'
+        ) {
+          chat.rig.proveOpen()
+        }
+        const call = chat.rig.dispatch.mock.calls.find(([c]) => text(c).includes(queued))
+        expect(call).toBeDefined()
+        id = call![0].clientMessageId
+      })
+      return id
+    }
+    await chat.settle(await delivered('Queued 1'))
+    await delivered('Queued 2')
+    expect(chat.provider()).toBe('codex')
+    expect(await chat.dividers()).toHaveLength(1)
+  })
+
   it('2. a message during a running turn steers it at once; the switch waits for the next new turn', async () => {
     const chat = await home({ chatAgent: 'claude' })
     const running = await chat.rig.workingSend()
@@ -277,6 +319,24 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
     await run('On Codex please', 'codex')
     await run('Harbor check')
     expect(chat.provider()).toBe('codex')
+    // Picking the agent the Home runs after a Settings change keeps it there.
+    chat.settings('claude')
+    const stay = await chat.deliver('Stay on Codex', {
+      targetSelection: { agent: 'codex', options: {} },
+      fence: chat.rig.store.getConversation(SESSION)!.currentFence
+    })
+    await chat.settle(stay.id)
+    await run('Harbor check')
+    expect(chat.provider()).toBe('codex')
+  })
+
+  it('3. a pick made while a switch is owed stays while the bots store is still saving it', async () => {
+    const chat = await home({ chatAgent: 'claude' }, { saveMs: 2000 })
+    chat.settings('gemini')
+    await chat.deliver('On Codex please', { targetSelection: { agent: 'codex' } })
+    expect(chat.provider()).toBe('codex')
+    await eventually(() => expect(chat.bot().chatAgent).toBe('gemini'))
+    expect(await chat.dividers()).toHaveLength(1)
   })
 
   it('4. a Home that can’t switch keeps working on its agent and says why once', async () => {
@@ -318,6 +378,10 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
       "This chat stays on Claude: Codex isn't signed in. Sign in to it, or change the agent in the bot's Settings."
     ])
     expect(chat.bot().chatAgent).toBe('claude')
+    // Published, so the composer names the agent the next message really uses.
+    await eventually(() =>
+      expect(chat.rig.host.readStatusSummary(SESSION)?.owedSwitchKeptOff).toBe('codex')
+    )
     signedIn = true
     await chat.deliver('Run 5', { internal: true })
     expect(chat.provider()).toBe('codex')
@@ -387,5 +451,20 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
     await chat.deliver('After restart', { internal: true })
     expect(chat.provider()).toBe('codex')
     await eventually(() => expect(chat.bot().chatAgent).toBe('codex'))
+  })
+
+  it('6. a Home saved before its agent was recorded keeps an agent picked in it', async () => {
+    const chat = await home({ chatAgent: 'claude' })
+    await chat.settle(
+      (await chat.deliver('On Codex please', { targetSelection: { agent: 'codex' } })).id
+    )
+    await eventually(() => expect(chat.bot().chatAgent).toBe('claude'))
+    await eventually(() =>
+      expect(chat.rig.host.readStatusSummary(SESSION)?.agentSwitchedInChat).toBe(true)
+    )
+    chat.forgetHomeAgent()
+    chat.settings('gemini')
+    await chat.deliver('Harbor check', { internal: true })
+    expect(chat.provider()).toBe('codex')
   })
 })

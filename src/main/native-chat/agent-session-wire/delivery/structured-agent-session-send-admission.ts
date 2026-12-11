@@ -114,6 +114,11 @@ export async function admitStructuredAgentSessionSend(
     })
     targetSelection = undefined
   }
+  // Decided now, while the chat still runs the agent it names: a stamp queued past an owed switch never undoes it.
+  const named = targetSelection?.agent === record?.provider ? targetSelection : undefined
+  if (named && context.deps.owedSwitch?.named(ctx.sessionId, named.options !== undefined)) {
+    targetSelection = undefined
+  }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   const switchesAgent = structuredAgentSessionSendSwitchesAgent(
     targetSelection?.agent,

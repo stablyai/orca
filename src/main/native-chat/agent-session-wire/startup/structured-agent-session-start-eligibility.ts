@@ -1,5 +1,6 @@
 // Read eligibility after ownership recovery commits so startup uses the resolver’s current lease.
 
+import { submissionOptionsOnProvider } from '../operations/structured-agent-session-submission-options'
 import {
   isAgentSessionRefusalError,
   refuse,
@@ -14,8 +15,6 @@ import {
   structuredAgentSessionResumeOperationId,
   structuredAgentSessionResumeParams
 } from '../recovery/structured-agent-session-resume-eligibility'
-
-import { submissionOptionsOnProvider } from '../operations/structured-agent-session-provider-handoff'
 
 export async function structuredAgentSessionStartParams(
   context: StructuredAgentSessionAttachContext,

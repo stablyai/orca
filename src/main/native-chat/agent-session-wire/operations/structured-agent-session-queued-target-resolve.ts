@@ -16,6 +16,7 @@ import {
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import { owedSwitchKeptOff } from '../host/structured-agent-session-owed-switch'
 import {
   hostSupportsTargetAgent,
   type ProviderSwitchHostContext
@@ -25,7 +26,6 @@ import {
   queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 import { owedSwitchNoticeId } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -146,12 +146,10 @@ export async function keepOwedSwitchOff(
     cause
   })
   const name = (id: StructuredAgentId) => tuiAgentDisplayName(id) ?? providerDisplayName(id)
+  // Keyed by the last switch: one line per switch, kept current if the reason changes.
   const identity = {
     provider: 'orca' as const,
     clientMessageId: owedSwitchNoticeId(record.providerSwitchedAtFence, toAgent)
-  }
-  if (await session.journal.reads.itemBody(agentJournalItemKey(identity))) {
-    return 'ready'
   }
   const why = cause ? OWED_SWITCH_WAY_OUT[cause] : "couldn't start. Try again later"
   const text = `This chat stays on ${name(record.provider)}: ${name(toAgent)} ${why}, or change the agent in the bot's Settings.`
@@ -160,6 +158,7 @@ export async function keepOwedSwitchOff(
     { kind: 'status', tone: 'notice', presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION, text },
     { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
+  owedSwitchKeptOff.set(session, toAgent)
   ctx.publish(sessionId, session.journal)
   return 'ready'
 }

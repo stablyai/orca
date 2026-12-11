@@ -52,6 +52,14 @@ export function botHomeSwitch(deps: {
       return { agent, ...(options ? { options } : {}), ...(mode ? { permissionMode: mode } : {}) }
     },
     ...(deps.installed ? { installed: deps.installed } : {}),
+    // Picking the agent the Home runs keeps it there: the bot's agent counts as taken.
+    named: (sessionId, picked) => {
+      const home = homeOf(sessionId)
+      if (home && picked) {
+        record(home, sessionId)
+      }
+      return home !== null
+    },
     switched: (sessionId) => {
       const home = homeOf(sessionId)
       if (home) {

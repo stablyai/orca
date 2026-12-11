@@ -1,5 +1,5 @@
 // An agent's page is its home folder workspace; these resolve the agent behind a workspace or tab.
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import {
@@ -10,8 +10,9 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import { botHomeOfSession, botHomeOwedAgent } from '../../../../shared/bots/bot-home-of'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { owedSwitchKeptOff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { switchDropsApprovals } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useSessionFeed } from '../native-chat/session/status/structured-agent-session-status-hooks'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -165,17 +166,28 @@ export function isBotChatTab(
   )
 }
 
-/** The agent this bot Home's next message switches to, as main decides it; null once main said it can't. */
+/** The agent this bot Home's next message switches to, by main's rule and the chat facts main publishes. */
 export function useBotHomeOwedAgent(
   bot: Bot | null,
   sessionId: string,
-  activeAgent: string,
-  chat: { liveJournalItems: readonly AgentJournalRenderItem[] }
+  target: RuntimeClientTarget,
+  activeAgent: string
 ): string | null {
-  const { liveJournalItems } = chat
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const facts = useSyncExternalStore(subscribe, () => {
+    const summary = feed.getSnapshot().get(sessionId)
+    return JSON.stringify([
+      summary?.agentSwitchedInChat === true,
+      summary?.owedSwitchKeptOff ?? null,
+      summary?.permissionMode ?? null
+    ])
+  })
   return useMemo(() => {
     const of = bot && botHomeOfSession(bot, sessionId)
-    const agent = of ? botHomeOwedAgent(bot, of, activeAgent, false) : null
-    return agent && !owedSwitchKeptOff(liveJournalItems, agent) ? agent : null
-  }, [bot, sessionId, activeAgent, liveJournalItems])
+    const [switchedInChat, keptOff, permissionMode]: [boolean, string | null, string | null] =
+      JSON.parse(facts)
+    const agent = of ? botHomeOwedAgent(bot, of, activeAgent, switchedInChat) : null
+    const current = { provider: activeAgent, permissionMode: permissionMode ?? undefined }
+    return agent && agent !== keptOff && !switchDropsApprovals(agent, current) ? agent : null
+  }, [bot, sessionId, activeAgent, facts])
 }

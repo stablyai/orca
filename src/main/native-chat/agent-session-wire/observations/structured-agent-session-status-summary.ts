@@ -25,6 +25,7 @@ import type {
 } from './structured-agent-session-status-feed-deps'
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { owedSwitchKeptOff } from '../host/structured-agent-session-owed-switch'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
 
 export function structuredAgentSessionStatusSummary({
@@ -81,6 +82,12 @@ export function structuredAgentSessionStatusSummary({
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
+    ...(record?.providerSwitchedAtFence !== undefined
+      ? { agentSwitchedInChat: true as const }
+      : {}),
+    ...(owedSwitchKeptOff.has(session)
+      ? { owedSwitchKeptOff: owedSwitchKeptOff.get(session) }
+      : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,

@@ -220,6 +220,10 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** The chat switched agents in it; a bot's Home reads that as a pick the person made. */
+  agentSwitchedInChat?: true
+  /** The agent a switch this chat owes couldn't move it to, until it next switches. */
+  owedSwitchKeptOff?: string
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Present only while this host has the provider child executing the session. */
