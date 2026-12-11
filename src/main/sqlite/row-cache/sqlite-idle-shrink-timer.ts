@@ -10,13 +10,17 @@ function unrefTimer(timer: number | { unref?: () => void }): void {
 
 export class SqliteIdleShrinkTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
-  private lastActivityAt = 0
+  private lastActivityAt = Date.now()
   private scheduledFireAt = 0
   private quietWindowMs: number
   private getDb: (() => SyncDatabase | null) | null = null
 
   constructor(private readonly delayMs = DEFAULT_IDLE_SHRINK_MS) {
     this.quietWindowMs = delayMs
+  }
+
+  msSinceLastActivity(now = Date.now()): number {
+    return Math.max(0, now - this.lastActivityAt)
   }
 
   clear(): void {

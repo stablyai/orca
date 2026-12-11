@@ -26,22 +26,24 @@ import type {
   StructuredChatNamingFailure
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
 import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
+const NAMING_TRACKING_ENTRIES = 1024
 const FAILURE_OUTPUT_ENTRIES = 32
 const waitFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
 type NamingRunFailure = Exclude<StructuredChatNameGeneration, null | { name: string }>
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
   const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
-  const attempted = new Map<string, string | null>()
-  const failures = new Map<
+  const attempted = new BoundedMap<string, string | null>({ maxEntries: NAMING_TRACKING_ENTRIES })
+  const failures = new BoundedMap<
     string,
     { context: string | null; failure: StructuredChatNamingFailure }
-  >()
+  >({ maxEntries: NAMING_TRACKING_ENTRIES })
   const failureOutputs = new Map<string, AgentGenerationFailureOutput>()
   const now = deps.now ?? Date.now
   const hostStartedAt = now()

@@ -17,6 +17,7 @@ import {
 const SYNC_STORAGE_DIRECTORY = 'sync-storage'
 
 const PERSIST_DELAY_MS = 250
+const IDLE_EVICT_MS = 10 * 60_000
 
 export type BrowserExtensionProfileDocumentItems = Record<string, unknown>
 
@@ -62,6 +63,7 @@ export class BrowserExtensionProfileDocumentStore {
   /** Forgets not on disk yet, oldest first; a running pass keeps its sweeps here until done. */
   private sweeps: Sweep[] = []
   private timer: NodeJS.Timeout | null = null
+  private idleEvictTimer: NodeJS.Timeout | null = null
   private running: Promise<boolean> | null = null
   private passRequested = false
   private closed = false
@@ -83,6 +85,7 @@ export class BrowserExtensionProfileDocumentStore {
       items = this.load(profileId, extensionId)
       byExtension.set(extensionId, items)
     }
+    this.scheduleIdleEvict()
     return items
   }
 
@@ -167,6 +170,7 @@ export class BrowserExtensionProfileDocumentStore {
   /** Final save on quit; later writes are ignored and forgets refused, as after the old last quit save. */
   close(): Promise<void> {
     this.closed = true
+    this.clearIdleEvict()
     return this.flush()
   }
 
@@ -215,6 +219,8 @@ export class BrowserExtensionProfileDocumentStore {
       if (this.passRequested) {
         this.passRequested = false
         void this.runPass()
+      } else {
+        this.scheduleIdleEvict()
       }
     })
     return this.running
@@ -301,6 +307,28 @@ export class BrowserExtensionProfileDocumentStore {
     } catch {
       return {}
     }
+  }
+
+  private clearIdleEvict(): void {
+    if (this.idleEvictTimer) {
+      clearTimeout(this.idleEvictTimer)
+      this.idleEvictTimer = null
+    }
+  }
+
+  // Drop clean cached extension JSON after 10m idle; next read reloads from disk.
+  private scheduleIdleEvict(): void {
+    if (this.closed || this.cache.size === 0) {
+      return
+    }
+    this.clearIdleEvict()
+    this.idleEvictTimer = setTimeout(() => {
+      this.idleEvictTimer = null
+      if (!this.closed && !this.running && !this.timer && !this.hasPendingWork()) {
+        this.cache.clear()
+      }
+    }, IDLE_EVICT_MS)
+    this.idleEvictTimer.unref()
   }
 
   private storageDirectory(): string {

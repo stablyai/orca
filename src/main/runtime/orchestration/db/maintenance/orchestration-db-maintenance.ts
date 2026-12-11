@@ -12,6 +12,7 @@ export type { BotItemDispatchHoldsReader }
 
 const MINUTE = 60_000
 const STARTUP_SHRINK_DELAY_MS = 10_000
+const IDLE_SHRINK_INTERVAL_MS = 5 * MINUTE
 const PRUNE_INTERVAL_MS = 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
@@ -53,6 +54,7 @@ export class OrchestrationDbMaintenance {
   private leftoversRemoved = false
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
+  private lastIdleShrinkAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
@@ -136,8 +138,14 @@ export class OrchestrationDbMaintenance {
       this.leftoversRemoved = true
       await removeConversionLeftovers(this.filename)
     }
-    // Only shrink SQLite's page cache after an hourly prune sweep, not every 60s during active use.
-    if (pruned) {
+    // Shrink after an hourly prune or once per 5m of write idleness to release read-populated pages.
+    const now = Date.now()
+    if (
+      pruned ||
+      (this.orchestrationDb.msSinceLastWrite(now) >= IDLE_SHRINK_INTERVAL_MS &&
+        now - this.lastIdleShrinkAt >= IDLE_SHRINK_INTERVAL_MS)
+    ) {
+      this.lastIdleShrinkAt = now
       this.shrinkMemory()
     }
   }
