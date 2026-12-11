@@ -4,13 +4,16 @@ import {
   holdPaintUntilSettled,
   type CapturePaintHold
 } from '../debugger/guest-paint-hold'
-import type { WebContents } from 'electron'
+import { BrowserWindow, type WebContents } from 'electron'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import {
   assertRemoteCliPageAccess,
   readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
-import { readCaptureViewport, type CaptureViewport } from './cdp-capture-scale'
+import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
+import { withTimeout } from './cdp-command-timeout'
+
+export { withTimeout }
 
 export const SCREENSHOT_TIMEOUT_MS = 8000
 // Probe offsets leave time for the original capture to finish before the deadline.
@@ -85,10 +88,7 @@ function encodeNativeImageScreenshot(
   }
 
   const format = params?.format === 'jpeg' ? 'jpeg' : 'png'
-  const quality =
-    typeof params?.quality === 'number' && Number.isFinite(params.quality)
-      ? Math.max(0, Math.min(100, Math.round(params.quality)))
-      : undefined
+  const quality = normalizeQuality(params?.quality)
   const buffer = format === 'jpeg' ? clippedImage.toJPEG(quality ?? 90) : clippedImage.toPNG()
   return { data: buffer.toString('base64') }
 }
@@ -97,29 +97,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  message: string
-): Promise<T> {
-  let timer: NodeJS.Timeout | null = null
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(message)), timeoutMs)
-    })
-  ]).finally(() => {
-    if (timer) {
-      clearTimeout(timer)
-    }
-  })
+function normalizeQuality(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.round(value)))
+    : undefined
+}
+
+function tryInvalidateGuest(webContents: WebContents): void {
+  try {
+    webContents.invalidate()
+  } catch {
+    // Guest teardown can reject repaint requests; still try CDP.
+  }
 }
 
 // Undrawn pages can leave captures pending; cheap probes trigger a frame for the original request.
 export function captureUntilDrawn(
   webContents: WebContents,
   params: Record<string, unknown>,
-  holdPaint: CapturePaintHold
+  holdPaint: CapturePaintHold,
+  timeoutMs = SCREENSHOT_TIMEOUT_MS
 ): Promise<{ data: string } | null> {
   return new Promise((resolve, reject) => {
     let settled = false
@@ -132,28 +129,33 @@ export function captureUntilDrawn(
       probes.forEach(clearTimeout)
       settle()
     }
-    const send = (
-      requestParams: Record<string, unknown>
-    ): Promise<{ data?: string } | undefined> | null => {
+    const checkAccess = (): boolean => {
       if (webContents.isDestroyed()) {
         finish(() => reject(new Error('WebContents destroyed')))
-        return null
+        return false
       }
       if (!webContents.debugger.isAttached()) {
         finish(() => reject(new Error('Debugger detached')))
-        return null
+        return false
       }
       try {
         // Recheck access because navigation can leave the SSH host’s admitted pages between probes.
         assertRemoteCliPageAccess(webContents.id)
       } catch (error) {
         finish(() => reject(error))
+        return false
+      }
+      return true
+    }
+    const send = (
+      requestParams: Record<string, unknown>
+    ): Promise<{ data?: string } | undefined> | null => {
+      if (!checkAccess()) {
         return null
       }
-      try {
-        webContents.invalidate()
-      } catch {
-        // Guest teardown can reject repaint requests; still try CDP.
+      // Invalidating right before a clipped capture queues an unclipped y=0 repaint that can answer it.
+      if (!requestParams.clip && !requestParams.captureBeyondViewport) {
+        tryInvalidateGuest(webContents)
       }
       return holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
         sendGuestCdpCommand(webContents, 'Page.captureScreenshot', requestParams)
@@ -162,7 +164,7 @@ export function captureUntilDrawn(
         return typeof data === 'string' ? { data } : undefined
       })
     }
-    const deadline = setTimeout(() => finish(() => resolve(null)), SCREENSHOT_TIMEOUT_MS)
+    const deadline = setTimeout(() => finish(() => resolve(null)), timeoutMs)
     let probes: NodeJS.Timeout[] = []
     let captureSent = false
     const sendCapture = (): void => {
@@ -177,11 +179,18 @@ export function captureUntilDrawn(
       )
     }
     if (params.clip || params.captureBeyondViewport) {
-      // A probe sent during a clipped or beyond-viewport capture leaves its emulation applied
-      // afterwards; one sent just before is safe, and the emulation change then draws the frame.
-      // Wait for its frame too: a capture pending beside it is answered with that unclipped frame.
-      probes = [setTimeout(sendCapture, FRAME_PROBE_OFFSETS_MS[0])]
-      send(FRAME_PROBE_PARAMS)?.then(sendCapture, sendCapture)
+      // Prime the guest compositor at the same clip (still cheap jpeg q=1, replacing the unclipped
+      // probe) so CopyFromSurface does not read a stale y=0 frame, and wait for it to settle so two
+      // clipped captures never overlap. Only nudge an undrawn page before the real capture starts.
+      probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
+        setTimeout(() => {
+          if (!settled && checkAccess() && !captureSent) {
+            tryInvalidateGuest(webContents)
+          }
+        }, offsetMs)
+      )
+      const clipProbeParams = { ...params, format: 'jpeg', quality: 1 }
+      send(clipProbeParams)?.then(sendCapture, sendCapture)
     } else {
       probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
         setTimeout(() => send(FRAME_PROBE_PARAMS)?.catch(() => {}), offsetMs)
@@ -189,6 +198,29 @@ export function captureUntilDrawn(
       sendCapture()
     }
   })
+}
+
+/** DIP size of the host window a webview guest draws into; top-level pages resize for capture. */
+function readHostWindowDipSize(webContents: WebContents): WindowDipSize | null {
+  try {
+    const host = webContents.hostWebContents
+    const window = host && !host.isDestroyed() ? BrowserWindow.fromWebContents(host) : null
+    if (!window || window.isDestroyed()) {
+      return null
+    }
+    const [width, height] = window.isMinimized()
+      ? (() => {
+          const bounds = window.getNormalBounds()
+          return [bounds.width, bounds.height]
+        })()
+      : window.getContentSize()
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+      return null
+    }
+    return { width, height }
+  } catch {
+    return null
+  }
 }
 
 /** Reads what a capture may ask for; layout and script answer before the page draws. */
@@ -210,14 +242,27 @@ export async function measureCaptureViewport(
     returnByValue: true
   }).catch(() => null)
   const ratio = isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.value : null
-  return readCaptureViewport(metrics, typeof ratio === 'number' ? ratio : null)
+  return readCaptureViewport(
+    metrics,
+    typeof ratio === 'number' ? ratio : null,
+    readHostWindowDipSize(webContents)
+  )
 }
+
+export type OversizedViewportCapture = (
+  webContents: WebContents,
+  viewport: CaptureViewport,
+  format: 'png' | 'jpeg',
+  quality: number | undefined,
+  holdPaint: CapturePaintHold
+) => Promise<{ data: string }>
 
 // Prefer CDP for beyond-viewport capture; bound stalls below agent-browser’s 30-second timeout.
 export async function captureScreenshot(
   webContents: WebContents,
   params: Record<string, unknown> | undefined,
-  holdPaint: CapturePaintHold
+  holdPaint: CapturePaintHold,
+  captureOversizedViewport?: OversizedViewportCapture
 ): Promise<{ data: string }> {
   if (webContents.isDestroyed()) {
     throw new Error('WebContents destroyed')
@@ -250,6 +295,19 @@ export async function captureScreenshot(
       const viewport = await measureCaptureViewport(webContents, OPTIONAL_MEASURE_TIMEOUT_MS).catch(
         () => null
       )
+      if (viewport?.viewportExceedsSurface && captureOversizedViewport) {
+        // Tile an oversized viewport at native density so pixels stay sharp without GPU wrap-around.
+        const format = screenshotParams.format === 'jpeg' ? 'jpeg' : 'png'
+        const quality = normalizeQuality(screenshotParams.quality)
+        const result = await captureOversizedViewport(
+          webContents,
+          viewport,
+          format,
+          quality,
+          holdPaint
+        )
+        return { data: result.data }
+      }
       if (viewport?.emulatedDensity) {
         // Chromium copies an emulated ratio's full pixel count from the smaller drawn surface and tiles it.
         screenshotParams.clip = { ...viewport.viewport, scale: viewport.scale }
