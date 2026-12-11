@@ -5,9 +5,9 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import {
   folderWorkspaceKey,
+  worktreeWorkspaceKey,
   type WorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
-import { worktreesUnderHomes } from './bot-handed-workspaces'
 
 /** The saved accounts of this computer a bot may be given. */
 export type BotAccountSettings = Partial<
@@ -25,7 +25,8 @@ export type BotSessionAccountSources = {
   settings: () => BotAccountSettings
 }
 
-/** The bot whose home `workspaceId` is, or whose home that worktree sits under (its workers). */
+/** The bot whose home `workspaceId` is, or whose home that worktree sits under at any depth (its
+ *  workers, and the workers those start). */
 export function botWorkedForIn<B extends Pick<Bot, 'folderWorkspaceId'>>(
   bots: readonly B[],
   lineage: Readonly<Record<WorkspaceKey, WorkspaceLineage>>,
@@ -39,10 +40,20 @@ export function botWorkedForIn<B extends Pick<Bot, 'folderWorkspaceId'>>(
   if (own) {
     return own
   }
-  for (const [homeKey, ids] of worktreesUnderHomes(lineage, [...homes.keys()])) {
-    if (ids.has(workspaceId)) {
-      return homes.get(homeKey as WorkspaceKey) ?? null
+  const parents = new Map<string, WorkspaceKey>()
+  for (const record of Object.values(lineage)) {
+    parents.set(record.childWorkspaceKey, record.parentWorkspaceKey)
+  }
+  const seen = new Set<string>()
+  let key: string | undefined = worktreeWorkspaceKey(workspaceId)
+  while (key && !seen.has(key)) {
+    seen.add(key)
+    const parent = parents.get(key)
+    const bot = parent ? homes.get(parent) : undefined
+    if (bot) {
+      return bot
     }
+    key = parent
   }
   return null
 }

@@ -66,6 +66,13 @@ function useBotHostAccounts(
 ): readonly SavedAccount[] | undefined {
   const [answer, setAnswer] = useState<{ scope: string; accounts: readonly SavedAccount[] }>()
   const scope = `${hostId}\u0000${provider}`
+  // An account removed elsewhere while this page stays open shows once the window is back.
+  const [reads, setReads] = useState(0)
+  useEffect(() => {
+    const reread = (): void => setReads((count) => count + 1)
+    window.addEventListener('focus', reread)
+    return () => window.removeEventListener('focus', reread)
+  }, [])
   useEffect(() => {
     if (!provider) {
       return
@@ -81,7 +88,7 @@ function useBotHostAccounts(
     return () => {
       current = false
     }
-  }, [hostId, provider, scope])
+  }, [hostId, provider, scope, reads])
   return answer?.scope === scope ? answer.accounts : undefined
 }
 
