@@ -86,6 +86,23 @@ export function getOptionalStringFlagAllowingEmpty(
   return typeof value === 'string' ? value : undefined
 }
 
+function requirePromptText(prompt: string): string {
+  if (!prompt.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return prompt
+}
+
+export function getPromptFlag(flags: Map<string, string | boolean>): string {
+  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
+}
+
+// An empty --prompt must fail like a blank one instead of being dropped as absent.
+export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
+  const prompt = getOptionalStringFlagAllowingEmpty(flags, 'prompt')
+  return prompt === undefined ? undefined : requirePromptText(prompt)
+}
+
 export function getPresentStringFlag(
   flags: Map<string, string | boolean>,
   name: string
