@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotToolsView } from '@/components/bots/bot-tool-checks'
+import type * as BotToolsRevision from '@/components/bots/bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BotToolsSection } from './BotToolsSection'
@@ -13,7 +14,7 @@ vi.mock('@/components/bots/bot-tool-checks', () => ({
   useBotTools: () => ({ view: currentView })
 }))
 vi.mock('@/components/bots/bot-tools-revision', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/bots/bot-tools-revision')>()
+  const actual = await importOriginal<typeof BotToolsRevision>()
   return { ...actual, retryBotToolCheck: () => retryMock() }
 })
 vi.mock('@/components/bots/composio/ComposioToolRow', () => ({
