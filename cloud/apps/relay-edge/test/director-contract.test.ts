@@ -9,6 +9,8 @@ import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-r
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
+import { relayHostReachabilityForFailure } from '../../../../mobile/src/transport/relay/relay-host-reachability-latch'
+import { relayCredentialRefused } from '../../../../src/shared/remote-runtime/control/remote-runtime-relay-dial-memory'
 import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -138,12 +140,25 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     expect(ResolveResponseSchema.parse(raw)).toEqual(raw)
   })
 
-  it('an unknown token, or a host never placed, is a 401 as from the legacy director', async () => {
+  it('a host not held here is a paced retry, never a credential refusal, as from the legacy director', async () => {
     const d = director()
-    const unknown = { relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch }
-    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    const ask = { relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch }
+    const refusal = (await resolveRelayEndpoint(ask).catch((e: unknown) => e)) as Error
+    expect(refusal).toMatchObject({ status: 503, retryAfterMs: 15_000 })
+    expect(relayHostReachabilityForFailure(refusal)).toBe('connecting')
+    expect(relayCredentialRefused(refusal)).toBe(false)
+    const raw = await d.fetch(`${DIRECTOR_URL}/v1/resolve`, { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN }) })
+    expect(await raw.json()).toEqual({ error: 'host_unassigned' })
     await assign(d)
-    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    await pairPhone(d)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('an unknown token for a host held here is a 401', async () => {
+    const d = director()
+    await assign(d)
+    await expect(resolveRelayEndpoint({ relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch })).rejects.toMatchObject({ status: 401 })
   })
 })
 
