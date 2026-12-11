@@ -16,6 +16,13 @@ import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-
 
 type ResolvedTarget = { type: 'pane'; pane: TeamPane } | { type: 'window' }
 
+// One argument is a shell command. Several arguments are tmux's direct invocation form.
+function tmuxPaneCommand(positional: readonly string[]): string {
+  return process.platform !== 'win32' && positional.length > 1
+    ? buildShellCommandFromArgv(positional, 'posix')
+    : positional.join(' ')
+}
+
 export class ClaudeAgentTeamsTmuxDispatcher {
   async dispatch(
     team: AgentTeam,
@@ -116,7 +123,11 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team.nextPaneNumber += 1
     const splitTarget = resolveSplitTarget(team, targetPane, parsed.flags.has('-h'))
     const { direction } = splitTarget
-    const target = { direction, command: parsed.positional.join(' ') || undefined, fakePaneId }
+    const target = {
+      direction,
+      command: tmuxPaneCommand(parsed.positional) || undefined,
+      fakePaneId
+    }
     const pane = await splitTeammate(team, api, splitTarget.pane.handle, target, (split) => {
       const added: TeamPane = {
         fakePaneId,
@@ -149,11 +160,7 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     if (pane.fakePaneId === team.leaderPane) {
       throw new Error('refusing to respawn leader pane')
     }
-    // One argument is a shell command. Several arguments are tmux's direct invocation form.
-    const command =
-      process.platform !== 'win32' && parsed.positional.length > 1
-        ? buildShellCommandFromArgv(parsed.positional, 'posix')
-        : parsed.positional.join(' ')
+    const command = tmuxPaneCommand(parsed.positional)
     if (!command) {
       return ''
     }
