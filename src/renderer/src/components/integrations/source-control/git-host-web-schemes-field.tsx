@@ -16,12 +16,15 @@ export function GitHostWebSchemesField(): React.JSX.Element {
   const [draft, setDraft] = useState(() => formatGitHostWebSchemesText(schemes))
   const [saveFailed, setSaveFailed] = useState(false)
   const dirtyRef = useRef(false)
-  const editGenerationRef = useRef(0)
+  const draftRef = useRef(draft)
+  const saveSeqRef = useRef(0)
 
   // A completed save returns a fresh object; never clobber text typed after that save started.
   useEffect(() => {
     if (!dirtyRef.current) {
-      setDraft(formatGitHostWebSchemesText(schemes))
+      const text = formatGitHostWebSchemesText(schemes)
+      draftRef.current = text
+      setDraft(text)
     }
   }, [schemes])
 
@@ -32,11 +35,12 @@ export function GitHostWebSchemesField(): React.JSX.Element {
       return
     }
     const next = parseGitHostWebSchemesText(submitted)
-    const generation = editGenerationRef.current
+    const seq = ++saveSeqRef.current
     // Focus and blur without edits must not write; normalization-only edits just adopt the text.
     if (formatGitHostWebSchemesText(next) === persistedText) {
       dirtyRef.current = false
       setSaveFailed(false)
+      draftRef.current = persistedText
       setDraft(persistedText)
       return
     }
@@ -44,10 +48,13 @@ export function GitHostWebSchemesField(): React.JSX.Element {
     void updateSettingsOrThrow({ gitHostWebSchemes: next })
       .then(() => {
         setSaveFailed(false)
-        // Normalization can rewrite the text; adopt it unless the user kept typing.
-        if (editGenerationRef.current === generation) {
+        // Only the newest save may reconcile; a draft that still differs stays dirty so edits survive.
+        const savedText = formatGitHostWebSchemesText(next)
+        const current = formatGitHostWebSchemesText(parseGitHostWebSchemesText(draftRef.current))
+        if (saveSeqRef.current === seq && current === savedText) {
           dirtyRef.current = false
-          setDraft(formatGitHostWebSchemesText(next))
+          setDraft(savedText)
+          draftRef.current = savedText
         }
       })
       .catch(() => {
@@ -82,7 +89,7 @@ export function GitHostWebSchemesField(): React.JSX.Element {
         )}
         onChange={(event) => {
           dirtyRef.current = true
-          editGenerationRef.current += 1
+          draftRef.current = event.target.value
           setDraft(event.target.value)
         }}
         onFocus={() => {
