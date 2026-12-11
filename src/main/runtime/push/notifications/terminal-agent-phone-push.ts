@@ -141,22 +141,33 @@ export class TerminalAgentPhonePush {
       return
     }
     const { sshHostId } = agentPaneWorkspace(worktreeId, batch.connectionId)
-    this.hooklessNews.noteFacts({ paneKey, worktreeId, executionHostId: sshHostId }, batch.facts)
+    // A daemon-detected BEL arrives in its own batch after the title's, so seed the pane's live title here.
+    const terminalTitle = this.deps.readTerminalTitle(paneKey) ?? undefined
+    this.hooklessNews.noteFacts(
+      {
+        paneKey,
+        worktreeId,
+        executionHostId: sshHostId,
+        ...(terminalTitle ? { terminalTitle } : {})
+      },
+      batch.facts
+    )
   }
 
   /** A bell or a title-only finish: no hook row, so no hook detail, as the window sends it. */
   private hooklessPaneNews(
     source: PaneNews['source'],
-    { paneKey, worktreeId, executionHostId }: TerminalHooklessNewsItem,
+    { paneKey, worktreeId, executionHostId, terminalTitle: itemTitle }: TerminalHooklessNewsItem,
     terminalTitle?: string
   ): PaneNews {
+    const title = terminalTitle ?? itemTitle
     return {
       source,
       worktreeId,
       paneKey,
       workspaceExecutionHostId: executionHostId,
       labels: this.readLabels(worktreeId, paneKey),
-      ...(terminalTitle ? { terminalTitle } : {})
+      ...(title ? { terminalTitle: title } : {})
     }
   }
 
