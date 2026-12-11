@@ -71,8 +71,7 @@ it("switching transcripts in one view keeps each transcript's own place", () => 
   writeNativeChatViewMemory(TAB, 'new-rows:sub', {
     watching: true,
     left: null,
-    missed: subagentMissed,
-    arriving: true
+    missed: subagentMissed
   })
   const view = renderHook(
     ({ transcript }: { transcript: string }) =>
@@ -176,8 +175,6 @@ it('keeps the mark on the folded turn bar, and through a leave and return, until
   expect(view.result.current.marker).toBeUndefined()
 })
 
-// Why: the window takes the click that brings it back, so the reader who returns by pressing on the
-// conversation (to select text, say) acts on what is under the pointer; moving the view pulls it away.
 type ReturnProps = { slots: ReturnType<typeof turnSlots>; shown: boolean }
 
 function watchedTurn() {
@@ -192,71 +189,6 @@ function watchedTurn() {
     }
   )
 }
-
-function returnWithNewRow(pressedWhileAway: boolean) {
-  const view = watchedTurn()
-  focus.windowActive = false
-  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: true })
-  if (pressedWhileAway) {
-    act(() => view.result.current.readerActed())
-  }
-  focus.windowActive = true
-  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
-  return view
-}
-
-it('brings the marker into view when the reader comes back without pressing', () => {
-  const view = returnWithNewRow(false)
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
-})
-
-it('keeps the place of a reader whose press brought them back, and still marks the new rows', () => {
-  const view = returnWithNewRow(true)
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
-})
-
-// Why: a visual's frame reports its press by message, which can land after the arrival commits and
-// render only after the reveal's frame; the count taken with the arrival still sees it.
-it('counts a press that lands after the arrival commits, before that press renders', () => {
-  const view = returnWithNewRow(false)
-  const marker = view.result.current.marker
-  expect(marker?.actedSinceArrival()).toBe(false)
-  // Outside act: the press is counted now, and its render waits for React's scheduler.
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
-  try {
-    view.result.current.readerActed()
-    expect(view.result.current.marker).toMatchObject({ arriving: true })
-    expect(marker?.actedSinceArrival()).toBe(true)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('ends the arrival when the press lands just after the window gets focus back', () => {
-  const view = returnWithNewRow(false)
-  act(() => view.result.current.readerActed())
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
-})
-
-it('drops a pending arrival when the reader leaves again before it reveals', () => {
-  const view = returnWithNewRow(false)
-  focus.windowActive = false
-  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
-})
-
-// A press while the chat is still catching up is the reader at work, not a return; a later return
-// without a press still brings them to what they missed.
-it('lets a press while the chat is not current leave a later plain return revealing', () => {
-  const view = watchedTurn()
-  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
-  act(() => view.result.current.readerActed())
-  focus.windowActive = false
-  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: false })
-  focus.windowActive = true
-  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
-})
 
 // Why: a browser pane's webview takes document focus without a blur while the window stays active,
 // so a reader working beside the chat in Orca is still watching it.
@@ -274,7 +206,7 @@ it('keeps watching while focus sits in a browser pane in the same window, as row
   expect(view.result.current.marker).toBeUndefined()
 })
 
-it('marks and reveals what came while the OS window was inactive', () => {
+it('marks what came while the OS window was inactive', () => {
   const view = watchedTurn()
   focus.windowActive = false
   view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: true })
@@ -282,7 +214,7 @@ it('marks and reveals what came while the OS window was inactive', () => {
   expect(view.result.current.marker).toBeUndefined()
   focus.windowActive = true
   view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2' })
 })
 
 it('counts a hidden chat as away while the window stays active', () => {
@@ -290,11 +222,11 @@ it('counts a hidden chat as away while the window stays active', () => {
   view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: false })
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
-  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2' })
 })
 
 // Why: a chat shown again in an active window must not wait on main to count the reader present, or a
-// row arriving in that wait reads as missed and New moves a reader who was following the end.
+// row arriving in that wait reads as missed.
 it("keeps a chat shown again watched while main's answer is held, and still marks a real away", async () => {
   focus.mainRelay = true
   let report: (active: boolean) => void = () => {}
@@ -323,7 +255,7 @@ it("keeps a chat shown again watched while main's answer is held, and still mark
     view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
     act(() => report(true))
     view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
-    expect(view.result.current.marker).toMatchObject({ key: 'step-3', arriving: true })
+    expect(view.result.current.marker).toMatchObject({ key: 'step-3' })
   } finally {
     vi.unstubAllGlobals()
   }
