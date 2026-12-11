@@ -6,6 +6,9 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable
 } from '../../../../shared/runtime/bun-compiled-executable'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 
@@ -109,4 +112,26 @@ export function pluginWorkerEnv(): Record<string, string> {
     env.ORCA_CLI_COMMAND = cliCommand
   }
   return env
+}
+
+export function resolvePluginHostAotLaunch(): {
+  program: string
+  args: string[]
+  env: Record<string, string>
+  serialization: 'json' | 'advanced'
+} | null {
+  const desktopAotRuntime = isBunAotExecutable() ? null : resolveDesktopBunAotRuntimePath()
+  const program = isBunAotExecutable() ? process.execPath : desktopAotRuntime
+  if (!program) {
+    return null
+  }
+  const env = pluginWorkerEnv()
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  return {
+    program,
+    args: buildOrcaInternalChildArgs('plugin-host-entry'),
+    env,
+    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization: desktopAotRuntime ? 'json' : 'advanced'
+  }
 }

@@ -2704,7 +2704,12 @@
         "sshPlatformWithheld": "El host SSH aún no ha informado de su sistema operativo. Conéctate a él y vuelve a intentarlo.",
         "runtimePlatformWithheld": "El servidor de Orca aún no ha informado de su sistema operativo. Vuelve a conectarte y vuelve a intentarlo.",
         "runtimePlatformUpdate": "Este servidor de Orca no informa de su sistema operativo. Actualiza el servidor para iniciar agentes en él.",
-        "hostUnresolvedWithheld": "Orca aún no sabe qué host es el propietario de este espacio de trabajo."
+        "hostUnresolvedWithheld": "Orca aún no sabe qué host es el propietario de este espacio de trabajo.",
+        "relayedWslHostMachine": "el equipo donde se ejecuta el host WSL",
+        "relayedWslHostMachineOffline": "Orca no está conectado en {{machine}}. Vuelve a conectarte a Orca en ese equipo e inténtalo de nuevo.",
+        "relayedWslHostNeedsUpdate": "Actualiza Orca en este host WSL de {{machine}} para poder iniciar agentes en el host desde aquí.",
+        "relayedWslHostStopped": "Este host WSL está detenido. Inícialo en Orca en {{machine}} e inténtalo de nuevo.",
+        "relayedWslHostUnreachable": "Por ahora no es posible acceder a este host WSL desde {{machine}}. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "No se pudo verificar qué host es el propietario de este archivo. Vuelve a abrir el archivo e inténtalo de nuevo."
@@ -13045,6 +13050,7 @@
           "updaterNotStartedHelp": "Las actualizaciones remotas están desactivadas: Orca en este servidor no ha iniciado su actualizador. Reinicia Orca allí y vuelve a comprobarlo, o actualízalo en el servidor.",
           "headlessServeHelp": "Las actualizaciones remotas están desactivadas: este servidor ejecuta orca serve sin un supervisor de actualizaciones, así que no puede reiniciarse en una versión nueva. Actualiza Orca en el servidor y luego reinicia su servicio.",
           "systemPackageHelp": "Las actualizaciones remotas están desactivadas: Orca se instaló en este servidor con un paquete del sistema u otro instalador que debe actualizarlo. Actualízalo de la misma forma en que se instaló, por ejemplo con apt o dnf para un .deb o .rpm.",
+          "disabledByHostPolicyHelp": "Las actualizaciones remotas están desactivadas. El administrador de este servidor ha desactivado las actualizaciones de Orca.",
           "devBuildHelp": "Las actualizaciones remotas están desactivadas: este servidor ejecuta una compilación de desarrollo. Actualízala desde su copia del código fuente.",
           "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Orca en el servidor."
         },
@@ -20642,7 +20648,8 @@
         "requestedVersionUnavailable": "El actualizador del servidor no ofreció la versión Orca solicitada.",
         "updateUnavailable": "El servidor no informó una actualización disponible.",
         "downloadIncomplete": "La actualización del servidor no terminó de descargarse.",
-        "reconnectTimeout": "El servidor no se volvió a conectar en la versión actualizada."
+        "reconnectTimeout": "El servidor no se volvió a conectar en la versión actualizada.",
+        "serverPolicyBlocked": "La política del administrador de este servidor no permite esta actualización."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "El espacio de trabajo no está conectado a un host Orca remoto.",
@@ -26781,9 +26788,7 @@
       "changesIncomplete": "Algunos cambios no se pudieron comprobar por completo.",
       "detachingChildren": "Separando hijos...",
       "nestedChildrenCannotBeKept": "Las carpetas de espacios de trabajo hijos que están dentro de este espacio de trabajo deben moverse fuera de él para poder conservarlas.",
-      "childrenChanged": "Los espacios de trabajo hijos cambiaron. Revisa la lista de espacios de trabajo y vuelve a intentarlo.",
       "childrenChangedClearPreserve": "Los espacios de trabajo hijos cambiaron. Desmarca esta opción para revisar la eliminación.",
-      "detachFailed": "No se pudieron separar todos los espacios de trabajo hijos. El padre no se eliminó. {{error}}",
       "workspacesToReview": "Espacios de trabajo que revisar",
       "showDetails": "Mostrar detalles",
       "workspaceCount_one": "{{count}} espacio de trabajo",
@@ -28021,6 +28026,23 @@
       "inProjects": "En {{names}}",
       "skipOne": "Omitir {{name}}",
       "skipMany": "Omitir {{n}} proyectos"
+    },
+    "repair": {
+      "action": "Reparar",
+      "running": "Reparando…",
+      "startFirst": "Inicia el host WSL y vuelve a elegir «Reparar».",
+      "confirm": "La reparación hace que los enlaces de estos worktrees apunten a rutas de Linux antes del traslado. Hasta que el proyecto se mueva al host {{distro}}, Git para Windows y Orca en este equipo no podrán usarlos. Git para Windows podría depurar sus registros más adelante. Ahora no se elimina nada.",
+      "confirmAction": "Reparar para el traslado",
+      "gitTooOld": "Actualiza Git en {{distro}} a la versión 2.31 o posterior (la instalada es {{version}}) y vuelve a elegir «Reparar».",
+      "windowsGitTooOld": "Actualiza Git para Windows a la versión 2.31 o posterior (la instalada es {{version}}) y vuelve a elegir «Reparar».",
+      "blockedTitle": "La reparación no hizo ningún cambio",
+      "blockedMissing": "{{path}} (su carpeta ya no existe)",
+      "blockedOutOfReach": "{{path}} (esta instalación de Git no puede acceder a la ruta)",
+      "blockedOtherRepo": "{{path}} (su carpeta contiene ahora un worktree de otro repositorio)",
+      "blockedWindowsGit": "Todos los worktrees deben poder repararse. Estos no se pueden reparar: {{list}}. Si falta la carpeta de uno de ellos, ejecuta git worktree remove --force seguido de su ruta en el proyecto con Git para Windows. Para los demás, consulta allí la salida de git worktree list. Luego vuelve a elegir «Reparar».",
+      "blockedWslGit": "Todos los worktrees deben poder repararse. Estos no se pueden reparar: {{list}}. Si falta la carpeta de uno de ellos, ejecuta git worktree remove --force seguido de su ruta en el proyecto desde WSL. Para los demás, consulta allí la salida de git worktree list. Luego vuelve a elegir «Reparar».",
+      "done": "Se repararon los enlaces de los worktrees.",
+      "failed": "Orca no pudo reparar estos worktrees. No se eliminó nada. Revísalos con git worktree list e inténtalo de nuevo."
     },
     "title": "Mover proyectos al host {{distro}}",
     "loading": "Comprobando los proyectos de {{distro}}…",

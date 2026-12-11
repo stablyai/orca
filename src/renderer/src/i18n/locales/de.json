@@ -3421,7 +3421,12 @@
         "sshPlatformWithheld": "Der SSH-Host hat sein Betriebssystem noch nicht gemeldet. Verbinde dich mit ihm und versuche es erneut.",
         "runtimePlatformWithheld": "Der Orca-Server hat sein Betriebssystem noch nicht gemeldet. Verbinde dich erneut mit ihm und versuche es noch einmal.",
         "runtimePlatformUpdate": "Dieser Orca-Server meldet sein Betriebssystem nicht. Aktualisiere den Server, um darauf Agenten zu starten.",
-        "hostUnresolvedWithheld": "Orca kann noch nicht feststellen, welchem Host dieser Arbeitsbereich gehört."
+        "hostUnresolvedWithheld": "Orca kann noch nicht feststellen, welchem Host dieser Arbeitsbereich gehört.",
+        "relayedWslHostMachine": "der Computer, auf dem dieser WSL-Host läuft",
+        "relayedWslHostMachineOffline": "Orca ist nicht verbunden ({{machine}}). Stelle die Verbindung zu Orca auf dem genannten Computer wieder her und versuche es erneut.",
+        "relayedWslHostNeedsUpdate": "Aktualisiere Orca auf diesem WSL-Host ({{machine}}), damit du von hier aus Agenten darauf starten kannst.",
+        "relayedWslHostStopped": "Dieser WSL-Host ist angehalten. Starte ihn in Orca auf dem zugehörigen Computer ({{machine}}) und versuche es erneut.",
+        "relayedWslHostUnreachable": "Dieser WSL-Host ist von seinem Computer ({{machine}}) aus derzeit nicht erreichbar. Falls er angehalten ist, starte ihn in der Orca-App auf diesem Computer ({{machine}}) und versuche es erneut."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Es konnte nicht geprüft werden, welchem Host diese Datei gehört. Öffne die Datei erneut und versuche es noch einmal."
@@ -13617,6 +13622,7 @@
           "updaterNotStartedHelp": "Remote-Updates sind aus: Orca auf diesem Server hat seinen Updater nicht gestartet. Starte Orca dort neu und prüfe erneut, oder aktualisiere es auf dem Server.",
           "headlessServeHelp": "Remote-Updates sind aus: Dieser Server führt orca serve ohne Update-Supervisor aus und kann sich daher nicht selbst in einer neuen Version neu starten. Aktualisiere Orca auf dem Server und starte dann den Dienst neu.",
           "systemPackageHelp": "Remote-Updates sind aus: Orca wurde auf diesem Server über ein Systempaket oder einen anderen Installer installiert, der es auch aktualisieren muss. Aktualisiere es auf demselben Weg, zum Beispiel mit apt oder dnf bei einem .deb- oder .rpm-Paket.",
+          "disabledByHostPolicyHelp": "Remote-Updates sind deaktiviert. Der Administrator dieses Servers hat Orca-Updates ausgeschaltet.",
           "devBuildHelp": "Remote-Updates sind aus: Dieser Server führt einen Entwicklungs-Build aus. Aktualisiere ihn über seinen Quellcode-Checkout.",
           "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren."
         },
@@ -21099,7 +21105,8 @@
         "requestedVersionUnavailable": "Das Server-Updateprogramm hat die angeforderte Orca-Version nicht angeboten.",
         "updateUnavailable": "Der Server hat kein verfügbares Update gemeldet.",
         "downloadIncomplete": "Das Server-Update wurde nicht vollständig heruntergeladen.",
-        "reconnectTimeout": "Der Server hat sich nicht mit der aktualisierten Version wieder verbunden."
+        "reconnectTimeout": "Der Server hat sich nicht mit der aktualisierten Version wieder verbunden.",
+        "serverPolicyBlocked": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Der Arbeitsbereich ist nicht mit einem entfernten Orca-Host verbunden.",
@@ -26265,9 +26272,7 @@
       "changesIncomplete": "Einige Änderungen konnten nicht vollständig geprüft werden.",
       "detachingChildren": "Untergeordnete Arbeitsbereiche werden gelöst…",
       "nestedChildrenCannotBeKept": "Ordner untergeordneter Arbeitsbereiche innerhalb dieses Arbeitsbereichs müssen nach außen verschoben werden, bevor sie behalten werden können.",
-      "childrenChanged": "Untergeordnete Arbeitsbereiche haben sich geändert. Prüfe die Liste der Arbeitsbereiche und versuche es erneut.",
       "childrenChangedClearPreserve": "Untergeordnete Arbeitsbereiche haben sich geändert. Entferne diese Option, um das Löschen zu prüfen.",
-      "detachFailed": "Nicht alle untergeordneten Arbeitsbereiche konnten gelöst werden. Der übergeordnete wurde nicht gelöscht. {{error}}",
       "workspacesToReview": "Zu prüfende Arbeitsbereiche",
       "showDetails": "Details anzeigen",
       "workspaceCount_one": "{{count}} Arbeitsbereich",
@@ -26815,6 +26820,23 @@
       "inProjects": "In {{names}}",
       "skipOne": "{{name}} überspringen",
       "skipMany": "{{n}} Projekte überspringen"
+    },
+    "repair": {
+      "action": "Reparieren",
+      "running": "Wird repariert …",
+      "startFirst": "Starte den WSL-Host und wähle dann erneut „Reparieren“.",
+      "confirm": "Die Reparatur stellt die Links dieser Worktrees schon vor dem Verschieben auf Linux-Pfade um. Bis das Projekt auf den {{distro}}-Host verschoben ist, können Git for Windows und Orca auf diesem Computer die Worktrees nicht verwenden. Git for Windows kann ihre Einträge später bereinigen. Jetzt wird nichts gelöscht.",
+      "confirmAction": "Für das Verschieben reparieren",
+      "gitTooOld": "Aktualisiere Git in {{distro}} auf Version 2.31 oder neuer (installiert ist {{version}}) und wähle dann erneut „Reparieren“.",
+      "windowsGitTooOld": "Aktualisiere Git for Windows auf Version 2.31 oder neuer (installiert ist {{version}}) und wähle dann erneut „Reparieren“.",
+      "blockedTitle": "Bei der Reparatur wurde nichts geändert",
+      "blockedMissing": "{{path}} (der Ordner fehlt)",
+      "blockedOutOfReach": "{{path}} (diese Git-Installation kann den Pfad nicht erreichen)",
+      "blockedOtherRepo": "{{path}} (im Ordner liegt jetzt ein Worktree eines anderen Repositorys)",
+      "blockedWindowsGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt mit Git for Windows git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
+      "blockedWslGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt aus WSL heraus git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
+      "done": "Worktree-Links repariert.",
+      "failed": "Orca konnte diese Worktrees nicht reparieren. Es wurde nichts gelöscht. Prüfe sie mit git worktree list und versuche es erneut."
     },
     "title": "Projekte auf den {{distro}}-Host verschieben",
     "loading": "Projekte in {{distro}} werden geprüft…",
