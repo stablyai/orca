@@ -360,3 +360,27 @@ it('keeps a running update’s result when an out-of-order list briefly reverts 
     error: 'Fixture download unavailable'
   })
 })
+
+it('keeps a queued server’s row and result when a list reverts its pairing while others update', async () => {
+  const { state, publish, list, call } = setup()
+  const ids = ['fixture-host-a', 'fixture-host-b', 'fixture-host-c']
+  const servers = (pairingRevision: number) =>
+    ids.map((id) => publicRuntimeEnvironment({ id, pairingRevision }))
+  list.mockResolvedValue(servers(2))
+  publish(servers(2))
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    expect(state().remoteServerUpdates.get(ids[2])?.phase).toBe('queued')
+    publish(servers(1))
+    publish(servers(2))
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates(ids, check)
+  for (const id of ids) {
+    expect(state().remoteServerUpdates.get(id)).toMatchObject({
+      phase: 'failed',
+      error: 'Fixture download unavailable'
+    })
+  }
+})

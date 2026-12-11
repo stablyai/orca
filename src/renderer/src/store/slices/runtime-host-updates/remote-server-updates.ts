@@ -218,32 +218,32 @@ const createSlice = (
       remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
       remoteServerUpdatesRunning: true
     }))
+    // Every row the batch owns, queued or finished, not just the ones running right now.
+    for (const entry of entries) {
+      const pinned = pairings.get(entry.environmentId)
+      if (pinned !== undefined) {
+        inFlight.batchPairings.set(entry.environmentId, pinned)
+      }
+    }
     try {
       await runRemoteServerUpdateBatch(
         entries,
         MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
         async (entry) => {
           let shown = queued.get(entry.environmentId)!
-          const pinned = pairings.get(entry.environmentId)
-          if (pinned !== undefined) {
-            inFlight.batchPairings.set(entry.environmentId, pinned)
-          }
-          try {
-            await runRemoteServerUpdate(
-              entry,
-              createTransport(pairings),
-              (progress) => {
-                replaceOwnEntry(get, set, shown, progress)
-                shown = progress
-              },
-              checkOptions ? { checkOptions } : undefined
-            )
-          } finally {
-            inFlight.batchPairings.delete(entry.environmentId)
-          }
+          await runRemoteServerUpdate(
+            entry,
+            createTransport(pairings),
+            (progress) => {
+              replaceOwnEntry(get, set, shown, progress)
+              shown = progress
+            },
+            checkOptions ? { checkOptions } : undefined
+          )
         }
       )
     } finally {
+      inFlight.batchPairings.clear()
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
       runOwedRecheck(get, set)
     }
@@ -288,7 +288,9 @@ const createSlice = (
     void Promise.resolve()
       .then(async () => {
         const owned = restarted.filter(([, own]) => ownsEntry(get, own)())
-        const clientVersion = owned.length > 0 ? window.api.updater.getVersion() : undefined
+        // Async, so a synchronous throw also rejects into each row's catch.
+        const clientVersion =
+          owned.length > 0 ? (async () => window.api.updater.getVersion())() : undefined
         await Promise.all(
           owned.map(async ([environment, own]) => {
             let next: RemoteServerUpdateEntry
