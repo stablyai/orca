@@ -11,6 +11,7 @@ export type SessionIdLookupAgent =
   | 'grok'
   | 'grok-agent-host'
   | 'omp'
+  | 'trae'
 
 export type SessionFileIdLayout = {
   fileMatchesId: (path: string, sessionId: string) => boolean
@@ -61,5 +62,12 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
     },
     // Prune subagent artifact directories: their suffix can match the parent ID and steal its transcript.
     directoryPredicate: isOmpConversationDirectory
+  },
+  trae: {
+    // TRAE CLI reuses the Codex rollout store and file naming.
+    fileMatchesId: (path, id) => {
+      const name = stem(path)
+      return name === id || name.endsWith(`-${id}`)
+    }
   }
 }

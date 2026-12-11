@@ -29,6 +29,7 @@ export const BOT_AGENTS = [
   'cline',
   'devin',
   'codebuddy',
+  'trae',
   'dsh',
   'qoder-cn'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]

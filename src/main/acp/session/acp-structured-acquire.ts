@@ -199,6 +199,7 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       attaching,
       now,
+      historyProjection: spec.dialect.historyProjection,
       onReplayOverflow: () =>
         logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
           scope: 'acp-history-catch-up',

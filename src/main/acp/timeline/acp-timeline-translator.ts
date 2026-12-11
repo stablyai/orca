@@ -30,19 +30,10 @@ import { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpTurnFailures } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
-import type { AcpTextDrop } from './acp-turn-messages'
+import type { AcpTimelineTranslatorOptions } from './acp-timeline-translator-options'
+export type { AcpTimelineTranslatorOptions } from './acp-timeline-translator-options'
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
-
-export type AcpTimelineTranslatorOptions = {
-  sessionId: string
-  dialect?: AcpDialect
-  agentName?: string
-  onTextDropped?: (drop: AcpTextDrop) => void
-  /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
-   *  replay rewrites the rows it saved. */
-  numbersMessages?: boolean
-}
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
 export class AcpTimelineTranslator {
@@ -211,7 +202,10 @@ export class AcpTimelineTranslator {
       return []
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-    const read = method === 'session/update' ? readAcpSessionEvent(params) : null
+    const messageNamespace = this.dialect.processScopedMessageIds
+      ? this.options.messageIdNamespace
+      : undefined
+    const read = method === 'session/update' ? readAcpSessionEvent(params, messageNamespace) : null
     const standard = read?.kind === 'known' ? read.notification : undefined
     const update = standard?.update
     const markedReplay =

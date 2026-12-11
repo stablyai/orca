@@ -184,7 +184,12 @@ export async function readAcpHistoryJournal(
     )
     const adoptedKeys = new Map(
       candidates.flatMap(({ source }) =>
-        acpAdoptedRecordIds(source.messageIds).map(
+        acpAdoptedRecordIds(
+          source.messageIds,
+          scope.agent,
+          scope.providerSessionId,
+          source.turn
+        ).map(
           (recordId) =>
             [
               agentJournalItemKey({

@@ -6,7 +6,7 @@ import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner
 import { codexHistorySources, codexPhysicalRolloutId } from './codex-rollout-history-source'
 import { readCodexRolloutBytes } from './codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../transcript-streaming/transcript-stream-lines'
-import { isCodexVisibleHistoryRecord } from '../../transcript-decoding/transcript-line-decoders-codex'
+import { isCodexVisibleHistoryRecord } from '../../transcript-decoding/transcript-codex-history-visibility'
 import { transcriptFallbackId } from '../../transcript-streaming/transcript-fallback-id'
 
 type HistoryPosition = {

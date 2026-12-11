@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             adopt: structuredAgentSessionAdoptAttach({
               definition,
               handleNamesTranscript: transcriptImport!.handleNamesTranscript,
-              ...(input.agent === 'codex'
+              ...(input.agent === 'codex' || input.agent === 'trae'
                 ? {
                     conversationStore:
                       transcriptImport!.conversationStore({
