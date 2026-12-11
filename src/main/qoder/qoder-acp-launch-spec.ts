@@ -3,6 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { QODER_ACP_DIALECT } from '../acp/acp-dialects/qoder-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
+import { QODER_TRANSCRIPT_IMPORT } from './qoder-transcript-import'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
@@ -47,6 +48,6 @@ export const QODER_LAUNCH_SPEC: AcpLaunchSpec = {
   instructions: deliverAppendSystemPromptFileInstructions,
   compaction: true,
   compactionInstructions: true,
-  transcriptImport: null,
+  transcriptImport: QODER_TRANSCRIPT_IMPORT,
   sessionHistory: QODER_SESSION_HISTORY
 }

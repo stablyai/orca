@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_QODER_RESUME_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
@@ -187,6 +188,24 @@ it('refuses Copilot resume on a v1.4.287 host while keeping Claude and Codex ava
     STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY
   ]
   expect(resumeInChat([pairedFolder], 'copilot')).toEqual({
+    available: true,
+    workspaceId: FOLDER_KEY
+  })
+})
+
+it('refuses Qoder resume until the host advertises qoder-resume', () => {
+  hostCapabilities.current = [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY]
+  expect(resumeInChat([pairedFolder], 'qoder')).toEqual({ available: false, reason: 'workspace' })
+  expect(resumeInChat([pairedFolder], 'claude')).toEqual({
+    available: true,
+    workspaceId: FOLDER_KEY
+  })
+
+  hostCapabilities.current = [
+    STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
+    STRUCTURED_AGENT_SESSION_QODER_RESUME_RUNTIME_CAPABILITY
+  ]
+  expect(resumeInChat([pairedFolder], 'qoder')).toEqual({
     available: true,
     workspaceId: FOLDER_KEY
   })
