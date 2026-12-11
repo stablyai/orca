@@ -73,6 +73,14 @@ export function resolveEnvironmentHermesSkillsRoot(
   return hermesHome ? join(hermesHome, 'skills') : null
 }
 
+/** rig reads `$RIG_HOME/skills` (default `~/.rig/skills`) besides the canonical `.agents/skills`. */
+export function resolveEnvironmentRigSkillsRoot(
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  const rigHome = normalizedRoot(env.RIG_HOME)
+  return rigHome ? join(rigHome, 'skills') : null
+}
+
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
   return join(resolveDefaultHermesHome(input), 'skills')
 }

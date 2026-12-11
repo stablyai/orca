@@ -21,7 +21,8 @@ import { stablePathId } from './skill-discovery-classification'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHermesSkillsRoot,
-  resolveEnvironmentSkillProviderRoots
+  resolveEnvironmentSkillProviderRoots,
+  resolveEnvironmentRigSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
 export type SkillScanRoot = Omit<SkillDiscoverySource, 'exists' | 'skippedReason'>
@@ -128,7 +129,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
-  ['omp', '.omp', ['agent-skills']]
+  ['omp', '.omp', ['agent-skills']],
+  ['rig', '.rig', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -152,6 +154,9 @@ export function buildSkillDiscoverySources(
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHermesSkillsRoot() ?? resolveDefaultHermesSkillsRoot({ homeDir: home }))
+  const rigSkillsRoot =
+    (args.pathApi ? null : resolveEnvironmentRigSkillsRoot()) ??
+    pathApi.join(home, '.rig', 'skills')
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -193,6 +198,7 @@ export function buildSkillDiscoverySources(
       )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
+    source('home-rig', 'Rig home', rigSkillsRoot, 'home', ['agent-skills'], 'rig'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(
       'home-cursor-builtin',

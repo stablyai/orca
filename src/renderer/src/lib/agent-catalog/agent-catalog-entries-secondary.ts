@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'rig',
+      label: translate('auto.lib.agent.catalog.rig_label', 'Rig'),
+      cmd: 'rig',
+      homepageUrl: 'https://github.com/0xPlaygrounds/rig'
     }
   ]
 }
