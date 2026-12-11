@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import * as z from 'zod'
 import { MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
+import type { HostStatusGates } from '../../transport/connection/host-status-gates'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -28,8 +29,8 @@ type Translate = ReturnType<typeof useMobileTranslation>
 export type ProjectRemovalTarget = {
   hostName: string
   desktopName: string
-  /** A server row's own capabilities; null for the desktop's own rows. */
-  serverCapabilities: readonly string[] | null
+  /** A server row's own status gates; null for the desktop's own rows. */
+  serverGates: HostStatusGates | null
 }
 
 /** Desktop's Remove project for a phone row's project: Orca forgets it on that host; files stay on disk. */
@@ -52,15 +53,19 @@ export function useHostProjectRemoval(args: {
   const removeProject = useCallback(
     async (row: Worktree, target: ProjectRemovalTarget, t: Translate) => {
       // The desktop admits the phone's call, and a relayed server checks it again against its own list.
+      const { serverGates } = target
+      // An unread or unreadable server status is unknown, not outdated: it reads as unreachable below.
+      const serverKnown =
+        serverGates === null || (serverGates.statusReadable && !serverGates.statusPending)
       const serverAdmits =
-        target.serverCapabilities?.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY) ?? true
+        serverGates?.hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY) ?? true
       const outdatedHost = !desktopAdmits
         ? target.desktopName
-        : !serverAdmits
+        : serverKnown && !serverAdmits
           ? target.hostName
           : null
       const rowClient = clientForRow(row)
-      if (outdatedHost !== null || !rowClient) {
+      if (outdatedHost !== null || !serverKnown || !rowClient) {
         triggerError()
         setActionError(
           outdatedHost !== null

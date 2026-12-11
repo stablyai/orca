@@ -7,11 +7,13 @@ import { hostScreenStylesSheet } from '../host-screen-styles'
 export function ProjectRemoveConfirmSheet(props: {
   projectName: string
   hostName: string
+  /** The server's capabilities are still being read, so whether it can remove is not known yet. */
+  waiting?: boolean
   onCancel: () => void
   onRemove: () => void
 }) {
   const styles = useThemedStyles(hostScreenStylesSheet)
-  const { projectName, hostName, onCancel, onRemove } = props
+  const { projectName, hostName, waiting = false, onCancel, onRemove } = props
   const t = useMobileTranslation()
   return (
     <View>
@@ -48,8 +50,12 @@ export function ProjectRemoveConfirmSheet(props: {
           style={({ pressed }) => [
             styles.confirmBtn,
             styles.confirmBtnDestructive,
-            pressed && styles.confirmBtnPressed
+            pressed && styles.confirmBtnPressed,
+            waiting && styles.confirmBtnDisabled
           ]}
+          disabled={waiting}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: waiting }}
           onPress={onRemove}
         >
           <Text style={styles.confirmBtnDestructiveText}>{t('common.remove', 'Remove')}</Text>
