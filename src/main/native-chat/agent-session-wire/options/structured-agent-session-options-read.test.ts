@@ -8,6 +8,7 @@ import { parseAgyModelListing } from '../../../antigravity/antigravity-model-lis
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   applyStructuredAgentSessionOptions,
+  commitStructuredAgentSessionOptionValues,
   createStructuredAgentSessionOptionState,
   type StructuredAgentSessionOptionState
 } from '../../../../shared/agent-session/options/structured-agent-session-options'
@@ -18,7 +19,6 @@ import {
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { createStructuredSessionSelectionController } from '../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import { createStructuredAgentSessionOptionsWriteOwner } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
-import { commitStructuredAgentSessionOptionValues } from '../../../../shared/agent-session/options/structured-agent-session-options'
 import { cloneStructuredAgentSessionOptionRecord } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
