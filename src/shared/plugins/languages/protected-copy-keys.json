@@ -751,6 +751,7 @@
     "bots.access.confirmWarning",
     "bots.access.place",
     "bots.access.reachDiscord",
+    "bots.access.reachLark",
     "bots.access.reachSlack",
     "bots.access.reachTelegram",
     "bots.access.reject",

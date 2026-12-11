@@ -2130,7 +2130,8 @@
         "notInstalled": "Not installed"
       },
       "noDiscordBots": "No bots on Discord yet",
-      "noTelegramBots": "No bots on Telegram yet"
+      "noTelegramBots": "No bots on Telegram yet",
+      "noLarkBots": "No bots on Feishu / Lark yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -30287,7 +30288,8 @@
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
-      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages."
+      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -30678,6 +30680,7 @@
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -32263,7 +32266,8 @@
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
-        "telegram": "Groups, topics, and direct messages"
+        "telegram": "Groups, topics, and direct messages",
+        "lark": "Groups, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -33507,7 +33511,8 @@
       },
       "service": {
         "feishu": "Feishu",
-        "lark": "Lark"
+        "lark": "Lark",
+        "combined": "Feishu / Lark"
       },
       "manual": {
         "devConsole": "Open {{service}} Developer Console",
@@ -33522,7 +33527,8 @@
         "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
-        "appIdPlaceholder": "cli_…"
+        "appIdPlaceholder": "cli_…",
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app."
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
@@ -33548,6 +33554,35 @@
         "generic": "Could not connect to {{service}}. Try again or set up manually.",
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
         "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
+      },
+      "whoCanAsk": {
+        "searchIn": "Search people in {{org}}",
+        "peopleIn": "People in {{org}}",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
+        "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
+        "notYet": "Reconnect {{service}} to add people from {{org}}.",
+        "loadFailed": "Could not load people from {{service}}. Try again."
+      },
+      "connection": {
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{name}} from {{place}}?",
+        "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
+        "removeConfirm": "Remove",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "pendingAdmin": "Pending admin approval",
+        "pendingAdminDetail": "An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.",
+        "appSettings": "{{service}} app settings",
+        "exportDiagnostics": "Export diagnostics",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{name}}",
+        "disconnected": "Disconnected",
+        "pairingNeeded": "Pairing needed",
+        "checkFailed": "Could not check {{service}} approval status.",
+        "diagnosticsFailed": "Could not export {{service}} diagnostics.",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
+        "removeFailed": "Could not remove {{service}}. Try again."
       }
     }
   },
