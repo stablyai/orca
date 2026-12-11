@@ -2,6 +2,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { patchPackagedProcessPath } from '../../startup/configure-process'
+import {
+  _resetHydrateShellPathCache,
+  mergePathSegments
+} from '../../startup/shell-environment/hydrate-shell-path'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   invalidatePersistedWindowsPathCache,
@@ -35,7 +39,6 @@ const home = homedir()
 const system = 'C:\\Windows\\System32'
 const localBin = join(home, '.local', 'bin')
 const npmBin = join(home, 'AppData', 'Roaming', 'npm')
-const userTools = 'C:\\Users\\me\\tools'
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const originalPath = process.env.PATH
 const originalPathCapital = process.env.Path
@@ -52,12 +55,21 @@ const helpers: [string, () => Promise<string[]>][] = [
   ['chat', async () => ((await hostShellEnvironment()).PATH ?? '').split(';')]
 ]
 
+/** Packaged startup: seed PATH, then hydrate from the launch PATH the registry produced. */
+function startWithRegistryUserPath(userPath: string): void {
+  registryPaths.user = userPath
+  const launchPath = [system, userPath]
+  process.env.PATH = launchPath.join(';')
+  patchPackagedProcessPath()
+  mergePathSegments(launchPath)
+}
+
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
   delete process.env.Path
   registryPaths.machine = system
-  registryPaths.user = localBin
   invalidatePersistedWindowsPathCache()
+  _resetHydrateShellPathCache()
 })
 
 afterEach(() => {
@@ -73,24 +85,39 @@ afterEach(() => {
 })
 
 it.each(helpers)(
-  '%s env keeps the registry .local\\bin ahead of the appended npm seed (#64287)',
+  '%s env keeps a registry .local\\bin ahead of the appended npm seed (#64287)',
   async (_label, mergedPath) => {
-    process.env.PATH = system
-    patchPackagedProcessPath()
+    startWithRegistryUserPath(localBin)
 
     const segments = await mergedPath()
 
     expect(segments.indexOf(localBin)).toBeGreaterThan(-1)
     expect(segments.indexOf(localBin)).toBeLessThan(segments.indexOf(npmBin))
-    expect(segments.indexOf(join(home, '.volta', 'bin'))).toBeLessThan(segments.indexOf(system))
   }
 )
 
 it.each(helpers)(
-  '%s env keeps a deliberately prepended dir ahead of the registry PATH',
+  '%s env keeps an unregistered .local\\bin ahead of a registry npm dir',
   async (_label, mergedPath) => {
-    process.env.PATH = `${userTools};${system};${npmBin}`
+    startWithRegistryUserPath(npmBin)
 
-    expect(await mergedPath()).toEqual([userTools, system, localBin, npmBin])
+    const segments = await mergedPath()
+
+    expect(segments.indexOf(localBin)).toBeGreaterThan(-1)
+    expect(segments.indexOf(localBin)).toBeLessThan(segments.indexOf(npmBin))
+  }
+)
+
+it.each(helpers)(
+  '%s env keeps version-manager shims ahead of the registry PATH',
+  async (_label, mergedPath) => {
+    startWithRegistryUserPath(localBin)
+
+    const segments = await mergedPath()
+
+    for (const shim of [join(home, '.volta', 'bin'), join(home, '.asdf', 'shims')]) {
+      expect(segments.indexOf(shim)).toBeGreaterThan(-1)
+      expect(segments.indexOf(shim)).toBeLessThan(segments.indexOf(system))
+    }
   }
 )

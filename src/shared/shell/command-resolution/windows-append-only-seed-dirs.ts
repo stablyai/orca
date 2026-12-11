@@ -11,10 +11,15 @@ export function getWindowsPackageManagerBinDirectories(homePath: string): string
 
 /** Windows seeds that only backfill: leading PATH would let fnm default shadow an inherited Node,
  *  or a stale npm/pnpm/Yarn CLI shadow a native install already on PATH (#64287). */
+export function getWindowsAppendOnlySeedDirectories(homePath: string): string[] {
+  return [
+    ...getFnmPathSeedDirectories('win32', homePath),
+    ...getWindowsPackageManagerBinDirectories(homePath)
+  ]
+}
+
 export function isWindowsAppendOnlySeedDir(path: string, homePath: string): boolean {
   return (
-    process.platform === 'win32' &&
-    (getFnmPathSeedDirectories('win32', homePath).includes(path) ||
-      getWindowsPackageManagerBinDirectories(homePath).includes(path))
+    process.platform === 'win32' && getWindowsAppendOnlySeedDirectories(homePath).includes(path)
   )
 }

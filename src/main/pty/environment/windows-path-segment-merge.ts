@@ -1,7 +1,9 @@
+import { homedir } from 'node:os'
 import {
   expandWindowsEnvironmentVariables,
   expandWindowsPathEnvironmentVariables
 } from '../../../shared/shell/launch/windows-environment-expansion'
+import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 
 export function resolvePathEnvKey(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
@@ -69,22 +71,23 @@ export function mergeWindowsPathSegments(
     return
   }
 
-  const persistedKeys = new Set(persistedSegments.map(normalizeSegmentKey))
-  // Why: keep launch-time and Orca-injected entries that have no persisted position, on the side
-  // of the user PATH they were added on, so append-only seeds never outrank it (#64287).
-  const leading: string[] = []
-  const trailing: string[] = []
-  let pastUserPath = false
-  for (const segment of currentSegments) {
-    if (persistedKeys.has(normalizeSegmentKey(segment))) {
-      pastUserPath = true
-    } else if (pastUserPath) {
-      trailing.push(segment)
-    } else {
-      leading.push(segment)
-    }
-  }
-  const merged = dedupeSegments([...leading, ...persistedSegments, ...trailing]).join(pathDelimiter)
+  const persisted = dedupeSegments(persistedSegments)
+  const persistedKeys = new Set(persisted.map(normalizeSegmentKey))
+  // Why: keep launch-time and Orca-injected entries that have no persisted position.
+  const injected = dedupeSegments(
+    currentSegments.filter((segment) => !persistedKeys.has(normalizeSegmentKey(segment)))
+  )
+  // Why: append-only seeds must not outrank the user PATH on re-merge either (#64287).
+  const appendOnlyKeys = new Set(
+    getWindowsAppendOnlySeedDirectories(homedir()).map(normalizeSegmentKey)
+  )
+  const isAppendOnly = (segment: string): boolean =>
+    appendOnlyKeys.has(normalizeSegmentKey(segment))
+  const merged = [
+    ...injected.filter((segment) => !isAppendOnly(segment)),
+    ...persisted,
+    ...injected.filter(isAppendOnly)
+  ].join(pathDelimiter)
 
   if (merged !== currentPath) {
     env[pathKey] = merged
