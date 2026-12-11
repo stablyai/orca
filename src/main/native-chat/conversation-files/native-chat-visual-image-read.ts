@@ -20,7 +20,10 @@ import {
   isDescendantOrEqualExact,
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { readLocalFilePrefix } from '../../filesystem/local-file-io/local-regular-file-read'
+import {
+  readLocalFilePrefix,
+  readFileHandleBytes
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from './native-chat-visual-file-read'
@@ -106,19 +109,6 @@ async function authorizedPath(
   return resolveLocalFileRequestPath(path, { kind: 'chat-image' }, store)
 }
 
-async function readWindow(handle: FileHandle, offset: number, length: number): Promise<Buffer> {
-  const buffer = Buffer.alloc(length)
-  let filled = 0
-  while (filled < length) {
-    const { bytesRead } = await handle.read(buffer, filled, length - filled, offset + filled)
-    if (bytesRead === 0) {
-      break
-    }
-    filled += bytesRead
-  }
-  return buffer.subarray(0, filled)
-}
-
 type ImageReadArgs = {
   folder: string
   src: string
@@ -169,7 +159,7 @@ async function readOpened(
       throw new ImageRefusal('not_found')
     }
     const length = Math.min(size - offset, args.windowBytes ?? Infinity)
-    const bytes = await readWindow(handle, offset, length)
+    const bytes = await readFileHandleBytes(handle, offset, length)
     if ((await fileRevision(handle)).revision === revision) {
       return {
         ok: true,

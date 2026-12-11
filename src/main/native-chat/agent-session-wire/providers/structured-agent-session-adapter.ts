@@ -1,3 +1,4 @@
+import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionMcpOperation,
@@ -190,6 +191,15 @@ export type StructuredAgentSessionSetOptionInput = {
   signal?: AbortSignal
 }
 
+export type StructuredAgentSessionMcpApps = {
+  callTool(
+    sessionId: string,
+    /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
+    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+  ): Promise<McpAppToolResult>
+  readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
+}
+
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
@@ -197,6 +207,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     record: AgentSessionRecord,
     operation: AgentSessionMcpOperation
   ): Promise<AgentSessionMcpResult>
+  /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
+  mcpApps?: StructuredAgentSessionMcpApps
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {
@@ -306,6 +318,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     response: AgentSessionPromptResponse
     fence: number
     commit: () => Promise<void>
+    /** Called once Orca handed a reply to the agent's input, with the items whose answers it
+     *  carried; a write that fails after that is not seen here. */
+    handedOff?: (itemIds: readonly string[]) => void
   }): Promise<void>
   setOption(
     input: StructuredAgentSessionSetOptionInput

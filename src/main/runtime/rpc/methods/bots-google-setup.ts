@@ -15,10 +15,7 @@ import { hostGoogleBotState } from '../../../bots/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import {
-  rewriteGoogleSetupWaitingCard,
-  writeGoogleSetupCards
-} from '../../../google/google-setup-chat-cards'
+import { writeGoogleSetupCards } from '../../../google/google-setup-chat-cards'
 import {
   googleSetupRuns,
   type GoogleSetupActor,
@@ -45,6 +42,8 @@ import {
   applied,
   hostGoogle,
   keyMissing,
+  ownerCardOnRefusal,
+  OwnerCardRefusedError,
   refuseClientDoneWithoutKey,
   refuseUnfinishedDone,
   requireUnchangedRun
@@ -237,23 +236,23 @@ export const GOOGLE_SETUP_METHODS = [
       }
       if (actor === 'bot') {
         const checked = googleSetupRuns().get(botId)
-        try {
+        await ownerCardOnRefusal(context.runtime, botId, async () => {
           if (params.change.action === 'done') {
             await refuseUnfinishedDone(checked)
           }
           await refuseClientDoneWithoutKey(botId, checked, params.change)
-        } catch (error) {
-          // Refused for want of the owner: their card goes back to the bottom of the chat.
-          const run = googleSetupRuns().get(botId)
-          if (run) {
-            rewriteGoogleSetupWaitingCard(chatOf(context.runtime, botId), run)
-          }
-          throw error
-        }
+        })
         requireUnchangedRun(botId, checked)
       }
       requireSetupPageInAgentWorkspace(context.runtime, botId, params.change)
-      const { prev, run } = applied(botId, actor, await startedIn(context, botId, params))
+      const change = await startedIn(context, botId, params)
+      const { prev, run } = await ownerCardOnRefusal(
+        context.runtime,
+        botId,
+        () => applied(botId, actor, change),
+        // Not the bot's own mistakes, such as a value no card has.
+        (error) => error instanceof OwnerCardRefusedError
+      )
       writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
       return withBlocker(context, botId, run)
     }

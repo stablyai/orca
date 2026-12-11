@@ -87,6 +87,15 @@ jobs:
         if: steps.supported.outputs.supported == 'true'
         with:
           cache-pnpm-store: ${{ !inputs.ref }}
+      - name: Pre-pull smoke container images
+        id: pull-smoke-images
+        if: steps.supported.outputs.supported == 'true'
+        background: true
+        run: |
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            docker pull -q "$image" &
+          done
+          wait
       - name: Use the qualified release template
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact != ''
         uses: actions/download-artifact@v8
@@ -116,7 +125,6 @@ jobs:
       - name: Pack the tarball
         if: steps.supported.outputs.supported == 'true'
         run: |
-          pnpm build:packages
           EXPECTED_RUNTIME="${{ inputs.standalone_bun && 'standalone-bun' || 'node' }}"
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$EXPECTED_RUNTIME" --out-dir out/orca-server
           {
@@ -129,6 +137,7 @@ jobs:
       - name: Start and pair on the runner
         if: steps.supported.outputs.supported == 'true'
         run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz"
+      - wait: pull-smoke-images
       # Bare images with no Node, display, GTK or X11: the tarball's own runtime runs the smoke.
       - name: Start and pair on minimal images
         id: smoke

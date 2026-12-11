@@ -132,4 +132,19 @@ describe('saved agent status from an older build', () => {
     writeLegacyFile('written by an older build later')
     expect(await restoredPrompt()).toBe('written by an older build later')
   })
+
+  it('does not wipe saved rows when flushStatusPersistSync runs with status hooks disabled', async () => {
+    writeLegacyFile('saved before disabled start')
+    expect(await restoredPrompt()).toBe('saved before disabled start')
+
+    const disabled = new AgentHookServer()
+    await disabled.start({ env: 'production', userDataPath, statusHooksEnabled: false })
+    try {
+      expect(disabled.flushStatusPersistSync()).toBe(true)
+    } finally {
+      disabled.stop()
+    }
+
+    expect(await restoredPrompt()).toBe('saved before disabled start')
+  })
 })
