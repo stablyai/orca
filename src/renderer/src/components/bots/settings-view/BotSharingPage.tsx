@@ -156,7 +156,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
-const INSET_LIST_HAIRLINES =
+export const INSET_LIST_HAIRLINES =
   "[&>li+li]:relative [&>li+li]:before:pointer-events-none [&>li+li]:before:absolute [&>li+li]:before:top-0 [&>li+li]:before:right-0 [&>li+li]:before:left-14 [&>li+li]:before:border-t [&>li+li]:before:border-border [&>li+li]:before:content-['']"
 
 function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {

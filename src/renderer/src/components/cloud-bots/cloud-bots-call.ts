@@ -53,6 +53,9 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
       'Your team requires two-step sign-in. Set it up in your Orca account first.'
     )
   }
+  if (code === 'admins_only') {
+    return t('cloudBots.error.adminsOnly', 'Only team admins can do this.')
+  }
   if (code === 'not_found' && !failure.message) {
     return t('cloudBots.error.notFound', 'Not found on Orca Cloud, or not available there yet.')
   }

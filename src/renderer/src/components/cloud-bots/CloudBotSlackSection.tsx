@@ -21,6 +21,7 @@ import { SlackConfigTokenForm } from '../bots/slack/SlackConfigTokenForm'
 import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { slackRouteOf, type CloudBotSlackRoute } from './cloud-bot-slack'
 import { CloudBotSlackChannels } from './CloudBotSlackChannels'
+import { CloudBotSlackLinkFoot } from './CloudBotSlackLinkFoot'
 import { useCloudBotSlack, type CloudBotSlack } from './use-cloud-bot-slack'
 
 type SlackApp = CloudBotsValue<'listSlackApps'>['apps'][number]
@@ -172,7 +173,10 @@ export function CloudBotSlackSection({
     return null
   }
   return (
-    <SettingsInsetGroup title={t('cloudBots.slack.title', 'Slack')}>
+    <SettingsInsetGroup
+      title={t('cloudBots.slack.title', 'Slack')}
+      foot={<CloudBotSlackLinkFoot />}
+    >
       {apps.state === 'loading' ? (
         <div className="px-3 py-3">
           <Skeleton className="h-8 w-full" />

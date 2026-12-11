@@ -25,6 +25,11 @@ import {
 } from './ProjectSecretBindingDialog'
 import { ProjectSecretRow } from './ProjectSecretRow'
 import { useProjectSecretsState } from './use-project-secrets-state'
+import {
+  ORCA_CLOUD_SECRETS_TARGET,
+  OrcaCloudSecretsList,
+  useOrcaCloudSecretsOption
+} from './orca-cloud/OrcaCloudSecretsList'
 
 const SECRETS_DOCS_URL = 'https://orca.dev/docs/model/secrets-and-environment'
 
@@ -56,6 +61,10 @@ export function ProjectSecretsSection({
   const sessionSeqRef = useRef(0)
 
   const state = useProjectSecretsState(project, yamlHooks)
+  // Orca Cloud is one more host in the picker; its values live in Orca Cloud, not the binding store.
+  const cloudOption = useOrcaCloudSecretsOption(project, t)
+  const [cloudPicked, setCloudPicked] = useState(false)
+  const onCloud = cloudPicked && cloudOption !== null
   const existingNames = useMemo(
     () => new Set(state.declarations.map((decl) => decl.name)),
     [state.declarations]
@@ -165,7 +174,8 @@ export function ProjectSecretsSection({
   )
   const editingName = dialogState?.mode === 'edit' ? dialogState.name : undefined
   const editingSummary = editingName ? bindingByName.get(editingName) : undefined
-  const showHostPicker = state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote)
+  const showHostPicker =
+    state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote) || Boolean(cloudOption)
 
   return (
     <SearchableSetting
@@ -209,17 +219,22 @@ export function ProjectSecretsSection({
               {showHostPicker ? (
                 <div className="w-44">
                   <HostCombobox
-                    value={state.activeHostId}
-                    options={state.bindingTargets}
+                    value={onCloud ? ORCA_CLOUD_SECRETS_TARGET : state.activeHostId}
+                    options={
+                      cloudOption ? [...state.bindingTargets, cloudOption] : state.bindingTargets
+                    }
                     onChange={(nextId) => {
-                      state.switchHost(nextId)
+                      setCloudPicked(nextId === ORCA_CLOUD_SECRETS_TARGET)
+                      if (nextId !== ORCA_CLOUD_SECRETS_TARGET) {
+                        state.switchHost(nextId)
+                      }
                       setDialogState(null)
                     }}
                     ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
                   />
                 </div>
               ) : null}
-              {state.declarations.length > 0 ? (
+              {state.declarations.length > 0 && !onCloud ? (
                 <Button
                   type="button"
                   size="sm"
@@ -249,6 +264,12 @@ export function ProjectSecretsSection({
               {t('settings.project.secrets.addSecret', 'Add secret')}
             </Button>
           </div>
+        ) : onCloud ? (
+          <OrcaCloudSecretsList
+            project={project}
+            names={state.declarations.map((decl) => decl.name)}
+            label={sectionTitle}
+          />
         ) : (
           <>
             <SettingsGroupScrollRows rowCount={state.declarations.length} label={sectionTitle}>

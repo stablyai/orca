@@ -1542,6 +1542,7 @@
     "cloudBots.approval.title",
     "cloudBots.diff.noPatch",
     "cloudBots.diff.summary",
+    "cloudBots.error.adminsOnly",
     "cloudBots.error.invalid",
     "cloudBots.error.mfa",
     "cloudBots.error.notAvailable",

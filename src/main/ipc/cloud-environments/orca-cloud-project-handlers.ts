@@ -5,7 +5,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { OrcaCloudProjectResult } from '../../../shared/hosted-sandbox/cloud-project-api'
 import { cloudProjectError } from '../../../shared/hosted-sandbox/cloud-project-errors'
-import { CLOUD_PROJECT_MAX_VARIABLE_VALUE_BYTES } from '../../../shared/hosted-sandbox/cloud-project-wire'
+import {
+  CLOUD_PROJECT_MAX_VARIABLE_VALUE_BYTES,
+  CLOUD_PROJECT_VARIABLE_SCOPES
+} from '../../../shared/hosted-sandbox/cloud-project-wire'
 import { installHostedEnvironmentService } from '../../hosted-sandbox/environments/hosted-environment-install'
 import {
   HostedEnvironmentRequestError,
@@ -20,17 +23,28 @@ import {
   type CloudProjectStore
 } from '../../hosted-sandbox/cloud-projects/cloud-project-service'
 import { setCloudProjectChangeListener } from '../../hosted-sandbox/cloud-projects/cloud-project-change-hook'
+import { setCloudProjectStartSupport } from '../../hosted-sandbox/cloud-projects/cloud-project-multi-repo-start'
 import { setCloudProjectLinkSource } from '../../hosted-sandbox/cloud-projects/cloud-project-create-link'
 import { notifyReposChanged } from '../repos/repos-changed-notification'
 import { sendToTrustedUIRenderer } from '../ui'
 
 const ProjectId = lazyZodSchema(() => z.string().min(1).max(512))
 const Name = lazyZodSchema(() => z.string().min(1).max(128))
+// Absent: project scope. The client checks the sandbox id's shape before it builds a URL.
+const Target = lazyZodSchema(() =>
+  z
+    .strictObject({
+      scope: z.enum(CLOUD_PROJECT_VARIABLE_SCOPES),
+      sandboxId: z.string().min(1).max(64).optional()
+    })
+    .optional()
+)
 // Bytes are checked again in main's rules; this bounds the IPC payload.
 const Value = lazyZodSchema(() => z.string().max(CLOUD_PROJECT_MAX_VARIABLE_VALUE_BYTES * 4))
 
 const CHANNELS = [
   'orcaCloudProjects:isAvailable',
+  'orcaCloudProjects:multiRepoAvailable',
   'orcaCloudProjects:status',
   'orcaCloudProjects:link',
   'orcaCloudProjects:unlink',
@@ -110,11 +124,18 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
   })
   setCloudProjectChangeListener((projectId) => service.scheduleSync(projectId))
   setCloudProjectLinkSource(store)
+  setCloudProjectStartSupport({
+    getProjects: () => store.getProjects(),
+    getRepos: () => store.getRepos(),
+    multiRepoAvailable: () => service.multiRepoAvailable(),
+    link: (projectId) => service.link(projectId)
+  })
   for (const channel of CHANNELS) {
     ipcMain.removeHandler(channel)
   }
 
   ipcMain.handle('orcaCloudProjects:isAvailable', () => service.isAvailable())
+  ipcMain.handle('orcaCloudProjects:multiRepoAvailable', () => service.multiRepoAvailable())
   const byProject = (
     channel: (typeof CHANNELS)[number],
     run: (projectId: string) => Promise<unknown>
@@ -132,27 +153,35 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
 
   ipcMain.handle(
     'orcaCloudProjects:setVariable',
-    (_event, projectId: unknown, name: unknown, value: unknown) => {
+    (_event, projectId: unknown, name: unknown, value: unknown, target: unknown) => {
       const id = ProjectId.safeParse(projectId)
       const key = Name.safeParse(name)
       const secret = Value.safeParse(value)
-      if (!id.success || !key.success || !secret.success) {
+      const where = Target.safeParse(target)
+      if (!id.success || !key.success || !secret.success || !where.success) {
         return invalid(
-          !id.success ? 'project_id' : !key.success ? 'invalid_name' : 'value_too_large'
+          !id.success
+            ? 'project_id'
+            : !key.success
+              ? 'invalid_name'
+              : !where.success
+                ? 'invalid_scope'
+                : 'value_too_large'
         )
       }
-      return result(() => service.setVariable(id.data, key.data, secret.data))
+      return result(() => service.setVariable(id.data, key.data, secret.data, where.data))
     }
   )
   ipcMain.handle(
     'orcaCloudProjects:removeVariable',
-    (_event, projectId: unknown, name: unknown) => {
+    (_event, projectId: unknown, name: unknown, target: unknown) => {
       const id = ProjectId.safeParse(projectId)
       const key = Name.safeParse(name)
-      if (!id.success || !key.success) {
-        return invalid(id.success ? 'invalid_name' : 'project_id')
+      const where = Target.safeParse(target)
+      if (!id.success || !key.success || !where.success) {
+        return invalid(!id.success ? 'project_id' : !key.success ? 'invalid_name' : 'invalid_scope')
       }
-      return result(() => service.removeVariable(id.data, key.data))
+      return result(() => service.removeVariable(id.data, key.data, where.data))
     }
   )
 }

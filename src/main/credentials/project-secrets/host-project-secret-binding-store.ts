@@ -15,6 +15,7 @@ import {
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { cloudSessionSecretNames, withCloudSessionNames } from './cloud-session-secret-readiness'
 import { ProjectSecretResolver } from './project-secret-resolver'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
@@ -303,7 +304,8 @@ export class HostProjectSecretBindingStore {
       cacheSalt: JSON.stringify(args.connectors ?? null),
       fresh: args.fresh
     })
-    return { ready: result.ready, resolvedEnv: result.resolvedEnv, entries: result.entries }
+    // An Orca Cloud workspace gets its values from Orca Cloud's session env, not this store.
+    return withCloudSessionNames(result, await cloudSessionSecretNames())
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
