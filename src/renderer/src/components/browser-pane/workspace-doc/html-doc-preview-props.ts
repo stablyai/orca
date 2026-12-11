@@ -10,7 +10,7 @@ export type HtmlDocPreviewProps = {
   /** Whether this preview is the surface the reader is in, and so may hold the keyboard. */
   holdsGuestFocus?: boolean
   isActive?: boolean
-  chromeShortcutScope?: BrowserChromeShortcutScope
+  chromeShortcutScope: BrowserChromeShortcutScope
   runtimeEnvironmentId?: string | null
   externalSshTargetId?: string | null
   /** Set when the address bar converted this page; Back returns across it once guest history runs out. */

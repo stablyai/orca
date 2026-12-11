@@ -14,7 +14,7 @@ export function WorkspaceDocPagePane({
 }: {
   page: BrowserPage
   isActive: boolean
-  chromeShortcutScope?: BrowserChromeShortcutScope
+  chromeShortcutScope: BrowserChromeShortcutScope
 }): React.JSX.Element | null {
   const docLocation = page.docLocation ?? null
   const worktreeId = docLocation?.worktreeId ?? page.worktreeId

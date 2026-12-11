@@ -134,7 +134,7 @@ export function HtmlDocPreview({
     webviewRef,
     containerRef,
     isActive,
-    chromeShortcutScope: chromeShortcutScope ?? (isActive ? 'focused' : 'inactive'),
+    chromeShortcutScope,
     toolsReady: state === 'ready' && !isUnavailable
   })
   const { handleAnnotationViewportMessage, resetBrowserOverlayViewport } = guestTools

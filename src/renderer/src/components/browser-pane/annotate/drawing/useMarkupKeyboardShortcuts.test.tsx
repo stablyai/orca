@@ -11,6 +11,10 @@ const leaves: (() => void)[] = []
 
 beforeEach(() => {
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Macintosh')
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { browser: { onGuestEscape: () => () => {} } }
+  })
   Object.defineProperty(Element.prototype, 'checkVisibility', {
     configurable: true,
     value: () => true
@@ -198,5 +202,27 @@ describe("Draw's Escape key", () => {
     const swatch = view.getByRole('button', { name: MARKUP_COLORS[1] })
     press(swatch, { key: 'Escape' })
     expect(draw.onCancel).not.toHaveBeenCalled()
+  })
+
+  it('does not steal Escape from submenus, command dialogs, sheets, or hover cards', () => {
+    const draw = renderDraw()
+    for (const slot of [
+      'dropdown-menu-sub-content',
+      'context-menu-sub-content',
+      'command-dialog-content',
+      'sheet-content',
+      'hover-card-content'
+    ]) {
+      const container = document.createElement('div')
+      container.setAttribute('data-slot', slot)
+      const item = document.createElement('button')
+      container.append(item)
+      document.body.append(container)
+
+      const event = press(item, { key: 'Escape' })
+      expect(draw.onCancel).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(false)
+      container.remove()
+    }
   })
 })

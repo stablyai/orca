@@ -19,7 +19,7 @@ export const BROWSER_ANNOTATE_SURFACE_ATTRIBUTE = 'data-browser-annotate-surface
 
 /** Focus inside one of these owns Escape (Radix popovers/menus/dialogs, annotation editors and the notes tray). */
 export const ANNOTATE_ESCAPE_OVERLAY_SELECTOR =
-  '[data-slot="select-trigger"], [data-slot="select-content"], [data-slot="annotation-edit"], [data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="browser-annotation-tray"]'
+  '[data-slot="select-trigger"], [data-slot="select-content"], [data-slot="annotation-edit"], [data-slot="dialog-content"], [data-slot="command-dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="popover-content"], [data-slot="hover-card-content"], [data-slot="browser-annotation-tray"]'
 
 const PAGE_MARKERS = `[data-browser-annotate-page], [${BROWSER_ANNOTATE_SURFACE_ATTRIBUTE}], [data-browser-page-pane-id]`
 const MENU_LIKE =

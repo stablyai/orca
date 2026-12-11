@@ -3,6 +3,10 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createElement, useRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ComposingKeyboardProxy } from '@/lib/text-input/ime/composing-keyboard-proxy'
+import {
+  buildRemoteClipboardCommandExpression,
+  readRemoteClipboardCommandResult
+} from './remote-browser-clipboard-command'
 import { createHarness } from './remote-browser-stream-lifecycle-test-harness'
 
 const calls = vi.hoisted((): { method: string; params: Record<string, unknown> }[] => [])
@@ -283,4 +287,26 @@ it('triggers grab on Mod+C when the streamed page reports no selection, and copi
   await flush()
   expect(onGrabToggle).toHaveBeenCalledTimes(1)
   expect(writeClipboardText).toHaveBeenCalledWith('selected copy')
+})
+
+it('computes grabEligible from the post-keydown focused element when page handlers move focus', () => {
+  const input = document.createElement('input')
+  document.body.append(input)
+  const chord = { key: 'c', code: 'KeyC', keyCode: 67, which: 67, metaKey: true }
+  const expr = buildRemoteClipboardCommandExpression('copy', chord, 'cut-1')
+  const runInPage = () =>
+    readRemoteClipboardCommandResult({ result: new Function(`return ${expr}`)() })
+
+  expect(runInPage().grabEligible).toBe(true)
+
+  const moveFocus = (): void => {
+    input.focus()
+  }
+  document.body.addEventListener('keydown', moveFocus)
+  try {
+    expect(runInPage().grabEligible).toBe(false)
+  } finally {
+    document.body.removeEventListener('keydown', moveFocus)
+    input.remove()
+  }
 })
