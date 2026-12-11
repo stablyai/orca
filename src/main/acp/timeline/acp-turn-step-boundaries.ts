@@ -1,4 +1,4 @@
-// Detect in-turn wakeups/send-backs after a visible reply for ACP dialects whose wire events
+// Detect in-turn wakeups after a visible reply for ACP dialects whose wire events
 // distinguish a completed words-only step from pre-tool narration (agy acp, omp acp).
 
 import {
@@ -19,7 +19,7 @@ import {
 
 export type AcpTurnStepBoundaryMode = {
   usageEndsModelStep?: boolean
-  planOrMessageIdEndsReply?: boolean
+  planEndsReply?: boolean
 }
 
 type StepState = {
@@ -37,11 +37,11 @@ type StepBoundary = {
 export class AcpTurnStepBoundaries {
   private readonly turns = new Map<string, StepState>()
   private readonly usageEndsModelStep: boolean
-  private readonly planOrMessageIdEndsReply: boolean
+  private readonly planEndsReply: boolean
 
   constructor(mode: AcpTurnStepBoundaryMode) {
     this.usageEndsModelStep = mode.usageEndsModelStep === true
-    this.planOrMessageIdEndsReply = mode.planOrMessageIdEndsReply === true
+    this.planEndsReply = mode.planEndsReply === true
   }
 
   /** Emit a stream close and reply-boundary marker when a new model step begins after a completed
@@ -91,7 +91,7 @@ export class AcpTurnStepBoundaries {
   /** Returns the 1-based boundary ordinal (and closed reply messageId, if any) when a new model
    *  step begins after a completed visible reply with no following tool call; null otherwise. */
   advance(turn: string, update: SessionUpdate, isProviderRetry: boolean): StepBoundary | null {
-    if ((!this.usageEndsModelStep && !this.planOrMessageIdEndsReply) || isProviderRetry) {
+    if ((!this.usageEndsModelStep && !this.planEndsReply) || isProviderRetry) {
       return null
     }
     let state = this.turns.get(turn)
@@ -107,7 +107,7 @@ export class AcpTurnStepBoundaries {
       }
       return null
     }
-    if (this.planOrMessageIdEndsReply && update.sessionUpdate === 'plan') {
+    if (this.planEndsReply && update.sessionUpdate === 'plan') {
       // In OMP, non-empty `plan` right after visible prose (no intervening tool_call) is `todo_reminder`.
       if (state.phase === 'replying' && update.entries.length > 0) {
         state.phase = 'wakeup-after-reply'
@@ -135,18 +135,14 @@ export class AcpTurnStepBoundaries {
       return ended ? this.bound(state, 'idle') : null
     }
     if (update.sessionUpdate === 'agent_thought_chunk') {
-      const messageId = update.messageId || undefined
-      if (ended || this.switchedMessage(state, messageId)) {
-        return this.bound(state, 'idle')
-      }
-      return null
+      return ended ? this.bound(state, 'idle') : null
     }
     if (update.sessionUpdate !== 'agent_message_chunk' || update.content.type !== 'text') {
       return null
     }
     const hasText = update.content.text.trim().length > 0
-    const messageId = this.planOrMessageIdEndsReply ? update.messageId || undefined : undefined
-    if (ended || this.switchedMessage(state, messageId)) {
+    const messageId = this.planEndsReply ? update.messageId || undefined : undefined
+    if (ended) {
       return this.bound(state, hasText ? 'replying' : 'idle', hasText ? messageId : undefined)
     }
     if (hasText) {
@@ -154,16 +150,6 @@ export class AcpTurnStepBoundaries {
       state.replyMessageId = messageId
     }
     return null
-  }
-
-  private switchedMessage(state: StepState, messageId: string | undefined): boolean {
-    return (
-      this.planOrMessageIdEndsReply &&
-      state.phase === 'replying' &&
-      state.replyMessageId !== undefined &&
-      messageId !== undefined &&
-      messageId !== state.replyMessageId
-    )
   }
 
   private bound(state: StepState, phase: StepState['phase'], nextMessageId?: string): StepBoundary {

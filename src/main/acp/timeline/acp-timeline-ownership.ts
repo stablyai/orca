@@ -27,7 +27,7 @@ export class AcpTimelineOwnership {
     this.messages = new AcpTurnMessages(this.items, dialect.structuredPlanTasks === true)
     this.stepBoundaries = new AcpTurnStepBoundaries({
       usageEndsModelStep: dialect.usageEndsModelStep === true,
-      planOrMessageIdEndsReply: dialect.planOrMessageIdEndsReply === true
+      planEndsReply: dialect.planEndsReply === true
     })
   }
 

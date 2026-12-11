@@ -340,7 +340,7 @@ describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
     expect(boundaryItems(thoughtContinuation)).toHaveLength(2)
   })
 
-  it('emits a reply boundary when a new assistant messageId starts after a words-only reply without a tool call', () => {
+  it('does not split when a new assistant messageId starts with no plan, as on an auto-retry after a mid-stream error', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: SESSION,
       dialect: OMP_ACP_DIALECT,
@@ -349,14 +349,12 @@ describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
     translator.openPrompt('send-1', 1)
 
     const events = run(translator, [
-      ompText('Main report delivered.', 'm1'),
-      ompThought('Addressing advisor feedback.', 'm2'),
-      call('c1', 'read'),
-      callDone('c1', 'read'),
-      ompText('Correction applied.', 'm3'),
-      ompText('One more note.', 'm4')
+      ompText('The partial answer cut off by a stream er', 'm1'),
+      ompThought('Retrying the reply.', 'm2'),
+      ompText('The complete answer.', 'm2'),
+      ompText('A retried answer started straight with prose.', 'm3')
     ])
-    expect(boundaryItems(events)).toHaveLength(2)
+    expect(boundaryItems(events)).toHaveLength(0)
   })
 
   it('does not split normal pre-tool narration, same-message thought interleaving, or todo_auto_clear empty plans', () => {
