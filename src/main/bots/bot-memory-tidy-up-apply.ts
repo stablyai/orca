@@ -33,6 +33,7 @@ type ApplyDeps = {
 }
 type Applied = { error: string; alerted: false } | (TidyUpApplied & { opsFailed?: string })
 const SALVAGE_RECORD_LIMIT_MS = 10_000
+const TIDY_UP_UNCHANGED_REPLY = /^MEMORY\.md unchanged\b/i
 
 export async function applyTidyUpDraft(
   deps: ApplyDeps,
@@ -45,7 +46,12 @@ export async function applyTidyUpDraft(
     signal?: AbortSignal
   }
 ): Promise<Applied> {
-  const draft = tidyUpDraft(run.reply)
+  // The prompt's reply for a night with nothing to change has no MEMORY.md block: it keeps the file.
+  const draft =
+    tidyUpDraft(run.reply) ??
+    (TIDY_UP_UNCHANGED_REPLY.test(run.reply.trim())
+      ? { index: run.memory, topics: new Map(), replaced: [] }
+      : null)
   const checked = draft
     ? checkTidyUpDraft(run.memory, draft)
     : { refused: TIDY_UP_FAILURES.noDraft }
