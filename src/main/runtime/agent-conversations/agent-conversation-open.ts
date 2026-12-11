@@ -5,6 +5,8 @@ import {
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import type { RpcContext } from '../rpc/core'
+import { OrchestrationError } from '../orchestration/orchestration-error'
+import { agentLaunchCallerNavigationId } from '../rpc/methods/agent-launch/agent-launch-caller-selection'
 import { agentLaunchMovesHostWindow } from '../rpc/methods/agent-launch/agent-launch-tab-publication'
 import { requireStructuredAgentAudience } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { revealAgentSessionTab } from '../rpc/methods/structured-sessions/conversation/structured-agent-session-reveal'
@@ -24,7 +26,7 @@ export async function openAgentConversation(
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
-      `Agent ${resolved.orcaSessionId} is a terminal agent, which this command does not reopen. Bring its pane back with \`orca terminal switch --terminal <handle>\` (orca agent show lists the handle), or reopen it in Orca. Nothing was opened.`
+      `Agent ${resolved.orcaSessionId} is a terminal agent, which this command does not reopen. \`orca terminal switch --terminal <handle>\` brings its pane back only while that terminal's PTY is still connected (orca agent show lists the handle); once it has exited, switch fails with \`terminal_exited\` and only Orca can reopen it. Nothing was opened.`
     )
   }
   const { record, store, orcaSessionId } = resolved
@@ -53,23 +55,60 @@ export async function openAgentConversation(
       `Agent ${orcaSessionId} is one of a bot's own chats, which \`orca bot chats open\` opens in that bot's home. Nothing was opened.`
     )
   }
-  // A paired caller selects its own view; only a caller that moves this host's window focuses it.
-  const focus = request.focus === true && agentLaunchMovesHostWindow(ctx)
-  const reply = await revealAgentSessionTab({ sessionId, activate: focus }, ctx)
+  // A paired caller moves only its own view, as a paired launch does; this host's window stays put.
+  const movesHostWindow = agentLaunchMovesHostWindow(ctx)
+  const focus = request.focus === true
+  // Every open is explicit: a client that still hides this row must show it again, focus or not.
+  const reply = await revealAgentSessionTab(
+    { sessionId, activate: focus && movesHostWindow, republish: true },
+    ctx
+  )
   if (!reply.ok) {
+    if ('effectsApplied' in reply.refusal && reply.refusal.effectsApplied === true) {
+      // The tab's visibility write is durable and is not rolled back, so this is unknown, not effect-free.
+      throw new OrchestrationError(
+        'operation_unknown',
+        `Opening chat ${orcaSessionId} may already have taken effect: Orca recorded its tab as open but could not finish showing it. Check it with \`orca agent show\` before retrying.`
+      )
+    }
     throw new AgentConversationRefusal(
       CODES.openRefused,
       `${reply.refusal.message} Nothing was opened.`
     )
   }
-  if (focus) {
-    ctx.runtime.focusLaunchedChatInHostWindow(reply.workspaceId, reply.sessionId)
-  }
+  const focused = focus
+    ? movesHostWindow
+      ? (ctx.runtime.focusLaunchedChatInHostWindow(reply.workspaceId, reply.sessionId), true)
+      : await selectTabForCaller(ctx, reply.workspaceId, reply.sessionId)
+    : false
   return {
     orcaSessionId,
     sessionId: reply.sessionId,
     workspaceId: reply.workspaceId,
     agent: reply.agent,
-    focused: focus
+    focused
+  }
+}
+
+/** The calling paired device's own view: reopen the row it may still hide, then select it there.
+ *  Bookkeeping, never a gate: the chat is open either way, so a view that cannot take it says so. */
+async function selectTabForCaller(
+  ctx: RpcContext,
+  workspaceId: string,
+  sessionId: string
+): Promise<boolean> {
+  const clientNavigationId = agentLaunchCallerNavigationId(ctx)
+  if (clientNavigationId === null) {
+    return false
+  }
+  try {
+    await ctx.runtime.reopenMobileSessionTabForClient(workspaceId, sessionId, clientNavigationId)
+    return await ctx.runtime.selectCreatedMobileSessionTabForClient(
+      workspaceId,
+      { sessionId },
+      clientNavigationId
+    )
+  } catch {
+    return false
   }
 }

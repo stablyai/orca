@@ -56,8 +56,8 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
       'Gives a chat that has no tab (closed by hand, or dropped by a restart) its tab back in its workspace, as Session History does. It never starts, wakes or messages the agent and adds no turn; `orca agent send` is what messages a chat.',
-      "--focus also makes the tab the active one and brings Orca to it; without it the tab is shown without taking focus. On a paired host, --focus never moves that host's window.",
-      "Terminal agents are refused: bring a terminal back with `orca terminal switch`. A bot's own chats are refused too: `orca bot chats open` opens those. An ID no agent here has is refused."
+      "--focus also makes the tab the active one and brings Orca to it; without it the tab is shown without taking focus. On a paired host, --focus makes it active in the calling device's own view and never moves that host's window.",
+      "Terminal agents are refused: `orca terminal switch` brings one back only while its PTY is still connected, and fails with `terminal_exited` once it has exited. A bot's own chats are refused too: `orca bot chats open` opens those. An ID no agent here has is refused."
     ],
     examples: [
       'orca agent open orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',

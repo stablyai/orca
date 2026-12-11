@@ -34,8 +34,12 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 /** One reveal, with the tab's own activation named by the caller: history opens activate, a
- *  caller's own navigation does not, and `orca agent open` activates only to focus. */
-export type AgentSessionRevealRequest = z.infer<typeof RevealParams> & { activate: boolean }
+ *  caller's own navigation does not, and `orca agent open` activates only to focus.
+ *  `republish` is an explicit open: clients that still hide the row must show it again. */
+export type AgentSessionRevealRequest = z.infer<typeof RevealParams> & {
+  activate: boolean
+  republish?: boolean
+}
 
 /** Republishes a host-owned record's tab. Never starts an agent or sends a turn. */
 export async function revealAgentSessionTab(params: AgentSessionRevealRequest, ctx: RpcContext) {
@@ -148,6 +152,7 @@ export async function revealAgentSessionTab(params: AgentSessionRevealRequest, c
         personList = surface.personList
       },
       activate: params.activate,
+      ...(params.republish ? { republish: true } : {}),
       ...(params.navigation ? { navigation: params.navigation } : {})
     })
     check()
@@ -194,6 +199,8 @@ export async function revealAgentSessionTab(params: AgentSessionRevealRequest, c
             ? 'agent_session_workspace_removed'
             : 'agent_session_operation_unknown',
         message: removed ? 'This workspace is no longer available.' : "Couldn't open this chat.",
+        // The tab's visibility write is durable and is not rolled back, so this answer is unknown, not effect-free.
+        ...(effects ? { effectsApplied: true as const } : {}),
         ...(removed && !effects && error.workspaceKind
           ? {
               details: {
