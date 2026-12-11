@@ -18095,6 +18095,12 @@
           "label": "이미지 캐러셀",
           "roledescription": "캐러셀",
           "unavailable": "이미지를 불러올 수 없음"
+        },
+        "EditorPanelHeaderPath": {
+          "3c8f0d21a6": "로드 중…",
+          "5d0a8b17c3": "{{value0}} 찾아보기",
+          "7e2c1a9b04": "이 폴더를 나열할 수 없습니다.",
+          "9b14e6c2d0": "이 폴더는 비어 있습니다."
         }
       },
       "diff": {
