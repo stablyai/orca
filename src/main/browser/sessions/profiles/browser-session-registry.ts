@@ -123,7 +123,7 @@ class BrowserSessionRegistry {
    * they stop once it has none. A local profile, or an SSH or This-device page's session running a
    * local profile's extensions; never a doc preview.
    */
-  attachExtensions(profileId: string): void {
+  attachExtensions(profileId: string, opts?: { forceAttach?: boolean }): void {
     const profile = this.profiles.get(profileId) ?? routeSessionProfile(profileId)
     // Why these first: the enabled list is read from disk, and this runs for every new tab.
     if (
@@ -131,7 +131,7 @@ class BrowserSessionRegistry {
       isBrowserExtensionSupportEnabled() &&
       !getBrowserExtensionSessionForProfile(profileId)
     ) {
-      attachBrowserExtensionsToProfileSession(profile, this.getEnabledExtensionIds(profileId))
+      attachBrowserExtensionsToProfileSession(profile, this.getEnabledExtensionIds(profileId), opts)
     }
   }
 

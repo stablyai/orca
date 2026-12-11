@@ -204,6 +204,11 @@ export async function commitStagedWebStoreExtension(
       )
       await loadBrowserExtensionWhereProfileRuns(sourceProfileId, record)
     }
+    void import('../web-store/browser-extension-webstore-updater')
+      .then(({ startBrowserExtensionUpdateChecks }) => {
+        startBrowserExtensionUpdateChecks({ runImmediately: false })
+      })
+      .catch(() => {})
   } catch (error) {
     if (replaced) {
       // Why everywhere: a page that loaded the new copy before the failure may not have it on.

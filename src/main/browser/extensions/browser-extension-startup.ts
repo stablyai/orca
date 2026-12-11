@@ -142,7 +142,15 @@ function installBrowserExtensionSupport(): void {
     registerBrowserExtensionNamespaces()
   })
   installBrowserExtensionApiHost()
-  installBrowserExtensionSessionServices()
+  installBrowserExtensionSessionServices({
+    onDeferredAttach: (sess) => {
+      for (const contents of webContents.getAllWebContents()) {
+        if (contents.session === sess) {
+          observeExtensionContents(contents)
+        }
+      }
+    }
+  })
   installBrowserExtensionToolbarNotifications()
   ipcMain.removeHandler(BROWSER_EXTENSION_WEB_STORE_CHANNEL)
   ipcMain.handle(BROWSER_EXTENSION_WEB_STORE_CHANNEL, async (event, request: unknown) => {
@@ -157,9 +165,20 @@ function installBrowserExtensionSupport(): void {
     }
   })
   setTimeout(() => {
-    void import('./web-store/browser-extension-webstore-updater')
-      .then(({ startBrowserExtensionUpdateChecks }) => {
-        startBrowserExtensionUpdateChecks({ runImmediately: true })
+    void import('./installation/browser-extension-install-store')
+      .then(({ getBrowserExtensionInstallStore }) => {
+        if (
+          !getBrowserExtensionInstallStore()
+            .list()
+            .some((extension) => extension.source === 'webstore')
+        ) {
+          return
+        }
+        return import('./web-store/browser-extension-webstore-updater').then(
+          ({ startBrowserExtensionUpdateChecks }) => {
+            startBrowserExtensionUpdateChecks({ runImmediately: true })
+          }
+        )
       })
       .catch((error: unknown) => {
         console.warn('[browser-extensions] Could not start update checks:', error)

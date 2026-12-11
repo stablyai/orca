@@ -99,7 +99,7 @@ function scheduleIdleCheck(profileId: string, sess: Electron.Session): void {
 
 /** Settings acts on a profile that may have no tab: start its extensions, and stop them again once idle. */
 export async function startBrowserExtensionsForSettings(profileId: string): Promise<void> {
-  browserSessionRegistry.attachExtensions(profileId)
+  browserSessionRegistry.attachExtensions(profileId, { forceAttach: true })
   await whenBrowserExtensionProfileUnloaded(profileId)
   const sess = getBrowserExtensionSessionForProfile(profileId)
   if (sess && !hasPages(profileId, sess)) {

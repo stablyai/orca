@@ -63,12 +63,15 @@ function resolveExtensionDownloadOwner(webContentsId: number): string | null {
 }
 
 /** Wires cookie, request and content-blocking services into each extension session; restores scripts on load. */
-export function installBrowserExtensionSessionServices(): void {
+export function installBrowserExtensionSessionServices(options?: {
+  onDeferredAttach?: (sess: Electron.Session) => void
+}): void {
   installBrowserExtensionIdleResume()
   installBrowserExtensionWebRequestForwarding()
   setBrowserSessionRequestDecider(browserExtensionDnrRequestDecider)
   browserManager.setUnownedDownloadOwnerResolver(resolveExtensionDownloadOwner)
   setBrowserExtensionSessionHooks({
+    onDeferredAttach: options?.onDeferredAttach,
     attached: (sess, profileId, enabledExtensionIds) => {
       // An id with no install never loads, so nothing should wait for it.
       noteBrowserExtensionsStarting(

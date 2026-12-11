@@ -32,31 +32,13 @@ import {
   loadInstalledBrowserExtensionIntoSession
 } from './browser-extension-session-load'
 import { noteBrowserExtensionLoadEnded } from './browser-extension-session-presence'
+import {
+  deferredExtensionProfiles,
+  type BrowserExtensionSessionHooks,
+  type ProfileSessionState
+} from './browser-extension-deferred-profiles'
 
-type ProfileSessionState = {
-  profile: BrowserSessionProfile
-  session: Electron.Session
-  /** The attach's sweep and loads; later loads wait for it. */
-  loading: Promise<void>
-  /** Until `loading` settles, when the attach had extensions to load. */
-  loadingExtensions: boolean
-  loads: BrowserExtensionProfileLoads
-}
-
-/** Per-session services and per-extension restart restore, supplied by browser-extension-startup. */
-export type BrowserExtensionSessionHooks = {
-  attached: (sess: Electron.Session, profileId: string, enabledExtensionIds: string[]) => void
-  /** Runs after each startup load; resolves when restored state is back in place. */
-  loaded: (
-    sess: Electron.Session,
-    profileId: string,
-    extension: Electron.Extension
-  ) => Promise<void>
-  /** Extensions turned off: undo what `attached` added to the request path. */
-  detached: (sess: Electron.Session) => void
-  /** Extensions uninstalled since this session last ran; returns the ones it turned off. */
-  uninstalled: (profileId: string, extensionIds: ReadonlySet<string>) => ReadonlySet<string>
-}
+export type { BrowserExtensionSessionHooks }
 
 let sessionHooks: BrowserExtensionSessionHooks | null = null
 
@@ -85,11 +67,18 @@ function registerExtensionPreload(sess: Electron.Session): void {
 /** Session setup hook for a profile (local, or an SSH or This-device page's): wire the host, register the preload, load what's enabled. */
 export function attachBrowserExtensionsToProfileSession(
   profile: BrowserSessionProfile,
-  enabledExtensionIds: string[]
+  enabledExtensionIds: string[],
+  options?: { forceAttach?: boolean }
 ): void {
   if (!isBrowserExtensionSupportEnabled() || stateByProfileId.has(profile.id)) {
     return
   }
+  // Skip frame preloads, webRequest/cookie/DNR hooks, and per-tab listeners when 0 extensions are enabled.
+  if (enabledExtensionIds.length === 0 && !options?.forceAttach) {
+    deferredExtensionProfiles.set(profile.id, profile)
+    return
+  }
+  const wasDeferred = deferredExtensionProfiles.delete(profile.id)
   // Loading into a session still being unloaded would be undone by it; reattach once it is done.
   if (unloadingByProfileId.has(profile.id)) {
     reattachRequestedProfileIds.add(profile.id)
@@ -161,6 +150,9 @@ export function attachBrowserExtensionsToProfileSession(
     })
   stateByProfileId.set(profile.id, state)
   profileIdByPartition.set(profile.partition, profile.id)
+  if (wasDeferred) {
+    sessionHooks?.onDeferredAttach?.(sess)
+  }
 }
 
 /** Unloads a profile session's extensions and Orca's wiring; its saved extension data stays. */
@@ -181,6 +173,7 @@ export async function detachBrowserExtensionsFromProfileSession(
 ): Promise<void> {
   // An idle unload still removing extensions must finish before storage is retired.
   await unloadingByProfileId.get(profile.id)
+  deferredExtensionProfiles.delete(profile.id)
   const state = stateByProfileId.get(profile.id)
   const sess = state?.session ?? session.fromPartition(profile.partition)
   if (state) {
@@ -206,6 +199,7 @@ export async function detachBrowserExtensionsFromAllProfileSessions(): Promise<v
   const states = [...stateByProfileId.values()]
   const idleUnloads = [...unloadingByProfileId.values()]
   stateByProfileId.clear()
+  deferredExtensionProfiles.clear()
   profileIdByPartition.clear()
   await Promise.all([...states.map(unloadProfileSession), ...idleUnloads])
 }
@@ -219,6 +213,7 @@ export async function unloadBrowserExtensionsFromIdleProfile(
   profileId: string,
   afterUnload: (reattachRequested: boolean) => void
 ): Promise<void> {
+  deferredExtensionProfiles.delete(profileId)
   const state = stateByProfileId.get(profileId)
   if (!state || unloadingByProfileId.has(profileId)) {
     return
