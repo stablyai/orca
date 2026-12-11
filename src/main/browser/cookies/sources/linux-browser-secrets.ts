@@ -202,6 +202,8 @@ async function unlockAndReadSecret(
   entry: LockedQuery
 ): Promise<Buffer | null> {
   try {
+    // Re-assert keyring-locked before prompting in case an earlier unlocked item yielded an empty value.
+    lookup.secrets[entry.failureField] = 'keyring-locked'
     // A failed or dismissed unlock prompt is not shown again for the remaining lookups.
     lookup.promptFailed = true
     const unlock = await unlockSecretItems(lookup.connection, entry.items, lookup.deadline, owner)
