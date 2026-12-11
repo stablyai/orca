@@ -60,7 +60,7 @@ export const PR_E2E_SOURCE_ROUTES = [
 ]
 
 const ORCAD_E2E_SPEC_PATTERN =
-  /^tests\/layout-owner-e2e\/(?:.*orcad.*|workspace-layout-oracle-headless|layout-compat-(?:old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
+  /^tests\/layout-owner-e2e\/(?:.*orcad.*|layout-compat-(?:old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
 
 const OLD_RELEASE_E2E_SPECS = new Set([
   'tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts',
