@@ -146,14 +146,13 @@ export async function recoverFailedSsh2Attempt(
   let authError = err
   let passphrasePromptHandled = false
   let credentialRetryConfig = config
+  // ssh2 can only offer GSSAPI-only hosts keys they never accept; go straight to the Kerberos path.
+  const gssapiOnlyHost = serverAdvertisesOnlyGssapi(config)
 
   // ssh2 parses encrypted keys before agent auth; try agent first, then direct key fallback.
-  if (
-    isAgentFallbackError(authError) &&
-    config.agent &&
-    !config.privateKey &&
-    serverAdvertisesAuthMethod(config, 'publickey')
-  ) {
+  // Not gated on advertised publickey: ssh2 hides an agent key's partial success, so the last method
+  // list can already be the next stage's (e.g. password) while the host still wants a key first.
+  if (isAgentFallbackError(authError) && config.agent && !config.privateKey && !gssapiOnlyHost) {
     const keyConfig = buildConnectConfig(host.target, resolved, {
       includeAgent: false,
       includePrivateKey: true,
@@ -241,20 +240,14 @@ export async function recoverFailedSsh2Attempt(
   }
 
   const effectiveConfig = effectiveAdvertisedConfig(credentialRetryConfig, config)
-  const gssapiOnlyServer =
-    serverAdvertisesOnlyGssapi(config) || serverAdvertisesOnlyGssapi(credentialRetryConfig)
+  const gssapiOnlyServer = gssapiOnlyHost || serverAdvertisesOnlyGssapi(credentialRetryConfig)
 
   // Try Kerberos system SSH before interactive credential fallback.
   let reactiveProbeErr: Error | null = null
-  const shouldRetryTransientProactiveGssapi =
-    gssapiOnlyServer &&
-    attempt.proactiveGssapiError != null &&
-    isTransientReconnectError(attempt.proactiveGssapiError)
   if (
     isGssapiSystemSshFallbackCandidate(authError, host.target, resolved, {
       alreadyTriedProactiveGssapi: attempt.proactiveGssapiAttempted
-    }) ||
-    shouldRetryTransientProactiveGssapi
+    })
   ) {
     host.killProxyIfCurrent()
     try {

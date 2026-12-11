@@ -158,6 +158,44 @@ function invokeAuthHandler(
   return nextAuth
 }
 
+/**
+ * Drives config.authHandler like ssh2 against `AuthenticationMethods publickey,password`. ssh2 hides
+ * an agent key's partial success: it moves to the next method with the pre-agent method list.
+ */
+function authenticateAgainstPublickeyPasswordHost(config: ConnectConfig): void {
+  let keyAccepted = false
+  let authsLeft: string[] | null = null
+  let partialSuccess = false
+  for (let step = 0; step < 20; step++) {
+    const attempt = invokeAuthHandler(config, authsLeft, partialSuccess)
+    if (attempt === false || attempt === undefined) {
+      throw makeAllAuthFailedError()
+    }
+    const method =
+      typeof attempt === 'string'
+        ? attempt
+        : typeof attempt === 'object' && attempt !== null && 'type' in attempt
+          ? attempt.type
+          : undefined
+    if (method === 'agent') {
+      keyAccepted = true
+      continue
+    }
+    if (method === 'publickey' && !keyAccepted) {
+      keyAccepted = true
+      authsLeft = ['password']
+      partialSuccess = true
+      continue
+    }
+    if (method === 'password' && keyAccepted) {
+      return
+    }
+    authsLeft = keyAccepted ? ['password'] : ['publickey']
+    partialSuccess = false
+  }
+  throw new Error('auth handler did not terminate')
+}
+
 function createFallbackHost(
   overrides: Partial<Ssh2CredentialFallbackHost> = {}
 ): Ssh2CredentialFallbackHost {
@@ -292,7 +330,7 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     expect(onCredentialRequest).not.toHaveBeenCalled()
   })
 
-  it('retries GSSAPI once after a transient proactive error when ssh2 proves the host is GSSAPI-only', async () => {
+  it('propagates a transient proactive GSSAPI error without re-probing when ssh2 proves the host is GSSAPI-only', async () => {
     const config: ConnectConfig = {
       host: 'cn-dev.example.com',
       port: 22,
@@ -304,60 +342,33 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     expect(invokeAuthHandler(config, null, false)).toEqual({ type: 'none', username: 'alice' })
     expect(invokeAuthHandler(config, ['gssapi-keyex', 'gssapi-with-mic'], false)).toBe(false)
 
-    const resolved = makeResolved({ gssapiAuthentication: true })
     const transientProactiveErr = new Error('System SSH connection timed out')
+    const probeSystemSsh = vi.fn(async () => undefined)
     const requestCredential = vi.fn(async () => 'should-not-be-asked')
-
-    // Case 1: immediate reactive GSSAPI retry succeeds once TCP is back, even for explicit per-host GSSAPI.
-    const probeSuccess = vi.fn(async () => undefined)
-    await recoverFailedSsh2Attempt(
-      makeAllAuthFailedError(),
-      {
-        config,
-        resolved,
-        effectiveProxy: undefined,
-        proactiveGssapiAttempted: true,
-        proactiveGssapiError: transientProactiveErr
-      },
-      createFallbackHost({
-        target: makeTarget({ gssapiAuthentication: true }),
-        probeSystemSsh: probeSuccess,
-        requestCredential
-      })
-    )
-    expect(probeSuccess).toHaveBeenCalledTimes(1)
-    expect(probeSuccess).toHaveBeenCalledWith(resolved, true)
-    expect(requestCredential).not.toHaveBeenCalled()
-
-    // Case 2: reactive GSSAPI retry still fails transiently -> propagate transient error, not auth-failed.
-    const transientReactiveErr = new Error('System SSH connection timed out')
-    const probeStillTransient = vi.fn(async () => {
-      throw transientReactiveErr
-    })
+    const connect = vi.fn(async () => undefined)
     let thrown: unknown
     try {
       await recoverFailedSsh2Attempt(
         makeAllAuthFailedError(),
         {
           config,
-          resolved,
+          resolved: makeResolved({ gssapiAuthentication: true }),
           effectiveProxy: undefined,
           proactiveGssapiAttempted: true,
           proactiveGssapiError: transientProactiveErr
         },
-        createFallbackHost({
-          probeSystemSsh: probeStillTransient,
-          requestCredential
-        })
+        createFallbackHost({ probeSystemSsh, requestCredential, connect })
       )
     } catch (err) {
       thrown = err
     }
+    // Reconnect backoff owns the retry; the next attempt re-runs the proactive probe.
     const err = expectError(thrown)
-    expect(err).toBe(transientReactiveErr)
+    expect(err).toBe(transientProactiveErr)
     expect(isTransientReconnectError(err)).toBe(true)
     expect(isAuthError(err)).toBe(false)
-    expect(probeStillTransient).toHaveBeenCalledTimes(1)
+    expect(probeSystemSsh).not.toHaveBeenCalled()
+    expect(connect).not.toHaveBeenCalled()
     expect(requestCredential).not.toHaveBeenCalled()
   })
 
@@ -436,6 +447,62 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     expect(requestCredential).toHaveBeenCalledTimes(1)
     expect(requestCredential).toHaveBeenCalledWith('password', 'cn-dev.example.com')
     expect(attemptedConfigs[1].password).toBe('user-pw')
+  })
+
+  it('connects a publickey,password host after one password prompt when the agent key is also on disk', async () => {
+    const keyFile = writeTempKeyFile('id_ed25519')
+    const resolved = makeResolved({ gssapiAuthentication: false, identityFile: [keyFile.path] })
+    const makeAgentConfig = (password?: string): ConnectConfig => {
+      const config: ConnectConfig = {
+        host: 'two-factor.example.com',
+        port: 22,
+        username: 'alice',
+        agent: '/tmp/agent.sock',
+        tryKeyboard: true,
+        ...(password ? { password } : {})
+      }
+      configurePrivateKeyAuthentication(config, [])
+      return config
+    }
+
+    // First connect: agent stage succeeds silently, nothing answers the password stage.
+    const config = makeAgentConfig()
+    expect(() => authenticateAgainstPublickeyPasswordHost(config)).toThrow(
+      'All configured authentication methods failed'
+    )
+    const requestCredential = vi.fn(async (kind: string) =>
+      kind === 'password' ? 'user-pw' : null
+    )
+    const connect = vi.fn(async (retryConfig: ConnectConfig) => {
+      authenticateAgainstPublickeyPasswordHost(retryConfig)
+    })
+    await recoverFailedSsh2Attempt(
+      makeAllAuthFailedError(),
+      { config, resolved, effectiveProxy: undefined },
+      createFallbackHost({ requestCredential, connect })
+    )
+    expect(requestCredential).toHaveBeenCalledTimes(1)
+    expect(requestCredential).toHaveBeenCalledWith('password', 'two-factor.example.com')
+    expect(connect.mock.calls.at(-1)?.[0].password).toBe('user-pw')
+
+    // Reconnect with the cached password connects without prompting again.
+    const reconnectConfig = makeAgentConfig('user-pw')
+    const reconnectHost = createFallbackHost({ requestCredential, connect })
+    reconnectHost.setCachedPassword('user-pw')
+    let reconnectErr: unknown
+    try {
+      authenticateAgainstPublickeyPasswordHost(reconnectConfig)
+    } catch (err) {
+      reconnectErr = err
+    }
+    if (reconnectErr) {
+      await recoverFailedSsh2Attempt(
+        reconnectErr,
+        { config: reconnectConfig, resolved, effectiveProxy: undefined },
+        reconnectHost
+      )
+    }
+    expect(requestCredential).toHaveBeenCalledTimes(1)
   })
 
   it('does not prompt for password on a publickey-only host', async () => {
@@ -572,7 +639,7 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     )
     expect(invokeAuthHandler(mfaConfig, ['keyboard-interactive'], false)).toBe(false)
 
-    // Agent-first publickey,keyboard-interactive MFA prunes unadvertised password auth while keeping keyboard-interactive when ssh2 hides partialSuccess.
+    // Agent-first MFA keeps a cached password and keyboard-interactive after agent auth when ssh2 hides partialSuccess.
     const agentMfaConfig: ConnectConfig = {
       host: 'agent-mfa.example.com',
       port: 22,
@@ -588,6 +655,11 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     })
     expect(invokeAuthHandler(agentMfaConfig, ['publickey'], false)).toMatchObject({
       type: 'agent'
+    })
+    expect(invokeAuthHandler(agentMfaConfig, ['publickey'], false)).toEqual({
+      type: 'password',
+      username: 'alice',
+      password: 'cached-password'
     })
     expect(invokeAuthHandler(agentMfaConfig, ['publickey'], false)).toBe('keyboard-interactive')
 

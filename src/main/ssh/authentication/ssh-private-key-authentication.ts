@@ -93,16 +93,23 @@ export function configurePrivateKeyAuthentication(
           return method !== 'none' && offered.includes(method)
         })
       } else if (!partialSuccess && offered.length > 0) {
-        // Skip methods the host does not advertise, but keep keyboard-interactive when agent auth
-        // can run: ssh2 hides agent partialSuccess and leaves the pre-agent method list in authsLeft.
+        // Skip methods the host does not advertise, but keep password and keyboard-interactive after
+        // agent auth as its second factor: ssh2 hides agent partialSuccess and leaves the pre-agent
+        // method list in authsLeft.
         const keepAgentSecondFactor = Boolean(config.agent) && offered.includes('publickey')
-        queue = queue.filter((attempt) => {
-          const method = authMethodName(attempt)
-          return (
-            offered.includes(method) ||
-            (keepAgentSecondFactor && attempt === 'keyboard-interactive')
-          )
-        })
+        const advertisedAttempts = queue.filter((attempt) =>
+          offered.includes(authMethodName(attempt))
+        )
+        const agentSecondFactors = keepAgentSecondFactor
+          ? queue.filter((attempt) => {
+              const method = authMethodName(attempt)
+              return (
+                !offered.includes(method) &&
+                (method === 'password' || method === 'keyboard-interactive')
+              )
+            })
+          : []
+        queue = [...advertisedAttempts, ...agentSecondFactors]
       }
     }
     let attempt = queue.shift()
