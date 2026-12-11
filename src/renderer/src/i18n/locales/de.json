@@ -5131,7 +5131,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "Keine passenden Dateien.",
         "722a21e1a8": "Dateien werden geladen…",
-        "1cb6ef47b7": "Zu Datei wechseln…",
         "9e97f08d0f": "Nach einer Datei zum Öffnen suchen",
         "ec31e058f7": "Zu Datei wechseln",
         "73b44e7bde": "Installationsbefehl kopieren",
@@ -26497,7 +26496,11 @@
     "moreMatchesAvailable": "Möglicherweise sind weitere Treffer verfügbar. Die Suche verfeinern, um die Ergebnisse einzugrenzen.",
     "recentValidationFailed": "Zuletzt verwendete Dateien konnten nicht überprüft werden: {{error}}",
     "installRipgrepOnRemote": "<code>ripgrep</code> auf dem Remote-Host installieren, um Dateien schnell unter Beachtung der .gitignore-Regeln aufzulisten:",
-    "scanTooLarge": "Suchlauf für „Schnellöffnen“ zu umfangreich ({{reason}})."
+    "scanTooLarge": "Suchlauf für „Schnellöffnen“ zu umfangreich ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Zu Datei wechseln (oder #Symbol)...",
+    "workspaceSymbolsPrompt": "Mindestens 2 Zeichen nach # eingeben, um Symbole im Arbeitsbereich zu suchen.",
+    "workspaceSymbolsLoading": "Symbole werden gesucht...",
+    "workspaceSymbolsEmpty": "Keine passenden Symbole."
   },
   "checksPanel": {
     "unlinked": {
@@ -28830,7 +28833,8 @@
       "botItemNext": "Nächstes Element",
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
-      "editorNavigateForward": "Vorwärts navigieren"
+      "editorNavigateForward": "Vorwärts navigieren",
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
     },
     "group": {
       "global": "Global",

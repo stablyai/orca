@@ -5333,7 +5333,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "Подходящие файлы не найдены.",
         "722a21e1a8": "Загрузка файлов…",
-        "1cb6ef47b7": "Перейти к файлу…",
         "9e97f08d0f": "Поиск файла для открытия",
         "ec31e058f7": "Перейти к файлу",
         "73b44e7bde": "Копировать команду установки",
@@ -27450,7 +27449,11 @@
     "moreMatchesAvailable": "Возможны другие совпадения. Уточните запрос, чтобы сузить результаты.",
     "recentValidationFailed": "Не удалось проверить недавние файлы: {{error}}",
     "installRipgrepOnRemote": "Установите <code>ripgrep</code> на удалённом сервере, чтобы быстро получать список файлов с учётом правил gitignore:",
-    "scanTooLarge": "Объём сканирования для быстрого открытия слишком велик ({{reason}})."
+    "scanTooLarge": "Объём сканирования для быстрого открытия слишком велик ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Перейти к файлу (или #символ)...",
+    "workspaceSymbolsPrompt": "Введите не менее 2 символов после # для поиска символов в рабочей области.",
+    "workspaceSymbolsLoading": "Поиск символов...",
+    "workspaceSymbolsEmpty": "Подходящих символов не найдено."
   },
   "checksPanel": {
     "commentsUnavailable": "Не удалось загрузить комментарии.",
@@ -29634,7 +29637,8 @@
       "botItemNext": "Следующий элемент",
       "pageSearch": "Поиск по этой странице",
       "editorNavigateBack": "Перейти назад",
-      "editorNavigateForward": "Перейти вперёд"
+      "editorNavigateForward": "Перейти вперёд",
+      "editorGoToSymbolInWorkspace": "Перейти к символу в рабочей области"
     },
     "group": {
       "browser": "Браузер",

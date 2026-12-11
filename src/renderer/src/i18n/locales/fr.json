@@ -4858,7 +4858,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "Aucun fichier correspondant.",
         "722a21e1a8": "Chargement des fichiers...",
-        "1cb6ef47b7": "Accéder au fichier...",
         "9e97f08d0f": "Rechercher un fichier à ouvrir",
         "ec31e058f7": "Accéder au fichier",
         "73b44e7bde": "Copier la commande d'installation",
@@ -26586,7 +26585,11 @@
     "moreMatchesAvailable": "D'autres correspondances sont peut-être disponibles. Affinez votre recherche pour réduire les résultats.",
     "recentValidationFailed": "Impossible de vérifier les fichiers récents : {{error}}",
     "installRipgrepOnRemote": "Installez <code>ripgrep</code> sur l'hôte distant pour lister rapidement les fichiers en respectant les règles de .gitignore :",
-    "scanTooLarge": "L'analyse de l'ouverture rapide est trop volumineuse ({{reason}})."
+    "scanTooLarge": "L'analyse de l'ouverture rapide est trop volumineuse ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Atteindre le fichier (ou #symbole)...",
+    "workspaceSymbolsPrompt": "Saisissez au moins 2 caractères après # pour rechercher des symboles dans l’espace de travail.",
+    "workspaceSymbolsLoading": "Recherche de symboles...",
+    "workspaceSymbolsEmpty": "Aucun symbole correspondant."
   },
   "notifications": {
     "agentStatus": {
@@ -29040,7 +29043,8 @@
       "botItemNext": "Élément suivant",
       "pageSearch": "Rechercher dans cette page",
       "editorNavigateBack": "Naviguer en arrière",
-      "editorNavigateForward": "Naviguer en avant"
+      "editorNavigateForward": "Naviguer en avant",
+      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail"
     },
     "group": {
       "global": "Global",
