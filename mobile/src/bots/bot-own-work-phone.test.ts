@@ -44,6 +44,33 @@ it('leaves another person’s working chat in the Home out of the row’s line',
   expect(mobileBotRowLine({ ...bot, othersWork }, [hers], 2, t)).toBeNull()
 })
 
+it('carries the previewed side chat pane on its activity line, so a tap opens that chat', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a host row with the fields the line reads.
+  const side = {
+    paneKey: 'pane-side',
+    state: 'working',
+    updatedAt: 7,
+    stateStartedAt: 7,
+    lastAssistantMessage: 'Shipped it'
+  } as unknown as RuntimeWorktreeAgentRow
+  const bot = {
+    paused: false,
+    line: {
+      chatSessionId: 'home-session',
+      links: [],
+      waits: [],
+      chats: [{ paneKey: 'pane-side', title: 'Side chat' }]
+    }
+  }
+  expect(mobileBotRowLine(bot, [side], 10, t)).toEqual({
+    kind: 'activity',
+    place: { source: null, label: 'Side chat' },
+    text: 'Shipped it',
+    at: 7,
+    paneKey: 'pane-side'
+  })
+})
+
 it('re-reads whose work is whose on a worker-only change, without the thread links', () => {
   expect(botsChangeScopeOf({ type: 'botsChanged', kinds: ['workers'] })).toBe('host-own-work')
   expect(botsChangeScopeOf({ type: 'botsChanged', kinds: ['chats'] })).toBe('host-threads')

@@ -21,9 +21,15 @@ export type BotRowLine =
   /** Its Chat's or a thread's agent is starting, before any turn is attached. */
   | { kind: 'reading' }
   /** A turn is under way and the bot has posted no status of its own yet; never the agent's name. */
-  | { kind: 'replying'; place: BotRowPlace | null }
+  | { kind: 'replying'; place: BotRowPlace | null; paneKey?: string }
   /** `place` names the thread when the thread began the latest turn, or the side chat; null in Home Chat. */
-  | { kind: 'activity'; place: BotRowPlace | null; text: string; at: number | null }
+  | {
+      kind: 'activity'
+      place: BotRowPlace | null
+      text: string
+      at: number | null
+      paneKey?: string
+    }
   /** Its chats and threads are quiet; this many of its runs and workers wait on the owner. */
   | { kind: 'needYouElsewhere'; count: number }
   /** Its chats and threads are quiet; this many of its runs and workers are working. */
@@ -103,7 +109,7 @@ export function selectBotRowLine<R>(
   const chatKey = input.chatSessionId ? chatPaneKey(input.chatSessionId) : null
   const linkByPaneKey = new Map(input.links.map((link) => [link.paneKey, link]))
   const sideChatByPaneKey = new Map((input.chats ?? []).map((chat) => [chat.paneKey, chat]))
-  const candidates: { row: R; place: BotRowPlace | null }[] = []
+  const candidates: { row: R; place: BotRowPlace | null; paneKey: string }[] = []
   const others: R[] = []
   for (const row of input.rows) {
     if (read.subagent(row)) {
@@ -114,12 +120,16 @@ export function selectBotRowLine<R>(
     const sideChat = sideChatByPaneKey.get(paneKey)
     if (paneKey === chatKey) {
       // First, so Home Chat wins a tie.
-      candidates.unshift({ row, place: null })
+      candidates.unshift({ row, place: null, paneKey })
     } else if (link) {
       // A turn begun in Orca (typed, another chat's mail, an automation) is not the thread's, as Slack agrees.
-      candidates.push({ row, place: link.lastTurn === 'conversation' ? threadPlace(link) : null })
+      candidates.push({
+        row,
+        place: link.lastTurn === 'conversation' ? threadPlace(link) : null,
+        paneKey
+      })
     } else if (sideChat) {
-      candidates.push({ row, place: { source: null, label: sideChat.title } })
+      candidates.push({ row, place: { source: null, label: sideChat.title }, paneKey })
     } else {
       others.push(row)
     }
@@ -135,11 +145,17 @@ export function selectBotRowLine<R>(
       candidates.filter(({ row }) => only(row)),
       ({ row }) => read.updatedAt(row)
     )
-  const say = (pick: { row: R; place: BotRowPlace | null }): BotRowLine => {
+  const say = (pick: { row: R; place: BotRowPlace | null; paneKey: string }): BotRowLine => {
     const text = read.status(pick.row, input.now)
     return text
-      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row) }
-      : { kind: 'replying', place: pick.place }
+      ? {
+          kind: 'activity',
+          place: pick.place,
+          text,
+          at: read.at(pick.row),
+          paneKey: pick.paneKey
+        }
+      : { kind: 'replying', place: pick.place, paneKey: pick.paneKey }
   }
   const asking = newestOf(read.needsYou)
   if (asking) {

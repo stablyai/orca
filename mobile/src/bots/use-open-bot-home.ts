@@ -30,6 +30,8 @@ type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
   item?: number
+  /** A pane already running in the bot home (one a row previewed): open it instead of ensuring Home Chat. */
+  paneKey?: string
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
 }
@@ -48,7 +50,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const clients = useRpcClientContext()
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, current, item, hostBots = [] } = options
+      const { homeDraft, current, item, paneKey, hostBots = [] } = options
       const openHome = (homeChatId?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
@@ -65,6 +67,19 @@ export function useOpenBotHome({ standalone = false } = {}): (
             ? {}
             : { executionHost: place.executionHost })
         })
+      if (paneKey !== undefined && item === undefined) {
+        openMobileSession({
+          hostId: place.pairedHostId,
+          worktreeId: botHomeWorktreeId(bot),
+          name: bot.name,
+          paneKey,
+          standalone,
+          ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
+            ? {}
+            : { executionHost: place.executionHost })
+        })
+        return
+      }
       const client = clients
         .getAllClients()
         .find((entry) => entry.hostId === place.pairedHostId)?.client

@@ -50,6 +50,18 @@ import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
+/** The pane a bot row's preview names (a side chat or thread), so tapping opens what the preview shows. */
+function previewPaneOptions(
+  line: Extract<HomeBotRow, { kind: 'bot' }>['line']
+): { paneKey?: string } {
+  return line &&
+    (line.kind === 'activity' || line.kind === 'replying') &&
+    line.place &&
+    line.paneKey
+    ? { paneKey: line.paneKey }
+    : {}
+}
+
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -194,7 +206,7 @@ export function MobileHomeScreen() {
               })
             )
           : row.kind === 'bot'
-            ? openBotHome(row, row.bot)
+            ? openBotHome(row, row.bot, previewPaneOptions(row.line))
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
