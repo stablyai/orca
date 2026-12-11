@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   removeEnvironment,
   resolveEnvironment
@@ -19,6 +20,7 @@ export type ConnectivityHandlerOptions = {
   store: Store
   getUserDataPath: () => string
   invalidateTransport: (environmentId: string) => Promise<void> | void
+  ipc?: IpcHandleRegistrar
 }
 
 export function closeLegacySelectorTransport(selector: string, environmentId: string): void {
@@ -32,9 +34,10 @@ export function closeLegacySelectorTransport(selector: string, environmentId: st
 export function registerRuntimeEnvironmentRemoveHandler({
   store,
   getUserDataPath,
-  invalidateTransport
+  invalidateTransport,
+  ipc = ipcMain
 }: ConnectivityHandlerOptions): void {
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:remove',
     async (
       _event,

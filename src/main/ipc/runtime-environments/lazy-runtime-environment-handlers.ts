@@ -4,13 +4,14 @@ import {
   registerManagedServerActions,
   type ManagedServerActions
 } from '../../runtime/hosts/management/managed-server-actions-registry'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
 
 export type LazyRuntimeEnvironmentHandlersOptions = {
   store: Store
   getUserDataPath: () => string
   invalidateTransport: (environmentId: string) => Promise<void>
+  ipc?: IpcHandleRegistrar
 }
 
 function createLazyManagedServerActions(
@@ -57,7 +58,7 @@ function createLazyManagedServerActions(
 export function registerLazyRuntimeEnvironmentHandlers(
   options: LazyRuntimeEnvironmentHandlersOptions
 ): void {
-  const { store, getUserDataPath, invalidateTransport } = options
+  const { store, getUserDataPath, invalidateTransport, ipc: target = ipcMain } = options
 
   registerLazyIpcHandleGroup(
     [
@@ -74,21 +75,32 @@ export function registerLazyRuntimeEnvironmentHandlers(
         },
         ipc
       )
-    }
+    },
+    target
   )
 
-  ipcMain.removeHandler('runtimeEnvironments:retryConnectionsNow')
-  registerLazyIpcHandleGroup(['runtimeEnvironments:retryConnectionsNow'], async (ipc) => {
-    const { registerRuntimeEnvironmentRecoveryHandler } =
-      await import('./connectivity/runtime-environment-recovery-handler')
-    registerRuntimeEnvironmentRecoveryHandler(ipc)
-  })
+  if (target === ipcMain) {
+    ipcMain.removeHandler('runtimeEnvironments:retryConnectionsNow')
+  }
+  registerLazyIpcHandleGroup(
+    ['runtimeEnvironments:retryConnectionsNow'],
+    async (ipc) => {
+      const { registerRuntimeEnvironmentRecoveryHandler } =
+        await import('./connectivity/runtime-environment-recovery-handler')
+      registerRuntimeEnvironmentRecoveryHandler(ipc)
+    },
+    target
+  )
 
-  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
-    const { registerRuntimeEnvironmentRepairHandler } =
-      await import('./pairing/runtime-environment-repair-handler')
-    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
-  })
+  registerLazyIpcHandleGroup(
+    ['runtimeEnvironments:repairFromPairingCode'],
+    async (ipc) => {
+      const { registerRuntimeEnvironmentRepairHandler } =
+        await import('./pairing/runtime-environment-repair-handler')
+      registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
+    },
+    target
+  )
 
   registerLazyIpcHandleGroup(
     ['runtimeEnvironments:linkSshAccess', 'runtimeEnvironments:unlinkSshAccess'],
@@ -96,7 +108,8 @@ export function registerLazyRuntimeEnvironmentHandlers(
       const { registerRuntimeSshAccessHandlers } =
         await import('./connectivity/runtime-ssh-access-handlers')
       registerRuntimeSshAccessHandlers({ getUserDataPath, invalidateTransport }, ipc)
-    }
+    },
+    target
   )
 
   registerLazyIpcHandleGroup(
@@ -105,7 +118,8 @@ export function registerLazyRuntimeEnvironmentHandlers(
       const { registerOrcadRuntimeLifecycleHandlers } =
         await import('./managed-orcad/orcad-runtime-lifecycle-handlers')
       registerOrcadRuntimeLifecycleHandlers({ getUserDataPath }, ipc)
-    }
+    },
+    target
   )
 
   registerLazyIpcHandleGroup(
@@ -117,7 +131,8 @@ export function registerLazyRuntimeEnvironmentHandlers(
       const { registerOrcadRuntimeConversionHandlers } =
         await import('./managed-orcad/orcad-runtime-conversion-handlers')
       registerOrcadRuntimeConversionHandlers(getUserDataPath, ipc)
-    }
+    },
+    target
   )
 
   registerLazyIpcHandleGroup(
@@ -130,14 +145,19 @@ export function registerLazyRuntimeEnvironmentHandlers(
       const { registerOrcadDeltaMoveHandlers } =
         await import('./managed-orcad/orcad-delta-move-handlers')
       registerOrcadDeltaMoveHandlers(getUserDataPath, ipc)
-    }
+    },
+    target
   )
 
-  registerLazyIpcHandleGroup(['runtimeEnvironments:allowOrcadMoveLeavingBehind'], async (ipc) => {
-    const { registerOrcadLeaveBehindHandlers } =
-      await import('./managed-orcad/orcad-leave-behind-handlers')
-    registerOrcadLeaveBehindHandlers(ipc)
-  })
+  registerLazyIpcHandleGroup(
+    ['runtimeEnvironments:allowOrcadMoveLeavingBehind'],
+    async (ipc) => {
+      const { registerOrcadLeaveBehindHandlers } =
+        await import('./managed-orcad/orcad-leave-behind-handlers')
+      registerOrcadLeaveBehindHandlers(ipc)
+    },
+    target
+  )
 
   // CLI runtime RPC uses managedServer actions even before any desktop maintenance IPC fires.
   registerManagedServerActions(createLazyManagedServerActions(options))
@@ -169,6 +189,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
         },
         ipc
       )
-    }
+    },
+    target
   )
 }

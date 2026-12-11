@@ -4,6 +4,7 @@ import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
@@ -77,7 +78,8 @@ let stopPairedTeammateViewSwitch: (() => void) | null = null
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
   getUserDataPath,
-  invalidateTransport
+  invalidateTransport,
+  ipc = ipcMain
 }: ConnectivityHandlerOptions): void {
   stopPairedTeammateViewSwitch?.()
   stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
@@ -85,23 +87,21 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       clearPairedTeammateViews()
     }
   })
-  ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
+  ipc.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
-  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
-    getRuntimeEnvironmentStatusSnapshots()
-  )
-  ipcMain.handle('runtimeEnvironments:listRelayedWslHosts', () =>
+  ipc.handle('runtimeEnvironments:getStatusSnapshots', () => getRuntimeEnvironmentStatusSnapshots())
+  ipc.handle('runtimeEnvironments:listRelayedWslHosts', () =>
     listRelayedWslHosts(getUserDataPath())
   )
-  ipcMain.handle('runtimeEnvironments:list', async () => {
+  ipc.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
       (environment) => !isGatedOffWslHost(environment)
     )
     await readSettingsWithRuntimeEnvironmentPreference(store, getUserDataPath())
     return environments.map(publicRuntimeEnvironmentWithHostKey)
   })
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:addFromPairingCode',
     async (
       _event,
@@ -116,7 +116,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:verifyAndAddFromPairingCode',
     async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
       const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
@@ -130,7 +130,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return result
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:bindTeammateView',
     (_event, args: { view: unknown; environmentId: unknown }) => {
       if (teamSharingOn()) {
@@ -138,11 +138,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       }
     }
   )
-  ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
+  ipc.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
     redactRuntimeEnvironment(await resolveEnvironment(getUserDataPath(), args.selector))
   )
-  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport })
-  ipcMain.handle(
+  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport, ipc })
+  ipc.handle(
     'runtimeEnvironments:disconnect',
     async (
       _event,
@@ -157,7 +157,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return { disconnected: redactRuntimeEnvironment(environment) }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:connect',
     async (
       event,
@@ -194,19 +194,24 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null = () => null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  registerPassiveStatusHandler(getUserDataPath)
+  registerPassiveStatusHandler(getUserDataPath, ipc)
   registerPassiveCallHandler(
     getUserDataPath,
     readDesktopConnectorAccount,
     recordAnswer,
-    settingsReader
+    settingsReader,
+    ipc
   )
 }
 
-function registerPassiveStatusHandler(getUserDataPath: () => string): void {
-  ipcMain.handle(
+function registerPassiveStatusHandler(
+  getUserDataPath: () => string,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  ipc.handle(
     'runtimeEnvironments:getStatus',
     async (
       event,
@@ -251,9 +256,10 @@ function registerPassiveCallHandler(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
       if (isTeammateViewSelector(args.selector)) {

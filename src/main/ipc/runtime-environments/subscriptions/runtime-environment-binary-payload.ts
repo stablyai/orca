@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   PendingRuntimeSubscription,
   RetainedRemoteRuntimeSubscription
@@ -18,9 +19,10 @@ export function toBinaryPayload(value: unknown): Uint8Array<ArrayBufferLike> | n
 
 export function registerRuntimeEnvironmentSubscriptionControls(
   pendingSubscriptions: Map<string, PendingRuntimeSubscription>,
-  remoteRuntimeSubscriptions: Map<string, RetainedRemoteRuntimeSubscription>
+  remoteRuntimeSubscriptions: Map<string, RetainedRemoteRuntimeSubscription>,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:unsubscribe',
     (event, args: { subscriptionId: string }): { unsubscribed: boolean } => {
       const pending = pendingSubscriptions.get(args.subscriptionId)
@@ -60,7 +62,7 @@ export function registerRuntimeEnvironmentSubscriptionControls(
       sendBinaryToOwnedSubscription(event.sender.id, args)
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:sendSubscriptionBinary',
     (event, args: { subscriptionId?: unknown; bytes?: unknown }): boolean =>
       sendBinaryToOwnedSubscription(event.sender.id, args)

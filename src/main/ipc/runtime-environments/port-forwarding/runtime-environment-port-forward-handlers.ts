@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -81,7 +82,9 @@ onRuntimeEnvironmentStatusPublished(
 export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   getUserDataPath: () => string
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
+  ipc?: IpcHandleRegistrar
 }): void {
+  const ipc = options.ipc ?? ipcMain
   pairedHostKey = async (environmentId) =>
     runtimeHostKeyFingerprint(
       getPreferredPairedRuntimeConnection(
@@ -116,17 +119,17 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
       set: (environmentId, record) => options.store.setPairedPortForwards(environmentId, record)
     }
   })
-  ipcMain.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
-  ipcMain.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
+  ipc.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
     addPairedPortForward(ForwardSpec.parse(input))
   )
-  ipcMain.handle('runtimeEnvironments:updatePortForward', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:updatePortForward', (_event, input: unknown) =>
     updatePairedPortForward(ForwardSpec.extend({ id: z.string().min(1).max(64) }).parse(input))
   )
-  ipcMain.handle('runtimeEnvironments:removePortForward', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:removePortForward', (_event, input: unknown) =>
     removePairedPortForward(z.object({ id: z.string().min(1).max(64) }).parse(input).id)
   )
-  ipcMain.handle('runtimeEnvironments:ensurePortForward', (event, input: unknown) => {
+  ipc.handle('runtimeEnvironments:ensurePortForward', (event, input: unknown) => {
     const args = z
       .object({
         environmentId: EnvironmentId,
@@ -143,13 +146,13 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
     }
     return ensurePairedPortForward(args)
   })
-  ipcMain.handle('runtimeEnvironments:wslHostSharesLoopback', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:wslHostSharesLoopback', (_event, input: unknown) =>
     sharesLoopback(z.object({ environmentId: EnvironmentId }).parse(input).environmentId)
   )
-  ipcMain.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
     endPairedForwardSession(z.object({ session: Session }).parse(input).session)
   )
-  ipcMain.handle('runtimeEnvironments:takeRestoredPortForwardMoves', () =>
+  ipc.handle('runtimeEnvironments:takeRestoredPortForwardMoves', () =>
     takeRestoredPairedPortForwardMoves()
   )
 }

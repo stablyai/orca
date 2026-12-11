@@ -12,7 +12,8 @@ export type IpcHandleRegistrar = {
  */
 export function registerLazyIpcHandleGroup(
   channels: readonly string[],
-  load: (ipc: IpcHandleRegistrar) => Promise<void>
+  load: (ipc: IpcHandleRegistrar) => Promise<void>,
+  target: IpcHandleRegistrar = ipcMain
 ): void {
   let loadedHandlers: Map<string, IpcHandleListener> | null = null
   let loadingPromise: Promise<Map<string, IpcHandleListener>> | null = null
@@ -40,7 +41,7 @@ export function registerLazyIpcHandleGroup(
   }
 
   for (const channel of channels) {
-    ipcMain.handle(channel, (event, ...args) => {
+    target.handle(channel, (event, ...args) => {
       if (loadedHandlers) {
         const fn = loadedHandlers.get(channel)
         if (!fn) {

@@ -7,6 +7,7 @@ import type {
   PendingRuntimeSubscription
 } from './subscriptions/runtime-environment-subscription-setup'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
@@ -180,7 +181,8 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
   readDesktopConnectorAccount: () => string | null,
-  hostInitialization?: Promise<void>
+  hostInitialization?: Promise<void>,
+  ipc: IpcHandleRegistrar = ipcMain
 ): Promise<void> {
   stopPreferenceWatch?.()
   removedServers?.stop()
@@ -208,22 +210,26 @@ export async function registerRuntimeEnvironmentHandlers(
   pendingSubscriptions.clear()
   // Direct re-registration must not accumulate binary-send listeners.
   resetSharedControlSupport()
-  for (const channel of RUNTIME_ENVIRONMENT_HANDLER_CHANNELS) {
-    ipcMain.removeHandler(channel)
+  if (ipc === ipcMain) {
+    for (const channel of RUNTIME_ENVIRONMENT_HANDLER_CHANNELS) {
+      ipcMain.removeHandler(channel)
+    }
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
   registerRuntimeEnvironmentConnectivityHandlers({
     store,
     getUserDataPath,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport
+    invalidateTransport: invalidateRuntimeEnvironmentTransport,
+    ipc
   })
-  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
+  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store, ipc })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
     (environment, method, response) =>
       recordHostRepoCatalogAnswer(store, environment, method, response),
-    store
+    store,
+    ipc
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
@@ -243,17 +249,21 @@ export async function registerRuntimeEnvironmentHandlers(
   registerLazyRuntimeEnvironmentHandlers({
     store,
     getUserDataPath,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport
+    invalidateTransport: invalidateRuntimeEnvironmentTransport,
+    ipc
   })
-  registerRuntimeEnvironmentSubscriptionHandlers({
-    createAssociationObserver: (environmentId, identity) =>
-      createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),
-    getUserDataPath,
-    remoteRuntimeSubscriptions,
-    pendingSubscriptions,
-    recordLayoutFrame: (environmentId, method, response) =>
-      recordRemoteLayoutFrame(store, environmentId, method, response)
-  })
+  registerRuntimeEnvironmentSubscriptionHandlers(
+    {
+      createAssociationObserver: (environmentId, identity) =>
+        createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),
+      getUserDataPath,
+      remoteRuntimeSubscriptions,
+      pendingSubscriptions,
+      recordLayoutFrame: (environmentId, method, response) =>
+        recordRemoteLayoutFrame(store, environmentId, method, response)
+    },
+    ipc
+  )
   await hostInitialization
   await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
   reconciler.request()

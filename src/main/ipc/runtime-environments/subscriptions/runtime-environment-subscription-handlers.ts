@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { registerRuntimeEnvironmentSubscriptionControls } from './runtime-environment-binary-payload'
 import {
   runtimeEnvironmentSubscriptionId,
@@ -12,22 +13,22 @@ import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-do
 import { electronDocumentEndpoint } from '../../../backend-desktop/electron-document-endpoint'
 
 export function registerRuntimeEnvironmentSubscriptionHandlers(
-  args: RuntimeEnvironmentSubscriptionHandlerDependencies
+  args: RuntimeEnvironmentSubscriptionHandlerDependencies,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle(
-    'runtimeEnvironments:subscribe',
-    (event, subscribe: RuntimeEnvironmentSubscribeArgs) =>
-      isTeammateViewSelector(subscribe.selector)
-        ? openTeammateViewSubscription(
-            electronDocumentEndpoint(event),
-            { ...subscribe, subscriptionId: runtimeEnvironmentSubscriptionId(subscribe) },
-            isHostWindowDocument(event),
-            args.remoteRuntimeSubscriptions
-          )
-        : subscribeRuntimeEnvironmentForDocument(args, electronDocumentEndpoint(event), subscribe)
+  ipc.handle('runtimeEnvironments:subscribe', (event, subscribe: RuntimeEnvironmentSubscribeArgs) =>
+    isTeammateViewSelector(subscribe.selector)
+      ? openTeammateViewSubscription(
+          electronDocumentEndpoint(event),
+          { ...subscribe, subscriptionId: runtimeEnvironmentSubscriptionId(subscribe) },
+          isHostWindowDocument(event),
+          args.remoteRuntimeSubscriptions
+        )
+      : subscribeRuntimeEnvironmentForDocument(args, electronDocumentEndpoint(event), subscribe)
   )
   registerRuntimeEnvironmentSubscriptionControls(
     args.pendingSubscriptions,
-    args.remoteRuntimeSubscriptions
+    args.remoteRuntimeSubscriptions,
+    ipc
   )
 }
