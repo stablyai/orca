@@ -8,11 +8,7 @@ import { HeldPeerConversations } from './held-peer-conversations'
 import { storePulledPeerReply } from './peer-reply-store'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import { peerMailRelayEnvironments } from './peer-mail-relay-environments'
-import {
-  listeningPullUnreachable,
-  peerMailLoopWants,
-  peerMailPullSend
-} from './peer-mail-listening-pull'
+import * as listeningPull from './peer-mail-listening-pull'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import * as remoteRunLinks from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
@@ -139,7 +135,7 @@ export class PeerMailRelay {
     // ensure(), and a capable server turning verified starts its listening again.
     while (
       this.isCurrent(environmentId, loop) &&
-      peerMailLoopWants(this.runtime, loop, environmentId)
+      listeningPull.peerMailLoopWants(this.runtime, loop, environmentId)
     ) {
       loop.restart = false
       try {
@@ -171,7 +167,7 @@ export class PeerMailRelay {
           }
           break
         }
-        unreachable = listeningPullUnreachable(loop, error)
+        unreachable = listeningPull.listeningPullUnreachable(loop, error)
         if (unreachable) {
           break
         }
@@ -218,7 +214,10 @@ export class PeerMailRelay {
         },
         PULL_TIMEOUT_MS,
         undefined,
-        peerMailPullSend(loop, environmentId)
+        {
+          ...listeningPull.peerMailPullSend(loop, environmentId),
+          expectedEnvironmentPairingRevision: server.pairingRevision
+        }
       )
       .catch((error: unknown) => {
         if (isRemoteServerUnreachable(error)) {

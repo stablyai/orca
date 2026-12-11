@@ -44,17 +44,18 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     .resolveOrchestrationWorkerServer(row.environment_id)
     .catch(() => null)
   const serverName = server ? toSafeDisplayLine(pairedServerLabel(server).name) : ''
-  const isSharedHost = server?.sharedHost === true
-  const verifiedHostId =
-    server && !isSharedHost
-      ? knownServerAsksSupport(runtime, server)?.serverInstallationId
-      : undefined
+  const stripBotIdentity = !server || server.sharedHost === true
+  const verifiedHostId = stripBotIdentity
+    ? undefined
+    : knownServerAsksSupport(runtime, server)?.serverInstallationId
   // Settled while the name was read (declined, reheld on switch off, or delivered): nothing to deliver.
   if (getPairedServerAsk(db, row.message_id)?.state !== 'admit') {
     return
   }
   let dropped = false
   try {
+    const runtimeId =
+      typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
     const routed = await deliverPeerMailToBot(
       runtime,
       // By the bot id its card showed, so a rename while it waited never sends it to another bot.
@@ -66,9 +67,11 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       },
       pairing,
       peerMailSenderSnapshot(ask.senderLabel, ask.sender, {
-        ownInstallationId: getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId,
+        ownInstallationId: runtimeId
+          ? getPublishedHostDescriptor(runtimeId)?.installationId
+          : undefined,
         verifiedHostId,
-        teammate: isSharedHost
+        teammate: stripBotIdentity
       }),
       // Asks a server sends this computer are admitted as its own bot mail is, whoever's they are.
       null,

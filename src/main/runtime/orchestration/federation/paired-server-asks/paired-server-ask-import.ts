@@ -283,7 +283,10 @@ export async function importPairedServerItem(
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
           senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender, {
-            ownInstallationId: getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId,
+            ownInstallationId:
+              typeof runtime.getRuntimeId === 'function'
+                ? getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
+                : undefined,
             verifiedHostId: asks.sharedHost ? undefined : asks.serverInstallationId,
             teammate: asks.sharedHost === true
           }),
