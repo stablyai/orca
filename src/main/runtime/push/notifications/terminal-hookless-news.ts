@@ -24,6 +24,7 @@ export type TerminalHooklessNewsDeps = {
   /** `title` is the idle title that ended the turn, as the window words it. */
   deliverTitleFinish: (news: TerminalHooklessNewsItem, title: string) => void
   deliverBell: (news: TerminalHooklessNewsItem) => void
+  readTerminalTitle?: (paneKey: string) => string | null
   setTimer: (run: () => void, delayMs: number) => Timer
   now: () => number
 }
@@ -135,8 +136,10 @@ export class TerminalHooklessNews {
     const timer = this.deps.setTimer(() => {
       this.bellTimerByPane.delete(paneKey)
       if (!this.completionPending(paneKey)) {
+        const deferred = this.deferredBellByPane.get(paneKey) ?? news
         this.deferredBellByPane.delete(paneKey)
-        this.deps.deliverBell(news)
+        const liveTitle = this.deps.readTerminalTitle?.(paneKey) || undefined
+        this.deps.deliverBell(liveTitle ? { ...deferred, terminalTitle: liveTitle } : deferred)
       }
     }, AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS)
     this.bellTimerByPane.set(paneKey, timer)

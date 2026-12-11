@@ -114,6 +114,7 @@ export class TerminalAgentPhonePush {
       deliverTitleFinish: (news, title) =>
         this.send(this.hooklessPaneNews('agent-task-complete', news, title)),
       deliverBell: (news) => this.send(this.hooklessPaneNews('terminal-bell', news)),
+      readTerminalTitle: (paneKey) => deps.readTerminalTitle(paneKey),
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs),
       now: () => deps.now()
     })

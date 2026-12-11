@@ -30,10 +30,7 @@ import {
 } from '@/attention/bot-spawned-agent'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { resolveRuntimePaneTitleForLeaf } from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import { getFirstTerminalTab } from '../../../store/terminals/ownership/terminal-tab-owner-index'
-import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { readNotificationPaneTitle } from './read-notification-pane-title'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
 import type {
@@ -55,31 +52,6 @@ import {
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
-
-/** The pane's live title, as the sidebar names it: a single-pane tab falls back to its tab title. */
-function readPaneTitle(
-  state: ReturnType<typeof useAppStore.getState>,
-  paneKey: string | undefined
-): string | null {
-  const parsed = paneKey ? parsePaneKey(paneKey) : null
-  if (!parsed) {
-    return null
-  }
-  const layout = state.terminalLayoutsByTabId[parsed.tabId]
-  const paneTitles = state.runtimePaneTitlesByTabId[parsed.tabId]
-  const resolved = resolveRuntimePaneTitleForLeaf(layout, paneTitles, parsed.leafId)
-  if (resolved) {
-    return resolved
-  }
-  if (layout?.root && layout.root.type !== 'leaf') {
-    return null
-  }
-  const tab = getFirstTerminalTab(state.tabsByWorktree, parsed.tabId)
-  if (!tab) {
-    return null
-  }
-  return resolveTerminalTabTitle(tab, state.settings?.tabAutoGenerateTitle === true)
-}
 
 /** Only a hook row proves a finish its coordinator hears about; a title waiting for approval outranks one. */
 function completionTurnState(
@@ -127,7 +99,9 @@ export function dispatchTerminalNotification(
   const state = useAppStore.getState()
   const terminalTitle =
     event.terminalTitle ??
-    (event.source === 'terminal-bell' ? readPaneTitle(state, event.paneKey) : null)
+    (event.source === 'terminal-bell'
+      ? readNotificationPaneTitle(state, worktreeId, event.paneKey)
+      : null)
   // Explicit completion-title identity rejects other-agent snapshot prompts/timing as pane-reuse residue.
   const explicitTitleAgentType =
     event.source === 'agent-task-complete' && event.terminalTitle
