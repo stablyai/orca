@@ -173,10 +173,51 @@ describe('orca bot group list', () => {
     }
   })
 
+  it('keeps the group runtime identity when enrichment comes from a newer runtime', async () => {
+    const group: BotGroup = {
+      id: 'grp-before-restart',
+      name: 'Release Crew',
+      hostId: 'local',
+      revision: 1,
+      folder: 'release',
+      folderWorkspaceId: 'folder:/release',
+      createdAt: 1_700_000_000_000,
+      members: [{ botId: 'bot-lead', sessionId: 'session-before-restart' }],
+      replyMode: { kind: 'bot', botId: 'bot-lead' }
+    }
+    const { client } = createFakeClient({
+      'bots.groups.list': async () => rpcSuccess({ groups: [group] }, 'rt-before'),
+      'bots.list': async () =>
+        rpcSuccess({ bots: [{ id: 'bot-lead', name: 'New lead', agent: 'codex' }] }, 'rt-after'),
+      'status.get': async () =>
+        rpcSuccess({ runtimeId: 'rt-after', machineName: 'New host' }, 'rt-after')
+    })
+
+    const response = await readHostBotGroups(client, { kind: 'local' })
+
+    expect(response._meta.runtimeId).toBe('rt-before')
+    expect(response.result).toEqual({
+      hosts: [{ kind: 'local', runtimeId: 'rt-before', status: 'ok', groupCount: 1 }],
+      groups: [
+        {
+          id: 'grp-before-restart',
+          name: 'Release Crew',
+          host: { kind: 'local', runtimeId: 'rt-before' },
+          replyMode: { kind: 'bot', botId: 'bot-lead', botName: null },
+          members: [{ botId: 'bot-lead', name: null, agent: null }],
+          remoteMembers: [],
+          threadCount: 0
+        }
+      ],
+      unreachable: []
+    })
+  })
+
   it('distinguishes empty groups from incompatible runtimes and connection errors', async () => {
     const empty = createFakeClient({
       'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-empty'),
-      'status.get': async () => rpcSuccess({ runtimeId: 'rt-empty', machineName: 'DevBox' })
+      'status.get': async () =>
+        rpcSuccess({ runtimeId: 'rt-empty', machineName: 'DevBox' }, 'rt-empty')
     })
     const emptyResponse = await readHostBotGroups(empty.client, { kind: 'local' })
     expect(emptyResponse.result).toEqual({

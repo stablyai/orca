@@ -91,8 +91,11 @@ export async function readHostBotGroups(
     callNoParams(client, 'status.get', options).catch(() => null)
   ])
 
-  const machineName = statusResponse?.result.machineName?.trim() || undefined
-  const runtimeId = statusResponse?.result.runtimeId || groupsResponse._meta.runtimeId
+  const runtimeId = groupsResponse._meta.runtimeId
+  const machineName =
+    statusResponse?._meta.runtimeId === runtimeId
+      ? statusResponse.result.machineName?.trim()
+      : undefined
   const host: BotGroupHostRef = {
     kind: hostTarget.kind,
     ...(hostTarget.kind === 'environment' ? { environment: hostTarget.environment } : {}),
@@ -103,9 +106,8 @@ export async function readHostBotGroups(
     runtimeId
   }
 
-  const botsById = new Map<string, BotGroupMemberLookup>(
-    (botsResponse?.result.bots ?? []).map((bot) => [bot.id, bot])
-  )
+  const bots = botsResponse?._meta.runtimeId === runtimeId ? botsResponse.result.bots : []
+  const botsById = new Map<string, BotGroupMemberLookup>(bots.map((bot) => [bot.id, bot]))
   const groups = rawGroups.map((group) => projectBotGroup(group, host, botsById))
 
   return {
