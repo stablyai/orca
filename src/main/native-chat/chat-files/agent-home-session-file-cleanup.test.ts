@@ -420,4 +420,51 @@ describe('agent-home session file cleanup ownership boundary', () => {
     expect(existsSync(otherAgy)).toBe(true)
     expect(existsSync(agySessions)).toBe(true)
   })
+
+  it('advances per-directory cursor across sweeps so dead files past 1000 unremovable entries are not stranded', async () => {
+    const root = makeTempDir('orca-agent-home-cursor-')
+    const fakeHome = join(root, 'home')
+    const stateDir = join(root, 'orca-userdata')
+    const hermesSessions = join(fakeHome, '.hermes', 'orca-sessions')
+    mkdirSync(stateDir, { recursive: true })
+    mkdirSync(hermesSessions, { recursive: true })
+
+    const livePayload = makeOrcaSessionJson(stateDir, 'tok-live')
+    for (let i = 0; i < 1050; i += 1) {
+      writeFileSync(join(hermesSessions, `a-live-${String(i).padStart(4, '0')}.json`), livePayload)
+    }
+    const deadFiles: string[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const file = join(hermesSessions, `z-dead-${i}.json`)
+      writeFileSync(file, makeOrcaSessionJson(stateDir, `tok-dead-${i}`))
+      deadFiles.push(file)
+    }
+
+    const cleanup = createChatFileCleanup({
+      stateDirectory: stateDir,
+      listHeldSessionIds: () => [],
+      listRecords: () => [],
+      getRecord: () => null,
+      hasLiveChild: () => false,
+      serialize: async (_id, task) => task(),
+      deleteSessionCheckpoints: async () => undefined,
+      logger: silentLogger,
+      extraEntries: [
+        createAgentHomeSessionFileEntry({
+          stateDirectory: stateDir,
+          listRecords: () => [],
+          homeDir: fakeHome,
+          env: {},
+          isTokenLive: (token) => token === 'tok-live'
+        })
+      ]
+    })
+
+    const first = await cleanup.sweep()
+    const second = await cleanup.sweep()
+    expect(first.removed + second.removed).toBe(5)
+    for (const file of deadFiles) {
+      expect(existsSync(file)).toBe(false)
+    }
+  })
 })

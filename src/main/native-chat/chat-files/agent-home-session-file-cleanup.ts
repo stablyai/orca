@@ -180,6 +180,7 @@ export function createAgentHomeSessionFileEntry(
   }
 
   let homeOffset = 0
+  const dirCursors = new Map<string, number>()
   return {
     name: 'agent-home-sessions',
     // Session files are owned by token liveness, not chat record lifetime.
@@ -191,10 +192,22 @@ export function createAgentHomeSessionFileEntry(
       }
       const nowMs = now()
       const candidates: ChatFileCleanupCandidate[] = []
-      const targets: { provider: string; dir: string; home: string }[] = []
+      const targets: { provider: string; dir: string; home: string; key: string }[] = []
       for (const place of SHARED_TOOL_PROCESS_SESSION_FILES) {
         for (const home of await collectProviderHomes(place, records, homeDir, env, platform)) {
-          targets.push({ provider: place.provider, home, dir: join(home, place.dir) })
+          const dir = join(home, place.dir)
+          targets.push({
+            provider: place.provider,
+            home,
+            dir,
+            key: normalizeHomePath(dir, platform)
+          })
+        }
+      }
+      const activeKeys = new Set(targets.map((t) => t.key))
+      for (const key of dirCursors.keys()) {
+        if (!activeKeys.has(key)) {
+          dirCursors.delete(key)
         }
       }
       if (targets.length === 0) {
@@ -206,7 +219,7 @@ export function createAgentHomeSessionFileEntry(
       let inspected = 0
 
       for (let i = 0; i < targets.length; i += 1) {
-        const { provider, home, dir } = targets[(start + i) % targets.length]
+        const { provider, home, dir, key } = targets[(start + i) % targets.length]
         if (isStopped() || limitReached(candidates, inspected)) {
           return candidates
         }
@@ -218,15 +231,20 @@ export function createAgentHomeSessionFileEntry(
           continue
         }
         if (dirents.length === 0) {
+          dirCursors.delete(key)
           if (provider === 'antigravity') {
             candidates.push({ path: dir, remove: () => removeEmptyRealDir(dir) })
           }
           continue
         }
-        for (const entry of dirents) {
+        const dirStart = (dirCursors.get(key) ?? 0) % dirents.length
+        for (let j = 0; j < dirents.length; j += 1) {
           if (isStopped() || limitReached(candidates, inspected)) {
             return candidates
           }
+          const idx = (dirStart + j) % dirents.length
+          dirCursors.set(key, (idx + 1) % dirents.length)
+          const entry = dirents[idx]
           if (++visited % YIELD_EVERY === 0) {
             await yieldToEventLoop()
           }
