@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import * as z from 'zod'
 import {
   LayoutApplyParams,
@@ -11,10 +11,6 @@ import type { PublishedWorkspaceLayout } from '../../published-layout/workspace-
 import { applyWorkspaceLayoutRecordChange } from '../../published-layout/workspace-layout-records'
 import { readWorkspaceLayoutStreamFrame } from '../../published-layout/workspace-layout-stream-frames'
 import { checkWireRecording, type WireSampleReaders } from '../wire-sample-checks'
-
-vi.mock('../../layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 type SubscribeFixture = {
   capability: string

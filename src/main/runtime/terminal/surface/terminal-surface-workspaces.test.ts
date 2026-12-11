@@ -1,6 +1,6 @@
 // Main's surfaces kept per workspace across writes must equal surfaces projected afresh, or a pane main moved goes unpublished.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -27,10 +27,6 @@ import {
   type PartitionLoad
 } from './workspace-layout-partition-reload'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const WRITES: LayoutCommand[] = [
   { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'renamed' },

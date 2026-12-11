@@ -7,9 +7,6 @@ import { applyLayoutCommand } from '../../../../../shared/workspace-layout/works
 import type { WorkspaceLayoutModel } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 import { SERVER_HANDLE_WAIT_MS } from './server-handle-wait'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
