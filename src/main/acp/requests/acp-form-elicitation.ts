@@ -178,6 +178,9 @@ export function acpFormElicitationPresentation(
     const otherKey = OTHER_SUFFIXES.map((suffix) => key + suffix).find(isTextCompanion)
     if (otherKey) {
       otherKeys.set(key, otherKey)
+      if (choiceList(property)?.some((choice) => choice.const === OTHER_CHOICE)) {
+        otherChoiceKeys.add(key)
+      }
     }
   }
   const companions = new Set(otherKeys.values())
@@ -272,7 +275,11 @@ export function acpFormElicitationPresentation(
           values.push(answer.other)
         }
         if (question.multiSelect) {
-          content[key] = values
+          // An optional array with no choice value stays out of the content: minItems
+          // would reject an empty one, and a typed answer lives on its companion.
+          if (values.length > 0 || required.has(key)) {
+            content[key] = values
+          }
         } else if (values[0] !== undefined) {
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
