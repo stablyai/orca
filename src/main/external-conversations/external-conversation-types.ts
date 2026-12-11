@@ -9,6 +9,7 @@ import {
 } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorAsker,
+  ConnectorChoiceRef,
   ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
 
@@ -127,6 +128,8 @@ export type ConnectorMessage = {
   reply?: Pick<AgentJournalConnectorDelivery, 'account' | 'carried' | 'directedSlack'>
   /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it. */
   resume?: true
+  /** A choice button pressed on a bot's Slack reply (its postId and 0-based choice index). */
+  choice?: ConnectorChoiceRef
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */

@@ -6,6 +6,7 @@ import {
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 import {
   connectorThreadNote,
   type ConnectorMessageTiming
@@ -245,11 +246,13 @@ export function dispatchDelivery(
       break
     }
     case 'send': {
-      const inTurn = knownRequest ? null : prepareAutomations(delivery)
-      const { text, asker } = delivery
+      const isItemAskChoice = parseBotItemAskChoice(delivery.choice) !== null
+      const inTurn = knownRequest || isItemAskChoice ? null : prepareAutomations(delivery)
+      const { text, asker, choice } = delivery
       const message = {
         text,
         ...(asker ? { asker } : {}),
+        ...(choice ? { choice } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
         ...deliveryNote(delivery, later, inTurn),
         ...sentTiming(delivery, msLeft),
@@ -260,7 +263,7 @@ export function dispatchDelivery(
         seam,
         key,
         settle(() => seam.send(host, key, deliveryId, message)),
-        () => (knownRequest ? prepareAutomations(delivery) : inTurn)
+        () => (isItemAskChoice ? null : knownRequest ? prepareAutomations(delivery) : inTurn)
       )
       break
     }

@@ -1,6 +1,10 @@
 // A connector conversation in a bot's home: a native chat there, checked against the bot on every delivery.
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type {
+  ConnectorAsker,
+  ConnectorChoiceRef
+} from '../../shared/connectors/connector-cloud-contract'
+import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
@@ -8,8 +12,10 @@ import { linkedChat, type LinkableChat } from './external-conversation-chat-deli
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 import {
   refused,
+  type ConnectorMessage,
   type ConversationKey,
   type ConversationOpener,
   type Delivery,
@@ -24,6 +30,14 @@ export type ConversationBots = {
   open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>
   /** The pull requests a bot conversation's work opened. */
   workLinks(link: ExternalConversationLink): Promise<ConnectorWorkLink[]>
+  /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
+  pressItemAsk?(input: {
+    botId: string
+    link: ExternalConversationLink
+    deliveryId: string
+    choice: ConnectorChoiceRef
+    asker?: ConnectorAsker
+  }): Promise<Delivery | null>
 }
 
 /**
@@ -50,6 +64,32 @@ export async function botChatFor(
     return linkedChat(linked.workspace.worktreeId, linked.link)
   }
   return { ...(await bots.open(bot, { key, ...message })), bot }
+}
+
+/** Handles an item-ask choice press before chat delivery; null when the message is not one. */
+export async function pressBotItemAsk(
+  bots: ConversationBots | undefined,
+  link: ExternalConversationLink,
+  message: Pick<ConnectorMessage, 'asker' | 'choice'> & { deliveryId: string },
+  signal: AbortSignal
+): Promise<Delivery | null> {
+  if (link.bot?.kind !== 'bot' || !parseBotItemAskChoice(message.choice) || !bots?.pressItemAsk) {
+    return null
+  }
+  if (signal.aborted) {
+    return refused('connectors_disabled')
+  }
+  const refusal = bots.refusal(link.bot.botId)
+  if (refusal) {
+    return refused(refusal)
+  }
+  return bots.pressItemAsk({
+    botId: link.bot.botId,
+    link,
+    deliveryId: message.deliveryId,
+    choice: message.choice!,
+    ...(message.asker ? { asker: message.asker } : {})
+  })
 }
 
 /**
