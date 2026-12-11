@@ -31,6 +31,7 @@ import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
+import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -232,6 +233,9 @@ export function BotItemCommentCard({
               shape.decisions.length > 1
                 ? botItemHeldAnswersScope(bot, item.uid, event.id)
                 : undefined
+            }
+            boxScope={
+              shape.decisions.length > 1 ? botItemCommentDraftScope(bot, item.uid) : undefined
             }
             waiting={waiting}
             answers={entry.answers}

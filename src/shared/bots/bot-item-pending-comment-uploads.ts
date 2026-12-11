@@ -24,6 +24,7 @@ export type BotItemPendingComment = {
   skills?: readonly BotItemCommentSkill[]
   skipped?: readonly number[]
   intent?: BotItemPendingIntent
+  originalText?: string
   retriedAt?: number
   failed: boolean
   uploadState?: 'uploading' | 'failed'
@@ -96,8 +97,11 @@ export function applyPreparedBotItemUpload(
   entry: BotItemPendingComment,
   prepared: { text: string; paths: readonly string[] }
 ): BotItemPendingComment {
+  const originalText =
+    entry.originalText ?? (typeof entry.event.data.text === 'string' ? entry.event.data.text : '')
   return {
     ...entry,
+    originalText,
     paths: prepared.paths,
     event: {
       ...entry.event,

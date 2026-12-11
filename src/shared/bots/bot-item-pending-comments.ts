@@ -174,6 +174,7 @@ function deliver(
       }
       toPost = applyPreparedBotItemUpload(latest, outcome)
       update(key, id, {
+        originalText: toPost.originalText,
         paths: toPost.paths,
         event: toPost.event,
         uploadState: undefined,
@@ -191,7 +192,7 @@ function deliver(
       delivery.failed(error, replaced)
       if (replaced) {
         update(key, id, null)
-        delivery.returnText(botItemPendingCommentText(toPost), toPost)
+        delivery.returnText(toPost.originalText ?? botItemPendingCommentText(toPost), toPost)
         delivery.refresh()
         return
       }

@@ -13,6 +13,7 @@ import {
   botItemPendingCommentNotice,
   botItemPendingCommentRow
 } from './bot-item-pending-comment-row'
+import { botItemRefusedReplyText } from './bot-item-refused-reply'
 import { addBotItemViewReread, rereadBotItemViews } from './bot-item-view-rereads'
 
 const readPendingComments = createBotItemPendingCommentsHook({
@@ -310,4 +311,48 @@ it('aborts an active upload, releases its lease, and unblocks queued comments on
   expect(capturedSignal?.reason).toBe('dismiss')
   expect(released).toBe(true)
   expect(posted).toEqual(['Queued after'])
+})
+
+it('passes unrewritten text to returnText on item_changed so held answers strip cleanly without leaking remote paths', async () => {
+  const key = 'upload-item-changed-refused'
+  const shape = {
+    body: '',
+    decisions: [
+      { question: 'Spec?', replies: [] },
+      { question: 'Ship?', replies: [] }
+    ]
+  }
+  const intent: BotItemPendingIntent = {
+    askId: 'e2',
+    shape,
+    answers: ['See @/local/spec.md', 'Yes']
+  }
+  const originalText = 'Spec? → See @/local/spec.md\nShip? → Yes'
+  const preparedText = 'Spec? → See @/remote/spec.md\nShip? → Yes'
+  const postedTexts: string[] = []
+  let returnedText: string | null = null
+  let returnedEntryIntent: BotItemPendingIntent | undefined
+  const sender = delivery(key, {
+    prepareAttachments: () => ({
+      prepare: async () => ({ text: preparedText, paths: [] }),
+      release: () => {}
+    }),
+    post: async (entry) => {
+      postedTexts.push(String(entry.event.data.text))
+      throw Object.assign(new Error('new question'), { code: 'item_changed' })
+    },
+    returnText: (text, entry) => {
+      returnedText = text
+      returnedEntryIntent = entry.intent
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+
+  pending().send(originalText, [], 'e2', 'e2', false, [], [], intent)
+  await setImmediate()
+  await setImmediate()
+
+  expect(postedTexts).toEqual([preparedText])
+  expect(returnedText).toBe(originalText)
+  expect(botItemRefusedReplyText(returnedEntryIntent, returnedText ?? '', originalText)).toBe('')
 })

@@ -114,7 +114,11 @@ export function useBotItemPendingComments(
     // Its answers leave the ask's held picks: the host has them.
     delivered: ({ intent }) => {
       if (intent && intent.shape.decisions.length > 1) {
-        botItemClearDeliveredAnswers(botItemHeldAnswersScope(bot, uid, intent.askId), intent)
+        botItemClearDeliveredAnswers(
+          botItemHeldAnswersScope(bot, uid, intent.askId),
+          intent,
+          scopeKey
+        )
       }
     },
     requestIds: botHostTakes(bot, BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY),

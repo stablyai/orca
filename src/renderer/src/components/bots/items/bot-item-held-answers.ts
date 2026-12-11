@@ -27,6 +27,7 @@ import {
 import { returnMessageToComposer } from '../../native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
 
 const NOT_COMPOSING = (): boolean => false
+const heldStagedInputsByBox = new Map<string, Map<string, NativeChatStagedInput>>()
 
 export function botItemHeldAnswersScope(bot: BotRef, itemUid: string, askId: string): string {
   return `bot-item-answers:${botRefKey(bot)}:${itemUid}:${askId}`
@@ -37,6 +38,35 @@ function heldStagedInput(answers: BotItemHeldAnswers): NativeChatStagedInput {
     text: answers.flatMap((answer) => (answer?.words ? [answer.words] : [])).join('\n'),
     attachments: answers.flatMap((answer) => (answer?.images ?? []).map((path) => ({ path })))
   }
+}
+
+function syncHeldStagedInput(
+  boxScope: string,
+  scopeKey: string,
+  answers: BotItemHeldAnswers
+): void {
+  const input = heldStagedInput(answers)
+  let byAsk = heldStagedInputsByBox.get(boxScope)
+  if (!input.text && !input.attachments?.length) {
+    byAsk?.delete(scopeKey)
+    if (byAsk && byAsk.size === 0) {
+      heldStagedInputsByBox.delete(boxScope)
+      byAsk = undefined
+    }
+  } else {
+    if (!byAsk) {
+      byAsk = new Map()
+      heldStagedInputsByBox.set(boxScope, byAsk)
+    }
+    byAsk.set(scopeKey, input)
+  }
+  const combined: NativeChatStagedInput = byAsk
+    ? {
+        text: [...byAsk.values()].flatMap((entry) => (entry.text ? [entry.text] : [])).join('\n'),
+        attachments: [...byAsk.values()].flatMap((entry) => entry.attachments ?? [])
+      }
+    : { text: '', attachments: [] }
+  holdNativeChatStagedInput(boxScope, combined)
 }
 
 /** An ask's answers held on this device, per question line. */
@@ -50,27 +80,39 @@ export function useBotItemHeldAnswers(
   const hold = useCallback(
     (answers: BotItemHeldAnswers) => {
       if (boxScope) {
-        holdNativeChatStagedInput(boxScope, heldStagedInput(answers))
+        syncHeldStagedInput(boxScope, scopeKey, answers)
       }
       setDraft(writeBotItemHeldAnswers(shape, answers))
     },
-    [boxScope, setDraft, shape]
+    [boxScope, scopeKey, setDraft, shape]
   )
   useEffect(() => {
     if (boxScope) {
-      holdNativeChatStagedInput(boxScope, heldStagedInput(held))
+      syncHeldStagedInput(boxScope, scopeKey, held)
     }
-  }, [boxScope, held])
+  }, [boxScope, scopeKey, held])
   return { held, hold }
 }
 
 /** The host has a send (or may: one discarded after it may have arrived): each answer it sent leaves
  *  the ask's held answers, where that question still holds what was sent. */
-export function botItemClearDeliveredAnswers(scopeKey: string, intent: BotItemPendingIntent): void {
-  writeNativeChatDraftCache(
-    scopeKey,
-    botItemHeldAnswersAfterDelivery(readNativeChatDraftCache(scopeKey), intent)
-  )
+export function botItemClearDeliveredAnswers(
+  scopeKey: string,
+  intent: BotItemPendingIntent,
+  boxScope?: string
+): void {
+  const nextDraft = botItemHeldAnswersAfterDelivery(readNativeChatDraftCache(scopeKey), intent)
+  writeNativeChatDraftCache(scopeKey, nextDraft)
+  const remaining = readBotItemHeldAnswers(intent.shape, nextDraft)
+  if (boxScope) {
+    syncHeldStagedInput(boxScope, scopeKey, remaining)
+    return
+  }
+  for (const scope of heldStagedInputsByBox.keys()) {
+    if (heldStagedInputsByBox.get(scope)?.has(scopeKey)) {
+      syncHeldStagedInput(scope, scopeKey, remaining)
+    }
+  }
 }
 
 /** A held answer back in a comment box's draft (`boxScope`), after its words, as chat hands back a

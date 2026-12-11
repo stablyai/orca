@@ -31,7 +31,11 @@ import {
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
-import { botItemHeldAnswersScope, returnBotItemHeldAnswer } from './bot-item-held-answers'
+import {
+  botItemClearDeliveredAnswers,
+  botItemHeldAnswersScope,
+  returnBotItemHeldAnswer
+} from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
@@ -125,10 +129,11 @@ function steps(uid: string, own = asking, shown = item) {
   const initialProps: {
     pending: readonly BotItemPendingComment[]
     events?: readonly BotItemEvent[]
+    item?: BotItem
   } = { pending: NO_PENDING }
   const hook = renderHook(
-    ({ pending, events = [own] }) =>
-      useBotItemQuestionSteps(bot, { ...shown, uid }, events, send, pending),
+    ({ pending, events = [own], item: currentItem = shown }) =>
+      useBotItemQuestionSteps(bot, { ...currentItem, uid }, events, send, pending),
     { initialProps }
   )
   return { hook, posted }
@@ -770,6 +775,60 @@ it('retains staged uploads for held multi-question answers when the comment box 
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
     // Clearing the held answer releases the staged file.
+    act(() => {
+      hook.result.current.steps!.pick(0, '')
+    })
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+  } finally {
+    releaseNativeChatStagedFiles(scope)
+  }
+})
+
+it('keeps an older ask staged file held when a newer ask becomes active and releases each ask independently', () => {
+  const uid = 'held-staged-multi-ask'
+  const scope = botItemCommentDraftScope(bot, uid)
+  const fileA = '/local/ask-a-shot.png'
+  const fileB = '/local/ask-b-shot.png'
+  stageNativeChatDraftFile(scope, fileA)
+  try {
+    const { hook } = steps(uid)
+    // Ask A (e2) holds an answer referencing fileA.
+    act(() => {
+      expect(hook.result.current.fromBox('See [Image #1]', [fileA], 'e2:0')).toBeNull()
+    })
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    // Ask B (e4) becomes active with no held answers yet: fileA from Ask A must stay retained.
+    const askingB: BotItemEvent = { ...asking, id: 'e4', at: NOW + 10 }
+    const itemOnB: BotItem = {
+      ...item,
+      uid,
+      question: { eventId: 'e4', text: botItemAskText(ask) }
+    }
+    hook.rerender({ pending: NO_PENDING, events: [asking, askingB], item: itemOnB })
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    // Ask B holds fileB; clearing Ask A releases fileA while keeping fileB.
+    stageNativeChatDraftFile(scope, fileB)
+    act(() => {
+      expect(hook.result.current.fromBox('Other [Image #1]', [fileB], 'e4:0')).toBeNull()
+    })
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    const shapeA = {
+      body: '',
+      decisions: [HOSTS, GO, PLAN].map((question) => ({ question, replies: [] }))
+    }
+    botItemClearDeliveredAnswers(
+      botItemHeldAnswersScope(bot, uid, 'e2'),
+      { askId: 'e2', shape: shapeA, answers: ['See [Image #1]', null, null] },
+      scope
+    )
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    // Clearing Ask B releases fileB; nothing remains held.
     act(() => {
       hook.result.current.steps!.pick(0, '')
     })
