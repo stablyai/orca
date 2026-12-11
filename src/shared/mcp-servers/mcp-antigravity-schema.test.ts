@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeArrayItemsSchema, normalizeMcpToolsListResult } from './mcp-array-items-schema'
+import { normalizeAntigravitySchema, normalizeMcpToolsListResult } from './mcp-antigravity-schema'
 import { normalizeMcpToolsListMessage, toolsListRequestIds } from './mcp-tools-list-jsonrpc'
 
-describe('normalizeArrayItemsSchema', () => {
+describe('normalizeAntigravitySchema', () => {
   it('fills items on array parameters missing items across nested schema keywords', () => {
     const input = {
       type: 'object',
@@ -28,7 +28,7 @@ describe('normalizeArrayItemsSchema', () => {
       dependencies: { a: ['b'], c: { properties: { ids: { type: 'array' } } } }
     }
 
-    const output = normalizeArrayItemsSchema(input)
+    const output = normalizeAntigravitySchema(input)
     expect(output).toEqual({
       type: 'object',
       properties: {
@@ -60,7 +60,7 @@ describe('normalizeArrayItemsSchema', () => {
     // Pure: never mutates the input object.
     expect('items' in input.properties.order_ids).toBe(false)
     // Idempotent: a second pass returns the exact same reference.
-    expect(normalizeArrayItemsSchema(output)).toBe(output)
+    expect(normalizeAntigravitySchema(output)).toBe(output)
   })
 
   it('normalizes empty, boolean, null, and tuple array items while preserving constraints and closed bounds', () => {
@@ -98,7 +98,7 @@ describe('normalizeArrayItemsSchema', () => {
       }
     }
 
-    const normalized = normalizeArrayItemsSchema(input)
+    const normalized = normalizeAntigravitySchema(input)
     expect(normalized).toEqual({
       type: 'object',
       properties: {
@@ -149,7 +149,7 @@ describe('normalizeArrayItemsSchema', () => {
         draft7Tuple: { type: 'array', items: { type: 'integer' } }
       }
     })
-    expect(normalizeArrayItemsSchema(normalized)).toBe(normalized)
+    expect(normalizeAntigravitySchema(normalized)).toBe(normalized)
   })
 
   it('keeps deeply nested singleton prefixItems linear in serialized size', () => {
@@ -158,15 +158,39 @@ describe('normalizeArrayItemsSchema', () => {
       nested = { type: 'array', prefixItems: [nested] }
     }
     const beforeLen = JSON.stringify(nested).length
-    const afterLen = JSON.stringify(normalizeArrayItemsSchema(nested)).length
+    const afterLen = JSON.stringify(normalizeAntigravitySchema(nested)).length
     expect(afterLen).toBeLessThanOrEqual(beforeLen)
+  })
+
+  it("drops pattern and patternProperties keys Go's RE2 rejects and keeps the rest", () => {
+    const input = {
+      type: 'object',
+      properties: {
+        script_name: { allOf: [{ type: 'string' }, { pattern: '^(?!\\.\\.?$)' }] },
+        quoted: { type: 'string', pattern: '^([\'"]).*\\1$' },
+        pattern: { type: 'string', pattern: '^[a-z]{2,8}$' }
+      },
+      patternProperties: { '^(?<=x)y$': { type: 'array' }, '^x-': { type: 'string' } }
+    }
+
+    expect(normalizeAntigravitySchema(input)).toEqual({
+      type: 'object',
+      properties: {
+        script_name: { allOf: [{ type: 'string' }, {}] },
+        quoted: { type: 'string' },
+        pattern: { type: 'string', pattern: '^[a-z]{2,8}$' }
+      },
+      patternProperties: { '^x-': { type: 'string' } }
+    })
   })
 
   it('returns valid schemas and literal data untouched by reference', () => {
     const valid = {
       type: 'object',
+      patternProperties: { '^x-[a-z]+$': { type: 'string' } },
       properties: {
         type: { type: 'string' },
+        code: { type: 'string', pattern: '^(?:[A-Z]{3})?$' },
         items: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
         refs: { type: 'array', items: { $ref: '#/$defs/Item' } },
@@ -182,7 +206,7 @@ describe('normalizeArrayItemsSchema', () => {
       $defs: { Item: { type: 'object', properties: { id: { type: 'string' } } } }
     }
 
-    expect(normalizeArrayItemsSchema(valid)).toBe(valid)
+    expect(normalizeAntigravitySchema(valid)).toBe(valid)
   })
 
   it('handles cyclic and deeply nested schemas without throwing', () => {
@@ -190,7 +214,7 @@ describe('normalizeArrayItemsSchema', () => {
     const cyclic: Record<string, unknown> = { type: 'object', properties: props }
     props.self = cyclic
 
-    const normalized = normalizeArrayItemsSchema(cyclic)
+    const normalized = normalizeAntigravitySchema(cyclic)
     expect(normalized).toMatchObject({
       properties: { ids: { type: 'array', items: { type: 'string' } } }
     })
@@ -211,7 +235,7 @@ describe('normalizeArrayItemsSchema', () => {
     for (let i = 0; i < 80; i += 1) {
       deep = { type: 'object', properties: { next: deep } }
     }
-    expect(() => normalizeArrayItemsSchema(deep)).not.toThrow()
+    expect(() => normalizeAntigravitySchema(deep)).not.toThrow()
   })
 })
 
