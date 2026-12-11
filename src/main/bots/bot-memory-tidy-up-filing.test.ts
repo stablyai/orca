@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyBotMemoryChange } from '../../shared/bot-memory-lines'
-import { TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
 import { checkTidyUpDraft } from './bot-memory-tidy-up-draft'
 
 const fact = (n: number): string => `- 2026-01-${String((n % 28) + 1).padStart(2, '0')} fact ${n}`
@@ -44,83 +44,35 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(removed).toEqual(range(0, TIDY_UP_MAX_FILED).map(fact))
   })
 
-  it('holds back a new pointer to a topic that files nothing tonight', () => {
+  it('files a line into every topic, so each new pointer has its file', () => {
     const later = '- 2026-11-22 Later facts: memory/later.md'
     const checked = checkTidyUpDraft(before, {
       index: `${pointer}\n${later}\n${lines(range(25, 40))}`,
       topics: new Map([
-        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
-        ['later', ['# Later facts', ...range(TIDY_UP_MAX_FILED, 25).map(fact)]]
+        ['older', range(0, 20).map(fact)],
+        ['later', ['# Later facts', ...range(20, 25).map(fact)]]
       ]),
       replaced: []
     })
     if ('refused' in checked) {
       throw new Error(checked.refused)
     }
-    expect([...checked.plan.topics.keys()]).toEqual(['older'])
-    const after = applyBotMemoryChange(before, checked.plan.change)
+    const { topics, change } = checked.plan
+    expect(topics.get('older')).toEqual(range(0, 19).map(fact))
+    expect(topics.get('later')).toEqual(['# Later facts', fact(20)])
+    const after = applyBotMemoryChange(before, change)
     expect(after).toContain(pointer)
-    expect(after).not.toContain(later)
-  })
-
-  it('keeps an existing pointer when its new wording waits for its topic', () => {
-    const old = '- 2026-01-01 Later notes: memory/later.md'
-    const renamed = '- 2026-01-01 Later and project notes: memory/later.md'
-    const checked = checkTidyUpDraft(`${old}\n${before}`, {
-      index: `${pointer}\n${renamed}\n${lines(range(25, 40))}`,
-      topics: new Map([
-        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
-        ['later', range(TIDY_UP_MAX_FILED, 25).map(fact)]
-      ]),
-      replaced: []
-    })
-    if ('refused' in checked) {
-      throw new Error(checked.refused)
-    }
-    const after = applyBotMemoryChange(`${old}\n${before}`, checked.plan.change)
-    expect(after).toContain(old)
-    expect(after).not.toContain(renamed)
-  })
-
-  it('still takes out a fact naming that topic when its replacement names none', () => {
-    const old = '- 2026-01-01 Exports go to memory/later.md'
-    const now = '- 2026-01-01 Exports go to exports/current.json'
-    const checked = checkTidyUpDraft(`${old}\n${before}`, {
-      index: `${pointer}\n${now}\n${lines(range(25, 40))}`,
-      topics: new Map([
-        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
-        ['later', range(TIDY_UP_MAX_FILED, 25).map(fact)]
-      ]),
-      replaced: [old]
-    })
-    if ('refused' in checked) {
-      throw new Error(checked.refused)
-    }
-    const after = applyBotMemoryChange(`${old}\n${before}`, checked.plan.change)
-    expect(after).toContain(now)
-    expect(after).not.toContain(old)
-  })
-
-  it('keeps each old pointer that a held-back combined pointer rewords', () => {
-    const later = '- 2026-01-01 Later notes: memory/later.md'
-    const other = '- 2026-01-01 Other notes: memory/other.md'
-    const combined = '- 2026-01-01 Notes: memory/later.md and memory/other.md'
-    const start = `${later}\n${other}\n${before}`
-    const checked = checkTidyUpDraft(start, {
-      index: `${pointer}\n${combined}\n${lines(range(25, 40))}`,
-      topics: new Map([
-        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
-        ['later', range(TIDY_UP_MAX_FILED, 23).map(fact)],
-        ['other', range(23, 25).map(fact)]
-      ]),
-      replaced: []
-    })
-    if ('refused' in checked) {
-      throw new Error(checked.refused)
-    }
-    const after = applyBotMemoryChange(start, checked.plan.change)
     expect(after).toContain(later)
-    expect(after).toContain(other)
-    expect(after).not.toContain(combined)
+    expect(after).toContain(fact(19))
+    expect(after).not.toContain(`${fact(20)}\n`)
+  })
+
+  it('still refuses a draft with more topics than a night may file', () => {
+    const checked = checkTidyUpDraft(before, {
+      index: lines(range(TIDY_UP_MAX_FILED + 1, 40)),
+      topics: new Map(range(0, TIDY_UP_MAX_FILED + 1).map((n) => [`topic-${n}`, [fact(n)]])),
+      replaced: []
+    })
+    expect(checked).toEqual({ refused: TIDY_UP_FAILURES.tooManyFiled })
   })
 })

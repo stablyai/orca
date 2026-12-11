@@ -144,22 +144,21 @@ export function checkTidyUpDraft(
       copied.filter((line) => line !== undefined)
     )
   }
-  // Past a night's limit, the first lines are filed and the rest stay in MEMORY.md for the next.
+  // Past a night's limit, every topic files its first line, so every pointer to one has its file;
+  // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.
   const unfiled = new Set<string>()
-  const deferred: string[] = []
-  let room = TIDY_UP_MAX_FILED
+  const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
+  let room =
+    TIDY_UP_MAX_FILED - [...topics.values()].filter((lines) => filing(lines).length > 0).length
+  if (room < 0) {
+    return { refused: TIDY_UP_FAILURES.tooManyFiled }
+  }
   for (const [name, lines] of topics) {
-    const heading = lines[0]?.startsWith('# ') ? lines.slice(0, 1) : []
-    const body = lines.slice(heading.length)
-    keysOf(body.slice(Math.max(room, 0))).forEach((key) => unfiled.add(key))
-    const filing = body.slice(0, Math.max(room, 0))
-    room -= body.length
-    if (filing.length > 0) {
-      topics.set(name, [...heading, ...filing])
-    } else {
-      topics.delete(name)
-      deferred.push(`memory/${name}.md`)
-    }
+    const body = filing(lines)
+    const take = Math.min(body.length, room + 1)
+    room -= Math.max(take - 1, 0)
+    keysOf(body.slice(take)).forEach((key) => unfiled.add(key))
+    topics.set(name, [...lines.slice(0, lines.length - body.length), ...body.slice(0, take)])
   }
   const filedLines = [...topics.values()].flat()
   const diff = botMemoryChange(before, index)
@@ -168,19 +167,11 @@ export function checkTidyUpDraft(
       .filter((fact) => fact.date === null)
       .map((fact) => `- ${fact.text}`)
   )
-  // A new pointer to a topic that files nothing tonight waits with its lines, and so does the
-  // pointer it rewords.
-  const deferredPaths = (line: string): string[] => deferred.filter((path) => line.includes(path))
-  const held = new Set(diff.added.flatMap(({ line }) => deferredPaths(line)))
   const change = {
-    added: diff.added.filter(({ line }) => deferredPaths(line).length === 0),
+    added: diff.added,
     removed: diff.removed.filter(({ line }) => {
       const key = keyOf(line) ?? ''
-      return (
-        !undated.has(key) &&
-        !unfiled.has(key) &&
-        !deferredPaths(line).some((path) => held.has(path))
-      )
+      return !undated.has(key) && !unfiled.has(key)
     })
   }
   const filed = keysOf(filedLines)
