@@ -15,7 +15,8 @@ import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/work
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import { announceRowChanges, refreshRelayedRows } from './mobile-relay-host-rows-reads'
+import type { ServerReadsInParts } from './server-reads-in-parts'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayHosts,
@@ -28,11 +29,7 @@ import {
   toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
-import {
-  RelayHostRowsAnnouncer,
-  relayHostRowsSources,
-  type RelayPhoneReader
-} from './mobile-relay-host-rows-announcer'
+import type { RelayHostRowsAnnouncer, RelayPhoneReader } from './mobile-relay-host-rows-announcer'
 import {
   RelayHostListAnnouncer,
   type RelayHostListAnnouncerSources
@@ -42,6 +39,7 @@ import {
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { newerServerRows } from './on-demand-server-worktree-rows'
 import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
@@ -61,8 +59,11 @@ export type ServerWorktreeRows = {
   refresh: (
     environmentId: string,
     host?: DescribedRelayHost,
-    mode?: ServerRowsMode
+    mode?: ServerRowsMode,
+    retryTooLarge?: boolean
   ) => Promise<MobileDesktopRelayListing | void>
+  /** The server's rows did not fit one reply in this listing's epoch of it. */
+  tooLarge?: (environmentId: string, listing: MobileDesktopRelayListing) => boolean
   /** Last-fetched rows under this pairing; null before a successful fetch. */
   rows: (
     environmentId: string,
@@ -71,6 +72,8 @@ export type ServerWorktreeRows = {
   ) => readonly MobileRelayServerWorktreeRow[] | null
   /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
   sentAt: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
+  /** Floors and refusals of row reads in parts; absent where rows are never read in parts. */
+  readonly reads?: ServerReadsInParts
 }
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
@@ -166,12 +169,7 @@ export class MobileRelayHostCatalog {
     const fence = current ? relayHostFence(current) : null
     const { serverRows } = this.options
     // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const coarser =
-      fence !== null &&
-      (serverRows.sentAt(environmentId, fence, 'coarse') ?? -1) >
-        (serverRows.sentAt(environmentId, fence) ?? -1)
-    const rows =
-      fence !== null ? serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact') : null
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
     if (!rows) {
       return undefined
     }
@@ -238,9 +236,9 @@ export class MobileRelayHostCatalog {
 
   /** Calls `changed` when a server a connected phone read has new agent rows, so phones need not poll them. */
   publishRowChanges(changed: (hostId: `runtime:${string}`) => void): () => void {
-    const announcer = new RelayHostRowsAnnouncer(relayHostRowsSources(this.options.hosts), changed)
+    const { announcer, dispose } = announceRowChanges(this.options, changed)
     this.rowsAnnouncer = announcer
-    return () => announcer.dispose()
+    return dispose
   }
 
   /** Releases all server row watches held by a phone connection that navigated away from row views. */
@@ -286,7 +284,7 @@ export class MobileRelayHostCatalog {
   async worktrees(
     hostId: string,
     by?: RelayPhoneReader,
-    options?: { coarseActivity: true }
+    options?: { coarseActivity?: true; retryTooLarge?: true }
   ): Promise<MobileRelayHostWorktreesResult> {
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind !== 'runtime') {
@@ -299,29 +297,41 @@ export class MobileRelayHostCatalog {
     if (!host) {
       return { worktrees: null }
     }
-    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
-    // only its snapshot polls skip the full list; older servers and plain readers keep exact full reads.
-    const mode: ServerRowsMode =
-      options?.coarseActivity && host.rowChanges === true ? 'coarse' : 'exact'
+    const snapshotPoll = options?.coarseActivity === true
     let postListing = initialListing
     if (host.health === 'available') {
-      this.rowsAnnouncer?.hold(host, by)
-      if (!this.rowsStillCurrent(host, mode)) {
-        const refreshedListing = await withinFetchBound(
-          this.options.serverRows.refresh(host.environmentId, host, mode),
-          SERVER_FETCH_TIMEOUT_MS
-        )
-        this.rowsAnnouncer?.refreshed(host.environmentId)
-        postListing = refreshedListing ?? (await this.options.hosts.list())
-      }
+      this.rowsAnnouncer?.hold(host, by, !snapshotPoll)
+    }
+    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
+    // its snapshot polls skip the full list. Beside a phone reading exact rows, or while exact rows are
+    // current, they read those, coarsened below, so one fetch per notice serves both kinds of phone.
+    const exactBeside =
+      this.rowsAnnouncer?.heldByPlainReader(host) || this.rowsStillCurrent(host, 'exact')
+    const mode: ServerRowsMode =
+      snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
+    if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
+      const refreshedListing = await refreshRelayedRows(
+        this.options,
+        this.rowsAnnouncer,
+        host,
+        mode,
+        options?.retryTooLarge
+      )
+      postListing = refreshedListing ?? (await this.options.hosts.list())
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
-    // The request belongs to the pairing that admitted its fetch.
-    if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
-      return { worktrees: null }
+    // The request belongs to the pairing that admitted its fetch. Rows held from before the server
+    // outgrew one reply would show agents that no longer update.
+    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
+    if (!current || relayHostFence(current) !== relayHostFence(host.identity) || tooLarge) {
+      return tooLarge ? { worktrees: null, tooLarge } : { worktrees: null }
     }
-    const rows = this.options.serverRows.rows(host.environmentId, relayHostFence(current), mode)
+    const fence = relayHostFence(current)
+    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
+    const rows = snapshotPoll
+      ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+      : this.options.serverRows.rows(host.environmentId, fence)
     if (!current || !rows) {
       return { worktrees: null }
     }
@@ -339,8 +349,7 @@ export class MobileRelayHostCatalog {
         toRuntimeExecutionHostId(host.environmentId)
       )
     } catch {
-      // The tag only decorates rows; an unreadable VM store must not blank the phone's list.
-      recipeEnvironments = undefined
+      // The tag only decorates rows; an unreadable VM store must not blank the phone's list (left undefined).
     }
     const pending = this.options.pendingVmCheckouts?.()
     // Only desktop reads request background-removal support.

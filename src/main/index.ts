@@ -188,6 +188,8 @@ if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
+  // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
+  void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))

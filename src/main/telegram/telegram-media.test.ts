@@ -16,7 +16,7 @@ function fakeClient() {
 }
 
 describe('telegram media', () => {
-  it('posts the skip notice for a message once, however often its update is retried', async () => {
+  it('names a file over 20 MB as not attached, and posts the skip notice once however often its update is retried', async () => {
     const { client, sendMessage } = fakeClient()
     const message = {
       message_id: 10,
@@ -33,9 +33,12 @@ describe('telegram media', () => {
         message,
         { chatId: 5001, kind: 'dm' },
         ['see attached'],
-        claimNotices
+        claimNotices,
+        async () => '/never/saved'
       )
-      expect(text).toBe('see attached')
+      expect(text).toBe(
+        'see attached\n\n[file: file-10 (application/octet-stream, 26214400 bytes), not attached: Telegram lets bots download files up to 20 MB]'
+      )
     }
     expect(sendMessage).toHaveBeenCalledTimes(1)
     expect(sendMessage).toHaveBeenCalledWith(

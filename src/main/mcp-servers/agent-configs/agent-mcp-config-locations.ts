@@ -1,9 +1,9 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
-import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
-import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
 
@@ -57,21 +57,18 @@ export async function claudeGlobalConfigFile(
   context: AgentMcpConfigContext,
   configDir: string | undefined
 ): Promise<string> {
-  const args = {
+  return resolveClaudeGlobalConfigFileAsync({
     env: {
       CLAUDE_CONFIG_DIR: configDir,
-      CLAUDE_CODE_CUSTOM_OAUTH_URL: context.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
+      CLAUDE_CODE_CUSTOM_OAUTH_URL: readEnvironmentVariable(
+        context.env,
+        'CLAUDE_CODE_CUSTOM_OAUTH_URL',
+        context.platform
+      )
     },
     homeDir: context.homeDir,
-    style: context.platform === 'win32' ? ('win32' as const) : ('posix' as const)
-  }
-  // The resolver checks for one legacy file; look for it here without blocking.
-  const legacy = resolveClaudeGlobalConfigFile({ ...args, exists: () => true })
-  const present = await access(legacy).then(
-    () => true,
-    () => false
-  )
-  return present ? legacy : resolveClaudeGlobalConfigFile({ ...args, exists: () => false })
+    style: context.platform === 'win32' ? 'win32' : 'posix'
+  })
 }
 
 async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext): Promise<string[]> {
@@ -79,7 +76,7 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
   switch (agent) {
     case 'claude':
       // A config dir Orca injected for a managed account is not the user's own.
-      return [await claudeGlobalConfigFile(context, readUserClaudeConfigDir(env))]
+      return [await claudeGlobalConfigFile(context, readUserClaudeConfigDir(env, context.platform))]
     case 'codex':
       return [join(codexSourceHome(context), 'config.toml')]
     case 'opencode': {

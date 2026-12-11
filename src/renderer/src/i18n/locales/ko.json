@@ -898,7 +898,7 @@
       "agent": "에이전트",
       "agentModelDescription": "봇 대화와 자동화에 사용됩니다. 모델 및 옵션 변경 사항은 기존 홈 채팅의 다음 메시지부터 적용됩니다.",
       "permissions": "권한",
-      "permissionsDescription": "새 세션의 시작 권한입니다. 그 이상은 세션에서 묻습니다.",
+      "permissionsDescription": "새 채팅과 기존 홈 채팅에 적용됩니다.",
       "active": "활성",
       "memoryFact": "메모리",
       "cancel": "취소",
@@ -2662,7 +2662,12 @@
         "sshPlatformWithheld": "SSH 호스트가 아직 운영체제를 보고하지 않았습니다. 호스트에 연결한 뒤 다시 시도하세요.",
         "runtimePlatformWithheld": "Orca 서버가 아직 운영체제를 보고하지 않았습니다. 서버에 다시 연결한 뒤 다시 시도하세요.",
         "runtimePlatformUpdate": "이 Orca 서버는 운영체제를 보고하지 않습니다. 서버에서 에이전트를 실행하려면 서버를 업데이트하세요.",
-        "hostUnresolvedWithheld": "이 워크스페이스를 소유한 호스트를 아직 확인할 수 없습니다."
+        "hostUnresolvedWithheld": "이 워크스페이스를 소유한 호스트를 아직 확인할 수 없습니다.",
+        "relayedWslHostMachine": "이 WSL 호스트가 실행되는 컴퓨터",
+        "relayedWslHostMachineOffline": "Orca에 연결되어 있지 않습니다({{machine}}). 해당 컴퓨터의 Orca에 다시 연결한 후 다시 시도하세요.",
+        "relayedWslHostNeedsUpdate": "여기서 이 WSL 호스트의 에이전트를 실행하려면 {{machine}}에 있는 이 WSL 호스트 안에서 Orca를 업데이트하세요.",
+        "relayedWslHostStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 이 호스트를 시작한 후 다시 시도하세요.",
+        "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "이 파일이 어느 호스트에 속하는지 확인하지 못했습니다. 파일을 다시 열고 다시 시도하세요."
@@ -7112,7 +7117,13 @@
           "attachWhileSending": "더 많은 이미지를 첨부하기 전에 현재 피드백 전송이 완료될 때까지 기다리세요.",
           "imagesNotDelivered": "피드백이 전송되었으나 이미지 전송을 확인할 수 없습니다.",
           "imagesNotIncluded": "피드백을 보냈습니다. 스크린샷을 업로드하지 못해 포함되지 않았습니다.",
-          "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다."
+          "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다.",
+          "updateFirstTitle": "Orca를 먼저 업데이트할까요?",
+          "updateFirstDescription": "새 버전 {{version}}이(가) 출시되었으며 이미 해결되었을 수 있습니다.",
+          "updateFirstScreenshotsLost": "다시 시작하면 스크린샷은 유지되지 않습니다.",
+          "sendAnyway": "그래도 보내기",
+          "updateFirstStopped": "업데이트를 완료하지 못했습니다.",
+          "updateFirstTextKept": "다음에 피드백을 보낼 때 작성한 내용이 그대로 있습니다."
         },
         "SidebarFilter": {
           "e3b3898218": "프로젝트 추가",
@@ -9219,7 +9230,6 @@
           "2e3dd0bc29": "기기의 연결 권한을 해제했습니다.",
           "711231348f": "페어링 코드를 복사하지 못했습니다.",
           "e3c427e020": "QR 코드를 생성하지 못했습니다.",
-          "cb9067c1c1": "WebSocket 전송이 실행되고 있지 않습니다.",
           "d714614dbf": "네트워크 인터페이스를 새로고침하지 못했습니다.",
           "ff865419dc": "30분 후",
           "d4ba07d914": "5분 후",
@@ -9671,7 +9681,10 @@
           "pairedTwice": "{{value0}}와(과) 같은 서버가 두 번 페어링되었습니다. 프로젝트를 편집하려면 하나를 제거하세요.",
           "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
           "6f303a89a3": "서버 전환",
-          "4ae8a4a381": "서버 제거"
+          "4ae8a4a381": "서버 제거",
+          "removeDefaultServerRowMenuDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요. 호스트의 기존 세션은 그대로 유지됩니다.",
+          "connectedNewProjectsRowMenuHint": "{{value0}}에 연결되었습니다. 기본적으로 이 서버에서 새 프로젝트를 만들려면 이 서버의 ⋯ 메뉴에서 “새 프로젝트를 여기에서 열기”를 선택하세요.",
+          "removeDefaultServerRowMenuBlocked": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요."
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "{{value0}} 복사"
@@ -12425,7 +12438,9 @@
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",
           "remoteServerRateLimit": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
+          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
+          "remoteServerCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 원격 서버에서 관리합니다. 다른 호스트를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
+          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요."
         },
         "settingOwnership": {
           "clientDefault": "클라이언트 기본값",
@@ -12856,8 +12871,10 @@
           "updaterNotStartedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca가 업데이터를 시작하지 않았습니다. 서버에서 Orca를 다시 시작한 후 다시 확인하거나 서버에서 업데이트하세요.",
           "headlessServeHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 업데이트 감독 프로세스 없이 orca serve를 실행하므로 새 버전으로 스스로 다시 시작할 수 없습니다. 서버에서 Orca를 업데이트한 다음 서비스를 다시 시작하세요.",
           "systemPackageHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca는 시스템 패키지나 다른 설치 프로그램으로 설치되어 그 방법으로 업데이트해야 합니다. 설치한 방법대로 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
+          "disabledByHostPolicyHelp": "원격 업데이트가 꺼져 있습니다. 이 서버의 관리자가 Orca 업데이트를 비활성화했습니다.",
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
-          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요."
+          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
+          "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Orca 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Orca 업데이트”를 선택하세요."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 어디에서든 http(s) 링크를 내장 브라우저에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 항상 시스템 브라우저를 사용합니다.",
@@ -13716,7 +13733,8 @@
             "snapshotSpace": "완료되지 않음: 이 호스트에 Orca가 업데이트 전에 만드는 사본을 저장할 공간이 없습니다. 호스트의 공간을 확보한 뒤 다시 시도하세요.",
             "policyRefused": "완료되지 않음: Orca가 이 호스트에서 이 빌드를 활성화하지 않습니다. 호스트를 확인하고 다시 업데이트하거나, 더 최신 버전의 Orca가 마지막으로 실행했다면 먼저 Orca를 업데이트하세요.",
             "hostNewer": "완료되지 않음: 이 호스트의 서버를 마지막으로 실행한 것은 더 최신 버전의 Orca입니다. Orca를 업데이트한 뒤 다시 시도하세요.",
-            "preflightFailed": "완료되지 않음: 새 Orca 서버가 이 호스트에서 시작 검사를 통과하지 못해 Orca가 호스트를 그대로 두었습니다."
+            "preflightFailed": "완료되지 않음: 새 Orca 서버가 이 호스트에서 시작 검사를 통과하지 못해 Orca가 호스트를 그대로 두었습니다.",
+            "defaultServerRowMenu": "완료되지 않음: 이 서버는 새 프로젝트의 기본 호스트입니다. 중지하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요."
           },
           "reassurance": "각 호스트에서 실행되며 사용자 본인의 SSH 연결로 접속합니다. 코드와 파일은 지금 있는 곳에 그대로 있습니다. 호스트로 옮겨지는 것은 Orca의 프로젝트, 탭, 터미널 목록뿐입니다."
         },
@@ -14017,7 +14035,15 @@
           "setUp": "설정",
           "overYourSsh": "내 SSH 연결을 통해",
           "newerThanApp": "이 앱보다 최신 (v{{version}})",
-          "installViaSsh": "SSH로 설치"
+          "installViaSsh": "SSH로 설치",
+          "defaultHostFallback": "새 프로젝트 위치: {{name}}",
+          "useThisComputer": "이 컴퓨터 사용",
+          "notShared": "공유되지 않음",
+          "add": "추가",
+          "noServers": "서버 없음",
+          "makeLocalDefault": "새 프로젝트를 이 컴퓨터에서 열기",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_other": "공유 중 · 링크 {{count}}개"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",
@@ -16458,6 +16484,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "호스트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경사항이 버려집니다.",
+            "discardForProjectsDescription": "프로젝트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경사항이 버려집니다.",
+            "discardTitle": "저장되지 않은 변경사항을 버리시겠습니까?"
           }
         }
       },
@@ -16519,7 +16550,6 @@
           "6a66e38943": "페어링 코드를 복사하지 못했습니다.",
           "3c1f7168bb": "페어링 코드가 복사되었습니다.",
           "4c8bd11c1a": "페어링 코드를 생성하지 못했습니다.",
-          "b353e18de1": "WebSocket 전송이 실행되고 있지 않습니다.",
           "4e1eb5d55c": "기기의 연결 권한을 해제하지 못했습니다.",
           "255372e6e8": "기기의 연결 권한을 해제했습니다.",
           "diagnosticsCopied": "진단이 복사되었습니다.",
@@ -17322,7 +17352,9 @@
           "593f2193f6": "이 초안은 안전한 표시 한도를 초과했지만 계속 저장할 수 있습니다."
         },
         "DiffSectionHeader": {
-          "8915726e93": "경로 복사"
+          "8915726e93": "경로 복사",
+          "collapseSection": "{{name}} 접기",
+          "expandSection": "{{name}} 펼치기"
         },
         "EditorContent": {
           "56dba34e1a": "(소스 모드에서 편집)",
@@ -20332,7 +20364,8 @@
         "requestedVersionUnavailable": "서버 업데이터가 요청한 Orca 버전을 제공하지 않았습니다.",
         "updateUnavailable": "서버가 사용 가능한 업데이트를 보고하지 않았습니다.",
         "downloadIncomplete": "서버 업데이트 다운로드가 완료되지 않았습니다.",
-        "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다."
+        "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다.",
+        "serverPolicyBlocked": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "워크스페이스가 원격 Orca 호스트에 연결되어 있지 않습니다.",
@@ -21065,7 +21098,8 @@
         "runBrowser_one": "브라우저 {{count}}번 사용함",
         "runPlan_one": "계획 {{count}}번 업데이트함",
         "runLiveBrowser_one": "브라우저 {{count}}번 사용하는 중",
-        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중"
+        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중",
+        "openCurrentFile": "{{action}} (현재 버전)"
       },
       "status": {
         "responding": "에이전트가 응답 중입니다.",
@@ -21248,7 +21282,9 @@
         "changedFiles_other": "변경된 파일 {{count}}개",
         "showMoreFiles": "{{count}}개 더 보기",
         "hide": "숨기기",
-        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다"
+        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다",
+        "deleted": "삭제됨",
+        "showDiff": "차이점 보기: {{path}}"
       },
       "receipt": {
         "unavailable": "선택한 답변을 사용할 수 없습니다.",
@@ -21523,7 +21559,8 @@
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
         "unverifiable": "{{value0}}을(를) 확인하지 못했습니다: {{value1}}",
         "unresolved": "이 워크스페이스에서 {{value0}}을(를) 찾을 수 없습니다",
-        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다"
+        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다",
+        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다"
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
@@ -22391,7 +22428,7 @@
         "unavailableState": "상태를 확인할 수 없음",
         "needsYou": "사용자 대기 중",
         "worker": "워커",
-        "agent": "에이전트",
+        "agent": "하위 에이전트",
         "command": "명령",
         "workflow": "워크플로",
         "monitor": "모니터",
@@ -22644,6 +22681,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}"
+      },
+      "attachment": {
+        "preview": "첨부 파일 미리보기"
       }
     },
     "tab": {
@@ -23896,6 +23936,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "열어 두기",
+        "badge": "워커",
         "bannerRunning": "완료 {{minutes}}분 후 닫힘",
         "bannerFinished": "완료 · {{countdown}} 후 닫힘",
         "bannerFinishedStatus": "워커 완료 · 곧 닫힘",
@@ -26187,9 +26228,7 @@
     "delete": {
       "detachingChildren": "하위 항목 분리 중...",
       "nestedChildrenCannotBeKept": "이 워크스페이스 안에 있는 하위 워크스페이스 폴더는 밖으로 옮겨야 유지할 수 있습니다.",
-      "childrenChanged": "하위 워크스페이스가 변경되었습니다. 워크스페이스 목록을 검토한 뒤 다시 시도하세요.",
       "childrenChangedClearPreserve": "하위 워크스페이스가 변경되었습니다. 삭제를 검토하려면 이 옵션을 해제하세요.",
-      "detachFailed": "모든 하위 워크스페이스를 분리할 수 없습니다. 상위 워크스페이스는 삭제되지 않았습니다. {{error}}",
       "loss": {
         "changes_one": "커밋되지 않은 변경 사항 {{count}}개",
         "changes_other": "커밋되지 않은 변경 사항 {{count}}개",
@@ -27118,7 +27157,7 @@
       "repair": "먼저 이 프로젝트의 WSL 런타임을 고치세요. 배포판이 없거나 WSL을 사용할 수 없습니다.",
       "notWindowsDrive": "이 프로젝트의 폴더 중 하나가 Windows 드라이브에 있지 않습니다.",
       "gitMissing": "Git for Windows가 설치되어 있지 않습니다. git-scm.com에서 설치한 뒤 다시 시도하세요.",
-      "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. 제거하거나 이 프로젝트를 WSL Git으로 유지하세요.",
+      "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. ‘Repair’를 선택하면 워크스페이스가 Windows 경로를 가리키도록 바뀝니다. 이후에는 Git for Windows로 만든 워크스페이스와 마찬가지로 WSL 터미널에서 git으로 사용할 수 없습니다. 또는 해당 워크스페이스를 제거하거나 이 프로젝트에서 WSL Git을 계속 사용하세요.",
       "worktreeFolder": "이 프로젝트의 새 워크스페이스가 WSL 안에 생성되도록 설정되어 있습니다. 먼저 이 프로젝트의 설정에서 Windows 드라이브의 폴더를 선택하세요."
     }
   },
@@ -27509,6 +27548,24 @@
       "skipOne": "{{name}} 건너뛰기",
       "skipMany": "프로젝트 {{n}}개 건너뛰기"
     },
+    "repair": {
+      "action": "복구",
+      "running": "복구 중…",
+      "startFirst": "WSL 호스트를 시작한 후 ‘복구’를 다시 선택하세요.",
+      "confirm": "복구하면 이동 전에 이 워크트리들의 링크가 Linux 경로를 가리키도록 바뀝니다. 프로젝트를 {{distro}} 호스트로 옮기기 전까지 Git for Windows과 이 컴퓨터의 Orca에서는 이 워크트리를 사용할 수 없습니다. 나중에 Git for Windows이 해당 기록을 정리하면서 삭제할 수 있습니다. 지금 삭제되는 것은 없습니다.",
+      "confirmAction": "이동을 위해 복구",
+      "gitTooOld": "{{distro}}의 Git을 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
+      "windowsGitTooOld": "Git for Windows을 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
+      "blockedTitle": "복구로 변경된 항목 없음",
+      "blockedMissing": "{{path}} (폴더가 없어짐)",
+      "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)",
+      "blockedOutOfReach": "{{path}} (이 Git에서 접근할 수 없는 경로)",
+      "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
+      "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows을 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "done": "워크트리 링크를 복구했습니다.",
+      "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
+    },
     "title": "프로젝트를 {{distro}} 호스트로 이동",
     "loading": "{{distro}}의 프로젝트를 확인하는 중…",
     "runningTitle": "{{distro}} 호스트로 이동하는 중",
@@ -27635,10 +27692,10 @@
       "mixedLocations": "일부 폴더가 이 배포판 밖에 있어 이 컴퓨터에 남습니다.",
       "notLocal": "이미 다른 호스트에서 실행 중입니다.",
       "other": "이동할 수 없습니다.",
-      "windowsGitWorktrees": "Git for Windows가 삭제된 항목을 포함해 일부 워크트리를 기록했으며, WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. 해당 워크트리를 제거하거나 WSL에서 git worktree repair를 실행한 뒤 이동하세요.",
-      "windowsGitDir": "Git 폴더가 Windows 경로로 연결되어 있습니다 (Git for Windows가 설정한 워크트리 또는 별도의 Git 폴더). WSL 호스트의 Git은 이 경로를 따라갈 수 없습니다.",
+      "windowsGitWorktrees": "Git for Windows가 이 프로젝트의 일부 워크트리를 등록했으며 WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. ‘Repair’를 선택하면 워크트리가 Linux 경로를 가리키도록 바뀝니다. 복구할 수 없는 워크트리의 이름이 표시됩니다.",
+      "windowsGitDir": "Git 폴더가 Windows 경로로 연결되어 있어 WSL 호스트의 Git이 이 경로를 따라갈 수 없습니다. Git for Windows가 설정한 워크트리 또는 별도의 Git 폴더에 대한 링크입니다. 워크트리라면 WSL에서 원래 프로젝트로 이동한 뒤 해당 워크트리 폴더를 인수로 지정해 git worktree repair를 실행하세요. 별도의 Git 폴더라면 .git 파일 안의 경로를 Linux 경로로 바꾸세요. 그런 다음 다시 확인하세요.",
       "gitUnreadable": "Orca가 제때 Git 정보를 읽어 확인할 수 없어 이 컴퓨터에 그대로 둡니다. 잠시 후 다시 확인하세요.",
-      "mappedDriveUnverifiable": "Orca가 지금 드라이브 문자가 가리키는 위치를 확인할 수 없습니다. 드라이브가 연결되어 있는지 확인한 뒤 다시 확인하세요."
+      "mappedDriveUnverifiable": "Orca가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 File Explorer에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요."
     },
     "reloadToast": {
       "title": "이동을 완료하려면 다시 로드하세요"
@@ -27687,7 +27744,7 @@
       "titleOne": "프로젝트 1개를 {{distro}} 호스트로 이동",
       "titleMany": "프로젝트 {{n}}개를 {{distro}} 호스트로 이동",
       "why": "Git과 터미널이 더 빠르고 안정적으로 작동합니다.",
-      "waits": "진행 중인 작업이 있는 프로젝트는 작업이 끝날 때까지 이동할 수 없습니다. Orca가 대신 중지하지 않습니다.",
+      "waits": "실행 중인 작업이 있는 프로젝트는 해당 작업이 끝날 때까지 이동할 수 없습니다. Orca가 작업을 대신 중지하지 않습니다.",
       "move": "이동…",
       "notNow": "나중에",
       "dontAskAgain": "다시 묻지 않기",
@@ -27709,8 +27766,15 @@
       "wsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 프로젝트를 호스트로 옮기거나 Orca에서 제거하세요.",
       "checkAgain": "다시 확인"
     },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)"
+    "offline": {
+      "title": "오프라인: {{distro}}에서 Windows로 연 프로젝트",
+      "why": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "folderWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 작업 공간을 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "wsl1": "{{distro}}는 WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 프로젝트를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
+      "copyCommand": "{{command}} 복사",
+      "move": "{{distro}} 호스트로 이동…",
+      "remove": "Orca에서 제거…",
+      "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요."
     }
   },
   "automations": {
@@ -27741,6 +27805,7 @@
       "agentInterrupted": "에이전트가 이번 실행을 마치기 전에 중단되었습니다.",
       "watchTimedOut": "완료 신호 없이 6시간이 지나 Orca가 이 실행의 모니터링을 중단했습니다.",
       "wslDistroStopped": "WSL 배포판 {{distro}}이(가) 중지되어 있어 이 예약 실행에서 시작하지 않았습니다. 배포판을 시작하거나 지금 실행을 사용하세요. 실행 중인 동안에는 이후 실행이 진행됩니다.",
+      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
       "projectSetupState": {
         "notSetUp": "선택한 자동화 호스트에 프로젝트가 설정되어 있지 않습니다.",
         "settingUp": "선택한 자동화 호스트에서 아직 프로젝트를 설정 중입니다.",
@@ -31570,7 +31635,7 @@
     },
     "tools": {
       "pasteInvalid": "붙여 넣은 내용이 올바르지 않습니다.",
-      "checkUnfinished": "기본 확인이 끝나지 않았습니다. 다시 확인해 다시 시도하세요.",
+      "checkUnfinished": "확인이 끝나지 않았습니다. 다시 확인해 다시 시도하세요.",
       "signIn": {
         "notThisSignIn": "이 로그인에서 나온 주소가 아닙니다. 마지막으로 열린 페이지의 주소를 붙여 넣으세요."
       },
@@ -31900,9 +31965,7 @@
       "turnOnMemorySaver": "메모리 절약 켜기"
     },
     "disk": {
-      "title": "디스크가 거의 가득 찼습니다",
-      "description": "설정 > 워크스페이스 정리에서 더 이상 필요 없는 워크스페이스를 찾아보세요.",
-      "reviewOld": "오래된 워크스페이스 검토"
+      "title": "디스크가 거의 가득 찼습니다"
     },
     "dontShowAgain": "다시 표시하지 않기"
   },
@@ -31985,15 +32048,26 @@
     "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
     "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "WSL 호스트",
+      "wslUpdatesDeferred_other": "업데이트 {{count}}개 연기됨",
+      "wslUpdatesDeferredTooltip": "‘WSL 호스트’를 열어 연기된 이유를 확인하고 업데이트하세요."
+    },
+    "plugins": {
+      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
       "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
     }
   },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "측면으로 Orca 브라우저에서 열기",
+      "openMarkdownPreviewToSide": "측면으로 Markdown 미리보기 열기"
     }
   }
 }

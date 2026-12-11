@@ -2,6 +2,7 @@
 // profile, so publishing never rewrites the bot record.
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { BotSharePicksSchema, type BotSharePicks } from '../../../shared/bots/bot-share-picks'
@@ -18,7 +19,7 @@ export class BotSharePicksStore {
   constructor(private readonly file: string) {}
 
   async get(botId: string): Promise<BotSharePicks | null> {
-    return (await this.read())[botId] ?? null
+    return (await this.read())?.[botId] ?? null
   }
 
   set(botId: string, picks: BotSharePicks): Promise<void> {
@@ -41,6 +42,12 @@ export class BotSharePicksStore {
   ): Promise<void> {
     const write = this.writes.then(async () => {
       const bots = await this.read()
+      if (!bots) {
+        console.warn(
+          `[bot-share-picks] not writing ${this.file}: reading it failed for a reason other than absence`
+        )
+        return
+      }
       const updated = next(bots)
       if (updated !== bots) {
         writeFileAtomically(this.file, JSON.stringify({ bots: updated }))
@@ -50,11 +57,13 @@ export class BotSharePicksStore {
     return write
   }
 
-  /** An unreadable or malformed file reads as no picks: Update link then starts from the defaults. */
-  private async read(): Promise<Record<string, BotSharePicks>> {
-    const text = await readFile(this.file, 'utf8').catch(() => null)
-    if (text === null) {
-      return {}
+  /** Missing or malformed reads as no picks ({}); null means the read failed otherwise, so writers must not replace the file. */
+  private async read(): Promise<Record<string, BotSharePicks> | null> {
+    let text: string
+    try {
+      text = await readFile(this.file, 'utf8')
+    } catch (error) {
+      return isDefinitiveAbsence(error) ? {} : null
     }
     try {
       const parsed = FileSchema.safeParse(JSON.parse(text))
