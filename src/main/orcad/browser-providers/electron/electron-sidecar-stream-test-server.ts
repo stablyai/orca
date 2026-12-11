@@ -1,11 +1,13 @@
 import { createServer, type Server, type Socket } from 'node:net'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export type FakeSidecarServer = {
   endpoint: string
   requests: Record<string, unknown>[]
+  /** Destroys accepted sockets, closes the server, then removes the socket's temp directory. */
+  dispose: () => Promise<void>
 }
 
 export type FakeSidecarResponder = (request: Record<string, unknown>, socket: Socket) => void
@@ -16,7 +18,10 @@ export async function startFakeSidecarServer(
   respond: FakeSidecarResponder
 ): Promise<FakeSidecarServer> {
   const requests: Record<string, unknown>[] = []
+  const acceptedSockets = new Set<Socket>()
   const server: Server = createServer((socket) => {
+    acceptedSockets.add(socket)
+    socket.on('close', () => acceptedSockets.delete(socket))
     let buffer = ''
     socket.setEncoding('utf8')
     socket.on('error', () => {})
@@ -35,8 +40,26 @@ export async function startFakeSidecarServer(
       }
     })
   })
-  await new Promise<void>((resolve) => server.listen(endpoint, resolve))
-  return { endpoint, requests }
+  // A bind failure (bad path, EADDRINUSE) must reject, not crash as an unhandled 'error' event.
+  await new Promise<void>((resolve, reject) => {
+    const onError = (error: Error): void => reject(error)
+    server.once('error', onError)
+    server.listen(endpoint, () => {
+      server.off('error', onError)
+      resolve()
+    })
+  })
+  const dispose = async (): Promise<void> => {
+    for (const socket of acceptedSockets) {
+      socket.destroy()
+    }
+    acceptedSockets.clear()
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve())
+    })
+    removeDir(dirname(endpoint))
+  }
+  return { endpoint, requests, dispose }
 }
 
 export function requestId(request: Record<string, unknown>): string {
@@ -48,12 +71,9 @@ export function requestId(request: Record<string, unknown>): string {
 }
 
 export function makeTempSocketDir(prefix: string): string {
-  const dir = join(
-    tmpdir(),
-    `${prefix}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  )
-  mkdirSync(dir, { mode: 0o700, recursive: true })
-  return dir
+  // mkdtemp appends six random chars; keep the prefix short so the full socket path stays well
+  // under macOS's 103-byte sun_path limit even when TMPDIR is long.
+  return mkdtempSync(join(tmpdir(), prefix))
 }
 
 export function removeDir(dir: string): void {

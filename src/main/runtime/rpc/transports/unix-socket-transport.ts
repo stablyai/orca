@@ -18,6 +18,9 @@ export type UnixSocketTransportOptions = {
   kind: 'unix' | 'named-pipe'
   // Keepalive writes reset host and supporting-client idle timers; tests shorten the 10s interval.
   keepaliveIntervalMs?: number
+  // Runs when a connection socket closes, after its in-flight dispatches abort. The server wires
+  // this to per-connection subscription cleanup so a dropped socket cannot leak its subscriptions.
+  onConnectionClose?: (connectionId: string) => void
 }
 
 // A handler may reply once (unary) or many times (streaming); returning a promise keeps the
@@ -32,14 +35,21 @@ export class UnixSocketTransport implements RpcTransport {
   private readonly endpoint: string
   private readonly kind: 'unix' | 'named-pipe'
   private readonly keepaliveIntervalMs: number
+  private readonly onConnectionClose: ((connectionId: string) => void) | undefined
   private server: Server | null = null
   private messageHandler: MessageHandler | null = null
   private readonly activeSockets = new Set<Socket>()
 
-  constructor({ endpoint, kind, keepaliveIntervalMs }: UnixSocketTransportOptions) {
+  constructor({
+    endpoint,
+    kind,
+    keepaliveIntervalMs,
+    onConnectionClose
+  }: UnixSocketTransportOptions) {
     this.endpoint = endpoint
     this.kind = kind
     this.keepaliveIntervalMs = keepaliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS
+    this.onConnectionClose = onConnectionClose
   }
 
   onMessage(handler: MessageHandler): void {
@@ -136,6 +146,8 @@ export class UnixSocketTransport implements RpcTransport {
       }
       inflight.clear()
       this.activeSockets.delete(socket)
+      // Abort alone leaves per-connection subscriptions registered; the server cleans them up here.
+      this.onConnectionClose?.(connectionId)
     })
     socket.on('data', (chunk: string) => {
       if (oversized) {
@@ -247,7 +259,7 @@ export class UnixSocketTransport implements RpcTransport {
       }
     }
 
-    const result = this.messageHandler?.(rawMessage, reply, {
+    const context: RpcMessageContext = {
       signal: abortController.signal,
       startKeepalive,
       connectionId,
@@ -268,11 +280,18 @@ export class UnixSocketTransport implements RpcTransport {
         }
         return true
       }
-    })
+    }
+    const result = this.messageHandler?.(rawMessage, reply, context)
     if (result instanceof Promise) {
       promiseMode = true
       result.then(
-        () => cleanupDispatch(false),
+        // A streaming dispatch outlives its handler's return: a subscribe handler registers its
+        // callbacks and returns, so only the socket close ends it (matching WebSocket streams).
+        () => {
+          if (!context.streaming) {
+            cleanupDispatch(false)
+          }
+        },
         () => cleanupDispatch(false)
       )
     }

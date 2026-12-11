@@ -13,17 +13,16 @@ import {
 } from './electron-sidecar-screencast-proxy'
 import {
   makeTempSocketDir,
-  removeDir,
   requestId,
   startFakeSidecarServer,
   waitFor,
   type FakeSidecarResponder
 } from './electron-sidecar-stream-test-server'
 
-const cleanups: (() => void)[] = []
-afterEach(() => {
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
   while (cleanups.length) {
-    cleanups.pop()!()
+    await cleanups.pop()!()
   }
 })
 
@@ -38,9 +37,11 @@ function metadataFor(endpoint: string): RuntimeMetadata {
 }
 
 async function startFakeSidecar(respond: FakeSidecarResponder) {
-  const dir = makeTempSocketDir('orca-screencast-proxy')
-  cleanups.push(() => removeDir(dir))
-  return await startFakeSidecarServer(join(dir, 'sidecar.sock'), respond)
+  const dir = makeTempSocketDir('ocsp-')
+  const sidecar = await startFakeSidecarServer(join(dir, 'sidecar.sock'), respond)
+  // The disposer destroys sockets, closes the server and removes the temp dir in one step.
+  cleanups.push(() => sidecar.dispose())
+  return sidecar
 }
 
 function createFakeHost(workspaceId = 'wt_1'): RuntimeBrowserCommandHost {
@@ -103,12 +104,14 @@ describe('proxyElectronSidecarScreencast', () => {
     await result.session.done
   })
 
-  it('rewrites driver event page ids through the tab registry', async () => {
+  it('never requests driver events and drops any the sidecar emits, keeping orcad authoritative', async () => {
     const sidecar = await startFakeSidecar((request, socket) => {
       const id = requestId(request)
-      socket.write(`${JSON.stringify({ id, ok: true, result: readyResult, streaming: true })}\n`)
+      // One chunk: ready, a driver event the sidecar emits anyway, then a normal event.
       socket.write(
-        `${eventLine(id, { type: 'driver', browserPageId: 'sidecar-page-1', x: 1, y: 2 })}\n`
+        `${JSON.stringify({ id, ok: true, result: readyResult, streaming: true })}\n` +
+          `${eventLine(id, { type: 'driver', browserPageId: 'sidecar-page-1', driver: { kind: 'idle' } })}\n` +
+          `${eventLine(id, { type: 'contextMenu', x: 3, y: 4 })}\n`
       )
     })
     const tabs = new ElectronSidecarTabRegistry()
@@ -116,7 +119,7 @@ describe('proxyElectronSidecarScreencast', () => {
 
     const emitted: BrowserScreencastResult[] = []
     const result = await startElectronSidecarScreencast(
-      { page: 'logical-page-1' },
+      { page: 'logical-page-1', driverEvents: 1 },
       {
         metadata: metadataFor(sidecar.endpoint),
         tabs,
@@ -125,9 +128,12 @@ describe('proxyElectronSidecarScreencast', () => {
         emit: (event) => emitted.push(event)
       }
     )
+    // orcad publishes driver state itself, so the sidecar is never asked for driver events.
+    expect(sidecar.requests[0]!.params).not.toHaveProperty('driverEvents')
     result.startViewerEvents()
     await waitFor(() => emitted.length >= 1)
-    expect(emitted[0]).toMatchObject({ type: 'driver', browserPageId: 'logical-page-1' })
+    // The driver event is dropped; only the normal event reaches the viewer.
+    expect(emitted).toEqual([{ type: 'contextMenu', x: 3, y: 4 }])
     result.session.stop()
     await result.session.done
   })
@@ -168,6 +174,32 @@ describe('proxyElectronSidecarScreencast', () => {
     await result.session.done
   })
 
+  it('does not register frame credit when ready and end share one NDJSON chunk', async () => {
+    const sidecar = await startFakeSidecar((request, socket) => {
+      const id = requestId(request)
+      // The stream ends in the same chunk that made it ready; credit registered now would leak.
+      socket.write(
+        `${JSON.stringify({ id, ok: true, result: { ...readyResult, subscriptionId: 'sub_end_race' }, streaming: true })}\n${eventLine(id, { type: 'end' })}\n`
+      )
+    })
+    const tabs = new ElectronSidecarTabRegistry()
+    tabs.register('sidecar-page-1', 'logical-page-1')
+
+    const result = await startElectronSidecarScreencast(
+      { page: 'logical-page-1' },
+      {
+        metadata: metadataFor(sidecar.endpoint),
+        tabs,
+        host: createFakeHost(),
+        sendBinary: () => true,
+        emit: () => {}
+      }
+    )
+    // The stream already ended, so no credit was registered; a late ack finds nothing to credit.
+    expect(acknowledgeBrowserScreencastFrame('sub_end_race', undefined, 1)).toBe(false)
+    await result.session.done
+  })
+
   it('holds frames until flushPendingFrame opens the gate', async () => {
     const sidecar = await startFakeSidecar((request, socket) => {
       const id = requestId(request)
@@ -193,10 +225,49 @@ describe('proxyElectronSidecarScreencast', () => {
       }
     )
 
+    // The gate holds the frame; after it opens, delivery is synchronized so the assertion never
+    // races the sidecar's chunk.
     expect(binaryFrames).toHaveLength(0)
     result.flushPendingFrame()
-    expect(binaryFrames).toHaveLength(1)
+    await waitFor(() => binaryFrames.length === 1)
     expect(Buffer.from(binaryFrames[0]!).toString()).toBe('first-frame')
+    result.session.stop()
+    await result.session.done
+  })
+
+  it('retries the newest frame the viewer socket backlogged instead of dropping it', async () => {
+    const sidecar = await startFakeSidecar((request, socket) => {
+      const id = requestId(request)
+      socket.write(
+        `${JSON.stringify({ id, ok: true, result: readyResult, streaming: true })}\n${frameLine(id, 'backlogged-frame')}\n`
+      )
+    })
+    const tabs = new ElectronSidecarTabRegistry()
+    tabs.register('sidecar-page-1', 'logical-page-1')
+
+    const binaryFrames: Uint8Array[] = []
+    let refuseNext = true
+    const result = await startElectronSidecarScreencast(
+      { page: 'logical-page-1' },
+      {
+        metadata: metadataFor(sidecar.endpoint),
+        tabs,
+        host: createFakeHost(),
+        sendBinary: (bytes) => {
+          if (refuseNext) {
+            refuseNext = false
+            return 'backlogged'
+          }
+          binaryFrames.push(bytes)
+          return true
+        },
+        emit: () => {}
+      }
+    )
+    result.flushPendingFrame()
+    // The first delivery is backlogged; the retained frame is retried once the socket drains.
+    await waitFor(() => binaryFrames.length === 1)
+    expect(Buffer.from(binaryFrames[0]!).toString()).toBe('backlogged-frame')
     result.session.stop()
     await result.session.done
   })
@@ -223,9 +294,11 @@ describe('proxyElectronSidecarScreencast', () => {
       }
     )
 
+    // The gate holds the event; after it opens, delivery is synchronized so the assertion never
+    // races the sidecar's chunk.
     expect(emitted).toHaveLength(0)
     result.startViewerEvents()
-    expect(emitted).toHaveLength(1)
+    await waitFor(() => emitted.length === 1)
     expect(emitted[0]).toMatchObject({ type: 'contextMenu' })
     result.session.stop()
     await result.session.done
@@ -324,6 +397,8 @@ describe('proxyElectronSidecarScreencast', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the command surface returns the start result the proxy built.
     const result = (await pending) as BrowserScreencastStartResult
     result.flushPendingFrame()
+    // Synchronize with the sidecar's chunk so the assertion never races frame delivery.
+    await waitFor(() => binaryFrames.length === 1)
     expect(Buffer.from(binaryFrames[0]!).toString()).toBe('proxied-frame')
     result.session.stop()
     await result.session.done

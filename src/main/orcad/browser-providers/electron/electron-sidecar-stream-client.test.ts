@@ -1,24 +1,23 @@
 import { chmodSync, mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
+import { SHORT_DAEMON_SOCKET_DIR_PREFIX } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { openOrcadSidecarStream } from './electron-sidecar-stream-client'
 import {
   makeTempSocketDir,
-  removeDir,
   requestId,
   startFakeSidecarServer,
   waitFor,
   type FakeSidecarResponder
 } from './electron-sidecar-stream-test-server'
 
-const cleanups: (() => void)[] = []
-afterEach(() => {
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
   while (cleanups.length) {
-    cleanups.pop()!()
+    await cleanups.pop()!()
   }
 })
 
@@ -33,18 +32,21 @@ function metadataFor(endpoint: string): RuntimeMetadata {
 }
 
 async function startFakeSidecar(respond: FakeSidecarResponder) {
-  const dir = makeTempSocketDir('orca-sidecar-stream')
-  cleanups.push(() => removeDir(dir))
-  return await startFakeSidecarServer(join(dir, 'sidecar.sock'), respond)
+  const dir = makeTempSocketDir('ocss-')
+  const sidecar = await startFakeSidecarServer(join(dir, 'sidecar.sock'), respond)
+  // The disposer destroys sockets, closes the server and removes the temp dir in one step.
+  cleanups.push(() => sidecar.dispose())
+  return sidecar
 }
 
 // A relocated socket dir under the real daemon root; the root itself is left untouched.
+// The root must use the production prefix, or the privacy check never applies to the path.
 function createRelocatedSocketDir(hash: string, mode: number): string {
   const uid = process.getuid?.()
   if (uid === undefined) {
     throw new Error('uid unavailable')
   }
-  const daemonRoot = join(tmpdir(), `.orca-daemon-${uid}`)
+  const daemonRoot = `${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}`
   const hashDir = join(daemonRoot, hash)
   mkdirSync(daemonRoot, { mode: 0o700, recursive: true })
   mkdirSync(hashDir, { mode, recursive: true })
@@ -185,37 +187,48 @@ describe('openOrcadSidecarStream', () => {
     ).rejects.toMatchObject({ code: BROWSER_UNAVAILABLE_ERROR_CODE })
   })
 
-  it('refuses a relocated socket whose daemon directory is not private', async () => {
-    const hashDir = createRelocatedSocketDir('abcdef123456', 0o777)
+  it.skipIf(process.platform === 'win32')(
+    'refuses a relocated socket whose daemon directory is not private',
+    async () => {
+      const hashDir = createRelocatedSocketDir('abcdef123456', 0o777)
+      // A live listener at the planted path: if the privacy check were skipped the open would
+      // connect and resolve, so this rejection proves the check runs before createConnection.
+      const sidecar = await startFakeSidecarServer(
+        join(hashDir, 'planted.sock'),
+        (request, socket) => {
+          socket.write(`${JSON.stringify(readyFrame(requestId(request)))}\n`)
+        }
+      )
+      cleanups.push(() => sidecar.dispose())
 
-    await expect(
-      openOrcadSidecarStream(
-        metadataFor(join(hashDir, 'planted.sock')),
+      await expect(
+        openOrcadSidecarStream(metadataFor(sidecar.endpoint), 'browser.screencast', {}, noHandlers)
+      ).rejects.toMatchObject({ code: BROWSER_UNAVAILABLE_ERROR_CODE })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'connects when the relocated daemon directory is private',
+    async () => {
+      const hashDir = createRelocatedSocketDir('654321fedcba', 0o700)
+      const sidecar = await startFakeSidecarServer(
+        join(hashDir, 'sidecar.sock'),
+        (request, socket) => {
+          socket.write(`${JSON.stringify(readyFrame(requestId(request)))}\n`)
+        }
+      )
+      cleanups.push(() => sidecar.dispose())
+
+      const { stream, ready } = await openOrcadSidecarStream(
+        metadataFor(sidecar.endpoint),
         'browser.screencast',
         {},
         noHandlers
       )
-    ).rejects.toMatchObject({ code: BROWSER_UNAVAILABLE_ERROR_CODE })
-  })
-
-  it('connects when the relocated daemon directory is private', async () => {
-    const hashDir = createRelocatedSocketDir('654321fedcba', 0o700)
-    const sidecar = await startFakeSidecarServer(
-      join(hashDir, 'sidecar.sock'),
-      (request, socket) => {
-        socket.write(`${JSON.stringify(readyFrame(requestId(request)))}\n`)
-      }
-    )
-
-    const { stream, ready } = await openOrcadSidecarStream(
-      metadataFor(sidecar.endpoint),
-      'browser.screencast',
-      {},
-      noHandlers
-    )
-    expect(ready).toMatchObject({ type: 'ready' })
-    stream.close()
-  })
+      expect(ready).toMatchObject({ type: 'ready' })
+      stream.close()
+    }
+  )
 
   it('rejects an in-flight unary request when the stream closes after ready', async () => {
     const sidecar = await startFakeSidecar((request, socket) => {
@@ -237,6 +250,47 @@ describe('openOrcadSidecarStream', () => {
     )
     stream.close()
     await expect(ack).rejects.toMatchObject({ code: BROWSER_UNAVAILABLE_ERROR_CODE })
+  })
+
+  it('rejects a unary request the sidecar never answers once the deadline passes', async () => {
+    const sidecar = await startFakeSidecar((request, socket) => {
+      if (request.method === 'browser.screencast.ack') {
+        return
+      }
+      socket.write(`${JSON.stringify(readyFrame(requestId(request)))}\n`)
+    })
+
+    const { stream } = await openOrcadSidecarStream(
+      metadataFor(sidecar.endpoint),
+      'browser.screencast',
+      {},
+      noHandlers
+    )
+    // A short deadline stands in for the 90s backstop; the sidecar stays silent.
+    const ack = stream.sendUnary('browser.screencast.ack', { seq: 1 }, 50)
+    await expect(ack).rejects.toMatchObject({ code: 'browser_timeout' })
+    stream.close()
+  })
+
+  it('cancels the sidecar connection when the caller aborts before ready', async () => {
+    let requestSeen = false
+    const sidecar = await startFakeSidecar(() => {
+      // Accept and record the request but never answer, so the stream stays pre-ready.
+      requestSeen = true
+    })
+
+    const controller = new AbortController()
+    const opening = openOrcadSidecarStream(
+      metadataFor(sidecar.endpoint),
+      'browser.screencast',
+      {},
+      noHandlers,
+      30_000,
+      controller.signal
+    )
+    await waitFor(() => requestSeen)
+    controller.abort()
+    await expect(opening).rejects.toMatchObject({ code: BROWSER_UNAVAILABLE_ERROR_CODE })
   })
 
   it('rejects the open when the sidecar never becomes ready in time', async () => {

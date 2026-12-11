@@ -56,6 +56,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     const { request, callerScope } = parsed
 
     if (request.stream === true && this.streamingMethods.has(request.method)) {
+      // Tell the transport this dispatch is a stream: its return must not end the dispatch.
+      if (context) {
+        context.streaming = true
+      }
       await this.dispatcher.dispatchStreaming(request, reply, {
         signal: context?.signal,
         connectionId: context?.connectionId,
@@ -92,6 +96,9 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
           DISCONNECT_FORWARDED_METHODS.has(request.method)
             ? context?.signal
             : undefined,
+        // Unary handlers that key off the connection (e.g. clientEvents.unsubscribe's prefix
+        // check) must see the same connectionId the streaming dispatch of this socket used.
+        connectionId: context?.connectionId,
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         callerScope,

@@ -93,6 +93,8 @@ export class RuntimeBrowserScreencasts {
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
       isBotShare?: boolean
+      /** Providers that open their own connection (the Electron sidecar proxy) cancel it on abort. */
+      signal?: AbortSignal
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {

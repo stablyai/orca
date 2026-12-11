@@ -20,6 +20,10 @@ type StreamProbe = {
   aborted: boolean
   /** Held pending so the idle-accounting test can observe an in-flight unary dispatch. */
   unaryHold?: Promise<void>
+  /** Set when the per-connection subscription cleanup runs on Unix socket close. */
+  cleanupRan?: boolean
+  /** Emits one more event after the streaming handler has already returned. */
+  lateEmit?: () => void
 }
 
 function createProbeMethods(probe: StreamProbe) {
@@ -75,6 +79,39 @@ function createProbeMethods(probe: StreamProbe) {
       handler: async () => {
         await probe.unaryHold
         return { done: true }
+      }
+    }),
+    defineMethod({
+      name: 'test.unaryConnId',
+      permission: 'workspace',
+      share: 'not-shared',
+      params: z.object({}),
+      handler: async (_params, ctx) => ({ connectionId: ctx.connectionId ?? null })
+    }),
+    defineStreamingMethod({
+      name: 'test.regCleanup',
+      permission: 'workspace',
+      share: 'not-shared',
+      params: z.object({}),
+      handler: async (_params, ctx, emit) => {
+        ctx.runtime.registerSubscriptionCleanup(
+          'test-conn-cleanup',
+          () => {
+            probe.cleanupRan = true
+          },
+          ctx.connectionId
+        )
+        emit({ type: 'registered' })
+      }
+    }),
+    defineStreamingMethod({
+      name: 'test.lateEmit',
+      permission: 'workspace',
+      share: 'not-shared',
+      params: z.object({}),
+      handler: async (_params, _ctx, emit) => {
+        probe.lateEmit = () => emit({ type: 'late' })
+        emit({ type: 'early' })
       }
     })
   ]
@@ -153,6 +190,14 @@ function connectionIdOf(frame: Record<string, unknown>): unknown {
     return undefined
   }
   return result.connectionId
+}
+
+function resultTypeOf(frame: Record<string, unknown>): unknown {
+  const result = frame.result
+  if (typeof result !== 'object' || result === null || !('type' in result)) {
+    return undefined
+  }
+  return result.type
 }
 
 describe('unix socket streaming dispatch', () => {
@@ -326,6 +371,63 @@ describe('unix socket streaming dispatch', () => {
       ok: false,
       error: { code: 'invalid_argument' }
     })
+    client.socket.end()
+    await stop()
+  })
+
+  it('forwards the connectionId to unary dispatch', async () => {
+    const probe: StreamProbe = { binary: [], aborted: false }
+    const { endpoint, authToken, stop } = await startProbeServer(probe)
+
+    const response = await sendRequest(endpoint, {
+      id: 'req_conn',
+      authToken,
+      method: 'test.unaryConnId',
+      params: {}
+    })
+    expect(response).toMatchObject({ id: 'req_conn', ok: true })
+    // Unary dispatch must carry the same connection identity the streaming path uses.
+    const connectionId = connectionIdOf(response)
+    expect(typeof connectionId).toBe('string')
+    await stop()
+  })
+
+  it('cleans up per-connection subscriptions when the Unix socket closes', async () => {
+    const probe: StreamProbe = { binary: [], aborted: false }
+    const { endpoint, authToken, stop } = await startProbeServer(probe)
+
+    const client = openStreamClient(endpoint)
+    writeRequest(client, {
+      id: 'stream_cleanup',
+      authToken,
+      method: 'test.regCleanup',
+      params: {},
+      stream: true
+    })
+    await waitFor(() => client.frames.length >= 1)
+    // The handler returned, but its subscription is keyed to this connection; closing the socket
+    // must run the cleanup, matching the WebSocket onClose path.
+    client.socket.end()
+    await waitFor(() => probe.cleanupRan === true)
+    await stop()
+  })
+
+  it('keeps a streaming dispatch alive after its handler returns', async () => {
+    const probe: StreamProbe = { binary: [], aborted: false }
+    const { endpoint, authToken, stop } = await startProbeServer(probe)
+
+    const client = openStreamClient(endpoint)
+    writeRequest(client, {
+      id: 'stream_late',
+      authToken,
+      method: 'test.lateEmit',
+      params: {},
+      stream: true
+    })
+    await waitFor(() => client.frames.some((frame) => resultTypeOf(frame) === 'early'))
+    // The handler has returned; a callback-backed subscription must still be able to emit.
+    probe.lateEmit?.()
+    await waitFor(() => client.frames.some((frame) => resultTypeOf(frame) === 'late'))
     client.socket.end()
     await stop()
   })

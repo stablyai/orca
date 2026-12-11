@@ -80,7 +80,11 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const socketTransport = new UnixSocketTransport({
       endpoint: transportMeta.endpoint,
       kind: transportMeta.kind as 'unix' | 'named-pipe',
-      keepaliveIntervalMs: this.keepaliveIntervalMs
+      keepaliveIntervalMs: this.keepaliveIntervalMs,
+      // A dropped local socket must not leak the subscriptions its streams registered, as the
+      // WebSocket onClose path already does for remote connections.
+      onConnectionClose: (connectionId) =>
+        this.runtime.cleanupSubscriptionsForConnection(connectionId)
     })
 
     // Always reply on unexpected throws so clients and dispatch controllers cannot be stranded.

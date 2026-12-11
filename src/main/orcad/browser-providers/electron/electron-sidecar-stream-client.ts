@@ -10,6 +10,9 @@ import { daemonSocketDirIsTrustedAsync } from '../../../daemon/endpoint/publicat
 
 // Streaming frames ride as base64 NDJSON lines; bound the partial-line buffer like the unary client.
 const SIDECAR_MAX_STREAM_BUFFER_BYTES = 64 * 1024 * 1024
+// A unary request on the stream socket (frame acks) must not strand its promise if the sidecar
+// never answers; bound it like sendOrcadSidecarRequest does for standalone unary calls.
+const SIDECAR_UNARY_DEADLINE_MS = 90_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -33,11 +36,17 @@ export type OrcadSidecarStreamOpen = {
 export type OrcadSidecarStream = {
   /** Destroy the socket; the sidecar aborts the stream dispatch on close. */
   close: () => void
-  /** A unary request on this same connection (frame acks); resolves with its result. */
-  sendUnary: (method: string, params: unknown) => Promise<unknown>
+  /** A unary request on this same connection (frame acks); resolves with its result.
+   *  `deadlineMs` overrides the default backstop that rejects a request the sidecar never answers. */
+  sendUnary: (method: string, params: unknown, deadlineMs?: number) => Promise<unknown>
 }
 
-type PendingUnary = { resolve: (result: unknown) => void; reject: (error: Error) => void }
+type PendingUnary = {
+  resolve: (result: unknown) => void
+  reject: (error: Error) => void
+  /** Deadline backstop; cleared when the matching reply lands or the stream closes. */
+  timer: NodeJS.Timeout
+}
 
 /** Open a dedicated local socket for one streaming RPC; resolves once the sidecar emits `ready`. */
 export async function openOrcadSidecarStream(
@@ -45,7 +54,8 @@ export async function openOrcadSidecarStream(
   method: string,
   params: unknown,
   handlers: OrcadSidecarStreamHandlers,
-  readyTimeoutMs = 30_000
+  readyTimeoutMs = 30_000,
+  signal?: AbortSignal
 ): Promise<OrcadSidecarStreamOpen> {
   const transport = findTransport(metadata, 'unix', 'named-pipe')
   if (!transport) {
@@ -62,6 +72,16 @@ export async function openOrcadSidecarStream(
     )
   }
   return await new Promise<OrcadSidecarStreamOpen>((resolveOpen, rejectOpen) => {
+    // The caller gave up before the stream opened: never connect, never send the auth token.
+    if (signal?.aborted) {
+      rejectOpen(
+        new BrowserError(
+          BROWSER_UNAVAILABLE_ERROR_CODE,
+          'Electron browser sidecar stream was cancelled before it became ready.'
+        )
+      )
+      return
+    }
     const socket = createConnection(transport.endpoint)
     const streamId = randomUUID()
     const pendingUnary = new Map<string, PendingUnary>()
@@ -73,6 +93,7 @@ export async function openOrcadSidecarStream(
 
     const rejectPendingUnary = (error: Error): void => {
       for (const pending of pendingUnary.values()) {
+        clearTimeout(pending.timer)
         pending.reject(error)
       }
       pendingUnary.clear()
@@ -123,6 +144,23 @@ export async function openOrcadSidecarStream(
       )
     }, readyTimeoutMs)
     readyTimer.unref?.()
+
+    // A caller that aborts or disconnects during startup must not leave the sidecar connection
+    // open; once ready the caller owns the stream and this listener stands down.
+    signal?.addEventListener(
+      'abort',
+      () => {
+        if (!ready && !ended) {
+          closeStream(
+            new BrowserError(
+              BROWSER_UNAVAILABLE_ERROR_CODE,
+              'Electron browser sidecar stream was cancelled before it became ready.'
+            )
+          )
+        }
+      },
+      { once: true }
+    )
 
     socket.setEncoding('utf8')
     socket.once('error', () => {
@@ -200,6 +238,7 @@ export async function openOrcadSidecarStream(
       const pending = pendingUnary.get(raw.id)
       if (pending) {
         pendingUnary.delete(raw.id)
+        clearTimeout(pending.timer)
         if (raw.ok === true) {
           pending.resolve(raw.result)
         } else {
@@ -227,7 +266,7 @@ export async function openOrcadSidecarStream(
         clearTimeout(readyTimer)
         const stream: OrcadSidecarStream = {
           close: () => closeStream(null),
-          sendUnary: (unaryMethod, unaryParams) =>
+          sendUnary: (unaryMethod, unaryParams, deadlineMs) =>
             new Promise((resolveUnary, rejectUnary) => {
               if (socket.destroyed || !socket.writable) {
                 rejectUnary(
@@ -239,7 +278,14 @@ export async function openOrcadSidecarStream(
                 return
               }
               const unaryId = randomUUID()
-              pendingUnary.set(unaryId, { resolve: resolveUnary, reject: rejectUnary })
+              const timer = setTimeout(() => {
+                pendingUnary.delete(unaryId)
+                rejectUnary(
+                  new BrowserError('browser_timeout', 'Electron browser sidecar request timed out.')
+                )
+              }, deadlineMs ?? SIDECAR_UNARY_DEADLINE_MS)
+              timer.unref?.()
+              pendingUnary.set(unaryId, { resolve: resolveUnary, reject: rejectUnary, timer })
               socket.write(
                 `${JSON.stringify({ id: unaryId, authToken: metadata.authToken, method: unaryMethod, params: unaryParams })}\n`
               )

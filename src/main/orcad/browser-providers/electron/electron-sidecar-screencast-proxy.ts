@@ -7,6 +7,7 @@ import type {
 import { BrowserError } from '../../../browser/browser-error'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import { registerBrowserScreencastFrameCredit } from '../../../runtime/browser/screencast/browser-screencast-frame-credit'
+import { SCREENCAST_PENDING_FRAME_RETRY_MS } from '../../../runtime/browser/screencast/browser-screencast-subscriber-frame-delivery'
 import type { BrowserScreencastStartResult } from '../../../runtime/browser/screencast/browser-screencast-contracts'
 import type { RpcBinarySender } from '../../../runtime/rpc/transports/rpc-binary-sender'
 import { openOrcadSidecarStream } from './electron-sidecar-stream-client'
@@ -22,6 +23,8 @@ export type ElectronSidecarScreencastOptions = {
   sendBinary: RpcBinarySender
   emit: (event: BrowserScreencastResult) => void
   pairedDeviceId?: string
+  /** Cancels the sidecar connection if the caller aborts before the stream becomes ready. */
+  signal?: AbortSignal
 }
 
 /** Command-surface entry: validates the sidecar, then proxies one `browserScreencast` call.
@@ -48,6 +51,7 @@ export async function proxyElectronSidecarScreencast(
       sendBinary: RpcBinarySender
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
+      signal?: AbortSignal
     }
   ]
   return startElectronSidecarScreencast(params ?? {}, {
@@ -56,7 +60,8 @@ export async function proxyElectronSidecarScreencast(
     host,
     sendBinary: stream?.sendBinary ?? (() => false),
     emit: stream?.emit ?? (() => undefined),
-    pairedDeviceId: stream?.pairedDeviceId
+    pairedDeviceId: stream?.pairedDeviceId,
+    signal: stream?.signal
   })
 }
 
@@ -85,30 +90,74 @@ export async function startElectronSidecarScreencast(
   const bufferedEvents: BrowserScreencastResult[] = []
   let releaseCredit: (() => void) | null = null
   let ended = false
+  // The newest frame the viewer's socket refused under backpressure; an idle page may never
+  // produce another to replace it, so it is retried until it lands or the stream ends.
+  let retryFrame: Uint8Array | null = null
+  let retryTimer: NodeJS.Timeout | null = null
   let resolveDone!: () => void
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve
   })
+  const cancelFrameRetry = (): void => {
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+    retryFrame = null
+  }
   const end = (): void => {
     if (ended) {
       return
     }
     ended = true
+    cancelFrameRetry()
     releaseCredit?.()
     releaseCredit = null
     resolveDone()
   }
+  const scheduleFrameRetry = (): void => {
+    if (retryTimer) {
+      return
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      const bytes = retryFrame
+      if (!bytes || ended) {
+        return
+      }
+      if (options.sendBinary(bytes, { dropWhenBacklogged: true }) === 'backlogged') {
+        scheduleFrameRetry()
+      } else {
+        retryFrame = null
+      }
+    }, SCREENCAST_PENDING_FRAME_RETRY_MS)
+    // A pending retry alone must not hold the process open.
+    retryTimer.unref?.()
+  }
   const deliverFrame = (bytes: Uint8Array): void => {
-    options.sendBinary(bytes, { dropWhenBacklogged: true })
+    if (options.sendBinary(bytes, { dropWhenBacklogged: true }) === 'backlogged') {
+      retryFrame = bytes
+      scheduleFrameRetry()
+      return
+    }
+    retryFrame = null
   }
 
   const { stream, ready: readyEvent } = await openOrcadSidecarStream(
     options.metadata,
     'browser.screencast',
-    { ...params, page: targetPage.sidecarPageId, worktree: undefined },
+    // `driverEvents` is stripped: orcad owns the page's driver state and publishes it to viewers
+    // itself. Forwarding the sidecar's would let it emit `driver: idle` over orcad's `driver: mobile`.
+    { ...params, page: targetPage.sidecarPageId, worktree: undefined, driverEvents: undefined },
     {
       onEvent: (event) => {
-        const rewritten = rewriteViewerEvent(options.tabs, event)
+        // The sidecar never asks for driver events; drop any it still emits so orcad stays
+        // authoritative for who drives the page.
+        if (event.type === 'driver') {
+          return
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stream events are BrowserScreencastResult values the sidecar already validated.
+        const rewritten = event as BrowserScreencastResult
         if (viewerEventsStarted) {
           options.emit(rewritten)
           return
@@ -127,12 +176,16 @@ export async function startElectronSidecarScreencast(
         deliverFrame(bytes)
       },
       onEnd: end
-    }
+    },
+    undefined,
+    options.signal
   )
   // The sidecar's ready event is a BrowserScreencastReadyResult; rewriteResult only renames ids.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stream client only resolves on a `type: 'ready'` event.
   const ready = options.tabs.rewriteResult(readyEvent) as BrowserScreencastReadyResult
-  if (ready.frameAck === true) {
+  // A `ready` and `end` in the same NDJSON chunk end the stream before this runs; registering
+  // credit then would leak, since `end` already released it.
+  if (ready.frameAck === true && !ended) {
     const { subscriptionId } = ready
     releaseCredit = registerBrowserScreencastFrameCredit(subscriptionId, options.pairedDeviceId, {
       canSend: () => true,
@@ -177,18 +230,4 @@ export async function startElectronSidecarScreencast(
       }
     }
   }
-}
-
-/** Only `driver` events carry a page id after `ready`; both names map through the tab registry. */
-function rewriteViewerEvent(
-  tabs: ElectronSidecarTabRegistry,
-  event: Record<string, unknown>
-): BrowserScreencastResult {
-  if (event.type === 'driver' && typeof event.browserPageId === 'string') {
-    const rewritten = { ...event, browserPageId: tabs.publicPageId(event.browserPageId) }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the spread keeps every driver field; only the page id is renamed.
-    return rewritten as BrowserScreencastResult
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stream events are BrowserScreencastResult values the sidecar already validated.
-  return event as BrowserScreencastResult
 }
