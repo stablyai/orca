@@ -13,8 +13,12 @@ import {
 export type CloudBotsApi = {
   call: <K extends RendererCloudBotsOp>(
     op: K,
-    params: CloudBotsParams<K>
+    params: CloudBotsParams<K>,
+    /** `callId` makes the call cancellable with `cancel`. */
+    options?: { callId?: string }
   ) => Promise<CloudBotsResult<CloudBotsValue<K>>>
+  /** Aborts the in-flight call made with this `callId`; it then answers `cancelled`. */
+  cancel: (callId: string) => Promise<void>
   /**
    * Wake and pair a workspace the caller has taken over (operate + active takeover), or with
    * `sandboxId` their kept old disk after a handback, read-only (`open_saved_work`).
@@ -31,7 +35,13 @@ export type CloudBotsApi = {
 }
 
 export const cloudBotsApi: CloudBotsApi = {
-  call: (op, params) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.call, { op, params }),
+  call: (op, params, options) =>
+    ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.call, {
+      op,
+      params,
+      ...(options?.callId ? { callId: options.callId } : {})
+    }),
+  cancel: (callId) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.cancel, callId),
   openWorkspace: (target) => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.openWorkspace, target),
   features: () => ipcRenderer.invoke(CLOUD_BOTS_IPC_CHANNELS.features),
   onTakeoverEnded: (listener) => {

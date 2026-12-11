@@ -251,6 +251,7 @@ export const PENDING = (): Promise<never> => new Promise(() => {})
 export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): void {
   const api: CloudBotsApi = {
     onTakeoverEnded: () => () => {},
+    cancel: async () => {},
     // A connector that serves grants, so fixtures show the Project secrets switches.
     features: async () => ['registry', 'grants', 'secret-grants'],
     openWorkspace: async () => ({ ok: false, error: { code: 'takeover_not_active', status: 403 } }),
