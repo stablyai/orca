@@ -63,7 +63,7 @@ export function useMobileStructuredBackgroundTasks(args: {
       }),
     [mutate]
   )
-  const { stopping, onStop } = useMobileBackgroundTaskStops({ view, stop })
+  const { stopping, onStop } = useMobileBackgroundTaskStops({ sessionKey, view, stop })
   return useMemo(
     () => ({ sessionKey, view, rowContext, stop, stopping, onStop }),
     [sessionKey, view, rowContext, stop, stopping, onStop]
