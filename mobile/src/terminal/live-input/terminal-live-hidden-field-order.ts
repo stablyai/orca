@@ -24,27 +24,6 @@ export type HiddenFieldOrderStep = {
   readonly repairedFieldText: string | null
 }
 
-function singleInsertionInto(previous: string, next: string): string | null {
-  if (next.length <= previous.length) {
-    return null
-  }
-  let prefix = 0
-  while (prefix < previous.length && previous.charCodeAt(prefix) === next.charCodeAt(prefix)) {
-    prefix += 1
-  }
-  let suffix = 0
-  while (
-    suffix < previous.length - prefix &&
-    previous.charCodeAt(previous.length - 1 - suffix) === next.charCodeAt(next.length - 1 - suffix)
-  ) {
-    suffix += 1
-  }
-  if (prefix + suffix !== previous.length) {
-    return null
-  }
-  return next.slice(prefix, next.length - suffix)
-}
-
 function resolveMultiPrependEdit(previous: HiddenFieldOrderState, rawText: string): string | null {
   const suffix = previous.displacedSuffix
   if (
@@ -58,19 +37,35 @@ function resolveMultiPrependEdit(previous: HiddenFieldOrderState, rawText: strin
   // Compare only the prefix before displacedSuffix so edits cannot bleed into suffix.
   const prevPrefix = previous.rawText.slice(0, previous.rawText.length - suffix.length)
   const nextPrefix = rawText.slice(0, rawText.length - suffix.length)
-  if (nextPrefix.length > prevPrefix.length) {
-    const inserted = singleInsertionInto(prevPrefix, nextPrefix)
-    return inserted !== null ? previous.logicalText + inserted : null
+  if (nextPrefix === prevPrefix) {
+    return previous.logicalText
   }
-  if (nextPrefix.length < prevPrefix.length) {
-    const deleted = singleInsertionInto(nextPrefix, prevPrefix)
-    if (
-      deleted !== null &&
-      previous.logicalText.endsWith(deleted) &&
-      previous.logicalText.length - deleted.length >= suffix.length
-    ) {
-      return previous.logicalText.slice(0, previous.logicalText.length - deleted.length)
-    }
+  let commonStart = 0
+  const minLength = Math.min(prevPrefix.length, nextPrefix.length)
+  while (
+    commonStart < minLength &&
+    prevPrefix.charCodeAt(commonStart) === nextPrefix.charCodeAt(commonStart)
+  ) {
+    commonStart += 1
+  }
+  let commonEnd = 0
+  while (
+    commonEnd < minLength - commonStart &&
+    prevPrefix.charCodeAt(prevPrefix.length - 1 - commonEnd) ===
+      nextPrefix.charCodeAt(nextPrefix.length - 1 - commonEnd)
+  ) {
+    commonEnd += 1
+  }
+  const removed = prevPrefix.slice(commonStart, prevPrefix.length - commonEnd)
+  const added = nextPrefix.slice(commonStart, nextPrefix.length - commonEnd)
+  if (removed.length === 0) {
+    return previous.logicalText + added
+  }
+  if (
+    previous.logicalText.endsWith(removed) &&
+    previous.logicalText.length - removed.length >= suffix.length
+  ) {
+    return previous.logicalText.slice(0, previous.logicalText.length - removed.length) + added
   }
   return null
 }
