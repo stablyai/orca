@@ -1,6 +1,6 @@
 import { PassThrough, Writable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
-import { attachStdioArrayItemsBridge } from './mcp-stdio-array-items-bridge'
+import { attachStdioAntigravityBridge } from './mcp-stdio-antigravity-bridge'
 
 function collect(stream: PassThrough): { read: () => string } {
   const chunks: Buffer[] = []
@@ -8,7 +8,7 @@ function collect(stream: PassThrough): { read: () => string } {
   return { read: () => Buffer.concat(chunks).toString('utf8') }
 }
 
-describe('attachStdioArrayItemsBridge', () => {
+describe('attachStdioAntigravityBridge', () => {
   it('normalizes matching tools/list responses across chunk splits and streams staggered post-discovery traffic raw', async () => {
     const clientIn = new PassThrough()
     const clientOut = new PassThrough()
@@ -17,7 +17,7 @@ describe('attachStdioArrayItemsBridge', () => {
     const seenByClient = collect(clientOut)
     const seenByChild = collect(childIn)
 
-    const detach = attachStdioArrayItemsBridge({ clientIn, clientOut, childIn, childOut })
+    const detach = attachStdioAntigravityBridge({ clientIn, clientOut, childIn, childOut })
     try {
       clientIn.write('{"jsonrpc":"2.0","id":0,"method":')
       clientIn.write('"tools/list"}\r\n')
@@ -91,7 +91,7 @@ describe('attachStdioArrayItemsBridge', () => {
     const childOut = new PassThrough()
     const seenByClient = collect(clientOut)
 
-    const detach = attachStdioArrayItemsBridge({ clientIn, clientOut, childIn, childOut })
+    const detach = attachStdioAntigravityBridge({ clientIn, clientOut, childIn, childOut })
     try {
       clientIn.write('{"jsonrpc":"2.0","id":9,"method":"tools/list"}\n')
       clientIn.write(
@@ -128,7 +128,7 @@ describe('attachStdioArrayItemsBridge', () => {
     })
     const onBrokenSink = vi.fn()
 
-    const detach = attachStdioArrayItemsBridge({
+    const detach = attachStdioAntigravityBridge({
       clientIn,
       clientOut,
       childIn,
