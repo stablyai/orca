@@ -85,7 +85,7 @@ function build(opts: {
     worktreeLineage: {}
   }
   const project = row('project', {
-    worktreeInstanceId: 'ticket-root',
+    worktreeInstanceId: 'sample-root',
     status: 'working',
     botOwner: { botId: 'former', installationId: 'sample', how: 'created', released: true }
   })
@@ -102,8 +102,8 @@ function build(opts: {
       ]
     : []
   const chat = {
-    ...idleHomeRow('ticket'),
-    title: 'DEMO-1: Widget',
+    ...idleHomeRow('sample-chat'),
+    title: 'Widget design',
     origin: 'side' as const,
     running: [],
     runningTotal: 0,
@@ -127,7 +127,9 @@ function build(opts: {
               {
                 chats: [chat],
                 workspaceChats: {},
-                workspaceLinks: [{ chatId: 'ticket', instanceId: 'ticket-root' }]
+                workspaceLinks: [
+                  { chatId: 'sample-chat', workspaceId: 'project', instanceId: 'sample-root' }
+                ]
               }
             ]
           ]
@@ -152,7 +154,7 @@ describe('the phone Bots cap', () => {
     expect(listedIdentities.has('local|project')).toBe(false)
   })
 
-  it('shows only the permitted descendants beneath a ticket-linked project', () => {
+  it('shows only the permitted descendants beneath a chat-linked project', () => {
     const result = build({ count: 1, linkedProjectOf: 0 })
     expect(
       result.sections[0].data

@@ -65,8 +65,18 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
       if (!row.visible || row.hostId !== LOCAL_EXECUTION_HOST_ID) {
         return false
       }
-      const parent = this.store?.getCrossStoreWorkspaceLineage?.(worktreeWorkspaceKey(row.id))
-      return !parent || parent.childInstanceId !== row.instanceId
+      const key = worktreeWorkspaceKey(row.id)
+      const crossStore = this.store?.getCrossStoreWorkspaceLineage?.(key)
+      const sameStore = this.store?.getWorkspaceLineage?.(key)
+      const legacy = this.store?.getWorktreeLineage?.(row.id)
+      return (
+        !(crossStore && crossStore.childInstanceId === row.instanceId) &&
+        !(
+          sameStore &&
+          (!sameStore.childInstanceId || sameStore.childInstanceId === row.instanceId)
+        ) &&
+        !(legacy && legacy.worktreeInstanceId === row.instanceId)
+      )
     })
   }
 

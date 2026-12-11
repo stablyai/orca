@@ -6,7 +6,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRuntimeFolderWorkspaceInstanceId } from './runtime-folder-workspace'
 import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
 
-it('reads the configured local project while another project has no catalog yet', async () => {
+it('reads only the named local project while another project has no catalog yet', async () => {
   const project: Repo = {
     id: 'sample',
     kind: 'folder',

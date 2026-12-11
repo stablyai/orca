@@ -94,7 +94,7 @@ export function isResolvedJiraIssueMatch(
   )
 }
 
-export function getJiraSiteIdentity(
+function getJiraSiteIdentity(
   value: string
 ): Pick<ParsedJiraIssueUrl, 'origin' | 'sitePath'> | null {
   let url: URL

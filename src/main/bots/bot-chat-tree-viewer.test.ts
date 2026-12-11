@@ -100,20 +100,15 @@ function trees(aliceHomeMade: boolean, page = false) {
 
 it('only sends project workspace links on an unrestricted owner read', () => {
   const { host } = trees(true)
-  host.workspaceLinks = [{ chatId: 'owner-side', instanceId: 'project-instance' }]
-  host.workspaceLinkScope = { repoId: 'demo', origin: 'https://jira.example', sitePath: '' }
-  const read = (viewer: BotChatTreeViewer) => {
-    const { workspaceLinks, workspaceLinkScope } = botChatTreeForViewer(host, viewer, {
-      page: false
-    })
-    return [workspaceLinks, workspaceLinkScope]
-  }
-  expect(read(owner)).toEqual([
-    [{ chatId: 'owner-side', instanceId: 'project-instance' }],
-    { repoId: 'demo', origin: 'https://jira.example', sitePath: '' }
-  ])
-  expect(read(viewerAlice)).toEqual([undefined, undefined])
-  expect(read({ ...owner, teammateReads: true })).toEqual([undefined, undefined])
+  const links = [
+    { chatId: 'owner-side', workspaceId: 'demo::sample', instanceId: 'project-instance' }
+  ]
+  host.workspaceLinks = links
+  const read = (viewer: BotChatTreeViewer) =>
+    botChatTreeForViewer(host, viewer, { page: false }).workspaceLinks
+  expect(read(owner)).toEqual(links)
+  expect(read(viewerAlice)).toBeUndefined()
+  expect(read({ ...owner, teammateReads: true })).toBeUndefined()
 })
 
 const homes = (tree: BotChatTreeRead) => tree.chats.filter((entry) => entry.origin === 'home')

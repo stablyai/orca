@@ -1,3 +1,4 @@
+import { LINK_WORKSPACE } from './bots-chat-link-workspace'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
@@ -143,6 +144,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
 })
 
 export const BOT_CHATS_METHODS = [
+  LINK_WORKSPACE,
   BOT_CHATS_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,

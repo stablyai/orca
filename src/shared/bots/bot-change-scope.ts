@@ -3,6 +3,7 @@
 /** What changed:
  *  - `bot`: a bot itself (created, edited, removed);
  *  - `chats`: its chat records; `status`: a phase of one of its panes; `workers`: its Dispatches or worktrees;
+ *  - `workspaceLinks`: project workspace placement changed;
  *  - `automations`: its automations or their runs; `threads`: its conversation links; `lookAround`: its Up next;
  *  - `groups`: a group room; `access`: the host's access requests; `settings`: tools, sign-ins, connectors;
  *  - `items`: its items (what it is doing for its owner and needs from them). */
@@ -11,6 +12,7 @@ export const BOT_CHANGE_KINDS = [
   'chats',
   'status',
   'workers',
+  'workspaceLinks',
   'automations',
   'threads',
   'lookAround',
@@ -81,6 +83,7 @@ export const BOT_WORK_KINDS: readonly BotChangeKind[] = [
   'chats',
   'status',
   'workers',
+  'workspaceLinks',
   'automations',
   'threads',
   'lookAround'

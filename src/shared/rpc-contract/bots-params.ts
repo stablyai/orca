@@ -117,6 +117,16 @@ export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
   })
 )
 
+export const BotChatLinkWorkspace = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    workspaceId: requiredString('Missing workspace id'),
+    remove: OptionalBoolean
+  })
+)
+
 /** One of a bot's chats, by the id `orca bot chats` prints, given its tab in the bot's home again. */
 export const BotChatOpen = lazyZodSchema(() =>
   z.object({

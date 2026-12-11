@@ -92,7 +92,7 @@ export type BotChatTreeChat = {
 }
 
 /** `bots.chatTree`'s full read. */
-export type BotChatWorkspaceLink = { chatId: string; instanceId: string }
+export type BotChatWorkspaceLink = { chatId: string; workspaceId: string; instanceId: string }
 
 export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
@@ -100,7 +100,6 @@ export type BotChatTreeRead = {
   workspaceChats: Record<string, string>
   /** Visual links to existing project workspaces on the bot's host. */
   workspaceLinks?: BotChatWorkspaceLink[]
-  workspaceLinkScope?: { repoId: string; origin: string; sitePath: string }
 }
 
 export const CHAT_TREE_CAPS = {

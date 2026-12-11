@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
@@ -33,7 +33,7 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   true
 )
 
-/** Follow accepted reads from open surfaces without starting a chat read for a folded row. */
+/** A folded row keeps the last read and refreshes it when a project placement changes. */
 export function useKeptBotChatTree(bot: Bot | null) {
   const id = bot?.id
   const hostId = bot?.hostId
@@ -46,6 +46,15 @@ export function useKeptBotChatTree(bot: Bot | null) {
     () => (id && hostId ? chatTreeRead.snapshot(botRefKey({ id, hostId })) : null),
     [id, hostId]
   )
+  useEffect(() => {
+    if (!id || !hostId) {
+      return
+    }
+    return onBotsChanged(() => chatTreeRead.request({ id, hostId }), hostId, {
+      botId: id,
+      kinds: ['workspaceLinks']
+    })
+  }, [id, hostId])
   return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 

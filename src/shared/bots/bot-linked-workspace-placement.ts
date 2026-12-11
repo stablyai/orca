@@ -14,14 +14,15 @@ export function placeLinkedWorkspaces<T>(
   if (!links?.length) {
     return placement
   }
-  const linkedByInstance = new Map(links.map((link) => [link.instanceId, link.chatId]))
+  const linkedByWorkspace = new Map(links.map((link) => [link.workspaceId, link]))
   for (const row of catalog) {
     const identity = identityOf(row)
     if (!identity?.instanceId) {
       continue
     }
-    const chatId = linkedByInstance.get(identity.instanceId)
-    if (chatId) {
+    const link = linkedByWorkspace.get(identity.id)
+    if (link?.instanceId === identity.instanceId) {
+      const { chatId } = link
       placement.roots.push(row)
       placement.workspaceChats[identity.id] = chatId
       placement.linkedChats.add(chatId)
