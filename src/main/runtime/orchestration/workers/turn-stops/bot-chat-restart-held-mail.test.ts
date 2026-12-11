@@ -193,7 +193,8 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
   }
 
   const expectStillHeld = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // A delivery pass of its own: it would start the agent if anything no longer held the card.
+    await current.host.wakeQueuedMessages.andDeliver(SESSION)
     expect(current.starts.mock.calls.length).toBe(starts)
     expect(current.dispatch.mock.calls.length).toBe(dispatches)
     expect((await current.drafts()).map((card) => card.state)).toEqual(['waiting'])
@@ -272,7 +273,7 @@ it('hands the handoff over once when an ordinary pass overlaps the launch redriv
   const { passes } = chat.launchRedrive()
   await chat.expectHandedOverOnce()
   await Promise.all([ordinary, ...passes])
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  await chat.current.host.wakeQueuedMessages.andDeliver(SESSION)
   expect(
     chat.current.dispatch.mock.calls.filter(([call]) =>
       JSON.stringify(call.body).includes('Handoff sent just before restart')

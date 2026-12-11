@@ -3,7 +3,10 @@ import { StructuredAgentSessionLaunchContinuationOnce } from '../runtime/agent-s
 import type { StructuredAgentSessionLaunchContinuation } from '../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { closeFinishedThenWakeBotChats, wakeRestartHeldBotChats } from './bot-chat-restart-wake'
 
-const gate = vi.hoisted(() => ({ published: [] as ((sessionId: string) => boolean)[] }))
+const gate = vi.hoisted(() => {
+  const published: ((sessionId: string) => boolean)[] = []
+  return { published }
+})
 const facts = vi.hoisted(() => ({ paused: false, ownChat: true, homeBot: true }))
 
 vi.mock('../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission', () => ({
@@ -34,6 +37,7 @@ function runtimeAfter(
   return {
     runtime: {
       bots: { list: () => [], enabled },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
       getOrchestrationDb: () => ({}) as never,
       structuredAgentSessionLaunchContinuation: { continued },
       redriveRestoredStructuredMail
@@ -95,6 +99,7 @@ it('marks a continuation that threw or had no host as not knowing the cut, and a
   const threw = new StructuredAgentSessionLaunchContinuationOnce()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   threw.start(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every read of these deps throws, as a failing continuation does.
     new Proxy({} as never, {
       get: () => {
         throw new Error('continuation failed')
@@ -109,6 +114,7 @@ it('marks a continuation that threw or had no host as not knowing the cut, and a
 
   const ran = new StructuredAgentSessionLaunchContinuationOnce()
   ran.start({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a restart resume with nothing to offer; only these methods are called.
     restartResume: {
       adoptCrashCuts: async () => [],
       continueAfterRestart: async () => ({ resumed: [] }),
@@ -116,6 +122,7 @@ it('marks a continuation that threw or had no host as not knowing the cut, and a
       list: async () => [],
       listFailures: async () => []
     } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a store holding no chats; only these methods are called.
     store: { listHeldSessionIds: () => [], replacedRuntime: () => null } as never,
     startedAt: 0,
     previousRunStartedAt: async () => undefined,
@@ -150,6 +157,7 @@ it('returns at host start without waiting for the continuation, so startup canno
   const never = new Promise<StructuredAgentSessionLaunchContinuation>(() => {})
   const { runtime, redriveRestoredStructuredMail } = runtimeAfter(never)
   expect(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with no chat host the close pass reads nothing else of the runtime.
     closeFinishedThenWakeBotChats({ ...runtime, teammateChatTabSessionIds: () => [] } as never)
   ).toBeUndefined()
   expect(redriveRestoredStructuredMail).not.toHaveBeenCalled()
