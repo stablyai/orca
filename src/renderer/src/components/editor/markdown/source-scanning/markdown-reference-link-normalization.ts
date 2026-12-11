@@ -32,7 +32,7 @@ function normalizeReferenceLabel(label: string): string {
 }
 
 // Large labels only need collapsed reference whitespace; avoid scanning them again with a full-string regex.
-function isMarkdownReferenceLabelWhitespace(code: number): boolean {
+export function isMarkdownReferenceLabelWhitespace(code: number): boolean {
   return (
     code === 32 ||
     (code >= 9 && code <= 13) ||
