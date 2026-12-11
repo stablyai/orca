@@ -111,6 +111,8 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
   )
 }
 
+const MIN_NAME_BEFORE_DROP_HOST_PX = 64
+
 function CardHostBadge({
   card,
   label,
@@ -121,13 +123,53 @@ function CardHostBadge({
   dropAtNarrow?: boolean
 }): React.JSX.Element {
   const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  const narrowClass = dropAtNarrow ? '@max-[216px]/card-body:hidden' : undefined
-  return wslDistro ? (
-    <span className={cn('inline-flex shrink-0', narrowClass)}>
-      <WslHostMark distro={wslDistro} />
+  const hostRef = React.useRef<HTMLSpanElement | null>(null)
+
+  React.useLayoutEffect(() => {
+    const hostEl = hostRef.current
+    const cardBody = hostEl?.closest<HTMLElement>('[data-worktree-card-hover-trigger]')
+    const metaRow = hostEl?.closest<HTMLElement>('[data-worktree-card-meta-row]')
+    if (!dropAtNarrow || !hostEl || !cardBody || !metaRow) {
+      cardBody?.removeAttribute('data-drop-host-badge')
+      return
+    }
+    const update = () => {
+      cardBody.removeAttribute('data-drop-host-badge')
+      const nameEl = metaRow.querySelector<HTMLElement>('[data-worktree-card-project-name]')
+      if (!nameEl) {
+        return
+      }
+      const nameText = nameEl.firstElementChild
+      const nameNatural =
+        (nameText instanceof HTMLElement ? nameText.scrollWidth : nameEl.scrollWidth) + 14
+      cardBody.toggleAttribute(
+        'data-drop-host-badge',
+        nameEl.offsetWidth < Math.min(nameNatural, MIN_NAME_BEFORE_DROP_HOST_PX)
+      )
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') {
+      return () => cardBody.removeAttribute('data-drop-host-badge')
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(metaRow)
+    return () => {
+      observer.disconnect()
+      cardBody.removeAttribute('data-drop-host-badge')
+    }
+  }, [dropAtNarrow, label, wslDistro, card.repo?.displayName, card.inlineAgentRows.length])
+
+  return (
+    <span
+      ref={hostRef}
+      data-worktree-card-host-badge=""
+      className={cn(
+        'inline-flex shrink-0',
+        dropAtNarrow && 'group-data-[drop-host-badge]/card-body:hidden'
+      )}
+    >
+      {wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />}
     </span>
-  ) : (
-    <WorktreeHostContextBadge label={label} className={narrowClass} />
   )
 }
 
@@ -253,11 +295,10 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  ProjectNameBadge: part(['sharesLine', 'hasHoverDetails'], (props, _children, card) =>
+  ProjectNameBadge: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardProjectNameBadge
         repo={card.repo}
-        sharesLine={props.sharesLine === true}
         card={card}
         hasHoverDetails={props.hasHoverDetails === true}
       />
@@ -270,7 +311,9 @@ export const CARD_IDENTITY_PARTS = {
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
       className={
-        props.narrowOnly === true ? 'hidden @max-[216px]/card-body:inline-flex' : undefined
+        props.narrowOnly === true
+          ? 'hidden group-data-[drop-host-badge]/card-body:inline-flex'
+          : undefined
       }
     />
   )),

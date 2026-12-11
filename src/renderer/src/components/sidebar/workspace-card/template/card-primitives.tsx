@@ -69,12 +69,15 @@ function boxAttrs(
       props.grow === true && 'flex-1',
       props.keep === true && 'shrink-0',
       props.push === true && 'ml-auto',
+      props.push === true &&
+        props.keep === true &&
+        'group-data-[drop-host-badge]/card-body:has-[>[data-worktree-card-host-badge]:only-child]:hidden',
       props.inset === 'end' && 'pr-1.5',
       props.inset === 'start' && 'pl-1',
       props.inset === 'hair' && 'pr-px',
       pick(OVERFLOW, props.overflow),
       props.hoverGroup === true && 'group/worktree-card',
-      props.marker === 'hover-trigger' && '@container/card-body'
+      props.marker === 'hover-trigger' && 'group/card-body'
     ),
     ...(marker ? { [marker]: '' } : {})
   }

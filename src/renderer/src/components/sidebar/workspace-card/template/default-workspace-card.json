@@ -35,8 +35,7 @@
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
     "hasMetaRow": "vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive",
     "metaRowTrailing": "vars.v2 && vars.hasMetaRow",
-    "projectNameSharesLine": "vars.line2Children || vars.line2Agents || (!vars.v2 && vars.metaRow && vars.hostBadge) || vars.identityInMeta || vars.conflict || git.cacheTimerActive || vars.metaIndicators || (vars.metaRowTrailing && (vars.hostBadge || vars.titlePr))",
-    "tightMetaRow": "vars.projectNameInMeta && vars.hostBadge && host.kind != 'local' && (vars.line2Agents || vars.line2Children || vars.metaIndicators || (vars.metaRowTrailing && vars.titlePr))",
+    "tightMetaRow": "vars.projectNameInMeta && vars.hostBadge && host.kind != 'local'",
     "star": "vars.compact && ws.isMain && !vars.folder",
     "headerActions": "vars.star || place.deleteQuickAction",
     "inlineAgents": "options.show.inlineAgents && !vars.compact",
@@ -195,10 +194,7 @@
                 {
                   "el": "ProjectNameBadge",
                   "when": "vars.projectNameInMeta",
-                  "props": {
-                    "sharesLine": "=vars.projectNameSharesLine",
-                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
-                  }
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
                   "el": "ChildToggle",

@@ -191,7 +191,9 @@ function cardListFixture({
 
 export const chinese260 = cardListFixture({ repos: ZH_REPOS, width: 260 })
 export const chinese220 = cardListFixture({ repos: ZH_REPOS, width: 220 })
+export const dense300 = cardListFixture({ repos: EN_REPOS, width: 300, dense: true })
 export const dense260 = cardListFixture({ repos: EN_REPOS, width: 260, dense: true })
+export const dense240 = cardListFixture({ repos: EN_REPOS, width: 240, dense: true })
 export const dense220 = cardListFixture({ repos: EN_REPOS, width: 220, dense: true })
 export const badgeOff260 = cardListFixture({
   repos: EN_REPOS,

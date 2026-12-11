@@ -150,7 +150,7 @@ describe('default workspace card', () => {
     for (const style of ['v2', 'new']) {
       const shown = render(style, true, true)
       const badge = flatten(shown.content).find(({ node }) => node.el === 'ProjectNameBadge')
-      expect(badge?.node.props.sharesLine, style).toBe(false)
+      expect(badge, style).toBeDefined()
       expect(shown.frame.singleLine, style).toBe(false)
       expect(
         flatten(render(style, false, true).content).some(
@@ -200,9 +200,7 @@ describe('default workspace card', () => {
         null
       ).content
     )
-    expect(drawn.find(({ node }) => node.el === 'ProjectNameBadge')?.node.props.sharesLine).toBe(
-      true
-    )
+    expect(drawn.some(({ node }) => node.el === 'ProjectNameBadge')).toBe(true)
     expect(drawn.find(({ node }) => node.el === 'HostBadge')?.node.props.dropAtNarrow).toBe(true)
     expect(drawn.some(({ node }) => node.el === 'SshControl')).toBe(true)
   })
