@@ -1,7 +1,9 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startingDispatchCreator } from '../runs/dispatch-creator'
 import { gateCreateAccess, gateResolveAccess, inspectedRunAccess } from '../access/run-access-rules'
+import { exposeDecisionGate } from '../../../../orchestration/db/decision-gates/gate-resolver'
 import type { GateStatus } from '../../../../orchestration/db/orchestration-records'
+import { gateResolverForCall } from './gate-resolve-caller'
 import { Coordinator } from '../../../../orchestration/coordinator/coordinator'
 import {
   GateCreateParams,
@@ -100,7 +102,7 @@ export const ORCHESTRATION_GATE_METHODS = [
         question: params.question,
         options
       })
-      return { gate }
+      return { gate: exposeDecisionGate(gate) }
     }
   }),
 
@@ -115,13 +117,23 @@ export const ORCHESTRATION_GATE_METHODS = [
       targets: { id: 'gate', run: 'run' },
       rule: gateResolveAccess
     },
-    handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
-      const gate = db.resolveGate(params.id, params.resolution)
+    handler: (params, ctx, { run }) => {
+      const db = ctx.runtime.getOrchestrationDb()
+      const gate = db.resolveGate(
+        params.id,
+        params.resolution,
+        gateResolverForCall({
+          runtime: ctx.runtime,
+          from: params.from,
+          caller: ctx.caller,
+          orchestrationCaller: ctx.orchestrationCaller,
+          runId: run.id
+        })
+      )
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
       }
-      return { gate }
+      return { gate: exposeDecisionGate(gate) }
     }
   }),
 
@@ -146,6 +158,7 @@ export const ORCHESTRATION_GATE_METHODS = [
           status: params.status as GateStatus
         })
         .filter((gate) => gate.run_id === run.id)
+        .map(exposeDecisionGate)
       return { runId: run.id, gates, count: gates.length }
     }
   })

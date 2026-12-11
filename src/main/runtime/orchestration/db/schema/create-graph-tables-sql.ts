@@ -247,7 +247,9 @@ CREATE TABLE IF NOT EXISTS decision_gates (
     CHECK(status IN ('pending', 'resolved', 'timeout')),
   resolution    TEXT,
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  resolved_at   TEXT
+  resolved_at   TEXT,
+  -- Who claimed a pending gate. JSON {kind, handle, dispatch_id, run_id}; null on older rows and timeouts.
+  resolved_by   TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_gates_task ON decision_gates(task_id);
