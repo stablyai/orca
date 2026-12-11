@@ -1,21 +1,15 @@
-import { hasModifier } from './parser'
+import { hasAltGraph, hasModifier } from './parser'
 import { isLatinShortcutKey } from './input'
 import { keybindingRunsInChatPrompt, keybindingRunsInTextField } from './matching'
 import type { KeybindingActionId, KeybindingInput } from './types'
 
 export type TextShortcutInput = KeybindingInput & {
   isComposing?: boolean
-  altGraph?: boolean
-  getModifierState?: (key: string) => boolean
 }
 
 export function textInputOwnsComposition(input: TextShortcutInput): boolean {
   return Boolean(
-    input.isComposing ||
-    input.key === 'Process' ||
-    input.key === 'Dead' ||
-    input.altGraph ||
-    input.getModifierState?.('AltGraph')
+    input.isComposing || input.key === 'Process' || input.key === 'Dead' || hasAltGraph(input)
   )
 }
 

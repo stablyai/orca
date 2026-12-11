@@ -16,6 +16,11 @@ export function hasModifier(
   return Boolean(input.shift ?? input.shiftKey)
 }
 
+/** Chromium sets AltGraph when Ctrl+Alt composes a character (AltGr on Windows and Linux). */
+export function hasAltGraph(input: KeybindingInput): boolean {
+  return Boolean(input.altGraph || input.getModifierState?.('AltGraph'))
+}
+
 const SIMPLE_KEY_TOKENS = new Map<string, string>(
   Object.entries({
     '[': 'BracketLeft',

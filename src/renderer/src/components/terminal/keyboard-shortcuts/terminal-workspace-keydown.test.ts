@@ -208,3 +208,76 @@ describe('workspace tab shortcuts under a modal dialog', () => {
     }
   })
 })
+
+describe('AltGr brackets on Windows keyboards', () => {
+  afterEach(() => {
+    document.body.replaceChildren()
+    dispatchWorkspaceTabCommand.mockClear()
+  })
+
+  function xtermTextarea(): HTMLElement {
+    const target = document.createElement('textarea')
+    target.className = 'xterm-helper-textarea'
+    document.body.append(target)
+    return target
+  }
+
+  function monacoTextarea(): HTMLElement {
+    const root = document.createElement('div')
+    root.className = 'monaco-editor'
+    const target = document.createElement('textarea')
+    root.append(target)
+    document.body.append(root)
+    return target
+  }
+
+  function chatComposer(): HTMLElement {
+    const target = document.createElement('div')
+    target.setAttribute('data-native-chat-prompt-editor', '')
+    target.setAttribute('contenteditable', 'true')
+    document.body.append(target)
+    return target
+  }
+
+  // happy-dom answers getModifierState('AltGraph') with altKey, so pin the Chromium value.
+  function ctrlAltKey(
+    target: EventTarget,
+    key: { key: string; code: string },
+    altGraph: boolean
+  ): KeyboardEvent {
+    const event = shortcut(target, { ...key, ctrlKey: true, altKey: true })
+    const nativeState = event.getModifierState.bind(event)
+    event.getModifierState = (name) => (name === 'AltGraph' ? altGraph : nativeState(name))
+    return event
+  }
+
+  const textTargets = { xtermTextarea, monacoTextarea, chatComposer }
+  const altGrKeys = [
+    { layout: 'es-ES AltGr++ types ]', key: ']', code: 'BracketRight' },
+    { layout: 'it-IT AltGr+è types [', key: '[', code: 'BracketLeft' },
+    { layout: 'de-CH AltGr+¨ types ]', key: ']', code: 'BracketRight' },
+    { layout: 'fr-FR AltGr+= types }', key: '}', code: 'Equal' }
+  ]
+
+  describe.each(Object.entries(textTargets))('in the %s', (_name, makeTarget) => {
+    it.each(altGrKeys)('types the character for $layout and keeps the tab', ({ key, code }) => {
+      const event = ctrlAltKey(makeTarget(), { key, code }, true)
+
+      handleTerminalWorkspaceKeyDown(event, controller(), 'win32')
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(dispatchWorkspaceTabCommand).not.toHaveBeenCalled()
+    })
+  })
+
+  it('still switches to the next same-type tab on a US Ctrl+Alt+] without AltGraph', () => {
+    const event = ctrlAltKey(xtermTextarea(), { key: ']', code: 'BracketRight' }, false)
+
+    handleTerminalWorkspaceKeyDown(event, controller(), 'win32')
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(dispatchWorkspaceTabCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'switch', direction: 1, scope: 'same-type' })
+    )
+  })
+})
