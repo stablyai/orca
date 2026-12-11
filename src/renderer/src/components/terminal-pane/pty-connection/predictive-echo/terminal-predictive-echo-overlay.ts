@@ -2,6 +2,7 @@ import type { IBufferCell, Terminal } from '@xterm/xterm'
 import type { PredictiveEchoOverlayState } from '../../../../../../shared/terminal/predictive-echo/contracts'
 import {
   applyOverlayCursorStyle,
+  createBlankOverlayCursorCell,
   readOverlayCursorCell,
   resolveOverlayBarCursorWidth,
   resolveOverlayCursorStyle,
@@ -217,17 +218,9 @@ export function createTerminalPredictiveEchoOverlay(
             (reusableCell ??= buf.getNullCell()),
             isBlock
           )
-        : {
-            drawCol: clampedCol,
-            width: 1,
-            char: '',
-            bold: false,
-            italic: false,
-            decoration: '',
-            dottedUnderline: false
-          }
+        : createBlankOverlayCursorCell(clampedCol)
       const blockGlyphKey = isBlock
-        ? `${cursorCell.char}|${cursorCell.bold ? 1 : 0}|${cursorCell.italic ? 1 : 0}|${cursorCell.decoration}|${cursorCell.dottedUnderline ? 1 : 0}`
+        ? `${cursorCell.char}|${cursorCell.bold ? 1 : 0}|${cursorCell.italic ? 1 : 0}|${cursorCell.decoration}|${cursorCell.decorationStyle}|${cursorCell.underlineOffset ? 1 : 0}`
         : ''
       const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}`
       if (visible && metrics !== null && renderKey === lastRenderKey) {

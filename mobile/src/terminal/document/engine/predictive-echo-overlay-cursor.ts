@@ -12,7 +12,14 @@ export type DocumentOverlayCursorCell = {
   bold: boolean
   italic: boolean
   decoration: string
-  dottedUnderline: boolean
+  decorationStyle: string
+}
+
+const UNDERLINE_STYLES: Record<number, string> = {
+  2: 'double',
+  3: 'wavy',
+  4: 'dotted',
+  5: 'dashed'
 }
 
 /** Match xterm's effective cursor shape (mobile's inert textarea renders cursorInactiveStyle). */
@@ -74,7 +81,7 @@ export function readDocumentCursorCell(
         bold: false,
         italic: false,
         decoration: dotted ? 'underline' : '',
-        dottedUnderline: dotted
+        decorationStyle: dotted ? 'dotted' : ''
       }
     }
   }
@@ -91,7 +98,7 @@ export function readDocumentCursorCell(
     bold: false,
     italic: false,
     decoration: '',
-    dottedUnderline: false
+    decorationStyle: ''
   })
   if (isSuppressedDocumentSuggestionCell(c, drawCol, predRow, liveRow, liveCol)) {
     return blank()
@@ -115,7 +122,8 @@ export function readDocumentCursorCell(
     bold: needsChar && Boolean(c?.isBold?.()),
     italic: needsChar && Boolean(c?.isItalic?.()),
     decoration: needsChar ? readDocumentCellDecorations(c) : '',
-    dottedUnderline: false
+    decorationStyle:
+      needsChar && c?.isUnderline?.() ? (UNDERLINE_STYLES[c.getUnderlineStyle?.() ?? 0] ?? '') : ''
   }
 }
 
@@ -195,7 +203,7 @@ export function paintDocumentCursor(
     el.style.fontWeight = cell.bold ? fontWeightBold : ''
     el.style.fontStyle = cell.italic ? 'italic' : ''
     el.style.textDecoration = cell.decoration || 'none'
-    el.style.textDecorationStyle = cell.dottedUnderline ? 'dotted' : ''
+    el.style.textDecorationStyle = cell.decorationStyle
     return
   }
   el.textContent = ''

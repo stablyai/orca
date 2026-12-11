@@ -55,6 +55,7 @@ export type TerminalDocumentCell = {
   isItalic?: () => number
   isDim?: () => number
   isUnderline?: () => number
+  getUnderlineStyle?: () => number
   isStrikethrough?: () => number
   isOverline?: () => number
 }

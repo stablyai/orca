@@ -186,10 +186,10 @@ export function createDocumentPredictiveEchoOverlay(
             bold: false,
             italic: false,
             decoration: '',
-            dottedUnderline: false
+            decorationStyle: ''
           }
       const blockGlyphKey = isBlock
-        ? `${cursorCell.char}:${cursorCell.bold ? 1 : 0}:${cursorCell.italic ? 1 : 0}:${cursorCell.decoration}:${cursorCell.dottedUnderline ? 1 : 0}`
+        ? `${cursorCell.char}:${cursorCell.bold ? 1 : 0}:${cursorCell.italic ? 1 : 0}:${cursorCell.decoration}:${cursorCell.decorationStyle}`
         : ''
       const cursorKey = `${cursorStyle}:${barWidth}:${cursorColor}:${cursorAccent}:${cursorCell.drawCol}:${cursorCell.width}:${blockGlyphKey}`
       const maskKey = showMask

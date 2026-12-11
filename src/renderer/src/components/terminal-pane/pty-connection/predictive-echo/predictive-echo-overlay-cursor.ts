@@ -12,7 +12,15 @@ export type OverlayCursorCell = {
   bold: boolean
   italic: boolean
   decoration: string
-  dottedUnderline: boolean
+  decorationStyle: string
+  underlineOffset: boolean
+}
+
+const UNDERLINE_STYLES: Record<number, string> = {
+  2: 'double',
+  3: 'wavy',
+  4: 'dotted',
+  5: 'dashed'
 }
 
 /** Match xterm's effective cursor shape (DECSCUSR override, user option, inactive style, or inverse TUI caret). */
@@ -54,6 +62,19 @@ function readCellDecorations(cell: IBufferCell | undefined): string {
   return `${cell.isUnderline() ? ' underline' : ''}${cell.isStrikethrough() ? ' line-through' : ''}${cell.isOverline() ? ' overline' : ''}`.trim()
 }
 
+export function createBlankOverlayCursorCell(drawCol: number, char = ''): OverlayCursorCell {
+  return {
+    drawCol,
+    width: 1,
+    char,
+    bold: false,
+    italic: false,
+    decoration: '',
+    decorationStyle: '',
+    underlineOffset: false
+  }
+}
+
 export function readOverlayCursorCell(
   terminal: Terminal,
   state: PredictiveEchoOverlayState,
@@ -73,7 +94,8 @@ export function readOverlayCursorCell(
         bold: false,
         italic: false,
         decoration: dotted ? 'underline' : '',
-        dottedUnderline: dotted
+        decorationStyle: dotted ? 'dotted' : '',
+        underlineOffset: dotted
       }
     }
   }
@@ -81,15 +103,7 @@ export function readOverlayCursorCell(
   const line = buf.getLine(buf.baseY + predRow)
   let drawCol = predCol
   let cell = line?.getCell(drawCol, reusableCell)
-  const blank = (): OverlayCursorCell => ({
-    drawCol: predCol,
-    width: 1,
-    char: needsChar ? ' ' : '',
-    bold: false,
-    italic: false,
-    decoration: '',
-    dottedUnderline: false
-  })
+  const blank = (): OverlayCursorCell => createBlankOverlayCursorCell(predCol, needsChar ? ' ' : '')
   if (isSuppressedSuggestionCell(cell, drawCol, predRow, buf.cursorY, buf.cursorX)) {
     return blank()
   }
@@ -112,7 +126,9 @@ export function readOverlayCursorCell(
     bold: needsChar && Boolean(cell?.isBold()),
     italic: needsChar && Boolean(cell?.isItalic()),
     decoration: needsChar ? readCellDecorations(cell) : '',
-    dottedUnderline: false
+    decorationStyle:
+      needsChar && cell?.isUnderline() ? (UNDERLINE_STYLES[cell.getUnderlineStyle()] ?? '') : '',
+    underlineOffset: false
   }
 }
 
@@ -197,8 +213,8 @@ export function applyOverlayCursorStyle(
     el.style.fontWeight = cell.bold ? fontWeightBold : ''
     el.style.fontStyle = cell.italic ? 'italic' : ''
     el.style.textDecoration = cell.decoration || 'none'
-    el.style.textDecorationStyle = cell.dottedUnderline ? 'dotted' : ''
-    el.style.textUnderlineOffset = cell.dottedUnderline ? '2px' : ''
+    el.style.textDecorationStyle = cell.decorationStyle
+    el.style.textUnderlineOffset = cell.underlineOffset ? '2px' : ''
     return
   }
   el.textContent = ''
