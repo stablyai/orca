@@ -209,7 +209,8 @@ export function agentSessionTextAttachmentName(
   unique: string
 ): string {
   const trimmed = typeof title === 'string' ? title.trim() : ''
+  // A title is a name, not a path: its slashes stay in the name rather than picking a last part.
   return trimmed
-    ? sanitizeAgentSessionAttachmentName(`${trimmed}.md`)
+    ? sanitizeAgentSessionAttachmentName(`${trimmed.replace(/[\\/]/g, '_')}.md`)
     : agentSessionPastedTextName(now, unique)
 }

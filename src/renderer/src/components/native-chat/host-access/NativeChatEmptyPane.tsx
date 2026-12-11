@@ -28,7 +28,7 @@ export function NativeChatEmptyPane(props: {
       // A bot's chat opens on its own purpose, not the workspace's history.
       footer={
         persona || !home || !composerRef ? null : (
-          <NativeChatTranscriptAttachments worktreeId={home.worktreeId} composerRef={composerRef} />
+          <NativeChatTranscriptAttachments home={home} composerRef={composerRef} />
         )
       }
     />

@@ -23,6 +23,9 @@ const SESSIONS = TITLES.map(([title, agent], index) => ({
   agent
 }))
 
+// Never settles, so the clicked chip stays in its busy state for the shot.
+const attachFixture = () => new Promise<void>(() => {})
+
 function NewChatPane({ chips }: { chips: boolean }) {
   const settings = useAppStore((state) => state.settings)
   const appearance = useNativeChatAppearanceStyle(settings)
@@ -37,7 +40,7 @@ function NewChatPane({ chips }: { chips: boolean }) {
           agent="claude"
           footer={
             chips ? (
-              <NativeChatTranscriptChipList sessions={SESSIONS} attach={async () => true} />
+              <NativeChatTranscriptChipList sessions={SESSIONS} attach={attachFixture} />
             ) : null
           }
         />
@@ -61,4 +64,4 @@ const clickButton = (frame: HTMLElement, label: RegExp) =>
 export const settingOff = pane(false)
 export const settingOn = pane(true)
 export const expanded = pane(true, (frame) => clickButton(frame, /more/)?.click())
-export const attached = pane(true, (frame) => clickButton(frame, /checkout/)?.click())
+export const attaching = pane(true, (frame) => clickButton(frame, /checkout/)?.click())

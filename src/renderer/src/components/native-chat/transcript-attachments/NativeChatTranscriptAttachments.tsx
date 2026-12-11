@@ -1,5 +1,4 @@
 import { useState, type RefObject } from 'react'
-import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -8,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { BotChatHome } from '../../bots/bot-workspace'
 import { useNativeChatWorkspaceTranscripts } from './use-native-chat-workspace-transcripts'
 import { buildNativeChatTranscriptAttachment } from './native-chat-transcript-attachment'
 
@@ -15,7 +15,7 @@ const SHOWN_FIRST = 4
 const SHOWN_MOST = 24
 
 type NativeChatTranscriptAttachmentsProps = {
-  worktreeId: string
+  home: BotChatHome
   composerRef: RefObject<NativeChatComposerHandle | null>
 }
 
@@ -30,15 +30,21 @@ export function NativeChatTranscriptAttachments(
 }
 
 function TranscriptChips({
-  worktreeId,
+  home,
   composerRef
 }: NativeChatTranscriptAttachmentsProps): React.JSX.Element | null {
   const t = useTranslate()
-  const sessions = useNativeChatWorkspaceTranscripts(worktreeId)
-  const attach = async (session: AiVaultSession): Promise<boolean> => {
+  const sessions = useNativeChatWorkspaceTranscripts(home)
+  const attach = async (session: AiVaultSession): Promise<void> => {
+    // Building can wait on the agent's host, so the result goes only to the draft it was picked for.
+    const draft = composerRef.current?.draftScopeKey
     const text = await buildNativeChatTranscriptAttachment(session)
+    const composer = composerRef.current
     const attached =
-      text !== null && (composerRef.current?.attachText?.(text, chipTitle(session)) ?? false)
+      text !== null &&
+      composer !== null &&
+      composer.draftScopeKey === draft &&
+      (composer.attachText?.(text, chipTitle(session)) ?? false)
     if (!attached) {
       toast.error(
         t(
@@ -47,39 +53,36 @@ function TranscriptChips({
         )
       )
     }
-    return attached
   }
   return <NativeChatTranscriptChipList sessions={sessions} attach={attach} />
 }
 
-/** The chips themselves: the newest few, the rest behind "+N more"; each one checks off once attached. */
+/** The chips themselves: the newest few, the rest behind "+N more". The pill in the message box shows
+ *  what is attached, so a chip is busy only while its transcript is prepared and can be picked again. */
 export function NativeChatTranscriptChipList({
   sessions,
   attach
 }: {
   sessions: readonly AiVaultSession[]
-  attach: (session: AiVaultSession) => Promise<boolean>
+  attach: (session: AiVaultSession) => Promise<void>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(false)
-  const [states, setStates] = useState<Record<string, 'adding' | 'added'>>({})
+  const [adding, setAdding] = useState<ReadonlySet<string>>(() => new Set())
   if (sessions.length === 0) {
     return null
   }
   const shown = sessions.slice(0, expanded ? SHOWN_MOST : SHOWN_FIRST)
   const hidden = Math.min(sessions.length, SHOWN_MOST) - shown.length
-  const pick = async (session: AiVaultSession): Promise<void> => {
-    setStates((previous) => ({ ...previous, [session.id]: 'adding' }))
-    const attached = await attach(session)
-    setStates((previous) => {
-      const next = { ...previous }
-      if (attached) {
-        next[session.id] = 'added'
-      } else {
-        delete next[session.id]
-      }
-      return next
-    })
+  const pick = (session: AiVaultSession): Promise<void> => {
+    setAdding((previous) => new Set(previous).add(session.id))
+    return attach(session).finally(() =>
+      setAdding((previous) => {
+        const next = new Set(previous)
+        next.delete(session.id)
+        return next
+      })
+    )
   }
 
   return (
@@ -92,7 +95,7 @@ export function NativeChatTranscriptChipList({
       </p>
       <div className="flex flex-wrap justify-center gap-1.5">
         {shown.map((session) => {
-          const state = states[session.id]
+          const busy = adding.has(session.id)
           const title = chipTitle(session)
           return (
             <Button
@@ -101,7 +104,7 @@ export function NativeChatTranscriptChipList({
               variant="secondary-pill"
               size="pill"
               className="max-w-56"
-              disabled={state !== undefined}
+              disabled={busy}
               title={title}
               aria-label={t(
                 'components.native-chat.transcriptAttachments.chipLabel',
@@ -110,10 +113,8 @@ export function NativeChatTranscriptChipList({
               )}
               onClick={() => void pick(session)}
             >
-              {state === 'adding' ? (
+              {busy ? (
                 <LoadingSpinner className="size-3" />
-              ) : state === 'added' ? (
-                <Check />
               ) : (
                 <AgentIcon agent={session.agent} size={12} />
               )}
