@@ -48,13 +48,22 @@ import {
   StopRunRequest,
   StopRunResponse
 } from '../cloud-bots/cloud-bots-run-wire'
-import { ApprovalId, BotId, ConversationId } from '../cloud-bots/cloud-bots-wire-primitives'
+import {
+  ApprovalId,
+  BotId,
+  ConversationId,
+  WorkspaceId
+} from '../cloud-bots/cloud-bots-wire-primitives'
 import {
   ListRepoOptionsResponse,
   RUN_BOARD_MAX_WAIT_MS,
   RunBoard
 } from '../cloud-bots/cloud-bots-board-wire'
 import type { CloudBotsOp } from './cloud-bots-ipc-contract'
+import {
+  DismissHandbackSavedRequest,
+  DismissHandbackSavedResponse
+} from '../cloud-bots/cloud-bots-handback-wire'
 import {
   BASE,
   CheckId,
@@ -207,6 +216,12 @@ export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
     response: StopRunResponse
   },
   needsYou: { method: 'GET', path: () => `${BASE}/needs-you`, response: NeedsYouResponse },
+  dismissHandbackSaved: {
+    method: 'POST',
+    path: (p) => `${BASE}/workspaces/${seg(WorkspaceId, p.workspaceId)}/handback-saved/dismiss`,
+    body: DismissHandbackSavedRequest,
+    response: DismissHandbackSavedResponse
+  },
   resolveRunLink: {
     method: 'GET',
     path: (p) => `${BASE}/links/${seg(RunLinkToken, p.token)}`,

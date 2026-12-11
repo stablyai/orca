@@ -7,6 +7,7 @@ import { installOrcadWorkProbes, startOrcadWorkVerdictBeacon } from './orcad-wor
 import { isCloudWorkspaceOrcad } from '../runtime/secrets/session-env-names'
 import { startCloudMcpServerSync } from '../mcp-servers/cloud/cloud-mcp-server-watch'
 import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
+import { startCloudSecretNamesNote } from '../runtime/secrets/cloud-secret-names-note'
 
 type OrcadWorkProbes = Parameters<typeof installOrcadWorkProbes>[0]
 
@@ -42,11 +43,14 @@ export function startCloudReadyWork(
         }
       })
     : () => {}
+  // Agents learn the workspace's secret names (never values) from their user-level instructions.
+  const stopSecretNames = isCloudWorkspaceOrcad() ? startCloudSecretNamesNote() : () => {}
   const stopBeacon = startOrcadWorkVerdictBeacon(() => runtime.terminalRunFacts.readLatestInputAt())
   return {
     probes,
     stop: () => {
       stopCloudMcp()
+      stopSecretNames()
       stopBeacon()
     }
   }
