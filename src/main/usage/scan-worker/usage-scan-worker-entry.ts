@@ -22,7 +22,7 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
-  readUsageSourceCache,
+  readUsageSourceCacheSnapshot,
   splitUsageCacheFile,
   writeUsageSourceCache,
   type UsageSourceCacheRef
@@ -102,13 +102,20 @@ async function runScan(
       }
     }
     case 'codex': {
+      const loaded = await readUsageSourceCacheSnapshot<CodexUsagePersistedFile>(
+        request.sourceCache
+      )
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache),
+        loaded.sources,
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      await persistSourceCache(
+        request.sourceCache,
+        result.processedFiles,
+        loaded.canSkipWriteIfUnchanged ? loaded.sources : null
+      )
       return {
         operation: 'scan',
         providerId: 'codex',
@@ -117,15 +124,21 @@ async function runScan(
       }
     }
     case 'opencode': {
+      const loaded = await readUsageSourceCacheSnapshot<OpenCodeUsagePersistedDatabase>(
+        request.sourceCache
+      )
+      const normalized = normalizeOpenCodeUsagePersistedDatabases(loaded.sources)
       const result = await scanOpenCodeUsageDatabases(
         request.worktrees,
-        normalizeOpenCodeUsagePersistedDatabases(
-          await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(request.sourceCache)
-        ),
+        normalized,
         onFilesScanned,
         request.accountDataDirs
       )
-      await persistSourceCache(request.sourceCache, result.processedDatabases)
+      const previous =
+        loaded.canSkipWriteIfUnchanged && isSameSourceList(loaded.sources, normalized)
+          ? normalized
+          : null
+      await persistSourceCache(request.sourceCache, result.processedDatabases, previous)
       return {
         operation: 'scan',
         providerId: 'opencode',
@@ -134,14 +147,14 @@ async function runScan(
       }
     }
     case 'muse': {
-      const result = await scanMuseUsageFiles(
-        request.worktrees,
-        normalizeMuseUsagePersistedFiles(
-          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache)
-        ),
-        onFilesScanned
-      )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      const loaded = await readUsageSourceCacheSnapshot<MuseUsagePersistedFile>(request.sourceCache)
+      const normalized = normalizeMuseUsagePersistedFiles(loaded.sources)
+      const result = await scanMuseUsageFiles(request.worktrees, normalized, onFilesScanned)
+      const previous =
+        loaded.canSkipWriteIfUnchanged && isSameSourceList(loaded.sources, normalized)
+          ? normalized
+          : null
+      await persistSourceCache(request.sourceCache, result.processedFiles, previous)
       return {
         operation: 'scan',
         providerId: 'muse',
@@ -161,11 +174,19 @@ async function checkpointSourceCache(write: () => Promise<void>): Promise<void> 
   }
 }
 
+function isSameSourceList(previous: readonly unknown[], next: readonly unknown[]): boolean {
+  return previous.length === next.length && next.every((item, index) => item === previous[index])
+}
+
 // Cache persistence failure must not fail a successful scan; next time it starts colder.
 async function persistSourceCache(
   sourceCache: UsageSourceCacheRef,
-  sources: readonly unknown[]
+  sources: readonly unknown[],
+  unchangedPrevious: readonly unknown[] | null = null
 ): Promise<void> {
+  if (unchangedPrevious !== null && isSameSourceList(unchangedPrevious, sources)) {
+    return
+  }
   try {
     await writeUsageSourceCache(sourceCache, sources)
   } catch (error) {

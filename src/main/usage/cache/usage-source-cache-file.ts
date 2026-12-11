@@ -32,8 +32,16 @@ export function usageSourceCachePath(cacheFile: string): string {
   return join(dir, `${name}-sources.json`)
 }
 
-/** The last scan's records still attributed correctly; none when unreadable or from another schema. */
-export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+export type UsageSourceCacheSnapshot<T> = {
+  sources: T[]
+  /** True only when the persisted file matched schema + worktree fingerprint with no dropped records. */
+  canSkipWriteIfUnchanged: boolean
+}
+
+/** The last scan's records still attributed correctly, plus whether an unchanged scan can skip rewriting the sidecar. */
+export async function readUsageSourceCacheSnapshot<T>(
+  ref: UsageSourceCacheRef
+): Promise<UsageSourceCacheSnapshot<T>> {
   try {
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
@@ -41,17 +49,30 @@ export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise
       sources: T[]
     }>(decodedUsageCacheText(ref.path))
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
-      return []
+      return { sources: [], canSkipWriteIfUnchanged: false }
     }
+    const validSources = parsed.sources.filter(isSourceRecord)
+    const parsedFingerprint =
+      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
     // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return await reattributeUsageSourcesForWorktrees(
-      parsed.sources.filter(isSourceRecord),
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+    const sources = await reattributeUsageSourcesForWorktrees(
+      validSources,
+      parsedFingerprint,
       ref.worktreeFingerprint
     )
+    const canSkipWriteIfUnchanged =
+      validSources.length === parsed.sources.length &&
+      parsedFingerprint === ref.worktreeFingerprint &&
+      sources === validSources
+    return { sources, canSkipWriteIfUnchanged }
   } catch {
-    return []
+    return { sources: [], canSkipWriteIfUnchanged: false }
   }
+}
+
+/** The last scan's records still attributed correctly; none when unreadable or from another schema. */
+export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+  return (await readUsageSourceCacheSnapshot<T>(ref)).sources
 }
 
 // One unreadable entry would otherwise fail every later scan, since a failed scan never rewrites the sidecar.
