@@ -308,7 +308,8 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
-      onAccessibilityEscape={interactive ? dismiss : undefined}
+      // VoiceOver's escape is Back: a sheet with onBack may step up a level before closing.
+      onAccessibilityEscape={interactive ? back : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
