@@ -37,6 +37,11 @@ function AddProjectButton({
   // Host the empty group is created on; null while the name dialog is closed.
   const [newGroupHostId, setNewGroupHostId] = useState<ExecutionHostId | null>(null)
   const hasOpenedNewGroupDialog = useLatchedOpen(newGroupHostId !== null)
+  const [newGroupOpening, setNewGroupOpening] = useState(0)
+  const openNewGroupDialog = useCallback((hostId: ExecutionHostId) => {
+    setNewGroupOpening((opening) => opening + 1)
+    setNewGroupHostId(hostId)
+  }, [])
   const label = t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')
   const handleOpenEntryRequest = useCallback(
     (entryRequest: AddRepoDialogEntryRequest) => {
@@ -63,7 +68,7 @@ function AddProjectButton({
         preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         onOpenChange={onMenuOpenChange}
         onOpenEntryRequest={handleOpenEntryRequest}
-        onCreateProjectGroup={setNewGroupHostId}
+        onCreateProjectGroup={openNewGroupDialog}
       >
         <Button
           variant="ghost"
@@ -79,6 +84,8 @@ function AddProjectButton({
       {hasOpenedNewGroupDialog ? (
         <React.Suspense fallback={null}>
           <LazyProjectGroupNameDialog
+            // Why: a fresh instance per opening, so a late create from an earlier one can't close it.
+            key={newGroupOpening}
             open={newGroupHostId !== null}
             title={t('auto.components.sidebar.WorktreeList.13757c053c', 'New Project Group')}
             description={t(
