@@ -26,7 +26,6 @@ import {
 } from './helpers/terminal'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { getElectronIsolatedKeychainArgs } from './helpers/electron-launch-args'
-import { RuntimeClient } from '../../src/cli/runtime/client'
 import { structuredAgentSessionCreateParams } from '../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 test.describe.configure({ mode: 'serial' })
@@ -149,17 +148,19 @@ test('a switch-on profile opens in the last release, and survives alternating bu
       },
       { id: worktreeId, file: path.join(repoPath, EDITOR_FILE) }
     )
-    const runtime = new RuntimeClient(session.userDataDir, 30_000)
     const sessionId = `claude_${randomUUID().replaceAll('-', '_')}`
-    await runtime.call(
-      'agentSession.create',
-      structuredAgentSessionCreateParams({
-        sessionId,
-        worktree: `id:${worktreeId}`,
-        agent: 'claude',
-        randomUuid: randomUUID
-      })
+    const chatParams = structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: `id:${worktreeId}`,
+      agent: 'claude',
+      randomUuid: randomUUID
+    })
+    // Send through desktop IPC so clientCapabilities create the chat at rest (CI runners have no claude CLI).
+    const chatCreated = await first.page.evaluate(
+      (params) => window.api.runtime.call({ method: 'agentSession.create', params }),
+      chatParams
     )
+    expect(chatCreated).toMatchObject({ ok: true, result: { ok: true } })
     const written: Shape = {
       tabs: [
         { kind: 'agent-session', label: '', pinned: false },
