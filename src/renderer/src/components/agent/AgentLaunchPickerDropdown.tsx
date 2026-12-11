@@ -22,7 +22,10 @@ import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
-import { listAgentPickerEntries } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import {
+  agentPickerOpeningAgent,
+  listAgentPickerEntries
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
@@ -53,6 +56,8 @@ type AgentLaunchPickerDropdownProps = {
   entries: AgentPickerEntry[]
   /** The agent the form holds now. */
   agent: Agent | null
+  /** The agent already running, which the picker opens on and keeps listed though no row is ready. */
+  keptAgent?: Agent
   value?: AgentPickerDraft
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   draftScope: AgentPickerDraftOwner
@@ -90,16 +95,9 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState<Agent | null>(() => {
-    const ready = entries.filter((entry) => entry.rows.some(agentMenuRowReady))
-    const pool = ready.length > 0 ? ready : entries
-    return (
-      pool.find((entry) => entry.agent === agent)?.agent ??
-      pool.find((entry) => entry.surfaces.length > 0)?.agent ??
-      pool[0]?.agent ??
-      agent
-    )
-  })
+  const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
+    agentPickerOpeningAgent(entries, agent, props.keptAgent)
+  )
   // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
   const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
   const railPane = useAgentPickerRailPane()
@@ -156,7 +154,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
-  const listedEntries = listAgentPickerEntries(entries, '', pane.agent)
+  const listedEntries = listAgentPickerEntries(entries, '', [pane.agent, props.keptAgent, agent])
   const railEntries = searching
     ? entries.filter(
         (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)

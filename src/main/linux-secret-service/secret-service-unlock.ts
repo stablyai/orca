@@ -7,7 +7,7 @@ export const SECRET_SERVICE = {
   interface: 'org.freedesktop.Secret.Service'
 }
 
-export type UnlockResult = { items: string[]; dismissed: boolean }
+export type UnlockResult = { items: string[]; dismissed: boolean; prompted: boolean }
 
 /** Unlocks items, showing the provider's unlock prompt when one is needed. */
 export async function unlockSecretItems(
@@ -37,7 +37,7 @@ export async function unlockSecretItems(
   const unlocked = dbusStringArray(rawUnlocked)
   const prompt = dbusString(rawPrompt)
   if (prompt === '/') {
-    return { items: unlocked, dismissed: false }
+    return { items: unlocked, dismissed: false, prompted: false }
   }
   if (owner.includes("'") || prompt.includes("'")) {
     throw new Error('Invalid D-Bus sender or prompt path')
@@ -88,8 +88,8 @@ export async function unlockSecretItems(
     const [dismissed, result] = await completed
     // Completed lists only the items the prompt unlocked, not those Unlock already returned.
     return dismissed
-      ? { items: unlocked, dismissed: true }
-      : { items: [...unlocked, ...dbusStringArray(result)], dismissed: false }
+      ? { items: unlocked, dismissed: true, prompted: true }
+      : { items: [...unlocked, ...dbusStringArray(result)], dismissed: false, prompted: true }
   } finally {
     cleanup()
     // Not awaited: the unlocked items shouldn't wait on cleanup; closing the connection drops the rule anyway.
