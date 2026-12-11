@@ -1,6 +1,7 @@
 import {
   automaticAccountSwitchAttemptSchema,
   automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchingCardSchema,
   automaticAccountSwitchLimitReachedSchema,
   automaticAccountSwitchingSettingChangedSchema
 } from './schemas/telemetry-automatic-account-switch-event-schemas'
@@ -310,6 +311,7 @@ export const eventSchemas = {
 
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switching_card: automaticAccountSwitchingCardSchema,
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 

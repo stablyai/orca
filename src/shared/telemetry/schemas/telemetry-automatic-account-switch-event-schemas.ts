@@ -188,3 +188,8 @@ export const automaticAccountSwitchingSettingChangedSchema = lazyZodSchema(() =>
 export type AutomaticAccountSwitchingSettingChangedProps = z.infer<
   typeof automaticAccountSwitchingSettingChangedSchema
 >
+
+export const AUTOMATIC_ACCOUNT_SWITCHING_CARD_ACTIONS = ['shown', 'enabled', 'dismissed'] as const
+export const automaticAccountSwitchingCardSchema = lazyZodSchema(() =>
+  z.object({ action: z.enum(AUTOMATIC_ACCOUNT_SWITCHING_CARD_ACTIONS) }).strict()
+)

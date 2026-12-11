@@ -27372,7 +27372,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "无法保存自动切换账户设置",
-      "title": "自动切换账户"
+      "title": "自动切换账户",
+      "description": "当账户用量耗尽时，Orca 会按你指定的顺序，切换到同一代理的下一个已保存账户。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",

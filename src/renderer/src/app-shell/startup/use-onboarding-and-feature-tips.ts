@@ -26,6 +26,7 @@ export function useOnboardingAndFeatureTips() {
   const [onboardingLoaded, setOnboardingLoaded] = useState(false)
   const [featureTipCliInstalled, setFeatureTipCliInstalled] = useState<boolean | null>(null)
   const [chatUiHereCornerCardOpen, setChatUiHereCornerCardOpen] = useState(false)
+  const [automaticAccountSwitchingCardOpen, setAutomaticAccountSwitchingCardOpen] = useState(false)
   const promptedThisSessionRef = useRef(false)
   const suppressedByOnboardingThisSessionRef = useRef(false)
 
@@ -144,6 +145,13 @@ export function useOnboardingAndFeatureTips() {
       return
     }
 
+    if (featureTipsDecision.kind === 'open-automatic-account-switching-card') {
+      promptedThisSessionRef.current = true
+      // The card marks itself seen when it mounts, so a launch that never shows it doesn't use it up.
+      setAutomaticAccountSwitchingCardOpen(true)
+      return
+    }
+
     if (featureTipsDecision.kind !== 'open') {
       return
     }
@@ -198,8 +206,16 @@ export function useOnboardingAndFeatureTips() {
       setOnboarding,
       shouldRender,
       chatUiHereCornerCardOpen,
-      setChatUiHereCornerCardOpen
+      setChatUiHereCornerCardOpen,
+      automaticAccountSwitchingCardOpen,
+      setAutomaticAccountSwitchingCardOpen
     }),
-    [applyStartupOnboardingState, onboarding, shouldRender, chatUiHereCornerCardOpen]
+    [
+      applyStartupOnboardingState,
+      onboarding,
+      shouldRender,
+      chatUiHereCornerCardOpen,
+      automaticAccountSwitchingCardOpen
+    ]
   )
 }

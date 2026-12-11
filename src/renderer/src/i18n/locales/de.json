@@ -27587,7 +27587,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
-      "title": "Konten automatisch wechseln"
+      "title": "Konten automatisch wechseln",
+      "description": "Wenn ein Konto sein Nutzungslimit erreicht, wechselt Orca zum nächsten gespeicherten Konto desselben Agenten, in der festgelegten Reihenfolge."
     },
     "pause": {
       "pause": "Konto vom automatischen Wechsel pausieren",

@@ -18,6 +18,11 @@ const ChatUiHereCornerCard = lazy(() =>
     default: module.ChatUiHereCornerCard
   }))
 )
+const AutomaticAccountSwitchingCard = lazy(() =>
+  import('../../components/feature-tips/AutomaticAccountSwitchingCard').then((module) => ({
+    default: module.AutomaticAccountSwitchingCard
+  }))
+)
 const UpdateCard = lazy(() =>
   import('../../components/maintenance/update-card/UpdateCard').then((module) => ({
     default: module.UpdateCard
@@ -37,12 +42,16 @@ export function AppNotificationCards({
   activeView,
   shouldMountUpdateCard,
   chatUiHereCornerCardOpen,
-  onChatUiHereCornerCardClose
+  onChatUiHereCornerCardClose,
+  automaticAccountSwitchingCardOpen,
+  onAutomaticAccountSwitchingCardClose
 }: {
   activeView: TopLevelView
   shouldMountUpdateCard: boolean
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
+  automaticAccountSwitchingCardOpen: boolean
+  onAutomaticAccountSwitchingCardClose: () => void
 }): JSX.Element {
   return (
     <NotificationCardStack>
@@ -50,6 +59,16 @@ export function AppNotificationCards({
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>
             <ChatUiHereCornerCard onClose={onChatUiHereCornerCardClose} />
+          </OverlayBoundary>
+        </Suspense>
+      ) : null}
+      {automaticAccountSwitchingCardOpen ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary
+            boundaryId="overlay.automatic-account-switching-card"
+            resetKey={activeView}
+          >
+            <AutomaticAccountSwitchingCard onClose={onAutomaticAccountSwitchingCardClose} />
           </OverlayBoundary>
         </Suspense>
       ) : null}
