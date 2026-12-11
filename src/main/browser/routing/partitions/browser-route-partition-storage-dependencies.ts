@@ -50,6 +50,9 @@ export function browserRoutePartitionStorageDependencies(
         await partitionSession.clearCache()
         browserSessionRegistry.clearRoutePartitionPolicies(partition)
       }
+      void import('../../cookies/sign-in-import/browser-sign-in-import-memory')
+        .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, true))
+        .catch(() => {})
     },
     releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {

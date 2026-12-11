@@ -39,6 +39,9 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onPasskeyRequestChanged: () => noopUnsubscribe,
     listPasskeyRequests: () => Promise.resolve([]),
     cancelPasskeyRequest: () => Promise.resolve(false),
+    onSignInImportOfferChanged: () => noopUnsubscribe,
+    listSignInImportOffers: () => Promise.resolve([]),
+    respondSignInImportOffer: () => Promise.resolve(false),
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
     onPopup: () => noopUnsubscribe,
@@ -130,6 +133,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
         error: translate(
           'auto.web.web.preload.api.67ec964791',
           'Cookie import is unavailable in the web client.'
+        )
+      }),
+    sessionListSourceSites: () =>
+      Promise.resolve({
+        ok: false as const,
+        reason: translate(
+          'browser.import.unavailableInWeb',
+          'Browser data import is unavailable in the web client.'
         )
       }),
     sessionImportDataFromBrowser: () =>

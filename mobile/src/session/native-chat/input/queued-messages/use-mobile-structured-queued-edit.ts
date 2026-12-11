@@ -1,4 +1,5 @@
 import type { QueuedEditLeaseLoss } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-lease'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { createMobileQueuedEdit } from './mobile-queued-message-edit-open'
 import {
   useCallback,
@@ -118,7 +119,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
         close(edit, true)
         return false
       } else if (outcome === 'refused' && result?.status === 'accepted') {
-        onSendError("This message can't be edited.")
+        onSendError(translate('chat.queuedMessages.cannotEdit', "This message can't be edited."))
       }
       if (active.current === edit) {
         render(edit)

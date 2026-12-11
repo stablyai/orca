@@ -14,6 +14,7 @@ import {
 } from './firefox-origin-attributes'
 import { readFirefoxSessionCookies } from './firefox-session-cookies'
 import { importValidatedCookies } from '../imports/import-validated-cookies'
+import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { databaseSameSite, deriveUrl, type ValidatedCookie } from './browser-cookie-validation'
@@ -155,11 +156,23 @@ export async function importCookiesFromFirefox(
       }))
     ]
 
+    if (sourceCookies.length === 0) {
+      return browserCookieImportFailure('noCookies', { browser: 'Firefox' })
+    }
+
+    // Other sites' rows, valid or not, are neither imported nor counted as skipped.
+    const inSites = cookieImportSiteFilter(options.sites)
+    const scopedCookies = inSites
+      ? sourceCookies.filter((cookie) => typeof cookie.host === 'string' && inSites(cookie.host))
+      : sourceCookies
+    if (options.sites && scopedCookies.length === 0) {
+      return browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
+    }
     const now = Math.floor(Date.now() / 1000)
     const validated: ValidatedCookie[] = []
     let isolatedSkipped = 0
     let unstorablePartitionSkipped = 0
-    for (const cookie of sourceCookies) {
+    for (const cookie of scopedCookies) {
       if (!cookie.host) {
         continue
       }
@@ -210,16 +223,13 @@ export async function importCookiesFromFirefox(
     diag(
       `  Firefox source has ${rows.length} stored and ${sessionCookies.length} session cookies, ${isolatedSkipped} container or private-context and ${unstorablePartitionSkipped} unstorable partitioned skipped${sessionStore.error ? `; session store: ${sessionStore.error}` : ''}`
     )
-    if (sourceCookies.length === 0) {
-      return browserCookieImportFailure('noCookies', { browser: 'Firefox' })
-    }
     if (validated.length === 0) {
       return browserCookieImportFailure('noValidCookies', { browser: 'Firefox' })
     }
 
     return await importValidatedCookies(
       validated,
-      sourceCookies.length,
+      scopedCookies.length,
       cookieImportTarget(targetPartition),
       options
     )

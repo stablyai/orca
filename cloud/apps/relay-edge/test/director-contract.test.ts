@@ -138,12 +138,23 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     expect(ResolveResponseSchema.parse(raw)).toEqual(raw)
   })
 
-  it('an unknown token, or a host never placed, is a 401 as from the legacy director', async () => {
+  it('a host not held here is a paced retry, never a credential refusal, as from the legacy director', async () => {
     const d = director()
-    const unknown = { relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch }
-    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    const ask = { relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch }
+    // Phones and desktops latch a refused credential only on a director 401.
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
+    const raw = await d.fetch(`${DIRECTOR_URL}/v1/resolve`, { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN }) })
+    expect(await raw.json()).toEqual({ error: 'host_unassigned' })
     await assign(d)
-    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    await pairPhone(d)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('an unknown token for a host held here is a 401', async () => {
+    const d = director()
+    await assign(d)
+    await expect(resolveRelayEndpoint({ relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch })).rejects.toMatchObject({ status: 401 })
   })
 })
 

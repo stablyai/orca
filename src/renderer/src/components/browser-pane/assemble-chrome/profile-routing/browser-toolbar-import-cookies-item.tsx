@@ -20,6 +20,8 @@ export type BrowserToolbarImportCookiesProps = {
   browserSessionImportState: { profileId: string; status: string } | null | undefined
   /** The page's own jar, which the import fills. */
   pageRoute: BrowserPageCookieImportRoute
+  /** Reads the page's site, offered as "only this site"; null on pages without one. */
+  readPageSite: () => string | null
   /** The search picker the row opens, anchored to the ⋯ button. */
   pickerOpen: boolean
   onPickerOpenChange: (open: boolean) => void

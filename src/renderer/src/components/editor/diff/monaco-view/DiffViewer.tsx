@@ -33,6 +33,7 @@ import { MONACO_CARD_INSET_CLASS } from '../../monaco/monaco-surface-insets'
 import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
+import { registerNavigationModelContext } from '@/lib/editor/navigation/monaco-code-navigation'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
 import {
@@ -103,6 +104,38 @@ export default function DiffViewer({
     const models = diffEditorRef.current?.getModel()
     applyModelLanguage([models?.original, models?.modified], language)
   }, [modifiedEditor, language])
+  useEffect(() => {
+    const diffEditor = diffEditorRef.current
+    if (!diffEditor || !modifiedEditor || !worktreeId) {
+      return
+    }
+    const models = diffEditor.getModel()
+    const cleanups: (() => void)[] = []
+    for (const model of [models?.original, models?.modified]) {
+      if (model) {
+        cleanups.push(
+          registerNavigationModelContext(model.uri.toString(), {
+            worktreeId,
+            filePath,
+            relativePath
+          })
+        )
+      }
+    }
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup()
+      }
+    }
+  }, [
+    modifiedEditor,
+    worktreeId,
+    filePath,
+    relativePath,
+    modelKey,
+    originalModelKey,
+    modifiedModelKey
+  ])
 
   const renderLimit = useMemo(
     () => largeDiffRenderLimit ?? getLargeDiffRenderLimit({ originalContent, modifiedContent }),
@@ -387,6 +420,7 @@ export default function DiffViewer({
             original={originalContent}
             modified={modifiedContent}
             theme={monacoTheme}
+            loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
             onMount={handleMount}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.
             originalModelPath={currentDiffModelPaths.originalModelPath}

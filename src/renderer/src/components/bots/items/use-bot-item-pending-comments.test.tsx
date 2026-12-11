@@ -60,6 +60,8 @@ vi.mock('../../native-chat/attachments/uploads/native-chat-attachment-owner', ()
         }
       : { kind: 'local' as const }
 }))
+// Why: restored-path resolution imports the store lazily; its cold import outlasts a 5s waitFor.
+vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('../bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('../bot-presentation', () => ({ botErrorMessage: (error: unknown) => String(error) }))

@@ -18,4 +18,8 @@ export type CookieImportOptions = {
   getEncryptionKey?: () => Promise<EncryptionKeyResult | null>
   /** Optional abort signal checked before persistent cookie-store writes begin. */
   signal?: AbortSignal
+  /** Set false when the caller saves session cookies itself after checking route continuity. */
+  saveSessionCookies?: boolean
+  /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
+  sites?: readonly string[]
 }

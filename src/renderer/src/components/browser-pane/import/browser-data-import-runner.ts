@@ -57,6 +57,8 @@ export async function runBrowserDataImport(args: {
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
   cookiesOnlyRemote: boolean
+  /** Registrable domains to import cookies for; undefined imports every site. */
+  sites?: readonly string[]
 }): Promise<RunBrowserDataImportResult> {
   const merged: BrowserDataImportCategoryResults = args.existingResults
     ? { ...args.existingResults }
@@ -73,7 +75,8 @@ export async function runBrowserDataImport(args: {
         args.profileId,
         args.option.browserFamily,
         args.option.profileDirectory,
-        args.pageRoute
+        args.pageRoute,
+        args.sites
       )
     if (cookieRes.ok) {
       const warning = summarizeCookieWarning(cookieRes.summary)
@@ -101,7 +104,8 @@ export async function runBrowserDataImport(args: {
     browserFamily: args.option.browserFamily,
     browserProfile: args.option.profileDirectory,
     ...(args.sshTargetId ? { sshTargetId: args.sshTargetId } : {}),
-    categories: args.categoriesToRun
+    categories: args.categoriesToRun,
+    ...(args.sites && args.categoriesToRun.cookies ? { sites: [...args.sites] } : {})
   })
   if (!response.ok) {
     throw new Error(response.reason)
