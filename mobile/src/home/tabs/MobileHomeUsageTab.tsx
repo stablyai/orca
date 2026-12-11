@@ -1,5 +1,5 @@
 import { Gauge, RefreshCw } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
@@ -27,11 +27,11 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
+import { formatUsageUpdated } from './home-usage-updated-label'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
 import {
@@ -40,6 +40,11 @@ import {
   useMobileHomeTabTitle
 } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
+import {
+  nextUsageRefreshStep,
+  type PendingUsageRefresh,
+  type UsageRefreshRequest
+} from './usage-widget-refresh-request'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
@@ -48,14 +53,7 @@ function formatUpdatedLabel(
   now: number,
   t: Translate
 ): string | undefined {
-  if (updatedAt == null) {
-    return undefined
-  }
-  return now - updatedAt < 60_000
-    ? t('home.usage.updatedJustNow', 'Updated just now')
-    : t('home.usage.updatedAgo', 'Updated {{time}} ago', {
-        time: formatTimeAgo(updatedAt, now, t)
-      })
+  return updatedAt == null ? undefined : formatUsageUpdated(updatedAt, now, t)
 }
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
@@ -67,6 +65,10 @@ export function MobileHomeUsageTab(props: {
   accountsByHost: Record<string, AccountsSnapshot>
   stats: HomeStatsSummary | null
   bottomInset: number
+  /** Bumped when the usage widget opens this tab: shows its desktop, then refreshes once connected. */
+  refreshRequest: UsageRefreshRequest
+  /** Every paired desktop, connectable or not, or null until the catalog was read successfully. */
+  pairedHostIds: readonly string[] | null
   onOpenAccounts: (hostId: string) => void
 }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
@@ -99,6 +101,50 @@ export function MobileHomeUsageTab(props: {
     }
   }, [client, host, refreshing, snapshot])
 
+  // The widget's tap; picking another desktop cancels it.
+  const handledRefreshRequest = useRef(0)
+  const pendingRefresh = useRef<PendingUsageRefresh | null>(null)
+  const pickByUser = useCallback(
+    (hostId: string) => {
+      pendingRefresh.current = null
+      pick(hostId)
+    },
+    [pick]
+  )
+  const selectableHostIds = useMemo(() => props.hosts.map((entry) => entry.id), [props.hosts])
+  useEffect(() => {
+    const request = props.refreshRequest
+    if (request.id > handledRefreshRequest.current) {
+      handledRefreshRequest.current = request.id
+      pendingRefresh.current = { hostId: request.hostId, picked: false }
+    }
+    if (!pendingRefresh.current) {
+      return
+    }
+    const step = nextUsageRefreshStep(pendingRefresh.current, {
+      pairedHostIds: props.pairedHostIds,
+      selectableHostIds,
+      shownHostId: host?.id ?? null,
+      connected: connected && client != null
+    })
+    pendingRefresh.current = step.pending
+    if (step.pick) {
+      pick(step.pick)
+    }
+    if (step.refresh) {
+      void refresh()
+    }
+  }, [
+    props.refreshRequest,
+    props.pairedHostIds,
+    selectableHostIds,
+    host,
+    pick,
+    connected,
+    client,
+    refresh
+  ])
+
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.usage', 'Usage')
   const hostTitle = useHostDisplay(host).title
@@ -109,7 +155,7 @@ export function MobileHomeUsageTab(props: {
     pickerTitle: t('home.usage.showUsageFor', 'Show usage for'),
     options: computerOptions,
     selected: host?.id ?? '',
-    onPick: pick,
+    onPick: pickByUser,
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: hostTitle
     })

@@ -23,6 +23,7 @@ const EMPTY_SECTIONS: UsageWindowSection[] = [
 
 export type UsageWindowRow = {
   key: string
+  kind: UsageWindowSection['kind']
   label: string
   window: RateLimitWindow | null
   wide: boolean
@@ -91,6 +92,7 @@ export function resolveUsageWindowRows(
     seen.set(name, occurrence + 1)
     return {
       key: `${name}:${occurrence}`,
+      kind: section.kind,
       label: getWindowLabel(section, poolLabels, t),
       window: section.window,
       wide: section.kind === 'bucket'
