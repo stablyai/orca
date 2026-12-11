@@ -16,6 +16,29 @@ function escapeAttr(url: string): string {
   return escapeTelegramHtml(url).replace(/"/g, '&quot;')
 }
 
+function findLinkDestinationEnd(text: string, start: number): number {
+  let depth = 0
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i]!
+    if (ch === '\\') {
+      if (i + 1 >= text.length || /[\uE000\r\n]/.test(text[i + 1]!)) {
+        return -1
+      }
+      i += 1
+    } else if (ch === '\uE000' || /\s/.test(ch)) {
+      return -1
+    } else if (ch === '(') {
+      depth += 1
+    } else if (ch === ')') {
+      if (depth === 0) {
+        return i
+      }
+      depth -= 1
+    }
+  }
+  return -1
+}
+
 function formatInlineMarkdown(raw: string): string {
   const codePlaceholders: string[] = []
   let text = replaceInlineCodeSpans(raw, (code) => {
@@ -24,14 +47,26 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = text.replace(/\[([^\]]+)\]\(([^)\s\uE000]+)\)/g, (_m, label: string, url: string) => {
-    if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${url})`
+  const linkStartRe = /\[([^\]]+)\]\(/g
+  let out = ''
+  let cursor = 0
+  for (let m = linkStartRe.exec(text); m !== null; m = linkStartRe.exec(text)) {
+    const destStart = m.index + m[0].length
+    const destEnd = findLinkDestinationEnd(text, destStart)
+    if (destEnd <= destStart) {
+      linkStartRe.lastIndex = destStart
+      continue
     }
-    const idx = linkPlaceholders.length
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
-    return `\uE000LINK${idx}\uE001`
-  })
+    const label = m[1]!
+    const url = text.slice(destStart, destEnd).replace(/\\(.)/g, '$1')
+    out += text.slice(cursor, m.index)
+    out += SAFE_LINK_PROTOCOL.test(url)
+      ? `\uE000LINK${linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`) - 1}\uE001`
+      : `${label} (${url})`
+    cursor = destEnd + 1
+    linkStartRe.lastIndex = cursor
+  }
+  text = cursor > 0 ? out + text.slice(cursor) : text
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,

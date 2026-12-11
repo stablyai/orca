@@ -175,4 +175,25 @@ describe('telegram-format', () => {
     expect(shouldAttachReplyDocument(shortMd, ['1', '2', '3', '4'])).toBe(true)
     expect(buildReplyDocumentSummary('a '.repeat(500), 100).length).toBeLessThanOrEqual(100)
   })
+
+  it('preserves balanced and escaped parentheses in markdown link destinations', () => {
+    expect(
+      markdownToTelegramHtml('[function](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">function</a>.')
+    expect(markdownToTelegramHtml('[x](https://e.com/a_(b_(c)_d)_e)')).toBe(
+      '<a href="https://e.com/a_(b_(c)_d)_e">x</a>'
+    )
+    expect(markdownToTelegramHtml('[a](https://example.com/foo\\(bar\\))')).toBe(
+      '<a href="https://example.com/foo(bar)">a</a>'
+    )
+    const unclosed = markdownToTelegramHtml('[x](https://example.com/a(b')
+    expect(unclosed).not.toContain('href=')
+    expect(unclosed).toContain('[x](https://example.com/a(b')
+    expect(markdownToTelegramHtml('[wiki](https://zh.wikipedia.org/wiki/数学_(消歧义))')).toBe(
+      '<a href="https://zh.wikipedia.org/wiki/数学_(消歧义)">wiki</a>'
+    )
+    expect(markdownToTelegramHtml('[docs](https://example.com/a?x=1&y=2)')).toBe(
+      '<a href="https://example.com/a?x=1&amp;y=2">docs</a>'
+    )
+  })
 })
