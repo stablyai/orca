@@ -1,7 +1,10 @@
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import {
+  waitForWorktreeStartupFollowup,
+  type WorktreeStartupFollowupHost
+} from './worktree-startup-followup-wait'
+export { waitForWorktreeStartupFollowup } from './worktree-startup-followup-wait'
 import {
   createDraftPasteReadyScanner,
   resolvePasteReadySignal
@@ -28,10 +31,7 @@ const DECRST_BRACKETED_PASTE = '\x1b[?2004l'
 // Bound the final foreground read so a past-due wait cannot hang on SSH's 30s channel timeout.
 const DEADLINE_SETTLE_CHECK_MS = 2_000
 
-export type WorktreeStartupReadinessHost = {
-  getPtyId: (handle: string) => string | null
-  getForegroundProcess: (ptyId: string) => Promise<string | null>
-  hasChildProcesses?: (ptyId: string) => Promise<boolean>
+export type WorktreeStartupReadinessHost = WorktreeStartupFollowupHost & {
   subscribeToData: (ptyId: string, listener: (data: string) => void) => () => void
   readRecentOutput: (ptyId: string) => string | undefined
   write: (ptyId: string, data: string, inputKind: TerminalInputKind) => void
@@ -97,40 +97,6 @@ export async function deliverStartupFollowupPrompt(
     console.warn('[agent-startup] failed to deliver the startup prompt:', error)
     return false
   }
-}
-
-export async function waitForWorktreeStartupFollowup(
-  host: WorktreeStartupReadinessHost,
-  handle: string,
-  agent: TuiAgent,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const ptyId = host.getPtyId(handle)
-  if (!ptyId) {
-    return null
-  }
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 150))
-    }
-    if (signal?.aborted) {
-      return null
-    }
-    try {
-      const foregroundProcess = await host.getForegroundProcess(ptyId)
-      if (
-        isAgentForegroundProcess(foregroundProcess, agent) ||
-        (attempt >= 4 &&
-          !isShellProcess(foregroundProcess ?? '') &&
-          ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
-      ) {
-        return ptyId
-      }
-    } catch {
-      // Ignore transient PTY inspection failures and keep polling.
-    }
-  }
-  return null
 }
 
 export type StartupDraftReadinessOptions = {

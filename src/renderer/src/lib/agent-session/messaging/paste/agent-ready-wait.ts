@@ -1,6 +1,9 @@
 import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
+import {
+  isAgentForegroundProcess,
+  requiresVerifiedForegroundAgent
+} from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
 import { useAppStore } from '@/store/index'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
@@ -74,12 +77,12 @@ export async function waitForAgentReady(
     try {
       const process = await inspectRuntimeTerminalProcess(ptyId)
       const foreground = process.foregroundProcess?.toLowerCase() ?? ''
-      if (isAgentForegroundProcess(foreground, agent)) {
+      if (isAgentForegroundProcess(foreground, agent, process)) {
         return { ready: true, reason: 'foreground-match' }
       }
 
       // Non-shell children can be startup ls/git; delay this weakest signal and reject it while foreground remains a shell.
-      if (attempt >= 4 && !isShellProcess(foreground)) {
+      if (attempt >= 4 && !isShellProcess(foreground) && !requiresVerifiedForegroundAgent(agent)) {
         if (process.hasChildProcesses) {
           return { ready: true, reason: 'child-process' }
         }

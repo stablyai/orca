@@ -151,6 +151,9 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
     return {
       getPtyId: (handle) => this.getLivePtyForHandle(handle)?.pty.ptyId ?? null,
       getForegroundProcess: (ptyId) => this.ptyController!.getForegroundProcess(ptyId),
+      ...(this.ptyController?.inspectProcess
+        ? { inspectProcess: (ptyId: string) => this.ptyController!.inspectProcess!(ptyId) }
+        : {}),
       hasChildProcesses: (ptyId) =>
         this.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
       subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),

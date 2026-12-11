@@ -6,6 +6,7 @@ import {
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
+import { resolveVerifiedTtyGroupForegroundAgent } from '../../providers/foreground/foreground-agent-identity'
 import {
   unreadableArgvName,
   type ProcessTableRow
@@ -198,11 +199,22 @@ export async function observePtyForeground(
       continue
     }
     const sample = resolvePtyForegroundMembers(rows, before)
+    const verifiedForegroundAgent =
+      sample.verdict === 'observed'
+        ? await resolveVerifiedTtyGroupForegroundAgent(rows, before)
+        : null
+    if (!alive() || Date.now() > deadlineMs) {
+      return unknown('session_changed')
+    }
     return {
       ...sample,
       source: group === undefined ? 'posix-process-table' : 'pty-master',
       ...(sample.verdict === 'observed'
-        ? { tty: normalizePtyTty(tty) ?? tty, foregroundPgid: before }
+        ? {
+            tty: normalizePtyTty(tty) ?? tty,
+            foregroundPgid: before,
+            ...(verifiedForegroundAgent !== null ? { verifiedForegroundAgent } : {})
+          }
         : {})
     }
   }

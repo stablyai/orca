@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   GENERIC_PROCESS_NAME_AGENTS,
+  isAgentForegroundProcess,
   recognizeAgentProcessFromCommandLine
 } from './agent-process-recognition'
 
@@ -42,6 +43,12 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
-it('treats step as a generic process name so bare Smallstep processes are not misattributed', () => {
+it('treats step as a generic process name and requires verified foreground identity', () => {
   expect(GENERIC_PROCESS_NAME_AGENTS.has('step')).toBe(true)
+  expect(isAgentForegroundProcess('step', 'step')).toBe(false)
+  expect(isAgentForegroundProcess('/opt/smallstep/bin/step', 'step')).toBe(false)
+  expect(isAgentForegroundProcess('step', 'step', { verifiedForegroundAgent: null })).toBe(false)
+  expect(isAgentForegroundProcess('step', 'step', { verifiedForegroundAgent: 'step' })).toBe(true)
+  expect(isAgentForegroundProcess('node', 'step', { verifiedForegroundAgent: 'step' })).toBe(true)
+  expect(isAgentForegroundProcess('zsh', 'step', { verifiedForegroundAgent: 'step' })).toBe(false)
 })

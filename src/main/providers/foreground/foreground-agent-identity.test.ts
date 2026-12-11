@@ -1,0 +1,245 @@
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
+import {
+  _resetForegroundAgentIdentityCache,
+  resolveVerifiedPosixForegroundAgent,
+  verifyForegroundProcessAgentIdentity
+} from './foreground-agent-identity'
+
+const STEP_CODE_LINES = [
+  'step - AI coding assistant with read, bash, edit, write tools',
+  '  ~/.stepcode/config.toml         Settings: models, compaction, permissions'
+]
+
+const SMALLSTEP_LINES = [
+  'NAME',
+  '  step -- plumbing for distributed systems',
+  'USAGE',
+  '  step <command> [arguments]'
+]
+
+const tempDirs: string[] = []
+
+async function createTempDir(): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'orca-fg-step-identity-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function writeFakeCli(dir: string, name: string, lines: readonly string[]): Promise<string> {
+  if (process.platform === 'win32') {
+    const filePath = path.join(dir, `${name}.cmd`)
+    const escapeCmd = (line: string) => line.replace(/([&|<>^])/g, '^$1')
+    const body = `${['@echo off', ...lines.map((line) => `echo ${escapeCmd(line)}`)].join('\r\n')}\r\n`
+    await writeFile(filePath, body, 'utf8')
+    return filePath
+  }
+  const filePath = path.join(dir, name)
+  const body = `${['#!/bin/sh', ...lines.map((line) => `printf '%s\\n' '${line}'`)].join('\n')}\n`
+  await writeFile(filePath, body, 'utf8')
+  await chmod(filePath, 0o755)
+  return filePath
+}
+
+function makePosixPaneRows(foreground: {
+  pid: number
+  command: string
+  startTime?: string
+}): ProcessTableRow[] {
+  return [
+    {
+      pid: 100,
+      ppid: 1,
+      pgid: 100,
+      tpgid: foreground.pid,
+      tty: 'ttys001',
+      startTime: 'Fri Dec 11 10:00:00 2026',
+      stat: 'Ss',
+      command: '-zsh'
+    },
+    {
+      pid: foreground.pid,
+      ppid: 100,
+      pgid: foreground.pid,
+      tpgid: foreground.pid,
+      tty: 'ttys001',
+      ...(foreground.startTime !== undefined ? { startTime: foreground.startTime } : {}),
+      stat: 'S+',
+      command: foreground.command
+    }
+  ]
+}
+
+afterEach(async () => {
+  _resetForegroundAgentIdentityCache()
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+describe('foreground Step Code process identity verification', () => {
+  it('accepts verified Step Code and rejects Smallstep or missing incarnation evidence', async () => {
+    const stepCodeDir = await createTempDir()
+    const smallstepDir = await createTempDir()
+    const stepCodePath = await writeFakeCli(stepCodeDir, 'step', STEP_CODE_LINES)
+    const smallstepPath = await writeFakeCli(smallstepDir, 'step', SMALLSTEP_LINES)
+
+    const verifiedRows = makePosixPaneRows({
+      pid: 201,
+      command: 'step',
+      startTime: 'Fri Dec 11 10:01:00 2026'
+    })
+    await expect(
+      resolveVerifiedPosixForegroundAgent(verifiedRows, 100, {
+        platform: 'darwin',
+        readExecutablePath: async () => stepCodePath
+      })
+    ).resolves.toBe('step')
+
+    const smallstepRows = makePosixPaneRows({
+      pid: 202,
+      command: 'step ca token demo',
+      startTime: 'Fri Dec 11 10:02:00 2026'
+    })
+    await expect(
+      resolveVerifiedPosixForegroundAgent(smallstepRows, 100, {
+        platform: 'darwin',
+        readExecutablePath: async () => smallstepPath
+      })
+    ).resolves.toBeNull()
+
+    // Missing startTime or unreadable executable path fails closed.
+    const missingStartRows = makePosixPaneRows({ pid: 203, command: 'step' })
+    await expect(
+      resolveVerifiedPosixForegroundAgent(missingStartRows, 100, {
+        platform: 'darwin',
+        readExecutablePath: async () => stepCodePath
+      })
+    ).resolves.toBeNull()
+
+    await expect(
+      resolveVerifiedPosixForegroundAgent(verifiedRows, 100, {
+        platform: 'darwin',
+        readExecutablePath: async () => null
+      })
+    ).resolves.toBeNull()
+  })
+
+  it('invalidates prior Step Code verification on switch to Smallstep and on PID reuse', async () => {
+    const stepCodeDir = await createTempDir()
+    const smallstepDir = await createTempDir()
+    const stepCodePath = await writeFakeCli(stepCodeDir, 'step', STEP_CODE_LINES)
+    const smallstepPath = await writeFakeCli(smallstepDir, 'step', SMALLSTEP_LINES)
+
+    // Pane starts with Step Code on PID 301.
+    await expect(
+      resolveVerifiedPosixForegroundAgent(
+        makePosixPaneRows({ pid: 301, command: 'step', startTime: '1000' }),
+        100,
+        {
+          platform: 'linux',
+          readStartToken: async () => '1000',
+          readExecutablePath: async () => stepCodePath
+        }
+      )
+    ).resolves.toBe('step')
+
+    // Step Code exits and the user runs Smallstep in the same pane on PID 302.
+    await expect(
+      resolveVerifiedPosixForegroundAgent(
+        makePosixPaneRows({ pid: 302, command: 'step', startTime: '2000' }),
+        100,
+        {
+          platform: 'linux',
+          readStartToken: async () => '2000',
+          readExecutablePath: async () => smallstepPath
+        }
+      )
+    ).resolves.toBeNull()
+
+    // PID 301 is reused later with a different startTime by Smallstep; cached proof for 301@1000 must not apply.
+    await expect(
+      resolveVerifiedPosixForegroundAgent(
+        makePosixPaneRows({ pid: 301, command: 'step', startTime: '3000' }),
+        100,
+        {
+          platform: 'linux',
+          readStartToken: async () => '3000',
+          readExecutablePath: async () => smallstepPath
+        }
+      )
+    ).resolves.toBeNull()
+
+    // Replacing the executable at the same path or exec'ing Smallstep in place invalidates the prior proof.
+    await writeFakeCli(stepCodeDir, 'step', SMALLSTEP_LINES)
+    await expect(
+      verifyForegroundProcessAgentIdentity(
+        { agent: 'step', pid: 301, startToken: '1000', command: 'step' },
+        {
+          platform: 'linux',
+          readExecutablePath: async () => stepCodePath,
+          readStartToken: async () => '1000'
+        }
+      )
+    ).resolves.toBe(false)
+
+    // Concurrent PID reuse detected between snapshot and executable read fails closed without probing.
+    const probeSpy = vi.fn(async () => true)
+    await expect(
+      verifyForegroundProcessAgentIdentity(
+        { agent: 'step', pid: 301, startToken: '1000', command: 'step' },
+        {
+          platform: 'linux',
+          readExecutablePath: async () => stepCodePath,
+          readStartToken: async () => '9999',
+          probeExecutable: probeSpy
+        }
+      )
+    ).resolves.toBe(false)
+    expect(probeSpy).not.toHaveBeenCalled()
+  })
+
+  it('verifies script-runtime Step Code wrappers and rejects Smallstep scripts', async () => {
+    const dir = await createTempDir()
+    const stepScript = path.join(dir, 'step.mjs')
+    const smallstepScript = path.join(dir, 'smallstep', 'step.mjs')
+    await writeFile(
+      stepScript,
+      `console.log(${JSON.stringify(STEP_CODE_LINES.join('\n'))})\n`,
+      'utf8'
+    )
+    const otherDir = await createTempDir()
+    const fakeSmallstepScript = path.join(otherDir, 'step.mjs')
+    await writeFile(
+      fakeSmallstepScript,
+      `console.log(${JSON.stringify(SMALLSTEP_LINES.join('\n'))})\n`,
+      'utf8'
+    )
+    void smallstepScript
+
+    const stepRows = makePosixPaneRows({
+      pid: 401,
+      command: `node --no-warnings "${stepScript}"`,
+      startTime: 'Fri Dec 11 10:05:00 2026'
+    })
+    await expect(
+      resolveVerifiedPosixForegroundAgent(stepRows, 100, {
+        platform: process.platform === 'win32' ? 'win32' : 'darwin',
+        readExecutablePath: async () => process.execPath
+      })
+    ).resolves.toBe('step')
+
+    const smallstepRows = makePosixPaneRows({
+      pid: 402,
+      command: `node --no-warnings "${fakeSmallstepScript}"`,
+      startTime: 'Fri Dec 11 10:06:00 2026'
+    })
+    await expect(
+      resolveVerifiedPosixForegroundAgent(smallstepRows, 100, {
+        platform: process.platform === 'win32' ? 'win32' : 'darwin',
+        readExecutablePath: async () => process.execPath
+      })
+    ).resolves.toBeNull()
+  })
+})
