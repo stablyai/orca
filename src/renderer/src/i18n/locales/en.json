@@ -2390,7 +2390,7 @@
         "failed": "Orca Cloud didn’t take the change. Try again.",
         "sendValues": {
           "title": "Send saved values to Orca Cloud?",
-          "line": "This server sends saved values, such as an API key. Orca Cloud keeps them encrypted and sends them only to this server, never to an agent.",
+          "line": "They’ll be stored encrypted and sent only to {{host}}.",
           "confirm": "Send and add"
         },
         "groupTitle": "Orca Cloud",
