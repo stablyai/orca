@@ -31828,17 +31828,15 @@
       "wslHosts": "WSL 主机",
       "wslUpdatesDeferred_other": "已推迟 {{count}} 项更新",
       "wslUpdatesDeferredTooltip": "打开“WSL 主机”查看推迟原因并更新。"
+    },
+    "plugins": {
+      "unavailableOnPage": "在此页面不可用"
     }
   },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
-    }
-  },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "在此页面不可用"
     }
   }
 }
