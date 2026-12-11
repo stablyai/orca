@@ -91,6 +91,11 @@ describe('BrowserAnnotateToolPalette', () => {
   })
 
   it('takes focus off an unrelated split input on entry, while preserving a comment draft inside the pane', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(36)
+
     const externalInput = document.createElement('textarea')
     document.body.append(externalInput)
     externalInput.focus()
