@@ -8,9 +8,37 @@ import {
   type RichMarkdownEditorCodec
 } from '../../rich-markdown/document/rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLinkContext } from '../../rich-markdown/citations/rich-markdown-html-superscript-link-context'
+import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 
-const roundTripCache = new Map<string, string | null>()
 const MAX_CACHE_ENTRIES = 20
+const MAX_CACHE_BYTES = 8 * 1024 * 1024
+const MAX_CACHE_ENTRY_BYTES = 1 * 1024 * 1024
+
+const roundTripCache = new BoundedMap<string, string | null>({
+  maxEntries: MAX_CACHE_ENTRIES,
+  maxBytes: MAX_CACHE_BYTES,
+  maxEntryBytes: MAX_CACHE_ENTRY_BYTES,
+  sizeOf: (value, key) => (key.length + (value?.length ?? 0)) * 2
+})
+
+let cachedReferenceCheckContext: {
+  codec: RichMarkdownEditorCodec
+  manager: MarkdownManager
+} | null = null
+
+function getReferenceCheckContext(): {
+  codec: RichMarkdownEditorCodec
+  manager: MarkdownManager
+} {
+  if (!cachedReferenceCheckContext) {
+    const codec = createRichMarkdownEditorCodec()
+    cachedReferenceCheckContext = {
+      codec,
+      manager: createRoundTripMarkdownManager(codec)
+    }
+  }
+  return cachedReferenceCheckContext
+}
 
 function createRoundTripExtensions(codec: RichMarkdownEditorCodec) {
   return createRichMarkdownExtensions({
@@ -38,13 +66,12 @@ export function hasRichMarkdownReferenceDefinition(content: string): boolean {
     return true
   }
   try {
-    const codec = createRichMarkdownEditorCodec()
-    const { instance } = createRoundTripMarkdownManager(codec)
+    const { codec, manager } = getReferenceCheckContext()
     // Lex the encoded source like MarkdownManager.parse: HTML placeholders and extension blocks can expose definitions.
     const encoded = encodeRawMarkdownHtmlForRichEditor(content, codec, {
       htmlSuperscriptLinks: true
     })
-    return Object.keys(instance.lexer(encoded).links).length > 0
+    return Object.keys(manager.instance.lexer(encoded).links).length > 0
   } catch {
     // Deeply nested containers can overflow marked's recursive lexer.
     return true
@@ -95,12 +122,6 @@ export function getRichMarkdownRoundTripOutput(content: string): string | null {
   }
 
   roundTripCache.set(content, output)
-  if (roundTripCache.size > MAX_CACHE_ENTRIES) {
-    const oldestKey = roundTripCache.keys().next().value
-    if (oldestKey) {
-      roundTripCache.delete(oldestKey)
-    }
-  }
 
   return output
 }

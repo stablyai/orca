@@ -40,6 +40,9 @@ const MAX_CACHED_CHARS = 6 * 1024 * 1024
 const READ_TIMEOUT_MS = 15_000
 
 const MAX_SHOWN_CHARS = 64 * 1024 * 1024
+const IDLE_SHOWN_CHARS = 8 * 1024 * 1024
+const IDLE_TRIM_MS = 5 * 60_000
+let idleTrimTimer: ReturnType<typeof setTimeout> | null = null
 
 // Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, NativeChatVisualDocument>()
@@ -113,7 +116,18 @@ async function inlineImages(
   return document === 'abandoned' ? { ok: false, reason: 'unavailable' } : { ok: true, document }
 }
 
+function scheduleIdleTrim(): void {
+  if (idleTrimTimer !== null) {
+    clearTimeout(idleTrimTimer)
+  }
+  idleTrimTimer = setTimeout(() => {
+    idleTrimTimer = null
+    shown.trim(IDLE_SHOWN_CHARS)
+  }, IDLE_TRIM_MS)
+}
+
 function remember(key: string, document: NativeChatVisualDocument): void {
+  scheduleIdleTrim()
   cache.delete(key)
   cache.set(key, document)
   let chars = 0

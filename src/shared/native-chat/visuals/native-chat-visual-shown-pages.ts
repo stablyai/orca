@@ -91,6 +91,20 @@ export function createNativeChatVisualShownPages<P extends { html: string; revis
 
   return {
     forget,
+    /** Evict oldest idle entries until retained characters drop to `targetChars` or below. */
+    trim: (targetChars: number): void => {
+      if (chars <= targetChars) {
+        return
+      }
+      for (const [key] of entries) {
+        if (chars <= targetChars) {
+          break
+        }
+        if (!waiting.has(key)) {
+          forget(key)
+        }
+      }
+    },
     peek: (key: string): NativeChatVisualShownPage<P> | null => {
       const entry = get(key)
       return entry ? withImages(entry) : null

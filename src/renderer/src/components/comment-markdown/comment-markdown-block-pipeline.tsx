@@ -37,6 +37,22 @@ type MemoizedMarkdownProps = React.ComponentProps<typeof Markdown> & {
 
 /** Equal props, except that a settled block's moving fade point doesn't count until it renders plain. */
 // Runs for every block of a reply on every step, so it compares in place and allocates nothing.
+function sameMarkdownBlock(a: MarkdownBlock | undefined, b: MarkdownBlock | undefined): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  return (
+    a.start === b.start &&
+    a.line === b.line &&
+    a.text === b.text &&
+    a.literalMath === b.literalMath &&
+    a.end === b.end
+  )
+}
+
 function sameBlockRender(previous: MemoizedMarkdownProps, next: MemoizedMarkdownProps): boolean {
   const before = previous.fadeFrom
   const after = next.fadeFrom
@@ -52,7 +68,14 @@ function sameBlockRender(previous: MemoizedMarkdownProps, next: MemoizedMarkdown
       continue
     }
     count += 1
-    if (!Object.hasOwn(is, key) || !Object.is(was[key], is[key])) {
+    if (!Object.hasOwn(is, key)) {
+      return false
+    }
+    if (key === 'block') {
+      if (!sameMarkdownBlock(previous.block, next.block)) {
+        return false
+      }
+    } else if (!Object.is(was[key], is[key])) {
       return false
     }
   }
@@ -163,6 +186,21 @@ export function useMarkdownBlocks(
     return [{ start: 0, line: 1, text: content }]
   }
   if (previous?.source === content) {
+    // Once streaming stops, drop pristine mdast trees without triggering MemoizedMarkdown re-renders.
+    if (!growing && previous.blocks.some((block) => block.tree !== undefined)) {
+      const split = {
+        ...previous,
+        blocks: previous.blocks.map((block) => {
+          if (block.tree === undefined) {
+            return block
+          }
+          const { tree: _tree, ...rest } = block
+          return rest
+        })
+      }
+      setState({ parser, rendersAsText, split })
+      return split.blocks
+    }
     return previous.blocks
   }
   const markers = extension?.extraFlowSyntaxMarkers

@@ -9,6 +9,8 @@ import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/age
 const BLOB_URL_CACHE_MAX_SIZE = 100
 // Bound retained encoded image payload separately from the reusable entry target.
 const BLOB_URL_CACHE_MAX_BYTES = 128 * 1024 * 1024
+const BLOB_URL_CACHE_IDLE_BYTES = 16 * 1024 * 1024
+const BLOB_URL_CACHE_IDLE_TRIM_MS = 3 * 60_000
 
 export const blobUrlCache = new Map<string, string>()
 const blobUrlCacheBytes = new Map<string, number>()
@@ -21,6 +23,7 @@ const cacheListeners = new Set<() => void>()
 const keyListeners = new Map<string, Set<() => void>>()
 const pendingBlobUrlRevocations = new Map<string, { key: string; revokeAt: number }>()
 let pendingBlobUrlRevocationTimer: ReturnType<typeof setTimeout> | null = null
+let idleTrimTimer: ReturnType<typeof setTimeout> | null = null
 
 function monotonicNow(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -42,7 +45,7 @@ function notifyKeysListeners(keys: Iterable<string>): void {
   }
 }
 
-function pruneImageCache(): void {
+function pruneImageCache(maxBytes = BLOB_URL_CACHE_MAX_BYTES): void {
   const evictedKeys: string[] = []
   prunePinnedLocalImageCache(blobUrlCache, BLOB_URL_CACHE_MAX_SIZE, (url) => {
     URL.revokeObjectURL(url)
@@ -57,7 +60,7 @@ function pruneImageCache(): void {
   for (const byteLength of blobUrlCacheBytes.values()) {
     retainedBytes += byteLength
   }
-  while (retainedBytes > BLOB_URL_CACHE_MAX_BYTES) {
+  while (retainedBytes > maxBytes) {
     const key = Array.from(blobUrlCache.keys()).find(
       (candidate) => !isLocalImageCacheKeyPinned(candidate)
     )
@@ -76,6 +79,21 @@ function pruneImageCache(): void {
   if (evictedKeys.length > 0) {
     notifyKeysListeners(evictedKeys)
   }
+  scheduleIdleTrim(retainedBytes)
+}
+
+function scheduleIdleTrim(retainedBytes: number): void {
+  if (idleTrimTimer !== null) {
+    clearTimeout(idleTrimTimer)
+    idleTrimTimer = null
+  }
+  if (retainedBytes <= BLOB_URL_CACHE_IDLE_BYTES) {
+    return
+  }
+  idleTrimTimer = setTimeout(() => {
+    idleTrimTimer = null
+    pruneImageCache(BLOB_URL_CACHE_IDLE_BYTES)
+  }, BLOB_URL_CACHE_IDLE_TRIM_MS)
 }
 
 /** Whether `cacheLocalImageBlob` would admit this many bytes now, evicting every unpinned entry if it
@@ -145,6 +163,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
   blobUrlCacheBytes.delete(key)
   blobUrlCacheBytes.set(key, byteLength)
   blobUrlCache.set(key, url)
+  scheduleIdleTrim(projectedBytes)
   if (evictedKeys.length > 0) {
     notifyKeysListeners(evictedKeys)
   }
@@ -265,6 +284,10 @@ export function resetLocalImageCacheState(): void {
   if (pendingBlobUrlRevocationTimer !== null) {
     clearTimeout(pendingBlobUrlRevocationTimer)
     pendingBlobUrlRevocationTimer = null
+  }
+  if (idleTrimTimer !== null) {
+    clearTimeout(idleTrimTimer)
+    idleTrimTimer = null
   }
   revokePendingBlobUrls(true)
   for (const url of blobUrlCache.values()) {

@@ -1,3 +1,5 @@
+import { recheckHiddenWebglCanvasReleases } from './terminal-webgl-hidden-canvas-release'
+
 // Track non-prewarmed hidden worktree surfaces so their WebGL drawing buffers release after
 // HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS (30s) while keeping the WebGL2 context and glyph atlas warm.
 // Active, hover-prewarmed, and keyboard-neighbor-prewarmed surfaces stay excluded for 0ms switches;
@@ -16,6 +18,7 @@ export function noteWorktreeSurfaceVisibility(
     return
   }
   releasableHiddenSurfaces.add(surface)
+  recheckHiddenWebglCanvasReleases()
 }
 
 export function forgetHiddenWorktreeSurface(surface: Element | null): void {

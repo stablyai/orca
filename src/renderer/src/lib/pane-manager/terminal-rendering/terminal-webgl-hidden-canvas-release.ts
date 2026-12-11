@@ -20,6 +20,8 @@ type CanvasRelease = {
 const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasRelease>()
 const canvasByTerminal = new WeakMap<object, HTMLCanvasElement>()
 const occludedTerminals = new WeakSet<object>()
+// Canvases currently vetoed by `canRelease` wait here instead of polling every 30s forever.
+const deferredReleases = new Set<CanvasRelease>()
 const ONE_PIXEL_RGBA = new Uint8Array([0, 0, 0, 0])
 
 type AtlasTextureEntry = { texture?: WebGLTexture | null; version?: number }
@@ -117,9 +119,10 @@ export function releaseWebglCanvasBackingWhileHidden(
         return
       }
       if (!canRelease()) {
-        scheduleRelease()
+        deferredReleases.add(release)
         return
       }
+      deferredReleases.delete(release)
       release.released = true
       canvas.width = 0
       canvas.height = 0
@@ -131,6 +134,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     }, delayMs)
   }
   const restoreIfReleased = (): void => {
+    deferredReleases.delete(release)
     cancelRelease()
     if (release.released && release.hasBox && !release.occluded) {
       release.released = false
@@ -199,11 +203,23 @@ export function setWebglChatCoverOccluded(terminal: object, occluded: boolean): 
   }
 }
 
+export function recheckHiddenWebglCanvasReleases(): void {
+  if (deferredReleases.size === 0) {
+    return
+  }
+  const pending = Array.from(deferredReleases)
+  deferredReleases.clear()
+  for (const release of pending) {
+    release.scheduleRelease()
+  }
+}
+
 export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void {
   const release = releasesByCanvas.get(canvas)
   if (!release) {
     return
   }
+  deferredReleases.delete(release)
   if (release.timer !== null) {
     release.view.clearTimeout(release.timer)
   }
