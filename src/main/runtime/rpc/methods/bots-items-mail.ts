@@ -157,19 +157,18 @@ export async function sendBotItemMail(
     return true
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
+  // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
+  // await falls between the recipient check and the insert.
+  for (const question of answeredChatQuestions(owed.changes)) {
+    try {
+      await runtime.ensureStructuredAgentSessionHost()
+      await getStructuredAgentSessionHost()?.skipAsyncQuestions(question.sessionId, question.itemId)
+    } catch (error) {
+      console.warn('[bots] could not settle an answered chat question', error)
+    }
+  }
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
   if (!selfEcho) {
-    // Before the mail lands, so a retried send settles again; skips only move forward.
-    for (const question of answeredChatQuestions(owed.changes)) {
-      try {
-        await getStructuredAgentSessionHost()?.skipAsyncQuestions(
-          question.sessionId,
-          question.itemId
-        )
-      } catch (error) {
-        console.warn('[bots] could not settle an answered chat question', error)
-      }
-    }
     const expired = new Set<string>()
     const comment = owed.changes.find(
       ({ event }) => ownerCommentAttachmentBody(event) !== null

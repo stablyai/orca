@@ -50,7 +50,7 @@ function item() {
     const { eventId } = store.ownerComment(uid, text, OWNER, [], NOW, undefined, undefined, plain)
     return store.events(uid, 0, 200).find((event) => event.id === eventId)?.data.chatQuestions
   }
-  return { ask, comment }
+  return { store, uid, ask, comment }
 }
 
 it('names the chat question an answered ask carried', () => {
@@ -76,6 +76,14 @@ it('names only the asks since the previous answer, oldest first', () => {
     { sessionId: 'chat', itemId: 'row-2' },
     { sessionId: 'chat', itemId: 'row-3' }
   ])
+})
+
+it('names no question of an ask a move without an answer ended, though a later ask came', () => {
+  const { store, uid, ask, comment } = item()
+  ask(CHAT, 'row-1')
+  store.ownerStatus({ uids: [uid], to: 'working' }, OWNER, NOW)
+  ask(SIBLING)
+  expect(comment('Yes')).toBeUndefined()
 })
 
 it('names nothing for a plain comment or an ask that carried no question', () => {
