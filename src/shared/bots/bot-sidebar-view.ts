@@ -25,6 +25,9 @@ export type BotSidebarView = {
   hideSharedBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  compactRows?: boolean
+  /** Hide the bot's own chat rows in compact view. */
+  hideBotChats?: boolean
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -32,7 +35,9 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
-  hideSleepingWorkers: false
+  hideSleepingWorkers: false,
+  compactRows: false,
+  hideBotChats: true
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -45,8 +50,14 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    compactRows: saved.compactRows === true,
+    hideBotChats: saved.hideBotChats !== false
   }
+}
+
+export function shouldHideBotSidebarChats(view: BotSidebarView): boolean {
+  return view.compactRows === true && view.hideBotChats !== false
 }
 
 /** How many options differ from the default, for the button's badge. */

@@ -23,6 +23,7 @@ import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
+import { shouldHideBotSidebarChats } from '../../../../shared/bots/bot-sidebar-view'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -99,6 +100,7 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
+  const hideChats = useAppStore((s) => shouldHideBotSidebarChats(s.botSidebarView))
   // Joined ids keep the selector's result stable between unrelated store writes.
   const sleepingIds = useAppStore((s) =>
     hideSleeping
@@ -126,6 +128,7 @@ export function BotSidebarEntry({
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
   }, [entryKey, workspaces.length, offline])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const canFold = !offline && !hideChats
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
@@ -134,13 +137,15 @@ export function BotSidebarEntry({
     const changed = observeBotActiveLine(groupKey, activeLineId, listedOnlyHere)
     if (
       changed &&
+      !hideChats &&
       listedOnlyHere &&
       activeLineId &&
       useAppStore.getState().collapsedGroups.has(groupKey)
     ) {
       toggleCollapsedGroup(groupKey)
     }
-  }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
+  }, [activeLineId, groupKey, hideChats, listedOnlyHere, toggleCollapsedGroup])
+  useBotsRevealSettle(entryKey, hideChats)
   return (
     <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
       <BotRow
@@ -151,20 +156,19 @@ export function BotSidebarEntry({
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
-        // A down host's bot is its row alone, so it has nothing to fold.
         fold={
-          offline
-            ? null
-            : {
+          canFold
+            ? {
                 folded,
                 total: workspaces.length,
                 counts: countLiveBotWorkspaces(statuses),
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
+            : null
         }
       />
       {/* Folded, the bot reads nothing from its host. */}
-      {!botListsUnderRow({ folded, hostDown: offline }) ? null : (
+      {canFold && botListsUnderRow({ folded, hostDown: offline }) ? (
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
@@ -179,6 +183,7 @@ export function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
+            hideChats={hideChats}
             workspaces={workspaces}
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -187,7 +192,7 @@ export function BotSidebarEntry({
             onOpen={onOpen}
           />
         </div>
-      )}
+      ) : null}
     </BotSidebarDragFrame>
   )
 }
@@ -196,6 +201,7 @@ export function BotSidebarEntry({
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
 function BotSidebarList({
   bot,
+  hideChats,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -204,6 +210,7 @@ function BotSidebarList({
   onOpen
 }: {
   bot: Bot
+  hideChats: boolean
   workspaces: Worktree[]
   /** Every worker line, sleeping ones too, for what the fold of old chats must see. */
   allWorkspaces: readonly Worktree[]
@@ -213,13 +220,13 @@ function BotSidebarList({
   onOpen: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const chatTree = useBotOwnChatTree(bot)
+  const chatTree = useBotOwnChatTree(hideChats ? null : bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
-    if (chatTree.state === 'ready') {
+    if (!hideChats && chatTree.state === 'ready') {
       setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
     }
-  }, [entryKey, chatTree.state, chatTree.chats.length])
+  }, [entryKey, hideChats, chatTree.state, chatTree.chats.length])
   const {
     showAllWorkspaces,
     toggleWorkspaces,
@@ -229,11 +236,11 @@ function BotSidebarList({
     toggleOlderChats
   } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
-  useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
-  if (chatTree.state === 'loading') {
+  useBotsRevealSettle(entryKey, hideChats || chatTree.state !== 'loading')
+  if (!hideChats && chatTree.state === 'loading') {
     return null
   }
-  if (chatTree.chats.length > 0) {
+  if (!hideChats && chatTree.chats.length > 0) {
     return (
       <BotSidebarChats
         bot={bot}

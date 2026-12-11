@@ -6,6 +6,7 @@ import {
 } from '@/store/slices/ui/collapsed-group-toggle'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { shouldHideBotSidebarChats } from '../../../../shared/bots/bot-sidebar-view'
 import { hasBotSidebarChildPresence, useBotSidebarChildren } from './bot-sidebar-child-presence'
 
 export type BotCollapseAll = {
@@ -76,21 +77,43 @@ function createFoldState(
  */
 export function useBotCollapseAll(
   entries: readonly BotEntry[],
-  savedEntries: readonly BotEntry[]
+  savedEntries: readonly BotEntry[],
+  savedWorkers: readonly { allWorkers: readonly unknown[] }[]
 ): BotCollapseAll | null {
   const hasChildren = useBotSidebarChildren()
-  const saved = useMemo(() => botFoldKeys(savedEntries), [savedEntries])
+  const hideChats = useAppStore((s) => shouldHideBotSidebarChats(s.botSidebarView))
+  const workspaceBots = useMemo(
+    () =>
+      new Set(
+        savedEntries.flatMap((entry, index) =>
+          entry.kind === 'bot' && savedWorkers[index]?.allWorkers.length ? [entry.id] : []
+        )
+      ),
+    [savedEntries, savedWorkers]
+  )
   // Groups have nothing under their row to fold; offscreen bots haven't reported children yet.
   const foldable = useMemo(
     () =>
       new Set(
         entries.flatMap((entry) =>
-          entry.kind === 'bot' && (hasChildren(entry.id) || !hasBotSidebarChildPresence(entry.id))
+          entry.kind === 'bot' &&
+          (hasChildren(entry.id, hideChats) ||
+            (hideChats && workspaceBots.has(entry.id)) ||
+            (!hideChats && !hasBotSidebarChildPresence(entry.id)))
             ? [getLineageGroupKey(folderWorkspaceKey(entry.home.id))]
             : []
         )
       ),
-    [entries, hasChildren]
+    [entries, hasChildren, hideChats, workspaceBots]
+  )
+  const saved = useMemo(
+    () =>
+      botFoldKeys(
+        hideChats
+          ? savedEntries.filter((entry) => entry.kind === 'bot' && workspaceBots.has(entry.id))
+          : savedEntries
+      ),
+    [savedEntries, hideChats, workspaceBots]
   )
   const foldState = useMemo(() => createFoldState(saved, foldable), [saved, foldable])
   const state = useAppStore((s) => foldState(s.collapsedGroups))
@@ -110,5 +133,5 @@ export function useBotCollapseAll(
     }
     setCollapsedGroups(recordCollapsedGroupChanges(collapsedGroups, next, toFold))
   }, [allCollapsed, foldable, saved])
-  return state === NONE ? null : { allCollapsed, toggle }
+  return hideChats || state === NONE ? null : { allCollapsed, toggle }
 }

@@ -1,6 +1,6 @@
 // A bot picture's corner badge, drawn the same in both card styles: worktree cards size theirs per style.
 import type React from 'react'
-import { Moon } from 'lucide-react'
+import { Moon, Unplug } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -27,6 +27,8 @@ export type BotAvatarBadgeState = {
   sleeping: boolean
   /** Stopped on a usage limit while quiet: a solid amber gauge badge, with this as its tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
+  /** Its host is disconnected: the corner says so when the row's line doesn't. */
+  offline?: boolean
 }
 
 // Why: screen readers get the tip's two lines as two sentences, stopped in the title's language
@@ -48,9 +50,15 @@ export function useBotAvatarBadgeSleeping(
   return useAppStore((s) => QUIET_STATUSES.has(status) && selectIsSleepingWorktree(s, workspaceId))
 }
 
-function hasAvatarStatusBadge({ status, sleeping, stopTip }: BotAvatarBadgeState): boolean {
+function hasAvatarStatusBadge({
+  status,
+  sleeping,
+  stopTip,
+  offline
+}: BotAvatarBadgeState): boolean {
   return (
     Boolean(stopTip) ||
+    offline === true ||
     (status !== null && (sleeping || (status !== 'active' && status !== 'done')))
   )
 }
@@ -60,15 +68,16 @@ function hasAvatarStatusBadge({ status, sleeping, stopTip }: BotAvatarBadgeState
 export function botAvatarBadgeCutout({
   status,
   sleeping,
-  stopTip = null
+  stopTip = null,
+  offline = false
 }: BotAvatarBadgeState): React.CSSProperties | undefined {
-  if (!hasAvatarStatusBadge({ status, sleeping, stopTip })) {
+  if (!hasAvatarStatusBadge({ status, sleeping, stopTip, offline })) {
     return undefined
   }
   // The usage-limit badge is a 16px disc; status icons are 12px and dots 8px.
   const radius = stopTip
     ? 10
-    : ICON_STATUSES.has(status) || (sleeping && QUIET_STATUSES.has(status))
+    : offline || ICON_STATUSES.has(status) || (sleeping && QUIET_STATUSES.has(status))
       ? 8
       : 6
   return {
@@ -82,10 +91,22 @@ export function botAvatarBadgeCutout({
 export function BotAvatarStatusBadge({
   status,
   sleeping,
-  stopTip = null
+  stopTip = null,
+  offline = false
 }: BotAvatarBadgeState): React.JSX.Element | null {
   const t = useTranslate()
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
+  if (offline) {
+    const label = t('bots.row.disconnected', 'Disconnected')
+    return (
+      <span data-worktree-card-status-slot="" className={anchor}>
+        <span className="flex size-3 shrink-0 items-center justify-center" aria-hidden>
+          <Unplug className="size-3 text-muted-foreground" />
+        </span>
+        <span className="sr-only">{label}</span>
+      </span>
+    )
+  }
   if (stopTip) {
     const label = usageLimitStopLabel(stopTip)
     return (

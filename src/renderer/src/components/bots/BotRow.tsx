@@ -76,17 +76,18 @@ export function BotRow({
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const compact = useAppStore((state) => state.botSidebarView.compactRows === true)
   const details = useBotRowDetails(bot, home)
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(bot)
-  const age = offline ? null : botRowLineAge(line, now, intlLocale)
+  const age = offline || compact ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
-  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = !compact && hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -104,7 +105,12 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          <BotAvatar
+            bot={bot}
+            className={compact ? 'size-5 rounded text-xs' : 'size-8 rounded-md text-sm'}
+          />
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         workspaceId={workspaceId}
@@ -116,6 +122,7 @@ export function BotRow({
         isActive={isActive || opening}
         expanded={fold ? !fold.folded : undefined}
         dimmed={bot.paused || offline}
+        offline={compact && offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
         beginRename={beginRename}
@@ -131,7 +138,7 @@ export function BotRow({
         age={age}
         line={
           // Time by the name, Up next count under it; both end where the fold strip starts.
-          line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          !compact && (line || description || fold || upNextNew > 0 || hostPill || offline) ? (
             <BotRowLineView
               line={line}
               fallback={description}
@@ -153,6 +160,17 @@ export function BotRow({
                 ) : null
               }
             />
+          ) : compact && upNextNew > 0 && !offline ? (
+            <div className="flex min-w-0 items-center">
+              <BotUpNextCount
+                count={upNextNew}
+                onReveal={() => {
+                  if (openBotFromSidebar(bot, onOpen)) {
+                    revealBotUpNext(bot.id)
+                  }
+                }}
+              />
+            </div>
           ) : null
         }
         trailing={
