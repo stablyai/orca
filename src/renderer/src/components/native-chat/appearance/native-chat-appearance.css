@@ -110,6 +110,16 @@
   );
 }
 
+[data-native-chat-scroll] {
+  container: native-chat-scroll / inline-size;
+}
+
+@container native-chat-scroll (width >= 512px) {
+  .native-chat-transcript-inset {
+    padding-inline: calc(var(--spacing) * 9);
+  }
+}
+
 [data-composer-field] {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }

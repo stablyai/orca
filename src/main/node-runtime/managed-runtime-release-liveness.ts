@@ -4,8 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
-import { loadWindowsNativeRegistry } from '../windows/windows-native-registry'
+import { readSystemBootId } from '../system/system-boot'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
   processExists,
@@ -130,49 +129,10 @@ type Boot = { id: string | null; startedAt: number; uptimeMs: number }
 type Baseline = { boot: Boot; releases: string[] }
 
 async function currentBoot(): Promise<Boot> {
-  const id = await (bootId ??= readBootId())
+  const id = await readSystemBootId()
   const uptimeMs = uptime() * 1000
   return { id, startedAt: Date.now() - uptimeMs, uptimeMs }
 }
-
-let bootId: Promise<string | null> | undefined
-
-/** A per-boot id the clock can't move: Linux boot_id, macOS boot session UUID, Windows boot count. */
-async function readBootId(): Promise<string | null> {
-  if (process.platform === 'linux') {
-    return (
-      (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim() || null
-    )
-  }
-  if (process.platform === 'win32') {
-    return windowsBootCount()
-  }
-  if (process.platform !== 'darwin') {
-    return null
-  }
-  const result = await runProcess({
-    program: '/usr/sbin/sysctl',
-    args: ['-n', 'kern.bootsessionuuid'],
-    timeoutMs: 5_000,
-    maxOutputBytes: 1024
-  }).catch(() => null)
-  return (result?.code === 0 && result.stdout.trim()) || null
-}
-
-function windowsBootCount(): string | null {
-  try {
-    const registry = loadWindowsNativeRegistry()
-    const key = registry.getRegistryKey(registry.HK.LM, WINDOWS_BOOT_COUNT_KEY)
-    const count = key?.BootId?.value
-    return typeof count === 'number' && Number.isSafeInteger(count) ? `boot-count:${count}` : null
-  } catch {
-    return null
-  }
-}
-
-// Windows counts boots here (the prefetcher's BootId), readable without elevation.
-const WINDOWS_BOOT_COUNT_KEY =
-  'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters'
 
 function restartedSince(baseline: Boot, now: Boot): boolean {
   if (baseline.id && now.id) {
