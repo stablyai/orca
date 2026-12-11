@@ -24370,9 +24370,9 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "編排工作代理程式 · 完成後 {{minutes}} 分鐘由 Orca 自動關閉",
+        "badgeTooltip": "編排工作者",
         "keepOpen": "保持開啟",
-        "badge": "工作代理程式",
+        "badge": "工作者",
         "bannerRunning": "完成後 {{minutes}} 分鐘關閉",
         "bannerFinished": "已完成 · {{countdown}}後關閉",
         "bannerFinishedShort": "{{countdown}}後關閉",

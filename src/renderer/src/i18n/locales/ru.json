@@ -26094,9 +26094,9 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "Исполнитель оркестрации · Orca закроет его через {{minutes}} мин после завершения",
+        "badgeTooltip": "Воркер оркестрации",
         "keepOpen": "Оставить открытым",
-        "badge": "Исполнитель",
+        "badge": "Воркер",
         "bannerRunning": "Закроется через {{minutes}} мин после завершения",
         "bannerFinished": "Завершён · закроется через {{countdown}}",
         "bannerFinishedShort": "Закроется через {{countdown}}",

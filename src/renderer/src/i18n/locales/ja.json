@@ -23612,7 +23612,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "オーケストレーションワーカー · 完了の{{minutes}}分後に Orca が閉じます",
+        "badgeTooltip": "オーケストレーションワーカー",
         "keepOpen": "開いたままにする",
         "badge": "ワーカー",
         "bannerRunning": "完了の{{minutes}}分後に閉じます",

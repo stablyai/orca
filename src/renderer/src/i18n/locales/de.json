@@ -24674,7 +24674,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "Orchestrierungs-Worker · Orca schließt ihn {{minutes}} Min. nach Abschluss",
+        "badgeTooltip": "Orchestrierungs-Worker",
         "keepOpen": "Offen halten",
         "badge": "Worker",
         "bannerRunning": "Schließt {{minutes}} Min. nach Abschluss",

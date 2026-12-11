@@ -24666,7 +24666,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "Orkestrasyon çalışanı · Orca, tamamlandıktan {{minutes}} dk sonra kapatır",
+        "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",

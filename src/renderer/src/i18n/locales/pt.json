@@ -25842,7 +25842,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "Worker de orquestração · O Orca fecha {{minutes}} min após terminar",
+        "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",
         "bannerRunning": "Fecha {{minutes}} min após terminar",

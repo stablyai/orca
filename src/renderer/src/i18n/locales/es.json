@@ -24313,9 +24313,9 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "Trabajador de orquestación · Orca lo cierra {{minutes}} min después de terminar",
+        "badgeTooltip": "Worker de orquestación",
         "keepOpen": "Mantener abierto",
-        "badge": "Trabajador",
+        "badge": "Worker",
         "bannerRunning": "Se cierra {{minutes}} min después de terminar",
         "bannerFinished": "Finalizado · se cierra en {{countdown}}",
         "bannerFinishedShort": "Cierra en {{countdown}}",

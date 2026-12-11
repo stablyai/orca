@@ -81,8 +81,7 @@ export function workerAutoCloseBannerProps(
       : t('components.orchestration.workerAutoClose.badge', 'Worker'),
     badgeTooltip: t(
       'components.orchestration.workerAutoClose.badgeTooltip',
-      'Orchestration worker · Orca closes it {{minutes}} min after it finishes',
-      { minutes }
+      'Orchestration worker'
     ),
     title,
     narrowTitles,

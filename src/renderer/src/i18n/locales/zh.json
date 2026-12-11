@@ -23700,7 +23700,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "编排工作者 · 完成后 {{minutes}} 分钟由 Orca 自动关闭",
+        "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
         "badge": "工作者",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",

@@ -23906,7 +23906,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "badgeTooltip": "오케스트레이션 워커 · 완료 {{minutes}}분 후 Orca가 닫습니다",
+        "badgeTooltip": "오케스트레이션 워커",
         "keepOpen": "열어 두기",
         "badge": "워커",
         "bannerRunning": "완료 {{minutes}}분 후 닫힘",
