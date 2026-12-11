@@ -112,7 +112,7 @@
 14 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-21 src/main/codex/configuration/homes/codex-home-paths.ts
+22 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
 6 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 8 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 5 src/main/codex/configuration/homes/codex-pane-account-registry.ts
