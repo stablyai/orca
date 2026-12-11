@@ -61,6 +61,7 @@ const GitHubInstallMount = lazy(() =>
     default: module.GitHubInstallMount
   }))
 )
+const PluginPanelPage = lazy(() => import('../components/plugins/panel-page/PluginPanelPage'))
 const Terminal = lazy(() => import('../components/terminal/workbench/Terminal'))
 
 type WorktreeSidebarScrollRefs = {
@@ -154,6 +155,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
+      {activeView === 'plugin-page' ? <PluginPanelPage /> : null}
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
