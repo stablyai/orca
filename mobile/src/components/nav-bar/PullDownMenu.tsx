@@ -394,8 +394,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   status: {
     marginLeft: 'auto',
-    flexShrink: 1,
-    minWidth: 0,
+    flexShrink: 0,
     color: colors.textSecondary,
     fontSize: typography.metaSize,
     fontVariant: ['tabular-nums']
