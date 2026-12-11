@@ -40,7 +40,8 @@
       "empty": "Aucun cookie Google à effacer dans {{profile}}.",
       "remaining": "Certains cookies Google n’ont pas pu être supprimés de {{profile}}. Réessayez.",
       "unverified": "Impossible de vérifier les cookies Google de {{profile}}. Réessayez.",
-      "fe3f6e1721": "Cookies Google"
+      "fe3f6e1721": "Cookies Google",
+      "explanationUpdated": "Orca importe les cookies de session Google et ignore les cookies d’intégrité liés à l’appareil. Si Google reste sur le mauvais compte ou vous déconnecte sans cesse, effacez les cookies Google du profil actif, puis reconnectez-vous. Vous restez connecté aux autres sites."
     },
     "newTab": {
       "emptyHint": "Recherchez ou saisissez une adresse ci-dessus. Les sites que vous visitez, les serveurs de développement exécutés dans cet espace de travail, ainsi que sa PR et son ticket s’afficheront ici.",
@@ -59,7 +60,8 @@
       "checks": {
         "failing": "Vérifications en échec",
         "passing": "Vérifications réussies",
-        "pending": "Vérifications en attente"
+        "pending": "Vérifications en attente",
+        "canceled": "Vérifications annulées"
       },
       "runningElsewhere": "{{count}} en cours d’exécution dans d’autres espaces de travail"
     },
@@ -226,7 +228,8 @@
       "search": "Rechercher dans l’historique",
       "title": "Historique",
       "today": "Aujourd’hui",
-      "yesterday": "Hier"
+      "yesterday": "Hier",
+      "showMore": "Afficher plus ({{count}} à afficher)"
     },
     "extensions": {
       "menu": "Extensions",
@@ -439,6 +442,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "L’importation des données de navigation est indisponible dans le client web.",
+      "menuItem": "Importer les données de navigation…",
+      "fileImported": "Cookies importés depuis le fichier : {{count}}.",
+      "category": {
+        "passwords": "Mots de passe enregistrés",
+        "cookies": "Cookies",
+        "history": "Historique de navigation",
+        "extensions": "Extensions"
+      },
+      "completeTitle": "Importation terminée",
+      "retry": "Réessayer",
+      "done": "Terminé",
+      "title": "Importer depuis votre navigateur",
+      "subtitle": "Choisissez les données à importer dans le navigateur intégré",
+      "fromLabel": "Source",
+      "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
+      "detectingBrowsers": "Recherche des navigateurs installés…",
+      "chromiumOnly": "Navigateurs Chromium uniquement",
+      "fromFile": "Fichier de cookies…",
+      "cancel": "Annuler",
+      "importing": "Importation en cours…",
+      "submit": "Importer",
+      "result": {
+        "passwordsCount": "Mots de passe ajoutés : {{count}}",
+        "cookiesCount": "Cookies importés : {{count}}",
+        "historyCount": "Pages importées : {{count}}",
+        "extensionsCount": "Installées : {{count}}",
+        "extensionsAlready": "Déjà installées : {{count}}"
+      },
+      "cookieWarning": {
+        "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
+        "partitionSkipped": "Cookies dont la partition de site était illisible : {{count}}.",
+        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}."
+      },
+      "actionShort": "Importer",
+      "completeSubtitle": "Récapitulatif pour {{browser}}",
+      "completeSubtitleGeneric": "Consultez les résultats de l’importation ci-dessous",
+      "localProfilesOnly": "Profils locaux uniquement",
+      "status": {
+        "success": "Importé",
+        "warning": "Importé avec des avertissements",
+        "error": "Échec"
+      },
       "cookiesHost": "Importés dans {{host}}"
     }
   },
@@ -819,6 +865,7 @@
         "enabledToggleLabel": "Activer ou désactiver les extensions du navigateur"
       },
       "passwords": {
+        "importFromBrowser": "Depuis un autre navigateur…",
         "searchKeywords": {
           "passwords": "mots de passe",
           "autofill": "remplissage automatique",
@@ -1332,6 +1379,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "Suggère de supprimer les chats Orca avec leur espace de travail lorsque l’historique des chats prend beaucoup de place.",
+          "label": "Historique de chat volumineux"
+        },
         "disk": {
           "label": "Disque presque plein",
           "description": "Suggérer de nettoyer les espaces de travail lorsque votre disque est presque plein."
@@ -1341,6 +1392,8 @@
           "description": "Suggérer l'Économiseur de mémoire lorsque de nombreux onglets de navigateur masqués restent chargés."
         },
         "search": {
+          "chat": "discussion",
+          "history": "historique",
           "disk": "disque",
           "warning": "avertissement",
           "tabs": "onglets",
@@ -5635,6 +5688,7 @@
             "8e9d603a09": "Détacher l'onglet"
           },
           "QuickLaunchButton": {
+            "hostChecking": "Vérification de cet hôte…",
             "348a04c1ad": "Paramètres de l'agent…",
             "ec2adf093e": "Lancer {{value0}} dans un nouveau terminal",
             "e518f544b1": "Aucun agent détecté",
@@ -11091,7 +11145,14 @@
             "54c541fc6e": "Comptes Codex",
             "4518496456": "Compte Codex actif",
             "be3a748ebb": "Comptes Claude",
-            "9b6ce52c36": "Utilisation MiniMax"
+            "9b6ce52c36": "Utilisation MiniMax",
+            "copilot": {
+              "description": "Crédits IA relevés à partir de votre session Copilot CLI sur cet ordinateur.",
+              "kw": {
+                "credits": "Crédits IA"
+              },
+              "title": "Utilisation de GitHub Copilot"
+            }
           }
         },
         "advanced": {
@@ -11375,7 +11436,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "Afficher l'utilisation des tokens et des coûts de Gemini dans la barre d'état."
+            "9660c5b2f1": "Afficher l'utilisation des tokens et des coûts de Gemini dans la barre d'état.",
+            "copilot": {
+              "description": "Afficher les crédits IA de GitHub Copilot CLI dans la barre d’état.",
+              "title": "Utilisation de GitHub Copilot"
+            }
           }
         },
         "auto": {
@@ -13856,7 +13921,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Horaire",
           "adhocLabel": "Ponctuel",
-          "devChannelPlatforms": "macOS et Windows"
+          "devChannelPlatforms": "macOS, Windows et Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Valeur par défaut du système",
@@ -14136,7 +14201,9 @@
           "signedOut": "Aucune session GitHub Copilot CLI trouvée sur cet ordinateur",
           "source": {
             "cliCache": "Cache de Copilot CLI"
-          }
+          },
+          "loading": "Chargement…",
+          "settingsLink": "Paramètres de Copilot"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -17145,6 +17212,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "L’ouverture des paramètres de l’hôte fermera ce formulaire et abandonnera vos modifications non enregistrées.",
+            "discardForProjectsDescription": "L’ouverture des paramètres du projet fermera ce formulaire et abandonnera vos modifications non enregistrées.",
+            "discardTitle": "Abandonner les modifications non enregistrées ?"
           }
         }
       },
@@ -18015,7 +18087,9 @@
           "593f2193f6": "Ce brouillon dépasse la limite d'affichage sécurisée, mais il peut toujours être enregistré."
         },
         "DiffSectionHeader": {
-          "8915726e93": "Copier le chemin"
+          "8915726e93": "Copier le chemin",
+          "collapseSection": "Réduire {{name}}",
+          "expandSection": "Développer {{name}}"
         },
         "EditorContent": {
           "56dba34e1a": "(modifier en mode source)",
@@ -21725,7 +21799,8 @@
         "runLivePlan_one": "{{count}} mises à jour du plan en cours",
         "runLiveTool_one": "Utilisation de {{count}} outil",
         "runLiveTool_other": "Utilisation de {{count}} outils",
-        "runLiveTool_many": "Utilisation de {{count}} outils"
+        "runLiveTool_many": "Utilisation de {{count}} outils",
+        "openCurrentFile": "{{action}} (version actuelle)"
       },
       "status": {
         "responding": "L'agent répond",
@@ -21910,7 +21985,9 @@
         "changedFiles_many": "{{count}} fichiers modifiés",
         "showMoreFiles": "Afficher {{count}} de plus",
         "hide": "Masquer",
-        "hidden": "Orca n’affichera plus les différences des tours"
+        "hidden": "Orca n’affichera plus les différences des tours",
+        "deleted": "Supprimé",
+        "showDiff": "Afficher les différences : {{path}}"
       },
       "receipt": {
         "unavailable": "Réponse sélectionnée indisponible",
@@ -22208,7 +22285,8 @@
         "notFound": "Fichier introuvable : {{value0}}",
         "unverifiable": "Impossible de vérifier {{value0}} : {{value1}}",
         "unresolved": "Impossible de résoudre {{value0}} dans cet espace de travail",
-        "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}"
+        "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}",
+        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca"
       },
       "contextUsage": {
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
@@ -22778,6 +22856,9 @@
         "changes_many": "{{count}} modifications",
         "reviewChanges_one": "Examiner {{count}} modification",
         "reviewChanges_other": "Examiner {{count}} modifications",
+        "turnedOff_one": "Rangement désactivé : {{count}} rangement a échoué. {{error}}",
+        "turnedOff_many": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
+        "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
         "reviewChanges_many": "Examiner {{count}} modifications"
       },
       "tookOver": "A repris {{workspace}}",
@@ -23336,6 +23417,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
+      },
+      "attachment": {
+        "preview": "Prévisualiser la pièce jointe"
       }
     },
     "tab": {
@@ -23379,6 +23463,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "Non vérifié (hôte hors ligne)",
+          "sortedByOldestActivity": "Activité la plus ancienne en premier",
+          "sortedByRecentActivity": "Activité la plus récente en premier",
+          "sortedBy": "Tri : {{field}}",
           "noSizes": "Aucune taille d'espace de travail mesurée pour l'instant.",
           "noSizesDescription": "Les tailles apparaissent une fois l'utilisation disque mesurée.",
           "measureSizesTitle": "Analyser les tailles des espaces de travail",
@@ -23623,12 +23711,21 @@
           "showMore": "Afficher {{count}} de plus"
         },
         "review": {
+          "scannedJustNow": "Analyse à l’instant",
+          "scannedSecondsAgo": "Analyse il y a {{count}} s",
+          "scannedMinutesAgo": "Analyse il y a {{count}} min",
+          "scannedHoursAgo": "Analyse il y a {{count}} h",
+          "scannedWithSelections": "{{freshness}} · Sélection conservée",
           "title": "Examiner les espaces de travail",
           "refresh": "Actualiser",
           "checking": "Recherche de modifications",
           "updatesAvailable": "Mises à jour disponibles. Actualiser"
         },
         "row": {
+          "lastActiveLabel": "Dernière activité",
+          "activityUnknownShort": "Inconnue",
+          "lastActiveUnknownUnreachable": "Inconnue · Hôte distant {{host}} inaccessible",
+          "lastActiveUnknownGitError": "Inconnue · État Git indisponible",
           "reviewLabel": "Revue",
           "statusLabel": "Statut",
           "signalsLabel": "Signaux",
@@ -23650,6 +23747,8 @@
           "selected": "{{count}} sélectionné(s)"
         },
         "footer": {
+          "clearSelection": "Désélectionner",
+          "selectedWithSize": "Sélection : {{count}} · {{size}}",
           "delete_one": "Supprimer {{count}} espace de travail",
           "delete_other": "Supprimer {{count}} espaces de travail",
           "delete_many": "Supprimer {{count}} espaces de travail",
@@ -24241,6 +24340,18 @@
         "availableEnvVars": "Variables d'environnement disponibles"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "Approuver",
+        "approveOrcaYamlAria": "Approuver les scripts de orca.yaml",
+        "keywordApproval": "approbation",
+        "keywordApprove": "approuver",
+        "keywordRevoke": "révoquer",
+        "keywordTrust": "confiance",
+        "orcaYamlApprovalDescription": "Approuvez les scripts partagés du dépôt pour qu’ils puissent s’exécuter sans demander de confirmation.",
+        "orcaYamlApprovalTitle": "Scripts de orca.yaml",
+        "orcaYamlApproved": "Approuvé",
+        "orcaYamlNeedsApproval": "Approbation requise",
+        "revokeOrcaYamlApproval": "Révoquer",
+        "revokeOrcaYamlApprovalAria": "Révoquer l’approbation des scripts de orca.yaml",
         "folderRunPolicyDescription": "Comportement par défaut à la création d'un espace de travail.",
         "folderTitle": "Hooks des espaces de travail",
         "folderDescription": "Scripts exécutés dans ce dossier à la création ou à la suppression d'un espace de travail. Tous les espaces de travail partagent le dossier. Les scripts locaux sont stockés sur cette machine ; les scripts `orca.yaml` sont partagés avec votre équipe.",
@@ -24250,12 +24361,36 @@
         "folderArchiveFieldDescription": "S'exécute avant la suppression d'un espace de travail."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "Espace de travail de dossier",
+          "wholeFolderKept": "Dossier entier conservé",
+          "deleteTogether": "Les espaces de travail du dossier sont supprimés ensemble"
+        },
         "title": "Nettoyage des espaces de travail",
         "description": "Supprimez les espaces de travail dont vous n'avez plus besoin. Avant toute suppression, Orca vérifie à nouveau qu'il n'y a pas de travail non enregistré.",
         "unsupportedHost": "Cet hôte exécute une version d'Orca sans nettoyage automatique. Mettez-y Orca à jour pour utiliser ces paramètres.",
         "previewFailed": "Impossible de vérifier à quels espaces de travail correspond ce changement.",
         "pinFailed": "Impossible de conserver {{name}}.",
         "rules": {
+          "previewRuleAria": "Aperçu de la règle « {{rule}} »",
+          "workspaceCountWithSize_one": "1 espace de travail · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} espaces de travail · {{size}}",
+          "workspaceCountWithSize_many": "{{count}} espaces de travail · {{size}}",
+          "workspaceCount_one": "{{count}} espace de travail",
+          "workspaceCount_other": "{{count}} espaces de travail",
+          "workspaceCount_many": "{{count}} espaces de travail",
+          "matchingNowWithSize": "Correspondances actuelles : {{count}} · {{size}}",
+          "matchingNow": "Correspondances actuelles : {{count}}",
+          "workspaceCountWithSizeHide_one": "1 espace de travail · {{size}} · Masquer",
+          "workspaceCountWithSizeHide_other": "{{count}} espaces de travail · {{size}} · Masquer",
+          "workspaceCountWithSizeHide_many": "{{count}} espaces de travail · {{size}} · Masquer",
+          "workspaceCountHide_one": "{{count}} espace de travail · Masquer",
+          "workspaceCountHide_other": "{{count}} espaces de travail · Masquer",
+          "workspaceCountHide_many": "{{count}} espaces de travail · Masquer",
+          "previewMatches": "Voir les correspondances",
+          "previewEmpty": "Aucun espace de travail ne correspond actuellement à cette règle.",
+          "dryRunNote": "Simulation uniquement. Cette règle ne supprime rien tant que vous ne l’activez pas.",
+          "nextRunNote": "Suppression lors du prochain nettoyage.",
           "branchNote": "Les branches fusionnées sont supprimées avec leur espace de travail. Les branches non fusionnées sont conservées.",
           "recommended": "Recommandé",
           "inactiveDescription": "Aucune activité depuis {{count}} jours.",
@@ -24436,6 +24571,9 @@
           "turnOff": "Désactiver la protection"
         },
         "pinAndKeep": {
+          "keptWithFolder": "Conservé avec le dossier",
+          "pinned": "Épinglé",
+          "short": "Épingler et conserver",
           "description": "Les espaces de travail sélectionnés seront épinglés lorsque vous confirmerez. Les espaces de travail épinglés sont exclus du nettoyage automatique jusqu'à ce que vous les désépingliez.",
           "named": "Épingler et conserver {{name}}"
         },
@@ -24460,6 +24598,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "règles de nettoyage de {{name}}",
+          "paused": "Le nettoyage automatique est suspendu pour {{name}}.",
+          "followingGlobal": "Règles globales appliquées : {{rules}}.",
           "title": "Nettoyage des espaces de travail",
           "description": "Règles pour {{name}} uniquement. « Utiliser les règles globales » suit Paramètres / Nettoyage des espaces de travail.",
           "useGlobal": "Utiliser les règles globales",
@@ -24497,6 +24638,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "Historique des chats : {{size}}",
+          "orcaChatHistoryTooltip": "Espace utilisé par Orca sur {{host}} pour son historique des chats, y compris ceux des espaces de travail que vous avez encore.",
           "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
           "recommended": "Recommandé",
           "unsupported": "Mettez à jour Orca sur {{host}} pour y utiliser ce paramètre.",
@@ -24544,6 +24687,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "Impossible de charger les paramètres de cet hôte.",
         "updateHostToChange": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre.",
         "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}."
       },
@@ -25589,6 +25733,11 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "otherReposUnreadable": "Impossible de lire les autres dépôts de ce dossier de tâches : {{reason}}",
+      "statusReadFailed": "Impossible de lire les dépôts de ce dossier de tâches. Les actions Commit et Push restent indisponibles jusqu’à ce que l’actualisation réussisse.",
+      "updateHost": "Mettez Orca à jour sur {{host}} et sur l’ordinateur par lequel vous accédez à cet hôte pour voir ici tous les dépôts de ce dossier de tâches."
+    },
     "sectionAgentStarted": "Démarré dans {{value0}}",
     "actionSaveFailed": "Impossible d’enregistrer cette action. Réessayez dans les paramètres.",
     "unlinkedPr": {
@@ -26454,6 +26603,9 @@
     "failed": "Échec de l'ouverture du fichier."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité sous Windows lorsque l’historique est partagé. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex avec le compte sélectionné."
+    },
     "recentImages": {
       "pasted": "Image collée",
       "open": "Ouvrir l'aperçu",
@@ -26826,6 +26978,16 @@
       "reason": {
         "submodulesNoForce": "Cet espace de travail contient des sous-modules."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "Approuver le script d’archivage de {{repo}} ?",
+      "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
+      "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
+      "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez."
+    },
+    "archiveWarning": {
+      "orManualHowToRun": "Vous pouvez aussi exécuter manuellement le script d’archivage depuis le dépôt.",
+      "reviewAndApprove": "Examiner et approuver"
     }
   },
   "mediaPreview": {
@@ -26928,7 +27090,29 @@
     "moreActions": "Plus d'options de suppression forcée",
     "alwaysForceDeleteBranchesDescription": "S'applique aux branches conservées après les suppressions futures de l'espace de travail.",
     "alwaysForceDeleteBranches": "Toujours supprimer les branches conservées",
-    "moreBranchActions": "Plus d'options de suppression de branche"
+    "moreBranchActions": "Plus d'options de suppression de branche",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Impossible de supprimer {{count}} branche",
+      "batchNoneDeleted_other": "Aucune des {{count}} branches n’a pu être supprimée",
+      "batchNoneDeleted_many": "Aucune des {{count}} branches n’a pu être supprimée",
+      "moreCount_one": "+{{count}} de plus",
+      "moreCount_other": "+{{count}} de plus",
+      "moreCount_many": "+{{count}} de plus",
+      "notPending": "N’est plus en attente de suppression.",
+      "checkedOut": "Déjà extraite dans un autre worktree.",
+      "moved": "A changé depuis la suppression de l’espace de travail.",
+      "hostAmbiguous": "Correspond à plusieurs hôtes.",
+      "projectUnavailable": "Projet introuvable.",
+      "runtimeUnavailable": "Hôte indisponible.",
+      "folderWorkspace": "Les espaces de travail de type dossier n’ont pas de branches Git.",
+      "missingCommit": "Aucun commit enregistré pour la comparaison.",
+      "invalidName": "Nom de branche non valide.",
+      "singleTitle": "Impossible de supprimer « {{branch}} »",
+      "hostMultiplePending": "En attente de suppression sur plusieurs hôtes.",
+      "unknown": "Erreur inattendue.",
+      "details": "Détails",
+      "retry": "Réessayer"
+    }
   },
   "workspace": {
     "branchChoice": {
@@ -27229,7 +27413,7 @@
       "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
       "daemonProtocolDowngrade": "Cette version peut utiliser un service de terminal plus ancien que cette copie d'Orca : l'installer ici risque d'interrompre vos terminaux et chats ouverts. Pour l'utiliser quand même, fermez vos terminaux et chats, quittez Orca, puis installez-la manuellement depuis la page des versions.",
       "profileStateRollbackRequired": "Cette version est antérieure au stockage des profils dans SQLite. Quittez Orca et exécutez « {{command}} » avec la CLI actuelle pour chaque profil avant de l'installer manuellement.",
-      "channelUnsupportedPlatform": "Les versions du canal « {{channel}} » sont uniquement disponibles pour macOS et Windows.",
+      "channelUnsupportedPlatform": "Les versions du canal « {{channel}} » sont uniquement disponibles pour macOS, Windows et Linux.",
       "unsignedDevChannel": "Les versions du canal « {{channel}} » ne sont pas signées. La version signée actuelle installe uniquement les mises à jour signées par l’éditeur d’Orca. Téléchargez le programme d’installation depuis la page des versions et exécutez-le une fois. Les mises à jour fonctionneront ensuite normalement, y compris pour revenir au canal stable.",
       "linuxPackageMissing": "Le package téléchargé n'est plus dans le cache des mises à jour. Téléchargez à nouveau la mise à jour ou récupérez-la sur la page officielle des versions.",
       "linuxPackageNotRegular": "Le package téléchargé n'est plus un fichier valide dans le cache des mises à jour. Téléchargez à nouveau la mise à jour ou récupérez-la sur la page officielle des versions.",
@@ -31229,6 +31413,11 @@
       "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks."
     },
     "settingsView": {
+      "project": "Projet",
+      "boundProject": "Projet associé",
+      "boundProjectDetail": "Facultatif. Laissez vide pour conserver ce bot en tant que bot de dossier autonome.",
+      "standaloneBot": "Aucun (autonome)",
+      "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "pathCopied": "Chemin copié",
       "computerOnHostFoot": "Ses connecteurs, outils et fichiers se trouvent sur {{host}}. Les paramètres de tous les bots de {{host}} se trouvent dans Paramètres › Bots.",
       "computerFoot": "Ses connecteurs, outils et fichiers se trouvent sur cet ordinateur.",
@@ -31972,7 +32161,7 @@
         "why": "Slack n’accepte plus le jeton enregistré de cet espace de travail.",
         "submit": "Reconnecter",
         "about": "À propos des jetons Slack",
-        "kept": "Orca Cloud conserve le nouveau jeton chiffré, vos prochains bots ici ne demanderont donc qu’un clic.",
+        "kept": "Orca Cloud conserve le nouveau jeton chiffré afin que vos prochains bots puissent le réutiliser ici.",
         "mineMac": "Le jeton de ce Mac a expiré. Collez-en un nouveau.",
         "mine": "Le jeton de cet ordinateur a expiré. Collez-en un nouveau.",
         "paste": "Collez un nouveau jeton pour vous reconnecter.",
@@ -32515,6 +32704,11 @@
     "retry": "Réessayer"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "Vos chats enregistrés occupent {{size}}. Supprimez ceux des espaces de travail supprimés pour libérer de l’espace.",
+      "review": "Voir le réglage",
+      "title": "Libérer l’espace occupé par d’anciens chats"
+    },
     "hiddenTabs": {
       "title": "Économisez la mémoire des onglets inactifs",
       "description_one": "Vous avez {{count}} onglet que vous n'avez pas consulté depuis plus de {{hours}} heures. Activez l'Économiseur de mémoire pour libérer sa mémoire.",
@@ -32617,6 +32811,9 @@
       "wslUpdatesDeferred_other": "{{count}} mises à jour reportées",
       "wslUpdatesDeferred_many": "{{count}} mises à jour reportées",
       "wslUpdatesDeferredTooltip": "Ouvrez « Hôtes WSL » pour connaître la raison du report et effectuer les mises à jour."
+    },
+    "plugins": {
+      "unavailableOnPage": "Non disponible sur cette page"
     }
   },
   "workspaceCleanup": {
@@ -32625,9 +32822,10 @@
       "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
     }
   },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "Non disponible sur cette page"
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Ouvrir dans le navigateur Orca sur le côté",
+      "openMarkdownPreviewToSide": "Ouvrir l’aperçu Markdown sur le côté"
     }
   }
 }
