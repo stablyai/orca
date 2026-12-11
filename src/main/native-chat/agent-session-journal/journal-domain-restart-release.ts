@@ -195,9 +195,11 @@ export function releaseJournalDomainRestartHold(
     )
   }
   const boundary = journalQueueRestartBoundary(target.epoch, marks, floor)
-  const steers = boundary > 0 ? downgradeJournalDomainRestartSteers(db, target, boundary) : []
+  // Only before this restart's release: a steer after it is one the person sent again.
+  const unreleased = boundary > (marks.restartReleasedSequence ?? 0)
+  const steers = unreleased ? downgradeJournalDomainRestartSteers(db, target, boundary) : []
   let answer: JournalRestartRelease = { released: false }
-  if (boundary > (marks.restartReleasedSequence ?? 0)) {
+  if (unreleased) {
     const context = readJournalDomainQueuePauseContext(db, target, floor, [])
     const refusal = journalDomainRestartReleaseRefusal(db, target, context, savedAt, operation)
     answer = refusal === null ? { released: true } : { released: false, refusal }

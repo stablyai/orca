@@ -173,6 +173,18 @@ describe('the steer downgrade at a restart', () => {
     expect(release({ automatic: true })).toEqual({ released: false, refusal: 'editing' })
     expect(journalDomainQueueRow(db, target, 'sent-after')?.card.deliveryMode).toBe('steer')
   })
+
+  it('leaves an earlier card the person sent again after the release to steer', () => {
+    card('earlier', 1, 5)
+    reopen('restart')
+    expect(release({ automatic: true })).toEqual({ released: true })
+    // Send while the agent works: the card keeps its queuedAt and becomes a steer.
+    db.prepare(`UPDATE journal_queue_cards
+      SET payload_json=json_set(payload_json,'$.deliveryMode','steer') WHERE message_id='earlier'`).run()
+
+    expect(release({ onlyUnattended: true })).toEqual({ released: false })
+    expect(journalDomainQueueRow(db, target, 'earlier')?.card.deliveryMode).toBe('steer')
+  })
 })
 
 describe('queue-restart-release', () => {
