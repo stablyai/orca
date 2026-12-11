@@ -31,6 +31,8 @@ import {
 } from '../session-titles/session-title-file-reader'
 import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
 import { mergeOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { exitAfterParentGone } from './session-scanner-service-parent-exit'
+import { shutdownOnce } from './session-scanner-service-shutdown'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -219,10 +221,7 @@ function queueRequest(request: AiVaultServiceRequest): void {
   cacheLane = cacheLane.then(() => handleRequest(request))
 }
 
-async function shutdown(): Promise<void> {
-  if (shuttingDown) {
-    return
-  }
+const shutdown = shutdownOnce(async (): Promise<void> => {
   shuttingDown = true
   idleTrim.clear()
   for (const controller of controllers.values()) {
@@ -234,7 +233,7 @@ async function shutdown(): Promise<void> {
   if (process.connected) {
     process.disconnect?.()
   }
-}
+})
 
 process.on('message', (raw: AiVaultServiceParentMessage) => {
   if (raw?.type === 'init') {
@@ -313,4 +312,5 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
   }
 })
 
-process.on('disconnect', () => void shutdown())
+// Why: a killed or updated app no longer runs the host's kill timer, so shutdown alone can leave this child alive under launchd.
+process.on('disconnect', () => exitAfterParentGone({ shutdown }))
