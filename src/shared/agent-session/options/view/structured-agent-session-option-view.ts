@@ -16,6 +16,7 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { appliesConfiguredEffortUnpicked } from '../model-catalog/agent-model-catalog-ownership'
+import { ANTIGRAVITY_EFFORT_LEVELS } from '../catalog-providers/agent-session-option-catalog-antigravity'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -117,6 +118,36 @@ export function structuredAgentSessionShownSnapshot(
         }
       : entry
   )
+}
+
+const LEVELS: readonly string[] = ANTIGRAVITY_EFFORT_LEVELS
+
+/** agy keeps its level across a model switch, rounding down to one the new model offers (probed on
+ *  agy 1.5.28). An unstarted chat's model pick makes that level its own pick, so the level shown is
+ *  the one sent; undefined when its pick already applies or no level is known. */
+export function structuredAgentSessionCarriedEffort(
+  view: StructuredAgentSessionOptionState,
+  model: string
+): string | undefined {
+  if (!appliesConfiguredEffortUnpicked(view.record.agent) || !notStarted(view)) {
+    return undefined
+  }
+  const kind = structuredAgentSessionDescribedModel(view, model)?.options.find(
+    (option) => option.id === 'effort'
+  )?.kind
+  const offered = LEVELS.filter(
+    (entry) => kind?.type === 'select' && kind.choices.some((choice) => choice.value === entry)
+  )
+  const picked = view.record.values.effort?.value
+  const shown = structuredAgentSessionShownSnapshot(view).find((entry) => entry.id === 'effort')
+  const level = picked ?? (shown?.valueSource === 'default' ? shown.kind.currentValue : undefined)
+  if (typeof level !== 'string') {
+    return undefined
+  }
+  // The level itself where offered, else the nearest offered below it, else the lowest offered.
+  const below = offered.filter((entry) => LEVELS.indexOf(entry) <= LEVELS.indexOf(level))
+  const carried = below.at(-1) ?? offered[0]
+  return carried === picked ? undefined : carried
 }
 
 /** An older host's answer omits the start flag, so its chats count as started. */

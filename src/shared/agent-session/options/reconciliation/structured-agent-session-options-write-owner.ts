@@ -6,6 +6,7 @@ import type {
 } from '../../../native-chat/input/native-chat-session-options'
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
 import { canSetStructuredAgentSessionOption } from '../view/structured-agent-session-option-snapshot'
+import { structuredAgentSessionCarriedEffort } from '../view/structured-agent-session-option-view'
 import {
   structuredAgentSessionOptionPicks,
   type StructuredAgentSessionOptionState
@@ -29,7 +30,8 @@ type WriteContext = {
   hold?: (
     id: string,
     encoded: string,
-    view: StructuredAgentSessionOptionState
+    view: StructuredAgentSessionOptionState,
+    unremembered?: true
   ) => Promise<SelectionOutcome> | null
   /** `queued` is true when it sends picks taken before the chat attached. */
   flush: (isCurrent: () => boolean, queued?: boolean) => void
@@ -170,11 +172,24 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
           context.revalidate()
         }
       }
+      const carried =
+        id === 'model' ? structuredAgentSessionCarriedEffort(view, encoded) : undefined
       if (context.hold) {
         const held = context.hold(id, encoded, view)
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
+        // Held picks start the chat together, so its level holds with the model.
+        if (held && carried) {
+          void context.hold('effort', carried, view, true)
+        }
         return held !== null
+      }
+      // The level carried to the model applies once the model does, never remembered as a pick.
+      const pin = (outcome: SelectionOutcome) => {
+        if (carried && outcome.kind === 'accepted' && read().controller === controller) {
+          controller.issue('effort', carried, null)
+          read().flush(() => read().controller === controller)
+        }
       }
       const presents = context.capturePresentation?.()
       const pick = structuredAgentSessionOptionPicks(
@@ -199,11 +214,15 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       )
       context.flush(isCurrent)
       if (context.queues) {
-        void operation.result.then((outcome) => settled(outcome, presents?.() ?? true))
+        void operation.result.then((outcome) => {
+          settled(outcome, presents?.() ?? true)
+          pin(outcome)
+        })
         return operation.outcome?.kind !== 'refused'
       }
       const outcome = await operation.result
       settled(outcome, presents?.() ?? true)
+      pin(outcome)
       return outcome.kind !== 'refused'
     }
   }

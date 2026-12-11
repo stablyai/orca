@@ -128,8 +128,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       isCurrentContext,
       ...(!transportEnabled || fence === null
         ? {
-            hold: (id: string, encoded: string, view: typeof optionState) =>
-              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
+            hold: (id: string, encoded: string, view: typeof optionState, unremembered?: true) =>
+              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view, unremembered)
           }
         : {}),
       flush: () => {

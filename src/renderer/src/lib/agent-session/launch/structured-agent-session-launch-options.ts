@@ -92,7 +92,9 @@ export function holdStructuredAgentSessionLaunchOption(
   id: string,
   encoded: string,
   /** The picker's list, under which a model pick keeps only the held values the model offers. */
-  picker?: StructuredAgentSessionOptionState
+  picker?: StructuredAgentSessionOptionState,
+  /** The chat's own pick, never remembered as the person's preference. */
+  unremembered?: true
 ): Promise<SelectionOutcome> | null {
   const state = getStructuredLaunchStateBySessionId(sessionId)
   if (!state || state.cancelled || state.callers.outcome === 'published') {
@@ -109,7 +111,11 @@ export function holdStructuredAgentSessionLaunchOption(
         state.intent.params.resumeFrom !== undefined
       )[0]
     : undefined
-  const model = picker ? (pick?.modelId ?? null) : (state.selection.seed?.model ?? null)
+  const model = unremembered
+    ? null
+    : picker
+      ? (pick?.modelId ?? null)
+      : (state.selection.seed?.model ?? null)
   const operation = selectionController(state).issue(
     id,
     encoded,

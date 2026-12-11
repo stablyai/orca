@@ -29,8 +29,13 @@ const MODELS: AgentSessionOptionsResult['models'] = [
 ]
 
 /** The host's answer for a chat: its saved model, the level its resume cursor names once it ran
- *  (shown, not sent), and whether it has started. */
-function picker(model: string | undefined, ran: string | undefined, neverStarted: boolean) {
+ *  (shown, not sent), whether it has started, and a saved level. */
+function picker(
+  model: string | undefined,
+  ran: string | undefined,
+  neverStarted: boolean,
+  saved?: string
+) {
   const seed = getAgentSessionOptionCatalog('antigravity')!
   const state = applyStructuredAgentSessionOptions(
     createStructuredAgentSessionOptionState('antigravity', seed),
@@ -39,9 +44,12 @@ function picker(model: string | undefined, ran: string | undefined, neverStarted
       models: MODELS,
       current: {
         model: model ?? 'gemini-4-carbon',
-        ...(ran ? { effort: ran } : {}),
+        ...(ran || saved ? { effort: ran ?? saved } : {}),
         defaulted: [...(model ? [] : ['model' as const]), ...(ran ? ['effort' as const] : [])],
-        acceptedInputSources: model ? { model: 'saved' } : {}
+        acceptedInputSources: {
+          ...(model ? { model: 'saved' as const } : {}),
+          ...(saved ? { effort: 'saved' as const } : {})
+        }
       },
       sessionNeverStarted: neverStarted
     },
@@ -79,5 +87,5 @@ export const unpickedSettingsDefault = picker(undefined, undefined, true)
 /** An idle chat that picked Neon and ran at Medium resumes there. */
 export const restingAfterRun = picker('gemini-4-neon', 'medium', false)
 
-/** A picked model that has not started yet: agy chooses the level when it opens. */
-export const pickedNotStarted = picker('gemini-4-neon', undefined, true)
+/** An unstarted chat that picked Neon: the settings' Medium carries over and is pinned. */
+export const pickedNotStarted = picker('gemini-4-neon', undefined, true, 'medium')
