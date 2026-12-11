@@ -2455,7 +2455,12 @@
       "teamDisabled": "Computer Use is turned off by your team."
     },
     "browserUse": {
-      "teamDisabled": "Browser Use is turned off by your team."
+      "teamDisabled": "Browser Use is turned off by your team.",
+      "importIntoRepo": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile this repo's new tabs use.",
+      "importIntoWorkspace": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile this workspace's new tabs use.",
+      "importIntoNewTabs": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile new tabs use.",
+      "importIntoProfile": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}.",
+      "importProfileFailed": "Couldn't create {{profile}}. Try again."
     },
     "keepAwake": {
       "teamDisabled": "Keep computer awake is turned off by your team."
@@ -10456,7 +10461,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Manage profiles",
           "112f70adc4": "Last imported from {{value0}}",
-          "72d4815523": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into the default profile.",
           "af8c83ed61": "Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.",
           "68ea76eb71": "Install the Browser Use skill so agents can operate Orca's browser.",
           "96b91c6349": "Let coding agents drive this browser with your logins.",

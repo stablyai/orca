@@ -1492,7 +1492,12 @@
       "teamDisabled": "你的团队已关闭“计算机控制”"
     },
     "browserUse": {
-      "teamDisabled": "你的团队已关闭浏览器使用"
+      "teamDisabled": "你的团队已关闭浏览器使用",
+      "importIntoRepo": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即此仓库新标签页使用的配置文件",
+      "importIntoWorkspace": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即此工作区新标签页使用的配置文件",
+      "importIntoNewTabs": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即新标签页使用的配置文件",
+      "importIntoProfile": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}",
+      "importProfileFailed": "无法创建 {{profile}}，请重试"
     },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享",
@@ -9326,7 +9331,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "管理配置文件",
           "112f70adc4": "上次导入自 {{value0}}",
-          "72d4815523": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面，导入到默认配置文件中",
           "af8c83ed61": "从 Chrome、Edge 或其他浏览器导入 cookie，以便智能体可以重复使用你的登录信息",
           "68ea76eb71": "安装浏览器使用技能，以便智能体可以操作 Orca 的浏览器",
           "96b91c6349": "让编码智能体通过你的登录来驱动此浏览器",

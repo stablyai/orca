@@ -14,6 +14,8 @@ export const browserCookieImportApi = {
       sites?: string[]
     }
   ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
+  sessionListSourceSites: (args: { browserFamily: string; browserProfile?: string }) =>
+    ipcRenderer.invoke('browser:session:listSourceSites', args),
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & {
       browserFamily: string

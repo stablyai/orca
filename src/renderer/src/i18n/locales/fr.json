@@ -1856,7 +1856,12 @@
       "teamDisabled": "Computer Use est désactivé par votre équipe."
     },
     "browserUse": {
-      "teamDisabled": "Browser Use est désactivé par votre équipe."
+      "teamDisabled": "Browser Use est désactivé par votre équipe.",
+      "importIntoRepo": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}, le profil utilisé par les nouveaux onglets de ce dépôt.",
+      "importIntoWorkspace": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}, le profil utilisé par les nouveaux onglets de cet espace de travail.",
+      "importIntoNewTabs": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}, le profil utilisé par les nouveaux onglets.",
+      "importIntoProfile": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans {{profile}}.",
+      "importProfileFailed": "Impossible de créer {{profile}}. Réessayez."
     },
     "keepAwake": {
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
@@ -10044,7 +10049,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Gérer les profils",
           "112f70adc4": "Dernier import depuis {{value0}}",
-          "72d4815523": "Importez vos connexions existantes dans Orca pour que les agents accèdent aux pages authentifiées. Importe dans le profil par défaut.",
           "af8c83ed61": "Importez les cookies depuis Chrome, Edge ou d'autres navigateurs pour que les agents réutilisent vos connexions.",
           "68ea76eb71": "Installez la skill Browser Use pour que les agents pilotent le navigateur d'Orca.",
           "96b91c6349": "Permettez aux agents de code de piloter ce navigateur avec vos connexions.",

@@ -147,6 +147,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserCloseServerPagesOfMissingProfiles',
   'browserProfileDetectBrowsers',
   'browserProfileImportFromBrowser',
+  'browserProfileListSourceSites',
   'browserProfileClearGoogleCookies',
   'browserProfileClearDefaultCookies',
   'browserProfileClearCookies',

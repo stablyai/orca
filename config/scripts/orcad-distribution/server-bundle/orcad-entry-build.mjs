@@ -57,6 +57,8 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
   googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  cookieSourceSites:
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts',
   rexLaunch: 'src/main/providers/rex-pty/rex-launch-worker-entry.ts',
   rexSnapshot: 'src/main/providers/rex-pty/rex-snapshot-worker-entry.ts'
 }

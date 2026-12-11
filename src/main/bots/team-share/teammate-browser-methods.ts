@@ -143,6 +143,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.profileImportFromBrowser',
     'browser.profileImportSitesFromBrowser',
     'browser.profileList',
+    'browser.profileListSourceSites',
     'browser.screencast.reclaimForDesktop'
   ]
 } as const satisfies Record<string, readonly `browser.${string}`[]>

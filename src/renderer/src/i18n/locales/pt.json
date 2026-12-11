@@ -3321,7 +3321,12 @@
       "teamDisabled": "O Uso do Computador foi desativado pela sua equipe."
     },
     "browserUse": {
-      "teamDisabled": "O Uso do Navegador por Agente foi desativado pela sua equipe."
+      "teamDisabled": "O Uso do Navegador por Agente foi desativado pela sua equipe.",
+      "importIntoRepo": "Traga seus logins existentes para o Orca para que os agentes possam acessar páginas autenticadas. Importa para {{profile}}, o perfil que as novas abas deste repositório usam.",
+      "importIntoWorkspace": "Traga seus logins existentes para o Orca para que os agentes possam acessar páginas autenticadas. Importa para {{profile}}, o perfil que as novas abas deste espaço de trabalho usam.",
+      "importIntoNewTabs": "Traga seus logins existentes para o Orca para que os agentes possam acessar páginas autenticadas. Importa para {{profile}}, o perfil que as novas abas usam.",
+      "importIntoProfile": "Traga seus logins existentes para o Orca para que os agentes possam acessar páginas autenticadas. Importa para {{profile}}.",
+      "importProfileFailed": "Não foi possível criar {{profile}}. Tente novamente."
     },
     "keepAwake": {
       "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
@@ -9609,7 +9614,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Gerenciar perfis",
           "112f70adc4": "Última importação de {{value0}}",
-          "72d4815523": "Traga seus logins existentes para o Orca para que os agentes possam acessar páginas autenticadas. Importa para o perfil padrão.",
           "af8c83ed61": "Importe cookies do Chrome, Edge ou outros navegadores para que os agentes possam reutilizar seus logins.",
           "68ea76eb71": "Instale a skill Browser Use para que os agentes possam operar o navegador do Orca.",
           "96b91c6349": "Permita que agentes de código controlem este navegador com seus logins.",

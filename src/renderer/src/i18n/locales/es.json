@@ -1358,7 +1358,12 @@
       "teamDisabled": "Tu equipo desactivó Computer Use."
     },
     "browserUse": {
-      "teamDisabled": "Tu equipo desactivó Browser Use."
+      "teamDisabled": "Tu equipo desactivó Browser Use.",
+      "importIntoRepo": "Trae tus inicios de sesión existentes a Orca para que los agentes puedan acceder a páginas autenticadas. Importa a {{profile}}, el perfil que usan las pestañas nuevas de este repositorio.",
+      "importIntoWorkspace": "Trae tus inicios de sesión existentes a Orca para que los agentes puedan acceder a páginas autenticadas. Importa a {{profile}}, el perfil que usan las pestañas nuevas de este espacio de trabajo.",
+      "importIntoNewTabs": "Trae tus inicios de sesión existentes a Orca para que los agentes puedan acceder a páginas autenticadas. Importa a {{profile}}, el perfil que usan las pestañas nuevas.",
+      "importIntoProfile": "Trae tus inicios de sesión existentes a Orca para que los agentes puedan acceder a páginas autenticadas. Importa a {{profile}}.",
+      "importProfileFailed": "No se pudo crear {{profile}}. Inténtalo de nuevo."
     },
     "keepAwake": {
       "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
@@ -9546,7 +9551,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Gestionar perfiles",
           "112f70adc4": "Última importación desde {{value0}}",
-          "72d4815523": "Trae tus inicios de sesión existentes a Orca para que los agentes puedan acceder a páginas autenticadas. Importa al perfil predeterminado.",
           "af8c83ed61": "Importa cookies de Chrome, Edge u otros navegadores para que los agentes puedan reutilizar tus inicios de sesión.",
           "68ea76eb71": "Instala el skill Browser Use para que los agents puedan operar el navegador de Orca.",
           "96b91c6349": "Deja que los agentes de programación controlen este navegador con tus inicios de sesión.",
