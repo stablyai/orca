@@ -201,7 +201,11 @@ export const BOT_LARK_METHODS = [
             larkApps: (saved.larkApps ?? []).filter((entry) => entry.appId !== appId),
             members: saved.members.filter((m) => !(m.source === 'lark' && m.workspaceId === appId))
           }))
-          .catch(() => undefined)
+          .catch((error: unknown) => {
+            if (!(error instanceof Error && error.message === 'bot_not_found')) {
+              throw error
+            }
+          })
         return ok(undefined)
       })
   }),

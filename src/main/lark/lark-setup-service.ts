@@ -114,7 +114,9 @@ export async function pollLarkQrSession(
       ownerName: completed.ownerName,
       tenantName: completed.tenantName
     })
-    qrSessions.delete(sessionId)
+    if (res.status !== 'auth_error') {
+      qrSessions.delete(sessionId)
+    }
     return res.status === 'auth_error'
       ? { ok: true, value: { status: 'error', error: res.error } }
       : {
@@ -212,8 +214,11 @@ export async function saveAndConnectLarkApp(
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
+  const existingOwner = (await host.credentialStore.getApp(input.appId))?.ownerOpenId
   const ownerOpenId =
-    input.ownerOpenId ?? (await client.getApplicationCreator(input.appId))?.creatorId
+    input.ownerOpenId ??
+    existingOwner ??
+    (await client.getApplicationCreator(input.appId))?.creatorId
   const [tenantName, ownerName] = await Promise.all([
     input.tenantName ? Promise.resolve(input.tenantName) : fetchTenantName(client),
     input.ownerName

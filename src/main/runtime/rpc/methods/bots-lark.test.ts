@@ -117,6 +117,7 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   it('returns BOT_LARK_OFF for all 10 methods when the switch is off', async () => {
+    process.env.ORCA_TEST_LARK_CONNECTOR = '0'
     const sampleParams: Record<string, unknown> = {
       'bots.lark.state': null,
       'bots.lark.startQr': { botId: 'bot-scout', region: 'feishu' },
@@ -373,5 +374,19 @@ describe('BOT_LARK_METHODS', () => {
     expect(bots[0]?.members).toEqual([
       { source: 'lark', id: 'ou_priya', workspaceId: APP_ID_QR, label: 'Priya Nair' }
     ])
+  })
+
+  it('reports a failed bot-record cleanup on disconnect but tolerates a missing bot', async () => {
+    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+    await host.start()
+    const update = vi.spyOn(ctx.runtime.bots, 'update')
+    update.mockRejectedValueOnce(new Error('disk_busy'))
+    await expect(
+      callMethod('bots.lark.disconnect', { botId: 'bot-scout', appId: APP_ID_QR }, ctx)
+    ).rejects.toThrow('disk_busy')
+    update.mockRejectedValueOnce(new Error('bot_not_found'))
+    expect(
+      await callMethod('bots.lark.disconnect', { botId: 'bot-scout', appId: APP_ID_QR }, ctx)
+    ).toEqual({ ok: true, value: undefined })
   })
 })
