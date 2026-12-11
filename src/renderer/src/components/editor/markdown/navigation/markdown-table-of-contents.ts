@@ -42,26 +42,50 @@ type MarkdownAstNode = {
   alt?: string | null
   children?: MarkdownAstNode[]
   depth?: number
+  identifier?: string
   type?: string
   value?: string
 }
 
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
-// line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
-function markdownAstNodeToText(node: MarkdownAstNode): string {
+// line breaks become spaces as mdast-util-to-hast renders them, and — when the caller resolves
+// them — a rendered footnote reference contributes its reference number. Kept local to avoid the dependency.
+function markdownAstNodeToText(
+  node: MarkdownAstNode,
+  footnoteNumberOf?: (identifier: string) => string
+): string {
   if (typeof node.value === 'string') {
     return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map(markdownAstNodeToText).join('')
+  if (node.type === 'footnoteReference' && typeof node.identifier === 'string') {
+    return footnoteNumberOf?.(node.identifier) ?? ''
+  }
+  return (node.children ?? [])
+    .map((child) => markdownAstNodeToText(child, footnoteNumberOf))
+    .join('')
 }
 
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
   const slugger = new MarkdownHeadingSlugger()
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
+
+  // Rendered footnote references repeat their first-appearance number, so the TOC slugs what rehype-slug slugs.
+  const footnoteNumbers = new Map<string, string>()
+  let nextFootnoteNumber = 1
+  const footnoteNumberOf = (identifier: string): string => {
+    const assigned = footnoteNumbers.get(identifier)
+    if (assigned) {
+      return assigned
+    }
+    const number = String(nextFootnoteNumber)
+    nextFootnoteNumber += 1
+    footnoteNumbers.set(identifier, number)
+    return number
+  }
 
   // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
   const tree = unified()
@@ -73,13 +97,16 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
 
   function visit(node: MarkdownAstNode): void {
     if (node.type === 'heading' && typeof node.depth === 'number') {
-      // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
-      const text = markdownAstNodeToText(node)
-      const id = slugger.slug(text)
-      const title = normalizeMarkdownTocTitle(text)
+      // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included; a
+      // rendered footnote reference is part of that text, while the label stays without it.
+      const slugText = markdownAstNodeToText(node, footnoteNumberOf)
+      const id = slugger.slug(slugText)
+      const title = normalizeMarkdownTocTitle(markdownAstNodeToText(node))
       if (title && isMarkdownTocLevel(node.depth)) {
         appendTocItem(stack, { children: [], id, level: node.depth, title })
       }
+    } else if (node.type === 'footnoteReference' && typeof node.identifier === 'string') {
+      footnoteNumberOf(node.identifier)
     }
     for (const child of node.children ?? []) {
       visit(child)

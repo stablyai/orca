@@ -13,9 +13,24 @@ it.each([
     ['build-status', 'build--status']
   ],
   ['counts h6 headings toward duplicate suffixes', '## A\n\n###### A\n\n## A', ['a', 'a-2']],
-  ['turns code span newlines into spaces', 'x `a\nb` y\n===', ['x-a-b-y']]
+  ['turns code span newlines into spaces', 'x `a\nb` y\n===', ['x-a-b-y']],
+  [
+    'mirrors the rendered footnote reference number in the id',
+    '## Setup[^note]\n\nFirst.\n\n## Setup\n\nSecond.\n\n[^note]: Reference text.',
+    ['setup1', 'setup']
+  ],
+  [
+    'numbers footnote references by first appearance across the document',
+    'Intro[^a] and other[^b].\n\nRepeat[^a].\n\n## H[^b] and [^a]\n\nBody.\n\n[^a]: A.\n[^b]: B.',
+    ['h2-and-1']
+  ]
 ])('%s', (_behavior, markdown, expectedIds) => {
   expect(tocIds(buildMarkdownTableOfContents(markdown))).toEqual(expectedIds)
+})
+
+it('labels a footnote heading without the rendered reference number', () => {
+  const [entry] = buildMarkdownTableOfContents('## Setup[^note]\n\nBody.\n\n[^note]: Text.')
+  expect(entry?.title).toBe('Setup')
 })
 
 it('keeps TOML front matter comments out of the preview headings and slugs', () => {
