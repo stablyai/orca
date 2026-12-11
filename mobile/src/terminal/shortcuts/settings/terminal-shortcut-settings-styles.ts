@@ -1,4 +1,4 @@
-import { spacing, typography } from '../../../theme/mobile-theme'
+import { feedback, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../../../components/list/ListGroup'
 
@@ -12,6 +12,17 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.md,
     paddingLeft: LIST_ROW_PADDING
+  },
+  editTarget: {
+    flex: 1,
+    height: '100%',
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md
+  },
+  editTargetPressed: {
+    opacity: feedback.pressedOpacity
   },
   rowContent: {
     flex: 1,

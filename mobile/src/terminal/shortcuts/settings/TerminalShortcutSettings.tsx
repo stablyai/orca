@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AppState, Text, View, type AppStateStatus } from 'react-native'
+import { AppState, Pressable, Text, View, type AppStateStatus } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { CircleMinus, Trash2 } from 'lucide-react-native'
 import { useDirectionPadAvailable } from '../../../layout/use-shell-side-rail'
@@ -59,6 +59,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
     adoptStored: adoptStoredCustomKeys
   } = useSerializedStoredState<CustomKey[]>([], loadCustomKeys, saveCustomKeys)
   const [showCustomKeyModal, setShowCustomKeyModal] = useState(false)
+  const [editingCustomKey, setEditingCustomKey] = useState<CustomKey | null>(null)
   const [addPickerOpen, setAddPickerOpen] = useState(false)
   // A new key's sheet waits for the picker to finish closing: iOS presents one sheet at a time.
   const [newKeyAfterPicker, setNewKeyAfterPicker] = useState(false)
@@ -175,6 +176,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
   const addKey = (value: string) => {
     setAddPickerOpen(false)
     if (value === NEW_KEY) {
+      setEditingCustomKey(null)
       setNewKeyAfterPicker(true)
     } else if (value.startsWith('builtin:')) {
       const id = value.slice('builtin:'.length)
@@ -266,9 +268,14 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
             key="add"
             title={t('components.terminalShortcutSettings.addKey', 'Add a key')}
             accent
-            onPress={() =>
-              addOptions.length > 1 ? setAddPickerOpen(true) : setShowCustomKeyModal(true)
-            }
+            onPress={() => {
+              setEditingCustomKey(null)
+              if (addOptions.length > 1) {
+                setAddPickerOpen(true)
+              } else {
+                setShowCustomKeyModal(true)
+              }
+            }}
           />
         )}
       </SettingsSection>
@@ -405,7 +412,11 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
       />
       <CustomKeyModal
         visible={showCustomKeyModal}
-        onClose={() => setShowCustomKeyModal(false)}
+        editingKey={editingCustomKey}
+        onClose={() => {
+          setShowCustomKeyModal(false)
+          setEditingCustomKey(null)
+        }}
         onKeysChanged={adoptStoredCustomKeys}
       />
     </>
