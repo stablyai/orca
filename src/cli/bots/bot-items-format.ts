@@ -22,6 +22,7 @@ export type BotItemWriteView = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  replayed?: boolean
   advice?: { codes: string[]; tip: string }
 }
 
@@ -71,6 +72,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
       titleLine(item),
       chatWords(item),
+      ...(view.replayed ? ['already answered'] : []),
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]

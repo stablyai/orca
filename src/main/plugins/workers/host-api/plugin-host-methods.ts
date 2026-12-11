@@ -196,6 +196,10 @@ function summarizeParams(method: string, params: unknown): string {
         .join(',')}`
     case 'automation.delete':
       return `automation=${String(record.automationId)}`
+    case 'bots.answerItem': {
+      const replies = Array.isArray(record.replies) ? record.replies.length : 0
+      return `bot=${String(record.bot)} item=${String(record.item)} question=${String(record.questionEventId)} replies=${replies} textChars=${textLength(record.text)}`
+    }
     case 'notifications.show': {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`

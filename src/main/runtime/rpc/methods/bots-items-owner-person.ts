@@ -15,7 +15,7 @@ import { ownerOnly } from './bots-caller-gates'
 
 const REFUSAL = 'Only your owner changes items this way, in Orca.'
 
-function pairedPersonOf(context: RpcContext): BotChatPerson | null {
+export function pairedPersonOf(context: RpcContext): BotChatPerson | null {
   const { caller } = context
   if (caller?.kind !== 'paired-device' || isOwnersView(context.callerScope)) {
     return null

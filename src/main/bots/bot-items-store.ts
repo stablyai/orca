@@ -18,8 +18,15 @@ import { agentSessionAttachmentReferences } from '../native-chat/agent-session-a
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import type { BotItemListQuery } from './bot-items-reads'
+import type { BotItemOwnerActor } from './bot-items-input'
+import {
+  runOwnerAnswer,
+  type BotItemOwnerAnswerInput,
+  type BotItemOwnerAnswerOutcome
+} from './bot-item-owner-answer'
 
 export { BotItemError }
+export type { BotItemOwnerAnswerInput, BotItemOwnerAnswerOutcome } from './bot-item-owner-answer'
 
 const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND json_extract(actor, '$.kind') = 'owner'
@@ -64,6 +71,32 @@ export class BotItemsStore extends BotItemsOwner {
     people: Pick<BotItemListQuery, 'actsForAccounts'> = { actsForAccounts: null }
   ) {
     return this.needsYouCounts.read(botIds, now, legacyDays, people)
+  }
+
+  /** Answer an open Needs you question as the owner with strict status/question guards and
+   *  client-supplied idempotency checking. Writes the exact same events and mail as the Items UI. */
+  ownerAnswer(
+    uid: string,
+    input: BotItemOwnerAnswerInput,
+    actor: BotItemOwnerActor,
+    now = Date.now()
+  ): BotItemOwnerAnswerOutcome {
+    return this.transaction(() =>
+      runOwnerAnswer(
+        {
+          db: this.db,
+          requireItem: (id) => this.requireItem(id),
+          endSnooze: (id, by, at) => this.endSnooze(id, by, at),
+          writeStatus: (id, status, q, by, at) => this.writeStatus(id, status, q, by, at),
+          appendEvent: (id, kind, by, data, mail, at) =>
+            this.appendEvent(id, kind, by, data, mail, at)
+        },
+        uid,
+        input,
+        actor,
+        now
+      )
+    )
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

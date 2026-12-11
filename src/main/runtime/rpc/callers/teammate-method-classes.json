@@ -789,6 +789,7 @@
     "bots.items.done",
     "bots.items.link",
     "bots.items.list",
+    "bots.items.owner.answer",
     "bots.items.reassign",
     "bots.items.set",
     "bots.items.show",

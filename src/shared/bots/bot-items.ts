@@ -41,6 +41,7 @@ export const BOT_ITEM_ERROR_CODES = [
   'items_unavailable',
   'item_changed',
   'item_has_open_work',
+  'request_mismatch',
   // From hosts that recorded answers (v1.4.265); this host no longer refuses with it.
   'question_closed'
 ] as const
