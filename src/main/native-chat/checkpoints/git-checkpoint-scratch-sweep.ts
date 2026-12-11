@@ -1,72 +1,48 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, rm, type Stats } from 'node:fs/promises'
 import path from 'node:path'
 
 /** Safely exceeds every checkpoint capture/restore timeout so in-flight runs are never disturbed. */
 const STALE_CHECKPOINT_SCRATCH_AGE_MS = 10 * 60_000
 const SCRATCH_SWEEP_INTERVAL_MS = 10 * 60_000
-const MAX_SWEEP_ROOTS = 64
 
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const CAPTURE_SCRATCH_FILE_RE = new RegExp(
-  `^orca-checkpoint-index-(${UUID_PATTERN})(?:\\.lock|\\.keep)?$`,
-  'i'
+  `^orca-checkpoint-index-(${UUID_PATTERN})(?:\\.lock|\\.keep)?$`
 )
 const RESTORE_SCRATCH_FILE_RE = new RegExp(
-  `^orca-restore-(?:(?:index|attrs)-(${UUID_PATTERN})(?:\\.lock)?|(?:core-attrs|ckpt-core-attrs)-(${UUID_PATTERN}))$`,
-  'i'
+  `^orca-restore-(?:(?:index|attrs)-(${UUID_PATTERN})(?:\\.lock)?|(?:core-attrs|ckpt-core-attrs)-(${UUID_PATTERN}))$`
 )
 const PRIVATE_OBJDIR_PREFIX = 'tmp_objdir-orca-checkpoint-'
 
 const lastSweepByRoot = new Map<string, number>()
 const activeScratchTokens = new Set<string>()
 
-function noteRootSwept(root: string, now: number): void {
-  if (lastSweepByRoot.has(root)) {
-    lastSweepByRoot.delete(root)
-  } else if (lastSweepByRoot.size >= MAX_SWEEP_ROOTS) {
-    const oldest = lastSweepByRoot.keys().next().value
-    if (oldest !== undefined) {
-      lastSweepByRoot.delete(oldest)
-    }
-  }
-  lastSweepByRoot.set(root, now)
-}
-
 /** Register an in-flight capture/restore scratch token so sibling sweeps in this process never delete its files. */
 export function trackActiveCheckpointScratchToken(token: string): () => void {
-  const normalized = token.toLowerCase()
-  activeScratchTokens.add(normalized)
+  activeScratchTokens.add(token)
   return () => {
-    activeScratchTokens.delete(normalized)
+    activeScratchTokens.delete(token)
   }
 }
 
 function extractScratchToken(name: string): string | null {
   const captureMatch = CAPTURE_SCRATCH_FILE_RE.exec(name)
   if (captureMatch?.[1]) {
-    return captureMatch[1].toLowerCase()
+    return captureMatch[1]
   }
   const restoreMatch = RESTORE_SCRATCH_FILE_RE.exec(name)
-  const restoreToken = restoreMatch?.[1] ?? restoreMatch?.[2]
-  return restoreToken ? restoreToken.toLowerCase() : null
+  return restoreMatch?.[1] ?? restoreMatch?.[2] ?? null
 }
 
 function isOrcaCheckpointPrivateObjdirName(name: string): boolean {
   return name.startsWith(PRIVATE_OBJDIR_PREFIX) && name.length > PRIVATE_OBJDIR_PREFIX.length
 }
 
-/** Use the newest of mtime, ctime, and birthtime so a freshly seeded index whose mtime was backdated
- *  to match `.git/index` (racy-git preservation) is never mistaken for a stale orphan across processes. */
-function latestEntryTimestampMs(info: {
-  mtimeMs: number
-  ctimeMs: number
-  birthtimeMs: number
-}): number {
-  return Math.max(
-    info.mtimeMs,
-    Number.isFinite(info.ctimeMs) ? info.ctimeMs : 0,
-    Number.isFinite(info.birthtimeMs) ? info.birthtimeMs : 0
+// ctime/birthtime count too: the seed backdates the scratch index mtime and a claim renames an old cached index.
+function isStale(info: Stats, now: number): boolean {
+  return (
+    now - Math.max(info.mtimeMs, info.ctimeMs, info.birthtimeMs) >= STALE_CHECKPOINT_SCRATCH_AGE_MS
   )
 }
 
@@ -80,7 +56,7 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
   if (last !== undefined && now - last < SCRATCH_SWEEP_INTERVAL_MS) {
     return
   }
-  noteRootSwept(rootKey, now)
+  lastSweepByRoot.set(rootKey, now)
 
   const rootEntries = await readdir(gitCommonDir).catch((): string[] => [])
   await Promise.all(
@@ -91,17 +67,8 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
       }
       const entryPath = path.join(gitCommonDir, entry)
       const info = await lstat(entryPath).catch(() => null)
-      if (!info?.isFile() || now - latestEntryTimestampMs(info) < STALE_CHECKPOINT_SCRATCH_AGE_MS) {
-        return
-      }
-      // Recheck active tokens after awaiting lstat in case a sibling claimed or registered meanwhile.
-      if (activeScratchTokens.has(token)) {
-        return
-      }
-      try {
-        await rm(entryPath, { force: true })
-      } catch {
-        // A hung child (e.g. pending Windows filter-driver I/O) may still hold the handle.
+      if (info?.isFile() && isStale(info, now)) {
+        await rm(entryPath, { force: true }).catch(() => {})
       }
     })
   )
@@ -115,16 +82,8 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
       }
       const entryPath = path.join(objectsDir, entry)
       const info = await lstat(entryPath).catch(() => null)
-      if (
-        !info?.isDirectory() ||
-        now - latestEntryTimestampMs(info) < STALE_CHECKPOINT_SCRATCH_AGE_MS
-      ) {
-        return
-      }
-      try {
-        await rm(entryPath, { recursive: true, force: true })
-      } catch {
-        // Non-fatal: retry on a future sweep once handles release.
+      if (info?.isDirectory() && isStale(info, now)) {
+        await rm(entryPath, { recursive: true, force: true }).catch(() => {})
       }
     })
   )
@@ -142,7 +101,7 @@ export async function allocateCaptureScratch(gitCommonDir: string): Promise<{
 }> {
   const token = randomUUID()
   const releaseToken = trackActiveCheckpointScratchToken(token)
-  await sweepStaleCheckpointScratch(gitCommonDir).catch(() => {})
+  void sweepStaleCheckpointScratch(gitCommonDir)
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
   const sharedObjects = path.join(gitCommonDir, 'objects')
@@ -161,16 +120,13 @@ export async function allocateCaptureScratch(gitCommonDir: string): Promise<{
     privateObjects,
     privateLfs,
     cleanup: async () => {
-      try {
-        await Promise.all([
-          rm(tempIndexPath, { force: true }).catch(() => {}),
-          rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {}),
-          rm(keptIndexPath, { force: true }).catch(() => {}),
-          rm(privateObjects, { recursive: true, force: true }).catch(() => {})
-        ])
-      } finally {
-        releaseToken()
-      }
+      await Promise.all([
+        rm(tempIndexPath, { force: true }).catch(() => {}),
+        rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {}),
+        rm(keptIndexPath, { force: true }).catch(() => {}),
+        rm(privateObjects, { recursive: true, force: true }).catch(() => {})
+      ])
+      releaseToken()
     }
   }
 }

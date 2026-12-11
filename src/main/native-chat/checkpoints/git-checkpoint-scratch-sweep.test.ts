@@ -3,7 +3,10 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
+import {
+  sweepStaleCheckpointScratch,
+  trackActiveCheckpointScratchToken
+} from './git-checkpoint-scratch-sweep'
 
 const ELEVEN_MINUTES_MS = 11 * 60_000
 const tempDirs: string[] = []
@@ -47,12 +50,27 @@ describe('sweepStaleCheckpointScratch', () => {
 
     vi.setSystemTime(Date.now() + ELEVEN_MINUTES_MS)
     await sweepStaleCheckpointScratch(gitCommonDir)
-    expect([captureLock, restoreIndex, privateObjdir].map(existsSync)).toEqual([
+    expect([captureLock, restoreIndex, privateObjdir, userIndexLock].map(existsSync)).toEqual([
       false,
       false,
-      false
+      false,
+      true
     ])
-    expect(existsSync(userIndexLock)).toBe(true)
+  })
+
+  it('keeps aged files whose token is still active in this process', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const gitCommonDir = await createGitCommonDir()
+    const token = '44444444-4444-4444-8444-444444444444'
+    const liveIndex = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
+    await writeFile(liveIndex, '')
+    const releaseToken = trackActiveCheckpointScratchToken(token)
+
+    vi.setSystemTime(Date.now() + ELEVEN_MINUTES_MS)
+    await sweepStaleCheckpointScratch(gitCommonDir)
+    releaseToken()
+
+    expect(existsSync(liveIndex)).toBe(true)
   })
 
   it.skipIf(process.platform === 'win32')(

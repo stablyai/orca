@@ -151,10 +151,7 @@ async function captureOnce(
             env: commitEnv
           })
       if (!reused) {
-        await Promise.all([
-          rm(tempIndexPath, { force: true }).catch(() => {}),
-          rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {})
-        ])
+        await rm(tempIndexPath, { force: true }).catch(() => {})
         const readTreeArgs = sparseCheckout
           ? [
               ...CHECKPOINT_INDEX_CONFIG,

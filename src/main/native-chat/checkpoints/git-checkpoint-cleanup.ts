@@ -249,7 +249,7 @@ export async function deleteGitCheckpointRefs(
     if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0) {
       await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
     }
-    await sweepStaleCheckpointScratch(resolvedCommonDir).catch(() => {})
+    await sweepStaleCheckpointScratch(resolvedCommonDir)
   }
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return

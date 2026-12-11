@@ -169,17 +169,14 @@ export function createRestoreScratchPaths(
   const liveCoreAttrsPath = makePath('orca-restore-core-attrs')
   const checkpointCoreAttrsPath = makePath('orca-restore-ckpt-core-attrs')
   const cleanup = async () => {
-    try {
-      const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
-      const files = [
-        ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
-        host(liveCoreAttrsPath),
-        host(checkpointCoreAttrsPath)
-      ]
-      await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
-    } finally {
-      releaseToken?.()
-    }
+    const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
+    const files = [
+      ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
+      host(liveCoreAttrsPath),
+      host(checkpointCoreAttrsPath)
+    ]
+    await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
+    releaseToken?.()
   }
   return { tempIndex, liveAttrsIndex, liveCoreAttrsPath, checkpointCoreAttrsPath, cleanup }
 }
