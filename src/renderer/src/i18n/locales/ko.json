@@ -1331,7 +1331,12 @@
       "teamDisabled": "팀에서 컴퓨터 사용을 꺼 두었습니다."
     },
     "browserUse": {
-      "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다."
+      "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다.",
+      "importIntoRepo": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 이 저장소의 새 탭이 사용하는 프로필인 {{profile}}(으)로 가져옵니다.",
+      "importIntoWorkspace": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 이 워크스페이스의 새 탭이 사용하는 프로필인 {{profile}}(으)로 가져옵니다.",
+      "importIntoNewTabs": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 새 탭이 사용하는 프로필인 {{profile}}(으)로 가져옵니다.",
+      "importIntoProfile": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. {{profile}}(으)로 가져옵니다.",
+      "importProfileFailed": "{{profile}}을(를) 만들 수 없습니다. 다시 시도하세요."
     },
     "keepAwake": {
       "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
@@ -1725,8 +1730,8 @@
     "pairedServerAccess": {
       "thisServer": "이 서버",
       "sectionTitle": "다른 컴퓨터에서 온 메시지",
-      "tooltip": "허용된 컴퓨터의 에이전트는 여기 있는 봇에게 메시지와 요청을 보낼 수 있습니다.",
-      "switchLabel": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용",
+      "tooltip": "켜면 해당 컴퓨터의 에이전트가 확인 없이 여기 있는 봇에게 메시지를 보낼 수 있습니다. 끄면 Orca가 매번 묻습니다.",
+      "switchLabel": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 항상 허용",
       "updateServer": "{{server}}의 Orca를 업데이트하세요",
       "sharedAgent": "{{agent}} (공유됨)"
     },
@@ -5162,7 +5167,6 @@
             "74f6c16279": "뒤로"
           },
           "backgroundRemoval": {
-            "failed": "삭제되지 않은 워크스페이스: {{value0}}",
             "error": "워크스페이스 정리 실패",
             "skippedAncestor": "중첩된 워크스페이스를 제거할 수 없어 건너뛰었습니다.",
             "timedOut": "{{value0}} 제거가 예상보다 오래 걸리고 있습니다. 백그라운드에서 계속 실행됩니다.",
@@ -9321,7 +9325,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "프로필 관리",
           "112f70adc4": "{{value0}}에서 마지막으로 가져옴",
-          "72d4815523": "에이전트가 인증된 페이지에 접근할 수 있도록 기존 로그인을 Orca로 가져오세요. 기본 프로필로 가져옵니다.",
           "af8c83ed61": "에이전트가 로그인을 재사용할 수 있도록 Chrome, Edge 또는 기타 브라우저에서 쿠키를 가져옵니다.",
           "68ea76eb71": "에이전트가 Orca의 브라우저를 작동할 수 있도록 브라우저 사용 스킬을 설치하세요.",
           "96b91c6349": "코딩 에이전트가 로그인을 통해 이 브라우저를 구동하게 하세요.",
@@ -23279,15 +23282,17 @@
         "always": "{{server}}에서 오는 메시지 항상 허용",
         "deny": "거부",
         "once": "한 번 허용",
+        "alwaysAllow": "항상 허용",
         "thisServer": "이 서버",
         "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
-        "allow": "허용",
         "notNow": "나중에",
         "serverTitle": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
         "serverTitlePills": "<server>{{server}}</server>의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?"
       },
       "clientAsk": {
         "declined": "거절됨",
+        "delivered": "전달됨",
+        "notAnswered": "응답 없음",
         "notConnected": "연결되지 않았음",
         "pairedComputer": "페어링된 컴퓨터",
         "waitingForYou": "내 승인 대기 중",
@@ -24550,7 +24555,7 @@
         "protection": {
           "title": "보호",
           "keepIgnoredFiles": "무시된 파일이 있는 워크스페이스 유지",
-          "keepIgnoredFilesDescription": "봇 워크스페이스가 아닌 내 워크스페이스에 적용됩니다. .env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함되지 않습니다.",
+          "keepIgnoredFilesDescription": "이 보호 기능은 ‘완료된 봇 워크스페이스 삭제’ 규칙에 적용되지 않습니다. .env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함되지 않습니다.",
           "alwaysKeptLabel": "항상 유지",
           "alwaysKeptList": "고정한 워크스페이스, 실행 중인 에이전트 또는 터미널, 저장하지 않은 편집기 변경, 커밋하지 않은 변경, 푸시하지 않은 커밋."
         },
@@ -25615,7 +25620,10 @@
         "serverRepaired": "가져오는 동안 이 서버가 다시 페어링되었습니다. 다시 시도하세요.",
         "macFullDiskAccess": "macOS가 {{browser}} 쿠키 접근을 거부했습니다. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근에서 Orca에 접근을 허용한 후 Orca를 다시 시작하세요.",
         "sshHostDisconnected": "이 페이지는 더 이상 SSH 호스트를 통해 연결되어 있지 않습니다. 다시 연결한 후 다시 시도하세요.",
-        "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요."
+        "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
+        "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
+        "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요.",
+        "noRefreshSource": "이 프로필에 새로 고칠 브라우저 가져오기가 없습니다."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -25626,6 +25634,15 @@
       "sshPage": {
         "stored": "{{host}}용 브라우저에 저장했습니다.",
         "googleCookiesSkipped": "Google 쿠키는 가져오지 않았습니다. {{host}}을(를) 통해 탐색하는 페이지를 열고 Google에 로그인하세요."
+      },
+      "agentPrompt": {
+        "titleSingle": "에이전트가 {{site}} 로그인을 요청합니다",
+        "titleMany": "에이전트가 사이트 {{count}}개의 로그인을 요청합니다",
+        "importSingle": "{{source}}에서 {{site}} 쿠키를 이 프로필로 가져옵니다. 다른 사이트는 변경되지 않습니다.",
+        "importMany": "{{source}}에서 {{sites}} 쿠키를 이 프로필로 가져옵니다. 다른 사이트는 변경되지 않습니다.",
+        "refreshSingle": "{{source}}에서 이 프로필의 {{site}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
+        "refreshMany": "{{source}}에서 이 프로필의 {{sites}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
+        "deny": "허용 안 함"
       }
     },
     "passwords": {
@@ -25819,7 +25836,22 @@
         "warning": "가져옴 (경고 있음)",
         "error": "실패"
       },
-      "cookiesHost": "{{host}}(으)로 가져옴"
+      "cookiesHost": "{{host}}(으)로 가져옴",
+      "sites": {
+        "label": "사이트",
+        "all": "모든 사이트",
+        "chosen": "선택…",
+        "search": "{{browser}}에서 사이트 검색",
+        "searchLabel": "사이트 검색",
+        "loading": "사이트를 읽는 중…",
+        "empty": "{{browser}}에 쿠키가 있는 사이트가 없습니다",
+        "noMatches": "일치하는 사이트가 없습니다",
+        "ssoHint": "Google처럼 다른 사이트를 통해 로그인하는 사이트는 그 사이트도 필요합니다.",
+        "count_other": "사이트 {{count}}개를 선택했습니다.",
+        "truncated": "사이트 {{total}}개 중 {{shown}}개를 표시합니다. 더 찾으려면 검색하세요.",
+        "cap": "사이트는 최대 {{max}}개까지 선택할 수 있습니다.",
+        "cookieCount_other": "쿠키 {{count}}개"
+      }
     },
     "passkey": {
       "notice": {
@@ -25849,6 +25881,42 @@
     },
     "annotateTray": {
       "elementCount": "요소 {{count}}개"
+    },
+    "signInImport": {
+      "title": "{{browser}}에서 {{site}}에 로그인되어 있나요?",
+      "detail": "{{browser}}({{profile}})에서 {{site}} 쿠키를 가져와 여기서 그 로그인을 사용하세요. 다른 사이트는 그대로입니다.",
+      "never": "이 사이트는 묻지 않기",
+      "importing": "가져오는 중…",
+      "retry": "다시 시도",
+      "import": "{{browser}}에서 가져오기",
+      "notNow": "나중에",
+      "imported_other": "{{browser}}에서 {{site}} 쿠키 {{count}}개를 가져왔습니다",
+      "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
+      "settingLabel": "로그인 페이지에서 로그인 가져오기 제안",
+      "settingDescription": "로그인 페이지가 열리고 이 컴퓨터의 다른 브라우저에 해당 사이트의 더 최근 쿠키가 있으면 그 사이트만 가져오도록 제안합니다."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "가져온 쿠키를 새로고침하려면 이 서버의 Orca를 업데이트하세요."
+      },
+      "actionShort": "새로고침",
+      "menuItem": "{{source}}에서 새로고침",
+      "rowAllSites": "모든 사이트",
+      "rowSiteCount_other": "사이트 {{count}}개",
+      "justNow": "방금 전",
+      "rowRefreshed": "{{time}} 새로고침",
+      "rowImported": "{{time}} 가져옴",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "{{source}}에서 사이트 {{count}}개를 새로고침했습니다",
+        "keptChanged_other": "Orca에서 변경된 사이트 {{count}}개를 유지했습니다: {{sites}}",
+        "moreSites": "{{sites}} 외 {{count}}개",
+        "refreshTheseToo": "이 사이트도 새로고침",
+        "upToDate": "이미 최신 상태입니다",
+        "sourceMissingTitle": "{{source}}을(를) 찾을 수 없습니다",
+        "sourceMissingDescription": "새로고침할 소스를 선택하세요.",
+        "chooseSource": "소스 선택…"
+      }
     }
   },
   "runtimeRpc": {
@@ -33894,9 +33962,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "저장된 채팅이 {{size}}를 사용하고 있습니다. 공간을 확보하려면 삭제된 워크스페이스의 채팅을 삭제하세요.",
-      "review": "설정 확인",
-      "title": "오래된 채팅을 정리해 공간 확보"
+      "review": "설정 확인"
     },
     "hiddenTabs": {
       "title": "비활성 탭의 메모리 절약",
@@ -34068,8 +34134,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
-      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다"
     },
     "setup": {
       "matchesChanged": "일치하는 워크스페이스가 변경되었습니다. 업데이트된 목록을 검토한 후 다시 적용하세요.",

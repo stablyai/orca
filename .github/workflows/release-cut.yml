@@ -3309,7 +3309,7 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.create-release.result == 'success' &&
       needs.release-javascript.result == 'success'
-    # Keep every SignPath workflow job GitHub-hosted; separate release-mac-build allows Blacksmith outside Windows provenance.
+    # Keep release-mac-build isolated from SignPath's Windows signing workflow.
     runs-on: ubuntu-latest
     permissions:
       actions: write

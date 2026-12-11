@@ -30,7 +30,8 @@ import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remo
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
   FileWriteDiskPrecondition,
-  FileWriteResult
+  FileWriteResult,
+  LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import type {
   CreateVenvResult,
@@ -173,7 +174,7 @@ export type FilesystemApi = {
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ) => Promise<void>
+    ) => Promise<LocalFileRenameResult>
     copy: (
       args: {
         sourcePath: string

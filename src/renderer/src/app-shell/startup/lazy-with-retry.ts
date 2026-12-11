@@ -163,6 +163,7 @@ function isKnownDynamicImportFailure(error: unknown): boolean {
     /importing a module script failed/i,
     /failed to load module script/i,
     /loading chunk .+ failed/i,
+    /unable to preload css/i,
     /unexpected token/i,
     /unexpected end of (input|script|json)/i
   ].some((pattern) => pattern.test(error.message))

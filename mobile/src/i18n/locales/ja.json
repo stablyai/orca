@@ -376,7 +376,14 @@
       "openLinkAnonymous": "ブラウザ内のページがこの端末で別のアプリを開こうとしています。",
       "openLink": "リンクを開く",
       "username": "ユーザー名",
-      "password": "パスワード"
+      "password": "パスワード",
+      "cookieImportTitleSingle": "Agent が {{site}} のログイン情報を求めています",
+      "cookieImportTitleMany": "Agent が {{count}} 件のサイトのログイン情報を求めています",
+      "cookieImportDescription": "{{source}} から {{sites}} の Cookie をこのプロファイルにインポートします。他のサイトは変更されません。",
+      "cookieRefreshDescription": "{{source}} からこのプロファイルの {{sites}} の Cookie を更新します。他のサイトは変更されません。",
+      "dontAllow": "許可しない",
+      "import": "インポート",
+      "refresh": "更新"
     }
   },
   "chat": {
@@ -1409,12 +1416,12 @@
     "pairedServerAsk": {
       "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
       "once": "1 回だけ許可",
+      "alwaysAllow": "常に許可",
       "always": "{{server}} を常に許可",
       "deny": "拒否",
       "thisServer": "このサーバー",
       "onThisServer": "このサーバー",
       "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
-      "allow": "許可",
       "notNow": "今はしない"
     },
     "tidyUpOff": {
