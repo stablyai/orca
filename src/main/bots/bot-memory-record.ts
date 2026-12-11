@@ -6,6 +6,7 @@ import {
   applyBotMemoryChange,
   type BotMemoryChange,
   botMemoryChange,
+  type BotMemoryLine,
   botMemoryFactKeys,
   botMemoryLineKey,
   dropBotMemoryFact,
@@ -22,23 +23,47 @@ import {
 } from './bot-memory-history'
 
 const REWRITE_ATTEMPTS = 3
+/** Lines a bot's removals are remembered for; the oldest goes first. */
+const REMOVALS_KEPT = 256
 const NO_CHANGE: BotMemoryChange = { added: [], removed: [] }
 
 /** Null: not known yet, so a turn end takes everything in the file as new. `version` counts the
- *  record's changes; `writers` holds the last one each chat made ('' for any other writer). */
+ *  record's changes; `writers` holds the last one each chat made ('' for any other writer);
+ *  `removedAt` the version each line (see removalKey) was last taken out by a change. */
 type Recorded = {
   text: string | null
   settled: Promise<unknown>
   version: number
   writers: Map<string, number>
+  removedAt: Map<string, number>
 }
 
 const unknownRecord = (text: string | null): Recorded => ({
   text,
   settled: Promise.resolve(),
   version: 0,
-  writers: new Map()
+  writers: new Map(),
+  removedAt: new Map()
 })
+
+/** A line as written, spacing aside: a copy read before its removal holds it so, where a fact
+ *  written again since (dated anew, say) differs. */
+const removalKey = (line: string): string => line.replace(/\s+/g, ' ').trim()
+
+/** Notes `lines` as taken out at the version the running change makes. */
+function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemoryLine[]): void {
+  for (const { line } of lines) {
+    const key = removalKey(line)
+    removedAt.delete(key)
+    removedAt.set(key, version + 1)
+  }
+  for (const key of removedAt.keys()) {
+    if (removedAt.size <= REMOVALS_KEPT) {
+      break
+    }
+    removedAt.delete(key)
+  }
+}
 
 export type BotMemoryRecord = ReturnType<typeof createBotMemoryRecord>
 
@@ -123,8 +148,9 @@ export function createBotMemoryRecord(
               botMemoryChange(base, next),
               text === null ? NO_CHANGE : botMemoryChange(text, recorded)
             )
-            if (bots.get(botId) === owner) {
+            if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
+              noteRemoved(owner, made.removed)
             }
             return recorded
           }
@@ -160,6 +186,12 @@ export function createBotMemoryRecord(
       [...(bots.get(botId)?.writers ?? [])].some(
         ([writer, last]) => writer !== sessionId && last > version
       ),
+    /** Of `lines`, those a change took out after `version`: back only because a chat rewrote
+     *  the file from a copy it read before. */
+    removedSince: (botId: string, version: number, lines: readonly string[]): string[] => {
+      const removedAt = bots.get(botId)?.removedAt
+      return lines.filter((line) => (removedAt?.get(removalKey(line)) ?? 0) > version)
+    },
     after,
     change,
     noted,

@@ -8,7 +8,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { type BotMemoryChange, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
 import { botMemorySourcesOf } from '../../shared/bots/bot-memory-source'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
@@ -184,6 +184,9 @@ function bot(memory: string) {
         fact,
         sessionId ? { kind: 'bot', sessionId } : { kind: 'owner' }
       ),
+    /** A tidy-up or Settings edit: `change` from the record's queue. */
+    change: (author: 'tidy-up' | 'owner', change: BotMemoryChange) =>
+      record.change('bot-1', FOLDER, { kind: author }, () => change),
     onReplace: (run: () => void) => (beforeReplace = run),
     failReplaces: (count: number) => (failing = count)
   }
@@ -447,6 +450,54 @@ describe('two conversations writing one MEMORY.md', () => {
       '# Memory\n- 2026-11-06 reviews want two approvals\n- 2026-11-01 owner fact\n'
     )
     expect(await forget('releases go out Tuesdays')).toBe(false)
+  })
+
+  it('keeps a fact out that Forget took mid-turn when the turn rewrites the file from its earlier copy', async () => {
+    const { conversation, forget, read, write } = bot(
+      `# Memory\n${TUESDAY}\n- 2026-11-01 owner fact\n`
+    )
+    const chat = conversation('chat')
+    await chat.started()
+    const earlier = read()
+    expect(await forget('releases go out Tuesdays')).toBe(true)
+    write(`${earlier}- 2026-11-07 reviews want two approvals\n`)
+    await chat.ended(said('remember reviews want two approvals'), shellWrite)
+
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 owner fact\n- 2026-11-07 reviews want two approvals\n'
+    )
+  })
+
+  it('keeps a fact out that a tidy-up took mid-turn from a rewrite of the earlier copy', async () => {
+    const { change, conversation, read, write } = bot(
+      `# Memory\n${TUESDAY}\n- 2026-11-01 owner fact\n`
+    )
+    const chat = conversation('chat')
+    await chat.started()
+    const earlier = read()
+    await change('tidy-up', { added: [], removed: [{ line: TUESDAY, after: '# Memory' }] })
+    write(earlier)
+    await chat.ended(said('tidy'), shellWrite)
+
+    expect(read()).toBe('# Memory\n- 2026-11-01 owner fact\n')
+  })
+
+  it('keeps a fact Settings put back after a Forget, and one a later turn adds again', async () => {
+    const { change, conversation, forget, read, write } = bot(`# Memory\n${TUESDAY}\n`)
+    const chat = conversation('chat')
+    await chat.started()
+    const earlier = read()
+    expect(await forget('releases go out Tuesdays')).toBe(true)
+    await change('owner', { added: [{ line: TUESDAY, after: '# Memory' }], removed: [] })
+    write(earlier)
+    await chat.ended(said('hi'), shellWrite)
+    expect(read()).toBe(`# Memory\n${TUESDAY}\n`)
+
+    expect(await forget('releases go out Tuesdays')).toBe(true)
+    await chat.started()
+    write(`# Memory\n${TUESDAY}\n`)
+    await chat.ended(said('releases go out Tuesdays again'), edits(TUESDAY))
+    expect(read()).toContain(TUESDAY)
   })
 
   it('a Forget whose write keeps losing fails and leaves the fact recorded', async () => {
