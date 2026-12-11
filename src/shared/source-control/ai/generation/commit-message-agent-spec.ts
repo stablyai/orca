@@ -85,7 +85,7 @@ export type CommitMessageAgentSpec = {
     | {
         binary: string
         /** Listed over the CLI's app-server `model/list`; main owns the app-server arguments. */
-        listing: 'codex-app-server'
+        listing: 'codex-app-server' | 'trae-app-server'
       }
   models: CommitMessageModel[]
   defaultModelId: string

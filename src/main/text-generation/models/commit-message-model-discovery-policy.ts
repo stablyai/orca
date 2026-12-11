@@ -101,7 +101,9 @@ export function planModelDiscovery(
   }
   const args =
     'listing' in modelDiscovery
-      ? CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
+      ? modelDiscovery.listing === 'trae-app-server'
+        ? ['app-server', '--listen', 'stdio://']
+        : CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
       : spec.id === 'claude'
         ? buildClaudeModelListArgs(strictMcp, command.prefixArgs)
         : modelDiscovery.args

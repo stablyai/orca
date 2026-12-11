@@ -12,6 +12,9 @@ import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git
 
 /** Agents with no structured chat have no host model catalog, so they list models through their CLI. */
 export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
+  if (entry.agent === 'trae') {
+    return !isNativeChatAgent(entry.agent)
+  }
   return (
     !isNativeChatAgent(entry.agent) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
