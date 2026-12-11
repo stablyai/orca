@@ -7223,7 +7223,10 @@
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
             "refreshProvider": "Refresh {{provider}} usage",
-            "refreshing": "Refreshing…"
+            "refreshing": "Refreshing…",
+            "apiSpendTokens": "{{tokens}} tok",
+            "apiKeyEstimate": "API key · est.",
+            "apiSpendToday": "today {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7405,6 +7408,21 @@
             "granted": "Granted {{amount}}",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
+          },
+          "usageChipTitle": {
+            "apiSpendTokens": "tok",
+            "apiSpendTokensToday": "tok today",
+            "apiSpendToday": "today",
+            "apiSpendTokensText": "{{amount}} tok today",
+            "apiSpendText": "{{amount}} today",
+            "apiKey": "{{provider}} · API key",
+            "noUsageToday": "Today: no usage yet",
+            "tokens": "{{tokens}} tokens",
+            "todayHere": "Today on this machine: {{value}}",
+            "noListPrice": "Cost unknown: no list price for this model",
+            "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
+            "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
+            "listPrices": "Estimated at API list prices"
           }
         }
       },
@@ -10802,7 +10820,6 @@
           "2e3dd0bc29": "Device revoked",
           "711231348f": "Failed to copy pairing code",
           "e3c427e020": "Failed to generate QR code",
-          "cb9067c1c1": "WebSocket transport is not running",
           "d714614dbf": "Failed to refresh network interfaces",
           "ff865419dc": "After 30 minutes",
           "d4ba07d914": "After 5 minutes",
@@ -18185,7 +18202,6 @@
           "6a66e38943": "Failed to copy pairing code",
           "3c1f7168bb": "Pairing code copied",
           "4c8bd11c1a": "Failed to generate pairing code",
-          "b353e18de1": "WebSocket transport is not running",
           "4e1eb5d55c": "Failed to revoke device",
           "255372e6e8": "Device revoked",
           "diagnosticsCopied": "Diagnostics copied",
@@ -24412,7 +24428,7 @@
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
         "thisServer": "this server",
-        "updateHostToSwitchAgents": "Update Orca on {{host}} to switch agents",
+        "updateHostToSwitchAgents": "Switching needs a newer version on {{host}}",
         "hostOff": "{{host}} can't switch agents yet",
         "serverOff": "This server can't switch agents yet",
         "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now"
@@ -25929,6 +25945,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Keep open",
+        "badge": "Worker",
         "bannerRunning": "Closes {{minutes}} min after finishing",
         "bannerFinished": "Finished · closes in {{countdown}}",
         "bannerFinishedStatus": "Worker finished · closes soon",
@@ -26144,6 +26161,11 @@
     "paneResize": {
       "resizeSplit": "Resize split",
       "resizeSidebar": "Resize sidebar"
+    },
+    "mobile": {
+      "web": {
+        "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
+      }
     }
   },
   "dashboardPopout": {

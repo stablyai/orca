@@ -33,8 +33,25 @@ type MarkdownDelimiters = { ends: Int32Array; uriStops: Int32Array }
 type MarkdownValidation = { delimiters?: MarkdownDelimiters }
 type MarkdownReference = { end: number; titleStart?: number }
 
+function stripMarkdownTitle(target: string): string {
+  const close = target.at(-1)
+  const open = close === '"' ? '"' : close === "'" ? "'" : close === ')' ? '(' : null
+  if (open === null || escapedAt(target, target.length - 1)) {
+    return target
+  }
+  for (let index = target.length - 2; index >= 1; index--) {
+    const char = target[index]
+    if ((char === open || char === close) && !escapedAt(target, index)) {
+      return char === open && MARKDOWN_URL_STOP.test(target[index - 1])
+        ? target.slice(0, index).trimEnd()
+        : target
+    }
+  }
+  return target
+}
+
 function targetOf(raw: string): string {
-  const trimmed = raw.trim().replace(/\s+"[^"]*"$/, '')
+  const trimmed = stripMarkdownTitle(raw.trim())
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 

@@ -13,6 +13,7 @@ import type {
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
 import type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-catalog'
+import { ServerReadsInParts } from './server-reads-in-parts'
 import {
   describeRelayHost,
   relayHostFence,
@@ -56,6 +57,9 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // server only when its next read in the same epoch gets it too.
   private readonly structureRefusals = new Map<string, string>()
 
+  // A refused server is read again in a new epoch or on a phone's retry (tooLargeEpochs), not after a back-off.
+  readonly reads = new ServerReadsInParts(0)
+
   constructor(private readonly hosts: MobileDesktopRelayHosts) {}
 
   // Disconnects retain rows; prune only removed servers when syncing.
@@ -73,6 +77,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         }
       }
     }
+    this.reads.forgetAllBut(configured)
   }
 
   async refresh(
@@ -139,14 +144,20 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const epoch = serverRowsEpoch(await this.hosts.list(), host)
     let refusal: 'size' | 'structure' | undefined
     try {
-      const call = (method: 'worktree.ps', params: unknown) =>
-        this.hosts
-          .call(host, method, params, {
+      const read = this.reads.forServer(
+        host.environmentId,
+        (method, params, options) =>
+          this.hosts.call(host, method, params, {
             // Bound the transport too, so the next poll cannot join an indefinitely hung call.
             timeoutMs: SERVER_FETCH_TIMEOUT_MS,
-            expected: host.identity
-          })
-          .then(
+            expected: host.identity,
+            ...options
+          }),
+        SERVER_FETCH_TIMEOUT_MS
+      )
+      const call = Object.assign(
+        (method: 'worktree.ps', params: unknown) =>
+          read(method, params).then(
             // The server built its whole list and could not send it: over its reply size, or over
             // this reader's JSON limit.
             (response) => {
@@ -159,7 +170,9 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
               refusal ??= isJsonStructureLimitError(error) ? 'structure' : undefined
               throw error
             }
-          )
+          ),
+        { floor: read.floor }
+      )
       const fetched =
         mode === 'coarse'
           ? await fetchServerWorktreeSnapshot(

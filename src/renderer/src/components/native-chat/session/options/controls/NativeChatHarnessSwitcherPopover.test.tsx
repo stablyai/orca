@@ -355,9 +355,11 @@ it('adds zero host-status listeners while closed and updates all three unavailab
     const codexTab = screen.getByRole('tab', { name: 'Codex' })
     expect(codexTab.getAttribute('aria-disabled')).toBe('true')
     expect(codexTab.getAttribute('aria-description')).toBe(
-      'Update Orca on Build Box to switch agents'
+      'Switching needs a newer version on Build Box'
     )
-    expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
+    expect(screen.getByRole('status').textContent).toBe(
+      'Switching needs a newer version on Build Box'
+    )
   })
   expect(subscribeSpy).toHaveBeenCalledTimes(1)
   expect(getVersion).toHaveBeenCalledTimes(1)
@@ -460,9 +462,11 @@ it('keeps ready disabled stubs in the rail on an older remote host without surfa
   await waitFor(() => {
     expect(codexTab.getAttribute('aria-disabled')).toBe('true')
     expect(codexTab.getAttribute('aria-description')).toBe(
-      'Update Orca on Build Box to switch agents'
+      'Switching needs a newer version on Build Box'
     )
-    expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
+    expect(screen.getByRole('status').textContent).toBe(
+      'Switching needs a newer version on Build Box'
+    )
   })
   expect(screen.queryByRole('tab', { name: /Grok/ })).toBeNull()
 
