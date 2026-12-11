@@ -11367,7 +11367,7 @@
             "tray": {
               "tray": "トレイ",
               "system": "システムトレイ",
-              "minimize": "最小化",
+              "minimize": "最小化する",
               "close": "閉じる",
               "notification": "通知領域",
               "background": "バックグラウンド"

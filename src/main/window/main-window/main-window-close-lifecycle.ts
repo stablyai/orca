@@ -152,8 +152,9 @@ export function installMainWindowCloseLifecycle(args: {
     }
   }
 
-  const onRestore = (): void => cancelPendingTrayClose(mainWindow)
-  mainWindow.on('restore', onRestore)
+  const onReactivate = (): void => cancelPendingTrayClose(mainWindow)
+  mainWindow.on('restore', onReactivate)
+  mainWindow.on('focus', onReactivate)
 
   mainWindow.on('close', (e) => {
     const userQuitClose = consumeUserQuitWindowClose(mainWindow)
@@ -307,7 +308,8 @@ export function installMainWindowCloseLifecycle(args: {
 
   const dispose = (): void => {
     cancelPendingTrayClose(mainWindow)
-    mainWindow.removeListener('restore', onRestore)
+    mainWindow.removeListener('restore', onReactivate)
+    mainWindow.removeListener('focus', onReactivate)
     clearQuitRendererAckTimer()
     ipcMain.removeListener(trafficLightChannel, onSyncTrafficLights)
     ipcMain.removeListener(minimizeChannel, onMinimize)
