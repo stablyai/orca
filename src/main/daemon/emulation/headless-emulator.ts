@@ -183,13 +183,18 @@ export class HeadlessEmulator {
     this.onQueryReply = null
   }
 
-  write(data: string, opts: HeadlessEmulatorWriteOptions = {}): Promise<void> {
+  writeFireAndForget(data: string): void {
+    if (!this.disposed && !this.tryWriteSync(data)) {
+      void this.write(data)
+    }
+  }
+
+  write(data: string, opts?: HeadlessEmulatorWriteOptions): Promise<void> {
     if (this.disposed || this.tryWriteSync(data, opts)) {
       return Promise.resolve()
     }
-    const { forwardQueryReplies, preScannedEscapeTail, preScannedOscTitle } = opts
-    const forward = forwardQueryReplies === true
-    this.oscText.scanOrApplyPreScanned(data, preScannedOscTitle)
+    const forward = opts?.forwardQueryReplies === true
+    this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
       this.terminal.write('', () => {
         this.queryReplyForwardingDepth += 1
@@ -199,13 +204,11 @@ export class HeadlessEmulator {
     return new Promise<void>((resolve) => {
       this.terminal.write(data, () => {
         this.pendingAsyncWrites -= 1
-        if (forward) {
-          this.queryReplyForwardingDepth -= 1
-        }
+        this.queryReplyForwardingDepth -= forward ? 1 : 0
         this.partialEscapeTail = advancePreScannedPartialEscapeTail(
           this.partialEscapeTail,
           data,
-          preScannedEscapeTail
+          opts?.preScannedEscapeTail
         )
         resolve()
       })
@@ -225,27 +228,23 @@ export class HeadlessEmulator {
     return !this.disposed && this.tryWriteSync(data)
   }
 
-  private tryWriteSync(data: string, opts: HeadlessEmulatorWriteOptions = {}): boolean {
+  private tryWriteSync(data: string, opts?: HeadlessEmulatorWriteOptions): boolean {
     const core = (this.terminal as TerminalWithSynchronousWrite)._core
     if (typeof core?.writeSync !== 'function') {
       return false
     }
-    this.oscText.scanOrApplyPreScanned(data, opts.preScannedOscTitle)
-    const forward = opts.forwardQueryReplies === true
-    if (forward) {
-      this.queryReplyForwardingDepth += 1
-    }
+    this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
+    const forwardDelta = opts?.forwardQueryReplies === true ? 1 : 0
+    this.queryReplyForwardingDepth += forwardDelta
     try {
       core.writeSync(data)
     } finally {
-      if (forward) {
-        this.queryReplyForwardingDepth -= 1
-      }
+      this.queryReplyForwardingDepth -= forwardDelta
     }
     this.partialEscapeTail = advancePreScannedPartialEscapeTail(
       this.partialEscapeTail,
       data,
-      opts.preScannedEscapeTail
+      opts?.preScannedEscapeTail
     )
     return true
   }

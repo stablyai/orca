@@ -171,8 +171,8 @@ export class DaemonStreamDataBatcher {
     // Holding one entry must hold that session's later entries to preserve byte order.
     const heldSessions = new Set<string>()
     const retained: PendingStreamDataBatch['queue'] = []
-    while (batch.queue.length > 0) {
-      const entry = batch.queue[0]
+    for (let queueIndex = 0; queueIndex < batch.queue.length;) {
+      const entry = batch.queue[queueIndex]
       const socketDeep = (socket.writableLength ?? 0) >= SHALLOW_SOCKET_WRITE_GATE_BYTES
       if (entry.control) {
         // Holding gaps lets repeated background drops coalesce without filling the socket with markers.
@@ -182,10 +182,10 @@ export class DaemonStreamDataBatcher {
         ) {
           heldSessions.add(entry.sessionId)
           retained.push(entry)
-          batch.queue.shift()
+          queueIndex += 1
           continue
         }
-        batch.queue.shift()
+        queueIndex += 1
         releaseDaemonStreamEntry(batch, entry)
         // Control frames carry no output, so they earn the session no delivery credit.
         const control = frames.control(entry.control)
@@ -202,7 +202,7 @@ export class DaemonStreamDataBatcher {
           // Hold bulk while small sessions bypass it; drain and refill callbacks resume flushing.
           heldSessions.add(entry.sessionId)
           retained.push(entry)
-          batch.queue.shift()
+          queueIndex += 1
           continue
         }
       } else if (socketDeep) {
@@ -224,7 +224,7 @@ export class DaemonStreamDataBatcher {
           ? 0
           : slice.length
       if (end >= entry.data.length) {
-        batch.queue.shift()
+        queueIndex += 1
         releaseDaemonStreamEntry(batch, entry)
       } else {
         entry.data = entry.data.slice(end)
@@ -328,7 +328,6 @@ export class DaemonStreamDataBatcher {
       clientId === undefined
         ? Array.from(this.pendingByClient.entries())
         : [[clientId, this.pendingByClient.get(clientId)] as const]
-
     for (const [id, batch] of batches) {
       if (batch?.timer) {
         clearTimeout(batch.timer)

@@ -145,10 +145,24 @@ export function decompressSuspendedVisibleProjection(
 
 export function readSuspendedSnapshot(
   checkpoint: SuspendedEmulatorCheckpoint,
-  scrollbackRows?: number
+  scrollbackRows?: number,
+  recreateOptions?: EmulatorRecreateOptions
 ): TerminalSnapshot | null {
   if (scrollbackRows !== undefined && scrollbackRows < checkpoint.scrollbackLines) {
-    return null
+    if (!recreateOptions) {
+      return null
+    }
+    // Serve partial-scrollback reads via a disposable emulator so the idle slot stays suspended.
+    try {
+      const temp = rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions)
+      try {
+        return temp.getSnapshot({ scrollbackRows })
+      } finally {
+        disposeEmulatorSafely(temp)
+      }
+    } catch {
+      return null
+    }
   }
   return tryDecompressSuspendedSnapshot(checkpoint)
 }

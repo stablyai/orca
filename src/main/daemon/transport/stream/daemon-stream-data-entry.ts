@@ -10,6 +10,9 @@ export type DaemonStreamEnqueueOptions = {
   seq?: number
 }
 
+// Cap coalescing at one bulk write slice so flush() does not flatten and re-slice multi-MB ConsStrings.
+const MAX_COALESCED_ENTRY_CHARS = 64 * 1024
+
 export function appendDaemonStreamData(
   batch: PendingStreamDataBatch,
   sessionId: string,
@@ -22,7 +25,8 @@ export function appendDaemonStreamData(
     last?.sessionId === sessionId &&
     !last.control &&
     !last.transformed &&
-    options.transformed !== true
+    options.transformed !== true &&
+    last.data.length + data.length <= MAX_COALESCED_ENTRY_CHARS
   ) {
     last.data += data
     const rawLengthBefore = last.sequenceChars ?? last.data.length - data.length

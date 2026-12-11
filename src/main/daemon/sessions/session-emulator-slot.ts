@@ -84,7 +84,10 @@ export class SessionEmulatorSlot {
     if (this.isInactive()) {
       return
     }
-    dequeuePacedSuspend(this)
+    // Only queued for paced suspend after the idle timer fired and cleared itself.
+    if (this.idleTimer === null) {
+      dequeuePacedSuspend(this)
+    }
     this.lastActivityAt = Date.now()
     this.activitySinceArm = true
     this.deferredRetries = 0
@@ -157,13 +160,19 @@ export class SessionEmulatorSlot {
     this.handleIdleExpiry(false)
   }
 
-  write(data: string): Promise<void> {
+  private activateForWrite(): HeadlessEmulator | null {
     if (this.isInactive()) {
-      return Promise.resolve()
+      return null
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.write(data)
+    return emulator
+  }
+
+  write = (data: string): Promise<void> => this.activateForWrite()?.write(data) ?? Promise.resolve()
+
+  writeFireAndForget = (data: string): void => {
+    this.activateForWrite()?.writeFireAndForget(data)
   }
 
   resize(cols: number, rows: number): void {
@@ -179,22 +188,12 @@ export class SessionEmulatorSlot {
     this.noteActivity()
   }
 
-  clearScrollback(): void {
-    if (this.isInactive()) {
-      return
-    }
-    this.ensureResident().clearScrollback()
-    this.noteActivity()
+  clearScrollback = (): void => {
+    this.activateForWrite()?.clearScrollback()
   }
 
-  isCursorOnEmptyPromptLine(): boolean {
-    if (this.isInactive()) {
-      return false
-    }
-    const emulator = this.ensureResident()
-    this.noteActivity()
-    return emulator.isCursorOnEmptyPromptLine()
-  }
+  isCursorOnEmptyPromptLine = (): boolean =>
+    this.activateForWrite()?.isCursorOnEmptyPromptLine() ?? false
 
   getCwd(): string | null {
     return this.state.kind === 'suspended'
@@ -227,7 +226,7 @@ export class SessionEmulatorSlot {
     }
     const cached =
       this.state.kind === 'suspended'
-        ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
+        ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows, this.recreateOptions)
         : null
     if (cached) {
       return cached
