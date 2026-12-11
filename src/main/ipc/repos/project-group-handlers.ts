@@ -47,7 +47,10 @@ export function registerProjectGroupHandlers(
   store: Store,
   runtime: Pick<
     OrcaRuntimeService,
-    'checkProjectGroupHooks' | 'assertNoLiveChildWorker' | 'rekeyMigratedWorkspaceSessions'
+    | 'checkProjectGroupHooks'
+    | 'assertNoLiveChildWorker'
+    | 'assertAgentSessionStoreWritable'
+    | 'rekeyMigratedWorkspaceSessions'
   >
 ): void {
   ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
@@ -140,12 +143,23 @@ export function registerProjectGroupHandlers(
         rawArgs,
         'invalid_project_group_upgrade_args'
       )
+      const groupSubtree = getProjectGroupSubtreeIds(store.getProjectGroups(), args.groupId)
+      const hasFolderWorkspaces = store
+        .getFolderWorkspaces()
+        .some((workspace) => groupSubtree.has(workspace.projectGroupId))
+      if (hasFolderWorkspaces) {
+        await runtime.assertAgentSessionStoreWritable()
+      }
       const result = store.upgradeProjectGroupToMultiRepoProject({
         groupId: args.groupId
       })
       if (result.upgraded) {
         try {
           if (result.migratedWorktreeIds?.length) {
+            await store.flushPendingOrThrowAsync({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            })
             await runtime.rekeyMigratedWorkspaceSessions(result.migratedWorktreeIds)
           }
         } finally {

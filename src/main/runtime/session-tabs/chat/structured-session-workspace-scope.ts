@@ -25,6 +25,7 @@ import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { rekeyHostWorkspaceLocations } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-tabs'
 import type { AgentSessionWorkspaceRekey } from '../../agent-session/records/agent-session-workspace-rekey'
+import { collectMigratedFolderWorktreePairs } from './migrated-folder-workspace-rekey'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
 
 function workspaceIdOfSelector(selector: string): string {
@@ -73,6 +74,33 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   async listWorkspaceStructuredSessions(worktreeId: string) {
     const location = await this.resolveStructuredAgentSessionLocation(`id:${worktreeId}`)
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
+  }
+
+  async assertAgentSessionStoreWritable(): Promise<void> {
+    const store = await this.openAgentSessionRecordStore()
+    if (store.readOnly) {
+      throw new Error(
+        'Cannot upgrade project group while native chat history is open read-only from a newer Orca build.'
+      )
+    }
+  }
+
+  async reconcileMigratedFolderWorkspaceSessions(): Promise<void> {
+    if (!this.store) {
+      return
+    }
+    const pairs = collectMigratedFolderWorktreePairs(this.store)
+    if (pairs.length === 0) {
+      return
+    }
+    try {
+      await this.rekeyMigratedWorkspaceSessions(pairs)
+    } catch (error) {
+      getStructuredAgentSessionHost()?.deps.logger.warn(
+        'reconciling migrated folder workspace chats failed',
+        { scope: 'startup-workspace-rekey', error }
+      )
+    }
   }
 
   async rekeyMigratedWorkspaceSessions(

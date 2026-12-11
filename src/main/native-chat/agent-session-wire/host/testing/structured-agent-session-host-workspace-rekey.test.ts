@@ -6,7 +6,10 @@ import type {
 import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentStatusStructuredSessionSubject } from '../../../../../shared/agent-status/contracts/agent-status-subject'
 import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
-import { rekeyHostWorkspaceLocations } from '../structured-agent-session-host-tabs'
+import {
+  rekeyHostWorkspaceLocations,
+  syncStructuredSessionLocationFromStore
+} from '../structured-agent-session-host-tabs'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -207,5 +210,31 @@ describe('rekeyHostWorkspaceLocations', () => {
     })
     unsubLate()
     expect(snapshotWorkspaceId).toBe(MIGRATED_LOCATION.workspaceId)
+  })
+
+  it('refreshes an already-opened session handle to the store location on adoption sync', async () => {
+    const recorder = createSinkRecorder()
+    rig = await createQueuedMessageTestRig({
+      location: FOLDER_LOCATION,
+      hostDeps: { statusSink: recorder.sink }
+    })
+    const staleOpened = await rig.host.conversation(SESSION)
+    expect(staleOpened.params.location).toEqual(FOLDER_LOCATION)
+    expect(staleOpened.journal.identity.workspaceId).toBe(FOLDER_LOCATION.workspaceId)
+
+    const updated = await rig.store.rekeyWorkspaceLocations([
+      {
+        fromWorkspaceId: FOLDER_LOCATION.workspaceId,
+        toWorkspaceId: MIGRATED_LOCATION.workspaceId,
+        toWorkspaceKind: MIGRATED_LOCATION.workspaceKind,
+        executionHostId: 'local',
+        toWslDistro: null
+      }
+    ])
+    expect(updated).toEqual([SESSION])
+
+    syncStructuredSessionLocationFromStore(rig.store, SESSION, staleOpened)
+    expect(staleOpened.params.location).toEqual(MIGRATED_LOCATION)
+    expect(staleOpened.journal.identity.workspaceId).toBe(MIGRATED_LOCATION.workspaceId)
   })
 })

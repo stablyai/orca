@@ -51,14 +51,32 @@ export type StructuredAgentSessionTab = {
   agent: AgentSessionRecord['provider']
 }
 
+type LocationSyncSession = {
+  journal: { identity: { workspaceId: string } }
+  params: { location: AgentSessionExecutionLocation }
+}
+
 type TabSessions = Map<
   string,
-  {
+  LocationSyncSession & {
     child?: unknown
-    journal: { identity: { workspaceId: string } }
     params: { location: AgentSessionExecutionLocation; provider: AgentSessionRecord['provider'] }
   }
 >
+
+export function syncStructuredSessionLocationFromStore(
+  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  sessionId: string,
+  session: LocationSyncSession
+): AgentSessionRecord | null {
+  const current = store.getRecord(sessionId)
+  if (!current) {
+    return null
+  }
+  session.params = { ...session.params, location: current.location }
+  session.journal.identity.workspaceId = current.location.workspaceId
+  return current
+}
 
 const hostWorkspaceRekeys = new WeakMap<object, (sessionIds: readonly string[]) => void>()
 
@@ -101,15 +119,15 @@ export function createStructuredAgentSessionTabSurface(
   hostWorkspaceRekeys.set(host, (sessionIds) => {
     const atRestConversations: AgentSessionConversationView[] = []
     for (const sessionId of sessionIds) {
-      const updated = host.deps.store.getRecord(sessionId)
-      if (!updated) {
-        continue
-      }
       const session = sessions.get(sessionId)
       if (session) {
-        session.params = { ...session.params, location: updated.location }
-        session.journal.identity.workspaceId = updated.location.workspaceId
+        if (!syncStructuredSessionLocationFromStore(host.deps.store, sessionId, session)) {
+          continue
+        }
         delivery.publishStatus(sessionId)
+        continue
+      }
+      if (!host.deps.store.getRecord(sessionId)) {
         continue
       }
       if (delivery.readStatusSummary(sessionId)) {
