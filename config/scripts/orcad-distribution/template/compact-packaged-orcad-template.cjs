@@ -16,6 +16,9 @@ const {
   ORCAD_TEMPLATE_MANIFEST_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
+const {
+  readPackagedMobileWebSharedAssets
+} = require('../../desktop-distribution/runtime-verification/deduplicate-packaged-mobile-web-assets.cjs')
 
 // Only deduplicate non-signable data/JS/web assets so post-afterPack macOS/Windows code signers never mutate shared files.
 const NON_SIGNABLE_COMMON_EXTENSIONS = new Set([
@@ -56,11 +59,19 @@ function isExecutableBinary(path) {
   }
 }
 
-function candidateResourcesRelPath(commonFilename) {
+function candidateResourcesRelPath(commonFilename, sharedMobileWebAssets) {
   if (!NON_SIGNABLE_COMMON_EXTENSIONS.has(extname(commonFilename).toLowerCase())) {
     return null
   }
-  if (commonFilename.startsWith('out/mobile-web/') || commonFilename.startsWith('out/cli/')) {
+  if (commonFilename.startsWith('out/mobile-web/')) {
+    const assetRel = commonFilename.slice('out/mobile-web/'.length)
+    const sharedRendererFilename = sharedMobileWebAssets.get(assetRel)
+    if (sharedRendererFilename) {
+      return `app.asar.unpacked/out/renderer/assets/${sharedRendererFilename}`
+    }
+    return `app.asar.unpacked/${commonFilename}`
+  }
+  if (commonFilename.startsWith('out/cli/')) {
     return `app.asar.unpacked/${commonFilename}`
   }
   if (commonFilename.startsWith('node_modules/')) {
@@ -90,6 +101,9 @@ function compactPackagedOrcadTemplate(resourcesDir) {
   const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
   verifyPackagedOrcadTemplate(resourcesDir)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const sharedMobileWebAssets = readPackagedMobileWebSharedAssets(
+    join(resourcesDir, 'app.asar.unpacked', 'out', 'mobile-web')
+  )
 
   const packagedCommonPaths = { ...manifest.packagedCommonPaths }
   let removedBytes = 0
@@ -98,7 +112,7 @@ function compactPackagedOrcadTemplate(resourcesDir) {
     if (Object.hasOwn(packagedCommonPaths, filename)) {
       continue
     }
-    const sharedRel = candidateResourcesRelPath(filename)
+    const sharedRel = candidateResourcesRelPath(filename, sharedMobileWebAssets)
     if (!sharedRel) {
       continue
     }

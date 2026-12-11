@@ -9,6 +9,8 @@ import {
 } from '../../../../../shared/mobile-web-bundle/manifest-contract'
 
 const brotliDecompressAsync = promisify(brotliDecompress)
+const SHARED_ASSETS_FILENAME = 'shared-assets.json'
+const RENDERER_ASSET_TARGET_PREFIX = '../renderer/assets/'
 
 function isEnoent(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
@@ -16,10 +18,95 @@ function isEnoent(error: unknown): boolean {
 
 // Include content-hash buildId so live dev rebuilds cannot reuse verdicts for previous bytes.
 const verdicts = new Map<string, Promise<boolean>>()
+// Keyed by `${root}\0${buildId}` so in-place package upgrades reload new shared-assets.json maps; failed reads are evicted.
+const sharedAssetMaps = new Map<string, Promise<Map<string, string> | null>>()
 
 /** Tests own the process, so they own the cache; nothing in the app may call this. */
 export function resetMobileWebBundleAssetVerdictsForTests(): void {
   verdicts.clear()
+  sharedAssetMaps.clear()
+}
+
+function parseSharedRendererFilename(target: unknown): string | null {
+  if (typeof target !== 'string' || !target.startsWith(RENDERER_ASSET_TARGET_PREFIX)) {
+    return null
+  }
+  const filename = target.slice(RENDERER_ASSET_TARGET_PREFIX.length)
+  if (
+    filename.length === 0 ||
+    filename === '.' ||
+    filename === '..' ||
+    filename.includes('/') ||
+    filename.includes('\\') ||
+    filename.includes('\0') ||
+    filename.includes(':')
+  ) {
+    return null
+  }
+  return filename
+}
+
+function evictSharedAssetMapsForRoot(root: string): void {
+  const prefix = `${root}\0`
+  for (const key of sharedAssetMaps.keys()) {
+    if (key.startsWith(prefix)) {
+      sharedAssetMaps.delete(key)
+    }
+  }
+}
+
+function loadSharedAssetMap(root: string, buildId: string): Promise<Map<string, string> | null> {
+  const key = `${root}\0${buildId}`
+  const cached = sharedAssetMaps.get(key)
+  if (cached) {
+    return cached
+  }
+  const load = (async (): Promise<Map<string, string> | null> => {
+    const raw = await readFile(join(root, SHARED_ASSETS_FILENAME), 'utf8')
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('schemaVersion' in parsed) ||
+      parsed.schemaVersion !== 1 ||
+      !('buildId' in parsed) ||
+      parsed.buildId !== buildId ||
+      !('assets' in parsed) ||
+      typeof parsed.assets !== 'object' ||
+      parsed.assets === null ||
+      Array.isArray(parsed.assets)
+    ) {
+      return null
+    }
+    const entries = new Map<string, string>()
+    for (const [assetPath, target] of Object.entries(parsed.assets)) {
+      const filename = parseSharedRendererFilename(target)
+      if (assetPath.startsWith('assets/') && filename !== null) {
+        entries.set(assetPath, filename)
+      }
+    }
+    return entries
+  })().catch(() => null)
+
+  // Drop stale build maps for this root, and never retain failed/stale loads so retries recover after in-place installs.
+  evictSharedAssetMapsForRoot(root)
+  sharedAssetMaps.set(key, load)
+  void load.then((map) => {
+    if (map === null && sharedAssetMaps.get(key) === load) {
+      sharedAssetMaps.delete(key)
+    }
+  })
+  return load
+}
+
+async function resolveSharedAssetPath(
+  root: string,
+  buildId: string,
+  assetPath: string
+): Promise<string | null> {
+  const map = await loadSharedAssetMap(root, buildId)
+  const filename = map?.get(assetPath)
+  return filename ? join(root, '..', 'renderer', 'assets', filename) : null
 }
 
 /** Cache one passing asset hash verdict per build; store the pending promise before await so concurrent readers share the hash. */
@@ -33,24 +120,62 @@ export function verifyMobileWebBundleAsset(
   if (cached) {
     return cached
   }
-  const verdict = hashAsset(root, asset)
+  const verdict = hashAsset(root, buildId, asset)
   // Keep only a match: a package install may still be writing this build's files, and a failed read proves nothing.
   void verdict.then(
     (matches) => {
       if (!matches) {
         verdicts.delete(key)
+        sharedAssetMaps.delete(`${root}\0${buildId}`)
       }
     },
-    () => verdicts.delete(key)
+    () => {
+      verdicts.delete(key)
+      sharedAssetMaps.delete(`${root}\0${buildId}`)
+    }
   )
   verdicts.set(key, verdict)
   return verdict
 }
 
-async function hashAsset(root: string, asset: MobileWebBundleAsset): Promise<boolean> {
+async function openMobileWebAssetFile(
+  root: string,
+  assetPath: string,
+  buildId?: string
+): Promise<Awaited<ReturnType<typeof open>>> {
+  try {
+    return await open(join(root, assetPath), 'r')
+  } catch (error) {
+    if (!isEnoent(error) || !buildId) {
+      throw error
+    }
+    const sharedPath = await resolveSharedAssetPath(root, buildId, assetPath)
+    if (!sharedPath) {
+      throw error
+    }
+    try {
+      return await open(sharedPath, 'r')
+    } catch (sharedError) {
+      if (isEnoent(sharedError)) {
+        sharedAssetMaps.delete(`${root}\0${buildId}`)
+      }
+      throw sharedError
+    }
+  }
+}
+
+async function hashAsset(
+  root: string,
+  buildId: string,
+  asset: MobileWebBundleAsset
+): Promise<boolean> {
   let handle
   try {
-    handle = await open(join(root, asset.path), 'r')
+    handle = await openMobileWebAssetFile(
+      root,
+      asset.path,
+      asset.brotliByteLength === undefined ? buildId : undefined
+    )
   } catch (error) {
     if (isEnoent(error) && asset.brotliByteLength !== undefined) {
       return hashBrotliAsset(root, asset)
@@ -88,7 +213,8 @@ export async function readMobileWebBundleAssetWindow(
   root: string,
   asset: Pick<MobileWebBundleAsset, 'path' | 'byteLength' | 'brotliByteLength'>,
   offset: number,
-  length: number
+  length: number,
+  buildId?: string
 ): Promise<Buffer> {
   const wanted = Math.min(length, Math.max(0, asset.byteLength - offset))
   const buffer = Buffer.alloc(wanted)
@@ -98,7 +224,11 @@ export async function readMobileWebBundleAssetWindow(
   // Use only the exact manifest member; its schema rejects absolute paths, backslashes and traversal.
   let handle
   try {
-    handle = await open(join(root, asset.path), 'r')
+    handle = await openMobileWebAssetFile(
+      root,
+      asset.path,
+      asset.brotliByteLength === undefined ? buildId : undefined
+    )
   } catch (error) {
     if (isEnoent(error) && asset.brotliByteLength !== undefined) {
       const compressed = await readFile(join(root, mobileWebBundleBrotliPath(asset.path)))

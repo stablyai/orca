@@ -318,6 +318,7 @@ export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
 
 const PACKAGED_COMMON_ALLOWED_PREFIXES = [
   'app.asar.unpacked/out/mobile-web/',
+  'app.asar.unpacked/out/renderer/assets/',
   'app.asar.unpacked/out/cli/',
   'node_modules/'
 ] as const
@@ -329,11 +330,9 @@ export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
     value.length === 0 ||
     value.includes('\\') ||
     value.includes('\0') ||
-    value.includes(':')
+    value.includes(':') ||
+    !PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))
   ) {
-    return false
-  }
-  if (!PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))) {
     return false
   }
   return value

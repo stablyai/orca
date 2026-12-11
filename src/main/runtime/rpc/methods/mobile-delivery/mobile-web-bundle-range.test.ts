@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
@@ -202,5 +202,101 @@ describe('mobileWeb.bundle.brotliRange', () => {
 
     expect(response.ok).toBe(false)
     expect(response.ok ? null : response.error.message).toBe('mobile_web_bundle_asset_unknown')
+  })
+})
+
+describe('mobileWeb.bundle.range with deduplicated renderer-shared assets', () => {
+  const SHARED_FONT_BYTES = randomBytes(RANGE_BYTES + 1024)
+  const SHARED_FONT: SyntheticAsset = {
+    path: `assets/${sha256Hex(SHARED_FONT_BYTES).slice(0, 16)}.woff2`,
+    bytes: SHARED_FONT_BYTES,
+    contentType: 'font/woff2'
+  }
+
+  it('serves a deduplicated asset via shared-assets.json, rejects traversal, and recovers across rebuilds/transient writes', async () => {
+    const mobileWebDir = join(scratch, 'out', 'mobile-web')
+    const rendererAssetsDir = join(scratch, 'out', 'renderer', 'assets')
+    mkdirSync(rendererAssetsDir, { recursive: true })
+    const bundleV1 = writeSyntheticMobileWebBundle(mobileWebDir, 1, [SHARED_FONT])
+
+    // Remove mobile-web copy and place byte-identical file in out/renderer/assets/.
+    rmSync(join(mobileWebDir, SHARED_FONT.path))
+    writeFileSync(join(rendererAssetsDir, 'SymbolsNerdFontMono-v1.woff2'), SHARED_FONT_BYTES)
+
+    // 1. Transient corrupt shared-assets.json fails cleanly and is NOT permanently cached.
+    writeFileSync(join(mobileWebDir, 'shared-assets.json'), '{"schemaVersion":1,', 'utf8')
+    const failedDuringWrite = await range({
+      buildId: bundleV1.buildId,
+      path: SHARED_FONT.path,
+      offset: 0
+    })
+    expect(failedDuringWrite.ok).toBe(false)
+    expect(failedDuringWrite.ok ? null : failedDuringWrite.error.message).toBe(
+      'mobile_web_bundle_asset_changed'
+    )
+
+    // 2. Traversal target in shared-assets.json is rejected.
+    writeFileSync(join(scratch, 'out', 'secret.woff2'), SHARED_FONT_BYTES)
+    writeFileSync(
+      join(mobileWebDir, 'shared-assets.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        buildId: bundleV1.buildId,
+        assets: { [SHARED_FONT.path]: '../renderer/assets/../../secret.woff2' }
+      }),
+      'utf8'
+    )
+    const traversal = await range({
+      buildId: bundleV1.buildId,
+      path: SHARED_FONT.path,
+      offset: 0
+    })
+    expect(traversal.ok).toBe(false)
+    expect(traversal.ok ? null : traversal.error.message).toBe('mobile_web_bundle_asset_changed')
+
+    // 3. Valid shared-assets.json recovers on the next request and serves exact bytes.
+    writeFileSync(
+      join(mobileWebDir, 'shared-assets.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        buildId: bundleV1.buildId,
+        assets: { [SHARED_FONT.path]: '../renderer/assets/SymbolsNerdFontMono-v1.woff2' }
+      }),
+      'utf8'
+    )
+    const piecesV1: Buffer[] = []
+    for (let offset = 0; ; offset += RANGE_BYTES) {
+      const result = body(
+        await range({ buildId: bundleV1.buildId, path: SHARED_FONT.path, offset })
+      )
+      piecesV1.push(decoded(result))
+      if (result.eof) {
+        break
+      }
+    }
+    expect(Buffer.concat(piecesV1).equals(SHARED_FONT_BYTES)).toBe(true)
+
+    // 4. In-place upgrade replaces manifest + shared-assets.json at the same root with a new buildId and font.
+    const fontV2Bytes = randomBytes(4096)
+    const fontV2: SyntheticAsset = {
+      path: `assets/${sha256Hex(fontV2Bytes).slice(0, 16)}.woff2`,
+      bytes: fontV2Bytes,
+      contentType: 'font/woff2'
+    }
+    const bundleV2 = writeSyntheticMobileWebBundle(mobileWebDir, 2, [fontV2])
+    rmSync(join(mobileWebDir, fontV2.path))
+    writeFileSync(join(rendererAssetsDir, 'SymbolsNerdFontMono-v2.woff2'), fontV2Bytes)
+    writeFileSync(
+      join(mobileWebDir, 'shared-assets.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        buildId: bundleV2.buildId,
+        assets: { [fontV2.path]: '../renderer/assets/SymbolsNerdFontMono-v2.woff2' }
+      }),
+      'utf8'
+    )
+
+    const resultV2 = body(await range({ buildId: bundleV2.buildId, path: fontV2.path, offset: 0 }))
+    expect(decoded(resultV2).equals(fontV2Bytes)).toBe(true)
   })
 })

@@ -73,6 +73,9 @@ const {
   assertMobileWebBundleBuilt
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle.cjs')
 const {
+  deduplicatePackagedMobileWebAssets
+} = require('./scripts/desktop-distribution/runtime-verification/deduplicate-packaged-mobile-web-assets.cjs')
+const {
   verifyPackagedPluginResources,
   verifyPackagedPluginTypings
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-plugin-resources.cjs')
@@ -293,6 +296,23 @@ const rpmElectronRuntimeDependencies = [
 // Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
 const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
 const TABULAR_FILE_EXTENSIONS = ['csv', 'tsv']
+// Keep Chromium .pak locales matching SUPPORTED_UI_LOCALES (src/shared/i18n/ui-locale.ts);
+// omit macOS because app-builder-lib matches hyphenated tags against underscored *.lproj names.
+const PACKAGED_ELECTRON_LANGUAGES = [
+  'en-US',
+  'ru',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'tr',
+  'pt-BR',
+  'pt-PT',
+  'es',
+  'es-419',
+  'zh-CN',
+  'zh-TW'
+]
 
 // Config loads without unused Windows addons; beforePack enforces target natives. Only @vscode/windows-process-tree has os:win32; workspace links prove no binary exists.
 const windowsRuntimeResources = existsSync(
@@ -726,6 +746,7 @@ module.exports = {
     verifyPackagedPluginTypings(resourcesDir)
     assertPackagedWebClient(resourcesDir)
     assertPackagedServeSelectionEntry(resourcesDir)
+    deduplicatePackagedMobileWebAssets(resourcesDir)
     finalizePackagedRipgrep(resourcesDir)
     const agentBrowserDrivers = readdirSync(resourcesDir).filter((filename) =>
       filename.startsWith('agent-browser-')
@@ -856,6 +877,7 @@ module.exports = {
   },
   win: {
     executableName: 'Orca',
+    electronLanguages: PACKAGED_ELECTRON_LANGUAGES,
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
@@ -1016,6 +1038,7 @@ module.exports = {
     format: 'ULFO'
   },
   linux: {
+    electronLanguages: PACKAGED_ELECTRON_LANGUAGES,
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
     // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
     mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
