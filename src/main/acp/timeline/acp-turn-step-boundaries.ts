@@ -76,7 +76,6 @@ export class AcpTurnStepBoundaries {
       return null
     }
     if (this.dialect.planEndsReply && update.sessionUpdate === 'plan') {
-      // In OMP, non-empty `plan` right after visible prose (no intervening tool_call) is `todo_reminder`.
       if (state.phase === 'replying' && update.entries.length > 0) {
         state.phase = 'wakeup-after-reply'
       }

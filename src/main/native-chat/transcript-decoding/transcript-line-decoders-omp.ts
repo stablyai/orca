@@ -34,22 +34,12 @@ export function decodeOmpChatTranscriptLine(
   fallbackId: string
 ): NativeChatMessage | null {
   const record = parseJsonObject(line)
-  const message = asRecord(record?.message)
-  if (
-    !record ||
-    record.type !== 'message' ||
-    message?.role !== 'developer' ||
-    !isOmpTodoReminderBlocks(ompContentBlocks(message.content))
-  ) {
-    return decodeOmpRecord(record, fallbackId)
-  }
-  return {
-    id: extractString(record.id) ?? fallbackId,
-    role: 'system',
-    blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }],
-    timestamp: parseTimestamp(record.timestamp),
-    source: 'transcript'
-  }
+  const row = decodeOmpRecord(record, fallbackId)
+  return row &&
+    asRecord(record?.message)?.role === 'developer' &&
+    isOmpTodoReminderBlocks(row.blocks)
+    ? { ...row, blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }] }
+    : row
 }
 
 function decodeOmpRecord(
