@@ -21,7 +21,6 @@ import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
 import {
-  buildAiVaultOriginalPaneIndex,
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex,
@@ -120,11 +119,7 @@ export function useAiVaultOriginalPaneActions(): {
         flashChatPaneRim(result.tab.id)
         return true
       }
-      // Jump keeps reading the store at click time: a pane may have closed since this render.
-      const target = findOriginalAiVaultSessionPaneInIndex(
-        buildAiVaultOriginalPaneIndex(useAppStore.getState()),
-        session
-      )
+      const target = findOriginalAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session)
       if (!target) {
         toast.error(
           translate(
@@ -137,7 +132,7 @@ export function useAiVaultOriginalPaneActions(): {
 
       return focusOriginalPaneTarget(target)
     },
-    [isStructuredSessionOpen]
+    [getOriginalPaneIndex, isStructuredSessionOpen]
   )
 
   const resumeOpenSession = useCallback(
