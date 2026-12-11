@@ -31,10 +31,6 @@ export const ORCA_PET_SPRITE: CustomPetSprite = {
       frameDurationsMs: [160, 170, 190, 420, 190, 170, 160, 170, 190, 420, 190, 170]
     },
     running: { row: 7, frames: 10, frameDurationsMs: uniform(10, 95) },
-    review: {
-      row: 8,
-      frames: 12,
-      frameDurationsMs: [900, 450, 150, 110, 100, 110, 150, 110, 100, 120, 170, 320]
-    }
+    review: { row: 8, frames: 10, frameDurationsMs: uniform(10, 110) }
   }
 }
