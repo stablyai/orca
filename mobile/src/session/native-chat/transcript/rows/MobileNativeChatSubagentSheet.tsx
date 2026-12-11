@@ -8,6 +8,8 @@ import type {
 import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-rows'
 import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
+import { MobileNativeChatSubagentSheetStop } from './MobileNativeChatSubagentSheetStop'
+import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
 import {
   MobileNativeChatSubagentSheetList,
@@ -17,7 +19,6 @@ import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/nati
 
 export function MobileNativeChatSubagentSheet({
   title,
-  subtitle,
   messages: sheetMessages,
   fontScale,
   entry,
@@ -27,6 +28,7 @@ export function MobileNativeChatSubagentSheet({
   receipts,
   actionablePromptIds,
   waitingPrompt,
+  backgroundTasks,
   visible,
   onClose,
   onAfterClose,
@@ -34,7 +36,6 @@ export function MobileNativeChatSubagentSheet({
   history
 }: {
   title: string
-  subtitle?: string
   messages: readonly NativeChatMessage[]
   fontScale: number
   entry?: NativeChatSubagentEntry
@@ -45,6 +46,8 @@ export function MobileNativeChatSubagentSheet({
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
   waitingPrompt: { kind: 'permission' | 'question' } | null
+  /** The structured session's background tasks, whose agents-strip row gives the open subagent's Stop. */
+  backgroundTasks?: MobileStructuredBackgroundTasks | null
   /** False slides the drawer away; it keeps showing this child until onAfterClose. */
   visible: boolean
   onClose: () => void
@@ -64,6 +67,7 @@ export function MobileNativeChatSubagentSheet({
   const { height } = useWindowDimensions()
   const parentId = chain.length > 1 ? chain[chain.length - 2]! : null
   const parentEntry = parentId ? entries.get(parentId) : undefined
+  const openId = chain.at(-1)
   // The drawer claims Back, swipe-down and the dimmed chat behind it; each closes the sheet.
   return (
     <BottomDrawer
@@ -79,7 +83,17 @@ export function MobileNativeChatSubagentSheet({
       <View style={styles.sheet}>
         <MobileNativeChatSubagentSheetHeader
           title={title}
-          subtitle={subtitle}
+          entry={entry}
+          needsYou={waitingPrompt !== null}
+          stop={
+            backgroundTasks && openId ? (
+              <MobileNativeChatSubagentSheetStop
+                agentId={openId}
+                name={title}
+                tasks={backgroundTasks}
+              />
+            ) : null
+          }
           fontScale={fontScale}
           parentId={parentId}
           parentLabel={parentEntry?.label}

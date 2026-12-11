@@ -4151,7 +4151,10 @@
       "noSteps": "No steps yet",
       "waitingPermission": "{{name}} is waiting for your approval",
       "waitingQuestion": "{{name}} has a question for you",
-      "answerInChat": "Answer in chat"
+      "answerInChat": "Answer in chat",
+      "needsYou": "Needs you",
+      "stop": "Stop",
+      "stopNamed": "Stop {{name}}"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Unreadable attachment reply. Try again.",

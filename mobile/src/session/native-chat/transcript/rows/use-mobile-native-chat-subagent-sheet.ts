@@ -7,6 +7,7 @@ import {
   mobileNativeChatSubagentChain,
   mobileNativeChatSubagentSheetMessages
 } from '../projection/mobile-native-chat-subagent-scope'
+import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
@@ -26,24 +27,22 @@ export function mobileNativeChatSubagentOpenValue(
   return onOpen ? { open: onOpen, available: mobileNativeChatSubagentAvailable(rows) } : null
 }
 
-/** The view prop the overlay hands down, named as the view names it; stable while the scope
- *  holds, so the in-chat open context keeps its identity across frames. */
-export function useMobileNativeChatSubagentViewProp(scope: {
-  rows: ReadonlyMap<string, readonly NativeChatMessage[]>
-  entries: ReadonlyMap<string, NativeChatSubagentEntry>
-  open: ((agentId: string) => void) | null
-  shownId: string | null
-  close: () => void
-}) {
+/** The view prop the overlay hands down, named as the view names it; stable while the scope and
+ *  the chat's background tasks hold, so the in-chat open context keeps its identity across frames. */
+export function useMobileNativeChatSubagentViewProp(
+  controller: Pick<MobileNativeChatController, 'nativeChatSubagents' | 'nativeChatBackgroundTasks'>
+) {
+  const { nativeChatSubagents: scope, nativeChatBackgroundTasks: backgroundTasks } = controller
   return useMemo(
     () => ({
       rows: scope.rows,
       entries: scope.entries,
       openId: scope.shownId,
       onOpen: scope.open ?? undefined,
-      onClose: scope.close
+      onClose: scope.close,
+      backgroundTasks
     }),
-    [scope]
+    [scope, backgroundTasks]
   )
 }
 

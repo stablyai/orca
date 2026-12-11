@@ -119,7 +119,7 @@ export function MobileNativeChatOverlayContent({
 }: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
-  const subagents = useMobileNativeChatSubagentViewProp(controller.nativeChatSubagents)
+  const subagents = useMobileNativeChatSubagentViewProp(controller)
   const fullContent = useMobileNativeChatMessageDetail(
     session.messages,
     controller.nativeChatItemSource
