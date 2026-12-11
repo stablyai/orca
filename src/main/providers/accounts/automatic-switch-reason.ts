@@ -28,7 +28,12 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     AutomaticAccountSwitchSettings,
     'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
+  Partial<
+    Pick<
+      GlobalSettings,
+      'httpProxyUrl' | 'httpProxyBypassRules' | 'httpProxyCaPath' | 'pausedAccounts'
+    >
+  >
 
 export type ManagedAccountLane = {
   provider: OrderedAccountProvider
@@ -57,7 +62,8 @@ export function sameAutomaticSwitchSettings(
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
-    latest.httpProxyBypassRules === before.httpProxyBypassRules
+    latest.httpProxyBypassRules === before.httpProxyBypassRules &&
+    latest.httpProxyCaPath === before.httpProxyCaPath
   if (!shared || !lane) {
     return shared
   }

@@ -47,7 +47,12 @@ function tlsSessionKey(
  * `directFallback` a tunnel that fails (refused, a 407 login, a TLS handshake that does not
  * complete through it) dials directly instead, for routes the host never used to take.
  */
-export type WebSocketRoute = { proxy: URL; directFallback: boolean }
+export type WebSocketRoute = {
+  proxy: URL
+  directFallback: boolean
+  /** Trusted CAs for TLS through `proxy` only (a configured proxy CA); never for direct dials. */
+  ca?: readonly string[]
+}
 export type WebSocketProxyResolver = (target: URL) => Promise<WebSocketRoute | null>
 
 type ConnectCallback = (err: Error | null, stream: Duplex) => void
@@ -116,7 +121,7 @@ export class RoutedWebSocketAgent extends Agent {
           direct()
           return
         }
-        const tunnel = new HttpConnectProxyAgent(route.proxy, target)
+        const tunnel = new HttpConnectProxyAgent(route.proxy, target, route.ca)
         if (!route.directFallback) {
           tunnel.createConnection(options, callback)
           return

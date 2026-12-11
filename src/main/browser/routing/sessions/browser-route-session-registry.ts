@@ -1,4 +1,5 @@
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
   deriveBrowserRoutePartition,
   type DerivedBrowserRoutePartition
@@ -21,7 +22,9 @@ import {
 } from './browser-route-renderer-prepare-fence'
 import {
   assertBrowserRouteProxyEndpoint,
+  clearBrowserRouteSessionProxyCaTrust,
   prepareBrowserRouteSessionPolicy,
+  reapplyBrowserRouteSessionsProxyCaTrust,
   sameBrowserRouteProxyEndpoint,
   type BrowserRouteElectronSession
 } from './browser-route-session-policy'
@@ -85,11 +88,8 @@ export class BrowserRouteSessionRegistry {
     previous: BrowserRoutePageAuthority,
     next: BrowserRoutePageOwnerIdentity
   ): BrowserRouteSessionRekey | null {
-    return rekeyBrowserRouteSessionPage(
-      this.live,
-      previous,
-      next,
-      this.retirePreparedPage.bind(this)
+    return rekeyBrowserRouteSessionPage(this.live, previous, next, (p) =>
+      this.retirePreparedPage(p)
     )
   }
 
@@ -106,6 +106,10 @@ export class BrowserRouteSessionRegistry {
       live: this.live,
       settle: (state, page) => this.settlePageRetirement(state, page)
     })
+  }
+
+  reapplyProxyCaTrust(settings: NetworkProxySettings): Promise<void> {
+    return reapplyBrowserRouteSessionsProxyCaTrust(this.live.values(), settings)
   }
 
   async preparePage(input: BrowserRoutePreparePageInput): Promise<BrowserRouteSessionHandle> {
@@ -219,7 +223,7 @@ export class BrowserRouteSessionRegistry {
           this.pending.delete(pending.partition)
         }
         if (!pending.admitted && pending.state) {
-          this.clearUnadmittedPartition(pending.state)
+          this.clearPartitionPolicies(pending.state)
         }
       }
     }
@@ -305,11 +309,12 @@ export class BrowserRouteSessionRegistry {
     this.finalizePartitionIfIdle(state)
   }
 
-  private clearUnadmittedPartition(state: PreparedPartition): void {
+  private clearPartitionPolicies(state: PreparedPartition): void {
+    clearBrowserRouteSessionProxyCaTrust(state.session)
     try {
       this.dependencies.clearPolicies({ partition: state.partition, session: state.session })
     } catch {
-      // Unadmitted partitions remain outside every route index.
+      // Retired or unadmitted partitions remain outside admission when policy cleanup fails.
     }
   }
 
@@ -318,10 +323,6 @@ export class BrowserRouteSessionRegistry {
       return
     }
     this.live.delete(state.partition)
-    try {
-      this.dependencies.clearPolicies({ partition: state.partition, session: state.session })
-    } catch {
-      // Retired partitions remain outside admission when policy cleanup is unavailable.
-    }
+    this.clearPartitionPolicies(state)
   }
 }

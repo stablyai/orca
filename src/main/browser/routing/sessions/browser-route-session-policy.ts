@@ -1,4 +1,11 @@
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import {
+  applyProxyCaTrustToSession,
+  clearProxyCaTrustFromSession,
+  type ApplyProxyCaTrustResult,
+  type ProxyCaTrustSession
+} from '../../../network/proxy-ca-trust'
 const PROXY_PROBE_URL = 'http://browser-route-probe.invalid/'
 const LOOPBACK_PROBE_URL = 'http://127.0.0.1/'
 
@@ -23,9 +30,82 @@ export type BrowserRouteElectronSession = {
   }): Promise<void>
   closeAllConnections(): Promise<void>
   resolveProxy(url: string): Promise<string>
+  setCertificateVerifyProc?: ProxyCaTrustSession['setCertificateVerifyProc']
 }
 
 export type BrowserRouteProxyEndpoint = Readonly<{ host: '127.0.0.1'; port: number }>
+
+const appliedRouteSessionCaKeys = new WeakMap<BrowserRouteElectronSession, string | null>()
+
+function routeSessionExpectedProxy(proxyEndpoint: BrowserRouteProxyEndpoint): string {
+  return `SOCKS5 ${proxyEndpoint.host}:${proxyEndpoint.port}`
+}
+
+// Why: the CA guard probes every port the bypass rules name; a route session installs its own
+// rules, so the global rules must not decide its probes or disable its trust.
+function routeSessionCaSettings(
+  settings: NetworkProxySettings | null | undefined,
+  viewer: BrowserRouteViewer
+): NetworkProxySettings | null | undefined {
+  return settings && { ...settings, httpProxyBypassRules: browserRouteProxyBypassRules(viewer) }
+}
+
+export function clearBrowserRouteSessionProxyCaTrust(session: BrowserRouteElectronSession): void {
+  appliedRouteSessionCaKeys.delete(session)
+  clearProxyCaTrustFromSession(session)
+}
+
+export async function reapplyBrowserRouteSessionProxyCaTrust(
+  session: BrowserRouteElectronSession,
+  proxyEndpoint: BrowserRouteProxyEndpoint,
+  viewer: BrowserRouteViewer,
+  settings: NetworkProxySettings | null | undefined
+): Promise<void> {
+  const result = await applyProxyCaTrustToSession(
+    session,
+    routeSessionCaSettings(settings, viewer),
+    {
+      proxyActive: true,
+      expectedProxy: routeSessionExpectedProxy(proxyEndpoint)
+    }
+  )
+  if (result.superseded) {
+    return
+  }
+  const previousKey = appliedRouteSessionCaKeys.get(session)
+  appliedRouteSessionCaKeys.set(session, result.appliedCaKey)
+  if (previousKey !== result.appliedCaKey) {
+    try {
+      await session.closeAllConnections()
+    } catch (error) {
+      // Why: an unknown key makes the next reapply close again, so old-verdict sockets cannot survive.
+      appliedRouteSessionCaKeys.delete(session)
+      throw error
+    }
+  }
+}
+
+export async function reapplyBrowserRouteSessionsProxyCaTrust(
+  sessions: Iterable<
+    Readonly<{
+      session: BrowserRouteElectronSession
+      proxyEndpoint: BrowserRouteProxyEndpoint
+      viewer: BrowserRouteViewer
+    }>
+  >,
+  settings: NetworkProxySettings | null | undefined
+): Promise<void> {
+  await Promise.allSettled(
+    [...sessions].map((entry) =>
+      reapplyBrowserRouteSessionProxyCaTrust(
+        entry.session,
+        entry.proxyEndpoint,
+        entry.viewer,
+        settings
+      )
+    )
+  )
+}
 
 type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
@@ -37,6 +117,7 @@ type BrowserRouteSessionPolicyDependencies = {
     viewer: BrowserRouteViewer
   }): void | Promise<void>
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
+  readProxySettings?: () => NetworkProxySettings | null
 }
 
 export async function prepareBrowserRouteSessionPolicy(input: {
@@ -66,7 +147,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     })
     await proxySetup
     await session.closeAllConnections()
-    const socks = `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
+    const socks = routeSessionExpectedProxy(input.proxyEndpoint)
     const [loopback, other] = await Promise.all([
       session.resolveProxy(LOOPBACK_PROBE_URL),
       session.resolveProxy(PROXY_PROBE_URL)
@@ -74,8 +155,28 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
+    const readCaPath = () => input.dependencies.readProxySettings?.()?.httpProxyCaPath ?? ''
+    let caPath: string
+    let caResult: ApplyProxyCaTrustResult
+    // Why: settings changes reapply only admitted partitions, so redo the apply if the CA changed mid-load.
+    do {
+      const settings = input.dependencies.readProxySettings?.()
+      caPath = settings?.httpProxyCaPath ?? ''
+      caResult = await applyProxyCaTrustToSession(
+        session,
+        routeSessionCaSettings(settings, viewer),
+        {
+          proxyActive: true,
+          expectedProxy: socks
+        }
+      )
+    } while (readCaPath() !== caPath)
+    if (!caResult.superseded) {
+      appliedRouteSessionCaKeys.set(session, caResult.appliedCaKey)
+    }
   } catch (error) {
     await proxySetup?.catch(() => {})
+    clearBrowserRouteSessionProxyCaTrust(session)
     try {
       await session.closeAllConnections()
     } catch {

@@ -93,5 +93,13 @@ export async function readClaudeSettingsProxy(
   const unchanged =
     proxy.httpProxyUrl === inherited.httpProxyUrl &&
     proxy.httpProxyBypassRules === inherited.httpProxyBypassRules
-  return proxy.httpProxyUrl && !unchanged ? proxy : null
+  if (!proxy.httpProxyUrl || unchanged) {
+    return null
+  }
+  // Why: the app CA belongs to the app proxy; a different proxy named in settings.json must not get it.
+  const configuredUrl = normalizeProxyUrl(networkProxySettings?.httpProxyUrl ?? '').value
+  const caPath = networkProxySettings?.httpProxyCaPath
+  return configuredUrl && proxy.httpProxyUrl === configuredUrl && caPath
+    ? { ...proxy, httpProxyCaPath: caPath }
+    : proxy
 }

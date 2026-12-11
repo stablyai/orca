@@ -166,4 +166,16 @@ describe('electronHttpClient cookie isolation', () => {
       { url: 'https://cursor.com/api/usage', credentials: 'include', auth: null }
     ])
   })
+
+  it('isolates fetchThroughProxy partitions when httpProxyCaPath differs for the same proxy URL', async () => {
+    await electronHttpClient.fetchThroughProxy!(
+      { httpProxyUrl: 'http://127.0.0.1:8080', httpProxyCaPath: '/etc/ssl/ca-a.pem' },
+      'https://teamcity.example/app/mcp'
+    )
+    await electronHttpClient.fetchThroughProxy!(
+      { httpProxyUrl: 'http://127.0.0.1:8080', httpProxyCaPath: '/etc/ssl/ca-b.pem' },
+      'https://teamcity.example/app/mcp'
+    )
+    expect(partitions.size).toBe(2)
+  })
 })

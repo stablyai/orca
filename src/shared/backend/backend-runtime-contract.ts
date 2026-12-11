@@ -268,7 +268,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       .object({
         op: z.literal('proxySettings'),
         httpProxyUrl: z.string().max(2048).nullable().optional(),
-        httpProxyBypassRules: z.string().max(16_384).nullable().optional()
+        httpProxyBypassRules: z.string().max(16_384).nullable().optional(),
+        httpProxyCaPath: z.string().max(4096).nullable().optional()
       })
       .strip()
   ])

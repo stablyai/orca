@@ -127,6 +127,9 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslDriveLegacyGitSetting & {
     /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
+    // Why: lives here, next to the other optional extras, because global-settings-types.ts is at its line budget.
+    /** Optional absolute path to a PEM CA bundle trusted only for proxied Orca connections and proxied agent children. */
+    httpProxyCaPath?: string
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting & {

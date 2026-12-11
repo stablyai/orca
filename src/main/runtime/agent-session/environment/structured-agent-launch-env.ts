@@ -6,7 +6,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 
 export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
-  'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules'
+  'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules' | 'httpProxyCaPath'
 >
 
 /** The configured proxy minus every spelling of a variable an override sets; proxy readers prefer

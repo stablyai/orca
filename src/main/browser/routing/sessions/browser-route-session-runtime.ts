@@ -16,6 +16,9 @@ import {
 import { BrowserRouteSessionRegistry } from './browser-route-session-registry'
 import { BrowserRouteWebContentsRegistry } from '../guest-authority/browser-route-webcontents-registry'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { readNetworkProxySettings } from '../../network/execution-routes/browser-network-proxy-settings-source'
+import { setBrowserRouteProxyCaReapplier } from '../../sessions/proxy/browser-session-proxy'
+import { clearBrowserRouteSessionProxyCaTrust } from './browser-route-session-policy'
 
 const routeWebContentsRegistryRef: {
   current: BrowserRouteWebContentsRegistry | null
@@ -66,9 +69,12 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
     )
   },
   clearPolicies: ({ partition }) => {
-    setBrowserSessionRedirectUnspecifiedToLoopback(session.fromPartition(partition), false)
+    const routeSession = session.fromPartition(partition)
+    clearBrowserRouteSessionProxyCaTrust(routeSession)
+    setBrowserSessionRedirectUnspecifiedToLoopback(routeSession, false)
     browserSessionRegistry.clearRoutePartitionPolicies(partition)
   },
+  readProxySettings: readNetworkProxySettings,
   retirePageAuthority: (retirement) =>
     routeWebContentsRegistryRef.current?.retirePageAuthority(retirement) ?? false,
   bindingStore,
@@ -82,6 +88,10 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
 
 registerBrowserRoutePartitionRetentionProbe((partition) =>
   browserRouteSessionRegistry.isPartitionRetained(partition)
+)
+
+setBrowserRouteProxyCaReapplier((settings) =>
+  browserRouteSessionRegistry.reapplyProxyCaTrust(settings)
 )
 
 export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegistry({

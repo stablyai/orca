@@ -1,10 +1,13 @@
+import * as tls from 'node:tls'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { normalizeProxyCaPath } from '../../shared/network/network-proxy'
 import { resolveEnvProxyUrlForWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import {
   RoutedWebSocketAgent,
   type WebSocketProxyResolver,
   type WebSocketRoute
 } from '../../shared/network/websocket/routed-websocket-agent'
+import { loadProxyCaBundle } from './proxy-ca-bundle'
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
 
@@ -33,7 +36,23 @@ export async function lookupWebSocketRoute(target: URL): Promise<WebSocketRoute 
     resolved = null
   }
   const proxy = resolveEnvProxyUrlForWebSocket(target, resolved?.env ?? process.env)
-  return proxy ? { proxy, directFallback: resolved?.source === 'system' } : null
+  if (!proxy) {
+    return null
+  }
+  const ca = resolved?.source === 'settings' ? await loadConfiguredProxyCaList() : undefined
+  return { proxy, directFallback: resolved?.source === 'system', ...(ca ? { ca } : {}) }
+}
+
+/** Default roots plus the configured proxy CA bundle; only Orca's own proxy setting carries one. */
+async function loadConfiguredProxyCaList(): Promise<string[] | undefined> {
+  const caPath = normalizeProxyCaPath(readNetworkProxySettings()?.httpProxyCaPath)
+  if (!caPath.ok || !caPath.value) {
+    return undefined
+  }
+  const { bundle } = await loadProxyCaBundle(caPath.value)
+  return bundle?.pemBlocks.length
+    ? [...tls.getCACertificates('default'), ...bundle.pemBlocks]
+    : undefined
 }
 
 export function createCachedWebSocketRouteResolver(

@@ -18,6 +18,7 @@ import { Label } from '../../../ui/label'
 import { Textarea } from '../../../ui/textarea'
 import { getAdvancedNetworkSearchEntries } from './advanced-network-search'
 import { NodeDistMirrorSettingField } from './NodeDistMirrorSettingField'
+import { ProxyCaPathSettingField } from './ProxyCaPathSettingField'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
 import { NODE_DIST_MIRROR_SETTINGS_TARGET_ID } from '../../navigation/settings-navigation-types'
@@ -37,6 +38,7 @@ export function hasConfiguredNetworkProxy(settings: GlobalSettings): boolean {
   return Boolean(
     settings.httpProxyUrl?.trim() ||
     settings.httpProxyBypassRules?.trim() ||
+    settings.httpProxyCaPath?.trim() ||
     settings.nodeDistMirrorUrl?.trim()
   )
 }
@@ -348,6 +350,11 @@ export function AdvancedNetworkSettingsSection({
                 )}
               </p>
             </div>
+
+            <ProxyCaPathSettingField
+              value={settings.httpProxyCaPath}
+              onCommit={(httpProxyCaPath) => updateSettings({ httpProxyCaPath })}
+            />
 
             <div id={NODE_DIST_MIRROR_SETTINGS_TARGET_ID}>
               <NodeDistMirrorSettingField

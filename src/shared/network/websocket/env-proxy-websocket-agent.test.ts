@@ -487,6 +487,36 @@ describe('env-proxy-websocket-agent', () => {
     expect(proxy.connects).toEqual([])
   })
 
+  it('trusts a route CA only for TLS opened through that route tunnel, never for direct dials', async () => {
+    const tlsServer = await startWsEchoServer('127.0.0.1')
+    cleanups.push(tlsServer.close)
+    const proxy = await startConnectProxy({ forwardPort: tlsServer.port })
+    cleanups.push(proxy.close)
+    withProcessProxyEnv({})
+
+    const proxyRoute = (ca?: string[]): WebSocketRoute => ({
+      proxy: new URL(`http://127.0.0.1:${proxy.port}`),
+      directFallback: false,
+      ...(ca ? { ca } : {})
+    })
+    let route: WebSocketRoute | null = proxyRoute([tlsServer.cert ?? ''])
+    const agent = new RoutedWebSocketAgent({ secure: true, resolveProxy: async () => route })
+    const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+
+    // No `ca` on the socket: the route's CA alone validates the intercepted certificate.
+    const tunneled = createEnvProxiedWebSocket(url, { agent })
+    cleanups.push(async () => tunneled.terminate())
+    expect(await waitForOpenAndEcho(tunneled, 'route-ca')).toBe('route-ca')
+
+    route = proxyRoute()
+    const noRouteCa = createEnvProxiedWebSocket(url, { agent })
+    expect((await waitForError(noRouteCa)).message).toMatch(/self.signed|certificate|verify/i)
+
+    route = null
+    const direct = createEnvProxiedWebSocket(url, { agent })
+    expect((await waitForError(direct)).message).toMatch(/self.signed|certificate|verify/i)
+  })
+
   it('routes each dial as it opens: tunnels when the resolver names a proxy, else dials directly', async () => {
     const tlsServer = await startWsEchoServer('127.0.0.1')
     cleanups.push(tlsServer.close)

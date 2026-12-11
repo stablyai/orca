@@ -8,6 +8,10 @@ import {
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
 import { noProxyRulesForChromium } from '../../../../shared/network/proxy-bypass-rules'
+import {
+  applyProxyCaTrustToSession,
+  clearProxyCaTrustFromSession
+} from '../../../network/proxy-ca-trust'
 
 export const OPENCODE_BASE_URL = 'https://opencode.ai'
 
@@ -18,13 +22,32 @@ export async function clearOpenCodeSessionCookies(openCodeSession: Session): Pro
   await openCodeSession.clearStorageData({ origin: OPENCODE_BASE_URL, storages: ['cookies'] })
 }
 
+// Why: env keys must stay CA-free so the early return in the env path can match them.
+function openCodeProxyKey(
+  source: 'settings' | 'env',
+  proxyRules: string,
+  proxyBypassRules: string,
+  caKey: string | null
+): string {
+  const base = `${source}\0${proxyRules}\0${proxyBypassRules}`
+  return caKey ? `${base}\0${caKey}` : base
+}
+
 async function setOpenCodeSessionProxy(
   openCodeSession: Session,
   proxyRules: string,
   proxyBypassRules: string,
-  source: 'settings' | 'env'
+  source: 'settings' | 'env',
+  networkProxySettings?: NetworkProxySettings
 ): Promise<void> {
-  const key = `${source}\0${proxyRules}\0${proxyBypassRules}`
+  const caResult = await applyProxyCaTrustToSession(openCodeSession, networkProxySettings, {
+    proxyActive: source === 'settings',
+    expectedProxy: proxyRules
+  })
+  if (caResult.superseded) {
+    return
+  }
+  const key = openCodeProxyKey(source, proxyRules, proxyBypassRules, caResult.appliedCaKey)
   if (appliedProxyKeys.get(openCodeSession) === key) {
     return
   }
@@ -41,11 +64,14 @@ async function ensureEnvironmentProxyForOpenCodeSession(openCodeSession: Session
   const envProxy = getProxyUrlFromEnvironment(process.env)
   const proxyBypassRules = noProxyRulesForChromium(getProxyBypassRulesFromEnvironment(process.env))
   const envKey =
-    envProxy.ok && envProxy.value ? `env\0${envProxy.value}\0${proxyBypassRules}` : null
+    envProxy.ok && envProxy.value
+      ? openCodeProxyKey('env', envProxy.value, proxyBypassRules, null)
+      : null
   if (envKey && appliedProxyKeys.get(openCodeSession) === envKey) {
     return
   }
   if (appliedProxyKeys.has(openCodeSession)) {
+    clearProxyCaTrustFromSession(openCodeSession)
     await openCodeSession.setProxy({ mode: 'system' })
     await openCodeSession.closeAllConnections()
     appliedProxyKeys.delete(openCodeSession)
@@ -74,7 +100,8 @@ async function ensureProxyForOpenCodeSession(
       openCodeSession,
       configuredProxy.value,
       normalizeProxyBypassRules(networkProxySettings?.httpProxyBypassRules),
-      'settings'
+      'settings',
+      networkProxySettings
     )
     return
   }

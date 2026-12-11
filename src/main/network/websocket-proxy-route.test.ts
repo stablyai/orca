@@ -1,5 +1,8 @@
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { createProxyCaTempDir, createProxyCaTestPki } from './__fixtures__/proxy-ca-fixtures'
 import { setDefaultProxySessionResolver } from './electron-default-proxy-session'
 import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import {
@@ -46,6 +49,39 @@ describe('lookupWebSocketRoute', () => {
       httpProxyBypassRules: 'relay.example'
     }))
     expect(await proxyOf(RELAY_URL)).toBeNull()
+  })
+
+  it("carries the configured proxy CA only on routes through Orca's own proxy setting", async () => {
+    const dir = createProxyCaTempDir('orca-ws-proxy-ca-')
+    try {
+      const caPath = join(dir, 'proxy-ca.pem')
+      const proxyCaPem = createProxyCaTestPki().proxyCa.cert
+      writeFileSync(caPath, proxyCaPem)
+      setNetworkProxySettingsSource(() => ({
+        httpProxyUrl: 'http://corp.example:3128',
+        httpProxyCaPath: caPath
+      }))
+      const route = await lookupWebSocketRoute(RELAY_URL)
+      expect(route?.ca?.some((pem) => pem.trim() === proxyCaPem.trim())).toBe(true)
+
+      // A bypassed host dials directly and never sees the CA.
+      setNetworkProxySettingsSource(() => ({
+        httpProxyUrl: 'http://corp.example:3128',
+        httpProxyBypassRules: 'relay.example',
+        httpProxyCaPath: caPath
+      }))
+      expect(await lookupWebSocketRoute(RELAY_URL)).toBeNull()
+
+      // The inherited environment proxy wins over the setting and gets no proxy CA.
+      vi.stubEnv('HTTPS_PROXY', 'http://env-proxy.example:8080')
+      setNetworkProxySettingsSource(() => ({
+        httpProxyUrl: 'http://corp.example:3128',
+        httpProxyCaPath: caPath
+      }))
+      expect((await lookupWebSocketRoute(RELAY_URL))?.ca).toBeUndefined()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('falls back to the OS proxy as the session resolves it for the https equivalent', async () => {

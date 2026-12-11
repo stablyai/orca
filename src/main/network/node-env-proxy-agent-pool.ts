@@ -11,6 +11,7 @@ import {
 } from 'node:https'
 import { isIP } from 'node:net'
 import type { Duplex } from 'node:stream'
+import * as tls from 'node:tls'
 import {
   buildProxyAuthorizationHeader,
   invokeConnectError,
@@ -34,20 +35,35 @@ type ProxiedHttpsRequestOptions = HttpsRequestOptions & {
   connectSignal?: AbortSignal
 }
 
+export type ProxyTlsCaConfig = {
+  cacheKey: string
+  pemBlocks: readonly string[]
+}
+
+function buildScopedProxyCaList(caConfig?: ProxyTlsCaConfig): string[] | undefined {
+  if (!caConfig?.pemBlocks.length) {
+    return undefined
+  }
+  return [...tls.getCACertificates('default'), ...caConfig.pemBlocks]
+}
+
 /** Keep-alive HTTPS CONNECT proxy agent; Node's https.Agent keys free sockets by target host, port, and TLS options. */
 class PooledHttpsConnectProxyAgent extends HttpsAgent {
   private readonly proxyUrl: URL
+  private readonly scopedCa: string[] | undefined
   private readonly pendingAborts = new Set<() => void>()
   private destroyed = false
 
-  constructor(proxyUrl: URL) {
+  constructor(proxyUrl: URL, scopedCa?: string[]) {
     super({
       keepAlive: true,
       timeout: IDLE_SOCKET_TIMEOUT_MS,
       maxSockets: Infinity,
-      maxFreeSockets: MAX_FREE_SOCKETS_PER_KEY
+      maxFreeSockets: MAX_FREE_SOCKETS_PER_KEY,
+      ...(scopedCa ? { ca: scopedCa } : {})
     })
     this.proxyUrl = new URL(proxyUrl.href)
+    this.scopedCa = scopedCa
   }
 
   hasPendingConnects(): boolean {
@@ -88,7 +104,8 @@ class PooledHttpsConnectProxyAgent extends HttpsAgent {
         isSecure: true,
         targetHost,
         targetPort,
-        options,
+        options: this.scopedCa ? { ...options, ca: options.ca ?? this.scopedCa } : options,
+        ...(this.scopedCa ? { proxyCa: this.scopedCa } : {}),
         signal: connectSignal
       },
       (err, stream) => {
@@ -106,7 +123,11 @@ class PooledHttpsConnectProxyAgent extends HttpsAgent {
 
 const pooledAgents = new Map<string, HttpAgent>()
 
-function proxyPoolKey(kind: 'https-tunnel' | 'http-forward', proxyUrl: URL): string {
+function proxyPoolKey(
+  kind: 'https-tunnel' | 'http-forward',
+  proxyUrl: URL,
+  caKey?: string
+): string {
   const proxyPort = parseExplicitPort(proxyUrl.port, proxyUrl.protocol === 'https:' ? 443 : 80)
   return [
     kind,
@@ -114,7 +135,8 @@ function proxyPoolKey(kind: 'https-tunnel' | 'http-forward', proxyUrl: URL): str
     unbracketHost(proxyUrl.hostname),
     String(proxyPort),
     proxyUrl.username,
-    proxyUrl.password
+    proxyUrl.password,
+    caKey ?? ''
   ].join('\0')
 }
 
@@ -165,28 +187,34 @@ function getOrCreateAgent(key: string, create: () => HttpAgent): HttpAgent {
   return agent
 }
 
-function getPooledHttpsProxyAgent(proxyUrl: URL): HttpAgent {
+function getPooledHttpsProxyAgent(proxyUrl: URL, caConfig?: ProxyTlsCaConfig): HttpAgent {
   return getOrCreateAgent(
-    proxyPoolKey('https-tunnel', proxyUrl),
-    () => new PooledHttpsConnectProxyAgent(proxyUrl)
+    proxyPoolKey('https-tunnel', proxyUrl, caConfig?.cacheKey),
+    () => new PooledHttpsConnectProxyAgent(proxyUrl, buildScopedProxyCaList(caConfig))
   )
 }
 
-function getPooledHttpProxyAgent(proxyUrl: URL): HttpAgent {
+function getPooledHttpProxyAgent(proxyUrl: URL, caConfig?: ProxyTlsCaConfig): HttpAgent {
+  const scopedCa = proxyUrl.protocol === 'https:' ? buildScopedProxyCaList(caConfig) : undefined
   const agentOptions = {
     keepAlive: true,
     timeout: IDLE_SOCKET_TIMEOUT_MS,
     maxSockets: Infinity,
-    maxFreeSockets: MAX_FREE_SOCKETS_PER_KEY
+    maxFreeSockets: MAX_FREE_SOCKETS_PER_KEY,
+    ...(scopedCa ? { ca: scopedCa } : {})
   }
-  return getOrCreateAgent(proxyPoolKey('http-forward', proxyUrl), () =>
+  return getOrCreateAgent(proxyPoolKey('http-forward', proxyUrl, caConfig?.cacheKey), () =>
     proxyUrl.protocol === 'https:' ? new HttpsAgent(agentOptions) : new HttpAgent(agentOptions)
   )
 }
 
-export function dropIdleProxySockets(proxyUrl: URL, targetUrl: URL): void {
+export function dropIdleProxySockets(
+  proxyUrl: URL,
+  targetUrl: URL,
+  caConfig?: ProxyTlsCaConfig
+): void {
   const kind = targetUrl.protocol === 'https:' ? 'https-tunnel' : 'http-forward'
-  const agent = pooledAgents.get(proxyPoolKey(kind, proxyUrl))
+  const agent = pooledAgents.get(proxyPoolKey(kind, proxyUrl, caConfig?.cacheKey))
   if (agent) {
     destroyFreeSockets(agent)
   }
@@ -197,7 +225,8 @@ export function openProxiedRequest(
   targetUrl: URL,
   method: string,
   headers: Headers,
-  connectSignal: AbortSignal
+  connectSignal: AbortSignal,
+  caConfig?: ProxyTlsCaConfig
 ): ClientRequest {
   const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
   outgoingHeaders['accept-encoding'] ??= 'identity'
@@ -207,7 +236,7 @@ export function openProxiedRequest(
     delete outgoingHeaders['proxy-authorization']
     const port = targetUrl.port ? Number(targetUrl.port) : 443
     const opts: ProxiedHttpsRequestOptions = {
-      agent: getPooledHttpsProxyAgent(proxyUrl),
+      agent: getPooledHttpsProxyAgent(proxyUrl, caConfig),
       port,
       method,
       headers: outgoingHeaders,
@@ -233,7 +262,7 @@ export function openProxiedRequest(
     method,
     path: absoluteTarget.href,
     headers: outgoingHeaders,
-    agent: getPooledHttpProxyAgent(proxyUrl)
+    agent: getPooledHttpProxyAgent(proxyUrl, caConfig)
   }
   return proxyUrl.protocol === 'https:'
     ? httpsRequest({ ...opts, servername: isIP(proxyHost) ? '' : proxyHost })

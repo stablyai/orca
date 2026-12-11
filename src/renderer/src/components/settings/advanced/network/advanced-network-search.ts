@@ -24,6 +24,13 @@ export const getAdvancedNetworkSearchEntries = createLocalizedCatalog((): Settin
       ...translateSearchKeyword('auto.components.settings.general.search.3a73054565', 'bypass'),
       ...translateSearchKeyword('auto.components.settings.general.search.3566fce83f', 'localhost'),
       ...translateSearchKeyword('auto.components.settings.general.search.c56cb6f1c2', 'network'),
+      ...translateSearchKeyword('auto.components.settings.general.search.proxyCa', 'ca'),
+      ...translateSearchKeyword(
+        'auto.components.settings.general.search.proxyCertificate',
+        'certificate'
+      ),
+      ...translateSearchKeyword('auto.components.settings.general.search.proxyPem', 'pem'),
+      ...translateSearchKeyword('auto.components.settings.general.search.proxyTls', 'tls'),
       ...translateSearchKeyword('auto.components.settings.general.search.nodeDistMirror', 'mirror'),
       ...translateSearchKeyword('auto.components.settings.general.search.nodeDistNodejs', 'nodejs')
     ]

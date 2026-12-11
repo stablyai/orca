@@ -89,12 +89,15 @@ export class HttpConnectProxyAgent extends Agent {
   private readonly proxyUrl: URL
   private readonly targetUrl: URL
   private readonly pendingAborts = new Set<() => void>()
+  /** Trusted CAs for TLS opened through this tunnel only (the proxy and the target). */
+  private readonly tunnelCa: readonly string[] | undefined
   private destroyed = false
 
-  constructor(proxyUrl: URL, targetUrl: URL) {
+  constructor(proxyUrl: URL, targetUrl: URL, tunnelCa?: readonly string[]) {
     super({ keepAlive: false, maxSockets: Infinity })
     this.proxyUrl = proxyUrl
     this.targetUrl = targetUrl
+    this.tunnelCa = tunnelCa?.length ? tunnelCa : undefined
     // Node's ClientRequest uses agent.protocol and agent.defaultPort when targetUrl omits a port.
     this.protocol =
       targetUrl.protocol === 'wss:' || targetUrl.protocol === 'https:' ? 'https:' : 'http:'
@@ -135,7 +138,8 @@ export class HttpConnectProxyAgent extends Agent {
         targetHost,
         targetPort,
         options,
-        timeoutMs: options.timeout
+        timeoutMs: options.timeout,
+        ...(this.tunnelCa ? { proxyCa: [...this.tunnelCa], targetCa: [...this.tunnelCa] } : {})
       },
       (err, stream) => {
         done = true

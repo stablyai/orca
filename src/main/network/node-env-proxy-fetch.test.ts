@@ -1,3 +1,5 @@
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   createServer as createHttpServer,
   type IncomingMessage,
@@ -11,6 +13,7 @@ import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGoogleIdentity } from '../antigravity/google-userinfo-identity'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { createProxyCaTempDir, createProxyCaTestPki } from './__fixtures__/proxy-ca-fixtures'
 import { setMainHttpClient } from './http-client'
 import { fetchWithNodeEnvProxy as proxyFetch } from './node-env-proxy-fetch'
 import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
@@ -388,5 +391,86 @@ describe('fetchWithNodeEnvProxy', () => {
       )
     ).rejects.toThrow(/hang up|ECONNRESET/i)
     expect(originRequests).toBe(6)
+  })
+
+  it('validates TLS against a configured proxy CA only for proxied traffic and rejects mismatched, expired, or bypassed hosts', async () => {
+    const pki = createProxyCaTestPki()
+    const dir = createProxyCaTempDir('orca-node-proxy-ca-')
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    const proxyCaPath = join(dir, 'proxy-ca.pem')
+    const unrelatedCaPath = join(dir, 'unrelated-ca.pem')
+    writeFileSync(proxyCaPath, pki.proxyCa.cert)
+    writeFileSync(unrelatedCaPath, pki.unrelatedCa.cert)
+
+    const validOriginPort = await listen(
+      createHttpsServer({ key: pki.leaf.key, cert: pki.leaf.cert }, (_req, res) => {
+        res.writeHead(200).end('proxied-ok')
+      }),
+      cleanups
+    )
+    const expiredOriginPort = await listen(
+      createHttpsServer({ key: pki.expiredLeaf.key, cert: pki.expiredLeaf.cert }, (_req, res) => {
+        res.writeHead(200).end('expired-should-fail')
+      }),
+      cleanups
+    )
+    const directIpOriginPort = await listen(
+      createHttpsServer({ key: pki.ipLeaf.key, cert: pki.ipLeaf.cert }, (_req, res) => {
+        res.writeHead(200).end('direct-should-fail')
+      }),
+      cleanups
+    )
+
+    const validProxy = await startProxy(cleanups, { forwardPort: validOriginPort })
+    const expiredProxy = await startProxy(cleanups, { forwardPort: expiredOriginPort })
+
+    // Positive: valid chain signed by configured proxy CA succeeds without touching the global trust store.
+    const okRes = await proxyFetch(
+      'https://api.example.com/oauth',
+      undefined,
+      { HTTPS_PROXY: `http://127.0.0.1:${validProxy.port}` },
+      { proxyCaPath }
+    )
+    expect(await okRes.text()).toBe('proxied-ok')
+
+    // Negative: wrong CA configured does not sign the presented chain.
+    await expect(
+      proxyFetch(
+        'https://api.example.com/oauth',
+        undefined,
+        { HTTPS_PROXY: `http://127.0.0.1:${validProxy.port}` },
+        { proxyCaPath: unrelatedCaPath }
+      )
+    ).rejects.toThrow(/unable to verify|self[- ]signed/i)
+
+    // Negative: hostname mismatch is still rejected even when signed by the configured proxy CA.
+    await expect(
+      proxyFetch(
+        'https://wrong.example.com/oauth',
+        undefined,
+        { HTTPS_PROXY: `http://127.0.0.1:${validProxy.port}` },
+        { proxyCaPath }
+      )
+    ).rejects.toThrow(/hostname|altnames|does not match/i)
+
+    // Negative: expired certificate is rejected even when signed by the configured proxy CA.
+    await expect(
+      proxyFetch(
+        'https://api.example.com/oauth',
+        undefined,
+        { HTTPS_PROXY: `http://127.0.0.1:${expiredProxy.port}` },
+        { proxyCaPath }
+      )
+    ).rejects.toThrow(/expired/i)
+
+    // Negative: bypassed DIRECT connection (NO_PROXY) must NOT trust the configured proxy CA.
+    await expect(
+      proxyFetch(
+        `https://127.0.0.1:${directIpOriginPort}/direct`,
+        undefined,
+        { HTTPS_PROXY: `http://127.0.0.1:${validProxy.port}`, NO_PROXY: '127.0.0.1' },
+        { proxyCaPath }
+      )
+    ).rejects.toThrow(/fetch failed|unable to verify|self[- ]signed/i)
   })
 })
