@@ -174,6 +174,10 @@ export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY =
   'agent-session.subscribe-installs-host.v1' as const
 
+// A phone's read that sends `subagentRows` gets every agent's rows, as desktop does; without it a phone gets the chat agent's own.
+export const AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY =
+  'agent-session.subagent-rows.v1' as const
+
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
@@ -248,6 +252,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased() ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY] : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
   ] as const)()

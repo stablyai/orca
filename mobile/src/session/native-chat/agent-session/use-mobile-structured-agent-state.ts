@@ -4,10 +4,7 @@ import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
 } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import {
-  type AgentSessionHistoryResult,
-  AGENT_SESSION_HISTORY_MAX_LIMIT
-} from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentSessionHistoryResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { structuredAgentSessionHolderId } from '../../../../../src/shared/agent-session/view/structured-agent-session-holder'
 import { startStructuredAgentSessionLiveRead } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
 import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
@@ -21,6 +18,7 @@ import { subscribeConnectionRevival } from '../../../diagnostics/connection/conn
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   createPromptSuggestionGate,
+  olderHistoryPageParams,
   liveStructuredPromptSuggestion,
   type PromptSuggestionNegotiation
 } from './mobile-structured-subscribe-capabilities'
@@ -188,6 +186,8 @@ export function useMobileStructuredAgentState(
         promptSuggestionGate.onOpen
       ),
       coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
+      // The chat opens each subagent's own transcript, so it reads every agent's rows.
+      subagentRows: true,
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
         : hold.capabilities!.then((caps) => caps.textAppend),
@@ -243,7 +243,7 @@ export function useMobileStructuredAgentState(
         result = await callAgentSession<AgentSessionHistoryResult>(
           client,
           'agentSession.history',
-          { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
+          olderHistoryPageParams(client, sessionId, cursor),
           timeoutMs
         )
       } catch (error) {

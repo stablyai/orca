@@ -16,6 +16,7 @@ import { STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD } from './subscriptions/struc
 import { STRUCTURED_AGENT_SESSION_LIVE_TEXT_SHOWN_METHOD } from './subscriptions/structured-agent-session-live-text-shown-method'
 import {
   clientReadsCurrentRequests,
+  phoneAgentSessionReadScope,
   STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS
 } from './conversation/structured-agent-session-current-requests'
 import { clientSupportsSnapshotCatchUp } from './history/structured-agent-session-history-capability'
@@ -236,14 +237,13 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
       const readsCurrentRequests = clientReadsCurrentRequests(ctx)
-      const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(
           queuedImages.projectQueuedImageCardHistory(
             projectBackgroundTaskHistory(
               await host.history(
                 params,
-                scope,
+                phoneAgentSessionReadScope(ctx, params.subagentRows),
                 queuedImages.queuedImageHistoryReader(ctx),
                 clientSupportsSnapshotCatchUp(ctx) && readsCurrentRequests
               ),

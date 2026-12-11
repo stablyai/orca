@@ -210,7 +210,9 @@ export const HistoryParams = lazyZodSchema(() =>
       direction: z.enum(AGENT_SESSION_HISTORY_DIRECTIONS),
       cursor: JournalCursor.optional(),
       limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional(),
-      fromSequence: z.number().int().positive().optional()
+      fromSequence: z.number().int().positive().optional(),
+      // Sent only to a host advertising agent-session.subagent-rows.v1; this strict schema refuses it elsewhere.
+      subagentRows: z.literal(1).optional()
     })
     .strict()
     .refine(

@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
@@ -8,10 +9,12 @@ import {
   type AgentSessionTextAppendCapabilities,
   agentSessionTextAppendRequest
 } from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
-import type {
-  AgentSessionPromptSuggestion,
-  AgentSessionSubscribeEvent
+import {
+  AGENT_SESSION_HISTORY_MAX_LIMIT,
+  type AgentSessionPromptSuggestion,
+  type AgentSessionSubscribeEvent
 } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { decodeHostStatusReply, readHostStatusReply } from '../../../query/host-status-query'
@@ -26,6 +29,8 @@ export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
   promptSuggestions: boolean
   subscribeInstallsHost: boolean
+  /** History reads may ask for every agent's rows. */
+  subagentRows: boolean
 }
 
 function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscribeCapabilities {
@@ -37,7 +42,8 @@ function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscri
     promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
     subscribeInstallsHost: advertised.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
-    )
+    ),
+    subagentRows: advertised.includes(AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY)
   }
 }
 
@@ -71,6 +77,21 @@ export async function hostSubscribeCapabilities(
     recordRuntimeStatusProbe(client, landed.status)
   }
   return decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
+}
+
+/** An older page before `cursor`; every agent's rows where the host takes the ask, as the live read gets them. */
+export function olderHistoryPageParams(
+  client: RpcClient,
+  sessionId: string,
+  cursor: AgentJournalCursor
+) {
+  return {
+    sessionId,
+    direction: 'before' as const,
+    cursor,
+    limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
+    ...(cachedHostSubscribeCapabilities(client)?.subagentRows ? { subagentRows: 1 as const } : {})
+  }
 }
 
 export type PromptSuggestionNegotiation = {
