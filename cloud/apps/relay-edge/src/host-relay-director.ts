@@ -24,6 +24,11 @@ export const DIRECTOR_URL_KEY = 'directorCellUrl'
 // next assignment of the host. While set, the front door confirms nothing (front-door-director.ts):
 // a desktop or phone that cannot reach the director must not undo a move by coming straight back.
 export const FRONT_DOOR_HOLD_KEY = 'frontDoorHold'
+// Left alone by an erasure of the host held here (adminErase): its credentials lived only in this
+// object, so every resume token for it is dead and /v1/resolve can refuse it (401, as the legacy
+// director answers an erased host) instead of a retry phones poll forever. Inert once the host is
+// pushed again (directorVerify reads it only on an object holding no assignment).
+export const ERASED_KEY = 'erased'
 
 export type DirectorAssignAnswer =
   | { outcome: 'assigned'; cellUrl: string; assignmentEpoch: number }
@@ -85,9 +90,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
   // never held a host answers before any schema is created (pushed() reads sqlite_master).
   async directorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer> {
     const cellId = this.config.cellId
-    if (this.config.backend !== 'object' || !this.pushed() || !verifiesHere(this.store, cellId, body.relayHostId)) {
-      return { outcome: 'not_here' }
-    }
+    if (this.config.backend !== 'object') { return { outcome: 'not_here' } }
+    if (!this.pushed()) { return (await this.ctx.storage.get<boolean>(ERASED_KEY)) === true ? { outcome: 'none' } : { outcome: 'not_here' } }
+    if (!verifiesHere(this.store, cellId, body.relayHostId)) { return { outcome: 'not_here' } }
     const result = await verifyCredential(this.store, cellId, body)
     if (result.outcome !== 'verified') { return result }
     const cellUrl = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) ?? fallbackCellUrl

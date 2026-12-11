@@ -151,6 +151,27 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503 })
   })
 
+  it('a host erased while held here is a 401; one erased after moving away stays a retry', async () => {
+    const d = director()
+    const ask = { relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch }
+    await assign(d)
+    await pairPhone(d)
+    expect(await d.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
+    // Placed again: the marker is inert, the old token is unknown to the new placement.
+    await assign(d)
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
+    await pairPhone(d)
+    expect(await resolveRelayEndpoint(ask)).toMatchObject({ assignmentEpoch: expect.any(Number) })
+
+    const moved = director()
+    await assign(moved)
+    await pairPhone(moved)
+    await moved.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    expect(await moved.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
+    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: moved.fetch })).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
+  })
+
   it('an unknown token for a host held here is a 401', async () => {
     const d = director()
     await assign(d)
