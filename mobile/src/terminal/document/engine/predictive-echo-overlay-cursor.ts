@@ -1,6 +1,7 @@
 import type { PredictiveEchoOverlayState } from '../../../../../src/shared/terminal/predictive-echo/contracts'
 import { isBoxDrawingOrBorderChar } from '../../../../../src/shared/terminal/predictive-echo/policy'
 import type { TerminalDocumentCell, TerminalDocumentTerminal } from '../document-terminal-shape'
+import { unzoomedBoxPx } from '../terminal-text-unzoom'
 
 export type DocumentOverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
 
@@ -178,8 +179,8 @@ export function paintDocumentCursor(
     return
   }
   el.style.display = 'block'
-  el.style.height = `${cellH}px`
-  el.style.transform = `translate3d(${cell.drawCol * cellW}px,${row * cellH}px,0)`
+  el.style.height = unzoomedBoxPx(cellH)
+  el.style.transform = `translate3d(${unzoomedBoxPx(cell.drawCol * cellW)},${unzoomedBoxPx(row * cellH)},0)`
   if (style !== 'underline') {
     el.style.borderBottom = 'none'
   }
@@ -188,7 +189,7 @@ export function paintDocumentCursor(
   }
   if (style === 'block') {
     el.textContent = cell.char
-    el.style.width = `${cellW * cell.width}px`
+    el.style.width = unzoomedBoxPx(cellW * cell.width)
     el.style.backgroundColor = cursorColor
     el.style.color = cursorAccent
     el.style.fontWeight = cell.bold ? fontWeightBold : ''
@@ -204,15 +205,15 @@ export function paintDocumentCursor(
   el.style.textDecoration = 'none'
   el.style.textDecorationStyle = ''
   if (style === 'bar') {
-    el.style.width = `${barWidth}px`
+    el.style.width = unzoomedBoxPx(barWidth)
     el.style.backgroundColor = cursorColor
     return
   }
-  el.style.width = `${cellW * cell.width}px`
+  el.style.width = unzoomedBoxPx(cellW * cell.width)
   el.style.backgroundColor = 'transparent'
   if (style === 'underline') {
-    el.style.borderBottom = `1px solid ${cursorColor}`
+    el.style.borderBottom = `${unzoomedBoxPx(1)} solid ${cursorColor}`
     return
   }
-  el.style.boxShadow = `inset 0 0 0 1px ${cursorColor}`
+  el.style.boxShadow = `inset 0 0 0 ${unzoomedBoxPx(1)} ${cursorColor}`
 }
