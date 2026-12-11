@@ -3,6 +3,7 @@
 //    mixed layout + binding + runtime-close + clone-rollback + unflagged-no-rollback ops, and injected failures.
 // 2) Atomicity (layout + terminal bindings in one worker transaction), reply-means-saved, reverse-order rollback +
 //    republication, stay-closed-and-retry isolation for closes, and bounded batch flushing.
+// 3) Quit flush drains in-flight and queued batches before closing, and rejects later mutations.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -20,6 +21,11 @@ import {
   WORKSPACES_BY_HOST,
   type Op
 } from './durable-mutation-group-commit.test-fixture'
+import {
+  createAdversarialHarness,
+  LOCAL_HOST,
+  LOCAL_WS
+} from './durable-mutation-group-commit-adversarial.test-fixture'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -613,5 +619,75 @@ describe('durable mutation group commit', () => {
     } finally {
       errSpy.mockRestore()
     }
+  })
+
+  it('drains in-flight and already-queued batches before quit flush closes the authority, and rejects post-quit mutations', async () => {
+    const harness = await createAdversarialHarness()
+    const gate1 = harness.pauseWrite()
+    let b1Settled = false
+    let b2Settled = false
+    const p1 = harness.store
+      .applyLayoutCommand(
+        {
+          type: 'renameTab',
+          workspace: LOCAL_WS,
+          tabId: harness.seedTabs.localTab1.tabId,
+          kind: 'custom',
+          title: 'in-flight-before-quit'
+        },
+        [LOCAL_HOST]
+      )
+      .then((res) => {
+        b1Settled = true
+        return res
+      })
+    await gate1.started.promise
+
+    const p2 = harness.store
+      .applyLayoutCommand(
+        {
+          type: 'createTerminalTab',
+          workspace: LOCAL_WS,
+          tabId: 'queued-before-quit',
+          leafId: deterministicUuid(701)
+        },
+        [LOCAL_HOST]
+      )
+      .then((res) => {
+        b2Settled = true
+        return res
+      })
+
+    const quitFlush = harness.store.flushFinalOrThrowAsync()
+    const postQuit = harness.store.applyLayoutCommand(
+      {
+        type: 'renameTab',
+        workspace: LOCAL_WS,
+        tabId: harness.seedTabs.localTab1.tabId,
+        kind: 'custom',
+        title: 'after-quit'
+      },
+      [LOCAL_HOST]
+    )
+
+    await expect(postQuit).rejects.toThrow('Cannot mutate finalized profile persistence')
+    expect(b1Settled).toBe(false)
+    expect(b2Settled).toBe(false)
+    expect(harness.authority.close).not.toHaveBeenCalled()
+
+    gate1.finish.resolve()
+    const [r1, r2] = await Promise.all([p1, p2])
+    await quitFlush
+
+    expect(r1).toMatchObject({ ok: true })
+    expect(r2).toMatchObject({ ok: true })
+    expect(harness.authority.close).toHaveBeenCalledTimes(1)
+
+    const disk = harness.readDiskState()
+    const tabs = disk.workspaceSession.tabsByWorktree[LOCAL_WS] ?? []
+    expect(tabs.find((t) => t.id === harness.seedTabs.localTab1.tabId)?.customTitle).toBe(
+      'in-flight-before-quit'
+    )
+    expect(tabs.some((t) => t.id === 'queued-before-quit')).toBe(true)
   })
 })

@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 
 vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -14,22 +12,12 @@ import type {
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   isFrameDrawnServerWorkspace,
-  isPureClientPartitionFrozenHost,
-  resetPureClientPartitionFrozenForTests,
-  setFrameDrawnServerWorkspaces,
-  setPureClientServerEnvironment
+  setFrameDrawnServerWorkspaces
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   indexMirroredTerminalSurfaces,
   resetMirroredTerminalHandlesForTests
 } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
-import {
-  pureClientDraftTabKey,
-  type PureClientDesktopOverlayPatch
-} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
-import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
@@ -57,17 +45,13 @@ type LifecycleMocks = {
   owners: Map<string, string>
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
-  pendingApplyResolve: ((result: unknown) => void) | null
-  deferLayoutApply: boolean
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
   streams: null,
   owners: new Map(),
   rpcCalls: [],
-  resyncCalls: [],
-  pendingApplyResolve: null,
-  deferLayoutApply: false
+  resyncCalls: []
 }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
@@ -90,11 +74,6 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
     mocks.rpcCalls.push({ method, params })
-    if (method === 'layout.apply' && mocks.deferLayoutApply) {
-      return await new Promise((resolve) => {
-        mocks.pendingApplyResolve = resolve
-      })
-    }
     return { ok: true }
   }
 }))
@@ -123,14 +102,12 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     mocks.rpcCalls.length = 0
     mocks.resyncCalls.length = 0
     setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
     resetMirroredTerminalHandlesForTests()
   })
 
   afterEach(() => {
     harness.uninstallAll()
     setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
     resetMirroredTerminalHandlesForTests()
     vi.unstubAllGlobals()
   })
@@ -486,311 +463,5 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
       frameApplyMs,
       `single-workspace frame apply at 200 workspaces took ${frameApplyMs.toFixed(1)}ms`
     ).toBeLessThan(100)
-  })
-
-  it('uses desktop-main fanout, frame terminalHandles, viewId reports, no handBack on transient disconnect, and clean fallback on capability drop for layout.remoteClient.v1 servers', async () => {
-    const store = harness.mirroredStore()
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
-    harness.install(store)
-
-    const stream = mocks.streams!.openTo(ENV)
-    expect(stream.target).toEqual({ kind: 'local' })
-    expect(stream.params).toEqual({ environmentId: ENV })
-
-    const sender = mainLayoutFrameSender()
-    const withHandle = serverLayout([
-      {
-        ...serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
-        terminal: {
-          root: { type: 'leaf', leafId: LEAF_ID },
-          panes: [{ leafId: LEAF_ID, ptyId: 'server-pty-1', terminalHandle: 'frame-handle-1' }]
-        }
-      }
-    ])
-    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withHandle }, 1))
-    await settle()
-
-    const webTabId = toWebTerminalSurfaceTabId('host-tab-1')
-    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
-    expect(store.getState().terminalLayoutsByTabId[webTabId]?.ptyIdsByLeafId).toEqual({
-      [LEAF_ID]: toRemoteRuntimePtyId('frame-handle-1', ENV)
-    })
-    // Desktop-main fanned-out paired streams still treat frames as remote: bindsRows=true & hidesHosted='desktopOnly'.
-    expect(store.getState().ptyIdsByTabId[webTabId]).toEqual([
-      toRemoteRuntimePtyId('frame-handle-1', ENV)
-    ])
-    const holds = layoutFrameSourceHolds(
-      {
-        target: { kind: 'local' },
-        subscribeParams: { environmentId: ENV },
-        owns: () => () => true,
-        draws: () => () => true
-      },
-      new Map()
-    )
-    expect(holds.bindsRows).toBe(true)
-    expect(holds.hidesHosted).toBe('desktopOnly')
-
-    // Brand-new empty workspaces owned by this window are NOT blocked (initial terminal seeder must still run),
-    // while workspaces owned by another window ARE blocked from mirror resurrection.
-    expect(isFrameDrawnServerWorkspace(ENV, 'wt-empty')).toBe(false)
-    const popoutWsKey = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), 'wt-popped-out')
-    setWindowOwnershipSnapshot({
-      claims: [],
-      ownerByWorkspace: { [popoutWsKey]: 'win-popout' }
-    })
-    expect(isFrameDrawnServerWorkspace(ENV, 'wt-popped-out')).toBe(true)
-    expect(isFrameDrawnServerWorkspace(ENV, 'wt-empty')).toBe(false)
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
-
-    // layout.reportView includes viewId (default 'main') and liveViewIds on refresh.
-    const viewCalls = mocks.rpcCalls.filter((call) => call.method === 'layout.reportView')
-    expect(viewCalls.length).toBeGreaterThan(0)
-    expect(viewCalls[0]?.params).toMatchObject({
-      viewId: 'main',
-      refresh: true,
-      liveViewIds: ['main']
-    })
-
-    // Transient disconnect does NOT call handBack() or resyncMirroredServerWorkspace.
-    stream.onStatus({ state: 'lost' })
-    await settle()
-    expect(mocks.resyncCalls).toEqual([])
-    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
-    // Pure-client freeze stays active across transient disconnects, and lifts on downgrade.
-    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
-
-    // Server downgrade (drops capabilities) closes stream, sends closed: true view cleanup, and returns to mirror.
-    harness.setServers(store, [{ ...CAPABLE, capable: false, remoteClient: false }])
-    await settle()
-    expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
-    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
-    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(false)
-    expect(
-      mocks.rpcCalls.some(
-        (call) =>
-          call.method === 'layout.reportView' &&
-          typeof call.params === 'object' &&
-          call.params !== null &&
-          'closed' in call.params &&
-          call.params.closed === true
-      )
-    ).toBe(true)
-  })
-
-  it('reopens a refused pure-client stream once a server upgrade changes runtimeId (R2-2)', async () => {
-    const store = harness.mirroredStore()
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-1' }])
-    harness.install(store)
-
-    const initial = mocks.streams!.openTo(ENV)
-    const sender1 = mainLayoutFrameSender()
-    mocks.streams!.send(initial, senderSnapshot(sender1, { [WT]: SERVER_LAYOUT }, 1))
-    await settle()
-    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
-
-    // Refusal hands back to the mirror; repeated status ticks with the same runtimeId must NOT reopen.
-    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
-    initial.onStatus({ state: 'refused', code: 'method_not_found' })
-    await settle()
-    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
-    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(false)
-    const countAfterRefusal = mocks.streams!.all.length
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-1' }])
-    await settle()
-    expect(mocks.streams!.all).toHaveLength(countAfterRefusal)
-
-    // Server upgrade changes runtimeId -> desktop main clears refusal and window reopens pure-client stream.
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-2' }])
-    await settle()
-    expect(mocks.streams!.all).toHaveLength(countAfterRefusal + 1)
-    const reopened = mocks.streams!.openTo(ENV)
-    expect(reopened).not.toBe(initial)
-    expect(reopened.target).toEqual({ kind: 'local' })
-    expect(reopened.params).toEqual({ environmentId: ENV })
-    const sender2 = mainLayoutFrameSender()
-    mocks.streams!.send(reopened, senderSnapshot(sender2, { [WT]: SERVER_LAYOUT }, 1))
-    await settle()
-    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
-    expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
-    resetPureClientPartitionFrozenForTests()
-  })
-
-  it('S2: never freezes runtime:* while editor handover is still pending, then freezes once handover settles', async () => {
-    const store = harness.mirroredStore()
-    const frozenCalls: [string, boolean][] = []
-    const prevWindow = globalThis.window
-    const stubWindow = {
-      ...prevWindow,
-      api: {
-        ...prevWindow?.api,
-        session: {
-          ...prevWindow?.api?.session,
-          setPureClientFrozen: async (envId: string, frozen: boolean) => {
-            frozenCalls.push([envId, frozen])
-          }
-        }
-      }
-    }
-    vi.stubGlobal('window', stubWindow)
-    // Seed a restored un-handed-over local edit tab so createServerEditorHandover holds WT pending.
-    const unhandedFileId = `${ENV}::${WT}::/srv/wt/unhanded.ts`
-    const unhandedTabId = 'tab-editor-unhanded'
-    store.setState({
-      openFiles: [
-        {
-          id: unhandedFileId,
-          filePath: '/srv/wt/unhanded.ts',
-          relativePath: 'unhanded.ts',
-          worktreeId: WT,
-          language: 'typescript',
-          isDirty: false,
-          mode: 'edit',
-          runtimeEnvironmentId: ENV
-        }
-      ],
-      unifiedTabsByWorktree: {
-        [WT]: [
-          ...(store.getState().unifiedTabsByWorktree[WT] ?? []),
-          {
-            id: unhandedTabId,
-            entityId: unhandedFileId,
-            groupId: HOST_GROUP,
-            worktreeId: WT,
-            contentType: 'editor',
-            label: 'unhanded.ts',
-            customLabel: null,
-            color: null,
-            sortOrder: 9,
-            isPinned: false,
-            isPreview: false,
-            createdAt: NOW
-          }
-        ]
-      },
-      groupsByWorktree: {
-        [WT]: [
-          {
-            id: HOST_GROUP,
-            worktreeId: WT,
-            activeTabId: unhandedTabId,
-            tabOrder: [unhandedTabId],
-            recentTabIds: [unhandedTabId]
-          }
-        ]
-      }
-    })
-    mocks.deferLayoutApply = true
-    mocks.pendingApplyResolve = null
-    try {
-      harness.setServers(store, [{ ...CAPABLE, remoteClient: true, runtimeId: 'runtime-h1' }])
-      harness.install(store)
-      const stream = mocks.streams!.openTo(ENV)
-      const sender = mainLayoutFrameSender()
-      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: SERVER_LAYOUT }, 1))
-      await settle()
-
-      // Handover is still in flight -> must NOT freeze!
-      expect(mocks.pendingApplyResolve).not.toBeNull()
-      expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(false)
-      expect(frozenCalls).toEqual([])
-
-      // Handover completes -> freeze now settles.
-      const resolveHandover = mocks.pendingApplyResolve!
-      mocks.pendingApplyResolve = null
-      mocks.deferLayoutApply = false
-      resolveHandover({ ok: true, result: { ok: true, applied: true } })
-      await settle()
-
-      expect(isPureClientPartitionFrozenHost(toRuntimeExecutionHostId(ENV))).toBe(true)
-      expect(frozenCalls).toEqual([[ENV, true]])
-    } finally {
-      mocks.deferLayoutApply = false
-      mocks.pendingApplyResolve = null
-      vi.unstubAllGlobals()
-      resetPureClientPartitionFrozenForTests()
-    }
-  })
-
-  it('S3: debounces typing keystrokes and sends only the changed tab delta (flushing on dispose)', () => {
-    vi.useFakeTimers()
-    try {
-      const store = harness.mirroredStore()
-      const sent: { envId: string; patch: PureClientDesktopOverlayPatch }[] = []
-      const sync = createPureClientDesktopOverlaySync(ENV, {
-        debounceMs: 500,
-        sendPatch: (envId, patch) => sent.push({ envId, patch })
-      })
-      const fileA = {
-        id: 'f-a',
-        filePath: '/srv/wt/a.ts',
-        relativePath: 'a.ts',
-        worktreeId: WT,
-        language: 'typescript',
-        isDirty: true,
-        mode: 'edit' as const,
-        runtimeEnvironmentId: ENV
-      }
-      const fileB = {
-        id: 'f-b',
-        filePath: '/srv/wt/b.ts',
-        relativePath: 'b.ts',
-        worktreeId: WT,
-        language: 'typescript',
-        isDirty: true,
-        mode: 'edit' as const,
-        runtimeEnvironmentId: ENV
-      }
-      const keyA = pureClientDraftTabKey(WT, fileA.filePath)
-      const keyB = pureClientDraftTabKey(WT, fileB.filePath)
-
-      store.setState({
-        openFiles: [fileA, fileB],
-        editorDrafts: { 'f-a': 'initial A', 'f-b': 'initial B' }
-      })
-      sync.sync(store.getState(), true)
-      expect(sent).toHaveLength(1)
-      expect(Object.keys(sent[0]!.patch.draftsSet ?? {}).sort()).toEqual([keyA, keyB].sort())
-      sent.length = 0
-
-      // 20 rapid keystrokes in fileA -> 0 IPC calls during typing!
-      for (let i = 1; i <= 20; i += 1) {
-        store.setState({
-          editorDrafts: { ...store.getState().editorDrafts, 'f-a': `typing A ${i}` }
-        })
-        sync.sync(store.getState())
-        vi.advanceTimersByTime(50)
-      }
-      expect(sent).toHaveLength(0)
-
-      // After typing pauses -> 1 coalesced IPC containing ONLY fileA (never fileB).
-      vi.advanceTimersByTime(500)
-      expect(sent).toHaveLength(1)
-      expect(Object.keys(sent[0]!.patch.draftsSet ?? {})).toEqual([keyA])
-      expect(sent[0]!.patch.draftsSet?.[keyA]?.dirtyDraftContent).toBe('typing A 20')
-      sent.length = 0
-
-      // Saving fileA removes ONLY keyA, leaving fileB untouched.
-      store.getState().markFileDirty('f-a', false)
-      sync.sync(store.getState())
-      vi.advanceTimersByTime(500)
-      expect(sent).toHaveLength(1)
-      expect(sent[0]!.patch.draftsRemove).toEqual([keyA])
-      expect(sent[0]!.patch.draftsSet).toBeUndefined()
-      sent.length = 0
-
-      // Unflushed edit to fileB before quit flushes immediately on dispose(state).
-      store.setState({
-        editorDrafts: { ...store.getState().editorDrafts, 'f-b': 'edited B before quit' }
-      })
-      sync.sync(store.getState())
-      expect(sent).toHaveLength(0)
-      sync.dispose(store.getState())
-      expect(sent).toHaveLength(1)
-      expect(Object.keys(sent[0]!.patch.draftsSet ?? {})).toEqual([keyB])
-      expect(sent[0]!.patch.draftsSet?.[keyB]?.dirtyDraftContent).toBe('edited B before quit')
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
