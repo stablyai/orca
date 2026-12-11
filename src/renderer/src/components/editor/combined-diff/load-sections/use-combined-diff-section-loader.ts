@@ -14,7 +14,7 @@ import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
-import { stagedReviewGuard } from './combined-diff-saved-staged-review'
+import { lostSnapshotSourceGuard } from './combined-diff-lost-snapshot-source'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -92,9 +92,8 @@ export function useCombinedDiffSectionLoader({
       if (!entry) {
         return
       }
-      // A commit can remove the staged source before a deferred refresh starts or finishes.
-      const preserveSavedStagedReview = stagedReviewGuard(file, entry, section, registry, index)
-      if (preserveSavedStagedReview()) {
+      const keepReview = lostSnapshotSourceGuard(file, entrySet, entry, section, registry, index)
+      if (keepReview()) {
         return
       }
       loadingIndicesRef.current.add(index)
@@ -135,7 +134,7 @@ export function useCombinedDiffSectionLoader({
         return
       }
       loadingIndicesRef.current.delete(index)
-      if (preserveSavedStagedReview()) {
+      if (keepReview()) {
         return
       }
       const nextSettings = useAppStore.getState().settings
@@ -249,8 +248,8 @@ export function useCombinedDiffSectionLoader({
       commitCompare?.parentOid,
       file.filePath,
       file.runtimeEnvironmentId,
-      file.uncommittedEntriesSnapshot,
       file.worktreeId,
+      entrySet.hasUncommittedEntriesSnapshot,
       isAllMode,
       isBranchMode,
       isCommitMode,

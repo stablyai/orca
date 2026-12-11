@@ -1,6 +1,9 @@
 import React, { useEffect, useRef } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitStagingArea,
+  GitStatusEntry
+} from '../../../../../../shared/git/status/git-status-types'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
@@ -20,6 +23,7 @@ import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-lo
 export function useCombinedDiffSectionRevalidation({
   file,
   gitStatusEntries,
+  hasUncommittedEntriesSnapshot,
   registry,
   requestSectionReload,
   sectionIndexByKeyRef,
@@ -29,6 +33,7 @@ export function useCombinedDiffSectionRevalidation({
 }: {
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
+  hasUncommittedEntriesSnapshot: boolean
   registry: Pick<CombinedDiffSectionLoadRegistry, 'loadedIndicesRef' | 'loadingIndicesRef'>
   requestSectionReload: (index: number) => void
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
@@ -72,49 +77,47 @@ export function useCombinedDiffSectionRevalidation({
     }
   }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, statusSnapshot])
 
-  const stagedSnapshotIndexOids = React.useMemo(() => {
-    if (
-      file.uncommittedEntriesSnapshot === undefined ||
-      (treeMode !== 'all' && treeMode !== 'uncommitted')
-    ) {
+  const snapshotIndexOids = React.useMemo(() => {
+    if (!hasUncommittedEntriesSnapshot || (treeMode !== 'all' && treeMode !== 'uncommitted')) {
       return null
     }
-    const oids = new Map<string, string>()
+    // Nested by area so keys reuse path strings; concatenated keys cost ~5x on large statuses.
+    const oids = new Map<GitStagingArea, Map<string, string>>()
     for (const entry of gitStatusEntries) {
-      if (entry.area === 'staged' && entry.indexOid !== undefined) {
-        oids.set(entry.path, entry.indexOid)
+      if (entry.indexOid === undefined) {
+        continue
       }
+      const areaOids = oids.get(entry.area) ?? new Map<string, string>()
+      areaOids.set(entry.path, entry.indexOid)
+      oids.set(entry.area, areaOids)
     }
     return oids
-  }, [file.uncommittedEntriesSnapshot, gitStatusEntries, treeMode])
-  const previousStagedSnapshotIndexOidsRef = useRef<ReadonlyMap<string, string> | null>(null)
+  }, [gitStatusEntries, hasUncommittedEntriesSnapshot, treeMode])
+  const previousSnapshotIndexOidsRef = useRef<ReadonlyMap<
+    GitStagingArea,
+    ReadonlyMap<string, string>
+  > | null>(null)
 
   useEffect(() => {
-    const previous = previousStagedSnapshotIndexOidsRef.current
-    previousStagedSnapshotIndexOidsRef.current = stagedSnapshotIndexOids
-    if (!previous || !stagedSnapshotIndexOids || previous === stagedSnapshotIndexOids) {
+    const previous = previousSnapshotIndexOidsRef.current
+    previousSnapshotIndexOidsRef.current = snapshotIndexOids
+    if (!previous || !snapshotIndexOids || previous === snapshotIndexOids) {
       return
     }
     for (const index of new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])) {
       const entry = sectionEntries[index]
-      if (!entry || !isGitStatusEntry(entry) || entry.area !== 'staged') {
+      if (!entry || !isGitStatusEntry(entry)) {
         continue
       }
-      const previousOid = previous.get(entry.path)
-      const nextOid = stagedSnapshotIndexOids.get(entry.path)
-      // A stage can change the index without changing the section's file or status. A missing
-      // staged row, such as after a commit, must not overwrite the loaded review with an empty diff.
+      const previousOid = previous.get(entry.area)?.get(entry.path)
+      const nextOid = snapshotIndexOids.get(entry.area)?.get(entry.path)
+      // Staging (including `git add -p`) rewrites the index without changing the file or status
+      // letters. A missing row, such as after a commit, must not replace the review with an empty diff.
       if (previousOid !== undefined && nextOid !== undefined && previousOid !== nextOid) {
         requestSectionReload(index)
       }
     }
-  }, [
-    loadedIndicesRef,
-    loadingIndicesRef,
-    requestSectionReload,
-    sectionEntries,
-    stagedSnapshotIndexOids
-  ])
+  }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, snapshotIndexOids])
 
   useEffect(() => {
     if (treeMode !== 'all' && treeMode !== 'uncommitted') {
