@@ -5,6 +5,7 @@ import {
   sharedBotOfferRead,
   type BotOfferReadEntry
 } from '../../../src/shared/bots/bot-offer-agent-read-cache'
+import type { BotNewChatAgent } from '../../../src/shared/bots/bot-agent-choices'
 import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, type BotAgent } from '../../../src/shared/bot-types'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
@@ -22,9 +23,13 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
         .looseObject({
           agents: z.array(z.string()),
           defaultAgent: z.unknown().optional(),
-          unavailable: z.record(z.string(), z.string()).optional().catch(undefined)
+          unavailable: z.record(z.string(), z.string()).optional().catch(undefined),
+          newChatAgents: z
+            .array(z.looseObject({ agent: z.string(), unavailable: z.string().optional() }))
+            .optional()
+            .catch(undefined)
         })
-        .transform(({ agents, defaultAgent, unavailable }) => {
+        .transform(({ agents, defaultAgent, unavailable, newChatAgents }) => {
           // A newer host's agent this build can't name or draw is left out.
           const known = BOT_AGENTS.filter((agent) => agents.includes(agent))
           // An older host sends no default: pick as the host's New bot does, not by display order.
@@ -38,7 +43,15 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
               BOT_AGENTS.flatMap((agent) =>
                 unavailable?.[agent] === undefined ? [] : [[agent, unavailable[agent]]]
               )
-            )
+            ),
+            ...(newChatAgents
+              ? {
+                  newChatAgents: newChatAgents.map(({ agent, unavailable: reason }) => ({
+                    agent,
+                    ...(reason ? { unavailable: reason } : {})
+                  }))
+                }
+              : {})
           }
         })
     )
@@ -54,6 +67,10 @@ export type NewBotAgentChoices = {
   /** Why each agent the host can't run as it is now can't (one among `agents` it would only
    *  install first included): its New bot reason, `off` when turned off. Older hosts don't say. */
   unavailable?: Partial<Record<BotAgent, string>>
+  /** What the host's + menu offers for a new chat (`hostNewChatAgents`): only the agents enabled
+   *  there, each unavailable one with why, a newer host's agent this build can't name included.
+   *  Older hosts don't say. */
+  newChatAgents?: BotNewChatAgent<string, string>[]
 }
 
 /** The agents the host's own New bot offers there. A host that can't say (an older build, a failed
@@ -85,6 +102,24 @@ export function forgetOfferAgentChoices(client: RpcClient, stale: NewBotAgentCho
 
 export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {
   return (await readNewBotAgentChoices(client)).agents
+}
+
+/** The agents the host's + menu offers a bot's side chats on; null when the host can't say. A host
+ *  older than that list gives those New bot can start there as they are, leaving out one turned off
+ *  or one that would install first; the oldest, which don't say why, give New bot's list. */
+export async function readHostNewChatAgents(
+  client: RpcClient
+): Promise<BotNewChatAgent<string, string>[] | null> {
+  const choices = await readNewBotAgentChoices(client)
+  if (choices.failed) {
+    return null
+  }
+  return (
+    choices.newChatAgents ??
+    choices.agents.flatMap((agent) =>
+      choices.unavailable?.[agent] === undefined ? [{ agent }] : []
+    )
+  )
 }
 
 const orcaAccountStatusRead = bindDeferredRpcOperation(

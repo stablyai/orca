@@ -21,8 +21,12 @@ import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { botHomeChatReset, botSessionStart } from '../bots/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
-import { readBotAgentChoices } from '../bots/new-bot-host-reads'
-import type { BotAgent } from '../../../src/shared/bot-types'
+import { readHostNewChatAgents } from '../bots/new-bot-host-reads'
+import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import {
+  hostBotSideChatAgents,
+  type BotNewChatAgent
+} from '../../../src/shared/bots/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
@@ -271,14 +275,17 @@ export function useMobileSessionBot(
       : { status, line: botStatusLine(status, routeBot.bot.paused, t) }
   }, [routeBot, visibleTabs, now, t])
 
-  // The agents the host can start a side chat on, read as + opens; only the bot's own until then.
-  const [agentChoices, setAgentChoices] = useState<readonly BotAgent[] | null>(null)
+  // The agents enabled on the host, as its + menu lists them, read as + opens; only the bot's own
+  // until then, or when the host can't say.
+  const [agentChoices, setAgentChoices] = useState<
+    readonly BotNewChatAgent<string, string>[] | null
+  >(null)
   useEffect(() => {
     if (!showCreateTabDrawer || !client || !routeBotId) {
       return
     }
     let live = true
-    void readBotAgentChoices(client).then((agents) => {
+    void readHostNewChatAgents(client).then((agents) => {
       if (live) {
         setAgentChoices(agents)
       }
@@ -348,17 +355,25 @@ export function useMobileSessionBot(
         sideChatsTitle: t('bots.sideChatsWith', 'Side chats with {{name}}', {
           name: routeBot.bot.name
         }),
-        // The bot's own agent is the host's default, even one this build can't name.
-        sideChats: [
-          { agent: routeBot.bot.agent, pick: undefined },
-          ...(agentChoices ?? [])
-            .filter((agent) => agent !== routeBot.bot.agent)
-            .map((agent) => ({ agent, pick: agent }))
-        ].map(({ agent, pick }) => ({
+        // An agent this build can't name is left out, but for the bot's own: a chat on that names
+        // none, so the host starts its own. One the host can't start a chat on now stays listed, as
+        // on desktop, but can't be tapped.
+        sideChats: hostBotSideChatAgents(
+          routeBot.bot,
+          agentChoices?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ??
+            null
+        ).map(({ agent, unavailable }) => ({
           id: agent,
           label: t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) }),
           renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
-          onPress: () => startSideChat(routeBot.bot.id, pick)
+          ...(unavailable
+            ? { disabled: true, status: t('bots.newAgentChatUnavailable', 'Unavailable') }
+            : {}),
+          onPress: () =>
+            startSideChat(
+              routeBot.bot.id,
+              agent !== routeBot.bot.agent && isBotAgent(agent) ? agent : undefined
+            )
         }))
       }
     : null
