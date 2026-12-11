@@ -81,7 +81,7 @@
 6 src/main/claude/hooks/windows-hook-files.ts
 1 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/cli/appimage/appimage-copy-pre-extraction.ts
-3 src/main/cli/appimage/appimage-extracted-root.ts
+2 src/main/cli/appimage/appimage-extracted-root.ts
 1 src/main/cli/appimage/appimage-extraction-pruning.ts
 2 src/main/cli/appimage/appimage-generation-lease.ts
 4 src/main/cli/appimage/appimage-generation-residency.ts
