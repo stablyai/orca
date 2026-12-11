@@ -31,7 +31,10 @@ import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-er
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
-import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
+import {
+  readPreviewGrantRange,
+  type PreviewRangeRequest
+} from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { explainRefusedReadDir } from './refused-read-dir-error'
 import {
@@ -147,10 +150,8 @@ export function registerFilesystemReadHandlers(
     }
   )
 
-  ipc.handle(
-    'fs:readPreviewRange',
-    (event, args: { url: string; offset: number; length: number }) =>
-      readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
+  ipc.handle('fs:readPreviewRange', (event, args: PreviewRangeRequest) =>
+    readPreviewGrantRange(event.sender, args)
   )
 
   ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {

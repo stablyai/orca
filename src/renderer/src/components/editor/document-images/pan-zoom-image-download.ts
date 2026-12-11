@@ -3,6 +3,8 @@ import { translate } from '@/i18n/i18n'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { renderImagePngDataUrl } from './image-png-export'
 import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../../../../shared/file-preview/preview-range-read-limit'
+import { detectBrowserImageMimeType } from '../../../../../shared/file-content/image-file-signature'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 const EXTENSION_BY_TYPE: Record<string, string> = {
   'image/png': 'png',
@@ -35,16 +37,21 @@ function imageDownloadFileName(title: string, type: string): string {
 // orca-media has no fetch support; main reads it only for the renderer that minted the URL.
 async function readPreviewImageBlob(src: string): Promise<Blob> {
   const pieces: Uint8Array<ArrayBuffer>[] = []
+  let version: string | undefined
   for (let offset = 0; ;) {
+    // Every range after the first must come from the same file version, never a replacement.
     const piece = await window.api.fs.readPreviewRange({
       url: src,
       offset,
-      length: PREVIEW_RANGE_READ_MAX_BYTES
+      length: PREVIEW_RANGE_READ_MAX_BYTES,
+      version
     })
-    pieces.push(new Uint8Array(piece))
-    offset += piece.byteLength
-    if (piece.byteLength < PREVIEW_RANGE_READ_MAX_BYTES) {
-      return new Blob(pieces)
+    version = piece.version
+    pieces.push(new Uint8Array(piece.bytes))
+    offset += piece.bytes.byteLength
+    if (piece.bytes.byteLength < PREVIEW_RANGE_READ_MAX_BYTES) {
+      // The grant's type comes from the file name; the name's extension follows the bytes instead.
+      return new Blob(pieces, { type: detectBrowserImageMimeType(pieces[0]) ?? '' })
     }
   }
 }
@@ -90,10 +97,10 @@ export async function downloadImage(
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       return
     }
-    const downloadUrl = window.api.shell.downloadUrl
-    if (/^https?:/i.test(src) && downloadUrl) {
+    // The web client's missing desktop methods are callable no-op proxies, so test the host.
+    if (/^https?:/i.test(src) && !isWebClientLocation() && window.api.shell.downloadUrl) {
       // A server without CORS headers still displays; main downloads it without them.
-      await downloadUrl(src)
+      await window.api.shell.downloadUrl(src, safeBaseName(title))
       return
     }
     // Other sources fetch can't read save the same PNG that Copy makes.

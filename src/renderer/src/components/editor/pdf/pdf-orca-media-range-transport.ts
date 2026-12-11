@@ -47,7 +47,7 @@ async function readRange(
     if (isAborted()) {
       throw new Error('PDF range read cancelled')
     }
-    const piece = await window.api.fs.readPreviewRange({
+    const { bytes: piece } = await window.api.fs.readPreviewRange({
       url,
       offset: begin + read,
       length: Math.min(PREVIEW_RANGE_READ_MAX_BYTES, end - begin - read)

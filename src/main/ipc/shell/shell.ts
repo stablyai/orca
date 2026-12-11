@@ -26,6 +26,7 @@ import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import { openPathInDefaultApp } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { downloadUrlThroughElectron, httpUrl } from './shell-url-download'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -44,15 +45,6 @@ import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-ha
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
-}
-
-function httpUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null
-  } catch {
-    return null
-  }
 }
 
 async function openInFileManager(
@@ -193,13 +185,9 @@ export function registerShellHandlers(
     return url ? shell.openExternal(url) : undefined
   })
 
-  // Electron's download reads the URL without the renderer's CORS rules and keeps its bytes.
-  ipc.handle('shell:downloadUrl', (event, rawUrl: string) => {
-    const url = httpUrl(rawUrl)
-    if (url) {
-      event.sender.downloadURL(url)
-    }
-  })
+  ipc.handle('shell:downloadUrl', (event, rawUrl: string, suggestedName?: unknown) =>
+    downloadUrlThroughElectron(event.sender, rawUrl, suggestedName)
+  )
 
   ipc.handle(
     'shell:openFilePath',
