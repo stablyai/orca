@@ -1,127 +1,239 @@
-import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
-import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
-  agentMessageSenderLabel,
+  agentMessageSavedName,
   agentMessageSenderView,
+  agentMessageShownName,
+  resolveAgentMessageSenderName,
   type AgentMessageSenderView
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import { resolveMobileTerminalTabAgentId } from '../../../tabs/mobile-terminal-tab-agent'
+import {
+  agentMessageActivitySender,
+  agentSenderIdentities,
+  isKnownDifferentAgentKind
+} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { agentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
+import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  senderActivityBadge,
+  workerDockActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import {
+  createMobileAgentSenderStore,
+  mobileAgentSenderStore,
+  type MobileAgentSenderStore,
+  type MobileIndexedTab,
+  type MobileLiveTabScope,
+  type MobileTerminalIdentity
+} from './mobile-agent-sender-store'
 
 type Sender = AgentMessageSource['senders'][number]
-type TerminalIdentity = { handle: string; agentIdentity?: string }
 const EMPTY_VIEW: AgentMessageSenderView = Object.freeze({})
-const senderSession = (sender: Sender | undefined) =>
-  sender?.party.orcaSessionId ?? parseOrcaSessionAddress(sender?.party.address)
-const senderKey = (sender: Sender | undefined) =>
-  senderSession(sender)
-    ? `chat:${senderSession(sender)}`
-    : `terminal:${sender?.party.terminalHandle ?? ''}`
+const EMPTY_DOCK: readonly WorkerDockEntry[] = []
 
-export function createMobileAgentMessageSource() {
-  let tabs: readonly MobileSessionTab[] | undefined
-  let terminals: readonly TerminalIdentity[] | undefined
-  let identities = new Map<string, string | undefined>()
-  let indexed = new Map<
-    string,
-    { tab: MobileSessionTab; agentType: AgentMessageSenderView['agentType'] }
-  >()
-  let now = 0
-  const views = new WeakMap<Sender, AgentMessageSenderView>()
-  const listeners = new Set<() => void>()
-  return {
-    update(
-      nextTabs: readonly MobileSessionTab[],
-      nextTerminals: readonly TerminalIdentity[],
-      nextNow: number
-    ) {
-      if (terminals !== nextTerminals) {
-        identities = new Map(
-          nextTerminals.map((terminal) => [terminal.handle, terminal.agentIdentity])
-        )
+function dockSenderKey(sender: Sender | undefined, dispatchId: string | undefined) {
+  const address = sender?.party.address
+  return dispatchId
+    ? `dispatch:${dispatchId}`
+    : address?.startsWith('dispatch:')
+      ? address
+      : undefined
+}
+
+type ResolvedTabMatch = {
+  facts: MobileIndexedTab | undefined
+  now: number
+  isChat: boolean
+  dispatchActor?: boolean
+}
+
+function legacyTabForSender(
+  scope: MobileLiveTabScope | undefined,
+  sender: Sender
+): ResolvedTabMatch {
+  const { address, orcaSessionId, terminalHandle } = sender.party
+  if (!scope || !address || address.startsWith('dispatch:')) {
+    return { facts: undefined, now: 0, isChat: false }
+  }
+  const session = orcaSessionId ?? parseOrcaSessionAddress(address)
+  if (session) {
+    const facts = scope.legacy.get(`chat:${session}`)
+    return { facts, now: scope.now, isChat: facts?.tab.type === 'agent-session' }
+  }
+  if (terminalHandle && !terminalHandle.startsWith('dispatch:')) {
+    const facts = scope.legacy.get(`terminal:${terminalHandle}`)
+    return { facts, now: scope.now, isChat: false }
+  }
+  return { facts: undefined, now: 0, isChat: false }
+}
+
+function tabStatusFor(tab: MobileSessionTab | undefined) {
+  if (!tab) {
+    return undefined
+  }
+  if (tab.type === 'terminal') {
+    return tab.agentStatus?.restoredUnconfirmed ? undefined : tab.agentStatus
+  }
+  return tab.type === 'agent-session' ? tab.chatStatus : undefined
+}
+
+export function createMobileAgentMessageSource(
+  hostKey?: string,
+  worktreeId?: string,
+  store?: MobileAgentSenderStore
+) {
+  const activeStore =
+    store ?? (hostKey === undefined ? createMobileAgentSenderStore() : mobileAgentSenderStore)
+  const host = hostKey ?? ''
+  const worktree = worktreeId ?? ''
+  const owner = Symbol('mobile-agent-message-source')
+  const views = new WeakMap<Sender, Map<string, AgentMessageSenderView>>()
+  let dock = new Map<string, WorkerDockEntry>()
+  const dockListeners = new Map<string, Set<() => void>>()
+
+  function resolveLiveMatch(sender: Sender, dispatchId: string | undefined): ResolvedTabMatch {
+    const resolution = activeStore.resolve(host, sender, dispatchId)
+    let match: ResolvedTabMatch
+    if (resolution.kind === 'located') {
+      const { location } = resolution
+      const scope = activeStore.readLiveTabScope(location.host, location.worktreeId)
+      const facts =
+        scope?.byPaneKey.get(location.paneKey) ??
+        (location.sessionId ? scope?.bySessionId.get(location.sessionId) : undefined)
+      match = {
+        facts,
+        now: scope?.now ?? 0,
+        isChat: Boolean(location.sessionId) || facts?.tab.type === 'agent-session',
+        dispatchActor: location.dispatchActor
       }
-      if (tabs !== nextTabs || terminals !== nextTerminals) {
-        indexed = new Map()
-        for (const tab of nextTabs) {
-          if (tab.type === 'agent-session') {
-            indexed.set(`chat:${tab.sessionId}`, { tab, agentType: tab.agent })
-          } else if (tab.type === 'terminal' && tab.terminal) {
-            indexed.set(`terminal:${tab.terminal}`, {
-              tab,
-              agentType:
-                resolveMobileTerminalTabAgentId(tab, identities.get(tab.terminal)) ?? undefined
-            })
-          }
+    } else if (resolution.kind === 'legacy') {
+      match = legacyTabForSender(activeStore.readLiveTabScope(host, worktree), sender)
+    } else {
+      return { facts: undefined, now: 0, isChat: false }
+    }
+    const saved = agentMessageSavedKind(sender)
+    if (match.facts && !match.isChat && isKnownDifferentAgentKind(saved, match.facts.agentType)) {
+      return { facts: undefined, now: 0, isChat: false }
+    }
+    return match
+  }
+
+  function cachedView(
+    sender: Sender,
+    dispatchId: string | undefined,
+    next: AgentMessageSenderView
+  ): AgentMessageSenderView {
+    const key = dispatchId ?? ''
+    let byDispatch = views.get(sender)
+    const previous = byDispatch?.get(key)
+    if (
+      previous &&
+      previous.agentType === next.agentType &&
+      previous.dot === next.dot &&
+      previous.progress === next.progress
+    ) {
+      return previous
+    }
+    if (!byDispatch) {
+      byDispatch = new Map()
+      views.set(sender, byDispatch)
+    }
+    byDispatch.set(key, next)
+    return next
+  }
+
+  return {
+    updateDock(rows: readonly WorkerDockEntry[] = EMPTY_DOCK) {
+      const previous = dock
+      dock = new Map()
+      for (const row of rows) {
+        if (row.kind !== 'worker') {
+          continue
+        }
+        dock.set(`dispatch:${row.dispatchId}`, row)
+      }
+      for (const key of new Set([...previous.keys(), ...dock.keys()])) {
+        if (previous.get(key)?.state === dock.get(key)?.state) {
+          continue
+        }
+        for (const notify of dockListeners.get(key) ?? []) {
+          notify()
         }
       }
-      if (tabs === nextTabs && terminals === nextTerminals && now === nextNow) {
-        return
-      }
-      tabs = nextTabs
-      terminals = nextTerminals
-      now = nextNow
-      listeners.forEach((notify) => notify())
     },
-    subscribe(notify: () => void) {
+    subscribeDock(key: string, notify: () => void) {
+      const listeners = dockListeners.get(key) ?? new Set()
       listeners.add(notify)
+      dockListeners.set(key, listeners)
       return () => {
         listeners.delete(notify)
+        if (listeners.size === 0) {
+          dockListeners.delete(key)
+        }
       }
     },
-    name(sender: Sender, fallback: string): string {
-      const tab = indexed.get(senderKey(sender))?.tab
-      return agentMessageSenderLabel({
-        localChat: tab?.type === 'agent-session',
-        botName: sender.bot ? sender.name : null,
+    dockBadge(key: string | undefined) {
+      const row = key ? dock.get(key) : undefined
+      return row ? workerDockActivityBadge(row) : undefined
+    },
+    update(
+      nextTabs: readonly MobileSessionTab[],
+      nextTerminals: readonly MobileTerminalIdentity[],
+      nextNow: number
+    ) {
+      activeStore.updateLiveTabs(host, worktree, owner, nextTabs, nextTerminals, nextNow)
+    },
+    dispose() {
+      activeStore.removeLiveTabs(host, worktree, owner)
+    },
+    subscribeFor(sender: Sender | undefined, dispatchId: string | undefined, notify: () => void) {
+      const identities = sender ? agentSenderIdentities(sender, dispatchId) : []
+      return activeStore.subscribeSender(host, worktree, identities, notify)
+    },
+    name(sender: Sender, dispatchId?: string): string | null {
+      const { facts, isChat } = resolveLiveMatch(sender, dispatchId)
+      const tab = facts?.tab
+      return resolveAgentMessageSenderName({
+        localChat: isChat,
+        botName: sender.bot ? agentMessageSavedName(sender) : null,
         customLabel: tab?.title,
         snapshotName: sender.name,
         tabLabel: tab?.title,
-        fallback
+        address: sender.party.address
       })
     },
-    view(sender: Sender | undefined): AgentMessageSenderView {
+    view(sender: Sender | undefined, dispatchId?: string): AgentMessageSenderView {
       if (!sender) {
         return EMPTY_VIEW
       }
-      const key = senderKey(sender)
       const saved = agentMessageSavedKind(sender)
-      const facts = indexed.get(key)
-      const tab = facts?.tab
+      const activity = agentMessageActivitySender(sender, dispatchId)
+      const activeMatch = activity ? resolveLiveMatch(activity, undefined) : undefined
+      const liveMatch = activeMatch?.facts ? activeMatch : resolveLiveMatch(sender, dispatchId)
       const status =
-        tab?.type === 'terminal'
-          ? tab.agentStatus
-          : tab?.type === 'agent-session'
-            ? tab.chatStatus
-            : undefined
-      const next = facts
+        activeMatch?.facts || liveMatch.dispatchActor
+          ? tabStatusFor(liveMatch.facts?.tab)
+          : undefined
+      const liveAgentType = liveMatch.facts?.agentType
+      const next = liveMatch.facts
         ? agentMessageSenderView(
-            senderSession(sender) &&
-              status &&
-              !(tab?.type === 'terminal' && tab.agentStatus?.restoredUnconfirmed)
-              ? { agentType: facts.agentType, dot: agentDotState(status, now) }
+            status
+              ? { agentType: liveAgentType, dot: agentDotState(status, liveMatch.now) }
               : undefined,
-            saved ?? facts.agentType
+            saved ?? liveAgentType
           )
         : saved
           ? { agentType: saved }
           : EMPTY_VIEW
-      const previous = views.get(sender)
-      if (
-        previous &&
-        previous.agentType === next.agentType &&
-        previous.dot === next.dot &&
-        previous.progress === next.progress
-      ) {
-        return previous
-      }
-      views.set(sender, next)
-      return next
+      return cachedView(sender, dispatchId, next)
     }
   }
 }
+
 export const MobileAgentMessageContext = createContext<ReturnType<
   typeof createMobileAgentMessageSource
 > | null>(null)
@@ -129,22 +241,58 @@ export const MobileAgentMessageOpenContext = createContext<
   ((from: AgentMessageSource, sender: Sender) => void) | undefined
 >(undefined)
 const noopSubscribe = () => () => {}
-export function useMobileAgentMessageName(sender: Sender, fallback: string): string {
+
+export function useMobileAgentMessageBadge(
+  sender: Sender | undefined,
+  dot: AgentMessageSenderView['dot'],
+  { agentStartDispatchId }: Pick<NativeChatMessage, 'agentStartDispatchId'>
+) {
   const source = useContext(MobileAgentMessageContext)
-  const read = useCallback(
-    () =>
-      source?.name(sender, fallback) ??
-      agentMessageSenderLabel({ localChat: false, snapshotName: sender.name, fallback }),
-    [source, sender, fallback]
+  const dispatchId = sender ? agentStartDispatchId : undefined
+  const key = dockSenderKey(sender, dispatchId)
+  const subscribe = useCallback(
+    (notify: () => void) => (source && key ? source.subscribeDock(key, notify) : noopSubscribe()),
+    [source, key]
   )
-  return useSyncExternalStore(source?.subscribe ?? noopSubscribe, read, read)
+  const read = useCallback(() => source?.dockBadge(key), [source, key])
+  const badge = useSyncExternalStore(subscribe, read, read)
+  if (badge !== undefined) {
+    return badge
+  }
+  return sender?.relation === 'worker' || key ? senderActivityBadge(dot) : undefined
 }
-export function useMobileAgentMessageView(sender: Sender | undefined): AgentMessageSenderView {
+
+export function useMobileAgentMessageName(
+  sender: Sender | undefined,
+  dispatchId?: string
+): string | null {
   const source = useContext(MobileAgentMessageContext)
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      source ? source.subscribeFor(sender, dispatchId, notify) : noopSubscribe(),
+    [source, sender, dispatchId]
+  )
+  const read = useCallback(
+    () => (sender && source ? source.name(sender, dispatchId) : agentMessageShownName(sender)),
+    [source, sender, dispatchId]
+  )
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+export function useMobileAgentMessageView(
+  sender: Sender | undefined,
+  dispatchId?: string
+): AgentMessageSenderView {
+  const source = useContext(MobileAgentMessageContext)
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      source ? source.subscribeFor(sender, dispatchId, notify) : noopSubscribe(),
+    [source, sender, dispatchId]
+  )
   const read = useMemo(() => {
     const saved = agentMessageSavedKind(sender)
     const fallback = saved ? { agentType: saved } : EMPTY_VIEW
-    return () => source?.view(sender) ?? fallback
-  }, [source, sender])
-  return useSyncExternalStore(source?.subscribe ?? noopSubscribe, read, read)
+    return () => source?.view(sender, dispatchId) ?? fallback
+  }, [source, sender, dispatchId])
+  return useSyncExternalStore(subscribe, read, read)
 }

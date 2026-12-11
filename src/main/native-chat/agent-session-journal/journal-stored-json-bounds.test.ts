@@ -1,88 +1,137 @@
+import { createHash } from 'node:crypto'
 import { afterEach, expect, it } from 'vitest'
+import type Database from '../../sqlite/sync-database'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { boundedStoredJsonSql, shortenedJsonSql } from './journal-stored-json-bounds'
+import { journalDomainClientFormColumns } from './journal-domain-item-presentation'
+import { ITEMS_BY_KIND_PAYLOAD_SQL } from './journal-items-by-kind-page'
 import {
-  domainLifecycleFixture,
-  lifecycleIdentity,
-  lifecycleOptions
-} from './journal-domain-lifecycle.test-fixture'
-import { readJournalSqlPoint } from './journal-sql-point-read'
-import { limitJournalReaderReply } from './journal-sql-reader-reply-limit'
+  JOURNAL_PREVIEW_ITEM_MAX_BYTES,
+  projectJournalPreviewRow
+} from './journal-preview-item-projection'
+import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
+import { readJournalDomainItems } from './journal-sql-item-reads'
+import {
+  PREVIEW_TARGET,
+  insertPreviewRow,
+  previewJournalDatabase
+} from './journal-preview-rows.test-support'
 
-const cleanup: (() => void)[] = []
-afterEach(() => cleanup.splice(0).forEach((close) => close()))
-
-it('refuses full reads of an item over 64 MiB, shortens its display and visit forms, and reads ordinary items', async () => {
-  const f = domainLifecycleFixture(cleanup)
-  const output = { head: 'start', byteLength: 5, digest: '0'.repeat(64), truncated: false }
-  for (const name of ['huge-message', 'huge-tool', 'wide-tool', 'small-tool']) {
-    await f.run({
-      kind: 'item',
-      identity: lifecycleIdentity(name),
-      options: lifecycleOptions,
-      body:
-        name === 'huge-message'
-          ? { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: name }] }
-          : { kind: 'tool-call', name: 'read', input: {}, output, state: 'completed' }
-    })
+const databases: Database.Database[] = []
+afterEach(() => {
+  for (const db of databases.splice(0)) {
+    db.close()
   }
-  // Grown inside SQLite so the test never holds the oversized text in JS. Newlines are stored
-  // escaped, so the tool row takes 68 MiB stored but its head only 34 MiB once extracted.
-  const grow = f.db.prepare(
-    `UPDATE journal_items SET payload_json=json_set(payload_json,?,replace(hex(zeroblob(?)),'0',?))
-    WHERE item_id=?`
-  )
-  grow.run('$.padding', 32 * 2 ** 20, 'x', 'orca:huge-message')
-  grow.run('$.body.output.head', 17 * 2 ** 20, '\n', 'orca:huge-tool')
-  // Under the stored limit, but one box-drawing character makes a reply serialize it at two bytes each.
-  f.db
-    .prepare(
-      `UPDATE journal_items SET payload_json=json_set(payload_json,'$.body.output.head',
-      hex(zeroblob(?))||'─') WHERE item_id='orca:wide-tool'`
-    )
-    .run(20 * 2 ** 20)
-  const point = (kind: 'item' | 'item-detail', itemId: string) =>
-    readJournalSqlPoint(f.db, { sessionId: 'chat', operation: { kind, itemId } })
-
-  expect(() => point('item', 'orca:huge-message')).toThrow(/exceeds 67108864 bytes/)
-  expect(() => point('item-detail', 'orca:huge-message')).toThrow(/exceeds 67108864 bytes/)
-  expect(() => point('item', 'orca:huge-tool')).toThrow(/exceeds 67108864 bytes/)
-  const detail = point('item-detail', 'orca:huge-tool')
-  if (detail.kind !== 'item-detail' || detail.item?.body.kind !== 'tool-call') {
-    throw new Error('detail unavailable')
-  }
-  expect(detail.item.body.output).toMatchObject({ byteLength: 5, truncated: true })
-  expect(detail.item.body.output!.head).toBe('\n'.repeat(16 * 1024))
-
-  const visit = readJournalSqlPoint(f.db, {
-    sessionId: 'chat',
-    operation: { kind: 'items-by-kind', kinds: ['tool-call'], afterOrdinal: -1, limit: 10 }
-  })
-  if (visit.kind !== 'items-by-kind') {
-    throw new Error('visit unavailable')
-  }
-  expect(visit.items.map((item) => item.itemId)).toEqual([
-    'orca:huge-tool',
-    'orca:wide-tool',
-    'orca:small-tool'
-  ])
-  for (const item of visit.items.slice(0, 2)) {
-    expect(item.body).toMatchObject({ output: { byteLength: 5, truncated: true } })
-    expect(item.body.kind === 'tool-call' && item.body.output!.head.length).toBe(16 * 1024)
-  }
-  expect(limitJournalReaderReply({ type: 'point', id: 1, result: visit })).toMatchObject({
-    type: 'point'
-  })
-  expect(point('item', 'orca:small-tool')).toMatchObject({ item: { itemId: 'orca:small-tool' } })
 })
 
-it('refuses a reply carrying one item over the reply limit', () => {
-  const reply = {
-    type: 'point' as const,
-    id: 7,
-    result: { kind: 'item' as const, item: { itemId: 'orca:big', text: 'x'.repeat(4096) } }
-  }
-  expect(limitJournalReaderReply(reply, 1024)).toMatchObject({
-    type: 'failed',
-    id: 7,
-    error: { message: 'journal read reply (point) exceeds 1024 bytes' }
+function sha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+it('builds the SQL every full read already runs, byte for byte, when no cut option is set', () => {
+  expect(boundedStoredJsonSql('payload_json', 'payload_json')).toBe(
+    `CASE WHEN octet_length(payload_json)<=67108864 THEN payload_json END AS payload_json,
+    octet_length(payload_json) AS payload_json_bytes`
+  )
+  // Hashes of each call site's text as main built it before cut options existed.
+  expect({
+    'items-by-kind full': sha256(ITEMS_BY_KIND_PAYLOAD_SQL),
+    'acp-history-items': sha256(
+      boundedStoredJsonSql('payload_json', 'payload_json', { shortenColumn: 'payload_json' })
+    ),
+    'publication-read': sha256(
+      boundedStoredJsonSql('item.payload_json', 'payload_json', {
+        shortenColumn: 'item.payload_json'
+      })
+    ),
+    'item-detail': sha256(
+      boundedStoredJsonSql('DETAIL', 'detail_json', {
+        bytes: 'DETAIL_BYTES',
+        shortenColumn: 'payload_json'
+      })
+    ),
+    'client form': sha256(journalDomainClientFormColumns('item')),
+    shortened: sha256(shortenedJsonSql('j')),
+    'operation-window': sha256(shortenedJsonSql('j', JOURNAL_READER_REPLY_BYTE_LIMIT))
+  }).toEqual({
+    'items-by-kind full': 'd112ab293a276dad1706b8818486cd63551dc91b739d21e9777a1227964dcd95',
+    'acp-history-items': '8618035144b4a1d16351458c44b10b624ca00505e3f615a1f078a3335fd8ca2f',
+    'publication-read': '42ecac7856244beba845565f98e402bd68bba828c76ff5f58cb90a1d5f2ab5f1',
+    'item-detail': '6212c37deb486e981b0a8d9c1475a9e963a561749234318b8900f28c2d3096ea',
+    'client form': '81665dcf4e862feb010971931b11c87f34124c997bcd66017d8a8ae531aae6db',
+    shortened: 'b302bcbb913b68c2529ad32fc2c8a28d5f391f11f3117a4b165f8c2593e7bb5e',
+    'operation-window': 'ecb05dbda139f59f1983d9fc9dbcf3d713cbfaaf1de927517c012bdb4d2bb7fa'
   })
+})
+
+const MAX = JOURNAL_PREVIEW_ITEM_MAX_BYTES
+
+function toolItem(itemId: string, head: string, input: string): AgentJournalRenderItem {
+  return {
+    itemId,
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      input,
+      state: 'running',
+      output: { head, byteLength: head.length * 2, digest: 'sha-out', truncated: false }
+    }
+  }
+}
+
+/** A running tool call whose stored JSON is exactly `bytes` long, padded through its input. */
+function toolOfBytes(itemId: string, bytes: number, head: string): AgentJournalRenderItem {
+  const bare = JSON.stringify(toolItem(itemId, head, '')).length
+  return toolItem(itemId, head, 'i'.repeat(bytes - bare))
+}
+
+function previewPage(db: Database.Database, kinds: ['tool-call'] | ['message']) {
+  const page = readJournalDomainItems(db, PREVIEW_TARGET, {
+    kind: 'items-by-kind',
+    kinds,
+    afterOrdinal: -1,
+    limit: 10,
+    outputs: 'preview'
+  })
+  if (page.kind !== 'items-by-kind') {
+    throw new Error('expected items-by-kind')
+  }
+  return new Map(page.items.map((item) => [item.itemId, item]))
+}
+
+// Cutting a 20,000-character head to 16,384 brings a row just past the ceiling back within it, so a
+// cut row comes back whole with its head cut, and an uncut one as a skeleton.
+it('cuts a preview row head only past the item ceiling, leaving other kinds as stored', () => {
+  const db = previewJournalDatabase()
+  databases.push(db)
+  const head = 'h'.repeat(20_000)
+  const rows = {
+    at: toolOfBytes('at', MAX, head),
+    above: toolOfBytes('above', MAX + 1, head)
+  }
+  for (const row of Object.values(rows)) {
+    insertPreviewRow(db, row)
+  }
+  const message: AgentJournalRenderItem = {
+    itemId: 'message',
+    revision: 1,
+    sequence: 2,
+    observedAt: 1,
+    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'm'.repeat(MAX) }] }
+  }
+  insertPreviewRow(db, message)
+
+  const tools = previewPage(db, ['tool-call'])
+  expect(tools.get('at')).toEqual(rows.at)
+  const above = rows.above.body.kind === 'tool-call' ? rows.above.body : undefined
+  expect(tools.get('above')).toEqual({
+    ...rows.above,
+    body: { ...above, output: { ...above?.output, head: head.slice(0, 16_384), truncated: true } }
+  })
+  const preview = previewPage(db, ['message']).get('message')
+  expect(preview?.shortened).toBe(true)
+  expect(preview).toEqual(projectJournalPreviewRow(JSON.stringify(message)).item)
 })

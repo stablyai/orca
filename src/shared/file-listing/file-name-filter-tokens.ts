@@ -1,4 +1,5 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
+import { composeQuickOpenText, NON_ASCII } from '../quick-open/quick-open-path-search'
 
 /** Explorer name-filter matching, shared so the host can filter a scan exactly like the renderer. */
 
@@ -47,14 +48,34 @@ function isFileNameFilterWhitespace(code: number): boolean {
   )
 }
 
-export function pathMatchesFileNameFilterTokens(
-  relativePath: string,
-  tokens: readonly string[]
-): boolean {
-  if (tokens.length === 0) {
+export function prepareFileNameFilterPaths(paths: readonly string[]): {
+  path: string
+  lowerPath: string
+  composedPath: string
+}[] {
+  return paths.map((path) => {
+    const lowerPath = path.toLowerCase()
+    return { path, lowerPath, composedPath: composeQuickOpenText(lowerPath) }
+  })
+}
+
+export function createFileNameFilterMatcher(tokens: readonly string[]) {
+  const composedTokens = tokens.map(composeQuickOpenText)
+  const unicodeTokens = tokens.map((token) => NON_ASCII.test(token))
+  const matches = (lowerPath: string, composedPath?: string): boolean => {
+    for (let index = 0; index < tokens.length; index++) {
+      if (lowerPath.includes(tokens[index])) {
+        continue
+      }
+      if (!unicodeTokens[index]) {
+        return false
+      }
+      composedPath ??= composeQuickOpenText(lowerPath)
+      if (!composedPath.includes(composedTokens[index])) {
+        return false
+      }
+    }
     return true
   }
-  // Locale-independent folding keeps host/renderer matching aligned; paths arrive normalized.
-  const haystack = relativePath.toLowerCase()
-  return tokens.every((token) => haystack.includes(token))
+  return { matches, usesUnicode: unicodeTokens.some(Boolean) }
 }

@@ -1,4 +1,4 @@
-import type { RpcContext } from '../../core'
+import { notShared, type RpcContext } from '../../core'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 import {
   TURN_SENDER_METHOD,
@@ -73,7 +73,7 @@ export const ORCHESTRATION_TURN_SENDER_METHODS = [
     name: TURN_SENDER_METHOD,
     // The caller reads only its own sender, attested by orcad; nothing is addressed by params.
     access: { kind: 'reads', targets: {} },
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: null,
     handler: (_params, ctx): TurnSenderResult => turnSender(ctx)
   })

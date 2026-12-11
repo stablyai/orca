@@ -18,6 +18,7 @@ import {
   buildWindowsGrokReplayGuardLines
 } from '../../agent-hooks/installation/scripts/grok-replay-guard'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines,
@@ -48,13 +49,13 @@ export function getManagedScript(
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       // Permission hooks fail closed on empty stdout, including skip paths.
       'echo {}',
       // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard reads it.
       ...buildWindowsScrubSafeEnvRestoreLines(),
       // Refresh endpoint coordinates for PTYs surviving an Orca restart.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       // Outside an Orca pane the caller may abandon stdin; exit before owning it (#11549).
       ...buildWindowsHookEnvironmentGuardLines(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
@@ -94,7 +95,8 @@ export function getManagedScript(
         ]
       : []),
     ...buildPosixClaudeBackgroundJobGuardLines(),
-    ...(source === 'claude' ? buildHookProcessCapture() : []),
+    ...buildPosixHookMetadataCacheLines(),
+    ...(source === 'claude' ? buildHookProcessCapture({ reuseOnToolEvents: decides }) : []),
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  unset ORCA_AGENT_HOOK_TRANSPORT',
@@ -104,7 +106,6 @@ export function getManagedScript(
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    ...buildPosixHookMetadataCacheLines(),
     // Keep hook JSON off argv and avoid URL-encoded paths that trigger IDS rules.
     ...(decides
       ? wrapPosixClaudeDecisionPost(

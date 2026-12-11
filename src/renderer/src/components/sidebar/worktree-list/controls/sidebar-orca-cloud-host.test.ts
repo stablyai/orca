@@ -57,6 +57,7 @@ function groupedByHost() {
     sortBy: 'smart',
     worktrees,
     repoMap,
+    repos: [repo, cloudA, cloudB],
     repoOfWorktree: createHostScopedRepoOf([repo, cloudA, cloudB], repoMap),
     prGroupOf: () => 'in-progress',
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),

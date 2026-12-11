@@ -8,11 +8,11 @@ import type {
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatMarkdown } from '../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { cloudAgentLabel } from './CloudAgentPicker'
-import { readSnapshotStyles as styles } from './cloud-read-snapshot-styles'
-import { cloudWorkspaceScreenStyles as screen } from './cloud-workspace-screen-styles'
+import { readSnapshotStylesSheet } from './cloud-read-snapshot-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 
 function readSnapshotSessionStatus(
   session: Pick<ReadSnapshotSession, 'status' | 'turnOutcome'>,
@@ -40,7 +40,9 @@ function agentName(agent: string | null, t: Translate): string {
 
 /** Agents as they were when the workspace went to sleep; each opens to the tail of its chat. */
 export function CloudReadSnapshotSessions({ sessions }: { sessions: ReadSnapshotSession[] }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(readSnapshotStylesSheet)
+  const screen = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   if (sessions.length === 0) {
@@ -100,6 +102,7 @@ export function CloudReadSnapshotSessions({ sessions }: { sessions: ReadSnapshot
 }
 
 function Transcript({ session, agent }: { session: ReadSnapshotSession; agent: string }) {
+  const styles = useThemedStyles(readSnapshotStylesSheet)
   const t = useMobileTranslation()
   return (
     <View style={styles.transcript}>
@@ -122,6 +125,7 @@ function Transcript({ session, agent }: { session: ReadSnapshotSession; agent: s
 }
 
 function Bubble({ message, agent }: { message: ReadSnapshotMessage; agent: string }) {
+  const styles = useThemedStyles(readSnapshotStylesSheet)
   const t = useMobileTranslation()
   if (message.role === 'user') {
     return (

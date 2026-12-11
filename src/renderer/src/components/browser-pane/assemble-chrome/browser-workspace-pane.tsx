@@ -217,11 +217,13 @@ export default function BrowserPane({
                   )}
                 </DeferredBrowserContent>
               ))}
-              <BrowserMobileDriverOverlay
-                driver={activeBrowserDriver}
-                onTakeBack={reclaimActiveBrowserForDesktop}
-                onTakeBackAll={takeBackAllForDesktop}
-              />
+              <div className="pointer-events-none absolute inset-0 z-10 isolate">
+                <BrowserMobileDriverOverlay
+                  driver={activeBrowserDriver}
+                  onTakeBack={reclaimActiveBrowserForDesktop}
+                  onTakeBackAll={takeBackAllForDesktop}
+                />
+              </div>
             </div>
           )}
         </SshRoutedBrowserPageGate>

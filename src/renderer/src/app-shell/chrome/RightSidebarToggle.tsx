@@ -1,6 +1,7 @@
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store'
 import { useBotForWorkspace } from '../../components/bots/bot-workspace'
@@ -32,6 +33,7 @@ export function RightSidebarToggle(): React.JSX.Element {
           className="sidebar-toggle relative mr-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           onClick={building ? undefined : toggleRightSidebar}
           aria-disabled={building || undefined}
+          {...keepPaneFocusPressProps}
           aria-label={needsYouLabel ?? t('auto.App.9e0b441a91', 'Toggle right sidebar')}
         >
           <SidebarToggleIcon side="right" size={16} />

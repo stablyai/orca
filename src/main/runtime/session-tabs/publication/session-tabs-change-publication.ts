@@ -1,21 +1,19 @@
+import { collectSlicedMobileSessionTabsFrames } from './collect-session-tabs-frames'
 import { createMobileSessionTabsDelivery } from './mobile-session-tabs-delivery'
 import { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab } from '../restoration/mobile-session-publication-preservation'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeMobileSessionMarkdownTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
-  RuntimeMobileSessionClientTab,
-  RuntimeMobileSessionMarkdownTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type {
-  RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { getMobileSessionTabOrderIds } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { readCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
 import type { AgentSenderRevision } from '../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
+import { toWireTabList, toWireWorkspaceId, windowOwns } from '../person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
   protected scheduleMobileSessionTabsChanged(worktreeId: string): void {
@@ -62,16 +60,33 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     }
   }
 
-  protected createMobileSessionTabsDelivery() {
+  /** Delivers frames of one tab list (the host's, or a teammate's own) to that list's listeners only.
+   *  A teammate's own workspace is projected and given its senders as it is, then goes out as their
+   *  Home (`toWireTabList`), to their devices alone. */
+  protected createMobileSessionTabsDelivery(list: SessionTabListName = 'host') {
     return createMobileSessionTabsDelivery({
       senders: this.agentProjections.senders,
-      listeners: (worktree, navigation, candidates) =>
-        this.selectMobileSessionTabsListeners(worktree, navigation, candidates),
+      listeners: (worktree, navigation, candidates) => {
+        const wire = toWireTabList({ worktree })
+        return wire.list === 'host'
+          ? this.selectMobileSessionTabsListeners(worktree, navigation, candidates, list)
+          : this.selectMobileSessionTabsListeners(
+              wire.frame.worktree,
+              navigation,
+              candidates,
+              wire.list
+            )
+      },
       subscribed: (subscription) => this.mobileSessionTabListeners.has(subscription),
       project: (frame, navigation) => this.projectMobileSessionTabsForClient(frame, navigation),
       deliver: (subscription, frame, sequence, delivery) =>
-        this.deliverMobileSessionTabsFrame(subscription, frame, sequence, delivery),
-      source: (worktree) => this.mobileSessionTabsByWorktree.deliverySource(worktree),
+        this.deliverMobileSessionTabsFrame(
+          subscription,
+          toWireTabList(frame).frame,
+          sequence,
+          delivery
+        ),
+      source: (worktree) => this.sessionTabListDeliverySource(list, worktree),
       epoch: () => this.getAuthoritativeSessionTabsInventoryEpoch(),
       releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
     })
@@ -107,38 +122,48 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   protected async collectMobileSessionTabsFrames(
-    snapshots: Iterable<RuntimeMobileSessionTabsSnapshot>,
+    readSnapshots: () => Iterable<RuntimeMobileSessionTabsSnapshot>,
     includeAgentSenders = true,
-    clientNavigationId?: string
+    clientNavigationId?: string,
+    options?: { signal?: AbortSignal; redoOnChange?: boolean }
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
-    const consume = () => {
-      let senderScope:
-        | ReturnType<typeof this.agentProjections.senders.buildForFramePass>
-        | undefined
-      try {
-        const frames = [...snapshots].map((snapshot) => {
-          const result = this.toMobileSessionTabsResult(snapshot)
-          if (!includeAgentSenders) {
-            return result
+    return await collectSlicedMobileSessionTabsFrames({
+      readSnapshots,
+      readCurrentSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+      readFreshnessToken: (worktreeId) =>
+        this.mobileSessionTabsByWorktree.hasOwedVersion(worktreeId)
+          ? undefined
+          : this.mobileSessionTabsByWorktree.deliverySource(worktreeId),
+      readChangeSequence: () => this.mobileSessionTabsChangeSequence,
+      projectFrame: (snapshot) => this.toMobileSessionTabsResult(snapshot),
+      finalize: (baseFrames) => {
+        let senderScope:
+          | ReturnType<typeof this.agentProjections.senders.buildForFramePass>
+          | undefined
+        try {
+          const frames = includeAgentSenders
+            ? baseFrames.map((result) => {
+                senderScope ??= this.agentProjections.senders.buildForFramePass()
+                return { ...result, agentSenderAssociations: senderScope(result.worktree) }
+              })
+            : baseFrames
+          return this.projectSessionTabsCensus(frames, clientNavigationId, includeAgentSenders)
+        } finally {
+          if (senderScope) {
+            this.releaseAgentSenderHistoryIfUnobserved()
           }
-          senderScope ??= this.agentProjections.senders.buildForFramePass()
-          return { ...result, agentSenderAssociations: senderScope(snapshot.worktree) }
-        })
-        return {
-          snapshots: frames.map((frame) =>
-            this.projectMobileSessionTabsForClient(frame, clientNavigationId)
-          ),
-          changeSequence: this.mobileSessionTabsChangeSequence
         }
-      } finally {
-        if (senderScope) {
-          this.releaseAgentSenderHistoryIfUnobserved()
-        }
-      }
-    }
-    return includeAgentSenders
-      ? this.agentProjections.senders.withPreparedPublication(consume)
-      : consume()
+      },
+      waitBeforeCollect: includeAgentSenders
+        ? () => this.agentProjections.senders.withPreparedPublication(() => undefined, false)
+        : undefined,
+      withSyncTail: (consume) =>
+        includeAgentSenders
+          ? this.agentProjections.senders.withPreparedPublication(consume)
+          : consume(),
+      signal: options?.signal,
+      redoOnChange: options?.redoOnChange
+    })
   }
 
   protected async getMobileSessionTabsForWorktree(
@@ -147,6 +172,15 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     options?: { includeInitialSurfaceLaunch?: true; includeAgentSenders?: boolean }
   ): Promise<RuntimeMobileSessionTabsResult> {
     const consume = (): RuntimeMobileSessionTabsResult => {
+      const own = this.ownSessionTabListFrame(
+        worktreeId,
+        clientNavigationId,
+        options?.includeAgentSenders,
+        true
+      )
+      if (own) {
+        return own
+      }
       const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
       if (!snapshot) {
         // A windowless desktop has no publisher coming, so its hydrated absence is the answer.
@@ -230,7 +264,10 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     projected: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,
     follow = false,
-    deliver = this.createMobileSessionTabsDelivery()
+    // The client's own list in this workspace: a teammate's in their Home, else the host's.
+    deliver = this.createMobileSessionTabsDelivery(
+      this.sessionTabListOf(clientNavigationId, projected.worktree)
+    )
   ): void {
     deliver(
       follow ? { ...projected, navigationIntent: 'follow' } : projected,
@@ -258,15 +295,16 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   /** Every browser tab clients see: running pages and saved tabs whose page starts on first consume. */
-  protected getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo> {
+  protected getListedBrowserTabsByPageId(list: string): Map<string, BrowserTabInfo> {
+    // A teammate's own workspace's pages run in its Home and are listed under it, after no engine tab.
+    const worktreeId = toWireWorkspaceId(list)
     const liveTabs = this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []
     const byPageId = new Map(liveTabs.map((tab) => [tab.browserPageId, tab]))
-    for (const [index, page] of getRuntimeBrowserPageRegistry(this)
-      .listPages(worktreeId)
-      .entries()) {
+    let index = windowOwns(list) ? liveTabs.length : 0
+    for (const page of getRuntimeBrowserPageRegistry(this).everyPage(list)) {
       byPageId.set(page.browserPageId, {
         browserPageId: page.browserPageId,
-        index: liveTabs.length + index,
+        index: index++,
         url: page.url,
         title: page.title,
         active: page.active,
@@ -278,38 +316,5 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       byPageId.set(tab.browserPageId, tab)
     }
     return byPageId
-  }
-
-  protected collectReturnedSessionTabIds(
-    tabs: readonly RuntimeMobileSessionClientTab[]
-  ): Set<string> {
-    return new Set(tabs.flatMap(getMobileSessionTabOrderIds))
-  }
-
-  protected sanitizeMobileSessionTabGroups(
-    groups: readonly RuntimeMobileSessionTabGroup[] | undefined,
-    returnedTabs: readonly RuntimeMobileSessionClientTab[]
-  ): RuntimeMobileSessionTabGroup[] | undefined {
-    if (!groups || groups.length === 0) {
-      return undefined
-    }
-    const returnedIds = this.collectReturnedSessionTabIds(returnedTabs)
-    const sanitized = groups
-      .map((group): RuntimeMobileSessionTabGroup | null => {
-        const tabOrder = group.tabOrder.filter((tabId) => returnedIds.has(tabId))
-        if (tabOrder.length === 0) {
-          return null
-        }
-        const recentTabIds = group.recentTabIds?.filter((tabId) => tabOrder.includes(tabId))
-        return {
-          id: group.id,
-          activeTabId:
-            group.activeTabId && tabOrder.includes(group.activeTabId) ? group.activeTabId : null,
-          tabOrder,
-          ...(recentTabIds && recentTabIds.length > 0 ? { recentTabIds } : {})
-        }
-      })
-      .filter((group): group is RuntimeMobileSessionTabGroup => group !== null)
-    return sanitized.length > 0 ? sanitized : undefined
   }
 }

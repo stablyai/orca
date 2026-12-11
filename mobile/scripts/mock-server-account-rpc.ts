@@ -12,6 +12,10 @@ type ErrorResponse = (id: string, code: string, message: string) => RpcResponse
 
 const accountSubscribers = new Map<string, { requestId: string; respond: Respond }>()
 
+export function resetMockAccountSubscriptions(): void {
+  accountSubscribers.clear()
+}
+
 function notifyAccountSubscribers(success: Success): void {
   for (const { requestId, respond } of accountSubscribers.values()) {
     respond(success(requestId, { type: 'snapshot', snapshot: createMockAccountsSnapshot() }, true))

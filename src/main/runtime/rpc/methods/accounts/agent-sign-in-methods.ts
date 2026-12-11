@@ -1,4 +1,4 @@
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, type RpcContext, notShared } from '../../core'
 import type { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import { createAuthCallbackTunnelMethod } from './auth-callback-tunnel'
 import { loopbackCallbackTunnelMethod } from './loopback-callback-tunnel'
@@ -43,14 +43,14 @@ export const agentSignInMethods = (
 ) => [
   defineMethod({
     name: 'accounts.agentSignInStatus',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: HostAgentSignInStatusParams,
     handler: async ({ force }, { runtime }) => checkerFor(runtime).read(force === true)
   }),
   // A plain logout of the login launches here use; Orca's saved accounts stay listed.
   defineMethod({
     name: 'accounts.agentSignOut',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: HostAgentSignOutParams,
     handler: async ({ agent }, { runtime }) => {
       await runAgentLogoutCommand(

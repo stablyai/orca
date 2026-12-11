@@ -19,8 +19,27 @@ export const SECRET_REQUEST_MAX_LIFETIME_MS = 60 * 60_000
 export const SECRET_REQUEST_MAX_PENDING = 3
 export const SECRET_REQUEST_MAX_PER_HOUR = 10
 
-const SecretRequestScopeSchema = z.enum(['personal', 'repo'])
+/** Where the person may save the value. `project` is the project's shared value (stored per repository
+ *  as `repo` for a workspace with no Cloud project), `thread` only this workspace. `repo` is kept as
+ *  an alias of `project` so older agents' `--scope repo` still parses. */
+const SecretRequestScopeSchema = z.enum(['personal', 'repo', 'project', 'thread'])
 export type SecretRequestScope = z.infer<typeof SecretRequestScopeSchema>
+
+/** What `SecretRequestedEvent.scope` carries: older desktops accept only these two, and drop an
+ *  event with anything else, so a newer hint travels in `scopeHint` beside it. */
+export type SecretRequestWireScope = 'personal' | 'repo'
+
+export function secretRequestWireScope(scope: SecretRequestScope): SecretRequestWireScope {
+  return scope === 'repo' || scope === 'project' ? 'repo' : 'personal'
+}
+
+/** The hint as a newer desktop reads it: the alias folded into `project`. */
+export function secretRequestHint(event: {
+  scope: SecretRequestWireScope
+  scopeHint?: Exclude<SecretRequestScope, 'repo'>
+}): Exclude<SecretRequestScope, 'repo'> {
+  return event.scopeHint ?? (event.scope === 'repo' ? 'project' : 'personal')
+}
 
 const RequestId = z.string().regex(/^sr_[A-Za-z0-9_-]{8,64}$/)
 
@@ -84,7 +103,9 @@ export type SecretRequestedEvent = {
   name: string
   /** Untrusted agent text: show quoted and muted, never linkified. Omitted for phones (status only). */
   reason?: string
-  scope: SecretRequestScope
+  scope: SecretRequestWireScope
+  /** The agent's hint in full (adds `thread`); absent from older hosts. */
+  scopeHint?: Exclude<SecretRequestScope, 'repo'>
   /** From the calling terminal's agent session, never from the caller; null when unknown. */
   agent: string | null
   worktreeId: string | null

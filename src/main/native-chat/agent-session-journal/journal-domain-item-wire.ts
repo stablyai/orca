@@ -1,21 +1,91 @@
+import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import {
   agentJournalItemForWire,
   shortenedAgentJournalItem
 } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
 
-// The client form cuts tool/diff heads and whole items over the page budget; skipping the
-// form elsewhere only overstates a size, which shortens a page but never drops content.
-export const JOURNAL_ITEM_DETAIL_MAX_BYTES = REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 64 * 1024
+export { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
+
+/**
+ * Wire version for compressed `wire_blob` rows: `wire_json` is NULL, `wire_bytes` preserves the
+ * exact uncompressed wire byte length for header-only page admission, and `wire_blob` stores the
+ * single-frame zstd wire JSON so reads never decompress `output_blob`. Older builds treat any
+ * version !== AGENT_SESSION_ITEM_WIRE_VERSION as a fallback to deriving from payload/output_blob.
+ */
+export const JOURNAL_COMPRESSED_WIRE_VERSION = -AGENT_SESSION_ITEM_WIRE_VERSION
+
+// Format 1: one zstd frame over the UTF-8 wire JSON bytes.
+const WIRE_BLOB_FORMAT_ZSTD = 1
+const WIRE_BLOB_ZSTD_PARAMS = {
+  [constants.ZSTD_c_compressionLevel]: 3,
+  [constants.ZSTD_c_checksumFlag]: 1
+}
+
+/** Compresses `wireJson` into a `wire_blob` when compression saves at least 20%, else null. */
+export function compressJournalWireJson(wireJson: string, wireBytes?: number): Buffer | null {
+  const raw = Buffer.from(wireJson, 'utf8')
+  const expectedBytes = wireBytes ?? raw.length
+  if (raw.length < 512) {
+    return null
+  }
+  const frame = zstdCompressSync(raw, { params: WIRE_BLOB_ZSTD_PARAMS })
+  if (frame.length + 1 > expectedBytes * 0.8) {
+    return null
+  }
+  const blob = Buffer.allocUnsafe(frame.length + 1)
+  blob.writeUInt8(WIRE_BLOB_FORMAT_ZSTD, 0)
+  frame.copy(blob, 1)
+  return blob
+}
+
+/** Decompresses a `wire_blob` back to its exact UTF-8 wire JSON string, or null if corrupt. */
+export function decompressJournalWireBlob(
+  blob: Uint8Array | null | undefined,
+  expectedBytes: number
+): string | null {
+  if (!blob || blob.length < 2 || blob[0] !== WIRE_BLOB_FORMAT_ZSTD || expectedBytes <= 0) {
+    return null
+  }
+  try {
+    const raw = zstdDecompressSync(blob.subarray(1), { maxOutputLength: expectedBytes + 64 })
+    if (raw.length !== expectedBytes) {
+      return null
+    }
+    return raw.toString('utf8')
+  } catch {
+    return null
+  }
+}
+
+/** Computes the bounded detail item without deriving or compressing a client wire form. */
+export function journalDomainItemDetail(
+  item: AgentJournalRenderItem,
+  payloadJson?: string,
+  displayed = item
+): AgentJournalRenderItem | null {
+  const projected = displayed !== item
+  const displayJson = projected ? JSON.stringify(displayed) : (payloadJson ?? JSON.stringify(item))
+  const bytes = Buffer.byteLength(displayJson, 'utf8')
+  return bytes > JOURNAL_ITEM_DETAIL_MAX_BYTES
+    ? shortenedAgentJournalItem(displayed, JOURNAL_ITEM_DETAIL_MAX_BYTES, bytes)
+    : displayed
+}
 
 export function journalDomainItemWire(
   item: AgentJournalRenderItem,
   payloadJson?: string,
   displayed = item
-) {
+): {
+  wireVersion: number
+  wireBytes: number | null
+  wireJson: string | null
+  wireBlob: Buffer | null
+  detailJson: string | null
+} {
   const projected = displayed !== item
   const displayJson = projected ? JSON.stringify(displayed) : (payloadJson ?? JSON.stringify(item))
   const bytes = Buffer.byteLength(displayJson, 'utf8')
@@ -34,14 +104,42 @@ export function journalDomainItemWire(
       wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,
       wireBytes: projected ? bytes : null,
       wireJson: projected ? displayJson : null,
+      wireBlob: null,
       detailJson
     }
   }
   const sent = agentJournalItemForWire(displayed)
+  if (!projected && sent.item === item) {
+    return {
+      wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,
+      wireBytes: null,
+      wireJson: null,
+      wireBlob: null,
+      detailJson
+    }
+  }
+  const wireJson = JSON.stringify(sent.item)
+  if (
+    !projected &&
+    detailJson === null &&
+    (displayed.body.kind === 'tool-call' || displayed.body.kind === 'diff')
+  ) {
+    const wireBlob = compressJournalWireJson(wireJson, sent.bytes)
+    if (wireBlob) {
+      return {
+        wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
+        wireBytes: sent.bytes,
+        wireJson: null,
+        wireBlob,
+        detailJson: null
+      }
+    }
+  }
   return {
     wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,
-    wireBytes: !projected && sent.item === item ? null : sent.bytes,
-    wireJson: !projected && sent.item === item ? null : JSON.stringify(sent.item),
+    wireBytes: sent.bytes,
+    wireJson,
+    wireBlob: null,
     detailJson
   }
 }

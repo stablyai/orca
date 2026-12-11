@@ -3,6 +3,10 @@
 // the system browser through a single-use ticket URL from auth.
 
 import { ORCA_BILLING_INTERVALS, type OrcaBillingInterval } from './orca-billing'
+import type { OrcaProfileAuthStatus } from './orca-profiles/orca-profiles'
+
+/** The capability auth sets for accounts that can use the web console. */
+export const ORCA_CLOUD_CONSOLE_CAPABILITY = 'billing'
 
 /** Console pages the desktop can ask auth for (the ticket's `page`). */
 const ORCA_CLOUD_CONSOLE_SECTIONS = [
@@ -86,4 +90,11 @@ export type OrcaCloudConsoleOpenResult =
 
 export function isOrcaCloudConsoleSection(value: unknown): value is OrcaCloudConsoleSection {
   return ORCA_CLOUD_CONSOLE_SECTIONS.some((section) => section === value)
+}
+
+/** UI only: the console re-checks access server side. */
+export function isOrcaCloudConsoleAvailable(auth: OrcaProfileAuthStatus | null): boolean {
+  return (
+    auth?.state === 'connected' && auth.capabilities?.flags[ORCA_CLOUD_CONSOLE_CAPABILITY] === true
+  )
 }

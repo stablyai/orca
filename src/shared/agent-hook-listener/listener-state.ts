@@ -13,6 +13,9 @@ import type { ClaudeLaunchedBackgroundTasks } from './providers/claude/backgroun
 import type { ClaudeSubagentRoster } from './providers/claude/lifecycle/claude-subagent-roster'
 import type { ClaudeToolRequest } from './claude-tool-request-identity'
 import type { CodexSubagentRoster } from './providers/codex/codex-subagent-roster'
+import { retireAntigravityPaneTranscripts } from './providers/antigravity/antigravity-transcript-async-reads'
+import type { AntigravityTranscriptCache } from './providers/antigravity/antigravity-transcript-prefetch-scope'
+import { retireCodexPaneTranscripts } from './providers/codex/codex-pane-transcript-retirement'
 import type { CodexSubagentTranscriptState } from './providers/codex/codex-subagent-transcript'
 import type { CodexAsyncQuestions } from './providers/codex/codex-async-questions'
 import type { MusePaneState } from './providers/muse/muse-pane-state'
@@ -33,6 +36,7 @@ import {
 } from './opencode-session-registry'
 import type { HermesPaneTurn } from './providers/hermes/hermes-pane-turn'
 import type { ClaudePromptTurns } from './providers/claude/lifecycle/claude-prompt-turn-order'
+import type { DshPaneState } from './providers/dsh/dsh-events'
 
 /** Per-listener-instance caches needing per-PTY teardown; Orca's main process and the relay each get their own, never shared. */
 export type HookListenerState = {
@@ -45,6 +49,8 @@ export type HookListenerState = {
   /** Read-only compatibility view. All writes pass through the isolated legacy adapter. */
   lastStatusByPaneKey: ReadonlyMap<string, AgentHookEventPayload>
   antigravityCompletedTranscriptByPaneKey: Map<string, string>
+  /** Bounded first-record origin and stat-keyed user prompt caches for Antigravity transcripts. */
+  antigravityTranscriptCache: AntigravityTranscriptCache
   /** Work outliving the turn, kept until agy's fully idle Stop: the conversation that spawned in-process subagents,
    *  and run_command steps agy backgrounded (PreToolUse seen, the PostToolUse it sends when the command ends not yet). */
   antigravityChildWorkByPaneKey: Map<string, AntigravityChildWork>
@@ -62,7 +68,8 @@ export type HookListenerState = {
   /** One-normalization provenance marker for a status backed only by restored child state. */
   claudeUnconfirmedRestoredStatusPaneKeys: Set<string>
   /** Panes whose latest authoritative Claude task inventory still has running non-agent work. */
-  claudeRunningNonAgentTaskPaneKeys: Set<string>
+  /** Panes whose main agent has running non-agent background tasks, with what each runs. */
+  claudeRunningNonAgentTasksByPaneKey: Map<string, readonly string[]>
   /** Panes whose latest authoritative Claude cron inventory still has a scheduled job. */
   claudeActiveSessionCronPaneKeys: Set<string>
   /** Background tasks each pane's main agent launched, and which of them still owe it a notification. */
@@ -101,14 +108,17 @@ export type HookListenerState = {
   lastLaunchTokenByPaneKey: Map<string, string>
   /** Hermes turn per pane, so tool hooks from its post-turn background review can be ignored. */
   hermesTurnByPaneKey: Map<string, HermesPaneTurn>
-  /** DSH child sessions named by SubagentStart; the bridge stamps their hooks with their own session_id. */
-  dshChildSessionIdsByPaneKey: Map<string, Set<string>>
+  /**
+   * Child agent sessions (DSH SubagentStart, Droid Task workers); their hooks carry their own session_id.
+   * For Droid, a pane's set exists only while the root's turn is open: its UserPromptSubmit sets a fresh
+   * one and its done deletes it.
+   */
+  childSessionIdsByPaneKey: Map<string, Set<string>>
+  /** Active DSH background children and lead status fold continuity per pane. */
+  dshPaneStateByPaneKey: Map<string, DshPaneState>
 }
 
-export type GrokActiveTurn = {
-  promptId?: string
-  sessionId?: string
-}
+export type GrokActiveTurn = { promptId?: string; sessionId?: string }
 
 const legacyStatusAdapterByState = new WeakMap<HookListenerState, AgentStatusLegacyAdapter>()
 
@@ -132,6 +142,7 @@ export function createHookListenerState(
     eventReplyCandidate: undefined,
     lastStatusByPaneKey: adapter.view,
     antigravityCompletedTranscriptByPaneKey: new Map(),
+    antigravityTranscriptCache: { origins: new Map(), prompts: new Map() },
     antigravityChildWorkByPaneKey: new Map(),
     jcodeTurnPromptByPaneKey: new Map(),
     jcodeHelperPermissionWaitByPaneKey: new Map(),
@@ -140,7 +151,7 @@ export function createHookListenerState(
     claudeLeadStateByPaneKey: new Map(),
     claudeOpenToolUsesByPaneKey: new Map(),
     claudeUnconfirmedRestoredStatusPaneKeys: new Set(),
-    claudeRunningNonAgentTaskPaneKeys: new Set(),
+    claudeRunningNonAgentTasksByPaneKey: new Map(),
     claudeActiveSessionCronPaneKeys: new Set(),
     claudeLaunchedBackgroundTasksByPaneKey: new Map(),
     claudeConsumedCompactPromptIdByPaneKey: new Map(),
@@ -160,7 +171,8 @@ export function createHookListenerState(
     opencodeSessionPaneBySessionId: new Map(),
     lastLaunchTokenByPaneKey: new Map(),
     hermesTurnByPaneKey: new Map(),
-    dshChildSessionIdsByPaneKey: new Map()
+    childSessionIdsByPaneKey: new Map(),
+    dshPaneStateByPaneKey: new Map()
   }
   legacyStatusAdapterByState.set(state, adapter)
   return state
@@ -193,12 +205,8 @@ export function clearLegacyAgentStatuses(state: HookListenerState): void {
   legacyStatusAdapter(state).clear()
 }
 
-export function moveLegacyAgentStatuses(
-  state: HookListenerState,
-  fromPaneKey: string,
-  toPaneKey: string
-): void {
-  legacyStatusAdapter(state).move(fromPaneKey, toPaneKey)
+export function moveLegacyAgentStatuses(state: HookListenerState, from: string, to: string): void {
+  legacyStatusAdapter(state).move(from, to)
 }
 
 export function getLegacyStatusListingOrder(
@@ -213,8 +221,7 @@ export function clearPaneProcessCacheState(state: HookListenerState, paneKey: st
   deletePaneScopedCacheEntry(state.lastToolByPaneKey, paneKey)
   deletePaneScopedCacheEntry(state.jcodeTurnPromptByPaneKey, paneKey)
   deletePaneScopedCacheEntry(state.jcodeHelperPermissionWaitByPaneKey, paneKey)
-  deletePaneScopedCacheEntry(state.antigravityCompletedTranscriptByPaneKey, paneKey)
-  deletePaneScopedCacheEntry(state.antigravityChildWorkByPaneKey, paneKey)
+  retireAntigravityPaneTranscripts(state, paneKey)
   deletePaneScopedSetEntry(state.ampCompletedCacheKeys, paneKey)
   deletePaneScopedCacheEntry(state.claudeConsumedCompactPromptIdByPaneKey, paneKey)
   state.claudePromptTurnsByPaneKey.delete(paneKey)
@@ -222,12 +229,11 @@ export function clearPaneProcessCacheState(state: HookListenerState, paneKey: st
   state.claudeLeadStateByPaneKey.delete(paneKey)
   state.claudeOpenToolUsesByPaneKey.delete(paneKey)
   state.claudeUnconfirmedRestoredStatusPaneKeys.delete(paneKey)
-  state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
+  state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
   state.claudeActiveSessionCronPaneKeys.delete(paneKey)
   state.claudeLaunchedBackgroundTasksByPaneKey.delete(paneKey)
   state.claudeSessionOwnerByPaneKey.delete(paneKey)
-  state.codexSubagentRosterByPaneKey.delete(paneKey)
-  state.codexSubagentTranscriptByPaneKey.delete(paneKey)
+  retireCodexPaneTranscripts(state, paneKey)
   state.codexLeadStateByPaneKey.delete(paneKey)
   state.codexAsyncQuestionsByPaneKey.delete(paneKey)
   state.codexEphemeralForkSessionsByPaneKey.delete(paneKey)
@@ -239,7 +245,8 @@ export function clearPaneProcessCacheState(state: HookListenerState, paneKey: st
   unbindOpenCodeSessionsOfPane(state, paneKey)
   deletePaneScopedCacheEntry(state.lastLaunchTokenByPaneKey, paneKey)
   state.hermesTurnByPaneKey.delete(paneKey)
-  state.dshChildSessionIdsByPaneKey.delete(paneKey)
+  state.childSessionIdsByPaneKey.delete(paneKey)
+  state.dshPaneStateByPaneKey.delete(paneKey)
   // Unfinished evidence and exit intent belong to the ended process.
   deletePaneScopedCacheEntry(state.hookRootAttempts, paneKey)
 }
@@ -269,8 +276,7 @@ export function movePaneCacheState(
   movePaneScopedMapEntries(state.lastPromptByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.lastToolByPaneKey, fromPaneKey, toPaneKey)
   moveLegacyAgentStatuses(state, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.antigravityCompletedTranscriptByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.antigravityChildWorkByPaneKey, fromPaneKey, toPaneKey)
+  retireAntigravityPaneTranscripts(state, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.jcodeTurnPromptByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.jcodeHelperPermissionWaitByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedSetEntries(state.ampCompletedCacheKeys, fromPaneKey, toPaneKey)
@@ -280,12 +286,11 @@ export function movePaneCacheState(
   movePaneScopedMapEntries(state.claudeLeadStateByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.claudeOpenToolUsesByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedSetEntries(state.claudeUnconfirmedRestoredStatusPaneKeys, fromPaneKey, toPaneKey)
-  movePaneScopedSetEntries(state.claudeRunningNonAgentTaskPaneKeys, fromPaneKey, toPaneKey)
+  movePaneScopedMapEntries(state.claudeRunningNonAgentTasksByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedSetEntries(state.claudeActiveSessionCronPaneKeys, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.claudeLaunchedBackgroundTasksByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.claudeSessionOwnerByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.codexSubagentRosterByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.codexSubagentTranscriptByPaneKey, fromPaneKey, toPaneKey)
+  retireCodexPaneTranscripts(state, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.codexLeadStateByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.codexAsyncQuestionsByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.codexEphemeralForkSessionsByPaneKey, fromPaneKey, toPaneKey)
@@ -297,7 +302,8 @@ export function movePaneCacheState(
   moveOpenCodeSessionBindings(state, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.lastLaunchTokenByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.hermesTurnByPaneKey, fromPaneKey, toPaneKey)
-  movePaneScopedMapEntries(state.dshChildSessionIdsByPaneKey, fromPaneKey, toPaneKey)
+  movePaneScopedMapEntries(state.childSessionIdsByPaneKey, fromPaneKey, toPaneKey)
+  movePaneScopedMapEntries(state.dshPaneStateByPaneKey, fromPaneKey, toPaneKey)
 }
 
 export function clearPaneTurnCacheState(state: HookListenerState, paneKey: string): void {
@@ -316,8 +322,7 @@ export function clearAllListenerCaches(state: HookListenerState): void {
   state.lastPromptByPaneKey.clear()
   state.lastToolByPaneKey.clear()
   clearLegacyAgentStatuses(state)
-  state.antigravityCompletedTranscriptByPaneKey.clear()
-  state.antigravityChildWorkByPaneKey.clear()
+  retireAntigravityPaneTranscripts(state)
   state.jcodeTurnPromptByPaneKey.clear()
   state.jcodeHelperPermissionWaitByPaneKey.clear()
   state.ampCompletedCacheKeys.clear()
@@ -329,12 +334,11 @@ export function clearAllListenerCaches(state: HookListenerState): void {
   state.claudeLeadStateByPaneKey.clear()
   state.claudeOpenToolUsesByPaneKey.clear()
   state.claudeUnconfirmedRestoredStatusPaneKeys.clear()
-  state.claudeRunningNonAgentTaskPaneKeys.clear()
+  state.claudeRunningNonAgentTasksByPaneKey.clear()
   state.claudeActiveSessionCronPaneKeys.clear()
   state.claudeLaunchedBackgroundTasksByPaneKey.clear()
   state.claudeSessionOwnerByPaneKey.clear()
-  state.codexSubagentRosterByPaneKey.clear()
-  state.codexSubagentTranscriptByPaneKey.clear()
+  retireCodexPaneTranscripts(state)
   state.codexLeadStateByPaneKey.clear()
   state.codexAsyncQuestionsByPaneKey.clear()
   state.codexEphemeralForkSessionsByPaneKey.clear()
@@ -346,6 +350,7 @@ export function clearAllListenerCaches(state: HookListenerState): void {
   state.opencodeSessionPaneBySessionId.clear()
   state.lastLaunchTokenByPaneKey.clear()
   state.hermesTurnByPaneKey.clear()
-  state.dshChildSessionIdsByPaneKey.clear()
+  state.childSessionIdsByPaneKey.clear()
+  state.dshPaneStateByPaneKey.clear()
   state.hookRootAttempts.clear()
 }

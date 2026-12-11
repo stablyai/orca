@@ -5,6 +5,8 @@ import type * as z from 'zod'
 import type {
   CreateBotRequest,
   CreateBotResponse,
+  CreateSlackAppRequest,
+  CreateSlackAppResponse,
   GetBotResponse,
   GetSetupChecksResponse,
   ListBotsResponse,
@@ -16,6 +18,8 @@ import type {
   PutGrantsResponse,
   PutOrgSettingsRequest,
   PutOrgSettingsResponse,
+  PutRouteRequest,
+  PutRouteResponse,
   StartSetupChecksRequest,
   StartSetupChecksResponse,
   DeleteBotResponse
@@ -72,6 +76,13 @@ import type {
   ReverifyMergeResponse
 } from '../cloud-bots/cloud-bots-merge-wire'
 
+import type {
+  CreateSlackGrantRequest,
+  CreateSlackGrantResponse,
+  ListSlackAppsResponse,
+  ListSlackChannelsResponse
+} from '../cloud-bots/cloud-bots-slack-wire'
+
 type In<T extends z.ZodType> = z.input<T>
 type Out<T extends z.ZodType> = z.output<T>
 
@@ -95,6 +106,31 @@ export type CloudBotsOps = {
   deleteBot: {
     params: { botId: string; body: In<typeof MutationOnlyRequest> }
     result: Out<typeof DeleteBotResponse>
+  }
+  /**
+   * Stores the caller's Slack grant from a pasted app configuration refresh token (`xoxe-`). The
+   * token is a secret: it is sent once and never kept, logged or echoed on this side either.
+   */
+  createSlackGrant: {
+    params: { body: In<typeof CreateSlackGrantRequest> }
+    result: Out<typeof CreateSlackGrantResponse>
+  }
+  /** The bot's Slack app per workspace (`configure`). */
+  listSlackApps: { params: { botId: string }; result: Out<typeof ListSlackAppsResponse> }
+  /** Makes or resumes the bot's app in a workspace, with the caller's cloud grant; Slack's install link. */
+  createSlackApp: {
+    params: { botId: string; body: In<typeof CreateSlackAppRequest> }
+    result: Out<typeof CreateSlackAppResponse>
+  }
+  /** One page of the channels the bot's app is in (`configure`). */
+  listSlackChannels: {
+    params: { botId: string; teamId: string; cursor?: string; limit?: number }
+    result: Out<typeof ListSlackChannelsResponse>
+  }
+  /** Upserts a route under a client-minted `cbo_` id (`configure`). */
+  putRoute: {
+    params: { botId: string; routeId: string; body: In<typeof PutRouteRequest> }
+    result: Out<typeof PutRouteResponse>
   }
   /** The repos, base branches and environments a cloud bot can be set up on. */
   listRepoOptions: { params: Record<string, never>; result: Out<typeof ListRepoOptionsResponse> }

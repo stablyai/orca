@@ -1,0 +1,289 @@
+// Publish main-owned workspace panes from Store layout changes, even without a window graph.
+
+import {
+  captureMainTerminalPaneLookup,
+  findMainPaneForPty,
+  mainLeavesBindingPty
+} from './pty-pane-query'
+import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
+import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { MainPaneBinding } from './main-pane-verdict'
+import type {
+  RuntimeSyncWindowGraph,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
+import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
+import { TerminalSurfaceIndex, type MainTerminalSurfaces } from './terminal-surface-index'
+import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
+import { MainOwnedSessionRows } from './main-owned-session-rows'
+import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
+
+export class MainSurfacePublisher {
+  private readonly index: TerminalSurfaceIndex
+  /** The window's last graph: its mount facts and the panes of workspaces main does not own. */
+  private lastWindowGraph: { windowId: number; graph: RuntimeSyncWindowGraph } | null = null
+  /** The main surfaces the last installed graph carried. */
+  private installed: MainTerminalSurfaces | null = null
+  private scheduled = false
+  private forceNext = false
+  private refreshNext: 'all' | 'changed' | null = null
+  /** Workspaces to re-row in full whatever else the next refresh skips. */
+  private refreshAlso = new Set<string>()
+  private readonly ownedRows: MainOwnedSessionRows
+
+  constructor(private readonly host: MainTerminalSurfacesHost) {
+    this.index = new TerminalSurfaceIndex({
+      reads: host.reads,
+      hostIds: () => host.store()?.getWorkspaceSessionHostIds?.() ?? [],
+      homeHostId: host.homeHostId,
+      savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
+      cacheOwner: () => host.store(),
+      onStateWritten: (listener) => host.store()?.onStateWritten?.(listener),
+      routeListingToken: host.routeListingToken,
+      generatedTitlesEnabled: () => host.store()?.getSettings?.().tabAutoGenerateTitle === true,
+      onChanged: () => this.schedule({ refresh: 'changed' })
+    })
+    this.ownedRows = new MainOwnedSessionRows(this.index, host)
+  }
+
+  /** The graph a publisher installs: main's panes in place of the window's for what main owns. */
+  withMainSurfaces(windowId: number, graph: RuntimeSyncWindowGraph): RuntimeSyncWindowGraph {
+    this.index.start()
+    this.lastWindowGraph = { windowId, graph }
+    this.installed = this.index.surfaces()
+    // Installing now composes every current terminal registration/exit fact, satisfying prior forceNext.
+    this.forceNext = false
+    const composed = composeMainTerminalSurfaces(
+      graph,
+      this.installed,
+      this.host.registered,
+      this.host.exited
+    )
+    // Main writes the rows of what it owns; a window frame for one is not read.
+    const owned = this.installed.worktreeIds
+    return graph.mobileSessionTabs?.some((rows) => owned.has(rows.worktree))
+      ? {
+          ...composed,
+          mobileSessionTabs: graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
+        }
+      : composed
+  }
+
+  savedSessionTabsOf(worktreeId: string): ReturnType<TerminalSurfaceIndex['sessionTabsOf']> {
+    return this.index.sessionTabsOf(worktreeId)
+  }
+
+  /** Rows a writer stores, ordered and grouped as main's last projection has them: no read. */
+  withMainOrder(
+    written: RuntimeMobileSessionTabsSnapshot,
+    projectedOrder?: MainSessionTabRows
+  ): RuntimeMobileSessionTabsSnapshot {
+    // Under the same client view main's own rows follow, or its recent tabs would undo theirs.
+    const projected =
+      projectedOrder ??
+      this.index.lastSessionTabsOf(written.worktree, this.host.viewOf(written.worktree)?.view)
+    return projected ? withMainTabOrder(written, projected) : written
+  }
+
+  /** Whether main writes the workspace's session.tabs rows (layout-owner builds). */
+  writesRowsOf(worktreeId: string): boolean {
+    return this.started && this.ownsWorkspace(worktreeId)
+  }
+
+  /** Main's rows for its workspaces (all, or those named); `changedOnly` after a layout write. */
+  refreshOwnedRows(only?: Iterable<string>, changedOnly = false): boolean {
+    return this.ownedRows.refresh(only, changedOnly)
+  }
+
+  /** Current projected surfaces object (reference identity moves only on layout/routing changes). */
+  surfaces(): MainTerminalSurfaces {
+    return this.index.surfaces()
+  }
+
+  /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */
+  findPaneForPty(ptyId: string): { worktreeId: string; tabId: string; leafId: string } | null {
+    return findMainPaneForPty(this.index.surfaces(), ptyId, this.host.registered(ptyId))
+  }
+
+  capturePaneLookup(): (
+    ptyId: string
+  ) => { worktreeId: string; tabId: string; leafId: string } | null {
+    return captureMainTerminalPaneLookup(this.index.surfaces(), this.host.registered)
+  }
+
+  /** Return the main-owned binding; start/failure/sleep status prevents treating its stored terminal as live. */
+  paneOf(tabId: string, leafId: string): MainPaneBinding | null {
+    const surfaces = this.index.surfaces()
+    const pane = surfaces.leaves.find((leaf) => leaf.tabId === tabId && leaf.leafId === leafId)
+    const facts = surfaces.paneFacts.get(`${tabId}::${leafId}`)
+    if (!pane || !facts) {
+      return null
+    }
+    const started = this.host.paneStartFact(`${tabId}:${leafId}`, facts.binding)
+    const status = started?.status ?? (facts.sleeping ? 'sleeping' : null)
+    return {
+      ptyId: pane.ptyId,
+      hasStatus: status !== null,
+      starting: status === 'starting' || status === 'resuming'
+    }
+  }
+
+  /** Main's panes with the terminals its layout binds, registered or not. */
+  boundLeaves(): readonly { worktreeId: string; ptyId: string | null }[] {
+    return this.index.surfaces().leaves
+  }
+
+  /** Every workspace main lists the terminals of, read once for a batch of checks. */
+  ownedWorkspaces(): ReadonlySet<string> {
+    return this.index.surfaces().worktreeIds
+  }
+
+  /** Whether main lists the workspace's terminals. */
+  ownsWorkspace(worktreeId: string): boolean {
+    return this.index.surfaces().worktreeIds.has(worktreeId)
+  }
+
+  /** Any tab main's layout holds in a workspace it owns, named by tab id or published session row id. */
+  ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
+    this.index.surfaces()
+    return this.index.ownedTabOf(worktreeId, tabId)
+  }
+
+  /** Every pane of a tab main owns, in pane order. */
+  panesOfTab(tabId: string): { leafId: string; ptyId: string | null }[] {
+    return this.index
+      .surfaces()
+      .leaves.filter((leaf) => leaf.tabId === tabId)
+      .map(({ leafId, ptyId }) => ({ leafId, ptyId }))
+  }
+
+  /** Installs main's panes under the current authority, with that publisher's last mount facts. */
+  republish(opts: { force?: boolean } = {}): void {
+    const windowId = this.host.readyGraphPublisher()
+    if (windowId === null || (!opts.force && this.index.surfaces() === this.installed)) {
+      return
+    }
+    const last = this.lastWindowGraph?.windowId === windowId ? this.lastWindowGraph.graph : null
+    // Only the terminal list: the window's session rows and grid sizes were taken when it sent them.
+    this.host.publish(windowId, {
+      tabs: last?.tabs ?? [],
+      leaves: last?.leaves ?? [],
+      ...(last?.mountedLeaves ? { mountedLeaves: last.mountedLeaves } : {})
+    })
+  }
+
+  /** Whether the window shows or parks the tab: what a reader of "the renderer lists it" asks. */
+  windowListsTab(tabId: string): boolean {
+    const windowId = this.host.readyGraphPublisher()
+    const last = this.lastWindowGraph?.windowId === windowId ? this.lastWindowGraph.graph : null
+    return (
+      !!last &&
+      (last.tabs.some((tab) => tab.tabId === tabId) ||
+        (last.mountedLeaves ?? []).some((leaf) => leaf.tabId === tabId))
+    )
+  }
+
+  /** Whether a graph was installed; before that the index only answers queries. */
+  get started(): boolean {
+    return this.lastWindowGraph !== null
+  }
+
+  /** A terminal registered: main's panes reflect it now, in the same push, not at a later sync. */
+  terminalRegistered(ptyId: string, worktreeId?: string): void {
+    const scopeWorktree = worktreeId ?? this.host.registered(ptyId)?.worktreeId
+    const scope = scopeWorktree ? [scopeWorktree] : undefined
+    this.index.invalidateRouting(scope)
+    this.host.reads()?.invalidateRoutes?.(scope)
+    if (!this.started) {
+      return
+    }
+    const pane = this.findPaneForPty(ptyId)
+    const surfacesChanged = this.index.surfaces() !== this.installed
+    const alreadyBound =
+      pane !== null &&
+      !surfacesChanged &&
+      !this.forceNext &&
+      this.host.isLeafBoundToPty?.(pane.tabId, pane.leafId, ptyId) === true
+    if (!surfacesChanged && (pane === null || alreadyBound)) {
+      return
+    }
+    // Drain pending row refreshes before republishing synchronously so the queued microtask skips a second install.
+    if (this.refreshNext !== null || this.refreshAlso.size > 0) {
+      const refresh = this.refreshNext
+      const also = this.refreshAlso
+      this.refreshNext = null
+      this.refreshAlso = new Set()
+      if (refresh) {
+        this.refreshOwnedRows(undefined, refresh === 'changed')
+      }
+      if (also.size > 0 && refresh !== 'all') {
+        this.refreshOwnedRows(also)
+      }
+    }
+    // Registering can also move a workspace to its SSH partition, which changes main's panes.
+    this.republish({ force: pane !== null && !alreadyBound })
+  }
+
+  /** The workspaces whose panes main's layout binds the terminal in. */
+  workspacesBinding(ptyId: string): Set<string> {
+    return new Set(
+      mainLeavesBindingPty(this.index.surfaces(), ptyId).map((leaf) => leaf.worktreeId)
+    )
+  }
+
+  /** A pane's terminal came or went: its record changes with no layout change, so reinstall.
+   *  `worktreeIds`: the workspaces whose panes bind it; only their rows change (absent: every workspace). */
+  terminalChanged(worktreeIds?: Iterable<string>): void {
+    const scope = worktreeIds ? [...worktreeIds] : undefined
+    this.index.invalidateRouting(scope)
+    this.host.reads()?.invalidateRoutes?.(scope)
+    // A binding main made before its terminal connected reaches the held rows now.
+    if (!scope) {
+      this.schedule({ force: true, refresh: 'all' })
+      return
+    }
+    for (const worktreeId of scope) {
+      this.refreshAlso.add(worktreeId)
+    }
+    this.schedule({ force: true })
+  }
+
+  /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
+   *  `refresh`: 'changed' after a layout write, which re-rows only workspaces whose inputs it changed. */
+  private schedule(opts: { force?: boolean; refresh?: 'all' | 'changed' } = {}): void {
+    this.forceNext ||= opts.force === true
+    this.refreshNext = this.refreshNext === 'all' ? 'all' : (opts.refresh ?? this.refreshNext)
+    if (this.scheduled) {
+      return
+    }
+    this.scheduled = true
+    queueMicrotask(() => {
+      const { forceNext: force, refreshNext: refresh, refreshAlso: also } = this
+      this.scheduled = false
+      this.forceNext = false
+      this.refreshNext = null
+      this.refreshAlso = new Set()
+      // Rows first: the republished graph's status members and title authority read them.
+      let rowsChanged = false
+      if (refresh) {
+        rowsChanged = this.refreshOwnedRows(undefined, refresh === 'changed') || rowsChanged
+      }
+      if (also.size > 0 && refresh !== 'all') {
+        rowsChanged = this.refreshOwnedRows(also) || rowsChanged
+      }
+      this.republish({ force: force || rowsChanged })
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyScheduledMainSurfaces({
+          refresh,
+          alsoCount: also.size,
+          force: force || rowsChanged,
+          verifyOwnedRows: (ctx) => this.ownedRows.verifyAll(ctx),
+          readyPublisher: this.host.readyGraphPublisher() !== null,
+          installed: this.installed,
+          freshSurfaces: () => this.index.surfaces()
+        })
+      }
+    })
+  }
+}

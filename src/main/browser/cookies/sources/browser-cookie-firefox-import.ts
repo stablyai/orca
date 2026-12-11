@@ -1,10 +1,18 @@
 import { DatabaseSync } from 'node:sqlite'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFile, mkdtemp } from 'node:fs/promises'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { readFirefoxRowPartition } from './browser-cookie-source-partition'
+import { readSqliteFlag } from './browser-cookie-source-partition'
+import {
+  readFirefoxOriginAttributes,
+  readFirefoxOriginSuffix,
+  readFirefoxPartition,
+  type FirefoxCookieContext
+} from './firefox-origin-attributes'
+import { readFirefoxSessionCookies } from './firefox-session-cookies'
 import { importValidatedCookies } from '../imports/import-validated-cookies'
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
@@ -13,6 +21,39 @@ import type { DetectedBrowser } from './browser-cookie-source-profiles'
 import { diag } from '../browser-cookie-import-diagnostics'
 import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
 
+type FirefoxRow = Record<string, unknown> & {
+  name: string | null
+  value: string | null
+  host: string
+  path: string
+  expiry: number
+  isSecure: number
+  isHttpOnly: number
+  sameSite: number
+  originAttributes?: unknown
+  isPartitionedAttributeSet?: number
+}
+
+type FirefoxCookie = {
+  name: string
+  value: string
+  host: string
+  path: string
+  // Seconds; 0 marks a session cookie.
+  expiry: number
+  sessionExpiry: number
+  secure: boolean
+  httpOnly: boolean
+  sameSite: number
+  context: FirefoxCookieContext
+  hasPartitionedAttribute: boolean | null
+}
+
+// Firefox 142+ counts expiry in milliseconds; seconds stay below 1e11 until the year 5138.
+function firefoxExpirySeconds(expiry: number): number {
+  return expiry > 1e11 ? expiry / 1000 : expiry
+}
+
 export async function importCookiesFromFirefox(
   browser: DetectedBrowser,
   targetPartition: string,
@@ -20,107 +61,169 @@ export async function importCookiesFromFirefox(
 ): Promise<BrowserCookieImportResult> {
   diag(`importCookiesFromFirefox: partition="${targetPartition}"`)
 
-  const tmpDir = mkdtempSync(join(tmpdir(), 'orca-cookie-import-'))
+  const tmpDir = await mkdtemp(join(tmpdir(), 'orca-cookie-import-'))
   const tmpCookiesPath = join(tmpDir, 'cookies.sqlite')
 
   try {
-    copyFileSync(browser.cookiesPath, tmpCookiesPath)
+    await copyFile(browser.cookiesPath, tmpCookiesPath)
     for (const suffix of ['-wal', '-shm'] as const) {
       const sidecar = browser.cookiesPath + suffix
-      if (existsSync(sidecar)) {
-        try {
-          copyFileSync(sidecar, tmpCookiesPath + suffix)
-        } catch {
-          /* Sidecars may disappear while Firefox updates its database. */
-        }
+      try {
+        await copyFile(sidecar, tmpCookiesPath + suffix)
+      } catch {
+        /* Sidecars may be absent or disappear while Firefox updates its database. */
       }
     }
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
+    // A lock outlasting the retries only orphans the temp dir.
+    await removeTree(tmpDir).catch(() => {})
     const code = isMacPrivacyDenial(err) ? 'macFullDiskAccess' : 'databaseCopyFailed'
     return browserCookieImportFailure(code, { browser: 'Firefox' })
   }
 
   try {
-    const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
-    type FirefoxRow = Record<string, unknown> & {
-      name: string
-      value: string
-      host: string
-      path: string
-      expiry: number
-      isSecure: number
-      isHttpOnly: number
-      sameSite: number
-      isPartitionedAttributeSet?: number
+    let firefoxColumns: Set<string>
+    let rows: FirefoxRow[]
+    try {
+      const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
+      try {
+        // Older Firefox schemas lack the server-declared partition column.
+        firefoxColumns = new Set(
+          (db.prepare('PRAGMA table_info(moz_cookies)').all() as { name: string }[]).map(
+            (column) => column.name
+          )
+        )
+        const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
+          ? ', isPartitionedAttributeSet'
+          : ''
+        const originColumn = firefoxColumns.has('originAttributes') ? ', originAttributes' : ''
+        // Why: Firefox 142 (cookie schema 16) began storing expiry in milliseconds; ESR 140 still writes seconds.
+        const expirySeconds =
+          'CASE WHEN (SELECT user_version FROM pragma_user_version) >= 16 THEN expiry / 1000.0 ELSE expiry END'
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/value default to empty and null host is skipped below.
+        rows = db
+          .prepare(
+            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn}${originColumn} FROM moz_cookies`
+          )
+          .all() as FirefoxRow[]
+      } finally {
+        db.close()
+      }
+    } finally {
+      // Windows cannot delete the copied snapshot while SQLite, or an AV scan, still holds it.
+      await removeTree(tmpDir).catch(() => {})
     }
-    // Older Firefox schemas lack the server-declared partition column.
-    const firefoxColumns = new Set(
-      (db.prepare('PRAGMA table_info(moz_cookies)').all() as { name: string }[]).map(
-        (column) => column.name
-      )
-    )
-    const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
-      ? ', isPartitionedAttributeSet'
-      : ''
-    const rows = db
-      .prepare(
-        `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
-      )
-      .all() as FirefoxRow[]
-    db.close()
 
-    diag(`  Firefox source has ${rows.length} cookies`)
-    if (rows.length === 0) {
-      rmSync(tmpDir, { recursive: true, force: true })
-      return browserCookieImportFailure('noCookies', { browser: 'Firefox' })
-    }
+    const hasPartitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
+    const sessionStore = await readFirefoxSessionCookies(dirname(browser.cookiesPath))
+    const sessionCookies = sessionStore.cookies
+    // Session-store rows go first so a cookies.sqlite row for the same slot wins.
+    const sourceCookies: FirefoxCookie[] = [
+      ...sessionCookies.map((cookie) => {
+        const context = readFirefoxOriginAttributes(cookie.originAttributes)
+        return {
+          name: cookie.name,
+          value: cookie.value,
+          host: cookie.host,
+          path: cookie.path,
+          // Imported as a session cookie, but an elapsed session deadline still drops it.
+          sessionExpiry: firefoxExpirySeconds(cookie.expiry ?? 0),
+          expiry: 0,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite,
+          context,
+          // Without a partition key Firefox stores and sends the cookie unpartitioned (CHIPS off).
+          hasPartitionedAttribute:
+            cookie.isPartitioned && context.kind === 'default' && context.partitionKey !== ''
+        }
+      }),
+      ...rows.map((row) => ({
+        name: row.name ?? '',
+        value: row.value ?? '',
+        host: row.host,
+        path: row.path,
+        sessionExpiry: 0,
+        expiry: row.expiry,
+        secure: row.isSecure === 1,
+        httpOnly: row.isHttpOnly === 1,
+        sameSite: row.sameSite,
+        context: readFirefoxOriginSuffix(row.originAttributes),
+        hasPartitionedAttribute: hasPartitionColumn
+          ? readSqliteFlag(row.isPartitionedAttributeSet)
+          : false
+      }))
+    ]
 
     const now = Math.floor(Date.now() / 1000)
     const validated: ValidatedCookie[] = []
-    for (const row of rows) {
-      if (!row.name || !row.host) {
+    let isolatedSkipped = 0
+    let unstorablePartitionSkipped = 0
+    for (const cookie of sourceCookies) {
+      if (!cookie.host) {
         continue
       }
-      if (row.expiry > 0 && row.expiry < now) {
+      const deadline = cookie.expiry || cookie.sessionExpiry
+      if (deadline > 0 && deadline < now) {
+        continue
+      }
+      // Container and private-context copies would overwrite the user's own login at the same slot.
+      if (cookie.context.kind === 'isolated') {
+        isolatedSkipped += 1
         continue
       }
 
-      const domain = row.host
-      const secure = row.isSecure === 1
-      const url = deriveUrl(domain, secure)
+      const domain = cookie.host
+      const url = deriveUrl(domain, cookie.secure)
       if (!url) {
         continue
       }
 
+      const partition = readFirefoxPartition(
+        cookie.context.partitionKey,
+        domain,
+        cookie.hasPartitionedAttribute
+      )
+      // Chromium has no partition for non-web schemes and refuses a partitioned cookie without Secure.
+      if (!partition || (partition.status === 'partitioned' && !cookie.secure)) {
+        unstorablePartitionSkipped += 1
+        continue
+      }
+      const sameSite = databaseSameSite(cookie.sameSite)
       validated.push({
         url,
-        name: row.name,
-        value: row.value ?? '',
+        name: cookie.name,
+        value: cookie.value,
         domain,
-        path: row.path || '/',
-        secure,
-        httpOnly: row.isHttpOnly === 1,
-        sameSite: databaseSameSite(row.sameSite),
-        expirationDate: row.expiry > 0 ? row.expiry : undefined,
-        partition: readFirefoxRowPartition(row, firefoxColumns)
+        path: cookie.path || '/',
+        secure: cookie.secure,
+        httpOnly: cookie.httpOnly,
+        // Firefox sends unset-SameSite cookies in frames; Chromium's Lax default would strand a partitioned copy.
+        sameSite:
+          partition.status === 'partitioned' && sameSite === 'unspecified'
+            ? 'no_restriction'
+            : sameSite,
+        expirationDate: cookie.expiry > 0 ? cookie.expiry : undefined,
+        partition
       })
     }
-
-    rmSync(tmpDir, { recursive: true, force: true })
-
+    diag(
+      `  Firefox source has ${rows.length} stored and ${sessionCookies.length} session cookies, ${isolatedSkipped} container or private-context and ${unstorablePartitionSkipped} unstorable partitioned skipped${sessionStore.error ? `; session store: ${sessionStore.error}` : ''}`
+    )
+    if (sourceCookies.length === 0) {
+      return browserCookieImportFailure('noCookies', { browser: 'Firefox' })
+    }
     if (validated.length === 0) {
       return browserCookieImportFailure('noValidCookies', { browser: 'Firefox' })
     }
 
     return await importValidatedCookies(
       validated,
-      rows.length,
+      sourceCookies.length,
       cookieImportTarget(targetPartition),
       options
     )
   } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true })
     diag(`  Firefox import failed: ${String(err)}`)
     return browserCookieImportFailure('importFailedTryClosing', { browser: 'Firefox' })
   }

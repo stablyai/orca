@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { firstParam } from '../../navigation/route-param-reader'
 import { usePageBridgeClient } from '../../transport/connection/client-context.web'
+import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
+import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { useSessionRouteRequest } from '../use-session-route-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { notificationPaneTab } from './notification-pane-tab'
@@ -18,7 +20,8 @@ export function useNotificationPaneNavigation({
   switchSessionTab,
   worktreeId,
   openNativeSession,
-  setTabView
+  setTabView,
+  awaitingInitialRouteOpenRef
 }: {
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
@@ -28,6 +31,7 @@ export function useNotificationPaneNavigation({
   openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
   /** Applies the view a tap asked for (paneView), over the stored per-tab override. */
   setTabView?: (tabId: string, view: 'terminal' | 'chat') => void
+  awaitingInitialRouteOpenRef?: { current: boolean | string }
 }) {
   const request = useSessionRouteRequest('paneKey')
   const applied = useRef<typeof request>(null)
@@ -35,10 +39,15 @@ export function useNotificationPaneNavigation({
 
   useEffect(() => {
     const paneKey = request?.value
-    if (!request || applied.current === request) {
+    if (!request || applied.current === request || !paneKey) {
       return
     }
-    if (!paneKey || !terminalsLoaded) {
+    setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
+    if (!terminalsLoaded) {
+      return
+    }
+    if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
+      applied.current = request
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)
@@ -85,7 +94,8 @@ export function useNotificationPaneNavigation({
     worktreeId,
     openNativeSession,
     setTabView,
-    paneViews
+    paneViews,
+    awaitingInitialRouteOpenRef
   ])
 }
 

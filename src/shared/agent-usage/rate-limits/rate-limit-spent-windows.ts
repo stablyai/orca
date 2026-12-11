@@ -1,4 +1,4 @@
-import type { ExtraUsageBalance, ProviderRateLimits } from './rate-limit-types'
+import type { ExtraUsageBalance, ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
 
 function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
   if (!extra?.enabled) {
@@ -20,8 +20,16 @@ export function rateLimitSpentUntil(
   if (overageCarriesTurns(limits.extraUsage)) {
     return undefined
   }
+  return spentLimitWindowsUntil([limits.session, limits.weekly, limits.monthly], coveringAt)
+}
+
+export function spentLimitWindowsUntil(
+  windows: readonly (RateLimitWindow | null | undefined)[],
+  coveringAt: number,
+  after = Number.NEGATIVE_INFINITY
+): number | null | undefined {
   let until: number | null | undefined
-  for (const window of [limits.session, limits.weekly, limits.monthly]) {
+  for (const window of windows) {
     if (!window || window.usedPercent < 100) {
       continue
     }
@@ -32,10 +40,20 @@ export function rateLimitSpentUntil(
       }
       return null
     }
-    if (window.resetsAt - window.windowMinutes * 60_000 > coveringAt) {
+    if (window.resetsAt <= after || window.resetsAt - window.windowMinutes * 60_000 > coveringAt) {
       continue
     }
     until = Math.max(until ?? window.resetsAt, window.resetsAt)
   }
   return until
+}
+
+/** Whether the reading affirmatively shows turns can run: an account-wide window with room, or
+ *  overage that carries turns. A reading with neither shows nothing, not room. */
+export function rateLimitShowsRoom(limits: ProviderRateLimits): boolean {
+  if (overageCarriesTurns(limits.extraUsage)) {
+    return true
+  }
+  const windows = [limits.session, limits.weekly, limits.monthly]
+  return windows.some(Boolean) && rateLimitSpentUntil(limits) === undefined
 }

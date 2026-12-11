@@ -10,12 +10,13 @@ import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
 import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
 import { SettingsSection } from '../section-layout/SettingsSection'
+import { McpServersSettings } from '../mcp-servers/McpServersSettings'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 export { renderAgentApiKeysSettingsSection } from './settings-agent-api-keys-section-renderer'
 
@@ -56,6 +57,37 @@ export function renderAgentsSettingsSection(
           />
         </div>
       ) : null}
+    </SettingsSection>
+  )
+}
+
+export function renderMcpServersSettingsSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element {
+  const { model, navigation, view } = context
+  return (
+    <SettingsSection
+      id="mcp-servers"
+      title={t('settings.mcpServers.title', 'MCP servers')}
+      description={t(
+        'settings.mcpServers.description',
+        'Servers your agents can use. Changes apply to new sessions.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('mcp-servers')}
+      // A server's page draws its own header: its logo, name and address.
+      hideHeader={model.mcpServerSubPage !== null}
+    >
+      {!view.isSectionMounted('mcp-servers') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <McpServersSettings
+          key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
+          target={model.settingsHostScope.target}
+          subPage={model.mcpServerSubPage}
+          onSubPage={model.setMcpServerSubPage}
+        />
+      )}
     </SettingsSection>
   )
 }
@@ -139,7 +171,11 @@ export function renderOrchestrationSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('orchestration')}
     >
       {view.isSectionMounted('orchestration') ? (
-        <OrchestrationPane settings={model.settings} updateSettings={model.updateSettings} />
+        <OrchestrationPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+        />
       ) : null}
     </SettingsSection>
   )
@@ -170,6 +206,7 @@ export function renderDesktopCapabilitySettingsSections(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
+  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <>
       <SettingsSection
@@ -187,10 +224,15 @@ export function renderDesktopCapabilitySettingsSections(
       <SettingsSection
         id="voice"
         title={t('auto.components.settings.Settings.5063bb47a5', 'Voice')}
-        description={t(
-          'components.settings.voice.pageDescription',
-          'Talk instead of typing in any pane.'
-        )}
+        description={
+          serverName === null
+            ? t('components.settings.voice.pageDescription', 'Talk instead of typing in any pane.')
+            : t(
+                'components.settings.voice.localOnlyNotice',
+                'Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.',
+                { host: serverName }
+              )
+        }
         searchEntries={navigation.getSectionSearchEntries('voice')}
       >
         {view.isSectionMounted('voice') ? (

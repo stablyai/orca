@@ -12,6 +12,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { DirectSshAuthority } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
+import type { RepoKind } from '../../../../../../shared/repository/repo-types'
 import type {
   WorkspaceLineage,
   WorktreeLineage
@@ -27,6 +28,7 @@ export type BackgroundRuntimeRefreshOptions = {
 
 export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
   executionHostId: ExecutionHostId
+  repoKind?: RepoKind
   requireAuthoritative?: boolean
   directSshAuthority?: DirectSshAuthority
   // Each caller’s purge snapshot needs its own teardown; never share it with coalesced scan state (#10562).
@@ -42,6 +44,7 @@ export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
 export type AdmittedDetectedWorktreeRefresh = {
   status: 'admitted'
   result: DetectedWorktreeListResult
+  repoKind?: RepoKind
   providerResult?: HostQualifiedDetectedWorktreeResult
   executionHostId: ExecutionHostId
   directSshAuthority?: DirectSshAuthority
@@ -51,6 +54,11 @@ export type AdmittedDetectedWorktreeRefresh = {
     runtimeConnectionGeneration: number
   }
 }
+
+export type WorktreeCatalogAuthority = Pick<
+  AdmittedDetectedWorktreeRefresh,
+  'executionHostId' | 'directSshAuthority' | 'runtimeAuthority'
+> & { pairingRevision?: number }
 
 export type DetectedWorktreeRefreshOutcome =
   | AdmittedDetectedWorktreeRefresh

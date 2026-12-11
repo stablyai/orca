@@ -4,6 +4,7 @@ import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-an
 import { translate } from '@/i18n/i18n'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { useAppStore } from '../../../store/index'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { focusTerminalInitiatedTab, resolveTerminalPresentation } from './terminal-command-state'
 
 export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
@@ -85,17 +86,27 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
                   : {})
               }
             : undefined
+        const createOptions =
+          tabOptions || pendingStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId)
+            ? {
+                ...tabOptions,
+                ...(pendingStartup ? { pendingStartup } : {}),
+                ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId
+                  ? { afterTabId: data.afterTabId }
+                  : {})
+              }
+            : undefined
         const tab = store.createTab(
           worktreeId,
           data.targetGroupId,
           data.shellOverride,
-          pendingStartup ? { ...tabOptions, pendingStartup } : tabOptions
+          createOptions
         )
         if (!shouldActivate) {
           // Why: renderer-backed Codex startup must mount its new TerminalPane without switching UI or connecting every saved tab.
           requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [tab.id] })
         }
-        if (data.afterTabId) {
+        if (!ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId) {
           const createdUnifiedTabId = useAppStore
             .getState()
             .unifiedTabsByWorktree[worktreeId]?.find((item) => item.entityId === tab.id)?.id

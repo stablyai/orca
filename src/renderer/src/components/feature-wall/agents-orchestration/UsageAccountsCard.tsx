@@ -8,6 +8,7 @@ import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provide
 import { cn } from '@/lib/class-names'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { getClaudeOnboardingSignInErrorDescription } from '@/lib/provider-accounts/provider-account-action-errors'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -179,7 +180,7 @@ export function UsageAccountsCard(props: {
             'Claude sign-in failed.'
           ),
           {
-            description: readIpcErrorMessage(error)
+            description: getClaudeOnboardingSignInErrorDescription(error)
           }
         )
       }

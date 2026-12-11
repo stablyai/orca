@@ -51,7 +51,8 @@ function renderComposerAgent(props: {
           },
           props.settings ?? null,
           override,
-          setOverride
+          setOverride,
+          { disabledTuiAgents: undefined, inherited: true }
         )
       }
     },
@@ -87,9 +88,9 @@ describe('useComposerQuickAgent', () => {
   it('keeps a default the image ships', () => {
     const { result } = renderComposerAgent({
       recipe: orcaCloudRecipe,
-      settings: { defaultTuiAgent: 'gemini' }
+      settings: { defaultTuiAgent: 'opencode' }
     })
-    expect(result.current.quickAgent).toBe('gemini')
+    expect(result.current.quickAgent).toBe('opencode')
   })
 
   it('leaves other VM recipes on this host inventory', () => {

@@ -1,5 +1,6 @@
 import type { TerminalLayoutSnapshot, TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { collectLeafIds } from './terminal-pane-layout-tree'
+import { collectTerminalLayoutPaneLeafIds, ensureLayoutLeaf } from './terminal-pane-tree'
 
 function pruneTerminalPane(
   node: TerminalPaneLayoutNode | null,
@@ -32,12 +33,17 @@ function omitLeafRecords<T>(
   return Object.keys(retained).length > 0 ? retained : undefined
 }
 
-/** Drops leaves and their per-leaf records; null when no leaf remains. */
+/** Drops panes and their per-leaf records; null when no pane remains. */
 export function retireLeavesFromTerminalLayout(
   layout: TerminalLayoutSnapshot,
   retiredLeafIds: ReadonlySet<string>
 ): TerminalLayoutSnapshot | null {
-  const root = pruneTerminalPane(layout.root, retiredLeafIds)
+  // Why: a pane bound outside the tree still runs a terminal; ending its tab with the last tree pane strands it.
+  const root =
+    pruneTerminalPane(layout.root, retiredLeafIds) ??
+    collectTerminalLayoutPaneLeafIds(layout)
+      .filter((leafId) => !retiredLeafIds.has(leafId))
+      .reduce<TerminalPaneLayoutNode | null>(ensureLayoutLeaf, null)
   if (!root) {
     return null
   }

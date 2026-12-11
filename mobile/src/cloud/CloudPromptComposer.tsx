@@ -2,11 +2,11 @@ import { ArrowUp } from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { ORCA_CLOUD_DEFAULT_AGENT } from '../../../src/shared/hosted-sandbox/orca-cloud-image-agents'
 import { CloudAgentPicker } from './CloudAgentPicker'
-import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 
 /** One card: the agent, the prompt, and Send. The send button keeps its shape in every state; when
  *  asleep its label and the caption say that sending also wakes the sandbox. */
@@ -18,7 +18,8 @@ export function CloudPromptComposer(props: {
   disabled: boolean
   onSend: (text: string, agent: string) => Promise<boolean>
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const [draft, setDraft] = useState('')
   const [agent, setAgent] = useState(ORCA_CLOUD_DEFAULT_AGENT)

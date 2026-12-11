@@ -1,4 +1,8 @@
 import type {
+  AccountDeletionPreviewResult,
+  AccountDeletionStartResult
+} from '../../shared/orca-profiles/account-deletion'
+import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
   CreateCloudLinkedOrcaProfileResult,
@@ -16,6 +20,10 @@ import {
   selectCurrentOrcaProfileOrg,
   signOutCurrentOrcaProfile
 } from './cloud-auth/profile-cloud-service'
+import {
+  previewCurrentOrcaAccountDeletion,
+  startCurrentOrcaAccountDeletion
+} from './cloud-auth/account-deletion-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
 import { signInCurrentOrcaProfileWithCode } from './cloud-auth/profile-cloud-code-sign-in'
@@ -29,6 +37,8 @@ import type {
 export type OrcaAccountLifecycleHooks = {
   /** After a sign-in, org change or capability refresh succeeds. */
   onAuthMutation?: () => void
+  /** After `onAuthMutation`, for a completed sign-in only (never a refresh), even as the same account. */
+  onSignedIn?: () => void
   /** Before sign-out touches the network, so nothing keeps running as the old account. */
   onBeforeSignOut?: () => void
   onAfterSignOut?: () => void
@@ -61,6 +71,8 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
+  /** The last refusal `accountBoundLinks` gave, so a sign-in it failed can say so. */
+  private lastLinkRefusal: string | null = null
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -78,7 +90,19 @@ export class OrcaAccountService {
     if (links.profileId() !== transition.profileId) {
       return 'The Orca profile changed during sign-in. Try again.'
     }
-    return links.refusal(transition.nextUserId, transition.currentUserId)
+    this.lastLinkRefusal = links.refusal(transition.nextUserId, transition.currentUserId)
+    return this.lastLinkRefusal
+  }
+
+  /** A sign-in failed by the links' refusal is marked, so the window says why it stayed signed in. */
+  private markLinkRefusal(
+    result: ConnectCurrentOrcaProfileResult
+  ): ConnectCurrentOrcaProfileResult {
+    const refusal = this.lastLinkRefusal
+    this.lastLinkRefusal = null
+    return result.status === 'failed' && refusal !== null && result.error === refusal
+      ? { ...result, accountSwitchRefused: true }
+      : result
   }
 
   getAuthStatus(): OrcaProfileAuthStatus {
@@ -102,14 +126,17 @@ export class OrcaAccountService {
     setup?: OrcaCloudSetupSignIn | { openBrowser?: boolean }
   ): Promise<ConnectCurrentOrcaProfileResult> {
     // `setup` is passed only when given, so a plain sign-in calls the flow exactly as before.
-    const result = await connectCurrentOrcaProfile(
-      this.userDataPath(),
-      this.openBrowser,
-      this.mayCommit,
-      ...(setup ? ([setup] as const) : ([] as const))
+    const result = this.markLinkRefusal(
+      await connectCurrentOrcaProfile(
+        this.userDataPath(),
+        this.openBrowser,
+        this.mayCommit,
+        ...(setup ? ([setup] as const) : ([] as const))
+      )
     )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
+      this.hooks.onSignedIn?.()
     }
     return result
   }
@@ -123,12 +150,15 @@ export class OrcaAccountService {
       'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
     > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
-      ...guards,
-      mayCommit: this.mayCommit
-    })
+    const result = this.markLinkRefusal(
+      await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
+        ...guards,
+        mayCommit: this.mayCommit
+      })
+    )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
+      this.hooks.onSignedIn?.()
     }
     return result
   }
@@ -146,9 +176,25 @@ export class OrcaAccountService {
     return result
   }
 
-  async refreshAuth(): Promise<RefreshCurrentOrcaProfileAuthResult> {
+  accountDeletionPreview(): Promise<AccountDeletionPreviewResult> {
+    return previewCurrentOrcaAccountDeletion(this.userDataPath())
+  }
+
+  accountDeletionStart(email: string, expectedUserId: string): Promise<AccountDeletionStartResult> {
+    return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
+  }
+  async refreshAuth(options?: {
+    notifyUnchanged?: boolean
+  }): Promise<RefreshCurrentOrcaProfileAuthResult> {
+    const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
-    if (result.status === 'refreshed') {
+    const statusChanged =
+      result.status === 'refreshed' ||
+      (result.status === 'reconnect-required' && previous?.state !== result.auth.state) ||
+      (result.status === 'failed' &&
+        previous !== undefined &&
+        previous.managedGate?.blocked !== result.auth.managedGate?.blocked)
+    if (statusChanged && (!previous || authPolicyChanged(previous, result.auth))) {
       this.hooks.onAuthMutation?.()
     }
     return result
@@ -177,4 +223,16 @@ export class OrcaAccountService {
     this.hooks.onBeforeSignOut?.()
     return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
   }
+}
+
+function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
+  return (
+    previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
+    previous.state !== next.state ||
+    previous.managedGate?.blocked !== next.managedGate?.blocked ||
+    previous.managedGate?.reason !== next.managedGate?.reason ||
+    JSON.stringify(previous.capabilities?.flags) !== JSON.stringify(next.capabilities?.flags) ||
+    JSON.stringify(previous.capabilities?.teamPolicy) !==
+      JSON.stringify(next.capabilities?.teamPolicy)
+  )
 }

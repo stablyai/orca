@@ -208,9 +208,8 @@ async function callWebRuntimeSessionTabMethod(
   try {
     const { resolveHostSessionTabIdForWebSessionTab } =
       await import('../identity/tracking-mappings')
-    const state = useAppStore.getState()
     const hostTabId =
-      resolveHostSessionTabIdForWebSessionTab(state, {
+      resolveHostSessionTabIdForWebSessionTab({
         environmentId,
         worktreeId: args.worktreeId,
         tabId: args.tabId

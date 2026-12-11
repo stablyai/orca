@@ -15,6 +15,10 @@ export const BOT_REQUEST_CARD_COPY = {
 
 export type BotRequestCardSay = BotCardSay<keyof typeof BOT_REQUEST_CARD_COPY>
 
+export function sentRequestHeading(purpose: BotRequestCard['purpose']): 'asked' | 'handedTo' {
+  return purpose === 'question' ? 'asked' : 'handedTo'
+}
+
 export type BotRequestCardDot = 'done' | 'interrupted' | 'permission' | 'working'
 
 export type BotRequestCardView = {
@@ -24,6 +28,8 @@ export type BotRequestCardView = {
   /** Sent: the bot's name opens the chat it went to. */
   sent: boolean
   dot: BotRequestCardDot | null
+  /** On the row's mark: failed when not sent, running while the asked bot works. */
+  badge: 'running' | 'failed' | null
   /** The answer, which the card opens to show. */
   answer: string | null
   copyText: string
@@ -65,22 +71,20 @@ export function botRequestCardView(
   say: BotRequestCardSay
 ): BotRequestCardView {
   const sent = Boolean(card.messageId)
-  const heading = !sent
-    ? say('notSentTo')
-    : card.purpose === 'question'
-      ? say('asked')
-      : say('handedTo')
+  const heading = say(sent ? sentRequestHeading(card.purpose) : 'notSentTo')
   const refusal =
     card.refusal && Object.hasOwn(REFUSAL_COPY, card.refusal)
       ? REFUSAL_COPY[card.refusal]
       : undefined
   const line = sent ? card.subject : say(refusal ?? 'couldNotTake', { bot: card.toBotName })
   const answer = reading.answer || null
+  const dot = requestDot(card, reading.outcome, activity)
   return {
     heading,
     line,
     sent,
-    dot: requestDot(card, reading.outcome, activity),
+    dot,
+    badge: !sent ? 'failed' : dot === 'working' ? 'running' : null,
     answer,
     copyText: [card.subject, answer].filter(Boolean).join('\n\n')
   }

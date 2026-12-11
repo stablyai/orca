@@ -21,7 +21,10 @@ export function isKeychainNotFoundError(error: unknown): boolean {
   return code === 44 || message.includes('could not be found') || message.includes('not be found')
 }
 
-export function execSecurityCommand(args: string[]): Promise<SecurityCommandResult> {
+export function execSecurityCommand(
+  args: string[],
+  connect?: (child: ReturnType<typeof execFile>) => void
+): Promise<SecurityCommandResult> {
   return new Promise((resolve, reject) => {
     let settled = false
     let child: ReturnType<typeof execFile> | undefined
@@ -69,7 +72,9 @@ export function execSecurityCommand(args: string[]): Promise<SecurityCommandResu
           settle(() => resolve({ stdout: String(stdout), stderr: String(stderr) }))
         }
       )
+      connect?.(child)
     } catch (error) {
+      child?.kill()
       settle(() => reject(error))
     }
   })

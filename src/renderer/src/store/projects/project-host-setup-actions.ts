@@ -27,7 +27,7 @@ import {
   upsertProjectHostSetup
 } from './project-host-routing'
 import { toastProjectAddFailure } from './project-add-failure-toast'
-import { upsertHostSetupProject } from './host-setup-project-merge'
+import { upsertHostSetupProject } from './host-setup-local-choices'
 
 export function createProjectHostSetupActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -81,11 +81,8 @@ export function createProjectHostSetupActions(
                 repoMatchesHostIdentity(entry, repo.id, repoHostId) ? repo : entry
               )
             : [...s.repos, repo]
-          const nextProjects = upsertHostSetupProject(
-            s.projects,
-            fetchedProject,
-            target.kind !== 'local'
-          )
+          const nextProjects = upsertHostSetupProject(s.projects, fetchedProject, nextRepos, target)
+          // The toast and the caller name the project as kept here, not the host's folder name.
           project = nextProjects.find((entry) => entry.id === fetchedProject.id) ?? fetchedProject
           const nextSetups = upsertProjectHostSetup(s.projectHostSetups, setup)
           return {
@@ -128,7 +125,7 @@ export function createProjectHostSetupActions(
         })
         const project = normalizeProjectRow(result.project)
         set((s) => ({
-          projects: upsertHostSetupProject(s.projects, project, target.kind !== 'local'),
+          projects: upsertHostSetupProject(s.projects, project, s.repos, target),
           projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
         }))
         return { project, setup }
@@ -169,17 +166,20 @@ export function createProjectHostSetupActions(
           ? adoptFromEndpoint(target, { kind: 'repo', row: result.repo })
           : undefined
         const repoHostId = repo ? getRepoExecutionHostId(repo) : null
-        set((s) => ({
-          repos: repo
+        set((s) => {
+          const nextRepos = repo
             ? s.repos.some((entry) => repoMatchesHostIdentity(entry, repo.id, repoHostId!))
               ? s.repos.map((entry) =>
                   repoMatchesHostIdentity(entry, repo.id, repoHostId!) ? repo : entry
                 )
               : [...s.repos, repo]
-            : s.repos,
-          projects: upsertHostSetupProject(s.projects, project, target.kind !== 'local'),
-          projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
-        }))
+            : s.repos
+          return {
+            repos: nextRepos,
+            projects: upsertHostSetupProject(s.projects, project, nextRepos, target),
+            projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
+          }
+        })
         return { ...result, project, repo, setup }
       } catch (err) {
         console.error('Failed to update project host setup:', err)
@@ -277,7 +277,8 @@ export function createProjectHostSetupActions(
                     destination: args.destination,
                     folderName: args.folderName
                   },
-                  { timeoutMs: 10 * 60_000 }
+                  // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
+                  { timeoutMs: 10 * 60_000, wake: true }
                 )
               ).repo
         return await get().setupProjectExistingFolder({

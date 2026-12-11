@@ -22,6 +22,7 @@ const RequestedSchema = z.object({
     .regex(/^[A-Z_][A-Z0-9_]*$/),
   reason: z.string().max(SECRET_REQUEST_REASON_MAX).optional(),
   scope: z.enum(['personal', 'repo']),
+  scopeHint: z.enum(['personal', 'project', 'thread']).optional(),
   agent: z.string().max(64).nullable(),
   worktreeId: z.string().max(512).nullable(),
   terminalHandle: z.string().min(1).max(512).optional(),

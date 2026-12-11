@@ -54,6 +54,7 @@ import {
   type CloudSessionCommitGuards
 } from '../cloud-session/profile-cloud-session-commit'
 import * as connectAttempts from './profile-cloud-connect-attempts'
+import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 
 // Org switching lives beside the org selection it drives; callers keep importing it from here.
 export { selectCurrentOrcaProfileOrg } from '../cloud-org/profile-cloud-org-select-current'
@@ -125,7 +126,9 @@ export async function connectCurrentOrcaProfile(
     }
     const exchange = await exchangeOrcaCloudAuthCode(configState.config, {
       ...code,
-      localProfileId: active.profile.id
+      localProfileId: active.profile.id,
+      // Created if missing: a first sign-in may come before anything else wrote it.
+      machineId: await loadOrCreateHostInstallationId(userDataPath).catch(() => null)
     })
     if (browserWait.signal.aborted) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })

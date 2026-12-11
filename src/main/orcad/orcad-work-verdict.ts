@@ -4,7 +4,11 @@ import type { OrcadWorkVerdict } from '../../shared/hosted-sandbox/hosted-sessio
 import type { OrcadIdleProbe } from './host-lifecycle/idle-exit/orcad-idle-exit-monitor'
 
 let probes: readonly OrcadIdleProbe[] | null = null
+let agentStates: (() => readonly { state: string }[]) | null = null
 let idleSince: number | null = null
+
+/** An agent in one of these has ended its turn and waits on a person (answer, approval, review). */
+const AWAITING_HUMAN_STATES = new Set(['waiting', 'blocked', 'done'])
 
 /** orcad installs its work probes once serving; other runtimes answer unverifiable. */
 export function installOrcadWorkProbes(ports: {
@@ -18,6 +22,7 @@ export function installOrcadWorkProbes(ports: {
     { name: 'automations', read: () => verdict(ports.automationsBusy()) },
     { name: 'emulators', read: async () => verdict(await ports.emulatorsBusy()) }
   ]
+  agentStates = ports.agentStates
   idleSince = null
 }
 
@@ -38,5 +43,10 @@ export async function readOrcadWorkVerdict(
     }
   }
   idleSince ??= now
-  return { verdict: 'idle', idleSince, lastPtyInputAt }
+  // Lets the control plane sleep sooner with the laptop closed; a failed read is no claim.
+  let awaitingHuman = false
+  try {
+    awaitingHuman = agentStates?.().some((entry) => AWAITING_HUMAN_STATES.has(entry.state)) ?? false
+  } catch {}
+  return { verdict: 'idle', idleSince, lastPtyInputAt, awaitingHuman }
 }

@@ -369,7 +369,9 @@ export const LIVE_MODULE_READERS = [
   'getEnvironmentRuntimeContextKey',
   // Both read the selection lifetime registry in structured-agent-session-selection-controller.ts.
   'structuredSessionSelectionAuthority',
-  'structuredSessionSelectionController'
+  'structuredSessionSelectionController',
+  // Reads the module-level Slack state map outside useSyncExternalStore.
+  'readBotSlack'
 ]
 
 function moduleFunctionName(node) {

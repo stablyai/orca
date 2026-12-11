@@ -40,7 +40,7 @@ export function ShortcutRowsList({
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
-  onResetAction: (actionId: KeybindingActionId) => void
+  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }): React.JSX.Element {
@@ -73,6 +73,7 @@ export function ShortcutRowsList({
               platform={platform}
               effective={row.effective}
               modified={row.modified}
+              clearOnly={row.clearOnly}
               error={errors[row.item.id]}
               warnings={row.warnings}
               terminalStatus={row.terminalStatus}

@@ -22,38 +22,9 @@ vi.mock('../../store', () => ({
     selector({ usagePercentageDisplay: 'used' })
 }))
 
-// "Refresh failed" and "⚠ Sign-in expired" sat in the status bar for good. A failed
-// usage read now shows a quiet "--" with the reason as its label; the usage card explains it.
+// "Not configured on Orca Cloud" sat in every cloud workspace's status bar for good; it is a quiet "--"
+// with the reason on hover. (Real read failures follow upstream's chip alert since the 12-07 sync.)
 describe('ProviderSegment calm error', () => {
-  it.each([
-    ['cursor', 'stale-token', 'Sign-in expired'],
-    ['gemini', 'unknown', 'Refresh failed'],
-    // "⚠ Usage unavailable" twice (Claude + Codex) in a cloud workspace.
-    ['claude', 'usage-unavailable', 'Usage unavailable']
-  ] as const)(
-    '%s %s renders "--", no warning icon, label kept for a11y',
-    async (provider, kind, label) => {
-      const { ProviderSegment } = await import('./usage/StatusBarProviderSegment')
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal error-state fixture.
-      const p = {
-        provider,
-        session: null,
-        weekly: null,
-        updatedAt: 0,
-        error: 'boom',
-        status: 'error',
-        usageMetadata: { failureKind: kind }
-      } as unknown as ProviderRateLimits
-      const html = renderToStaticMarkup(
-        <ProviderSegment p={p} compact={false} display="used" mode="verbose" />
-      )
-      expect(html).toContain('--')
-      expect(html).toContain(`aria-label="${label}"`)
-      expect(html).not.toContain(`>${label}<`)
-      expect(html).not.toContain('lucide-triangle-alert')
-    }
-  )
-
   it('owner not set up (e.g. "Not configured on Orca Cloud") is the same quiet "--"', async () => {
     const { ProviderSegment } = await import('./usage/StatusBarProviderSegment')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal placeholder fixture.

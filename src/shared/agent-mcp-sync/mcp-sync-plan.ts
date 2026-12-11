@@ -16,6 +16,8 @@ export type LocalMcpServer = {
   name: string
   source: McpSyncSource
   config: unknown
+  /** Orca's list only: a server whose secret stays on this computer, so it isn't sent. */
+  skip?: 'needs-secret' | 'needs-sign-in'
 }
 
 type McpSyncPlanInput = {
@@ -29,13 +31,18 @@ type McpSyncPlanInput = {
 
 type McpSyncPlan = { params: AgentMcpSyncParams; rows: McpSyncServerRow[] }
 
-// Claude merges scopes as local (project) over user; keep the one that wins locally.
+// Claude merges scopes as local (project) over user; keep the one that wins locally. The agent's own
+// config wins over Orca's list for a name both have.
 function dedupe(servers: readonly LocalMcpServer[]): LocalMcpServer[] {
   const byKey = new Map<string, LocalMcpServer>()
   for (const server of servers) {
     const key = mcpSyncServerKey(server.agent, server.name)
     const existing = byKey.get(key)
-    if (!existing || server.source === 'claude-project') {
+    if (
+      !existing ||
+      (existing.source === 'orca' && server.source !== 'orca') ||
+      server.source === 'claude-project'
+    ) {
       byKey.set(key, server)
     }
   }
@@ -62,13 +69,15 @@ export function planMcpSync(input: McpSyncPlanInput): McpSyncPlan {
     }
     const skipReason = !MCP_SYNC_SERVER_NAME.test(server.name)
       ? 'invalid'
-      : !ported.ok
-        ? ported.reason
-        : server.agent === 'claude' && input.repoServerNames.has(server.name)
-          ? 'in-repo'
-          : !included
-            ? 'turned-off'
-            : null
+      : server.skip
+        ? server.skip
+        : !ported.ok
+          ? ported.reason
+          : server.agent === 'claude' && input.repoServerNames.has(server.name)
+            ? 'in-repo'
+            : !included
+              ? 'turned-off'
+              : null
     const bucket =
       server.agent === 'codex' ? codex : server.source === 'claude-project' ? claudeProject : claude
     if (

@@ -94,6 +94,7 @@ function projectHeaderOf(vm: Record<string, EphemeralVmWorkspaceRuntime> | undef
     sortBy: 'smart',
     worktrees: [workspace],
     repoMap,
+    repos,
     repoOfWorktree: createHostScopedRepoOf(repos, repoMap),
     prGroupOf: () => 'in-progress',
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),

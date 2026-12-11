@@ -63,20 +63,19 @@ describe('CloudAgentPicker', () => {
   })
 
   it('is one radio group with the current agent checked', () => {
-    const tree = render({ value: 'gemini', onChange: () => {} })
+    const tree = render({ value: 'cursor', onChange: () => {} })
     const group = tree.root.find(
       (node: ReactTestInstance) => node.props.accessibilityRole === 'radiogroup'
     )
     expect(group.props.accessibilityLabel).toBe('Agent')
     const checked = radios(tree).filter((node) => node.props.accessibilityState.checked)
-    expect(checked.map(iconOf)).toEqual(['gemini'])
+    expect(checked.map(iconOf)).toEqual(['cursor'])
     // Each chip says its name, plus its state when selected, with catalog names.
     expect(radios(tree).map((node) => node.props.accessibilityLabel)).toEqual([
       'Claude',
       'Codex',
       'OpenCode',
-      'Gemini, selected',
-      'Cursor',
+      'Cursor, selected',
       'GitHub Copilot'
     ])
   })

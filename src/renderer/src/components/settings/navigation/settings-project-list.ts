@@ -8,23 +8,14 @@ import {
 import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import {
-  buildProjectGroupingIndex,
-  isCheckoutScopedProjectSetup,
-  type ProjectGroupingModel
-} from '../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 
 export type SettingsProject = {
-  projectId: string
   project: Project
   setups: ProjectHostSetup[]
   representativeRepoId: string
-  /** Keys this entry's host selection: the project id, or the clone's own key when split. */
   selectionKey: string
-  /** Only set when same-host clones split the project. */
-  checkoutLabel?: string
-  /** Set on every entry of a split project; each holds only its own part. */
-  splitProject?: boolean
 }
 
 function getCheckoutSelectionKey(projectId: string, repoId: string): string {
@@ -37,11 +28,10 @@ export function getSettingsEntryHostSelection(
   hostSelection: Readonly<Record<string, ExecutionHostId>>,
   setupSelection: Readonly<Record<string, string>>
 ): { hostId: ExecutionHostId | undefined; setupId: string | undefined } {
-  const { projectId, selectionKey, setups } = settingsProject
+  const { selectionKey, setups } = settingsProject
   const keys = new Set([
     selectionKey,
-    projectId,
-    ...setups.map((setup) => getCheckoutSelectionKey(projectId, setup.repoId))
+    ...setups.map((setup) => getCheckoutSelectionKey(selectionKey, setup.repoId))
   ])
   // Selection records are ordered by the store's last explicit pick, including alias keys.
   for (const key of Object.keys(hostSelection).toReversed()) {
@@ -50,24 +40,19 @@ export function getSettingsEntryHostSelection(
     }
     const hostId = hostSelection[key]
     const setupId = setupSelection[key]
-    if (setups.some((setup) => setup.hostId === hostId && (!setupId || setup.id === setupId))) {
-      return { hostId, setupId }
+    const setup = setups.find(
+      (candidate) =>
+        candidate.hostId === hostId &&
+        (!setupId || candidate.id === setupId || candidate.repoId === setupId)
+    )
+    if (setup) {
+      return { hostId, setupId: setup.id }
     }
   }
   return { hostId: undefined, setupId: undefined }
 }
 
-/** What a pane's "Remove Project" removes: the project, one clone, or a split project's remainder. */
-export type SettingsProjectRemovalScope = 'project' | 'checkout' | 'split-project'
-
-export function getSettingsProjectRemovalScope(
-  settingsProject: SettingsProject
-): SettingsProjectRemovalScope {
-  if (settingsProject.checkoutLabel !== undefined) {
-    return 'checkout'
-  }
-  return settingsProject.splitProject ? 'split-project' : 'project'
-}
+export type SettingsProjectRemovalScope = 'project' | 'checkout'
 
 /** Prefer local, then lowest repo ID, to keep navigation and pane identity stable until that repo is removed. */
 export function getSettingsProjectRepresentativeRepoId(
@@ -89,69 +74,50 @@ export function getSettingsProjectRepresentativeRepoId(
   return lowest
 }
 
-/** Match sidebar clone splitting; derive navigation and panes from the same repo list. */
 export function buildSettingsProjectList(
   repos: readonly Repo[],
   projectGrouping?: ProjectGroupingModel
 ): SettingsProject[] {
-  const projection = projectHostSetupProjectionFromRepos(repos)
-  const projectById = new Map(projection.projects.map((project) => [project.id, project]))
-  const groupingIndex = buildProjectGroupingIndex(
-    projectGrouping ?? { projects: projection.projects, projectHostSetups: projection.setups }
+  const projection = projectHostSetupProjectionFromRepos(
+    // Folders keep their own identity even if a former Git registration left metadata behind.
+    repos.map((repo) =>
+      isFolderRepo(repo)
+        ? { ...repo, upstream: undefined, gitRemoteIdentity: undefined, repoIcon: undefined }
+        : repo
+    )
   )
+  const projectById = new Map(projection.projects.map((project) => [project.id, project]))
   const suppliedSetupByCheckout = new Map(
     projectGrouping?.projectHostSetups.map((setup) => [getSettingsSetupCheckoutKey(setup), setup])
   )
   // Index once per refresh to avoid quadratic scans across projects.
   const entriesByKey = new Map<string, Omit<SettingsProject, 'representativeRepoId'>>()
-  // Same-ID host twins must join one clone entry to avoid duplicate repo section IDs.
-  const checkoutRepoIds = new Set(
-    groupingIndex === null
-      ? []
-      : projection.setups
-          .filter((setup) =>
-            isCheckoutScopedProjectSetup(
-              suppliedSetupByCheckout.get(getSettingsSetupCheckoutKey(setup)) ?? setup,
-              groupingIndex
-            )
-          )
-          .map((setup) => setup.repoId)
-  )
-  for (const setup of projection.setups) {
-    const project = projectById.get(setup.projectId)
+  for (const derivedSetup of projection.setups) {
+    const setup =
+      suppliedSetupByCheckout.get(getSettingsSetupCheckoutKey(derivedSetup)) ?? derivedSetup
+    const project = projectById.get(derivedSetup.projectId)
     if (!project) {
       continue
     }
-    const checkoutScoped = checkoutRepoIds.has(setup.repoId)
-    const key = checkoutScoped ? getCheckoutSelectionKey(project.id, setup.repoId) : project.id
+    const key = project.id
     const entry = entriesByKey.get(key)
     if (entry) {
       entry.setups.push(setup)
     } else {
       entriesByKey.set(key, {
-        projectId: project.id,
         selectionKey: key,
         project,
-        setups: [setup],
-        ...(checkoutScoped ? { checkoutLabel: setup.displayName } : {})
+        setups: [setup]
       })
     }
   }
-  const entryCountByProjectId = new Map<string, number>()
-  for (const entry of entriesByKey.values()) {
-    entryCountByProjectId.set(
-      entry.projectId,
-      (entryCountByProjectId.get(entry.projectId) ?? 0) + 1
-    )
-  }
   return [...entriesByKey.values()].map((entry) => ({
     ...entry,
-    representativeRepoId: getSettingsProjectRepresentativeRepoId(entry.setups),
-    ...((entryCountByProjectId.get(entry.projectId) ?? 0) > 1 ? { splitProject: true } : {})
+    representativeRepoId: getSettingsProjectRepresentativeRepoId(entry.setups)
   }))
 }
 
-function getSettingsSetupCheckoutKey(setup: ProjectHostSetup): string {
+export function getSettingsSetupCheckoutKey(setup: ProjectHostSetup): string {
   return `${getRepoHostIdentityForParts(setup.repoId, setup.hostId)}\0${normalizeRuntimePathForComparison(setup.path.trim())}`
 }
 
@@ -277,22 +243,32 @@ export function getSettingsProjectHostRepo(
   selectedHostId: ExecutionHostId | undefined,
   selectedSetupId?: string
 ): Repo | undefined {
-  const effectiveHostId = resolveEffectiveProjectHost(settingsProject.setups, selectedHostId)
-  if (!effectiveHostId) {
+  const effectiveSetup = getSettingsProjectSelectedSetup(
+    settingsProject.setups,
+    selectedHostId,
+    selectedSetupId
+  )
+  if (!effectiveSetup) {
     return undefined
   }
-  const effectiveSetup =
-    settingsProject.setups.find(
-      (setup) => setup.id === selectedSetupId && setup.hostId === effectiveHostId
-    ) ??
-    settingsProject.setups.find((setup) => setup.hostId === effectiveHostId) ??
-    settingsProject.setups[0]
   return (
     repos.find(
       (repo) =>
-        repo.id === effectiveSetup.repoId && getRepoExecutionHostId(repo) === effectiveHostId
+        repo.id === effectiveSetup.repoId && getRepoExecutionHostId(repo) === effectiveSetup.hostId
     ) ??
     repos.find((repo) => repo.id === effectiveSetup.repoId) ??
     repos.find((repo) => repo.id === settingsProject.representativeRepoId)
+  )
+}
+
+export function getSettingsProjectSelectedSetup(
+  setups: readonly ProjectHostSetup[],
+  selectedHostId: ExecutionHostId | undefined,
+  selectedSetupId: string | undefined
+): ProjectHostSetup | undefined {
+  const effectiveHostId = resolveEffectiveProjectHost(setups, selectedHostId)
+  return (
+    setups.find((setup) => setup.id === selectedSetupId && setup.hostId === effectiveHostId) ??
+    setups.find((setup) => setup.hostId === effectiveHostId)
   )
 }
