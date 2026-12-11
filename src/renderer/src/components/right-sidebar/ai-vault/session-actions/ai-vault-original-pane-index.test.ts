@@ -4,7 +4,11 @@ import type { AgentStatusEntry } from '../../../../../../shared/agent-status/con
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { OriginalPaneState } from './ai-vault-original-pane'
-import { findResumableAiVaultSessionPane } from './ai-vault-original-pane-index'
+import {
+  buildAiVaultOriginalPaneIndex,
+  findOriginalAiVaultSessionPaneInIndex,
+  findResumableAiVaultSessionPaneInIndex
+} from './ai-vault-original-pane-index'
 
 const WORKTREE = 'repo::/worktree'
 const TAB = 'tab-1'
@@ -13,13 +17,28 @@ const PANE = `${TAB}:${LEAF}`
 const SESSION_ID = 'session-1'
 
 function sessionFor(agent: AiVaultSession['agent'] = 'codex'): AiVaultSession {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only agent, sessionId, executionHostId, and title.
   return {
+    id: 'row-1',
+    executionHostId: 'local',
     agent,
     sessionId: SESSION_ID,
-    executionHostId: 'local',
-    title: 'fix the parser'
-  } as AiVaultSession
+    title: 'fix the parser',
+    cwd: '/worktree',
+    branch: null,
+    model: null,
+    filePath: '/sessions/session-1.jsonl',
+    codexHome: null,
+    createdAt: null,
+    updatedAt: null,
+    modifiedAt: '2026-12-11T00:00:00.000Z',
+    messageCount: 2,
+    totalTokens: 0,
+    previewMessages: [],
+    queuedMessageCount: 0,
+    subagentTranscriptCount: 0,
+    resumeCommand: `${agent} resume ${SESSION_ID}`,
+    subagent: null
+  }
 }
 
 function liveEntry(overrides: Partial<AgentStatusEntry> = {}): AgentStatusEntry {
@@ -75,11 +94,13 @@ function stateWith(args: {
   } as unknown as OriginalPaneState
 }
 
-describe('findResumableAiVaultSessionPane', () => {
+function findResumable(state: OriginalPaneState, session: AiVaultSession) {
+  return findResumableAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), session)
+}
+
+describe('findResumableAiVaultSessionPaneInIndex', () => {
   it('returns the pane running the exact provider session', () => {
-    expect(
-      findResumableAiVaultSessionPane(stateWith({ live: [liveEntry()] }), sessionFor())
-    ).toEqual({
+    expect(findResumable(stateWith({ live: [liveEntry()] }), sessionFor())).toEqual({
       paneKey: PANE,
       worktreeId: WORKTREE,
       tabId: TAB,
@@ -92,21 +113,25 @@ describe('findResumableAiVaultSessionPane', () => {
       prompt: 'fix the parser',
       providerSession: undefined
     })
-    expect(findResumableAiVaultSessionPane(stateWith({ live: [entry] }), sessionFor())).toBeNull()
+    const state = stateWith({ live: [entry] })
+    expect(findResumable(state, sessionFor())).toBeNull()
+    // Jump to Original Pane still accepts the prompt guess, so the null comes from the stricter rule.
+    expect(
+      findOriginalAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), sessionFor())
+    ).not.toBeNull()
   })
 
   it('skips a finished sleep note but keeps one that resumes on focus', () => {
+    const finished = stateWith({ sleeping: [sleepingRecord()] })
+    expect(findResumable(finished, sessionFor())).toBeNull()
     expect(
-      findResumableAiVaultSessionPane(stateWith({ sleeping: [sleepingRecord()] }), sessionFor())
-    ).toBeNull()
-    expect(
-      findResumableAiVaultSessionPane(
-        stateWith({ sleeping: [sleepingRecord({ origin: 'quit' })] }),
-        sessionFor()
-      )
+      findOriginalAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(finished), sessionFor())
     ).not.toBeNull()
     expect(
-      findResumableAiVaultSessionPane(
+      findResumable(stateWith({ sleeping: [sleepingRecord({ origin: 'quit' })] }), sessionFor())
+    ).not.toBeNull()
+    expect(
+      findResumable(
         stateWith({
           sleeping: [sleepingRecord({ origin: 'worktree-sleep', restoreOnTabOpenOnly: true })]
         }),
@@ -117,8 +142,6 @@ describe('findResumableAiVaultSessionPane', () => {
 
   it('matches OpenCode 2 history to a pane that reports OpenCode', () => {
     const entry = liveEntry({ agentType: 'opencode' })
-    expect(
-      findResumableAiVaultSessionPane(stateWith({ live: [entry] }), sessionFor('opencode2'))
-    ).not.toBeNull()
+    expect(findResumable(stateWith({ live: [entry] }), sessionFor('opencode2'))).not.toBeNull()
   })
 })

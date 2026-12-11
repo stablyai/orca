@@ -27,7 +27,6 @@ import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex,
-  findResumableAiVaultSessionPane,
   findResumableAiVaultSessionPaneInIndex
 } from './ai-vault-original-pane-index'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
@@ -41,7 +40,7 @@ export function useAiVaultOriginalPaneActions(): {
   ) => ReturnType<typeof findOriginalAiVaultSessionPane>
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
-  /** Settles true when an already-open pane owns the session, so Resume must not launch a duplicate. */
+  /** True when a pane already owns the provider session, so Resume must not launch a duplicate even if activating it shows a toast. */
   resumeOpenSession: (session: AiVaultSession) => boolean
   /** Settles false when the pane is gone and nothing was switched. */
   jumpToOriginalPane: (session: AiVaultSession) => Promise<boolean>
@@ -139,15 +138,17 @@ export function useAiVaultOriginalPaneActions(): {
     [isStructuredSessionOpen]
   )
 
-  const resumeOpenSession = useCallback((session: AiVaultSession): boolean => {
-    const target = findResumableAiVaultSessionPane(useAppStore.getState(), session)
-    if (!target) {
-      return false
-    }
-    // A proven pane wins even if focusing it fails; launching would duplicate its transcript.
-    focusOriginalPaneTarget(target)
-    return true
-  }, [])
+  const resumeOpenSession = useCallback(
+    (session: AiVaultSession): boolean => {
+      const target = findResumableAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session)
+      if (!target) {
+        return false
+      }
+      focusOriginalPaneTarget(target)
+      return true
+    },
+    [getOriginalPaneIndex]
+  )
 
   const jumpToWorktree = useCallback((worktreeId: string): void => {
     revealSessionWorkspace(worktreeId)

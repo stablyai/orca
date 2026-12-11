@@ -127,16 +127,9 @@ export function findOriginalAiVaultSessionPaneInIndex(
   const key = providerKey(agentKey, session.sessionId)
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
 
-  for (const entry of index.liveByProvider.get(key) ?? []) {
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: entry.paneKey,
-      worktreeIdHint: entry.worktreeId,
-      tabIdHint: entry.tabId
-    })
-    if (target) {
-      return target
-    }
+  const liveTarget = firstResolvedPaneTarget(index.state, index.liveByProvider.get(key))
+  if (liveTarget) {
+    return liveTarget
   }
   for (const entry of index.liveWithoutProviderByAgent.get(agentKey) ?? []) {
     if (!promptsMatchSession(session, entry)) {
@@ -177,16 +170,9 @@ export function findOriginalAiVaultSessionPaneInIndex(
       promptMatchedTargets.push(target)
     }
   }
-  for (const record of index.sleepingByProvider.get(key) ?? []) {
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: record.paneKey,
-      worktreeIdHint: record.worktreeId,
-      tabIdHint: record.tabId
-    })
-    if (target) {
-      return target
-    }
+  const sleepingTarget = firstResolvedPaneTarget(index.state, index.sleepingByProvider.get(key))
+  if (sleepingTarget) {
+    return sleepingTarget
   }
 
   return promptMatchedTargets.length === 1 ? promptMatchedTargets[0] : null
@@ -216,38 +202,34 @@ export function findResumableAiVaultSessionPaneInIndex(
   session: AiVaultSession
 ): AiVaultOriginalPaneTarget | null {
   const key = providerKey(historyAgentKey(session.agent), session.sessionId)
-  for (const entry of index.liveByProvider.get(key) ?? []) {
+  const matchesSessionHost = (target: AiVaultOriginalPaneTarget): boolean =>
+    aiVaultPaneMatchesSessionHost(index.state, target, session)
+  return (
+    firstResolvedPaneTarget(index.state, index.liveByProvider.get(key), matchesSessionHost) ??
+    firstResolvedPaneTarget(
+      index.state,
+      // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
+      index.sleepingByProvider.get(key)?.filter((record) => !sweepTreatsAsFinished(record)),
+      matchesSessionHost
+    )
+  )
+}
+
+function firstResolvedPaneTarget(
+  state: OriginalPaneState,
+  entries: readonly (LiveEntry | SleepingEntry)[] | undefined,
+  accepts: (target: AiVaultOriginalPaneTarget) => boolean = () => true
+): AiVaultOriginalPaneTarget | null {
+  for (const entry of entries ?? []) {
     const target = resolveOriginalPaneTarget({
-      state: index.state,
+      state,
       paneKey: entry.paneKey,
       worktreeIdHint: entry.worktreeId,
       tabIdHint: entry.tabId
     })
-    if (target && aiVaultPaneMatchesSessionHost(index.state, target, session)) {
-      return target
-    }
-  }
-  // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
-  for (const record of index.sleepingByProvider.get(key) ?? []) {
-    if (sweepTreatsAsFinished(record)) {
-      continue
-    }
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: record.paneKey,
-      worktreeIdHint: record.worktreeId,
-      tabIdHint: record.tabId
-    })
-    if (target && aiVaultPaneMatchesSessionHost(index.state, target, session)) {
+    if (target && accepts(target)) {
       return target
     }
   }
   return null
-}
-
-export function findResumableAiVaultSessionPane(
-  state: OriginalPaneState,
-  session: AiVaultSession
-): AiVaultOriginalPaneTarget | null {
-  return findResumableAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), session)
 }
