@@ -50,22 +50,24 @@ export function readCodexStateThreadInfo(dbPath: string, threadId: string): Code
       : undefined
     const pathRow =
       exactRow ??
-      (hasPath && threadId !== tid
-        ? db.prepare('SELECT rollout_path FROM threads WHERE id=? LIMIT 1').get(threadId)
+      (hasPath
+        ? db.prepare('SELECT rollout_path FROM threads WHERE lower(id)=? LIMIT 1').get(tid)
         : undefined)
     const rolloutPath = readStr(pathRow, 'rollout_path')
 
     const edgeTerms: string[] = []
     if (has('thread_spawn_edges')) {
-      edgeTerms.push('SELECT parent_thread_id AS p, child_thread_id AS c FROM thread_spawn_edges')
+      edgeTerms.push(
+        'SELECT lower(parent_thread_id) AS p, lower(child_thread_id) AS c FROM thread_spawn_edges'
+      )
     }
     if (cols.has('source')) {
       edgeTerms.push(
-        `SELECT ${SRC_PARENT_EXPR} AS p, id AS c FROM threads WHERE ${SRC_PARENT_EXPR} IS NOT NULL`
+        `SELECT ${SRC_PARENT_EXPR} AS p, lower(id) AS c FROM threads WHERE ${SRC_PARENT_EXPR} IS NOT NULL`
       )
     }
     const selectSql = hasPath
-      ? 'SELECT DISTINCT d.id AS id, t.rollout_path AS rollout_path FROM d LEFT JOIN threads t ON t.id=d.id'
+      ? 'SELECT DISTINCT d.id AS id, t.rollout_path AS rollout_path FROM d LEFT JOIN threads t ON lower(t.id)=d.id'
       : 'SELECT DISTINCT d.id AS id, NULL AS rollout_path FROM d'
     const rows =
       edgeTerms.length > 0

@@ -58,6 +58,39 @@ describe('Codex state DB reader & sqlite_home config primitives', () => {
     }
   })
 
+  it('matches mixed-case thread IDs across threads, thread_spawn_edges, and source JSON', () => {
+    const dbPath = join(root, 'state_5.sqlite')
+    const db = new SyncDatabase(dbPath)
+    db.exec(`
+      CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT, source TEXT);
+      CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT PRIMARY KEY);
+      INSERT INTO threads VALUES
+        ('PARENT-ROOT', '/rollouts/parent.jsonl', ''),
+        ('Edge-Child', '/rollouts/ec.jsonl', ''),
+        ('Edge-Grandchild', '/rollouts/egc.jsonl', ''),
+        ('Source-Child', '/rollouts/sc.jsonl', '{"subagent":{"thread_spawn":{"parent_thread_id":"PARENT-ROOT"}}}'),
+        ('source-grandchild', '/rollouts/sgc.jsonl', '{"subagent":{"thread_spawn":{"parent_thread_id":"SOURCE-CHILD"}}}');
+      INSERT INTO thread_spawn_edges VALUES
+        ('PARENT-ROOT', 'Edge-Child'),
+        ('edge-child', 'Edge-Grandchild');
+    `)
+    db.close()
+
+    for (const queryId of ['parent-root', 'PARENT-ROOT', 'Parent-Root']) {
+      const info = readCodexStateThreadInfo(dbPath, queryId)
+      expect(info.ok).toBe(true)
+      if (info.ok) {
+        expect(info.rolloutPath).toBe('/rollouts/parent.jsonl')
+        expect([...info.children].sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+          { id: 'edge-child', rolloutPath: '/rollouts/ec.jsonl' },
+          { id: 'edge-grandchild', rolloutPath: '/rollouts/egc.jsonl' },
+          { id: 'source-child', rolloutPath: '/rollouts/sc.jsonl' },
+          { id: 'source-grandchild', rolloutPath: '/rollouts/sgc.jsonl' }
+        ])
+      }
+    }
+  })
+
   it('detects unparsable top-level sqlite_home directives while ignoring comments and nested tables', () => {
     expect(hasCodexSqliteHomeConfig('# sqlite_home = "/ignored"\nmodel = "gpt-5"\n')).toBe(false)
     expect(hasCodexSqliteHomeConfig('[profiles.work]\nsqlite_home = "/work/db"\n')).toBe(false)
