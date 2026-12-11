@@ -100,6 +100,22 @@
   !endif
 !macroend
 
+; Set GRACE_REG to NOW_REG + grace when we own install.lock, or NOW_REG during uninstallOldVersion retries
+; so a stuck holder does not repeat the 22 s busy-file wait across all five retries.
+!macro ORCA_SET_BUSY_FILE_GRACE NOW_REG GRACE_REG
+  !ifdef BUILD_UNINSTALLER
+    Push $R9
+    ${If} ${isUpdated}
+      StrCpy ${GRACE_REG} ${NOW_REG}
+    ${Else}
+      IntOp ${GRACE_REG} ${NOW_REG} + ${ORCA_UPDATE_EXIT_GRACE_MS}
+    ${EndIf}
+    Pop $R9
+  !else
+    IntOp ${GRACE_REG} ${NOW_REG} + ${ORCA_UPDATE_EXIT_GRACE_MS}
+  !endif
+!macroend
+
 !macro customCheckAppRunning
   Push $0
   Push $1
@@ -123,17 +139,7 @@
   !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
   ; $R8 is the tick count after which processes still running are terminated.
   System::Call "kernel32::GetTickCount() i .R8"
-  ; $5 keeps the initial grace deadline for invisible busy-file waits (even after a manual OK resets $R8),
-  ; but stays at now during uninstallOldVersion retries so a stuck holder does not wait 5 x 22 s.
-  !ifdef BUILD_UNINSTALLER
-    ${If} ${isUpdated}
-      StrCpy $5 $R8
-    ${Else}
-      IntOp $5 $R8 + ${ORCA_UPDATE_EXIT_GRACE_MS}
-    ${EndIf}
-  !else
-    IntOp $5 $R8 + ${ORCA_UPDATE_EXIT_GRACE_MS}
-  !endif
+  !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
   IntOp $R8 $R8 + ${ORCA_UPDATE_EXIT_GRACE_MS}
   StrCpy $0 ""
   ; $2 is the tick count of the first pass that terminated something.
@@ -228,6 +234,9 @@
           Quit
         ${EndIf}
         System::Call "kernel32::GetTickCount() i .R8"
+        ; Refresh lock mtime and busy-file grace in case the prompt sat open past the hold cap.
+        !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+        !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
       ${EndIf}
       DetailPrint "$(appClosing)"
     ${ElseIf} $2 != ""
@@ -240,6 +249,8 @@
           Quit
         ${EndIf}
         System::Call "kernel32::GetTickCount() i .R8"
+        !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+        !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
         StrCpy $2 ""
       ${EndIf}
     ${ElseIf} $R0 = -1
@@ -250,6 +261,8 @@
         Quit
       ${EndIf}
       System::Call "kernel32::GetTickCount() i .R8"
+      !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+      !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
     ${EndIf}
 
     Sleep 100
