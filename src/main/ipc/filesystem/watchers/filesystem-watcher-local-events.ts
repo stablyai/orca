@@ -39,6 +39,10 @@ import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
 } from './local-watcher-event-observers'
+import {
+  isBroadUnboundedWatchRoot,
+  subscribeNonRecursiveBroadRootWatch
+} from './filesystem-watcher-broad-root'
 
 // Why at load: this module is the only path that subscribes local roots on the shared watcher child,
 // and the handlers import it lazily, so the stall listener is in place before any stall can occur.
@@ -298,49 +302,47 @@ export async function createLocalWatcher(
       scheduleLocalBatchFlush(root)
     }
 
-    // Isolate watcher.node teardown crashes in a child; interruptions require overflow refresh (#7547).
-    root.subscription = await subscribeViaWatcherProcess(
-      rootPath,
-      (err, events) => {
-        if (root.batch.cancelled) {
-          return
-        }
-        if (err) {
-          // Errors invalidate path precision; force a conservative renderer refresh.
-          console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
-          notifyLocalWatcherInterrupted(root)
-          emitOverflowPayload(root)
-          // Retire native subscriptions that may be invalid after errors or root deletion.
-          cancelLocalBatchFlush(root)
-          // The error callback can precede assignment of the subscription.
-          if (root.subscription) {
-            retainLocalWatcherPhysicalFailure(rootKey, err)
-            void trackDetachedLocalUnsubscribe(rootKey, root)
-          }
-          errorCleanedUp = true
-          cleanedUpError = err
-          const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
-          watcherLifecycleState.watchedRoots.delete(rootKey)
-          // An error during subscribe rejects the install, which owns its retry.
-          if (wasInstalled && !deferWatchRetry?.(root.listeners, err)) {
-            noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
-          }
-          return
-        }
-
-        notifyLocalWatcherEvents(root, events)
-        queueWatcherEvents(root.batch, events)
-        scheduleLocalBatchFlush(root)
-      },
-      watcherOptions,
-      {
-        delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
-        // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
-        onInterruption: markWatcherInterrupted,
-        onOverflow: markWatcherInterrupted,
-        signal
+    const handleWatcherEvent = (err: Error | null, events: WatcherEvent[]): void => {
+      if (root.batch.cancelled) {
+        return
       }
-    )
+      if (err) {
+        // Errors invalidate path precision; force a conservative renderer refresh.
+        console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
+        notifyLocalWatcherInterrupted(root)
+        emitOverflowPayload(root)
+        // Retire native subscriptions that may be invalid after errors or root deletion.
+        cancelLocalBatchFlush(root)
+        // The error callback can precede assignment of the subscription.
+        if (root.subscription) {
+          retainLocalWatcherPhysicalFailure(rootKey, err)
+          void trackDetachedLocalUnsubscribe(rootKey, root)
+        }
+        errorCleanedUp = true
+        cleanedUpError = err
+        const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
+        watcherLifecycleState.watchedRoots.delete(rootKey)
+        // An error during subscribe rejects the install, which owns its retry.
+        if (wasInstalled && !deferWatchRetry?.(root.listeners, err)) {
+          noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
+        }
+        return
+      }
+
+      notifyLocalWatcherEvents(root, events)
+      queueWatcherEvents(root.batch, events)
+      scheduleLocalBatchFlush(root)
+    }
+
+    // Avoid recursive crawls of `~` or filesystem roots; isolate recursive watcher.node crashes in a child (#7547).
+    root.subscription = (await isBroadUnboundedWatchRoot(rootPath))
+      ? subscribeNonRecursiveBroadRootWatch(rootPath, handleWatcherEvent, signal)
+      : await subscribeViaWatcherProcess(rootPath, handleWatcherEvent, watcherOptions, {
+          delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
+          onInterruption: markWatcherInterrupted,
+          onOverflow: markWatcherInterrupted,
+          signal
+        })
 
     // subscribe resolved after error cleanup; retire its orphaned native handle.
     if (errorCleanedUp) {

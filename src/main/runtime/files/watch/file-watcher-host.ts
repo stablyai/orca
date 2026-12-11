@@ -10,6 +10,10 @@ import {
   type WatcherProcessFailure
 } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
 import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
+import {
+  isBroadUnboundedWatchRoot,
+  subscribeNonRecursiveBroadRootWatch
+} from '../../../ipc/filesystem/watchers/filesystem-watcher-broad-root'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
@@ -103,49 +107,55 @@ function shouldRetryInitialWatch(error: unknown): boolean {
   )
 }
 
-function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
+async function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
   const generation = ++root.generation
   const emitOverflow = (): void => {
     if (root.generation === generation) {
       emitToSubscribers(root, overflowEvent(root.rootPath))
     }
   }
-  return subscribeViaRuntimeWatcherProcess(
-    root.rootPath,
-    (err, events) => {
-      if (root.generation !== generation || root.closed) {
-        return
-      }
-      if (err) {
-        console.error('[runtime-files.watch] watcher error', {
-          rootPath: root.rootPath,
-          error: err.message
-        })
-        emitOverflow()
-        return
-      }
-      emitToSubscribers(root, mapWatcherEvents(events))
-    },
-    RUNTIME_FILE_WATCH_IGNORE_OPTIONS,
-    {
-      delivery: {
-        includeDirectoryMetadata: true,
-        maxEventsPerBatch: RUNTIME_FILE_WATCH_EVENT_LIMIT
-      },
-      onInterruption: emitOverflow,
-      onOverflow: emitOverflow,
-      onTerminalError: (error) => recoverRuntimeRootWatch(root, generation, error),
-      // Crash-resubscribe has no transport deadline; bound it to avoid freezing the shard.
-      subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
-      signal: root.abortController.signal
-    }
-  ).then(async (subscription) => {
-    if (root.closed || root.generation !== generation) {
-      await subscription.unsubscribe()
+  const handleWatcherEvent = (err: Error | null, events: WatcherProcessEvent[]): void => {
+    if (root.generation !== generation || root.closed) {
       return
     }
-    root.subscription = subscription
-  })
+    if (err) {
+      console.error('[runtime-files.watch] watcher error', {
+        rootPath: root.rootPath,
+        error: err.message
+      })
+      emitOverflow()
+      return
+    }
+    emitToSubscribers(root, mapWatcherEvents(events))
+  }
+  const subscription = (await isBroadUnboundedWatchRoot(root.rootPath))
+    ? subscribeNonRecursiveBroadRootWatch(
+        root.rootPath,
+        handleWatcherEvent,
+        root.abortController.signal
+      )
+    : await subscribeViaRuntimeWatcherProcess(
+        root.rootPath,
+        handleWatcherEvent,
+        RUNTIME_FILE_WATCH_IGNORE_OPTIONS,
+        {
+          delivery: {
+            includeDirectoryMetadata: true,
+            maxEventsPerBatch: RUNTIME_FILE_WATCH_EVENT_LIMIT
+          },
+          onInterruption: emitOverflow,
+          onOverflow: emitOverflow,
+          onTerminalError: (error) => recoverRuntimeRootWatch(root, generation, error),
+          // Crash-resubscribe has no transport deadline; bound it to avoid freezing the shard.
+          subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
+          signal: root.abortController.signal
+        }
+      )
+  if (root.closed || root.generation !== generation) {
+    await subscription.unsubscribe()
+    return
+  }
+  root.subscription = subscription
 }
 
 async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
