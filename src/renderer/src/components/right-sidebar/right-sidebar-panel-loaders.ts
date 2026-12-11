@@ -10,6 +10,7 @@ export const rightSidebarPanelLoaders = {
   vault: () => import('./ai-vault/panel/AiVaultSidebarPanel'),
   workspaces: () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel'),
   prChecks: () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel'),
+  automations: () => import('./automations/AutomationsSidebarPanel'),
   botActivity: () => import('../bots/panel/BotActivityPanel'),
   botConnectors: () => import('../bots/connectors/BotConnectorsPanel'),
   botChats: () => import('../bots/chats/BotChatsPanel'),

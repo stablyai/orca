@@ -1,5 +1,6 @@
 import {
   Activity,
+  CalendarClock,
   Files,
   GitBranch,
   House,
@@ -142,6 +143,12 @@ export function getDefaultRightSidebarActivityItems({
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
       shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
       remoteHostOnly: true
+    },
+    {
+      id: 'automations',
+      icon: CalendarClock,
+      title: t('auto.components.automations.AutomationsPage.77c2778945', 'Automations'),
+      shortcut: ''
     }
   ]
 }
