@@ -86,7 +86,6 @@ import {
   registerGpuLifecycleHandlers
 } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
-import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 import { initializeBrowserProcessUserAgent } from '../browser/identity/browser-process-user-agent'
 import { initializeBrowserIdentityModeStore } from '../browser/identity/mode/browser-identity-mode-store'
 import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
@@ -334,7 +333,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     process.stderr.write(`${missingLinuxDisplayMessage(true)}\n`)
     app.exit(1)
   }
-  initializeSyntheticTitleRuntime()
   registerGpuLifecycleHandlers()
   return true
 }

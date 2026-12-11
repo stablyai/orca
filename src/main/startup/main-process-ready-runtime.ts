@@ -33,6 +33,7 @@ import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
+import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
   const id = browserManager.getGuestWebContentsId(browserPageId)
@@ -219,6 +220,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
   await codexRolloutReady
+  initializeSyntheticTitleRuntime()
   await composeDesktopCore(state.core, {
     store,
     paths: {
