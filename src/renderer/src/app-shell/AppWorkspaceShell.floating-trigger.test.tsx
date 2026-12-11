@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
+import { lazy } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
-vi.mock('@/app-shell/startup/lazy-with-retry', () => ({ lazyWithRetry: () => () => null }))
+vi.mock('@/app-shell/startup/lazy-with-retry', () => ({
+  lazyWithRetry: (loader: () => Promise<{ default: React.ComponentType }>) =>
+    String(loader).includes('RightSidebar') ? lazy(loader) : () => null
+}))
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback
 }))
@@ -76,12 +80,12 @@ const floatingWorkspace = {
   setOpenWithFocus: () => {}
 } as unknown as FloatingWorkspacePanelState
 
-it('renders the floating workspace trigger outside the isolated content column', () => {
-  const { getByTestId, container } = render(
+it('renders the floating workspace trigger outside the isolated content column', async () => {
+  const { getByTestId, findByTestId, container } = render(
     <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
   )
   const trigger = getByTestId('floating-trigger')
-  expect(getByTestId('right-sidebar')).toBeTruthy()
+  expect(await findByTestId('right-sidebar')).toBeTruthy()
   expect(container.querySelector('[data-workspace-shell-content]')).not.toBeNull()
   // main.css isolates the content column; the fixed trigger inside it would paint under the right sidebar.
   expect(trigger.closest('[data-workspace-shell-content]')).toBeNull()

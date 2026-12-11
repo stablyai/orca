@@ -202,11 +202,15 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
   return webRuntimeState.activeEnvironment
 }
 
+import { registerActiveWebEnvironmentIdReader } from './web-active-environment-id-bridge'
+
 export function requireActiveEnvironmentOrNull(): StoredWebRuntimeEnvironment | null {
   webRuntimeState.activeEnvironment =
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   return webRuntimeState.activeEnvironment
 }
+
+registerActiveWebEnvironmentIdReader(() => requireActiveEnvironmentOrNull()?.id)
 
 const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
 
