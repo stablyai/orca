@@ -81,6 +81,11 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
+if (process.platform === 'linux') {
+  void import('./startup/quit/appimage-mount-exit').then(({ installAppImageMountExit }) =>
+    installAppImageMountExit()
+  )
+}
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)

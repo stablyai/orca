@@ -143,7 +143,6 @@
 3 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
 1 src/main/copilot/hook-service.ts
-4 src/main/crash-reporting/capture/appimage-crashpad-handler-exit.ts
 1 src/main/daemon/admission/automatic-work-run-marker-store.ts
 5 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
@@ -459,6 +458,7 @@
 2 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
+3 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -1); Node exit hook requires sync /proc reads (#18200)
 5 src/main/startup/windows-install-permissions/windows-install-dir-acl-poison-marker.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-package-acl-grant.ts
