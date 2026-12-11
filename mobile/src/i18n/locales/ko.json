@@ -799,7 +799,7 @@
     "diffCard": {
       "copyDiff": "차이점 복사",
       "diffGap": "표시되지 않는 라인",
-      "diffTruncated": "잘린 차이점"
+      "diffTruncated": "변경 일부 생략"
     },
     "hostStatus": {
       "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
