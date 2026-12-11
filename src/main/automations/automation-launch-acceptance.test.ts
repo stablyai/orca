@@ -239,6 +239,59 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
+  it('keeps a scheduled bot run distinct from Run Now at the same timestamp', async () => {
+    const slot = Date.parse('2026-11-30T09:30:00Z')
+    vi.setSystemTime(slot - 60_000)
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
+    })
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: async () => {
+          throw new Error('unexpected terminal launch')
+        },
+        available: () => true
+      },
+      botDispatcher: async ({ run, target }) => ({
+        workspaceId: target.workspaceId,
+        sessionKind: 'chat',
+        chatSessionId: run.id,
+        terminalSessionId: null,
+        completion: Promise.resolve({ status: 'completed', outputSnapshot: null })
+      })
+    })
+    try {
+      vi.setSystemTime(slot)
+      const manual = await service.runNow(automation.id)
+      const spread = store.getAutomationScheduleSpreadMs(automation, slot)
+      vi.setSystemTime(slot + spread + 1)
+      service.start()
+
+      await vi.waitFor(() => {
+        expect(store.listAutomations().find((entry) => entry.id === automation.id)?.nextRunAt).toBe(
+          slot + 30 * 60_000
+        )
+        expect(store.listAutomationRuns(automation.id)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              id: manual.id,
+              trigger: 'manual',
+              status: 'completed',
+              scheduledFor: slot
+            }),
+            expect.objectContaining({
+              trigger: 'scheduled',
+              status: 'completed',
+              scheduledFor: slot
+            })
+          ])
+        )
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it("counts a reused chat's run as taken when its journal admitted the prompt just before the limit", async () => {
     const journal = hold(undefined)
     const afterCommit = hold(undefined)
