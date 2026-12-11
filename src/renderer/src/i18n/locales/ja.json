@@ -31686,17 +31686,15 @@
       "wslHosts": "WSL ホスト",
       "wslUpdatesDeferred_other": "{{count}} 件のアップデートが延期中",
       "wslUpdatesDeferredTooltip": "「WSL ホスト」を開いて、延期の理由を確認し、アップデートしてください。"
+    },
+    "plugins": {
+      "unavailableOnPage": "このページでは使用できません"
     }
   },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
       "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
-    }
-  },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "このページでは使用できません"
     }
   }
 }
