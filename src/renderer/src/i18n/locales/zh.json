@@ -31225,6 +31225,8 @@
       "copyPath": "复制路径",
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
+      "pin": "置顶",
+      "unpin": "取消置顶",
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",

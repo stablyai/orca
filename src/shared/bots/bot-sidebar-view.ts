@@ -25,6 +25,8 @@ export type BotSidebarView = {
   hideSharedBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** Rows listed first in every sort, in the order they were pinned; keyed by host and id. */
+  pinnedIds: string[]
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -32,7 +34,8 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
-  hideSleepingWorkers: false
+  hideSleepingWorkers: false,
+  pinnedIds: []
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -45,8 +48,41 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    pinnedIds: Array.isArray(saved.pinnedIds)
+      ? [...new Set(saved.pinnedIds.filter((id): id is string => typeof id === 'string'))]
+      : []
   }
+}
+
+/** Manual order's slots while rows are pinned: a pinned row keeps the slot it holds in the saved order and a
+ *  drop orders the rest into the others, so a row unpinned later returns to its own place. */
+export function botSidebarManualSlots(
+  savedIds: readonly string[],
+  pinnedIds: readonly string[]
+): { free: number[]; pinned: [string, number][] } {
+  const isPinned = new Set(pinnedIds)
+  const free: number[] = []
+  const pinned: [string, number][] = []
+  savedIds.forEach((id, slot) => {
+    if (isPinned.has(id)) {
+      pinned.push([id, slot])
+    } else {
+      free.push(slot)
+    }
+  })
+  return { free, pinned }
+}
+
+/** Pinned rows first, in pin order; the rest keep the sort's order. Filters still apply to pinned rows. */
+export function withPinnedBotsFirst(ids: string[], pinnedIds: readonly string[]): string[] {
+  const shown = new Set(ids)
+  const pinned = pinnedIds.filter((id) => shown.has(id))
+  if (pinned.length === 0) {
+    return ids
+  }
+  const isPinned = new Set(pinned)
+  return [...pinned, ...ids.filter((id) => !isPinned.has(id))]
 }
 
 /** How many options differ from the default, for the button's badge. */

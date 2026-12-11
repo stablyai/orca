@@ -31413,6 +31413,8 @@
       "copyPath": "Pfad kopieren",
       "markRead": "Als gelesen markieren",
       "markUnread": "Als ungelesen markieren",
+      "pin": "Oben anheften",
+      "unpin": "Anheftung aufheben",
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
       "disconnected": "Getrennt",

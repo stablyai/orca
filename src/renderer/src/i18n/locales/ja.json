@@ -31720,6 +31720,8 @@
       "copyPath": "パスのコピー",
       "markRead": "既読マークを付ける",
       "markUnread": "未読としてマークする",
+      "pin": "上部にピン留め",
+      "unpin": "ピン留めを解除",
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行中",
       "disconnected": "切断済み",

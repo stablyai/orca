@@ -30294,6 +30294,8 @@
       "copyPath": "Copy Path",
       "markRead": "Mark Read",
       "markUnread": "Mark Unread",
+      "pin": "Pin to Top",
+      "unpin": "Unpin",
       "delete": "Delete bot",
       "paused": "Paused",
       "reading": "Reading your message",

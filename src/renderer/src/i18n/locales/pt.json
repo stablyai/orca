@@ -31924,6 +31924,8 @@
       "copyPath": "Copiar caminho",
       "markRead": "Marcar como lido",
       "markUnread": "Marcar como não lido",
+      "pin": "Fixar no topo",
+      "unpin": "Desafixar",
       "delete": "Excluir bot",
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",

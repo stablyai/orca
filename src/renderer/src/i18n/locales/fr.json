@@ -31992,6 +31992,8 @@
       "copyPath": "Copier le chemin",
       "markRead": "Marquer comme lu",
       "markUnread": "Marquer comme non lu",
+      "pin": "Épingler en haut",
+      "unpin": "Désépingler",
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "disconnected": "Déconnecté",

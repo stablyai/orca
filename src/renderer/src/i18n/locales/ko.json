@@ -31670,6 +31670,8 @@
       "copyPath": "경로 복사",
       "markRead": "읽음으로 표시",
       "markUnread": "읽지 않음으로 표시",
+      "pin": "맨 위에 고정",
+      "unpin": "고정 해제",
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
       "disconnected": "연결 끊김",

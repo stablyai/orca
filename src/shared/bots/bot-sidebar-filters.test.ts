@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
   arrangeBotSidebarEntries,
+  botSidebarManualSlots,
   DEFAULT_BOT_SIDEBAR_VIEW,
   normalizeBotSidebarView,
-  type BotSidebarEntryActivity
+  withPinnedBotsFirst,
+  type BotSidebarEntryActivity,
+  type BotSidebarSortBy
 } from './bot-sidebar-view'
 import {
   botSidebarHostOptions,
   filterBotSidebarEntriesByHost,
   shouldShowBotHostFilter
 } from './bot-sidebar-host-filter'
+import { sortBotsBySidebarOrder } from './bot-homes'
 import { BotSidebarViewParam } from '../rpc-contract/client-ui/client-ui-bot-params'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
@@ -73,7 +77,8 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(old)).toEqual({
       ...old,
       hideSleepingBots: false,
-      hideSharedBots: false
+      hideSharedBots: false,
+      pinnedIds: []
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -81,6 +86,54 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(undefined)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
     // A client from before the field still writes its options.
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
+  })
+
+  it('keeps saved pins through a reload and ui.set, dropping junk and repeats', () => {
+    const saved = normalizeBotSidebarView({ pinnedIds: ['local/a', 7, 'ssh:box/b', 'local/a'] })
+    expect(saved.pinnedIds).toEqual(['local/a', 'ssh:box/b'])
+    expect(normalizeBotSidebarView({ pinnedIds: 'local/a' }).pinnedIds).toEqual([])
+    expect(BotSidebarViewParam.parse(saved).pinnedIds).toEqual(['local/a', 'ssh:box/b'])
+  })
+
+  it('lists pinned rows first in every sort, in pin order, and the rest in that sort', () => {
+    const entries = [bot('b', 'local'), group('room', 'local'), bot('a', 'local')]
+    entries.push(bot('c', 'local'), bot('e', 'local'))
+    const facts: Record<string, Omit<BotSidebarEntryActivity, 'asleep'>> = {
+      b: { signal: null, activityAt: 1 },
+      room: { signal: 'unread', activityAt: 2 },
+      a: { signal: null, activityAt: 4 },
+      c: { signal: null, activityAt: 3 },
+      e: { signal: null, activityAt: 5 }
+    }
+    const activityOf = (entry: Entry): BotSidebarEntryActivity => ({
+      asleep: false,
+      ...facts[entry.id]!
+    })
+    const listed = (sortBy: BotSidebarSortBy, pinnedIds: string[]): string[] =>
+      withPinnedBotsFirst(
+        ids(arrangeBotSidebarEntries(entries, { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy }, activityOf)),
+        pinnedIds
+      )
+    // c was pinned first; a pin whose bot is gone changes nothing.
+    const pins = ['c', 'gone', 'b']
+    expect(listed('manual', pins)).toEqual(['c', 'b', 'room', 'a', 'e'])
+    expect(listed('smart', pins)).toEqual(['c', 'b', 'room', 'e', 'a'])
+    expect(listed('recent', pins)).toEqual(['c', 'b', 'e', 'a', 'room'])
+    expect(listed('name', pins)).toEqual(['c', 'b', 'a', 'e', 'room'])
+    // Unpinned, c goes back to its place in the sort.
+    expect(listed('manual', ['b'])).toEqual(['b', 'room', 'a', 'c', 'e'])
+  })
+
+  it('a Manual drop while rows are pinned saves them in their own places', () => {
+    // Never dragged, so nothing has a saved order yet: newest first.
+    const saved = ['e', 'q', 'p', 'n', 'a']
+    const { free, pinned } = botSidebarManualSlots(saved, ['q', 'a'])
+    // The unpinned rows as a drop leaves them: n dragged above e.
+    const dropped = ['n', 'e', 'p']
+    const orders = new Map([...pinned, ...dropped.map((id, index) => [id, free[index]!] as const)])
+    const reread = sortBotsBySidebarOrder(saved.map((id) => ({ id, sidebarOrder: orders.get(id) })))
+    // Unpinned again, q and a list where they were; only n moved.
+    expect(reread.map(({ id }) => id)).toEqual(['n', 'q', 'e', 'p', 'a'])
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {

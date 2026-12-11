@@ -32226,6 +32226,8 @@
       "copyPath": "Copiar ruta",
       "markRead": "Marcar como leído",
       "markUnread": "Marcar como no leído",
+      "pin": "Fijar arriba",
+      "unpin": "Desfijar",
       "delete": "Eliminar bot",
       "runsOn": "Se ejecuta en {{host}}",
       "disconnected": "Desconectado",

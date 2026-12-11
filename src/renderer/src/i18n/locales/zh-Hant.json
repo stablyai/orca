@@ -31472,6 +31472,8 @@
       "copyPath": "複製路徑",
       "markRead": "標記為已讀",
       "markUnread": "標記為未讀",
+      "pin": "置頂",
+      "unpin": "取消置頂",
       "delete": "刪除機器人",
       "runsOn": "在 {{host}} 上執行",
       "disconnected": "已中斷連線",

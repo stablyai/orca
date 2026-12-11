@@ -30960,6 +30960,8 @@
       "copyPath": "Yolu kopyala",
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
+      "pin": "En üste sabitle",
+      "unpin": "Sabitlemeyi kaldır",
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
