@@ -13,11 +13,13 @@ import {
   UntilFoundRegion
 } from './BotGroupThreadTreeParts'
 import { useBranchDisclosureFocus } from './use-branch-disclosure-focus'
+import type { BotGroupBranchLiveActivity } from './bot-group-turn-live-status'
 
 /** Off-page synthetic parent placeholder grouping children whose root predates the loaded page. */
 export function MissingParentNodeView({
   node,
   collapsed,
+  liveActivity,
   hoveredRailId,
   maxVisualDepth,
   onToggleCollapse,
@@ -27,6 +29,7 @@ export function MissingParentNodeView({
 }: {
   node: BotGroupThreadMissingParentNode
   collapsed: boolean
+  liveActivity?: BotGroupBranchLiveActivity
   hoveredRailId?: string | null
   maxVisualDepth: number
   onToggleCollapse: (branchId: string) => void
@@ -62,6 +65,7 @@ export function MissingParentNodeView({
           isOwner
           previewText={t('bots.groups.thread.earlierParentHint', 'Earlier parent message')}
           replyCount={node.descendantCount}
+          liveActivity={liveActivity}
           buttonRef={disclosureFocus.expandButtonRef}
           onExpand={handleExpand}
         />

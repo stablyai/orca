@@ -29,7 +29,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
-import type { BotGroupSession } from './BotGroupSessionReader'
+import type { BotGroupTurnSession } from './bot-group-turn-live-status'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGroupTranscriptOwner'
@@ -47,7 +47,10 @@ import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-gr
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupTurnWorkerWaitingBadge } from './BotGroupTurnWorkerWaitingBadge'
+import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
 const noItems: never[] = []
+const noWorkers: readonly OrchestrationSessionWorker[] = []
 export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
   groupId,
@@ -64,6 +67,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   roomRows,
   tabId,
   isVisible,
+  activeWorkers = noWorkers,
   threadRail,
   beforeBody
 }: {
@@ -81,7 +85,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   roomRows: BotGroupTranscriptRows
   tabId: string
   isVisible: boolean
-  session?: BotGroupSession
+  session?: BotGroupTurnSession
+  /** Live, unsettled background workers associated with `turn.workerDispatchIds`. */
+  activeWorkers?: readonly OrchestrationSessionWorker[]
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
@@ -129,7 +135,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const submission = submissions.find(
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )
-  const queued = session?.queuedMessages.holds(turn.operationId)
+  const queued = session?.queuedMessages?.holds(turn.operationId)
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
   const rejection =
@@ -304,6 +310,21 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   if (quiet) {
     return null
   }
+  const bodyContent = (
+    <>
+      {rejection ? (
+        <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
+          {rejection}
+        </p>
+      ) : null}
+      {noReplyLabel ? <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p> : null}
+      {scope.bar}
+      {scope.lead}
+      <NativeChatBotAnswerContext value>
+        <NativeChatTranscriptRowStack slots={rows} context={context} />
+      </NativeChatBotAnswerContext>
+    </>
+  )
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -322,6 +343,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         >
           <NativeChatWorkingStatus
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
+            avatarBadgeStatus={working || activeWorkers.length > 0 ? 'working' : null}
             {...status}
             pendingLabel={pendingLabel}
             workedSeconds={
@@ -329,6 +351,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             }
             expanded={expanded}
             onToggleExpanded={lifecycle || savedStatus ? toggleExpanded : undefined}
+            statusExtra={
+              !working && activeWorkers.length > 0 ? (
+                <BotGroupTurnWorkerWaitingBadge workers={activeWorkers} />
+              ) : undefined
+            }
             actions={
               <>
                 {!turn.revoked && !rejection && (working || waiting) ? (
@@ -361,37 +388,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
               <div className="relative">{threadRail}</div>
               <div className="min-w-0 space-y-3 pt-1.5 pb-0.5">
                 {beforeBody}
-                {rejection ? (
-                  <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
-                    {rejection}
-                  </p>
-                ) : null}
-                {noReplyLabel ? (
-                  <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
-                ) : null}
-                {scope.bar}
-                {scope.lead}
-                <NativeChatBotAnswerContext value>
-                  <NativeChatTranscriptRowStack slots={rows} context={context} />
-                </NativeChatBotAnswerContext>
+                {bodyContent}
               </div>
             </div>
           ) : (
-            <>
-              {rejection ? (
-                <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
-                  {rejection}
-                </p>
-              ) : null}
-              {noReplyLabel ? (
-                <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
-              ) : null}
-              {scope.bar}
-              {scope.lead}
-              <NativeChatBotAnswerContext value>
-                <NativeChatTranscriptRowStack slots={rows} context={context} />
-              </NativeChatBotAnswerContext>
-            </>
+            bodyContent
           )}
         </section>
       </NativeChatLinkProviders>

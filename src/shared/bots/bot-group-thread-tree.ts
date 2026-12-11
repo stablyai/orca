@@ -217,13 +217,29 @@ function rootSequence(node: BotGroupThreadRoot): number {
   return node.kind === 'message' ? node.message.sequence : (node.sequence ?? 0)
 }
 
+function mergeWorkerDispatchIds(
+  primary: readonly string[] | undefined,
+  secondary: readonly string[] | undefined
+): string[] | undefined {
+  if (!primary?.length && !secondary?.length) {
+    return undefined
+  }
+  const merged = new Set<string>(primary ?? [])
+  for (const id of secondary ?? []) {
+    merged.add(id)
+  }
+  return [...merged]
+}
+
 function withPostedReply(turn: BotGroupTurn, posted: BotGroupTurn): BotGroupTurn {
+  const workerDispatchIds = mergeWorkerDispatchIds(turn.workerDispatchIds, posted.workerDispatchIds)
   return {
     ...turn,
     reply: posted.reply === undefined ? turn.reply : posted.reply,
     answer: turn.answer ?? posted.answer,
     outcome: turn.outcome ?? posted.outcome,
-    durationMs: turn.durationMs ?? posted.durationMs
+    durationMs: turn.durationMs ?? posted.durationMs,
+    ...(workerDispatchIds ? { workerDispatchIds } : {})
   }
 }
 

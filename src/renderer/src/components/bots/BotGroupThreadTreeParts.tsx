@@ -6,7 +6,9 @@ import { cn } from '@/lib/class-names'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatarTile } from './BotAvatar'
+import { BotAvatarStatusBadge, botAvatarBadgeCutout } from './bot-avatar-status-badge'
 import { BOT_MASCOT_URLS } from './bot-mascots'
+import type { BotGroupBranchLiveActivity } from './bot-group-turn-live-status'
 
 /**
  * Disclosure container using `hidden="until-found"` + `beforematch` so collapsed branches remain
@@ -213,6 +215,7 @@ export function CollapsedBranchPill({
   avatar,
   previewText,
   replyCount,
+  liveActivity,
   buttonRef,
   onExpand
 }: {
@@ -221,6 +224,7 @@ export function CollapsedBranchPill({
   avatar?: string | null
   previewText: string
   replyCount: number
+  liveActivity?: BotGroupBranchLiveActivity
   buttonRef?: RefObject<HTMLButtonElement | null>
   onExpand: () => void
 }): React.JSX.Element {
@@ -229,13 +233,42 @@ export function CollapsedBranchPill({
 
   const parsedAvatar = parseBotAvatar(avatar ?? null)
   const avatarSrc = parsedAvatar?.kind === 'mascot' ? BOT_MASCOT_URLS[parsedAvatar.id] : null
+  const hasActivity = liveActivity?.hasActivity === true
+  const avatarBadge = hasActivity
+    ? { status: 'working' as const, sleeping: false, compact: true }
+    : null
   const repliesLabel =
     replyCount === 1
       ? t('bots.groups.thread.oneReply', '1 reply')
       : t('bots.groups.thread.manyReplies', '{{value0}} replies', { value0: replyCount })
-  const expandLabel = t('bots.groups.thread.expandBranch', 'Expand {{author}} thread', {
-    author: authorName
-  })
+  const activityStatusLabel = !hasActivity
+    ? null
+    : liveActivity.runningTurns > 0
+      ? t('bots.groups.thread.collapsedRunning', 'Running…')
+      : liveActivity.waitingWorkerCount === 1
+        ? t('bots.groups.thread.waitingForWorker', 'Waiting for worker…')
+        : t('bots.groups.thread.waitingForWorkers', 'Waiting for {{count}} workers…', {
+            count: liveActivity.waitingWorkerCount
+          })
+  const expandLabel = !hasActivity
+    ? t('bots.groups.thread.expandBranch', 'Expand {{author}} thread', {
+        author: authorName
+      })
+    : liveActivity.runningTurns > 0
+      ? t('bots.groups.thread.expandBranchRunning', 'Expand {{author}} thread, running', {
+          author: authorName
+        })
+      : liveActivity.waitingWorkerCount === 1
+        ? t(
+            'bots.groups.thread.expandBranchWaitingWorker',
+            'Expand {{author}} thread, waiting for worker',
+            { author: authorName }
+          )
+        : t(
+            'bots.groups.thread.expandBranchWaitingWorkers',
+            'Expand {{author}} thread, waiting for {{count}} workers',
+            { author: authorName, count: liveActivity.waitingWorkerCount }
+          )
 
   return (
     <button
@@ -244,6 +277,7 @@ export function CollapsedBranchPill({
       aria-expanded="false"
       aria-label={expandLabel}
       data-thread-collapsed-pill=""
+      data-thread-collapsed-active={hasActivity ? 'true' : undefined}
       onClick={onExpand}
       className="group/pill flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg border border-transparent bg-muted/45 px-2 py-1 text-left text-xs text-chat-foreground-faint transition-colors hover:border-border/80 hover:bg-muted/80 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -252,20 +286,28 @@ export function CollapsedBranchPill({
         data-threadline-plus=""
         className="size-4 shrink-0 text-muted-foreground transition-colors group-hover/pill:text-foreground"
       />
-      {isOwner ? (
-        <span
-          aria-hidden
-          className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-muted text-chat-foreground"
-        >
-          <User className="size-3" />
-        </span>
-      ) : (
-        <BotAvatarTile
-          src={avatarSrc}
-          fallback={botFallback({ name: authorName, avatar: avatar ?? null })}
-          className="size-5 shrink-0 rounded-md text-3xs"
-        />
-      )}
+      <span
+        className="relative shrink-0"
+        data-bot-avatar-badge={hasActivity ? 'working' : undefined}
+      >
+        {isOwner ? (
+          <span
+            aria-hidden
+            style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
+            className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-muted text-chat-foreground"
+          >
+            <User className="size-3" />
+          </span>
+        ) : (
+          <BotAvatarTile
+            src={avatarSrc}
+            fallback={botFallback({ name: authorName, avatar: avatar ?? null })}
+            style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
+            className="size-5 shrink-0 rounded-md text-3xs"
+          />
+        )}
+        {avatarBadge ? <BotAvatarStatusBadge {...avatarBadge} /> : null}
+      </span>
       <span className="shrink-0 font-medium text-chat-foreground">{authorName}</span>
       {previewText ? (
         <>
@@ -279,6 +321,14 @@ export function CollapsedBranchPill({
       ) : (
         <span className="flex-1" />
       )}
+      {activityStatusLabel ? (
+        <span
+          data-thread-collapsed-status=""
+          className="shrink-0 rounded-md bg-agent-working-text/10 px-1.5 py-0.5 text-2xs font-medium text-agent-working-text tabular-nums"
+        >
+          {activityStatusLabel}
+        </span>
+      ) : null}
       {replyCount > 0 ? (
         <>
           <span aria-hidden className="shrink-0 opacity-60">

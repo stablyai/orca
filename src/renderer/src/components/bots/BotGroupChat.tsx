@@ -39,6 +39,7 @@ import { BotGroupReplyBanner } from './BotGroupReplyBanner'
 import { BotGroupNewReplyPill } from './BotGroupNewReplyPill'
 import { useBotGroupThreadNavigation } from './use-bot-group-thread-navigation'
 import { useBotGroupReplyTarget } from './use-bot-group-reply-target'
+import { useBotGroupTurnWorkers } from './use-bot-group-turn-workers'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
@@ -105,6 +106,7 @@ export function BotGroupChat({
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
+  const workersByDispatchId = useBotGroupTurnWorkers(group, loaded, data?.replies, isVisible)
   const forest = useMemo(
     () =>
       buildBotGroupThreadForest(loaded, data?.replies, {
@@ -355,6 +357,7 @@ export function BotGroupChat({
                       tabId={tabId}
                       isVisible={isVisible}
                       sessions={sessions}
+                      workersByDispatchId={workersByDispatchId}
                       fileContexts={fileContexts}
                       roomContext={roomContext}
                       roomLinks={roomLinks}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Reply, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,7 +17,6 @@ import type { NativeChatMessage } from '../../../../shared/native-chat/native-ch
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { NativeChatUserMessageBody } from '../native-chat/messages/rows/NativeChatUserMessageBody'
 import { NativeChatImageAttachments } from '../native-chat/media/images/NativeChatImageAttachments'
-import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
@@ -37,6 +36,13 @@ import {
   type TreeRenderContext
 } from './BotGroupThreadTreeNodes'
 import { useBranchDisclosureFocus } from './use-branch-disclosure-focus'
+import {
+  collectBotGroupThreadLiveActivity,
+  type BotGroupTurnSession
+} from './bot-group-turn-live-status'
+import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
+
+const EMPTY_WORKERS: ReadonlyMap<string, OrchestrationSessionWorker> = new Map()
 
 export type BotGroupThreadTreeProps = {
   forest: readonly BotGroupThreadRoot[]
@@ -45,7 +51,8 @@ export type BotGroupThreadTreeProps = {
   threadId?: string
   tabId: string
   isVisible: boolean
-  sessions: ReadonlyMap<string, BotGroupSession>
+  sessions: ReadonlyMap<string, BotGroupTurnSession>
+  workersByDispatchId?: ReadonlyMap<string, OrchestrationSessionWorker>
   fileContexts: ReadonlyMap<string, BotGroupFileContext>
   roomContext: BotGroupFileContext | null
   roomLinks: BotGroupRoomLinks
@@ -139,6 +146,7 @@ function OwnerMessageNodeView({
           isOwner
           previewText={previewText}
           replyCount={replyCount}
+          liveActivity={ctx.liveActivityByNode.get(branchId)}
           buttonRef={disclosureFocus.expandButtonRef}
           onExpand={handleExpand}
         />
@@ -258,8 +266,14 @@ export function BotGroupThreadTree(props: BotGroupThreadTreeProps): React.JSX.El
     forest,
     maxVisualDepth = DEFAULT_BOT_GROUP_MAX_VISUAL_DEPTH,
     onExpandBranch,
+    workersByDispatchId = EMPTY_WORKERS,
     ...rest
   } = props
+
+  const liveActivityByNode = useMemo(
+    () => collectBotGroupThreadLiveActivity(forest, rest.sessions, workersByDispatchId),
+    [forest, rest.sessions, workersByDispatchId]
+  )
 
   const renderNode = (
     node: BotGroupThreadNode,
@@ -271,6 +285,7 @@ export function BotGroupThreadTree(props: BotGroupThreadTreeProps): React.JSX.El
         <MissingParentNodeView
           node={node}
           collapsed={ctx.collapsedIds.has(node.id)}
+          liveActivity={liveActivityByNode.get(node.id)}
           hoveredRailId={ctx.hoveredRailId}
           maxVisualDepth={ctx.maxVisualDepth}
           onToggleCollapse={ctx.onToggleCollapse}
@@ -298,6 +313,8 @@ export function BotGroupThreadTree(props: BotGroupThreadTreeProps): React.JSX.El
 
   const ctx: TreeRenderContext = {
     ...rest,
+    workersByDispatchId,
+    liveActivityByNode,
     maxVisualDepth,
     expand: (branchId) => {
       if (onExpandBranch) {

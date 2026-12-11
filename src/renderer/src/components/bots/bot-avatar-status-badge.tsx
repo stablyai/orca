@@ -27,6 +27,8 @@ export type BotAvatarBadgeState = {
   sleeping: boolean
   /** Stopped on a usage limit while quiet: a solid amber gauge badge, with this as its tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
+  /** Calibrated corner inset and cutout radius for compact 20–24px thread avatars. */
+  compact?: boolean
 }
 
 // Why: screen readers get the tip's two lines as two sentences, stopped in the title's language
@@ -60,32 +62,38 @@ function hasAvatarStatusBadge({ status, sleeping, stopTip }: BotAvatarBadgeState
 export function botAvatarBadgeCutout({
   status,
   sleeping,
-  stopTip = null
+  stopTip = null,
+  compact = false
 }: BotAvatarBadgeState): React.CSSProperties | undefined {
   if (!hasAvatarStatusBadge({ status, sleeping, stopTip })) {
     return undefined
   }
+  const inset = compact ? 2 : 3
   // The usage-limit badge is a 16px disc; status icons are 12px and dots 8px.
-  const radius = stopTip
+  const baseRadius = stopTip
     ? 10
     : ICON_STATUSES.has(status) || (sleeping && QUIET_STATUSES.has(status))
       ? 8
       : 6
+  const radius = compact ? baseRadius - 0.5 : baseRadius
   return {
-    maskImage: `radial-gradient(circle at calc(100% - 3px) calc(100% - 3px), transparent ${radius}px, #000 ${radius + 0.5}px)`,
+    maskImage: `radial-gradient(circle at calc(100% - ${inset}px) calc(100% - ${inset}px), transparent ${radius}px, #000 ${radius + 0.5}px)`,
     // A stopped bot's picture fades so the amber badge carries the row.
     ...(stopTip ? { opacity: 0.4 } : {})
   }
 }
 
-/** The badge, centred 3px in from the picture's bottom-right corner; pair it with the cutout. */
+/** The badge, centred 3px in from the picture's bottom-right corner (2px when compact); pair it with the cutout. */
 export function BotAvatarStatusBadge({
   status,
   sleeping,
-  stopTip = null
+  stopTip = null,
+  compact = false
 }: BotAvatarBadgeState): React.JSX.Element | null {
   const t = useTranslate()
-  const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
+  const anchor = compact
+    ? 'absolute right-[2px] bottom-[2px] flex size-0 items-center justify-center'
+    : 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
     const label = usageLimitStopLabel(stopTip)
     return (

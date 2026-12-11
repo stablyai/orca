@@ -1,5 +1,6 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import { BotAvatarTile } from '../../../bots/BotAvatar'
+import { BotAvatarStatusBadge, botAvatarBadgeCutout } from '../../../bots/bot-avatar-status-badge'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -10,6 +11,7 @@ import {
   NATIVE_CHAT_TURN_STATUS_COPY
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { AgentTurnOutcome } from '../../../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -47,22 +49,28 @@ function turnStatusLabel(
 /** Run the clock beneath the prompt; after settlement its duration toggles turn details. */
 export function NativeChatWorkingStatus({
   bot,
+  avatarBadgeStatus = null,
   pendingLabel,
   startedAt,
   workedSeconds,
   verdict,
   expanded = false,
   onToggleExpanded,
+  statusExtra,
   actions,
   joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
+  /** Optional bottom-right corner badge drawn on the 24px bot avatar (e.g. `'working'`). */
+  avatarBadgeStatus?: WorktreeStatus | null
   pendingLabel?: string
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
   expanded?: boolean
   onToggleExpanded?: () => void
+  /** Optional inline status indicator placed immediately after the turn status label. */
+  statusExtra?: ReactNode
   /** Controls at the line's end. */
   actions?: ReactNode
   /** A work or compaction row sits right below, so the line draws it the small gap under it
@@ -85,20 +93,30 @@ export function NativeChatWorkingStatus({
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
   )
+  const avatarBadge = avatarBadgeStatus
+    ? { status: avatarBadgeStatus, sleeping: false, compact: true }
+    : null
   const identity = bot ? (
-    <span role="img" aria-label={bot.name} className="mr-1 shrink-0">
+    <span
+      role="img"
+      aria-label={bot.name}
+      data-bot-avatar-badge={avatarBadgeStatus ?? undefined}
+      className="relative mr-1 shrink-0"
+    >
       <BotAvatarTile
         src={bot.src}
         outfit={bot.outfit}
         fallback={bot.fallback}
+        style={avatarBadge ? botAvatarBadgeCutout(avatarBadge) : undefined}
         className="size-6 text-xs"
       />
+      {avatarBadge ? <BotAvatarStatusBadge {...avatarBadge} /> : null}
     </span>
   ) : null
   // `tabular-nums`: the live clock reflows its own label every second otherwise.
   const className = cn(
     'flex min-h-6 items-center gap-1 text-sm text-chat-foreground-faint tabular-nums',
-    !actions && joinsBelow && '-mb-2'
+    !actions && !statusExtra && joinsBelow && '-mb-2'
   )
   const caret =
     workedSeconds != null && onToggleExpanded ? (
@@ -127,7 +145,8 @@ export function NativeChatWorkingStatus({
         data-native-chat-turn-status="settled"
         className={cn(
           className,
-          'w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+          statusExtra ? 'w-auto' : 'w-full',
+          'text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
         aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
         aria-expanded={expanded}
@@ -157,12 +176,20 @@ export function NativeChatWorkingStatus({
         {content}
       </div>
     )
-  return actions ? (
+  if (!actions && !statusExtra) {
+    return line
+  }
+  return (
     <div className={cn('flex min-h-6 items-center gap-2', joinsBelow && '-mb-2')}>
-      <div className="min-w-0 flex-1">{line}</div>
+      {statusExtra ? (
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+          {line}
+          {statusExtra}
+        </div>
+      ) : (
+        <div className="min-w-0 flex-1">{line}</div>
+      )}
       {actions}
     </div>
-  ) : (
-    line
   )
 }

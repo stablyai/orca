@@ -13,7 +13,6 @@ import {
 } from '../../../../shared/bots/bot-group'
 import { botGroupPeerLine } from '../../../../shared/bots/bot-group-peer-line'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { BotGroupSession } from './BotGroupSessionReader'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
@@ -28,6 +27,12 @@ import {
   UntilFoundRegion
 } from './BotGroupThreadTreeParts'
 import { useBranchDisclosureFocus } from './use-branch-disclosure-focus'
+import {
+  activeWorkersForBotGroupTurn,
+  type BotGroupBranchLiveActivity,
+  type BotGroupTurnSession
+} from './bot-group-turn-live-status'
+import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
 
 export type BotGroupFileContext =
   ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context> ? Context : never
@@ -38,7 +43,9 @@ export type TreeRenderContext = {
   threadId?: string
   tabId: string
   isVisible: boolean
-  sessions: ReadonlyMap<string, BotGroupSession>
+  sessions: ReadonlyMap<string, BotGroupTurnSession>
+  workersByDispatchId: ReadonlyMap<string, OrchestrationSessionWorker>
+  liveActivityByNode: ReadonlyMap<string, BotGroupBranchLiveActivity>
   fileContexts: ReadonlyMap<string, BotGroupFileContext>
   roomContext: BotGroupFileContext | null
   roomLinks: BotGroupRoomLinks
@@ -142,6 +149,7 @@ export function TurnNodeView({
           avatar={turn.avatar}
           previewText={preview}
           replyCount={node.descendantCount}
+          liveActivity={ctx.liveActivityByNode.get(branchId)}
           buttonRef={disclosureFocus.expandButtonRef}
           onExpand={handleExpand}
         />
@@ -158,6 +166,7 @@ export function TurnNodeView({
           roomLinks={ctx.roomLinks}
           roomRows={ctx.roomRows}
           session={ctx.sessions.get(turn.sessionId)}
+          activeWorkers={activeWorkersForBotGroupTurn(turn, ctx.workersByDispatchId)}
           onStop={ctx.onStop}
           onReply={(botId) => {
             if (parentMessageId) {
@@ -300,6 +309,7 @@ export function BotMessageNodeView({
           avatar={primaryTurn?.avatar}
           previewText={previewText}
           replyCount={replyCount}
+          liveActivity={ctx.liveActivityByNode.get(branchId)}
           buttonRef={disclosureFocus.expandButtonRef}
           onExpand={handleExpand}
         />
@@ -317,6 +327,7 @@ export function BotMessageNodeView({
             roomLinks={ctx.roomLinks}
             roomRows={ctx.roomRows}
             session={ctx.sessions.get(primaryTurn.sessionId)}
+            activeWorkers={activeWorkersForBotGroupTurn(primaryTurn, ctx.workersByDispatchId)}
             onStop={ctx.onStop}
             onReply={(botId) =>
               ctx.onReplyToMessage({
