@@ -2652,7 +2652,12 @@
         "sshPlatformWithheld": "SSH ホストからオペレーティングシステムがまだ報告されていません。ホストに接続してから、もう一度お試しください。",
         "runtimePlatformWithheld": "Orca サーバーからオペレーティングシステムがまだ報告されていません。サーバーに再接続してから、もう一度お試しください。",
         "runtimePlatformUpdate": "この Orca サーバーはオペレーティングシステムを報告しません。このサーバーで Agent を起動するには、サーバーを更新してください。",
-        "hostUnresolvedWithheld": "このワークスペースを所有するホストをまだ特定できません。"
+        "hostUnresolvedWithheld": "このワークスペースを所有するホストをまだ特定できません。",
+        "relayedWslHostMachine": "この WSL ホストが動作しているコンピューター",
+        "relayedWslHostMachineOffline": "{{machine}} の Orca に接続されていません。そちらの Orca に再接続してから、もう一度お試しください。",
+        "relayedWslHostNeedsUpdate": "ここからこの WSL ホストで Agent を起動するには、{{machine}} 上のこの WSL ホスト内で Orca を更新してください。",
+        "relayedWslHostStopped": "この WSL ホストは停止しています。{{machine}} の Orca でホストを起動してから、もう一度お試しください。",
+        "relayedWslHostUnreachable": "現在、{{machine}} からこの WSL ホストに接続できません。ホストが停止している場合は、{{machine}} の Orca で起動してから、もう一度お試しください。"
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "このファイルを所有するホストを確認できませんでした。ファイルを開き直してから、もう一度お試しください。"
@@ -12743,6 +12748,7 @@
           "updaterNotStartedHelp": "リモート更新はオフです：このサーバーの Orca はアップデーターを起動していません。サーバーで Orca を再起動してもう一度確認するか、サーバー上で更新してください。",
           "headlessServeHelp": "リモート更新はオフです：このサーバーは更新スーパーバイザーなしで orca serve を実行しているため、新しいバージョンで自動的に再起動できません。サーバーで Orca を更新してから、サービスを再起動してください。",
           "systemPackageHelp": "リモート更新はオフです：このサーバーの Orca はシステムパッケージまたは別のインストーラーでインストールされており、そちらで更新する必要があります。インストールしたときと同じ方法で更新してください（.deb や .rpm なら apt や dnf など）。",
+          "disabledByHostPolicyHelp": "リモート更新は無効です。このサーバーの管理者が Orca の更新を無効にしました。",
           "devBuildHelp": "リモート更新はオフです：このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
           "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。"
         },
@@ -20125,7 +20131,8 @@
         "requestedVersionUnavailable": "サーバーのアップデーターは、要求した Orca のバージョンを提供しませんでした。",
         "updateUnavailable": "サーバーは、利用可能な更新を報告しませんでした。",
         "downloadIncomplete": "サーバーの更新のダウンロードが完了しませんでした。",
-        "reconnectTimeout": "サーバーは、更新後のバージョンで再接続しませんでした。"
+        "reconnectTimeout": "サーバーは、更新後のバージョンで再接続しませんでした。",
+        "serverPolicyBlocked": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "このワークスペースは、リモートの Orca ホストに接続されていません。",
@@ -27168,6 +27175,23 @@
       "inProjects": "{{names}} 内",
       "skipOne": "{{name}}をスキップ",
       "skipMany": "{{n}}件のプロジェクトをスキップ"
+    },
+    "repair": {
+      "action": "修復",
+      "running": "修復中…",
+      "startFirst": "WSL ホストを起動してから、もう一度「修復」を選択してください。",
+      "confirm": "修復すると、移動に先立ってこれらのワークツリーのリンク先が Linux パスに変わります。このプロジェクトが {{distro}} ホストに移動するまでは、このコンピューターの Git for Windows と Orca からこれらのワークツリーを使用できません。後で Git for Windows がワークツリーの記録を整理して削除する可能性があります。今は何も削除されません。",
+      "confirmAction": "移動に備えて修復",
+      "gitTooOld": "{{distro}} 内の Git を 2.31 以降に更新し（現在のバージョンは {{version}}）、もう一度「修復」を選択してください。",
+      "windowsGitTooOld": "Git for Windows を 2.31 以降に更新し（現在のバージョンは {{version}}）、もう一度「修復」を選択してください。",
+      "blockedTitle": "修復による変更はありません",
+      "blockedMissing": "{{path}}（フォルダーがなくなっています）",
+      "blockedOutOfReach": "{{path}}（この Git からパスにアクセスできません）",
+      "blockedOtherRepo": "{{path}}（現在、このフォルダーには別のリポジトリのワークツリーがあります）",
+      "blockedWindowsGit": "すべてのワークツリーが修復可能である必要があります。次のワークツリーは修復できません。{{list}}。フォルダーがなくなったものは、プロジェクト内で Git for Windows を使い、git worktree remove --force の後にそのパスを指定して実行してください。それ以外は、同じ場所で git worktree list の出力を確認してください。その後、もう一度「修復」を選択してください。",
+      "blockedWslGit": "すべてのワークツリーが修復可能である必要があります。次のワークツリーは修復できません。{{list}}。フォルダーがなくなったものは、WSL からプロジェクト内で git worktree remove --force の後にそのパスを指定して実行してください。それ以外は、同じ場所で git worktree list の出力を確認してください。その後、もう一度「修復」を選択してください。",
+      "done": "ワークツリーのリンクを修復しました。",
+      "failed": "Orca はこれらのワークツリーを修復できませんでした。何も削除されていません。git worktree list で確認してから、もう一度お試しください。"
     },
     "title": "プロジェクトを {{distro}} ホストへ移動",
     "loading": "{{distro}} 内のプロジェクトを確認しています…",
