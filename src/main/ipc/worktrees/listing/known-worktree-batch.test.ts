@@ -35,15 +35,10 @@ function sshRepo(id: string, connectionId: string): Repo {
   }
 }
 
-function setup(
-  repos: Repo[],
-  meta: Record<string, WorktreeMeta>,
-  getRepoRegistrations?: (id: string) => Repo[] | undefined
-) {
+function setup(repos: Repo[], meta: Record<string, WorktreeMeta>) {
   const hostReads: (ExecutionHostId | undefined)[] = []
   const store = partialRuntimeStore({
     getRepos: () => repos,
-    ...(getRepoRegistrations ? { getRepoRegistrations } : {}),
     getRepo: (id) => repos.find((repo) => repo.id === id),
     getProjectHostSetups: () => [],
     setWorktreeMeta: () => metaOn('ssh:box'),
@@ -143,16 +138,17 @@ describe('batched known SSH worktree listing', () => {
   })
 
   it('rejects only the request whose owner lookup throws and still lists healthy repos', () => {
-    const repos = [sshRepo('bad', 'box'), sshRepo('good', 'box')]
+    const bad = sshRepo('bad', 'box')
+    Object.defineProperty(bad, 'connectionId', {
+      get: () => {
+        throw new Error('ambiguous persisted alias')
+      }
+    })
+    const repos = [bad, sshRepo('good', 'box')]
     const meta: Record<string, WorktreeMeta> = {
       [composeWorktreeId('good', '/srv/good-wt')]: metaOn('ssh:box')
     }
-    const { call } = setup(repos, meta, (id) => {
-      if (id === 'bad') {
-        throw new Error('ambiguous persisted alias')
-      }
-      return undefined
-    })
+    const { call } = setup(repos, meta)
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const results = call<HostQualifiedKnownWorktreeResult[]>(
