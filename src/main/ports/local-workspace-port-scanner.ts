@@ -30,6 +30,9 @@ export async function scanWorkspacePorts(
     Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>> = advertisedUrlWatcher,
   options: WorkspacePortScanOptions = {}
 ): Promise<WorkspacePortScanResult> {
+  if (worktrees.length === 0 && !options.probeCache) {
+    return { platform: process.platform, scannedAt: Date.now(), ports: [] }
+  }
   const cooldown = getWorkspacePortScanCooldown()
   if (cooldown.isCoolingDown) {
     return makeUnavailableWorkspacePortScan(
