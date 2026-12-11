@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
+import { richMarkdownNavigationMark } from './rich-markdown-viewport'
 import {
   scrollTopCache,
   setWithLRU
@@ -50,12 +51,38 @@ export function useEditorScrollRestore(
 
     let frameId = 0
     let attempts = 0
+    let lastApplied: number | undefined
+    let lastScrollHeight: number | undefined
+    const navigationMark = richMarkdownNavigationMark(container)
+    let userScrolled = false
+    const noteUserScroll = (): void => {
+      userScrolled = true
+    }
+    container.addEventListener('wheel', noteUserScroll, { passive: true })
+    container.addEventListener('touchstart', noteUserScroll, { passive: true })
+    container.addEventListener('pointerdown', noteUserScroll, { passive: true })
+    container.addEventListener('keydown', noteUserScroll)
 
     // Retry while asynchronous Tiptap hydration grows scrollHeight; the initial frame may not reach the cached offset.
     const tryRestore = (): void => {
+      // A heading jump or user scroll owns the viewport, even when it also grows the layout (#24287).
+      if (userScrolled || richMarkdownNavigationMark(container) !== navigationMark) {
+        return
+      }
+      const layoutGrew =
+        lastScrollHeight !== undefined && container.scrollHeight !== lastScrollHeight
+      if (
+        lastApplied !== undefined &&
+        !layoutGrew &&
+        Math.abs(container.scrollTop - lastApplied) > 1
+      ) {
+        return
+      }
       const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
       const nextScrollTop = Math.min(targetScrollTop, maxScrollTop)
       container.scrollTop = nextScrollTop
+      lastApplied = container.scrollTop
+      lastScrollHeight = container.scrollHeight
 
       if (Math.abs(container.scrollTop - targetScrollTop) <= 1 || maxScrollTop >= targetScrollTop) {
         return
@@ -68,7 +95,13 @@ export function useEditorScrollRestore(
     }
 
     tryRestore()
-    return () => window.cancelAnimationFrame(frameId)
+    return () => {
+      window.cancelAnimationFrame(frameId)
+      container.removeEventListener('wheel', noteUserScroll)
+      container.removeEventListener('touchstart', noteUserScroll)
+      container.removeEventListener('pointerdown', noteUserScroll)
+      container.removeEventListener('keydown', noteUserScroll)
+    }
     // Restart when the editor becomes available or the retry budget could expire before hydration mounts content.
   }, [scrollContainerRef, scrollCacheKey, editor])
 }
