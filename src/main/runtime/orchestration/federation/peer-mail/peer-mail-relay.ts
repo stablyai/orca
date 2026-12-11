@@ -259,13 +259,13 @@ export class PeerMailRelay {
       try {
         const stored = (await asksLoop.importAsk(this.runtime, loop.db, loop.asks, item))
           ? undefined
-          : await this.importItem(
-              loop.db,
-              environmentId,
-              item,
-              loop.asks?.serverInstallationId ??
-                knownServerAsksSupport(this.runtime, server)?.serverInstallationId
-            )
+          : await this.importItem(loop.db, environmentId, item, {
+              verifiedHostId: server.sharedHost
+                ? undefined
+                : (loop.asks?.serverInstallationId ??
+                  knownServerAsksSupport(this.runtime, server)?.serverInstallationId),
+              stripBotIdentity: server.sharedHost === true
+            })
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
         if (stored?.type === 'escalation') {
           this.runtime.notifyCommittedEscalation(stored.to, item.messageId)
@@ -330,7 +330,7 @@ export class PeerMailRelay {
     db: OrchestrationDb,
     environmentId: string,
     item: z.infer<typeof PulledPeerMail>['items'][number],
-    verifiedHostId?: string
+    replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (remoteRunLinks.getRemoteRunLink(db, item.conversationId)) {
       const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
@@ -340,7 +340,7 @@ export class PeerMailRelay {
         deletedChat: deletedCoordinatorChat
       })
     }
-    const stored = storePulledPeerReply(this.runtime, db, environmentId, item, verifiedHostId)
+    const stored = storePulledPeerReply(this.runtime, db, environmentId, item, replyOptions)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined
   }
 }

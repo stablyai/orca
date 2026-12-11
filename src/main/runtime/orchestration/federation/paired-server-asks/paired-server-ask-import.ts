@@ -284,7 +284,8 @@ export async function importPairedServerItem(
           environmentId: asks.environmentId,
           senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender, {
             ownInstallationId: getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId,
-            verifiedHostId: asks.serverInstallationId
+            verifiedHostId: asks.sharedHost ? undefined : asks.serverInstallationId,
+            teammate: asks.sharedHost === true
           }),
           admits: (to) => tookPart(db, item.conversationId, to),
           keepLegacyAttachedRouting: true

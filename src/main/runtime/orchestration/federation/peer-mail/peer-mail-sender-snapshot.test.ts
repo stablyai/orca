@@ -62,30 +62,33 @@ describe('peerMailSenderSnapshot', () => {
     expect(upload?.botAvatar).toBeUndefined()
   })
 
-  it('strips both botId and botHostId for teammate mail', () => {
+  it('strips both botId and botHostId and marks teammate: true for teammate mail', () => {
     const stripped = stripPeerMailSenderBotIdentity({
       name: 'Teammate Bot',
       agent: 'claude',
-      computer: 'Teammate Mac',
-      hostId: 'install_teammate',
-      bot: { id: 'bot_spoof', name: 'Teammate Bot', avatar: 'mascot:A1' }
+      computer: 'Studio Mac',
+      hostId: 'install_studio',
+      bot: { id: 'bot_pixel', name: 'Pixel', avatar: 'mascot:A1' }
     })
     const sender = parseSnapshot(
-      peerMailSenderSnapshot('bot:spoof on Teammate Mac', stripped, {
-        ownInstallationId: 'install_local'
+      peerMailSenderSnapshot('bot:spoof on Studio Mac', stripped, {
+        ownInstallationId: 'install_local',
+        verifiedHostId: 'install_studio',
+        teammate: true
       })
     )
     expect(sender).toMatchObject({
-      name: 'Teammate Bot',
+      name: 'Pixel',
       bot: true,
       botAvatar: 'mascot:A1',
-      host: 'Teammate Mac'
+      host: 'Studio Mac',
+      teammate: true
     })
     expect(sender?.botId).toBeUndefined()
     expect(sender?.botHostId).toBeUndefined()
   })
 
-  it('drops botHostId when wire hostId matches ownInstallationId or ownInstallationId is unknown', () => {
+  it('fails closed on self-claimed ownInstallationId and drops botHostId when ownInstallationId is unknown', () => {
     const wire = {
       name: 'Pixel',
       computer: 'Studio Mac',
@@ -97,7 +100,7 @@ describe('peerMailSenderSnapshot', () => {
         ownInstallationId: 'install_local'
       })
     )
-    expect(selfClaimed?.botId).toBe('bot_pixel')
+    expect(selfClaimed?.botId).toBeUndefined()
     expect(selfClaimed?.botHostId).toBeUndefined()
 
     const unknownOwn = parseSnapshot(

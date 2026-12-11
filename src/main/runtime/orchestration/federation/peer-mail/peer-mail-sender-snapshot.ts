@@ -25,6 +25,8 @@ export type PeerMailSenderSnapshotOptions = {
   ownInstallationId?: string | null
   /** Verified installation id of the authenticated paired server (overrides wire `hostId`). */
   verifiedHostId?: string | null
+  /** True for teammate or shared-host mail: strips bot/host identity and marks `teammate: true`. */
+  teammate?: boolean
 }
 
 const MAX_STRUCTURED_ID_LENGTH = 200
@@ -45,11 +47,16 @@ export function peerMailSenderSnapshot(
     return undefined
   }
   const host = agentMessageSenderName(sender.computer)
-  const botId = sender.bot ? boundedId(sender.bot.id) : undefined
+  const teammate = options?.teammate === true
   const ownId = boundedId(options?.ownInstallationId)
-  const resolvedHostId = boundedId(options?.verifiedHostId) ?? boundedId(sender.hostId)
+  const resolvedHostId = teammate
+    ? undefined
+    : (boundedId(options?.verifiedHostId) ?? boundedId(sender.hostId))
+  // Fail closed when a peer claims this host's own installationId: drop both botHostId and botId.
+  const selfClaimed = Boolean(ownId && resolvedHostId && resolvedHostId === ownId)
+  const botId = !teammate && !selfClaimed && sender.bot ? boundedId(sender.bot.id) : undefined
   const botHostId =
-    sender.bot && ownId && resolvedHostId && resolvedHostId !== ownId ? resolvedHostId : undefined
+    !teammate && !selfClaimed && sender.bot && ownId && resolvedHostId ? resolvedHostId : undefined
   return JSON.stringify({
     version: 1,
     sender: {
@@ -60,6 +67,7 @@ export function peerMailSenderSnapshot(
       ...(portableAvatar(sender.bot?.avatar) ? { botAvatar: sender.bot?.avatar } : {}),
       ...(botId ? { botId } : {}),
       ...(botHostId ? { botHostId } : {}),
+      ...(teammate ? { teammate: true } : {}),
       ...(host ? { host } : {})
     }
   })

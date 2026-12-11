@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import * as botCatalogSnapshot from '@/lib/bot-catalog-snapshot'
@@ -116,10 +116,50 @@ it('resolves a cross-machine bot sender from the paired host catalog without sub
     botHostId: 'install-paired',
     host: 'Studio Mac'
   }
-  const { result } = renderHook(() =>
-    useAgentMessageSenderBot(crossHostSender, HOME, { kind: 'local' })
-  )
+  let renders = 0
+  const { result } = renderHook(() => {
+    renders += 1
+    return useAgentMessageSenderBot(crossHostSender, HOME, { kind: 'local' })
+  })
   expect(result.current).toBe(movedBot)
+  const rendersAfterMount = renders
+
+  // Unrelated host status probe update must NOT re-render the cross-host row.
+  act(() => {
+    const nextStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+    nextStatuses.set('env-other', {
+      checkedAt: 2,
+      status: {
+        ...pairedStatus,
+        runtimeId: 'rt-other',
+        machineName: 'Other Box',
+        hostDescriptor: { installationId: 'install-other' }
+      }
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: nextStatuses })
+  })
+  expect(renders).toBe(rendersAfterMount)
+
+  // Revoking the matching host triggers a re-render and clears the resolved bot.
+  act(() => {
+    const nextStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+    nextStatuses.set('env-1', {
+      checkedAt: 3,
+      status: null,
+      snapshot: {
+        environmentId: 'env-1',
+        pairingRevision: 1,
+        sequence: 2,
+        checkedAt: 3,
+        verification: 'blocked',
+        transport: 'disconnected',
+        status: pairedStatus
+      }
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: nextStatuses })
+  })
+  expect(result.current).toBeNull()
+  expect(renders).toBe(rendersAfterMount + 1)
 
   // Non-bot rows must not subscribe to the bot catalog at all.
   const subscribeSpy = vi.spyOn(botCatalogSnapshot, 'subscribeToBotChanges')

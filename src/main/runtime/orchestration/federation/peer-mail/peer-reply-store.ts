@@ -37,7 +37,8 @@ export function storePeerReply(
     : payload.sender
   const snapshotOptions: PeerMailSenderSnapshotOptions = {
     ownInstallationId: getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId,
-    verifiedHostId: options?.stripBotIdentity ? undefined : options?.verifiedHostId
+    verifiedHostId: options?.stripBotIdentity ? undefined : options?.verifiedHostId,
+    teammate: options?.stripBotIdentity === true
   }
   const { from, body, ...carried } = presentImportedPeerItem(
     { kind: 'peer_mail', ...payload, sender },
@@ -70,7 +71,7 @@ export function storePulledPeerReply(
   db: OrchestrationDb,
   environmentId: string,
   item: { conversationId: string; messageId: string; payload: string },
-  verifiedHostId?: string | null
+  options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
 ): MessageRow | undefined {
   const conversation = db.getPeerMailConversation(item.conversationId)
   const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
@@ -82,7 +83,7 @@ export function storePulledPeerReply(
     console.warn(`[orchestration] Dropped unreadable reply ${item.messageId} from ${environmentId}`)
     return undefined
   }
-  return storePeerReply(runtime, db, conversation, item.messageId, payload.data, { verifiedHostId })
+  return storePeerReply(runtime, db, conversation, item.messageId, payload.data, options)
 }
 
 function safeJson(value: string): unknown {

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
-import { useBots } from '@/lib/bot-catalog'
+import { useCallback, useSyncExternalStore } from 'react'
+import { readBots, subscribeToBotCatalog } from '@/lib/bot-catalog'
 import {
   readSharedBotHosts,
   subscribeSharedBotHosts
@@ -30,6 +30,8 @@ import {
 } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 
 const NO_LINEAGE_RECORDS: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map()
+const NO_ENVIRONMENTS: readonly { id: string; name?: string | null }[] = []
+const NO_REMOVED_IDS: ReadonlySet<string> = new Set()
 
 export type CrossHostBotResolutionInput = {
   sender: AgentMessageSender | undefined
@@ -42,58 +44,52 @@ export type CrossHostBotResolutionInput = {
   runtimeEnvironments: readonly { id: string; name?: string | null }[]
 }
 
-/** Resolves a cross-machine bot sender against the viewer's multi-host bot catalog. */
-export function resolveCrossHostSenderBot({
-  sender,
-  receivingHostId,
-  bots,
-  ownInstallationId,
-  statusByEnvironmentId,
-  removedEnvironmentIds,
-  sharedEnvironmentIds,
-  runtimeEnvironments
-}: CrossHostBotResolutionInput): Bot | null {
-  if (!sender?.bot) {
-    return null
-  }
+type HostNameEntry = { hostId: ExecutionHostId; excluded: boolean }
 
+type CrossHostIndex = {
+  /** Sole non-excluded ExecutionHostId per installationId, or null when ambiguous (copied profile). */
+  hostByInstallationId: ReadonlyMap<string, ExecutionHostId | null>
+  /** All known paired host entries (including excluded ones) keyed by lowercased host name. */
+  hostsByName: ReadonlyMap<string, readonly HostNameEntry[]>
+  /** All non-excluded paired host ids (caller excludes `receivingHostId` and adds `local` as needed). */
+  eligiblePairedHostIds: ReadonlySet<ExecutionHostId>
+}
+
+function buildCrossHostIndex(
+  ownInstallationId: string | undefined,
+  statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>,
+  removedEnvironmentIds: ReadonlySet<string>,
+  sharedEnvironmentIds: ReadonlySet<string>,
+  runtimeEnvironments: readonly { id: string; name?: string | null }[]
+): CrossHostIndex {
   const isExcludedEnv = (environmentId: string): boolean =>
     removedEnvironmentIds.has(environmentId) ||
     sharedEnvironmentIds.has(environmentId) ||
     statusByEnvironmentId.get(environmentId)?.snapshot?.sharedHost === true ||
     isRuntimeHostContactRevoked(statusByEnvironmentId.get(environmentId))
 
-  // Path 1: structured botHostId + botId — never fall back to display-name matching.
-  if (sender.botHostId) {
-    if (!sender.botId) {
-      return null
+  const view = buildCrossStoreLineageView({
+    own: { installationId: ownInstallationId, crossStoreLineageByChildKey: undefined },
+    statusByEnvironmentId,
+    removedEnvironmentIds,
+    crossStoreLineageByEnvironmentId: NO_LINEAGE_RECORDS
+  })
+  const hostByInstallationId = new Map<string, ExecutionHostId | null>()
+  for (const [storeKey, store] of view) {
+    if (!store.installationId) {
+      continue
     }
-    const view = buildCrossStoreLineageView({
-      own: { installationId: ownInstallationId, crossStoreLineageByChildKey: undefined },
-      statusByEnvironmentId,
-      removedEnvironmentIds,
-      crossStoreLineageByEnvironmentId: NO_LINEAGE_RECORDS
-    })
-    const matchedStoreKeys: string[] = []
-    for (const [storeKey, store] of view) {
-      if (storeKey !== OWN_LINEAGE_STORE_KEY && isExcludedEnv(storeKey)) {
-        continue
-      }
-      if (store.installationId === sender.botHostId) {
-        matchedStoreKeys.push(storeKey)
-      }
+    if (storeKey !== OWN_LINEAGE_STORE_KEY && isExcludedEnv(storeKey)) {
+      continue
     }
-    if (matchedStoreKeys.length !== 1) {
-      return null
-    }
-    const matchedHostId =
-      matchedStoreKeys[0] === OWN_LINEAGE_STORE_KEY
+    const hostId =
+      storeKey === OWN_LINEAGE_STORE_KEY
         ? LOCAL_EXECUTION_HOST_ID
-        : toRuntimeExecutionHostId(matchedStoreKeys[0])
-    if (matchedHostId === receivingHostId) {
-      return null
-    }
-    return bots.find((bot) => bot.hostId === matchedHostId && bot.id === sender.botId) ?? null
+        : toRuntimeExecutionHostId(storeKey)
+    hostByInstallationId.set(
+      store.installationId,
+      hostByInstallationId.has(store.installationId) ? null : hostId
+    )
   }
 
   const pairedEnvIds = new Set<string>()
@@ -109,57 +105,92 @@ export function resolveCrossHostSenderBot({
     pairedEnvIds.add(environmentId)
   }
 
-  const eligibleHostIds = new Set<ExecutionHostId>()
-  if (receivingHostId !== LOCAL_EXECUTION_HOST_ID) {
-    eligibleHostIds.add(LOCAL_EXECUTION_HOST_ID)
-  }
+  const hostsByName = new Map<string, HostNameEntry[]>()
+  const eligiblePairedHostIds = new Set<ExecutionHostId>()
   for (const environmentId of pairedEnvIds) {
-    if (isExcludedEnv(environmentId)) {
+    const excluded = isExcludedEnv(environmentId)
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    if (!excluded) {
+      eligiblePairedHostIds.add(hostId)
+    }
+    const verifiedName = normalizeMachineName(
+      lastVerifiedRuntimeStatus(statusByEnvironmentId.get(environmentId))?.machineName
+    )
+    const candidateName = (verifiedName || envNameById.get(environmentId) || '').toLowerCase()
+    if (!candidateName) {
       continue
     }
-    const hostId = toRuntimeExecutionHostId(environmentId)
-    if (hostId !== receivingHostId) {
-      eligibleHostIds.add(hostId)
+    const list = hostsByName.get(candidateName)
+    const entry: HostNameEntry = { hostId, excluded }
+    if (list) {
+      list.push(entry)
+    } else {
+      hostsByName.set(candidateName, [entry])
     }
   }
 
-  const matchHostsByName = (hostName: string): ExecutionHostId[] => {
+  return { hostByInstallationId, hostsByName, eligiblePairedHostIds }
+}
+
+function resolveWithIndex(
+  sender: AgentMessageSender | undefined,
+  receivingHostId: ExecutionHostId | null,
+  bots: readonly Bot[],
+  index: CrossHostIndex
+): Bot | null {
+  if (!sender?.bot || sender.teammate || !receivingHostId) {
+    return null
+  }
+
+  // Path 1: structured botHostId + botId — never fall back to display-name matching.
+  if (sender.botHostId) {
+    if (!sender.botId) {
+      return null
+    }
+    const matchedHostId = index.hostByInstallationId.get(sender.botHostId)
+    if (!matchedHostId || matchedHostId === receivingHostId) {
+      return null
+    }
+    return bots.find((bot) => bot.hostId === matchedHostId && bot.id === sender.botId) ?? null
+  }
+
+  const lookupHostByName = (
+    hostName: string
+  ): { kind: 'none' } | { kind: 'blocked' } | { kind: 'unique'; hostId: ExecutionHostId } => {
     const needle = hostName.trim().toLowerCase()
     if (!needle) {
-      return []
+      return { kind: 'none' }
     }
-    const matched: ExecutionHostId[] = []
-    for (const environmentId of pairedEnvIds) {
-      if (isExcludedEnv(environmentId)) {
-        continue
-      }
-      const hostId = toRuntimeExecutionHostId(environmentId)
-      if (hostId === receivingHostId) {
-        continue
-      }
-      const verifiedName = normalizeMachineName(
-        lastVerifiedRuntimeStatus(statusByEnvironmentId.get(environmentId))?.machineName
-      )
-      const candidateName = verifiedName || envNameById.get(environmentId) || ''
-      if (candidateName.toLowerCase() === needle) {
-        matched.push(hostId)
-      }
+    const entries = index.hostsByName.get(needle)
+    if (!entries || entries.length === 0) {
+      return { kind: 'none' }
     }
-    return matched
+    // If any matched host is excluded (revoked/removed/shared) or is the receiving host, fail closed.
+    if (entries.length > 1 || entries.some((e) => e.excluded || e.hostId === receivingHostId)) {
+      return { kind: 'blocked' }
+    }
+    return { kind: 'unique', hostId: entries[0].hostId }
   }
 
   // Path 2: partial structured (botId without botHostId) — never fall back to name matching.
   if (sender.botId) {
     if (sender.host) {
-      const matchedHosts = matchHostsByName(sender.host)
-      if (matchedHosts.length === 1) {
-        return bots.find((bot) => bot.hostId === matchedHosts[0] && bot.id === sender.botId) ?? null
+      const hostMatch = lookupHostByName(sender.host)
+      if (hostMatch.kind === 'unique') {
+        return (
+          bots.find((bot) => bot.hostId === hostMatch.hostId && bot.id === sender.botId) ?? null
+        )
       }
-      if (matchedHosts.length > 1) {
+      if (hostMatch.kind === 'blocked') {
         return null
       }
     }
-    const matches = bots.filter((bot) => eligibleHostIds.has(bot.hostId) && bot.id === sender.botId)
+    const matches = bots.filter(
+      (bot) =>
+        bot.id === sender.botId &&
+        bot.hostId !== receivingHostId &&
+        (bot.hostId === LOCAL_EXECUTION_HOST_ID || index.eligiblePairedHostIds.has(bot.hostId))
+    )
     return matches.length === 1 ? matches[0] : null
   }
 
@@ -169,112 +200,107 @@ export function resolveCrossHostSenderBot({
   if (!hostNeedle || !nameNeedle) {
     return null
   }
-  const matchedHosts = matchHostsByName(hostNeedle)
-  if (matchedHosts.length !== 1) {
+  const hostMatch = lookupHostByName(hostNeedle)
+  if (hostMatch.kind !== 'unique') {
     return null
   }
   const matches = bots.filter(
-    (bot) => bot.hostId === matchedHosts[0] && bot.name.trim().toLowerCase() === nameNeedle
+    (bot) => bot.hostId === hostMatch.hostId && bot.name.trim().toLowerCase() === nameNeedle
   )
   return matches.length === 1 ? matches[0] : null
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
-const NO_STATUSES: RuntimeStatuses = new Map()
-const NO_SHARED_HOSTS: readonly SharedBotHostView[] = []
-const NO_ENVIRONMENTS: readonly { id: string; name?: string | null }[] = []
-const NO_REMOVED_IDS: ReadonlySet<string> = new Set()
+/** Resolves a cross-machine bot sender against the viewer's multi-host bot catalog. */
+export function resolveCrossHostSenderBot(input: CrossHostBotResolutionInput): Bot | null {
+  if (!input.sender?.bot || input.sender.teammate || !input.receivingHostId) {
+    return null
+  }
+  const index = buildCrossHostIndex(
+    input.ownInstallationId,
+    input.statusByEnvironmentId,
+    input.removedEnvironmentIds,
+    input.sharedEnvironmentIds,
+    input.runtimeEnvironments
+  )
+  return resolveWithIndex(input.sender, input.receivingHostId, input.bots, index)
+}
 
-type CrossHostStoreInputs = {
-  ownLineageInstallationId: string | undefined
+let cachedIndex: {
+  ownInstallationId: string | undefined
+  statusByEnvironmentId: RuntimeStatuses
+  removedEnvironmentIds: ReadonlySet<string>
+  sharedHosts: readonly SharedBotHostView[]
   runtimeEnvironments: readonly { id: string; name?: string | null }[]
-  removedRuntimeEnvironmentIds: ReadonlySet<string>
+  index: CrossHostIndex
+} | null = null
+
+function readCachedCrossHostIndex(): CrossHostIndex {
+  const state = useAppStore.getState()
+  const ownInstallationId = state.ownLineageInstallationId
+  const statusByEnvironmentId = readRuntimeStatuses()
+  const removedEnvironmentIds = state.removedRuntimeEnvironmentIds ?? NO_REMOVED_IDS
+  const sharedHosts = readSharedBotHosts()
+  const runtimeEnvironments = state.runtimeEnvironments ?? NO_ENVIRONMENTS
+  if (
+    cachedIndex &&
+    cachedIndex.ownInstallationId === ownInstallationId &&
+    cachedIndex.statusByEnvironmentId === statusByEnvironmentId &&
+    cachedIndex.removedEnvironmentIds === removedEnvironmentIds &&
+    cachedIndex.sharedHosts === sharedHosts &&
+    cachedIndex.runtimeEnvironments === runtimeEnvironments
+  ) {
+    return cachedIndex.index
+  }
+  const sharedEnvironmentIds = new Set(sharedHosts.map((host) => host.environmentId))
+  const index = buildCrossHostIndex(
+    ownInstallationId,
+    statusByEnvironmentId,
+    removedEnvironmentIds,
+    sharedEnvironmentIds,
+    runtimeEnvironments
+  )
+  cachedIndex = {
+    ownInstallationId,
+    statusByEnvironmentId,
+    removedEnvironmentIds,
+    sharedHosts,
+    runtimeEnvironments,
+    index
+  }
+  return index
 }
 
-const EMPTY_STORE_INPUTS: CrossHostStoreInputs = {
-  ownLineageInstallationId: undefined,
-  runtimeEnvironments: NO_ENVIRONMENTS,
-  removedRuntimeEnvironmentIds: NO_REMOVED_IDS
+const subscribeToNothing = (): (() => void) => () => {}
+const readNoBot = (): Bot | null => null
+
+function subscribeCrossHostSources(listener: () => void): () => void {
+  const stopBots = subscribeToBotCatalog(listener)
+  const stopStatuses = appRuntimeStatusSubscriptions().subscribeStatuses(listener)
+  const stopShared = subscribeSharedBotHosts(listener)
+  const stopStore = useAppStore.subscribe(listener)
+  return () => {
+    stopBots()
+    stopStatuses()
+    stopShared()
+    stopStore()
+  }
 }
 
-const subscribeRuntimeStatuses = (listener: () => void): (() => void) =>
-  appRuntimeStatusSubscriptions().subscribeStatuses(listener)
-const readNoStatuses = (): RuntimeStatuses => NO_STATUSES
-const readNoSharedHosts = (): readonly SharedBotHostView[] => NO_SHARED_HOSTS
-
-function useCrossHostStoreInputs(enabled: boolean): CrossHostStoreInputs {
-  const cachedRef = useRef<CrossHostStoreInputs>(EMPTY_STORE_INPUTS)
-  const read = useCallback((): CrossHostStoreInputs => {
-    if (!enabled) {
-      return EMPTY_STORE_INPUTS
-    }
-    const state = useAppStore.getState()
-    const ownLineageInstallationId = state.ownLineageInstallationId
-    const runtimeEnvironments = state.runtimeEnvironments ?? NO_ENVIRONMENTS
-    const removedRuntimeEnvironmentIds = state.removedRuntimeEnvironmentIds ?? NO_REMOVED_IDS
-    const prev = cachedRef.current
-    if (
-      prev.ownLineageInstallationId === ownLineageInstallationId &&
-      prev.runtimeEnvironments === runtimeEnvironments &&
-      prev.removedRuntimeEnvironmentIds === removedRuntimeEnvironmentIds
-    ) {
-      return prev
-    }
-    const next: CrossHostStoreInputs = {
-      ownLineageInstallationId,
-      runtimeEnvironments,
-      removedRuntimeEnvironmentIds
-    }
-    cachedRef.current = next
-    return next
-  }, [enabled])
-  return useSyncExternalStore(enabled ? useAppStore.subscribe : subscribeToNothing, read, read)
-}
-
-/** Subscribes to multi-host bot/status stores only when `enabled` is true (cross-host bot mail). */
+/** Subscribes to multi-host bot/status stores only when `enabled` is true, and commits only when the resolved Bot changes. */
 export function useCrossHostSenderBot(
   sender: AgentMessageSender | undefined,
   receivingHostId: ExecutionHostId | null,
   enabled: boolean
 ): Bot | null {
-  const bots = useBots(enabled)
-  const statusByEnvironmentId = useSyncExternalStore(
-    enabled ? subscribeRuntimeStatuses : subscribeToNothing,
-    enabled ? readRuntimeStatuses : readNoStatuses,
-    enabled ? readRuntimeStatuses : readNoStatuses
-  )
-  const sharedHosts = useSyncExternalStore(
-    enabled ? subscribeSharedBotHosts : subscribeToNothing,
-    enabled ? readSharedBotHosts : readNoSharedHosts,
-    enabled ? readSharedBotHosts : readNoSharedHosts
-  )
-  const { ownLineageInstallationId, runtimeEnvironments, removedRuntimeEnvironmentIds } =
-    useCrossHostStoreInputs(enabled)
-
-  return useMemo(() => {
+  const read = useCallback((): Bot | null => {
     if (!enabled) {
       return null
     }
-    const sharedEnvironmentIds = new Set(sharedHosts.map((host) => host.environmentId))
-    return resolveCrossHostSenderBot({
-      sender,
-      receivingHostId,
-      bots,
-      ownInstallationId: ownLineageInstallationId,
-      statusByEnvironmentId,
-      removedEnvironmentIds: removedRuntimeEnvironmentIds,
-      sharedEnvironmentIds,
-      runtimeEnvironments
-    })
-  }, [
-    enabled,
-    sender,
-    receivingHostId,
-    bots,
-    ownLineageInstallationId,
-    statusByEnvironmentId,
-    removedRuntimeEnvironmentIds,
-    sharedHosts,
-    runtimeEnvironments
-  ])
+    return resolveWithIndex(sender, receivingHostId, readBots(), readCachedCrossHostIndex())
+  }, [enabled, sender, receivingHostId])
+  return useSyncExternalStore(
+    enabled ? subscribeCrossHostSources : subscribeToNothing,
+    enabled ? read : readNoBot,
+    enabled ? read : readNoBot
+  )
 }

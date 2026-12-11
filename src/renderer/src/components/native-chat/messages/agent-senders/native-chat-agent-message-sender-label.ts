@@ -196,15 +196,14 @@ export function useAgentMessageSenderBot(
 ): Bot | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
   const localBot = useSenderChatBot(chat)
+  const receivingHostId = normalizeExecutionHostId(chat.host)
   const needsCrossHost =
     localBot === null &&
+    receivingHostId !== null &&
     sender?.bot === true &&
+    !sender.teammate &&
     Boolean(sender.botHostId || sender.botId || sender.host)
-  const crossHostBot = useCrossHostSenderBot(
-    sender,
-    normalizeExecutionHostId(chat.host),
-    needsCrossHost
-  )
+  const crossHostBot = useCrossHostSenderBot(sender, receivingHostId, needsCrossHost)
   return localBot ?? crossHostBot
 }
 

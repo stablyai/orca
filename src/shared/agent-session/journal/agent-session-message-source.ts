@@ -36,6 +36,8 @@ export type AgentMessageSender = Readonly<{
   botId?: string
   /** That computer's installation id, paired with `botId` to resolve the bot across hosts. */
   botHostId?: string
+  /** Set on teammate/shared-host peer mail so it never resolves against the owner's bot catalog. */
+  teammate?: true
 }>
 
 /** One orchestration message a notice points at: its record, and its sender's `senders` address. */
@@ -162,6 +164,7 @@ const senderSchema = lazyZodSchema(() =>
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
     botId: salvagedOptional('botId', z.string().min(1).max(200)),
     botHostId: salvagedOptional('botHostId', z.string().min(1).max(200)),
+    teammate: salvagedOptional('teammate', z.literal(true)),
     name: z.unknown().transform(agentMessageSenderName)
   })
 )

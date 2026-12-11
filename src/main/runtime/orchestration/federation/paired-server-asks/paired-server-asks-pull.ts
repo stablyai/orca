@@ -38,6 +38,8 @@ export type PairedServerAsks = {
   pairing: string
   /** Verified installation id the paired server reported in status.get. */
   serverInstallationId?: string
+  /** True when the server is a teammate's shared agent host rather than an owner's paired server. */
+  sharedHost?: true
   wire: z.infer<typeof PeerMailClientAsksPull>
 }
 
@@ -175,6 +177,7 @@ export async function pairedServerAsksFor(
     serverKey,
     pairing,
     serverInstallationId: support.serverInstallationId,
+    ...(server.sharedHost ? { sharedHost: true as const } : {}),
     wire: {
       session: randomUUID(),
       installationId,

@@ -226,6 +226,25 @@ describe('resolveCrossHostSenderBot', () => {
         })
       )
     ).toBeNull()
+
+    // Teammate-flagged sender whose (host, name) collides with an owner's paired bot must return null.
+    expect(
+      resolveCrossHostSenderBot(
+        baseInput({
+          sender: makeSender({ name: 'Pixel', host: 'Studio Mac', teammate: true })
+        })
+      )
+    ).toBeNull()
+
+    // Unknown receivingHostId fails closed instead of matching local/paired bots.
+    expect(
+      resolveCrossHostSenderBot(
+        baseInput({
+          receivingHostId: null,
+          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-pixel' })
+        })
+      )
+    ).toBeNull()
   })
 
   it('resolves partial structured botId (without botHostId) by unique host name or unique cross-host botId, never by display name', () => {
@@ -263,6 +282,22 @@ describe('resolveCrossHostSenderBot', () => {
       resolveCrossHostSenderBot(
         baseInput({
           sender: makeSender({ botId: 'missing-id', name: 'Pixel', host: 'Studio Mac' })
+        })
+      )
+    ).toBeNull()
+
+    // Path 2 fails closed when sender.host names a revoked host (never falls through to other hosts).
+    expect(
+      resolveCrossHostSenderBot(
+        baseInput({
+          sender: makeSender({ botId: 'bot-scout', host: 'Studio Mac' }),
+          statusByEnvironmentId: new Map([
+            [
+              'env-studio',
+              makeStatus('env-studio', { machineName: 'Studio Mac', verification: 'blocked' })
+            ],
+            ['env-linux', makeStatus('env-linux', { machineName: 'Linux Box' })]
+          ])
         })
       )
     ).toBeNull()
