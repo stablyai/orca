@@ -269,7 +269,7 @@ jobs:
     env:
       ORCA_BACKGROUND_LAUNCH: ${{ inputs.background_launch && '1' || '' }}
     needs: [build]
-    if: inputs.test_files != ''
+    if: inputs.test_files != '' && inputs.test_files != '["tests/layout-owner-e2e/workspace-layout-oracle.spec.ts"]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -312,7 +312,8 @@ jobs:
           LAYOUT_CACHE_ORACLE: ${{ inputs.layout_cache_oracle }}
           PLAYWRIGHT_CONFIG: ${{ inputs.playwright_config }}
         run: |
-          mapfile -t TEST_FILES < <(jq -r '.[]' <<<"$TEST_FILES_JSON")
+          # workspace-layout-oracle.spec.ts runs sharded in changed-e2e-layout-oracle.
+          mapfile -t TEST_FILES < <(jq -r '.[] | select(. != "tests/layout-owner-e2e/workspace-layout-oracle.spec.ts")' <<<"$TEST_FILES_JSON")
           if [ "${#TEST_FILES[@]}" -eq 0 ]; then
             echo "No changed specs."
             exit 0
@@ -380,6 +381,81 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-traces-changed${{ inputs.artifact_suffix }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Shard the 21-scenario layout oracle across runners so layout PRs stay off the critical path.
+  changed-e2e-layout-oracle:
+    name: changed e2e layout oracle (${{ matrix.shard }}/3)
+    env:
+      ORCA_BACKGROUND_LAUNCH: ${{ inputs.background_launch && '1' || '' }}
+    needs: [build]
+    if: inputs.test_files != '' && contains(inputs.test_files, '"tests/layout-owner-e2e/workspace-layout-oracle.spec.ts"')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Install native build and headless UI tools
+        env: *e2e_tool_packages
+        run: *install_e2e_tools
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+
+      - name: Download E2E build output
+        uses: actions/download-artifact@v8
+        with:
+          name: e2e-build-out${{ inputs.artifact_suffix }}
+          path: out/
+
+      - name: Run layout oracle shard
+        env:
+          LAYOUT_CACHE_ORACLE: ${{ inputs.layout_cache_oracle }}
+          PLAYWRIGHT_CONFIG: ${{ inputs.playwright_config || 'tests/layout-owner-playwright.config.ts' }}
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/3
+        run: |
+          mkdir -p e2e-results
+          E2E_ENV=(SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 ORCA_E2E_WEB_CLIENT=1)
+          if [ "$LAYOUT_CACHE_ORACLE" = 'true' ]; then
+            E2E_ENV+=(ORCA_LAYOUT_CACHE_ORACLE=1 ORCA_LAYOUT_CACHE_ORACLE_LOG="$PWD/e2e-results/cache-oracle-errors.jsonl")
+          fi
+          pnpm run ensure:electron-runtime
+          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env \
+            "${E2E_ENV[@]}" PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/e2e-results/layout-oracle-results.json" \
+            npx playwright test --config "$PLAYWRIGHT_CONFIG" --project=electron-headless \
+            tests/layout-owner-e2e/workspace-layout-oracle.spec.ts --workers=1 --shard="$PLAYWRIGHT_SHARD" \
+            --reporter=list,json
+
+      - name: Check layout cache oracle log
+        if: always() && inputs.layout_cache_oracle
+        run: |
+          if [ -s e2e-results/cache-oracle-errors.jsonl ]; then
+            echo "::error::Layout cache oracle recorded mismatches:"
+            cat e2e-results/cache-oracle-errors.jsonl
+            exit 1
+          fi
+
+      - name: Summarize E2E failures
+        if: always()
+        continue-on-error: true
+        run: node config/scripts/ci/e2e-failures/ci-e2e-failure-summary.mjs e2e-results/layout-oracle-results.json
+
+      - name: Upload Playwright traces
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-oracle-${{ matrix.shard }}${{ inputs.artifact_suffix }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
