@@ -27,17 +27,12 @@ export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalog
   const store = deps.getStore()
   const rows: Worktree[] = []
   const seen = new Set<WorkspaceIdentity>()
-  const rowsByIdentity = new Map<WorkspaceIdentity, Worktree>()
   const pushUnique = (identity: WorkspaceIdentity, row: Worktree): boolean => {
     if (seen.has(identity)) {
       return false
     }
     seen.add(identity)
     rows.push(row)
-    const rowKey = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
-    if (!rowsByIdentity.has(rowKey)) {
-      rowsByIdentity.set(rowKey, row)
-    }
     return true
   }
 
@@ -103,14 +98,27 @@ export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalog
     }
   }
 
-  return { store, rows, rowsByIdentity, installationIdByStoreKey, pairedMetaByIdentity }
+  return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
+}
+
+export function indexCatalogRowsByIdentity(
+  rows: readonly Worktree[]
+): Map<WorkspaceIdentity, Worktree> {
+  const rowsByIdentity = new Map<WorkspaceIdentity, Worktree>()
+  for (const row of rows) {
+    const rowKey = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
+    if (!rowsByIdentity.has(rowKey)) {
+      rowsByIdentity.set(rowKey, row)
+    }
+  }
+  return rowsByIdentity
 }
 
 export function lookupCatalogWorkspaceRow(
   deps: RuntimeWindowOwnershipCatalogDeps,
   hostId: ExecutionHostId,
   workspaceKey: string,
-  getRowsByIdentity: () => ReadonlyMap<WorkspaceIdentity, Worktree>
+  findRow: (identity: WorkspaceIdentity) => Worktree | undefined
 ) {
   if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
     return { exists: hostId === LOCAL_EXECUTION_HOST_ID, isArchived: false, isFloating: true }
@@ -124,7 +132,7 @@ export function lookupCatalogWorkspaceRow(
     }
   }
   const identity = workspaceIdentityOf(hostId, workspaceKey)
-  const row = getRowsByIdentity().get(identity)
+  const row = findRow(identity)
   if (row) {
     return { exists: true, isArchived: row.isArchived === true, instanceId: row.instanceId }
   }

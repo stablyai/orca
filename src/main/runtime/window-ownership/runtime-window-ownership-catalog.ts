@@ -34,6 +34,7 @@ import {
 } from './runtime-window-ownership-bot-catalog'
 import {
   collectUnfilteredCatalogRows,
+  indexCatalogRowsByIdentity,
   lookupCatalogWorkspaceRow,
   rowHostOf
 } from './runtime-window-ownership-catalog-rows'
@@ -173,22 +174,19 @@ export function createRuntimeWindowOwnershipCatalog(
     ...createCatalogBotLookup(deps),
 
     findWorkspaceRow: (hostId, workspaceKey) =>
-      lookupCatalogWorkspaceRow(
-        deps,
-        hostId,
-        workspaceKey,
-        () => collectUnfilteredCatalogRows(deps).rowsByIdentity
+      lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, () =>
+        collectUnfilteredCatalogRows(deps).rows.find(
+          (row) => rowHostOf(row.hostId) === hostId && row.id === workspaceKey
+        )
       ),
 
     createWorkspaceRowLookup() {
       let rowsByIdentity: ReadonlyMap<WorkspaceIdentity, Worktree> | null = null
       return (hostId, workspaceKey) =>
-        lookupCatalogWorkspaceRow(
-          deps,
-          hostId,
-          workspaceKey,
-          () => (rowsByIdentity ??= collectUnfilteredCatalogRows(deps).rowsByIdentity)
-        )
+        lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, (identity) => {
+          rowsByIdentity ??= indexCatalogRowsByIdentity(collectUnfilteredCatalogRows(deps).rows)
+          return rowsByIdentity.get(identity)
+        })
     },
 
     getMainActiveWorkspace() {

@@ -94,7 +94,7 @@ describe('loadEditorFiles scale contract (layout-model #1)', () => {
     )
     const ws = loadedPreview.layout.workspaces[WORKTREE_ID]!
     expect(ws.editorFiles).toHaveLength(TAB_COUNT)
-    // Cubic regression would call ownedEditorFileId 1,000,000 times (F²·T); linear calls it once per file.
+    // Cubic regression would call ownedEditorFileId 990,000 times (F·(F-1)·T); linear calls it once per file.
     expect(counts.ownedEditorFileId).toBe(TAB_COUNT)
     expect(ws.tabs.every((tab) => tab.isPreview === undefined)).toBe(true)
   })
