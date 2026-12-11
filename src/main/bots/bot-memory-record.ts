@@ -200,10 +200,15 @@ export function createBotMemoryRecord(
         ([writer, last]) => writer !== sessionId && last > version
       ),
     /** Of `lines`, those a change took out after `version`: back only because a chat rewrote
-     *  the file from a copy it read before. */
+     *  the file from a copy it read before. Not one whose fact another of `lines` states anew
+     *  (dated again, say): a fact leaves the file whole, so that line would go too. */
     removedSince: (botId: string, version: number, lines: readonly string[]): string[] => {
       const removedAt = bots.get(botId)?.removedAt
-      return lines.filter((line) => (removedAt?.get(removalKey(line)) ?? 0) > version)
+      const factOf = (line: string) => botMemoryLineKey({ line, after: null })
+      const back = lines.filter((line) => (removedAt?.get(removalKey(line)) ?? 0) > version)
+      const backSet = new Set(back)
+      const anew = new Set(lines.filter((line) => !backSet.has(line)).map(factOf))
+      return back.filter((line) => !anew.has(factOf(line)))
     },
     after,
     change,
