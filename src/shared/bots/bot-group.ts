@@ -25,6 +25,7 @@ export {
   BotGroupUpdate,
   BotGroupReorder,
   BotGroupSend,
+  BotGroupReparent,
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,
@@ -57,6 +58,21 @@ export type {
   BotGroupThread,
   BotGroupTurn
 } from './bot-group-schema'
+
+export type { BotGroupDisplayPlacement } from './bot-group-display-placement'
+export {
+  buildBotGroupThreadForest,
+  botGroupThreadNodePreview,
+  botGroupThreadTextPreview,
+  DEFAULT_BOT_GROUP_MAX_VISUAL_DEPTH,
+  findBotGroupThreadAncestorIds,
+  findBotGroupThreadAncestorPath,
+  type BotGroupThreadMessageNode,
+  type BotGroupThreadMissingParentNode,
+  type BotGroupThreadNode,
+  type BotGroupThreadRoot,
+  type BotGroupThreadTurnNode
+} from './bot-group-thread-tree'
 
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(
