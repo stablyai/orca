@@ -9427,7 +9427,7 @@
             "df205a675e": "Intensidad del tinte",
             "ba1d9a0607": "Tinte de la barra lateral"
           },
-          "b707773a0d": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir.",
+          "b707773a0d": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir. En Linux, si no se puede confirmar un anfitrión de la bandeja del sistema, la ventana se minimiza en su lugar.",
           "interfaceTitle": "Interfaz",
           "terminalTitle": "Terminal",
           "windowSidebarSummary": "Barra lateral, barra de estado y explorador de archivos",
@@ -11529,7 +11529,7 @@
               "detailed": "detallado",
               "fc7c945fd9": "Diseño de tarjetas de espacios de trabajo"
             },
-            "4d5b9427b5": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir.",
+            "4d5b9427b5": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir. En Linux, si no se puede confirmar un anfitrión de la bandeja del sistema, la ventana se minimiza en su lugar.",
             "showPinnedWorktreesInGroups": {
               "title": "Mostrar también los worktrees fijados en sus listas originales",
               "description": "Los worktrees fijados permanecen en Fijados y también aparecen en Todos, Proyecto, Estado y PR.",
@@ -11562,9 +11562,9 @@
               "tray": "bandeja",
               "system": "bandeja del sistema",
               "minimize": "minimizar",
-              "close": "cerca",
+              "close": "cerrar",
               "notification": "área de notificaciones",
-              "background": "fondo"
+              "background": "segundo plano"
             },
             "matchTerminal": "Coincidir con el terminal",
             "museUsageDescription": "Muestra la cuota de la suscripción de Muse en la barra de estado.",
