@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compare confirmed cold-parked reveal with warm retention and parking-off arms; stock three-worktree cycling never parks.
+// Compare confirmed cold-parked reveal with warm retention and parking-off arms; cold cycles leave the target through a spacer worktree, since the last-hidden worktree never parks.
 // Shorten delay with ORCA_E2E_TERMINAL_PARKING_DELAY_MS and confirm parking before measurement.
 // Report switch→activation, bound PTY, and two-rAF settle (frame proxy, not pixel proof).
 
@@ -37,6 +37,8 @@ const scenarioTimeoutMs = 300_000
 const PARK_DELAY_MS = 1_500
 const WARM_REVEAL_AFTER_MS = 300
 const COLD_PARK_CONFIRM_TIMEOUT_MS = 15_000
+// Neighbor prewarm settles 500 ms after a switch.
+const NEIGHBOR_PREWARM_SETTLE_MS = 1_000
 
 function parseArgs() {
   const args = { label: 'run', cycles: 8, scrollbackLines: 0, reportPath: null, keep: false }
@@ -91,7 +93,7 @@ function createLocalRepoFixture() {
   git(repoPath, 'add', '.')
   git(repoPath, 'commit', '-m', 'init', '--no-gpg-sign')
   const worktreePaths = []
-  for (const name of ['wt-one', 'wt-two']) {
+  for (const name of ['wt-one', 'wt-two', 'wt-three', 'wt-four']) {
     const worktreePath = path.join(baseDir, name)
     git(repoPath, 'worktree', 'add', worktreePath, '-b', name)
     worktreePaths.push(worktreePath)
@@ -338,6 +340,7 @@ async function debugSnapshot(page, tabId, worktreeId) {
         handlePresent: typeof window.__terminalParkingDebug?.parkedTabIds === 'function',
         parkDelayMs: window.__terminalParkingDebug?.parkDelayMs ?? null,
         parkedHandleIds: window.__terminalParkingDebug?.parkedTabIds?.() ?? null,
+        worktreeVerdicts: window.__terminalParkingDebug?.worktreeVerdicts?.() ?? null,
         managerPresent: Boolean(window.__paneManagers?.has(id)),
         managerKeys: window.__paneManagers ? Array.from(window.__paneManagers.keys()) : null,
         ptyId: tab?.ptyId ?? null,
@@ -351,14 +354,45 @@ async function debugSnapshot(page, tabId, worktreeId) {
   )
 }
 
+// The sidebar order wraps, so the primary's neighbors are the rows just before and after it.
+async function pickColdTarget(page, worktrees, primaryId) {
+  await sleep(NEIGHBOR_PREWARM_SETTLE_MS)
+  const order = await page.evaluate(() => [
+    ...new Set(
+      [...document.querySelectorAll('[data-worktree-id]')].map((row) => row.dataset.worktreeId)
+    )
+  ])
+  const index = order.indexOf(primaryId)
+  const neighbors =
+    index === -1
+      ? new Set()
+      : new Set([
+          order[(index - 1 + order.length) % order.length],
+          order[(index + 1) % order.length]
+        ])
+  const others = worktrees.filter((w) => w.id !== primaryId)
+  const far = others.find((w) => !neighbors.has(w.id))
+  const target = far ?? others[0]
+  if (!far) {
+    console.warn(
+      '[cold-park] every worktree is a sidebar neighbor of the primary; cold cycles may not park'
+    )
+  }
+  const spacer = others.find((w) => w.id !== target.id)
+  return { target: { ...target, isNeighbor: !far }, spacer }
+}
+
 // Confirm parking before timing the cold reveal.
-async function runColdCycle(page, primaryId, targetId, wantDebug, scrollbackLines) {
+async function runColdCycle(page, primaryId, targetId, spacerId, wantDebug, scrollbackLines) {
   await activateWorktreeTerminal(page, targetId)
   await waitForBoundTerminal(page, targetId)
   if (scrollbackLines > 0) {
     await primeScrollback(page, targetId, scrollbackLines)
   }
   const targetTabId = await activeTabIdFor(page, targetId)
+  // Why: parking never takes the last-hidden worktree, so pass through a spacer before going back.
+  await activateWorktreeTerminal(page, spacerId)
+  await waitForBoundTerminal(page, spacerId)
   await activateWorktreeTerminal(page, primaryId)
   const parked = await pollUntil(
     `cold-park ${targetTabId}`,
@@ -370,7 +404,8 @@ async function runColdCycle(page, primaryId, targetId, wantDebug, scrollbackLine
     () => true,
     () => false
   )
-  const diag = wantDebug ? await debugSnapshot(page, targetTabId, targetId) : null
+  // An unparked sample records why, so a regression in parking explains itself in the report.
+  const diag = wantDebug || !parked ? await debugSnapshot(page, targetTabId, targetId) : null
   const timings = await timeReveal(page, targetId)
   return { ...timings, parkedConfirmed: parked, diag }
 }
@@ -453,7 +488,7 @@ async function main() {
     const setup = await setupWorkspaces(page, fixture)
     let worktrees = setup.worktrees
     // Poll registration because external-worktree discovery may lag setup evaluate.
-    if (worktrees.length < 2) {
+    if (worktrees.length < 5) {
       // Refetch each poll so a missed initial scan can discover imported paths.
       worktrees = await pollUntil(
         'worktrees registered',
@@ -472,18 +507,22 @@ async function main() {
               isMainWorktree: w.isMainWorktree
             }))
           }, setup.repoId),
-        (list) => Array.isArray(list) && list.length >= 2,
+        (list) => Array.isArray(list) && list.length >= 5,
         30_000,
         500
       )
     }
-    if (worktrees.length < 2) {
-      throw new Error(`Expected >=2 worktrees, got ${worktrees.length}`)
+    if (worktrees.length < 5) {
+      throw new Error(`Expected >=5 worktrees, got ${worktrees.length}`)
     }
     const primary = worktrees.find((w) => w.isMainWorktree) ?? worktrees[0]
-    const target = worktrees.find((w) => w.id !== primary.id)
     await activateWorktreeTerminal(page, primary.id)
     await waitForBoundTerminal(page, primary.id)
+    // Why: the sidebar keeps the active workspace's keyboard neighbors warm, and a warm worktree never
+    // parks, so the cold target must not be one step up or down from the primary.
+    // The warm arm reuses this first pick; cold cycles re-pick below.
+    const { target } = await pickColdTarget(page, worktrees, primary.id)
+    report.coldTargetIsNeighbor = target.isNeighbor
 
     // Poll debug registration through first pane mount rather than read once.
     const debugReady = await pollUntil(
@@ -509,14 +548,34 @@ async function main() {
           scenarioTimeoutMs
         )
       )
+      // A recency-sorted sidebar reorders as cycles run, so re-pick a non-neighbor target each time.
+      await activateWorktreeTerminal(page, primary.id)
+      const pick = await pickColdTarget(page, worktrees, primary.id)
+      if (pick.target.isNeighbor) {
+        report.coldTargetIsNeighbor = true
+      }
       const coldResult = await runWithTimeout(
         `cold cycle ${i}`,
-        () => runColdCycle(page, primary.id, target.id, i === 0, args.scrollbackLines),
+        () =>
+          runColdCycle(
+            page,
+            primary.id,
+            pick.target.id,
+            pick.spacer.id,
+            i === 0,
+            args.scrollbackLines
+          ),
         scenarioTimeoutMs
       )
       if (i === 0 && coldResult.diag) {
         report.firstColdDiag = coldResult.diag
         console.log(`[cold-park] first-cold diag: ${JSON.stringify(coldResult.diag)}`)
+      }
+      if (!coldResult.parkedConfirmed && coldResult.diag) {
+        report.unparkedColdDiags = [
+          ...(report.unparkedColdDiags ?? []),
+          { cycle: i, ...coldResult.diag }
+        ]
       }
       cold.push(coldResult)
     }
