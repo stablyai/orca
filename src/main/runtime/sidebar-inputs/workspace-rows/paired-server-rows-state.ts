@@ -49,3 +49,39 @@ export function newPairedServerEntry(
     refreshAgain: false
   }
 }
+
+export function refreshInContactPairedServers(
+  servers: ReadonlyMap<string, ServerEntry>,
+  hasDemand: () => boolean,
+  refresh: (environmentId: string) => void
+): void {
+  if (!hasDemand()) {
+    return
+  }
+  for (const entry of servers.values()) {
+    if (entry.inContact) {
+      refresh(entry.environmentId)
+    }
+  }
+}
+
+export function syncPairedServerFallbackTimer(
+  current: ReturnType<typeof setInterval> | null,
+  attached: boolean,
+  servers: ReadonlyMap<string, ServerEntry>,
+  startTimer: () => ReturnType<typeof setInterval>
+): ReturnType<typeof setInterval> | null {
+  const active = attached && [...servers.values()].some((entry) => entry.inContact)
+  if (!active) {
+    if (current) {
+      clearInterval(current)
+    }
+    return null
+  }
+  if (current) {
+    return current
+  }
+  const timer = startTimer()
+  timer.unref?.()
+  return timer
+}

@@ -70,6 +70,15 @@ export function watchRuntimeEnvironmentPreference(
   }
 }
 
+type SharedRegistryWatch = {
+  watch: ReturnType<typeof watchFileAcrossReplacement>
+  sweep: ReturnType<typeof setInterval>
+  listeners: Set<() => void>
+  deferredInitialBind: boolean
+}
+
+const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
+
 /** Calls `onChanged` after any write to the saved-server registry, in-app or by the CLI. */
 export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
@@ -77,17 +86,46 @@ export function watchRuntimeEnvironmentRegistry(
   owner: string,
   options?: { deferInitialBind?: boolean }
 ): () => void {
-  // Watch the file: macOS directory watches recursively stream Orca's own userData writes.
-  const registryWatch = watchFileAcrossReplacement(
-    getEnvironmentStorePath(userDataPath),
-    onChanged,
-    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
-    options
-  )
-  const sweep = setInterval(() => void registryWatch.refresh(), REGISTRY_REBIND_SWEEP_MS)
-  sweep.unref?.()
+  const storePath = getEnvironmentStorePath(userDataPath)
+  let shared = sharedRegistryWatches.get(storePath)
+  if (!shared) {
+    const listeners = new Set<() => void>()
+    // Watch the file once per userDataPath so multiple subscribers share one fs.watch + 30s sweep.
+    const watch = watchFileAcrossReplacement(
+      storePath,
+      () => {
+        for (const listener of listeners) {
+          listener()
+        }
+      },
+      (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+      options
+    )
+    const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
+    sweep.unref?.()
+    shared = {
+      watch,
+      sweep,
+      listeners,
+      deferredInitialBind: options?.deferInitialBind === true
+    }
+    sharedRegistryWatches.set(storePath, shared)
+  } else if (shared.deferredInitialBind && options?.deferInitialBind !== true) {
+    shared.deferredInitialBind = false
+    void shared.watch.refresh()
+  }
+  shared.listeners.add(onChanged)
+  let closed = false
   return () => {
-    clearInterval(sweep)
-    void registryWatch.close()
+    if (closed) {
+      return
+    }
+    closed = true
+    shared.listeners.delete(onChanged)
+    if (shared.listeners.size === 0 && sharedRegistryWatches.get(storePath) === shared) {
+      sharedRegistryWatches.delete(storePath)
+      clearInterval(shared.sweep)
+      void shared.watch.close()
+    }
   }
 }

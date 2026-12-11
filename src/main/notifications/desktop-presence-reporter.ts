@@ -4,7 +4,9 @@ import {
 } from '../../shared/app-lifecycle/presence/desktop-client-presence'
 import { getRuntimeEnvironmentStatusSnapshots } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import {
+  hasSharedControlAnswerSources,
   listReadySharedControlSockets,
+  onSharedControlAnswerSourcesChanged,
   type ReadySharedControlSocket
 } from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
 
@@ -94,14 +96,45 @@ export function startDesktopPresenceReporter(
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const timer = setInterval(reporter.tick, SAMPLE_INTERVAL_MS)
-  timer.unref?.()
+  let timer: ReturnType<typeof setInterval> | null = null
+  const armTimer = (): void => {
+    if (timer) {
+      return
+    }
+    timer = setInterval(reporter.tick, SAMPLE_INTERVAL_MS)
+    timer.unref?.()
+  }
+  const clearTimer = (): void => {
+    if (!timer) {
+      return
+    }
+    clearInterval(timer)
+    timer = null
+  }
+  // Only poll every 5s when at least one remote shared-control socket exists.
+  const gateOnSharedSources = deps.listTargets === listCapableSharedControlSockets
+  let unsubscribeSources: (() => void) | null = null
+  if (!gateOnSharedSources || hasSharedControlAnswerSources()) {
+    armTimer()
+  }
+  if (gateOnSharedSources) {
+    unsubscribeSources = onSharedControlAnswerSourcesChanged((hasSources) => {
+      if (hasSources) {
+        armTimer()
+        reporter.tick()
+      } else {
+        clearTimer()
+        reporter.tick()
+      }
+    })
+  }
   const unsubscribe = deps.subscribePowerEvents({
     away: () => reporter.setForcedAway(true),
     back: () => reporter.setForcedAway(false)
   })
   return () => {
-    clearInterval(timer)
+    clearTimer()
+    unsubscribeSources?.()
     unsubscribe()
   }
 }

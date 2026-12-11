@@ -1,5 +1,10 @@
 import { observeEnvironmentStoreReads } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
-import { newPairedServerEntry, type ServerEntry } from './paired-server-rows-state'
+import {
+  newPairedServerEntry,
+  refreshInContactPairedServers,
+  syncPairedServerFallbackTimer,
+  type ServerEntry
+} from './paired-server-rows-state'
 import { pairedServerRowsSnapshot } from './paired-server-rows-snapshot'
 import { watchPairedServerRows } from './paired-server-rows-watch'
 import { ProducerRevision } from '../producer-revision'
@@ -35,6 +40,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private refreshListing: Promise<void> | null = null
   private listingDirty = false
   private displayedHosts = ''
+  private fallbackTimer: ReturnType<typeof setInterval> | null = null
   readonly revision = new ProducerRevision()
 
   constructor(
@@ -71,6 +77,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
         entry.inContact = false
         entry.contactGeneration++
         this.unconfirm(entry)
+        this.syncFallbackTimer()
       }
       changed()
     })
@@ -82,20 +89,11 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       if (entry) {
         this.sourceGeneration++
         this.retire(entry)
+        this.syncFallbackTimer()
       }
       changed()
     })
     const stopCatalog = hosts.onCatalogChanged?.(changed)
-    const fallback = setInterval(() => {
-      if (this.options.hasDemand()) {
-        for (const entry of this.servers.values()) {
-          if (entry.inContact) {
-            void this.refresh(entry.environmentId)
-          }
-        }
-      }
-    }, FALLBACK_REFRESH_MS)
-    fallback.unref?.()
     const detach = (): void => {
       if (this.attachment !== attachment) {
         return
@@ -104,7 +102,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       this.hosts = null
       this.detachHosts = null
       this.sourceGeneration++
-      clearInterval(fallback)
+      this.syncFallbackTimer()
       stopStatus()
       stopRetired()
       stopCatalog?.()
@@ -231,7 +229,25 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
         entry.watch = null
       }
     }
+    this.syncFallbackTimer()
   }
+
+  private syncFallbackTimer(): void {
+    const start = () => setInterval(this.onFallbackTick, FALLBACK_REFRESH_MS)
+    this.fallbackTimer = syncPairedServerFallbackTimer(
+      this.fallbackTimer,
+      this.attachment !== null,
+      this.servers,
+      start
+    )
+  }
+
+  private onFallbackTick = (): void =>
+    refreshInContactPairedServers(
+      this.servers,
+      this.options.hasDemand,
+      (id) => void this.refresh(id)
+    )
 
   /** Fetches now, or joins the fetch in flight. */
   refresh(environmentId: string): Promise<void> {
@@ -239,35 +255,29 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     if (!entry || !this.hosts) {
       return Promise.resolve()
     }
-    if (!entry.refreshing) {
-      const refreshing = this.fetchUntilCurrent(this.hosts, entry).finally(() => {
-        entry.refreshing = null
-      })
-      entry.refreshing = refreshing
-    }
+    entry.refreshing ??= this.fetchUntilCurrent(this.hosts, entry).finally(() => {
+      entry.refreshing = null
+    })
     return entry.refreshing
   }
 
   /** The server's raw rows as last fetched under this pairing; null when none were. */
-  rows(environmentId: string, fence: string): readonly MobileRelayServerWorktreeRow[] | null {
-    const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rows : null
-  }
+  rows = (id: string, fence: string): readonly MobileRelayServerWorktreeRow[] | null =>
+    this.servers.get(id)?.fence === fence ? this.servers.get(id)!.rows : null
 
-  sentAt(environmentId: string, fence: string): number | null {
-    const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rowsSentAt : null
-  }
+  sentAt = (id: string, fence: string): number | null =>
+    this.servers.get(id)?.fence === fence ? this.servers.get(id)!.rowsSentAt : null
 
   private snapshotFromListing(listing: MobileDesktopRelayListing | null): PairedServerRowsSnapshot {
-    return listing
-      ? pairedServerRowsSnapshot(
-          listing,
-          this.servers.values(),
-          this.revision.value,
-          this.options.hostLabelOverrides()
-        )
-      : { revision: this.revision.value, servers: [] }
+    if (!listing) {
+      return { revision: this.revision.value, servers: [] }
+    }
+    return pairedServerRowsSnapshot(
+      listing,
+      this.servers.values(),
+      this.revision.value,
+      this.options.hostLabelOverrides()
+    )
   }
 
   /** Each server's catalog as last fetched, kept like its rows while it is out of contact. */
