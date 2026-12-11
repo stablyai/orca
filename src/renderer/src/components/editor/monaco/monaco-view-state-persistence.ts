@@ -27,16 +27,9 @@ export function installMonacoViewStateTracking(params: MonacoViewStateTrackingPa
   cursorPositionSub: { dispose: () => void }
   scrollStateSub: { dispose: () => void }
 } {
-  const { editorInstance, fileIdRef, viewStateKey, scrollThrottleTimerRef, setEditorCursorLine } =
-    params
-
-  const pos = editorInstance.getPosition()
-  if (pos) {
-    setEditorCursorLine(fileIdRef.current, pos.lineNumber)
-  }
-  const cursorPositionSub = editorInstance.onDidChangeCursorPosition((e) => {
-    setEditorCursorLine(fileIdRef.current, e.position.lineNumber)
-  })
+  const { editorInstance, viewStateKey, scrollThrottleTimerRef } = params
+  // Why: editorCursorLine has no readers; writing to the global Zustand store on every cursor move woke every subscriber.
+  const cursorPositionSub = { dispose: () => {} }
 
   // Why: only the resting scroll position matters, so trailing-throttle writes (~150ms) instead of writing every 60fps frame.
   const scrollStateSub = editorInstance.onDidScrollChange((e) => {
