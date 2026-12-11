@@ -112,7 +112,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     | undefined
   > {
     const settings = this.store?.getSettings()
-    const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
+    const { fromAccountId, movesHost, crossesOrganization } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
     // No choice sent means the CLI or a phone, where no one can answer Ask; a window restarts for those too.
@@ -155,6 +155,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         running !== true ||
         !pane.session ||
         !folder ||
+        crossesOrganization(folder) ||
         (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle)) ||
         (holders.get(pane.session.id) ?? 0) > 1 ||
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
