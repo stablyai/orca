@@ -116,7 +116,9 @@ const annotatedBlockComponents = {
       'blockquote',
       node as MarkdownPreviewPositionNode,
       calloutKind ? (
-        <MarkdownGitHubCallout kind={calloutKind}>{children}</MarkdownGitHubCallout>
+        <MarkdownGitHubCallout dir={props.dir} kind={calloutKind}>
+          {children}
+        </MarkdownGitHubCallout>
       ) : (
         <blockquote {...props}>{children}</blockquote>
       )
