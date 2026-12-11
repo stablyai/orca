@@ -105,6 +105,21 @@ describe('Telegram files for the turn', () => {
     expect(Uint8Array.from(readFileSync(paths[0]!))).toEqual(PNG)
   })
 
+  it('saves an ordinary Telegram video and includes its file path in the request', async () => {
+    const { fake, dir, receive } = await setup()
+    const bytes = Uint8Array.from([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70])
+    fake.addDownloadableFile(TOKEN, 'test-video', 'videos/file_4.mp4', bytes)
+    const text = await receive({
+      message_id: 12,
+      date: 1_700_000_000,
+      chat: { id: 5001, type: 'private' },
+      video: { file_id: 'test-video', file_unique_id: 'v4' }
+    })
+    const savedPath = join(dir, 'saved-video-12.mp4')
+    expect(text).toBe(`[file: video-12.mp4 (video/mp4, 8 bytes), saved at ${savedPath}]`)
+    expect(Uint8Array.from(readFileSync(savedPath))).toEqual(bytes)
+  })
+
   it('keeps a file whose name has a line break on one line, so the turn still gets it', async () => {
     const { fake, receive, turnImages } = await setup()
     fake.addDownloadableFile(TOKEN, 'BQAD-img_3', 'documents/file_3.png', PNG)
