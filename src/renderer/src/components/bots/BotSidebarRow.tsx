@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { Pin } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
@@ -15,7 +17,7 @@ import {
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
-import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import { BotSidebarRowMenuContent, type BotSidebarRowPin } from './BotRowContextMenu'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
@@ -54,7 +56,9 @@ export type BotSidebarRowProps = {
   trailing?: React.ReactNode
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
-  /** Rename and Mark Read/Unread lead the menu; these follow. */
+  /** Pin or Unpin after Rename, and the pin mark by the name while pinned. */
+  pin?: BotSidebarRowPin
+  /** Rename, Pin and Mark Read/Unread lead the menu; these follow. */
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
 }
@@ -110,6 +114,7 @@ export function BotSidebarRow({
   line,
   trailing = null,
   hoverDetails,
+  pin,
   menuItems,
   menuFooter
 }: BotSidebarRowProps): React.JSX.Element {
@@ -204,6 +209,7 @@ export function BotSidebarRow({
                       }}
                     />
                     {nameMark}
+                    {pin?.pinned ? <BotRowPinnedMark /> : null}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     {age ? (
                       <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
@@ -236,10 +242,27 @@ export function BotSidebarRow({
         isUnread={isUnread}
         actionsDisabled={actionsDisabled}
         onRename={() => setRenameRequested(true)}
+        pin={pin}
         menuItems={menuItems}
         menuFooter={menuFooter}
       />
     </ContextMenu>
+  )
+}
+
+/** By the name, as the muted bell is. */
+function BotRowPinnedMark(): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('bots.row.pinned', 'Pinned')
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/70"
+    >
+      <Pin className="size-3" aria-hidden="true" />
+    </span>
   )
 }
 

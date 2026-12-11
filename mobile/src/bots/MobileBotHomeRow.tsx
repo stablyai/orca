@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
+import { useMobileBotRowPin } from './use-mobile-bot-row-pin'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
-  mobileBotGroupLine,
   mobileBotRowLimitText,
   mobileBotRowLine,
   mobileBotRowLineText,
@@ -16,7 +16,6 @@ import { useMobileBotUsageLimitStop } from './use-mobile-bot-usage-limit-stop'
 import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
@@ -24,15 +23,12 @@ import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
 import {
   MobileBotNeedsYouCount,
   MobileBotRowAvatar,
-  MobileBotRowStatus,
   MobileBotUpNextCount
 } from './MobileBotRowBadges'
-import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 /** The bot's home opens through the same workspace control as every other row. */
@@ -117,6 +113,7 @@ export function MobileBotHomeRow({
         />
       }
       title={item.displayName}
+      pinned={bot.pinned === true}
       unread={item.unread}
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
@@ -179,69 +176,6 @@ export function MobileBotHomeRow({
   )
 }
 
-/** A group in the Bots list: its members' faces, then the room's newest post. */
-export function MobileBotGroupRow({
-  item,
-  facts,
-  isReadOnly,
-  divider = false,
-  onPress,
-  onLongPress
-}: {
-  item: Worktree
-  facts: MobileBotGroupRowFacts
-  isReadOnly: boolean
-  divider?: boolean
-  onPress: () => void
-  onLongPress?: () => void
-}) {
-  const t = useMobileTranslation()
-  const now = useSharedNow(30_000)
-  const line = mobileBotGroupLine(
-    facts.group,
-    facts.members.length + (facts.group.remoteMembers?.length ?? 0),
-    t
-  )
-  const down = facts.host?.word !== undefined
-  return (
-    <MobileBotRowView
-      avatar={
-        <>
-          <MobileBotFaceStack faces={facts.members} />
-          <MobileBotRowStatus dot={down ? null : facts.dot} />
-        </>
-      }
-      title={item.displayName}
-      unread={item.unread}
-      preview={down ? '' : line.text}
-      accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
-      previewLeading={
-        facts.host ? (
-          <HostContextPill
-            hostId={facts.host.id}
-            label={facts.host.label}
-            healthLabel={facts.host.word}
-          />
-        ) : null
-      }
-      age={down || line.at === null ? null : formatTimeAgo(line.at, now, t)}
-      active={item.isActive}
-      dimmed={down}
-      divider={divider}
-      disabled={isReadOnly}
-      onPress={onPress}
-      onLongPress={
-        onLongPress
-          ? () => {
-              triggerMediumImpact()
-              onLongPress()
-            }
-          : undefined
-      }
-    />
-  )
-}
-
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
@@ -260,7 +194,8 @@ export function MobileBotRowView({
   onPress,
   onLongPress,
   titleTrailing = null,
-  titleMark = null,
+  titleMark: givenTitleMark = null,
+  pinned = false,
   accessibilityAction
 }: {
   avatar: React.ReactNode
@@ -287,6 +222,8 @@ export function MobileBotRowView({
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
+  /** Pinned atop the Bots list: a pin by the title, as the desktop's mark, and said in its label. */
+  pinned?: boolean
   /** A control inside the row offered as a screen reader action on the row itself. */
   accessibilityAction?: { label: string; run: () => void; expanded: boolean }
 }) {
@@ -294,6 +231,7 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const { titleMark, spokenTitle } = useMobileBotRowPin(pinned, title, givenTitleMark)
   return (
     <Pressable
       onPress={onPress}
@@ -317,7 +255,7 @@ export function MobileBotRowView({
       }
       accessibilityRole="button"
       accessibilityLabel={[
-        title,
+        spokenTitle,
         accessibilityContext,
         preview,
         unread ? t('bots.chats.unread', 'Unread') : ''

@@ -16,12 +16,15 @@ import {
   listBotGroups,
   listLegacyBotGroups,
   putBotGroup,
-  setBotGroupLatest,
-  setBotGroupSidebarOrder,
-  type BotGroupLatestOrder,
   type BotGroupStoreDbMethods,
   type PendingGroupTurn
 } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
+import {
+  setBotGroupLatest,
+  setBotGroupPinnedAt,
+  setBotGroupSidebarOrder,
+  type BotGroupLatestOrder
+} from '../runtime/orchestration/db/bot-groups/bot-group-sidebar-db'
 import {
   appendBotGroupMessage,
   bindBotGroupWorker,
@@ -59,6 +62,7 @@ type BotGroupStoreBackendKeys =
   | 'listBotGroups'
   | 'listBotGroupListing'
   | 'setBotGroupSidebarOrder'
+  | 'setBotGroupPinnedAt'
   | 'setBotGroupLatest'
   | 'storedBotGroupReplyOrder'
   | 'reserveBotGroupReplyIntent'
@@ -105,6 +109,7 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
     listBotGroupListing: () => listBotGroupListing.call(conn),
     setBotGroupSidebarOrder: (groupId, sidebarOrder) =>
       setBotGroupSidebarOrder.call(conn, groupId, sidebarOrder),
+    setBotGroupPinnedAt: (groupId, pinnedAt) => setBotGroupPinnedAt.call(conn, groupId, pinnedAt),
     setBotGroupLatest: (groupId, latest, order) =>
       setBotGroupLatest.call(conn, groupId, latest, order),
     storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
@@ -173,6 +178,11 @@ export class BotGroupStore {
   // Kept beside the record, so a membership edit that writes the record back keeps them.
   setSidebarOrder(groupId: string, sidebarOrder: number): void {
     this.backend.setBotGroupSidebarOrder(groupId, sidebarOrder)
+  }
+
+  /** null unpins it; kept beside the record as its place is. */
+  setPinnedAt(groupId: string, pinnedAt: number | null): void {
+    this.backend.setBotGroupPinnedAt(groupId, pinnedAt)
   }
 
   /** A reply's place among replies, taken when its turn ends: strictly increasing, and at least

@@ -13,6 +13,7 @@ import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import type { HostScreenController } from './use-host-screen-controller'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
+import { useMobileBotRowActions } from '../bots/use-mobile-bot-row-actions'
 import { useThemedStyles } from '../theme/themed-styles'
 
 // As long as the app's other transient toasts stay up.
@@ -82,6 +83,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   )
   const collapsingTitle = useCollapsingTitle(scrollTo)
   const botGroupEditor = useMobileBotGroupEditor(controller)
+  const botRowActions = useMobileBotRowActions(controller)
   if (controller.state.error) {
     return (
       <View style={styles.container}>
@@ -103,6 +105,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         hidden={controller.hidden}
         controller={controller}
         botGroupEditor={botGroupEditor}
+        botRowActions={botRowActions}
         bottomBarHeight={bottomBarHeight}
         pageTitle={{
           element: (
@@ -119,6 +122,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
       <HostScreenOverlays controller={controller} />
       {botGroupEditor.sheets}
+      {botRowActions.sheet}
     </View>
   )
 }

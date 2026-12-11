@@ -55,7 +55,11 @@ it("ranks groups in Agent Activity by their home's unread and their room's turns
       new Map()
     )
   )
-  expect(result.current.map(({ id }) => id)).toEqual(['local:unread', 'local:idle', 'local:room'])
+  expect(result.current.entries.map(({ id }) => id)).toEqual([
+    'local:unread',
+    'local:idle',
+    'local:room'
+  ])
 
   act(() => {
     useAppStore
@@ -66,5 +70,9 @@ it("ranks groups in Agent Activity by their home's unread and their room's turns
         'Claude'
       )
   })
-  expect(result.current.map(({ id }) => id)).toEqual(['local:unread', 'local:room', 'local:idle'])
+  expect(result.current.entries.map(({ id }) => id)).toEqual([
+    'local:unread',
+    'local:room',
+    'local:idle'
+  ])
 })
