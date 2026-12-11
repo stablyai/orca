@@ -254,8 +254,8 @@ export class TelegramBotApiClient {
     return this.transport.callJson('getFile', { file_id: fileId }, signal)
   }
 
-  downloadFile(filePath: string, signal?: AbortSignal): Promise<Uint8Array> {
-    return this.transport.downloadFile(filePath, signal)
+  downloadFile(filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> {
+    return this.transport.downloadFile(filePath, signal, maxBytes)
   }
 
   getChatAdministrators(

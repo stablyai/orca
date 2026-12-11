@@ -82,7 +82,8 @@ export class AcpStructuredTurns {
       notifyIdle: () => this.notifyIdle()
     })
     if (deps.dialect?.promptSteers) {
-      deps.lane.translator.beforeUpdate = (update) => this.flight.observeUpdate(update)
+      deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update)
+      deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
     if (deps.steeringSessionId !== undefined) {
       deps.lane.onTurnOpened(() => {

@@ -17,7 +17,7 @@ export function formatServeServiceInstall(result: Record<string, unknown>): stri
     )
   }
   lines.push(
-    'Pairing is off in the service; pair clients with `orca serve` in a terminal or from the desktop app.'
+    'The service prints no pairing link. While it runs, pair a client with `orca pair`, or a phone with `orca pair --mobile`.'
   )
   return lines.join('\n')
 }

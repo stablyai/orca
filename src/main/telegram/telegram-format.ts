@@ -1,4 +1,5 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
+import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
@@ -17,13 +18,13 @@ function escapeAttr(url: string): string {
 
 function formatInlineMarkdown(raw: string): string {
   const codePlaceholders: string[] = []
-  let text = raw.replace(/`([^`\n]+)`/g, (_m, code: string) => {
+  let text = replaceInlineCodeSpans(raw, (code) => {
     const idx = codePlaceholders.length
     codePlaceholders.push(`<code>${escapeTelegramHtml(code)}</code>`)
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => {
+  text = text.replace(/\[([^\]]+)\]\(([^)\s\uE000]+)\)/g, (_m, label: string, url: string) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
       return `${label} (${url})`
     }
@@ -96,24 +97,15 @@ export function markdownToTelegramHtml(markdown: string): string {
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    const fence = /^```([a-zA-Z0-9_+-]*)(?:\s.*)?$/.exec(line.trim())
-    if (fence) {
-      const lang = fence[1] ?? ''
-      const codeLines: string[] = []
-      i += 1
-      while (i < lines.length && !/^```+$/.test((lines[i] ?? '').trim())) {
-        codeLines.push(lines[i] ?? '')
-        i += 1
-      }
-      if (i < lines.length) {
-        i += 1
-      }
-      const body = escapeTelegramHtml(codeLines.join('\n'))
+    const codeBlock = readFencedCodeBlock(lines, i)
+    if (codeBlock) {
+      const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))
       blocks.push(
-        lang
-          ? `<pre><code class="language-${escapeAttr(lang)}">${body}</code></pre>`
+        codeBlock.lang
+          ? `<pre><code class="language-${escapeAttr(codeBlock.lang)}">${body}</code></pre>`
           : `<pre><code>${body}</code></pre>`
       )
+      i = codeBlock.nextLine
       continue
     }
     if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {

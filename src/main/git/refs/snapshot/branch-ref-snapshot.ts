@@ -10,7 +10,10 @@ import { BranchRefSnapshotStore, BranchSnapshotIdentityChanged } from './branch-
 import { subscribeGitRefChanges } from '../git-ref-change-signal'
 import { readTranslatedWorktreeGraph } from '../../worktrees/catalog/worktree-list-reader'
 import { withRepositoryGitCause } from '../../repository-git-cause'
-import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  WslDistroStoppedError,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { withWslStopTripwire } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 
@@ -98,14 +101,16 @@ export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptio
           return ''
         })
     ])
-    if (refsRead.status === 'rejected') {
-      throw refsRead.reason
-    }
-    if (worktreesRead.status === 'rejected') {
-      throw worktreesRead.reason
-    }
-    if (headRead.status === 'rejected') {
-      throw headRead.reason
+    if (
+      refsRead.status === 'rejected' ||
+      worktreesRead.status === 'rejected' ||
+      headRead.status === 'rejected'
+    ) {
+      // A stop explains the other failures (Git exiting 1 as WSL goes down), so it wins.
+      const reasons = [refsRead, worktreesRead, headRead].flatMap((read) =>
+        read.status === 'rejected' ? [read.reason] : []
+      )
+      throw reasons.find((reason) => reason instanceof WslDistroStoppedError) ?? reasons[0]
     }
     const [refs, worktrees, head] = [refsRead.value, worktreesRead.value, headRead.value]
     const currentRef = /^ref: (refs\/heads\/[^\r\n]+)/.exec(head)?.[1]

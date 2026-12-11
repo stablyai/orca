@@ -36,8 +36,18 @@ function wholeLogin(login: Buffer | null): Buffer | null | 'unreadable' {
 async function sweepTemps(folder: string): Promise<void> {
   const names = await readdir(folder).catch(() => [])
   await Promise.all(
-    names.filter((name) => TEMP.test(name)).map((name) => rm(join(folder, name), { force: true }))
+    names
+      .filter((name) => TEMP.test(name))
+      .map((name) => rm(join(folder, name), { force: true, maxRetries: 3 }))
   )
+}
+
+/** Removes any copied agy login file and its staging temps from an app-data folder. */
+export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void> {
+  await Promise.all([
+    rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
+    sweepTemps(folder)
+  ])
 }
 
 /** Keeps an Orca home holding a private copy of agy's own login file for a Google method, and none
