@@ -14,11 +14,14 @@ const QUESTION_MAX_CHARS = 200
 
 type Question = AgentJournalRenderItem & { body: AgentJournalQuestionItem }
 
-/** Codex journals a request as one row per question (`codex-prompt:<thread>:<promptKey>:<q>`). */
+/** Codex journals a request as one row per question (`codex-prompt:<thread>:<promptKey>:<q>`). An
+ *  MCP form is one row whose key (`mcp-elicitation:<fence>:<request>`) has colons of its own. */
 function askKey(itemId: string): string {
   const identity = parseAgentJournalItemKey(itemId)
-  const id = identity?.provider === 'orca' ? identity.clientMessageId : ''
-  return id.startsWith('codex-prompt:') ? id.split(':').slice(0, 3).join(':') : itemId
+  const parts = identity?.provider === 'orca' ? identity.clientMessageId.split(':') : []
+  return parts[0] === 'codex-prompt' && parts[2] !== 'mcp-elicitation'
+    ? parts.slice(0, 3).join(':')
+    : itemId
 }
 
 /** Plain `answered` claims no delivery: Orca records only a failed handoff, as `<item>#delivery`.

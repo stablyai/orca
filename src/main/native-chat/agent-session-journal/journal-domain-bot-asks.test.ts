@@ -116,6 +116,18 @@ describe('bot asks', () => {
     ])
   })
 
+  it('keeps each MCP form its own ask', async () => {
+    expect(
+      await asksOf([
+        ask('codex-prompt:t:mcp-elicitation:relay:r:101', 'Token?', resolved),
+        ask('codex-prompt:t:mcp-elicitation:relay:r:102', 'Scope?', cancelled('dismissed'))
+      ])
+    ).toEqual([
+      ['Scope?', 'cancelled:dismissed'],
+      ['Token?', 'answered']
+    ])
+  })
+
   it('stops at the limit, counting a Codex request once', async () => {
     expect(
       await asksOf(

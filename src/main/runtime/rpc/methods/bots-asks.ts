@@ -19,6 +19,7 @@ import {
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
+import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalSqlReaderPool } from '../../../native-chat/agent-session-journal/journal-sql-reader-pool'
 
 const BOT_ASKS_LIMIT = 20
@@ -27,7 +28,9 @@ const BOT_ASKS_LIMIT = 20
  *  without opening it; a chat not yet converted to SQL has no readable asks. */
 export async function readBotAsks(
   store: AgentSessionRecordReader,
-  readers: Pick<JournalSqlReaderPool, 'point'>,
+  journal: Pick<JournalSqlDatabase, 'sessionEpoch'> & {
+    readers: Pick<JournalSqlReaderPool, 'point'>
+  },
   backgroundRuns: BotBackgroundRuns,
   bot: Pick<Bot, 'folderWorkspaceId'>
 ): Promise<BotAskRow[]> {
@@ -42,11 +45,11 @@ export async function readBotAsks(
   )
   const asks = await Promise.all(
     sessions.map(async (sessionId) =>
-      (
-        await journalSqlReads(readers, sessionId)
-          .botAsks(BOT_ASKS_LIMIT)
-          .catch(() => [])
-      ).map((ask) => ({ ...ask, chatId: root(sessionId) }))
+      (await journal.sessionEpoch(sessionId)) === null
+        ? []
+        : (await journalSqlReads(journal.readers, sessionId).botAsks(BOT_ASKS_LIMIT)).map(
+            (ask) => ({ ...ask, chatId: root(sessionId) })
+          )
     )
   )
   return asks
@@ -72,7 +75,7 @@ export const BOT_ASKS_METHOD = defineMethod({
       bot: bot.name,
       asks: await readBotAsks(
         conversationRecordReader(host.deps.store),
-        host.deps.journalDatabase.readers,
+        host.deps.journalDatabase,
         runtime.lookAround,
         bot
       )

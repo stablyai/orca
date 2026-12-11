@@ -16,6 +16,8 @@ const CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000a1')
 const SIDE_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000a2')
 const LOOK = testOrcaSessionId('00000000-0000-4000-8000-0000000000a3')
 const OTHER_BOT_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000b1')
+// A legacy chat not yet converted to SQL has no epoch, so nothing of it is readable.
+const UNCONVERTED = testOrcaSessionId('00000000-0000-4000-8000-0000000000a4')
 
 const resolved: AgentJournalResolution = {
   state: 'resolved',
@@ -54,21 +56,25 @@ function journal(asks: readonly { sessionId: string; question: string; at: numbe
     }
   })
   return {
-    point: async (request: Parameters<typeof readJournalSqlPoint>[1]) =>
-      readJournalSqlPoint(db, request)
+    readers: {
+      point: async (request: Parameters<typeof readJournalSqlPoint>[1]) =>
+        readJournalSqlPoint(db, request)
+    },
+    sessionEpoch: async (sessionId: string) => (sessionId === UNCONVERTED ? null : 'epoch')
   }
 }
 
 describe('readBotAsks', () => {
-  it("lists only the bot's own chats' asks, newest first, never its background runs", async () => {
+  it("lists only the bot's own readable chats' asks, newest first, never its background runs", async () => {
     const home = folderWorkspaceKey('home-a')
     const records = [
       scaleRecord(CHAT, home),
       scaleRecord(SIDE_CHAT, home),
       scaleRecord(LOOK, home),
+      scaleRecord(UNCONVERTED, home),
       scaleRecord(OTHER_BOT_CHAT, folderWorkspaceKey('home-b'))
     ].map(agentSessionConversationView)
-    const readers = journal([
+    const database = journal([
       { sessionId: CHAT, question: 'Ship it?', at: 10 },
       { sessionId: SIDE_CHAT, question: 'Rename it?', at: 30 },
       { sessionId: LOOK, question: 'Look around?', at: 40 },
@@ -80,7 +86,7 @@ describe('readBotAsks', () => {
         getRecord: (id) => records.find((record) => record.sessionId === id) ?? null,
         listRecords: () => records
       },
-      readers,
+      database,
       { botOfLook: (id) => (id === LOOK ? 'bot-a' : null), botOfTidyUp: () => null },
       { folderWorkspaceId: 'home-a' }
     )
