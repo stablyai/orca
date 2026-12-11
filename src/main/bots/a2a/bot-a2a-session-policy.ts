@@ -1,0 +1,112 @@
+import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
+import type { Bot } from '../../../shared/bot-types'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentSessionRuntimeDeps } from '../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
+import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
+import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
+
+export type BotSessionWiring = Required<
+  Pick<
+    StructuredAgentSessionRuntimeDeps,
+    | 'resolveSessionInstructions'
+    | 'resolveSessionEnv'
+    | 'resolveSessionToolServers'
+    | 'launchTools'
+    | 'resolveSessionLinkedSkills'
+    | 'resolveSessionOwnSkills'
+    | 'prepareSessionLinkedSkills'
+    | 'reportSessionLinkedSkills'
+    | 'prepareSessionLaunch'
+    | 'turnContext'
+    | 'readOnlySession'
+    | 'quietTurnEnd'
+    | 'isBotHome'
+  >
+>
+type Wiring = BotSessionWiring
+export type BotA2aSessionPolicy = {
+  isSession: (sessionId: string) => boolean
+  instructions: (botId: string) => Promise<string>
+}
+
+export function withBotA2aSessionPolicy(
+  wiring: Wiring,
+  policy: BotA2aSessionPolicy | undefined,
+  botOfRecord: (record: AgentSessionRecord) => Bot | null
+): Wiring {
+  if (!policy) {
+    return wiring
+  }
+  const external = policy.isSession
+  return {
+    ...wiring,
+    readOnlySession: (id) => (external(id) ? 'external-a2a' : wiring.readOnlySession(id)),
+    resolveSessionInstructions: async (...args) => {
+      const [record] = args
+      if (!external(record.sessionId)) {
+        return wiring.resolveSessionInstructions(...args)
+      }
+      const bot = botOfRecord(record)
+      if (!bot || !botA2aExecutionSupported(record.provider) || bot.agent !== record.provider) {
+        throw new Error(
+          'The configured Bot runtime cannot enforce the published reply-only boundary'
+        )
+      }
+      return policy.instructions(bot.id)
+    },
+    resolveSessionEnv: async (record) =>
+      external(record.sessionId)
+        ? {
+            CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+            CLAUDE_CODE_ENABLE_CFC: '0',
+            CLAUDE_CODE_PLUGIN_DIRS: '',
+            ENABLE_CLAUDEAI_MCP_SERVERS: 'false'
+          }
+        : wiring.resolveSessionEnv(record),
+    prepareSessionLaunch: async (...args) => {
+      if (!external(args[0].sessionId)) {
+        await wiring.prepareSessionLaunch(...args)
+      }
+    },
+    resolveSessionToolServers: async (...args) =>
+      external(args[0].sessionId)
+        ? SessionMcpTools.none
+        : wiring.resolveSessionToolServers(...args),
+    resolveSessionOwnSkills: async (record) =>
+      external(record.sessionId) ? [] : wiring.resolveSessionOwnSkills(record),
+    prepareSessionLinkedSkills: async (record) =>
+      external(record.sessionId) ? NO_LINKED_SKILLS : wiring.prepareSessionLinkedSkills(record),
+    resolveSessionLinkedSkills: async (record) =>
+      external(record.sessionId) ? NO_LINKED_SKILLS : wiring.resolveSessionLinkedSkills(record),
+    reportSessionLinkedSkills: (...args) => {
+      if (!external(args[0])) {
+        wiring.reportSessionLinkedSkills(...args)
+      }
+    },
+    turnContext: {
+      plan: (...args) =>
+        external(args[0]) ? Promise.resolve(null) : wiring.turnContext.plan(...args),
+      launchUpdate: async (...args) =>
+        external(args[0]) ? null : ((await wiring.turnContext.launchUpdate?.(...args)) ?? null),
+      launchedInstructions: (id) =>
+        external(id) ? null : (wiring.turnContext.launchedInstructions?.(id) ?? null),
+      mentions: async (...args) =>
+        external(args[0]) ? null : ((await wiring.turnContext.mentions?.(...args)) ?? null),
+      handedOver: (...args) => {
+        if (!external(args[0])) {
+          wiring.turnContext.handedOver?.(...args)
+        }
+      },
+      turnEnded: (...args) => {
+        if (!external(args[0])) {
+          wiring.turnContext.turnEnded?.(...args)
+        }
+      },
+      turnReplied: (...args) => {
+        if (!external(args[0])) {
+          wiring.turnContext.turnReplied?.(...args)
+        }
+      }
+    }
+  }
+}

@@ -294,6 +294,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `orca drive read`.
   { filename: 'google-pdf-text-worker-entry.js' },
+  { filename: 'claude-external-policy-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
   { filename: ORCAD_COMPUTER_SIDECAR_ENTRY },
   ...ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS.map((filename) => ({ filename })),
@@ -383,8 +384,7 @@ export function orcadTemplateCommonFilenames(mobileWebAssets: readonly string[])
       artifact.filename !== ORCAD_NODE_RUNTIME_MARKER_FILENAME &&
       artifact.filename !== ORCAD_PARCEL_WATCHER_NATIVE
   ).map((artifact) => artifact.filename)
-  filenames.push(...mobileWebAssets)
-  return filenames
+  return [...filenames, ...mobileWebAssets]
 }
 
 /** Files stored under the template's `targets/<target>/`, at their slot-relative paths. */

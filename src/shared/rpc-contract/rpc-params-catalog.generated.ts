@@ -185,6 +185,7 @@ import {
   BotRemoteOfferReserve,
   BotRemoteOfferSubmit
 } from './bot-remote-offer-params'
+import { BotA2aClient, BotA2aPublish, BotA2aRevoke, BotA2aTarget } from './bots-a2a-params'
 import {
   ComposioApp,
   ComposioApps,
@@ -1422,6 +1423,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.status': null,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
+  'bots.a2a.createClient': BotA2aClient,
+  'bots.a2a.publish': BotA2aPublish,
+  'bots.a2a.revokeClient': BotA2aRevoke,
+  'bots.a2a.status': BotA2aTarget,
+  'bots.a2a.unpublish': BotA2aTarget,
   'bots.access.decide': BotAccessDecide,
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,

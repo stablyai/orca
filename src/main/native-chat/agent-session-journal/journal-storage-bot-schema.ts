@@ -222,6 +222,7 @@ export const storedAutomationRunNotStarted = {
     z.array(
       z.object({
         kind: z.string(),
+        clientId: text,
         source: text,
         userId: text,
         name: text,

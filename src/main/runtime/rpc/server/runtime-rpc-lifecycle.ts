@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { botA2aIngress } from '../../../bots/a2a/bot-a2a-ingress'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -204,6 +205,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       throw new Error('WebSocket transport requires an initialized pairing identity')
     }
     const wsTransport = new WebSocketTransport({
+      handleHttp: botA2aIngress(this.runtime, (work) => this.trackClientRequest(work)),
       host: options.host,
       port: options.port,
       staticRoot: this.webClientRoot,

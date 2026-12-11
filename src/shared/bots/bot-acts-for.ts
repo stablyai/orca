@@ -19,7 +19,11 @@ export type BotRequestPerson = {
   viaAccount?: string
 }
 
-export type BotRequestAsker = { kind: 'owner' } | BotRequestPerson | { kind: 'unknown' }
+export type BotRequestAsker =
+  | { kind: 'owner' }
+  | BotRequestPerson
+  | { kind: 'unknown' }
+  | { kind: 'external'; source: 'a2a'; clientId: string }
 
 export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
 
@@ -87,7 +91,9 @@ export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAs
     const key =
       asker.kind === 'person'
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
-        : asker.kind
+        : asker.kind === 'external'
+          ? `external:${asker.source}:${asker.clientId}`
+          : asker.kind
     if (seen.has(key)) {
       return false
     }

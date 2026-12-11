@@ -88,7 +88,7 @@ export async function preparePiRelayOrAdmit(
 export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string => {
   const { command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd, botTools } = l
   const data = [command, prefixArgs, extraArgs, tools, skillDirs, instructionsFile, cwd]
-  const raw = JSON.stringify([...data, botTools?.servers, managedExt])
+  const raw = JSON.stringify([...data, botTools?.servers, managedExt, l.externalReplyOnly === true])
   return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }
 const launchNote = (key: string, folder: string | null): string =>

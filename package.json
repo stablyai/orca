@@ -243,6 +243,7 @@
     "check:import-boundaries": "bun config/scripts/static-analysis/process-boundaries/check-import-boundaries.mjs"
   },
   "dependencies": {
+    "@a2a-js/sdk": "1.3.0",
     "@anthropic-ai/claude-agent-sdk": "0.3.330",
     "@orca/process-host": "workspace:*",
     "@parcel/watcher": "^2.5.6",

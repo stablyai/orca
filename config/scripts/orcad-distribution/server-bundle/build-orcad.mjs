@@ -28,6 +28,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import { smokeClaudeExternalPolicyWorker } from './claude-external-policy-worker-smoke.mjs'
 import { smokeProfileStateWorkers } from './profile-state-worker-smoke.mjs'
 import { smokeForeignSqliteReaderWorker } from './foreign-sqlite-reader-worker-smoke.mjs'
 import { smokeSessionScannerService } from './session-scanner-service-smoke.mjs'
@@ -403,6 +404,7 @@ if (graphErrors.length > 0) {
 
 /** @type {{ label: string, smoke: (outDir: string, options?: { runtimePath?: string }) => unknown }[]} */
 const workerSmokes = [
+  { label: 'Claude external policy worker', smoke: smokeClaudeExternalPolicyWorker },
   { label: 'profile state worker', smoke: smokeProfileStateWorkers },
   { label: 'foreign SQLite reader worker', smoke: smokeForeignSqliteReaderWorker },
   { label: 'session scanner service', smoke: smokeSessionScannerService }

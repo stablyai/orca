@@ -186,3 +186,39 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   expect(await turnText(TEAMMATE_CHAT, kim)).toContain('Messages here are from "Kim"')
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })
+
+it('excludes owner and other client context from external A2A prompts', async () => {
+  const external = ['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444']
+  for (const [index, sessionId] of external.entries()) {
+    db.recordBotConversationActsFor(sessionId, {
+      actsFor: [{ kind: 'external', source: 'a2a', clientId: `client-${index}` }]
+    })
+    items.add(
+      {
+        ownerBotId: BOT,
+        chatId: sessionId,
+        source: { kind: 'home', title: null },
+        actsForAccounts: null,
+        title: `Client ${index} secret`,
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: BOT, chatId: sessionId }
+    )
+  }
+  for (const sessionId of external) {
+    const prompt = await turnText(sessionId)
+    expect(prompt).toContain('isolated external A2A client')
+    expect(prompt).toContain('not your owner')
+    for (const secret of [
+      'Owner invite delay',
+      'Owner debugging chat',
+      'Teammate report draft',
+      'Client 0 secret',
+      'Client 1 secret'
+    ]) {
+      expect(prompt).not.toContain(secret)
+    }
+  }
+  expect(await turnText(OWNER_CHAT)).toContain('Owner invite delay')
+})

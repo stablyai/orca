@@ -22,6 +22,7 @@ export type BotChatSender =
   | AgentMessageSource
   | 'bot-created'
   | 'card-answer'
+  | 'external'
   | { kind: 'took-over'; tookOver: TookOverNotice }
 
 export type Delivered = {
@@ -42,13 +43,15 @@ export const deliver = async (
   run?: BotRunFields
 ): Promise<Delivered> => {
   const sender =
-    from === 'bot-created' || from === 'card-answer'
-      ? { origin: from }
-      : from?.kind === 'took-over'
-        ? { origin: 'took-over' as const, tookOver: from.tookOver }
-        : from
-          ? { from }
-          : {}
+    from === 'external'
+      ? { origin: 'connector' as const }
+      : from === 'bot-created' || from === 'card-answer'
+        ? { origin: from }
+        : from?.kind === 'took-over'
+          ? { origin: 'took-over' as const, tookOver: from.tookOver }
+          : from
+            ? { from }
+            : {}
   const body = { ...botMessageBody(text, run), ...sender }
   const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
   assertBotRunWanted(run)

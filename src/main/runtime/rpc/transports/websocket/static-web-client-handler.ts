@@ -26,7 +26,14 @@ export const answerWithoutWebClient: RequestListener = (_request, response) => {
   writeHttpStatus(response, 404)
 }
 
-export function createStaticWebClientHandler(staticRoot: string): RequestListener {
+export function createStaticWebClientHandler(
+  staticRoot?: string,
+  intercept?: HttpInterceptor
+): RequestListener {
+  const unavailable = interceptHttp(answerWithoutWebClient, intercept)
+  if (!staticRoot) {
+    return unavailable
+  }
   const resolvedRoot = resolve(staticRoot)
   let files: ReadonlySet<string> | undefined
   try {
@@ -34,14 +41,14 @@ export function createStaticWebClientHandler(staticRoot: string): RequestListene
   } catch (error) {
     // Damaged web installs must not disable the runtime server.
     console.warn(`[ws-transport] browser client disabled: ${String(error)}`)
-    return answerWithoutWebClient
+    return unavailable
   }
   if (basename(resolvedRoot) === 'renderer' && !files) {
-    return answerWithoutWebClient
+    return unavailable
   }
-  return (request, response) => {
+  return interceptHttp((request, response) => {
     void handleStaticRequest(resolvedRoot, files, request, response)
-  }
+  }, intercept)
 }
 
 async function handleStaticRequest(
@@ -213,4 +220,14 @@ function writeHttpStatus(response: ServerResponse, statusCode: number): void {
   }
   response.statusCode = statusCode
   response.end()
+}
+
+export type HttpInterceptor = (request: IncomingMessage, response: ServerResponse) => boolean
+
+function interceptHttp(fallback: RequestListener, intercept?: HttpInterceptor): RequestListener {
+  return (request, response) => {
+    if (!intercept?.(request, response)) {
+      fallback(request, response)
+    }
+  }
 }

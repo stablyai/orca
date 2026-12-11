@@ -1,3 +1,4 @@
+import { requireExternalClaudePolicy } from './claude-external-managed-policy'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -36,6 +37,10 @@ import {
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
+import {
+  requireExternalClaudeLaunch,
+  externalClaudeEnvironment
+} from './claude-external-launch-policy'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
@@ -52,10 +57,7 @@ import type {
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-types'
 
-export type {
-  ClaudeStructuredLaunch,
-  ClaudeStructuredSdkOptions
-} from './claude-structured-launch-types'
+export type { ClaudeStructuredLaunch, ClaudeStructuredSdkOptions }
 
 export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 
@@ -113,6 +115,7 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
+    const external = basis.readOnly === 'external-a2a'
     const keptAccountHome = keptClaudeAgentAccountHome(record)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
@@ -161,12 +164,19 @@ export function claudeStructuredLaunchPart(
         followDesktopSelection
       )
     }
+    if (external) {
+      await requireExternalClaudeLaunch(deps.cliFlags, probeLaunch)
+    }
     const launchFlags = resolveClaudeLaunchFlags(
-      { ...deps, prepareVisuals: basis.visuals },
+      {
+        ...deps,
+        prepareVisuals: external ? async () => null : basis.visuals,
+        ...(external ? { promptSuggestions: () => false } : {})
+      },
       record.sessionId,
       probeLaunch
     )
-    const launchArgs = await deps.resolveLaunchArgs()
+    const launchArgs = external ? [] : await deps.resolveLaunchArgs()
     const flags = await launchFlags
     const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
@@ -175,22 +185,25 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
-      ...(deps.attachmentDirectory ? { attachmentDirectory: deps.attachmentDirectory } : {}),
+      ...(!external && deps.attachmentDirectory
+        ? { attachmentDirectory: deps.attachmentDirectory }
+        : {}),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
       },
-      linkedRoot: linked.root
+      linkedRoot: external ? null : linked.root
     })
-    const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
+    const permission = claudeStructuredPermissionOptions(
+      external ? 'ask' : (basis.permissionMode ?? 'ask')
+    )
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
-    const { hasTranscript } = deps
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
       cwd,
-      hasTranscript,
+      hasTranscript: deps.hasTranscript,
       followDesktopSelection
     }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
@@ -200,7 +213,7 @@ export function claudeStructuredLaunchPart(
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        ephemeral: basis.toolFree
+        ephemeral: basis.toolFree && basis.readOnly !== 'external-a2a'
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
@@ -235,7 +248,12 @@ export function claudeStructuredLaunchPart(
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
-    const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
+    if (external) {
+      await requireExternalClaudePolicy(cwd, launchHome, launchEnv)
+    }
+    const chromeArgs = external
+      ? {}
+      : await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
@@ -264,7 +282,7 @@ export function claudeStructuredLaunchPart(
           ...permission,
           ...discovery,
           ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
-          ...(promptSuggestions ? { promptSuggestions } : {}),
+          ...(!external && promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
@@ -292,7 +310,10 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env: withSessionMcpToolsEnv(baseEnv, delivered),
+      env: withSessionMcpToolsEnv(
+        external ? externalClaudeEnvironment(baseEnv) : baseEnv,
+        delivered
+      ),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
