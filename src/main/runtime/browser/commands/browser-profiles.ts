@@ -1,3 +1,4 @@
+import type { BrowserCookieSourceSitesResult } from '../../../../shared/browser/cookies/browser-cookie-source-sites'
 import type { RuntimeProfileCookieImportParams } from './browser-profile-cookie-import'
 import type {
   BrowserDetectProfilesResult,
@@ -262,6 +263,15 @@ export class RuntimeBrowserProfiles {
         selectedProfile: browser.selectedProfile
       }))
     }
+  }
+
+  async browserProfileListSourceSites(params: {
+    browserFamily: string
+    browserProfile?: string
+  }): Promise<BrowserCookieSourceSitesResult> {
+    const { listCookieImportSourceSitesInWorker } =
+      await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
+    return listCookieImportSourceSitesInWorker(params)
   }
 
   async browserProfileImportFromBrowser(

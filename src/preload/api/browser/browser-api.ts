@@ -1,3 +1,4 @@
+import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
 import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
@@ -235,6 +236,11 @@ export type BrowserApi = {
       sites?: string[]
     }
   ) => Promise<BrowserCookieImportResult>
+  /** This desktop's source profile sites, most cookies first. */
+  sessionListSourceSites: (args: {
+    browserFamily: string
+    browserProfile?: string
+  }) => Promise<BrowserCookieSourceSitesResult>
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (

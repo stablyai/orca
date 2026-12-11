@@ -875,6 +875,7 @@
     "browser.profileImportFromBrowser",
     "browser.profileImportSitesFromBrowser",
     "browser.profileList",
+    "browser.profileListSourceSites",
     "browser.screencast.reclaimForDesktop",
     "computer.capabilities",
     "computer.click",

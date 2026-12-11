@@ -7,6 +7,7 @@ import type { BrowserCookieImportResult } from '../../../shared/browser/workspac
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
+import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
@@ -24,8 +25,38 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 /** Imports from a browser on this desktop into a profile's jar or an SSH host's jar. */
 export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {
-    ipcMain.removeHandler('browser:session:importFromBrowser')
+    for (const channel of [
+      'browser:session:listSourceSites',
+      'browser:session:importFromBrowser'
+    ]) {
+      ipcMain.removeHandler(channel)
+    }
   }
+
+  // Sites in a source profile for the chosen-sites import; reads host names, never cookie values.
+  ipc.handle(
+    'browser:session:listSourceSites',
+    async (
+      event,
+      args: { browserFamily?: unknown; browserProfile?: unknown }
+    ): Promise<BrowserCookieSourceSitesResult> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return browserCookieImportFailure('notAuthorized')
+      }
+      if (
+        typeof args?.browserFamily !== 'string' ||
+        (args.browserProfile !== undefined && typeof args.browserProfile !== 'string')
+      ) {
+        return browserCookieImportFailure('invalidBrowserProfile')
+      }
+      const { listCookieImportSourceSitesInWorker } =
+        await import('../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
+      return listCookieImportSourceSitesInWorker({
+        browserFamily: args.browserFamily,
+        ...(args.browserProfile ? { browserProfile: args.browserProfile } : {})
+      })
+    }
+  )
 
   ipc.handle(
     'browser:session:importFromBrowser',

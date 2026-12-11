@@ -9,6 +9,7 @@ import {
   ProfileClearGoogleCookies,
   ProfileImportFromBrowser,
   ProfileImportSitesFromBrowser,
+  ProfileListSourceSites,
   TabProfileClone,
   TabSetProfile,
   TabShow
@@ -101,6 +102,16 @@ export const BROWSER_PROFILE_METHODS = [
     handler: async (params, context) => {
       refuseAgentCookieImport(context)
       return context.runtime.browserProfileImportFromBrowser(params)
+    }
+  }),
+  defineMethod({
+    name: 'browser.profileListSourceSites',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProfileListSourceSites,
+    handler: async (params, context) => {
+      refuseAgentCookieImport(context)
+      return context.runtime.browserProfileListSourceSites(params)
     }
   }),
   defineMethod({
