@@ -70,6 +70,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
     ),
+    muteHiddenProjects: booleanOr(candidate.muteHiddenProjects, defaults.muteHiddenProjects),
     dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
   }
 }
@@ -108,8 +109,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // Missing opt-ins already read as off, so don't rewrite the profile just to add them.
+      !((key === 'dockUnreadBadge' || key === 'muteHiddenProjects') && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

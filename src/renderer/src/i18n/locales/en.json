@@ -2476,6 +2476,10 @@
           "label": "Large chat history",
           "description": "Suggest deleting Orca chats with their workspace when chat history grows large."
         }
+      },
+      "muteHiddenProjects": {
+        "label": "Mute hidden projects",
+        "description": "Silence banners and sounds on this computer for projects you hide or filter out of the sidebar."
       }
     },
     "automaticUpdates": {

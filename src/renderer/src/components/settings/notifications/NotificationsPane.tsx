@@ -222,6 +222,24 @@ export function NotificationsPane({
           }
         />
 
+        {!isWebClientLocation() ? (
+          <NotificationSettingToggle
+            icon={<EyeOff className="size-4" />}
+            label={t('settings.notifications.muteHiddenProjects.label', 'Mute hidden projects')}
+            description={t(
+              'settings.notifications.muteHiddenProjects.description',
+              'Silence banners and sounds on this computer for projects you hide or filter out of the sidebar.'
+            )}
+            checked={notificationSettings.muteHiddenProjects}
+            disabled={!notificationSettings.enabled}
+            onToggle={() =>
+              void updateNotificationSettings({
+                muteHiddenProjects: !notificationSettings.muteHiddenProjects
+              })
+            }
+          />
+        ) : null}
+
         {isMac && !isWebClientLocation() ? (
           <NotificationSettingToggle
             icon={<CircleDot className="size-4" />}
