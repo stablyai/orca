@@ -3,7 +3,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from '../discovery/distro-catalog'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
-import { trackWslDistroSeenRunning } from '../discovery/wsl-distro-seen-running'
 import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { readWslOrcadLivenessRunning } from './wsl-orcad-liveness-running-read'
@@ -79,19 +78,6 @@ describe('readWslOrcadLivenessRunning', () => {
 
     expect(answer).toEqual({ status: 'confirmed', distros: [] })
     expect(wsl.lists).toBe(1)
-  })
-
-  it('answers a heartbeat from a live WSL watcher without any list', async () => {
-    const watcher = trackWslDistroSeenRunning('Watched')
-    watcher.note()
-    await vi.advanceTimersByTimeAsync(1_000)
-    wsl.lists = 0
-
-    const answer = await read({ distro: 'Watched', trigger: 'heartbeat' })
-
-    expect(answer).toEqual({ status: 'confirmed', distros: ['Watched'] })
-    expect(wsl.lists).toBe(0)
-    watcher.release()
   })
 
   it('lists afresh for a heartbeat once the last list is older than the lease', async () => {

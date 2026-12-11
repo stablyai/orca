@@ -1,4 +1,3 @@
-import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { Event as WatcherEvent } from '@parcel/watcher'
 import type {
   FsChangeEvent,
@@ -19,7 +18,6 @@ import {
   subscribeViaWatcherProcess
 } from '../watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath, rebaseWatcherEvents } from './filesystem-watcher-paths'
-import { windowsFsPathAnyDriveCase } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
@@ -35,7 +33,7 @@ import {
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { DIRECTORY_STAT_CONCURRENCY, tryStatIsDirectory } from './filesystem-watcher-directory-stat'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
@@ -44,10 +42,6 @@ import {
 // Why at load: this module is the only path that subscribes local roots on the shared watcher child,
 // and the handlers import it lazily, so the stall listener is in place before any stall can occur.
 setSharedWatcherDeliveryStallListener(setLocalWatcherDeliveryStalled)
-
-// All local and WSL roots in main share this budget; watcher children have separate pools.
-const DIRECTORY_STAT_CONCURRENCY = 8
-const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
 // delete→create retains both for subtree/parent refresh; create→delete cancels within the window
 // unless a delete preceded that create, so the path existed before it.
@@ -91,30 +85,6 @@ function coalesceEvents(
   }
 
   return result
-}
-
-async function tryStatIsDirectory(
-  filePath: string,
-  root: WatchedRoot
-): Promise<boolean | undefined> {
-  const signal = root.batch.statAbortController.signal
-  try {
-    const release = await directoryStatSlots.acquire(0, signal)
-    try {
-      // Cancellation can race with a slot grant before this continuation resumes.
-      signal.throwIfAborted()
-      if (root.listeners.size === 0) {
-        return undefined
-      }
-      // A drive-mount spelling (`\\wsl.localhost\<d>\mnt\c\x`) is statted through its drive.
-      return (await statWithoutArchiveLock(windowsFsPathAnyDriveCase(filePath))).isDirectory()
-    } finally {
-      release()
-    }
-  } catch {
-    // Failed stat leaves the renderer's conservative file-event default.
-    return undefined
-  }
 }
 
 function overflowPayload(root: WatchedRoot): FsChangedPayload {
