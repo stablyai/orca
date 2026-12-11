@@ -10,11 +10,14 @@ export function classifyCodexRpcErrorFailureKind(
   return CODEX_TRANSPORT_FAILURE_PATTERN.test(message) ? 'network' : undefined
 }
 
-/** What a probe proved about reaching the provider; `none` proves the usage request was never sent. */
-export type CodexProbeContact = 'ok' | 'refused' | 'unknown' | 'none'
+/**
+ * What a probe proved about reaching the provider; `none` proves the usage request was never sent,
+ * and `unavailable` is a provider 429 or 5xx that says nothing about the login.
+ */
+export type CodexProbeContact = 'ok' | 'refused' | 'unavailable' | 'unknown' | 'none'
 
-// Codex app-server's reply when the usage endpoint refused its token.
-const UPSTREAM_USAGE_401 = /^failed to fetch codex rate limits: GET \S+ failed: 401\b/
+// Codex app-server's reply when the usage endpoint answered with an error status.
+const UPSTREAM_USAGE_STATUS = /^failed to fetch codex rate limits: GET \S+ failed: (\d{3})\b/
 
 /** Failures before the usage request was written, and transport failures, never reached the provider. */
 export function classifyCodexProbeContact(
@@ -28,8 +31,12 @@ export function classifyCodexProbeContact(
     return 'none'
   }
   if (response.kind === 'rpc-error' && response.message !== undefined) {
-    if (UPSTREAM_USAGE_401.test(response.message)) {
+    const status = Number(UPSTREAM_USAGE_STATUS.exec(response.message)?.[1])
+    if (status === 401) {
       return 'refused'
+    }
+    if (status === 429 || status >= 500) {
+      return 'unavailable'
     }
     if (classifyCodexRpcErrorFailureKind(response.message) === 'network') {
       return 'none'
