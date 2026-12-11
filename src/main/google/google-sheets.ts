@@ -13,6 +13,7 @@ import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-c
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
 import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
+import { readSheetValueRanges, ValuesSchema } from './google-sheets-values'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -39,10 +40,6 @@ const SpreadsheetSchema = z.object({
     .default([])
 })
 type Spreadsheet = z.infer<typeof SpreadsheetSchema>
-const ValuesSchema = z.object({
-  range: z.string(),
-  values: z.array(z.array(z.unknown())).default([])
-})
 
 const linkOf = (sheet: Spreadsheet) =>
   sheet.spreadsheetUrl ?? `https://docs.google.com/spreadsheets/d/${sheet.spreadsheetId}/edit`
@@ -146,17 +143,14 @@ export async function readAllTabs(
 ): Promise<{ title: string; tabs: { title: string; values: string[][]; range: string }[] }> {
   const sheet = await getSpreadsheet(api, ref)
   const url = new URL(`${SHEETS}/${encodeURIComponent(sheet.spreadsheetId)}/values:batchGet`)
-  for (const entry of sheet.sheets) {
-    url.searchParams.append('ranges', quotedTab(entry.properties.title))
-  }
-  const answer = await api.get(
-    'sheets',
-    url.toString(),
-    parseGoogleJson(z.object({ valueRanges: z.array(ValuesSchema).default([]) }))
+  const valueRanges = await readSheetValueRanges(
+    api,
+    url,
+    sheet.sheets.map((entry) => quotedTab(entry.properties.title))
   )
   return {
     title: sheet.properties.title,
-    tabs: answer.valueRanges.map((range, index) => ({
+    tabs: valueRanges.map((range, index) => ({
       title: sheet.sheets[index]?.properties.title ?? splitA1(range.range).tab ?? '',
       range: range.range,
       values: range.values.map((row) => row.map(asText))
