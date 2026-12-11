@@ -194,7 +194,7 @@ index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f5
      if (diff !== 0) {
        this._latestYDisp = newRow;
 diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
-index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e519aaa06 100644
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471b0eff613 100644
 --- a/src/browser/input/CompositionHelper.ts
 +++ b/src/browser/input/CompositionHelper.ts
 @@ -1,17 +1,67 @@
@@ -234,7 +234,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
 +const MAX_TAIL_RUNS = 64;
 +const MAX_TAIL_WIDTH_CACHE_LOOKUPS = 256;
 +const VERTICAL_BORDER_CHARS = new Set(['│', '┃', '║', '┆', '┇', '┊', '┋']);
-+const WIDE_WHITESPACE_GAP = 3;
++const WIDE_WHITESPACE_GAP = 4;
 +
 +const UNDERLINE_STYLES: { [style: number]: string } = {
 +  [UnderlineStyle.DOUBLE]: 'double',
@@ -1201,7 +1201,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
          this._dataAlreadySent = diff;
  
          if (newValue.length > oldValue.length) {
-@@ -236,6 +987,402 @@ export class CompositionHelper {
+@@ -236,6 +987,406 @@ export class CompositionHelper {
      }, 0);
    }
  
@@ -1367,13 +1367,17 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
 +  }
 +
 +  /**
-+   * Stops the remainder before vertical box-drawing borders or wide whitespace gaps so right-hand
-+   * columns (RPROMPT, TUI sidebars/borders) are never duplicated and shifted by the preedit width.
++   * Stops the remainder before vertical box-drawing borders or a right-aligned suffix (RPROMPT)
++   * separated by a wide whitespace gap, while preserving editable spaces inside mid-line text.
 +   */
 +  private _findRemainderEnd(line: IBufferLine, start: number, end: number): number {
 +    const cell = this._tailCell;
++    const buffer = this._bufferService.buffer;
++    const nextLine = buffer.lines.get(buffer.ybase + buffer.y + 1);
++    const isRightAligned = end >= this._bufferService.cols - 1 && !nextLine?.isWrapped;
 +    let spaceRunStart = -1;
 +    let spaceCount = 0;
++    let lastWideGapStart = -1;
 +    for (let x = start; x < end;) {
 +      if (x === start) {
 +        this._loadCursorCell(line, x);
@@ -1390,8 +1394,8 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
 +          spaceRunStart = x;
 +        }
 +        spaceCount += columns;
-+        if (spaceCount >= WIDE_WHITESPACE_GAP) {
-+          return spaceRunStart;
++        if (isRightAligned && spaceCount >= WIDE_WHITESPACE_GAP) {
++          lastWideGapStart = spaceRunStart;
 +        }
 +      } else {
 +        spaceRunStart = -1;
@@ -1399,7 +1403,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
 +      }
 +      x += columns;
 +    }
-+    return end;
++    return lastWideGapStart >= 0 ? lastWideGapStart : end;
 +  }
 +
 +  /**
@@ -1604,7 +1608,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
    /**
     * Positions the composition view on top of the cursor and the textarea just below it (so the
     * IME helper dialog is positioned correctly).
-@@ -243,10 +1390,26 @@ export class CompositionHelper {
+@@ -243,10 +1394,26 @@ export class CompositionHelper {
     *   necessary as the IME events across browsers are not consistently triggered.
     */
    public updateCompositionElements(dontRecurse?: boolean): void {
@@ -1632,7 +1636,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..7d331755d1ddf0b33b315c33cc7f2f3e
      if (this._bufferService.buffer.isCursorInViewport) {
        const cursorX = Math.min(this._bufferService.buffer.x, this._bufferService.cols - 1);
  
-@@ -254,31 +1417,244 @@ export class CompositionHelper {
+@@ -254,31 +1421,244 @@ export class CompositionHelper {
        const cursorTop = this._bufferService.buffer.y * this._renderService.dimensions.css.cell.height;
        const cursorLeft = cursorX * this._renderService.dimensions.css.cell.width;
  
