@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { PromptStandingRead } from '../agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
@@ -22,7 +23,7 @@ export type JournalWorkAuthority = {
   continuingUnadmitted: string[]
   finalizing: string[]
   openedThrough: AgentJournalCursor
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
   operationalRevision: number
   stopRevision: number
   stop: JournalLatestStop | null
@@ -78,7 +79,8 @@ export function copyJournalWorkAuthority(authority: JournalWorkAuthority): Journ
     ...copyJournalCurrentWorkAuthority(authority),
     reopenFloor: authority.reopenFloor && {
       epoch: authority.reopenFloor.epoch,
-      sequence: authority.reopenFloor.sequence
+      sequence: authority.reopenFloor.sequence,
+      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held })
     },
     stopRevision: authority.stopRevision,
     stop: structuredClone(authority.stop)

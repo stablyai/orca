@@ -100,7 +100,7 @@ export function applyJournalSqlOpenCommand(
         applyJournalDomainControlCommand(
           db,
           target,
-          { kind: 'queue-reopen-mark', fence },
+          { kind: 'queue-reopen-mark', fence, cause: 'restart' },
           {},
           savedAt
         )
