@@ -3,6 +3,7 @@ import {
   parseSetupScriptShebang,
   stripLeadingShebangLine
 } from '../../shared/workspace-setup/setup-script-shebang'
+import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
 
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
@@ -13,12 +14,22 @@ const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
   ''
 ].join('\r\n')
 
+// cmd decodes each batch line in the console code page, but the runner is written as UTF-8.
+// Read a non-ASCII script as UTF-8, then restore the caller's page: a pane console outlives the runner.
+// chcp prints "<localized text>: <page>" (some locales end with "."); skip the switch if that fails.
+const NON_ASCII_PATTERN = /[\u0080-\uffff]/
+const UTF8_CODE_PAGE_ENTRY =
+  'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
+  'if defined orca_code_page chcp 65001 >nul\r\n'
+
 export function buildWindowsRunnerScript(script: string): string {
   // Inherited delayed expansion would consume literal ! characters in user scripts.
-  const header = '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n'
+  const header = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n${WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE}`
   // cmd /c reports the last command's code, not ERRORLEVEL, when exit /b runs inside a ( ) block.
   // Running the script as a subroutine makes the top-level exit /b report what the script set.
-  let runnerScript = `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
+  let runnerScript = NON_ASCII_PATTERN.test(script)
+    ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
+    : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
   let isFirstLine = true
   let state: CmdParseState = { blockDepth: 0, inForSet: false }
   let continuedCommand = ''
@@ -61,6 +72,9 @@ export function buildWindowsRunnerScript(script: string): string {
 
 type CmdParseState = { blockDepth: number; inForSet: boolean }
 
+// if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
+const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
+
 function buildRunnerLine(
   command: string,
   state: CmdParseState
@@ -72,7 +86,7 @@ function buildRunnerLine(
   // exit /b keeps ERRORLEVEL. No check before a block's body, inside a for set, or after a comment.
   const skipCheck = line.isComment || line.opensBlock || line.state.inForSet
   return {
-    text: `${line.text}\r\n${skipCheck ? '' : 'if errorlevel 1 exit /b\r\n'}`,
+    text: `${line.text}\r\n${skipCheck ? '' : `${NONZERO_ERRORLEVEL_CHECK}\r\n`}`,
     state: line.state
   }
 }

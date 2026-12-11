@@ -121,7 +121,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         permission.assertSafe()
       }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
-      // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
       renderGate = options.composerReady
         ? null
         : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)

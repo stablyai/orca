@@ -63,7 +63,7 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** A command card while the agent works: it offers no send until the agent is idle. */
+  /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
   returnedReason?: string | null
@@ -76,7 +76,7 @@ export type QueuedMessageCard = {
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
   switchesTo?: string
-  /** Targets a different agent than the chat currently runs; cannot steer or send while busy. */
+  /** Targets another agent than the chat currently runs; it never steers into a running turn. */
   targetsOtherAgent?: true
 }
 
@@ -90,6 +90,9 @@ export function queuedMessageCardImages(
   const images = body.blocks.flatMap((block) => (block.type === 'image-ref' ? [block] : []))
   return images.length > 0 ? { images } : {}
 }
+
+/** Agents whose adapter can end just the running turn (`interruptTurn`). */
+const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 type QueuedMessageCardSession = {
   queuePaused?: boolean
@@ -124,11 +127,15 @@ export function projectQueuedMessageCards(
   const handedOff = handedOffQueuedMessageIds(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
   )
-  const ordered = [...(queuedMessages ?? [])]
+  const sorted = [...(queuedMessages ?? [])].sort((left, right) => left.position - right.position)
+  // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
+  const leading = sorted.find(
+    (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
+  )?.messageId
+  const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
-    .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
   const cards = ordered.map((message) => {
@@ -183,7 +190,11 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined || targetsOtherAgent) && session.agentWorking
+      ...((message.body.command !== undefined ||
+        (targetsOtherAgent &&
+          (message.messageId !== leading ||
+            !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))) &&
+      session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),

@@ -14,6 +14,8 @@ export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX
 export const POSIX_HOOK_JSON_STDIN_FIRST_BYTE_TIMEOUT_SECONDS = 5
 /** Stop stalled input that never forms complete JSON. */
 export const POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS = 1.5
+/** Caps held-open stdin at 3 s so stdin + 1.5 s curl stays well under agy's 10 s kill; normal EOF returns immediately. */
+export const POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS = 3
 
 // Grok keeps stdin open: return complete JSON unchanged, decode incrementally, and fail only before reading.
 const POSIX_HOOK_JSON_STDIN_PYTHON = [
@@ -83,6 +85,30 @@ export const POSIX_HOOK_JSON_STDIN: PosixHookStdinReader = {
 /** Same bytes as the default reader; the capture subshell becomes cat itself instead of forking it. */
 export const POSIX_HOOK_STDIN_EXEC: PosixHookStdinReader = {
   reader: `if [ -x /bin/cat ]; then exec /bin/cat 2>/dev/null; fi; ${POSIX_HOOK_STDIN_READER}`,
+  prelude: []
+}
+
+/** Fast cat with a POSIX watchdog killed on normal EOF; bounds stdin if a host leaves it open. */
+const POSIX_HOOK_BOUNDED_STDIN_READER = [
+  'exec 2>/dev/null 3<&0',
+  'orca_cat_bin=/bin/cat',
+  '[ -x "$orca_cat_bin" ] || orca_cat_bin=$(command -p -v cat || command -v cat || printf cat)',
+  'if [ -x /bin/sleep ]; then orca_sleep_bin=/bin/sleep; elif [ -x /usr/bin/sleep ]; then orca_sleep_bin=/usr/bin/sleep; else orca_sleep_bin=$(command -p -v sleep || command -v sleep || printf sleep); fi',
+  '"$orca_cat_bin" <&3 3<&- &',
+  'orca_cat_pid=$!',
+  '(',
+  '  trap \'orca_sleep_pid=$!; [ -z "$orca_sleep_pid" ] || [ "$orca_sleep_pid" = "$orca_cat_pid" ] || kill "$orca_sleep_pid"; exit 0\' TERM INT',
+  `  "$orca_sleep_bin" ${POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS} </dev/null >/dev/null 3<&- &`,
+  '  wait "$!" && kill "$orca_cat_pid"',
+  ') </dev/null >/dev/null 3<&- &',
+  'orca_wd_pid=$!',
+  'wait "$orca_cat_pid"',
+  'kill "$orca_wd_pid"',
+  'exec 3<&-'
+].join('\n  ')
+
+export const POSIX_HOOK_BOUNDED_STDIN: PosixHookStdinReader = {
+  reader: `\n  ${POSIX_HOOK_BOUNDED_STDIN_READER}\n`,
   prelude: []
 }
 

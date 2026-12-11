@@ -9,7 +9,135 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_RECONNECT_BUFFER_BYTES: usize = 4 * 1024 * 1024;
+pub const REPLAY_RING_BUFFER_BYTES: usize = 512 * 1024;
 const UNACKED_EXIT_ORPHAN_TTL: Duration = Duration::from_secs(300);
+
+struct ReplayRingBuffer {
+    buf: Vec<u8>,
+    write_pos: usize,
+    full: bool,
+    cap: usize,
+    truncated: bool,
+}
+
+impl Default for ReplayRingBuffer {
+    fn default() -> Self {
+        Self::with_capacity(REPLAY_RING_BUFFER_BYTES)
+    }
+}
+
+impl ReplayRingBuffer {
+    fn with_capacity(cap: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            write_pos: 0,
+            full: false,
+            cap,
+            truncated: false,
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() || self.cap == 0 {
+            return;
+        }
+        if bytes.len() >= self.cap {
+            let keep_from = bytes.len() - self.cap;
+            if keep_from > 0 || !self.buf.is_empty() {
+                self.truncated = true;
+            }
+            self.buf.clear();
+            self.buf.reserve_exact(self.cap);
+            self.buf.extend_from_slice(&bytes[keep_from..]);
+            self.buf.shrink_to(self.cap);
+            self.write_pos = 0;
+            self.full = true;
+            return;
+        }
+        if !self.full {
+            let remaining = self.cap - self.buf.len();
+            if bytes.len() <= remaining {
+                let target_len = self.buf.len() + bytes.len();
+                if target_len > self.buf.capacity()
+                    && self.buf.capacity().saturating_mul(2) > self.cap
+                {
+                    self.buf.reserve_exact(self.cap - self.buf.len());
+                }
+                self.buf.extend_from_slice(bytes);
+                if self.buf.len() == self.cap {
+                    self.buf.shrink_to(self.cap);
+                    self.full = true;
+                    self.write_pos = 0;
+                }
+                return;
+            }
+            self.truncated = true;
+            self.buf.reserve_exact(remaining);
+            self.buf.extend_from_slice(&bytes[..remaining]);
+            self.buf.shrink_to(self.cap);
+            let overflow = &bytes[remaining..];
+            self.buf[..overflow.len()].copy_from_slice(overflow);
+            self.write_pos = overflow.len();
+            self.full = true;
+            return;
+        }
+        self.truncated = true;
+        let first = (self.cap - self.write_pos).min(bytes.len());
+        self.buf[self.write_pos..self.write_pos + first].copy_from_slice(&bytes[..first]);
+        let second = bytes.len() - first;
+        if second > 0 {
+            self.buf[..second].copy_from_slice(&bytes[first..]);
+            self.write_pos = second;
+        } else {
+            self.write_pos = (self.write_pos + first) % self.cap;
+        }
+    }
+
+    fn snapshot(&self) -> Vec<u8> {
+        if !self.full || self.write_pos == 0 {
+            return self.buf.clone();
+        }
+        let mut out = Vec::with_capacity(self.cap);
+        out.extend_from_slice(&self.buf[self.write_pos..]);
+        out.extend_from_slice(&self.buf[..self.write_pos]);
+        out
+    }
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if input.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i + 3 <= input.len() {
+        let n = ((input[i] as u32) << 16) | ((input[i + 1] as u32) << 8) | (input[i + 2] as u32);
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+        out.push(TABLE[(n & 0x3f) as usize] as char);
+        i += 3;
+    }
+    match &input[i..] {
+        [a] => {
+            let n = (*a as u32) << 16;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push('=');
+            out.push('=');
+        }
+        [a, b] => {
+            let n = ((*a as u32) << 16) | ((*b as u32) << 8);
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+            out.push('=');
+        }
+        _ => {}
+    }
+    out
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +148,11 @@ pub struct ExitedSessionSummary {
 }
 
 enum BufferedFrame {
-    Data { fg_pgid: i32, bytes: Vec<u8> },
+    Data {
+        seq: u64,
+        fg_pgid: i32,
+        bytes: Vec<u8>,
+    },
     Event(HostEvent),
 }
 
@@ -29,6 +161,7 @@ struct SessionReconnectBuffer {
     frames: VecDeque<BufferedFrame>,
     data_bytes: usize,
     dropped_bytes: u64,
+    next_data_seq: u64,
 }
 
 impl SessionReconnectBuffer {
@@ -46,7 +179,10 @@ impl SessionReconnectBuffer {
             self.frames
                 .retain(|f| matches!(f, BufferedFrame::Event(_)));
             self.data_bytes = bytes.len() - keep_from;
+            let seq = self.next_data_seq;
+            self.next_data_seq = self.next_data_seq.saturating_add(1);
             self.frames.push_back(BufferedFrame::Data {
+                seq,
                 fg_pgid,
                 bytes: bytes[keep_from..].to_vec(),
             });
@@ -66,7 +202,10 @@ impl SessionReconnectBuffer {
             }
         }
         self.data_bytes += bytes.len();
+        let seq = self.next_data_seq;
+        self.next_data_seq = self.next_data_seq.saturating_add(1);
         self.frames.push_back(BufferedFrame::Data {
+            seq,
             fg_pgid,
             bytes: bytes.to_vec(),
         });
@@ -93,6 +232,7 @@ struct ServerHubState {
     controller_epoch: u64,
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
+    replay_buffers: HashMap<u32, ReplayRingBuffer>,
     exited_unacked: HashMap<u32, ExitedUnackedEntry>,
     last_idle_since: Option<Instant>,
     shutting_down: bool,
@@ -103,7 +243,7 @@ pub struct OutboundHub(HubInner);
 enum HubInner {
     Stdio(Mutex<BufWriter<Stdout>>),
     Server {
-        state: Mutex<ServerHubState>,
+        state: Box<Mutex<ServerHubState>>,
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
     },
@@ -166,14 +306,15 @@ impl OutboundHub {
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
     ) -> Arc<Self> {
         Arc::new(Self(HubInner::Server {
-            state: Mutex::new(ServerHubState {
+            state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
                 active: None,
                 pending: HashMap::new(),
+                replay_buffers: HashMap::new(),
                 exited_unacked: HashMap::new(),
                 last_idle_since: None,
                 shutting_down: false,
-            }),
+            })),
             shutdown_flag,
             shutdown_cvar,
         }))
@@ -201,6 +342,9 @@ impl OutboundHub {
             }
             HubInner::Server { state, .. } => {
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                if !bytes.is_empty() {
+                    guard.replay_buffers.entry(pty_id).or_default().push(bytes);
+                }
                 if let Some(ctrl) = guard.active.as_mut() {
                     if !ctrl.buffering {
                         if wire::write_data_frame(&mut ctrl.writer, pty_id, fg_pgid, bytes).is_ok()
@@ -234,6 +378,9 @@ impl OutboundHub {
                 if let Some(ctrl) = guard.active.as_mut() {
                     if !ctrl.buffering {
                         if wire::write_json_frame(&mut ctrl.writer, &event).is_ok() {
+                            if let HostEvent::Exit { pty_id, .. } = &event {
+                                guard.replay_buffers.remove(pty_id);
+                            }
                             return;
                         }
                         let old = guard.active.take();
@@ -358,7 +505,7 @@ impl OutboundHub {
                 }
                 while let Some(frame) = buf.frames.pop_front() {
                     let res = match &frame {
-                        BufferedFrame::Data { fg_pgid, bytes } => {
+                        BufferedFrame::Data { fg_pgid, bytes, .. } => {
                             wire::write_data_frame(&mut ctrl.writer, pty_id, *fg_pgid, bytes)
                         }
                         BufferedFrame::Event(event) => {
@@ -382,6 +529,7 @@ impl OutboundHub {
                 }
                 for pty_id in delivered_exits {
                     guard.exited_unacked.remove(&pty_id);
+                    guard.replay_buffers.remove(&pty_id);
                 }
                 let old = guard.active.take();
                 if let Some(old_ctrl) = old {
@@ -391,6 +539,7 @@ impl OutboundHub {
                 ctrl.buffering = false;
                 for pty_id in delivered_exits {
                     guard.exited_unacked.remove(&pty_id);
+                    guard.replay_buffers.remove(&pty_id);
                 }
             }
         } else {
@@ -424,11 +573,78 @@ impl OutboundHub {
         }
     }
 
+    pub fn get_replay_buffer(&self, target_epoch: u64, id: Option<u64>, pty_id: u32) {
+        let HubInner::Server { state, .. } = &self.0 else {
+            self.send_reply(
+                target_epoch,
+                id,
+                Err("getReplayBuffer requires detached server mode".to_string()),
+            );
+            return;
+        };
+        let (snapshot, truncated, data_seq_watermark, dropped_at_snapshot) = {
+            let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if !guard
+                .active
+                .as_ref()
+                .is_some_and(|c| c.epoch == target_epoch)
+            {
+                return;
+            }
+            let (bytes, truncated) = match guard.replay_buffers.get(&pty_id) {
+                Some(buf) => (buf.snapshot(), buf.truncated),
+                None => (Vec::new(), false),
+            };
+            let (watermark, dropped) = guard
+                .pending
+                .get(&pty_id)
+                .map(|b| (b.next_data_seq, b.dropped_bytes))
+                .unwrap_or((0, 0));
+            (bytes, truncated, watermark, dropped)
+        };
+        let payload = serde_json::json!({
+            "ptyId": pty_id,
+            "dataBase64": encode_base64(&snapshot),
+            "truncated": truncated,
+        });
+        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(ctrl) = guard.active.as_mut() else {
+            return;
+        };
+        if ctrl.epoch != target_epoch {
+            return;
+        }
+        if write_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
+            if let Some(old_ctrl) = guard.active.take() {
+                (old_ctrl.cancel)();
+            }
+            return;
+        }
+        if data_seq_watermark > 0 {
+            if let Some(pending_buf) = guard.pending.get_mut(&pty_id) {
+                pending_buf.frames.retain(|f| match f {
+                    BufferedFrame::Data { seq, bytes, .. } if *seq < data_seq_watermark => {
+                        pending_buf.data_bytes = pending_buf.data_bytes.saturating_sub(bytes.len());
+                        false
+                    }
+                    _ => true,
+                });
+                pending_buf.dropped_bytes = pending_buf
+                    .dropped_bytes
+                    .saturating_sub(dropped_at_snapshot);
+                if pending_buf.frames.is_empty() {
+                    guard.pending.remove(&pty_id);
+                }
+            }
+        }
+    }
+
     pub fn clear_pending_for_pty(&self, pty_id: u32) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             guard.pending.remove(&pty_id);
             guard.exited_unacked.remove(&pty_id);
+            guard.replay_buffers.remove(&pty_id);
         }
     }
 
@@ -568,20 +784,30 @@ impl OutboundHub {
             if guard.shutting_down {
                 return true;
             }
-            if guard.active.is_some() || !sessions_empty || !in_flight_empty {
+            if guard.active.is_some() {
                 guard.last_idle_since = None;
                 return false;
             }
             // Expire orphaned exited-session records after TTL when no controller is attached.
             let now = Instant::now();
-            guard
-                .exited_unacked
-                .retain(|_, entry| now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL);
-            if !guard.exited_unacked.is_empty() {
+            let mut expired_exits = Vec::new();
+            guard.exited_unacked.retain(|pty_id, entry| {
+                let keep = now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL;
+                if !keep {
+                    expired_exits.push(*pty_id);
+                }
+                keep
+            });
+            for pty_id in expired_exits {
+                guard.pending.remove(&pty_id);
+                guard.replay_buffers.remove(&pty_id);
+            }
+            if !sessions_empty || !in_flight_empty || !guard.exited_unacked.is_empty() {
                 guard.last_idle_since = None;
                 return false;
             }
             guard.pending.clear();
+            guard.replay_buffers.clear();
             let since = *guard.last_idle_since.get_or_insert(now);
             if now.duration_since(since) >= idle_timeout {
                 guard.shutting_down = true;
@@ -1412,3 +1638,32 @@ mod win_pipe {
 
 #[cfg(windows)]
 pub use win_pipe::PlatformListener;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_ring_buffer_caps_vec_capacity_to_512k_across_non_power_of_two_chunks() {
+        let mut ring = ReplayRingBuffer::default();
+        let mut all = Vec::with_capacity(1024 * 1024);
+        let mut chunk = [0u8; 63];
+        for i in 0u32..(1024 * 1024 / 63 + 1) {
+            for (j, byte) in chunk.iter_mut().enumerate() {
+                *byte = ((i as usize + j) % 251) as u8;
+            }
+            ring.push(&chunk);
+            all.extend_from_slice(&chunk);
+            assert!(
+                ring.buf.capacity() <= REPLAY_RING_BUFFER_BYTES,
+                "capacity {} exceeded {}",
+                ring.buf.capacity(),
+                REPLAY_RING_BUFFER_BYTES
+            );
+        }
+        assert!(ring.truncated);
+        let snap = ring.snapshot();
+        assert_eq!(snap.len(), REPLAY_RING_BUFFER_BYTES);
+        assert_eq!(snap.as_slice(), &all[all.len() - REPLAY_RING_BUFFER_BYTES..]);
+    }
+}

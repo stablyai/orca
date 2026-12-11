@@ -1,4 +1,6 @@
-import type { ModelInfo } from '../generated/acp-protocol.generated'
+import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
+import { groupedSelectorVariants } from '../options/acp-option-write-resolution'
+import { acpSelectChoices } from '../options/acp-select-choices'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
@@ -118,9 +120,11 @@ function indexColonVariantEfforts(
 }
 
 /** Efforts of listed model families from per-effort variants (`<family>:<level>` with or without a
- *  base entry, or `<family>-<level>` when `<family>` is not itself a model). */
+ *  base entry, or `<family>-<level>` when `<family>` is not itself a model), and of agy's grouped
+ *  selectors for those families. */
 export function antigravityFamilyEfforts(
-  models: readonly ModelInfo[]
+  models: readonly ModelInfo[],
+  modelOption: Extract<SessionConfigOption, { type: 'select' }> | null
 ): Map<string, AcpAdvertisedEfforts> {
   const ids = new Set<string>()
   const colonByFamily = new Map<string, Map<AntigravityEffortLevel, string>>()
@@ -151,6 +155,23 @@ export function antigravityFamilyEfforts(
   for (const [family, levels] of colonByFamily) {
     if (levels.size > 1) {
       result.set(family, { efforts: collectOrderedEfforts(levels) })
+    }
+  }
+  if (!modelOption) {
+    return result
+  }
+  const choices = acpSelectChoices(modelOption)
+  const selectors = new Set(
+    choices.flatMap(({ value }) => (ids.has(value) || result.has(value) ? [] : [value]))
+  )
+  for (const [id, variants] of groupedSelectorVariants(selectors, choices, models)) {
+    const efforts = ANTIGRAVITY_EFFORT_LEVELS.flatMap((value) => {
+      const variant = variants.get(value)
+      return variant ? [{ value, label: effortLabel(variant.name, value) }] : []
+    })
+    // Only the selector's own variants resolve on write, and a non-standard level has no effort.
+    if (efforts.length === variants.size) {
+      result.set(id, { efforts })
     }
   }
   return result

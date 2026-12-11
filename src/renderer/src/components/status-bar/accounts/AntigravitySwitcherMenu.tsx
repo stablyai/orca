@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -10,13 +10,12 @@ import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
-import {
-  callAntigravityAccounts,
-  selectAntigravityAccount
-} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '../../../store/index'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
+import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -135,44 +134,43 @@ function AntigravitySwitcherForOwner({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
-  const [listedState, setListedState] = useState<AntigravityAccountState | null>(null)
-  const mountedRef = useRef(true)
-  const listRequestRef = useRef(0)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
+  const fetchInactiveAntigravityAccountUsage = useAppStore(
+    (s) => s.fetchInactiveAntigravityAccountUsage
+  )
 
   const targetRuntime = runtimeTarget.runtime
-  const targetWslDistro = runtimeTarget.wslDistro ?? null
-  const loadAccounts = useCallback(async (): Promise<void> => {
-    const requestId = ++listRequestRef.current
-    const target: AntigravityAccountTarget =
-      targetRuntime === 'wsl' ? { runtime: 'wsl', wslDistro: targetWslDistro } : { runtime: 'host' }
-    try {
-      const next = await callAntigravityAccounts(owner.target, target, 'List')
-      if (mountedRef.current && requestId === listRequestRef.current) {
-        setListedState(next)
+  const streamAccounts = antigravity.usageMetadata?.unverifiableOwner
+    ? []
+    : (ownerUsage.rateLimits.antigravityAccounts ?? [])
+  const cachedById = new Map(streamAccounts.map((account) => [account.accountId, account]))
+  const streamActiveId = streamAccounts.find((account) => account.active)?.accountId ?? null
+  const streamSelectedId = streamAccounts.find((account) => account.selected)?.accountId ?? null
+  const liveAccountId = antigravity.usageMetadata?.account?.id ?? null
+
+  const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
+    useAgyAccountList(owner.target, runtimeTarget, {
+      follow: open,
+      fallback: {
+        liveAccountId,
+        activeAccountId: streamActiveId,
+        selectedAccountId: streamSelectedId
       }
-    } catch {
-      // Older remote hosts or unreachable targets fall back cleanly to streamed accounts.
-    }
-  }, [owner.target, targetRuntime, targetWslDistro])
+    })
+
+  // If the usage stream reports a new active account while open (e.g. WSL or remote client switch),
+  // re-list once instead of overriding store state with a potentially stale stream id.
+  useOnLaterChange(open ? streamActiveId : null, () => void refresh({ fresh: true, quiet: true }))
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
-      if (nextOpen) {
-        // List is prompt-free on macOS and refreshes any accounts added or renamed in Settings.
-        void loadAccounts()
+      if (nextOpen && owner.target.kind === 'local' && targetRuntime === 'host') {
+        void fetchInactiveAntigravityAccountUsage()
       }
     },
-    [loadAccounts]
+    [fetchInactiveAntigravityAccountUsage, owner.target.kind, targetRuntime]
   )
 
   const openAccountSettings = useCallback((): void => {
@@ -194,17 +192,15 @@ function AntigravitySwitcherForOwner({
     await runWithFinally(
       async () => {
         try {
-          const previous = listedState
+          const previous = state
+          const startedAt = captureSequence()
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
             accountId,
             readAntigravityRunningSessionsPolicy()
           )
-          if (mountedRef.current) {
-            listRequestRef.current += 1
-            setListedState(next)
-          }
+          apply(next, startedAt)
           if (
             handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
@@ -219,51 +215,23 @@ function AntigravitySwitcherForOwner({
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)
           announceAntigravityAccountSwitchFailure(cause)
-          void loadAccounts()
+          void refresh({ fresh: true, quiet: true })
         }
       },
       () => {
-        if (mountedRef.current) {
-          setIsSwitching(false)
-        }
+        setIsSwitching(false)
       }
     )
   }
 
-  const streamAccounts = antigravity.usageMetadata?.unverifiableOwner
-    ? []
-    : (ownerUsage.rateLimits.antigravityAccounts ?? [])
-  const cachedById = new Map(streamAccounts.map((account) => [account.accountId, account]))
-  const { launchesUse, changed } = antigravityDriftNotes(listedState)
+  const { launchesUse, changed } = antigravityDriftNotes(state)
 
-  const streamActiveId = streamAccounts.find((account) => account.active)?.accountId ?? null
-  const streamSelectedId = streamAccounts.find((account) => account.selected)?.accountId ?? null
-  const liveAccountId = antigravity.usageMetadata?.account?.id ?? null
-  // Reconcile retained List state when another client (e.g. mobile) switches accounts live.
-  const externalSwitch =
-    listedState !== null &&
-    streamActiveId !== null &&
-    streamActiveId !== listedState.activeAccountId
-  const activeAccountId = externalSwitch
-    ? streamActiveId
-    : listedState
-      ? listedState.activeAccountId
-      : streamActiveId
-  const selectedAccountId = externalSwitch
-    ? streamSelectedId
-    : listedState
-      ? listedState.selectedAccountId
-      : streamSelectedId
-
-  const sourceAccounts = listedState
-    ? listedState.accounts.map((account) => {
-        const cached = cachedById.get(account.id)
-        return {
-          id: account.id,
-          email: account.email,
-          displayName: cached ? cached.displayName : account.displayName
-        }
-      })
+  const sourceAccounts = state
+    ? state.accounts.map((account) => ({
+        id: account.id,
+        email: account.email,
+        displayName: account.displayName
+      }))
     : streamAccounts.map((account) => ({
         id: account.accountId,
         email: account.email,
@@ -279,9 +247,9 @@ function AntigravitySwitcherForOwner({
     const inlineLabel = getOptionalEmailAccountInlineLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
     const statusDetail =
-      !externalSwitch && account.id === launchesUse
+      account.id === launchesUse
         ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
-        : !externalSwitch && launchesUse && active
+        : launchesUse && active
           ? t('accounts.antigravity.loginNow', "agy's login right now")
           : !active && cachedUsage?.updatedAt
             ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
@@ -306,7 +274,7 @@ function AntigravitySwitcherForOwner({
     liveReadingRow?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
     activeRow?.inlineLabel ??
-    listedState?.currentAccount?.email ??
+    state?.currentAccount?.email ??
     undefined
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {

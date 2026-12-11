@@ -287,7 +287,7 @@ export function BotItemBody({
     [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
   )
   const questionId = item.waitingAsk ?? item.question?.eventId
-  useScrollToInitialBotItemQuestion(
+  const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,
     questionId,
     view,
@@ -334,7 +334,7 @@ export function BotItemBody({
                         deleted={deleted}
                         onStatus={(to) => notes.move([item], to)}
                         snoozing={snoozing}
-                        scrollRef={scrollRef}
+                        headerRef={headerRef}
                       />
                       <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
                         {item.description ? (

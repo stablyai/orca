@@ -1,6 +1,10 @@
 import type { RuntimeClient } from '../runtime/client'
 import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
-import { getOptionalStringFlag, getRequiredFiniteNumber } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getRequiredFiniteNumber
+} from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export async function dispatchPositionedMouseButton(options: {
@@ -75,7 +79,7 @@ export function getOptionalMousePositionFlags(flags: Map<string, string | boolea
 export function getOptionalMouseClickButtonFlag(
   flags: Map<string, string | boolean>
 ): 'left' | 'right' | 'middle' | undefined {
-  const button = getOptionalStringFlag(flags, 'button')?.toLowerCase()
+  const button = getOptionalStringFlagAllowingEmpty(flags, 'button')?.toLowerCase()
   if (button === undefined || button === 'left' || button === 'right' || button === 'middle') {
     return button
   }

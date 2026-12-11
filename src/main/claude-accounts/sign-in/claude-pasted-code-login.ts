@@ -3,6 +3,7 @@ import type {
   HostAccountSignInChannel,
   HostAccountSignInPrompt
 } from '../../../shared/agent-accounts/host-account-sign-in-types'
+import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
 import { publishCallbackLink } from './claude-pasted-code-callback-link'
@@ -103,28 +104,32 @@ export async function runClaudePastedCodeLogin(
         }
       )
     }
-    await runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
-      signal: controller.signal,
-      keepStdinOpen: true,
-      browser: browser.path,
-      onStdin: (send) => {
-        sendToClaude = send
-      },
-      onStdout: (text) => {
-        if (prompted || pasteUrl) {
-          return
+    const browserPath = browser.path
+    // Sign-in is a user act: its wsl.exe starts the distro, which background holds must hear.
+    await runAsWslUserAct(folder.wslDistro, () =>
+      runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
+        signal: controller.signal,
+        keepStdinOpen: true,
+        browser: browserPath,
+        onStdin: (send) => {
+          sendToClaude = send
+        },
+        onStdout: (text) => {
+          if (prompted || pasteUrl) {
+            return
+          }
+          scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
+          const url = parseClaudePastedCodeSignInLink(scanned)
+          if (!url) {
+            return
+          }
+          pasteUrl = url
+          if (pasteOnly) {
+            publish({ url, userCode: null, needsCode: true })
+          }
         }
-        scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
-        const url = parseClaudePastedCodeSignInLink(scanned)
-        if (!url) {
-          return
-        }
-        pasteUrl = url
-        if (pasteOnly) {
-          publish({ url, userCode: null, needsCode: true })
-        }
-      }
-    })
+      })
+    )
   } catch (error) {
     if (!prompted) {
       // What Claude printed shows why no link matched; queries carry the PKCE state, so drop them.

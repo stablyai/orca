@@ -1,3 +1,8 @@
+import {
+  getRepoWorkspaceCreationTargetHint,
+  type WorkspaceCreationTargetHint
+} from '@/lib/workspace/creation/project-host-workspace-target'
+import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -180,14 +185,38 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
         onHandOff: () => onCreated?.(),
         isCancelled: isSubmissionCancelled,
-        reopenComposer: () =>
+        reopenComposer: () => {
+          const liveSetups = useAppStore.getState().projectHostSetups
+          let reopenTarget: WorkspaceCreationTargetHint | undefined
+          if (workspaceRunContext) {
+            if (
+              canPinProjectHostSetup(
+                liveSetups,
+                workspaceRunContext.projectHostSetupId,
+                workspaceRunContext.hostId
+              )
+            ) {
+              reopenTarget = {
+                projectId: workspaceRunContext.projectId,
+                hostId: workspaceRunContext.hostId,
+                projectHostSetupId: workspaceRunContext.projectHostSetupId
+              }
+            }
+          } else {
+            const hint = getRepoWorkspaceCreationTargetHint(selectedRepo, liveSetups)
+            if (liveSetups.length === 0 || hint.projectHostSetupId) {
+              reopenTarget = hint
+            }
+          }
           useAppStore.getState().openModal('new-workspace-composer', {
             prefilledName: name,
             initialRepoId: repoId,
+            ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
           })
+        }
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(

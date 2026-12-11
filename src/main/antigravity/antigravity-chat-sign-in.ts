@@ -197,12 +197,12 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
       return null
     }
     const beforeLink = !current.link
-    if (beforeLink && !signal.aborted) {
+    if (!signal.aborted) {
       const exitLabel =
         exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
       const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
       console.warn(
-        `[antigravity] agy acp --login exited before sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
+        `[antigravity] agy acp --login exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
       )
     }
     return agyLoginFailure(tail, { beforeLink, truncated: tailTruncated })

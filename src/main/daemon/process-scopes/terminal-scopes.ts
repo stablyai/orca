@@ -27,14 +27,14 @@ const PROBE_SCRIPT =
   `for f in pids.max ${TERMINAL_MEMORY_LIMIT_FILES.join(' ')}; do ` +
   '[ -r "$d/$f" ] && printf "%s=%s\\n" "$f" "$(cat "$d/$f")"; done; :'
 
-export type TerminalScopeRunner = (
+type Runner = (
   program: string,
   args: string[],
   env: NodeJS.ProcessEnv
 ) => { code: number | null; timedOut: boolean; stdout: string }
 
 // Bound synchronous user-manager calls within the launcher’s startup wait.
-const defaultRunner: TerminalScopeRunner = (program, args, env) =>
+const defaultRunner: Runner = (program, args, env) =>
   runProcessSync({ program, args, env, timeoutMs: 1_500 })
 
 export type TerminalScopeRuntime = {
@@ -42,7 +42,6 @@ export type TerminalScopeRuntime = {
   sliceCgroupPath: string
   systemdRun: string
   envBinary: string
-  managerEnv: NodeJS.ProcessEnv
   /** The daemon scope's name, sanitized; shared by the slice and every scope name. */
   launchId: string
   /** `--property=` values every terminal scope gets; each one was accepted by the probe. */
@@ -69,65 +68,11 @@ export function parsePtyProcessCeiling(
     : { kind: 'invalid' }
 }
 
-export const sanitizeTerminalScopeId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '_')
+const sanitizeId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '_')
 
 /** No dashes: systemd reads `a-b.slice` as a child of `a.slice`, and this one must be top-level. */
 export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
-}
-
-/** Create a transient slice bound to `boundScope`, or reuse it if already loaded with that binding. */
-export function ensureBoundTerminalSlice(
-  slice: string,
-  boundScope: string,
-  managerEnv: NodeJS.ProcessEnv,
-  run: TerminalScopeRunner = defaultRunner
-): { ok: true; created: boolean } | { ok: false; timedOut: boolean } {
-  try {
-    const created = run(
-      'busctl',
-      [
-        '--user',
-        'call',
-        'org.freedesktop.systemd1',
-        '/org/freedesktop/systemd1',
-        'org.freedesktop.systemd1.Manager',
-        'StartTransientUnit',
-        'ssa(sv)a(sa(sv))',
-        slice,
-        'fail',
-        '2',
-        'BindsTo',
-        'as',
-        '1',
-        boundScope,
-        'After',
-        'as',
-        '1',
-        boundScope,
-        '0'
-      ],
-      managerEnv
-    )
-    if (created.code === 0 && !created.timedOut) {
-      return { ok: true, created: true }
-    }
-    if (created.timedOut) {
-      return { ok: false, timedOut: true }
-    }
-    // Re-creating an existing slice fails as already loaded; confirm its binding before reusing.
-    const shown = run('systemctl', ['--user', 'show', '-p', 'BindsTo', slice], managerEnv)
-    if (shown.code === 0 && !shown.timedOut) {
-      const line = shown.stdout.split('\n').find((entry) => entry.startsWith('BindsTo='))
-      const boundUnits = line ? line.slice('BindsTo='.length).trim().split(/\s+/) : []
-      if (boundUnits.includes(boundScope)) {
-        return { ok: true, created: false }
-      }
-    }
-    return { ok: false, timedOut: shown.timedOut }
-  } catch {
-    return { ok: false, timedOut: false }
-  }
 }
 
 function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
@@ -145,7 +90,7 @@ type ResolveInput = {
   platform: NodeJS.Platform
   /** From `ownFreshDaemonScope`: the daemon's own scope, only when its launcher created it. */
   daemonScope: string | null
-  run?: TerminalScopeRunner
+  run?: Runner
   findExecutable?: (name: string) => string | null
   unifiedCgroup?: () => boolean
   setWindowsLimit?: (limit: number) => boolean
@@ -204,12 +149,36 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
   }
   const run = input.run ?? defaultRunner
   const managerEnv = userManagerEnv(input.env)
-  const launchId = sanitizeTerminalScopeId(basename(input.daemonScope, '.scope'))
+  const launchId = sanitizeId(basename(input.daemonScope, '.scope'))
   const slice = terminalSliceName(launchId)
   try {
-    const sliceResult = ensureBoundTerminalSlice(slice, input.daemonScope, managerEnv, run)
-    if (!sliceResult.ok) {
-      return off('slice_unavailable', sliceResult.timedOut)
+    const created = run(
+      'busctl',
+      [
+        '--user',
+        'call',
+        'org.freedesktop.systemd1',
+        '/org/freedesktop/systemd1',
+        'org.freedesktop.systemd1.Manager',
+        'StartTransientUnit',
+        'ssa(sv)a(sa(sv))',
+        slice,
+        'fail',
+        '2',
+        'BindsTo',
+        'as',
+        '1',
+        input.daemonScope,
+        'After',
+        'as',
+        '1',
+        input.daemonScope,
+        '0'
+      ],
+      managerEnv
+    )
+    if (created.code !== 0 || created.timedOut) {
+      return off('slice_unavailable', created.timedOut)
     }
     let probeTimedOut = false
     // Probe properties directly: unsupported scope properties fail the entire terminal launch.
@@ -273,7 +242,6 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
               sliceCgroupPath: join(CGROUP_ROOT, sliceControlGroup),
               systemdRun,
               envBinary,
-              managerEnv,
               launchId,
               properties: properties.filter((property) =>
                 property.startsWith('TasksMax=')
@@ -286,9 +254,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
         memoryApplied
       )
     }
-    if (sliceResult.created) {
-      run('systemctl', ['--user', '--no-block', 'stop', slice], managerEnv)
-    }
+    run('systemctl', ['--user', '--no-block', 'stop', slice], managerEnv)
     return off('slice_unavailable', probeTimedOut)
   } catch {
     return off('slice_unavailable')

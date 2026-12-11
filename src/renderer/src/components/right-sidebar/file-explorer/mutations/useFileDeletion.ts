@@ -21,7 +21,11 @@ import {
   mixedBatchDeleteDescription,
   needsRemoteDeleteConfirmation
 } from './file-explorer-delete-classification'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
+import {
+  commitFileExplorerOp,
+  dropFileExplorerHistoryThrough,
+  getFileExplorerHistoryMark
+} from './fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
   writeRuntimeFile
@@ -48,6 +52,8 @@ type UseFileDeletionParams = {
   isWindows: boolean
 }
 
+type RunDeleteOptions = { historyMark: number; skipConfirmation?: boolean }
+
 type UseFileDeletionResult = {
   deleteShortcutLabel: string
   requestDelete: (node: TreeNode) => void
@@ -68,7 +74,7 @@ export function useFileDeletion({
   const inFlightRef = useRef<Set<string>>(new Set())
 
   const runDelete = useCallback(
-    async (node: TreeNode, options?: { skipConfirmation?: boolean }): Promise<boolean> => {
+    async (node: TreeNode, options: RunDeleteOptions): Promise<boolean> => {
       if (inFlightRef.current.has(node.path)) {
         return false
       }
@@ -86,7 +92,7 @@ export function useFileDeletion({
               node.operationOwner
             )
             // Remote deletes bypass Trash and may be unrecoverable; batches confirm once up front.
-            if (isRemote && !options?.skipConfirmation) {
+            if (isRemote && !options.skipConfirmation) {
               const confirmed = await confirmRemoteDelete(confirm, node)
               if (!confirmed) {
                 return false
@@ -182,6 +188,8 @@ export function useFileDeletion({
                   await refreshDir(parentDir)
                 }
               })
+            } else {
+              dropFileExplorerHistoryThrough(options.historyMark)
             }
 
             for (const file of filesToClose) {
@@ -232,8 +240,9 @@ export function useFileDeletion({
 
   const requestDelete = useCallback(
     (node: TreeNode) => {
+      const historyMark = getFileExplorerHistoryMark()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node).then((deleted) => {
+      void runDelete(node, { historyMark }).then((deleted) => {
         if (deleted) {
           setSelectedPaths(new Set())
         }
@@ -254,6 +263,7 @@ export function useFileDeletion({
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
+      const historyMark = getFileExplorerHistoryMark()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({
@@ -292,7 +302,7 @@ export function useFileDeletion({
               ),
               confirmVariant: 'destructive'
             }),
-          deleteNode: (node) => runDelete(node, { skipConfirmation: true })
+          deleteNode: (node) => runDelete(node, { historyMark, skipConfirmation: true })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
           return

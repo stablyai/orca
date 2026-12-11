@@ -106,7 +106,7 @@ export function nativeChatReceiptSubject(
   if (body.questions && body.questions.length > 1) {
     return { kind: 'questions', questions: body.questions.map((entry) => entry.question) }
   }
-  // After resolution keep Claude’s grouped heading for a lone multi-select to avoid repeating the question above its answer.
+  // After resolution keep a lone multi-select's own heading (an ACP form message, or an older Claude journal's grouped label) so the question shows above its answer.
   return {
     kind: 'question',
     text:

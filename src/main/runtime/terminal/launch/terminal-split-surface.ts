@@ -18,6 +18,7 @@ import { UNMEASURED_PTY_SIZE } from '../../../ipc/pty/delivery/pty-first-size'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 // Rejected splits need only a quick teardown verdict before fallback kill; unreachable hosts must not stall rejection.
@@ -145,6 +146,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)
+        awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
       this.setPairedRendererSessionOwnership(

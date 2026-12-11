@@ -25,7 +25,7 @@ vi.mock('../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry', ()
   mountedTerminalTabEntries: () => mockedEntries.current
 }))
 
-vi.mock('@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon', () => ({
+vi.mock('@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size', () => ({
   readTerminalStableCellSize: () => ({ width: 8, height: 16 })
 }))
 

@@ -110,6 +110,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.setMedia',
     'browser.setOffline',
     'browser.setSiteColorScheme',
+    'browser.setSiteFitWidth',
     'browser.siteDisplay',
     'browser.snapshot',
     'browser.stop',

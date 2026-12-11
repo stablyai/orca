@@ -92,15 +92,18 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
     return null
   }
   const ref = { botId: run.botId, runId: run.id }
+  const client = run.steps.client?.status
+  const clientDone = client === 'done' || client === 'skipped'
+  // A missed key's Make a new key and Import a key file are on the progress card, never a step card,
+  // even while the key step is the person's own.
+  if (run.keyMissed && !clientDone) {
+    return { ...ref, card: 'progress' }
+  }
   const handed = GOOGLE_SETUP_STEPS.find((step) => personsTurn(run, step) && step !== 'connect')
   if (handed) {
     return { ...ref, card: 'step', step: handed }
   }
-  const client = run.steps.client?.status
-  if (client === 'done' || client === 'skipped') {
-    return { ...ref, card: 'connect' }
-  }
-  return run.keyMissed ? { ...ref, card: 'progress' } : null
+  return clientDone ? { ...ref, card: 'connect' } : null
 }
 
 // The run revision each run's waiting card was last written again at, so a bot that keeps asking

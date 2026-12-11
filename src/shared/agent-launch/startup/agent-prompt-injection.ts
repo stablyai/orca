@@ -1,4 +1,5 @@
 import { countAgentTuiInputLines } from './agent-tui-input-clear'
+import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
 import {
   iterateTerminalInputChunks,
@@ -128,13 +129,50 @@ export function openCodeCollapsesPaste(prompt: string): boolean {
 }
 
 /** Whether the composer's typed text is exactly `prompt`: proof its paste landed. Spacing the
- *  projection can't vouch for, such as a wrap or trailing whitespace, fails it and keeps the wait. */
+ *  projection can't vouch for, such as trailing whitespace, fails it and keeps the wait. With
+ *  `wrapColumns`, a row break after a row the composer filled reads as the prompt's space there
+ *  (or nothing, mid-word); a newline in the prompt still has to show as one (#62583). */
 export function isCompleteAgentPromptDraft(
   draft: string | null | undefined,
-  prompt: string
+  prompt: string,
+  wrapColumns?: number
 ): boolean {
+  if (!draft) {
+    return false
+  }
   const lineEndings = (text: string): string => text.replace(/\r\n?/g, '\n')
-  return !!draft && lineEndings(draft) === lineEndings(sanitizeAgentPromptText(prompt))
+  const expected = lineEndings(sanitizeAgentPromptText(prompt))
+  const typed = lineEndings(draft)
+  if (typed === expected || wrapColumns === undefined) {
+    return typed === expected
+  }
+  const [firstRow, ...nextRows] = typed.split('\n')
+  if (!expected.startsWith(firstRow)) {
+    return false
+  }
+  let end = firstRow.length
+  let previousRow = firstRow
+  for (const row of nextRows) {
+    const next = expected[end]
+    if (next !== '\n') {
+      // Why: the composer wraps at a space and splits only a word too long for a row, so its own
+      // wrap is a break where what follows could not have fit on the row before it.
+      const carried = next === ' ' ? ` ${/^\S*/.exec(row)?.[0] ?? ''}` : ([...row][0] ?? '')
+      if (
+        next === undefined ||
+        terminalDisplayWidth(previousRow) + terminalDisplayWidth(carried) <= wrapColumns
+      ) {
+        return false
+      }
+    }
+    end += next === '\n' || next === ' ' ? 1 : 0
+    if (!expected.startsWith(row, end)) {
+      return false
+    }
+    end += row.length
+    previousRow = row
+  }
+  return end === expected.length
 }
 
 // Why drop whitespace: Codex paints its own wraps, which read back as line breaks wherever they

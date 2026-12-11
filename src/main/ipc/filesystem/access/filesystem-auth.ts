@@ -7,6 +7,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../shared/file-access/local-file-access'
 import { getAllowedRoots } from './filesystem-allowed-roots'
+import { assertWslBridgePathOnline } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   isDescendantOrEqual,
   isDescendantOrEqualExact,
@@ -70,6 +71,8 @@ export async function resolveAuthorizedPath(
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
   const resolvedTarget = resolve(targetPath)
+  // An offline bridge project's files aren't read or written through the bridge (slice 10).
+  assertWslBridgePathOnline(resolvedTarget)
   // Reuse store-derived roots while fully checking each candidate.
   const allowedRoots = createAllowedRootsSnapshot(store, options.extraRoots, options.exactRoots)
   if (!(await isPathAllowedIncludingRegisteredWorktrees(resolvedTarget, store, { allowedRoots }))) {

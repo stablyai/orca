@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
   hasDirtyRegisteredOwner,
+  isRecordedLocalRoot,
   resolveRegisteredRootPath
 } from './registered-worktree-root-match'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -239,7 +240,7 @@ export async function resolveRegisteredWorktreePath(
   const resolvedTarget = resolve(worktreePath)
   if (
     registeredWorktreeRoots.has(resolvedTarget) ||
-    [...currentOwners.values()].some((repo) => resolve(repo.path) === resolvedTarget)
+    isRecordedLocalRoot(resolvedTarget, currentOwners.values(), store)
   ) {
     return resolvedTarget
   }

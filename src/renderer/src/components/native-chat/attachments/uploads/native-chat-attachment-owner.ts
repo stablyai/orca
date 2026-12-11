@@ -10,6 +10,7 @@ import { getKnownExecutionHostIdForWorktree } from '../../../../lib/workspace/ow
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../../../lib/workspace/ownership/resolve-owner'
 import { getConnectionIdFromState } from '../../../../lib/workspace/ownership/connection-owner-resolution'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   getConnectionExecutionHostId,
   parseExecutionHostId,
@@ -104,6 +105,18 @@ export function resolveNativeChatAttachmentHost(
     ? toRuntimeExecutionHostId(runtimeId)
     : getConnectionExecutionHostId(connectionId)
   return findKnownWorktreeById(state, worktreeId, hostId) ? hostId : null
+}
+
+/** The chat's tab records this machine as its host, which a new worktree's listing may not show yet. */
+export function structuredChatTabRunsLocally(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string,
+  sessionId: string
+): boolean {
+  return (
+    structuredChatTabBySessionId(state.unifiedTabsByWorktree, worktreeId, sessionId)
+      ?.executionHostId === LOCAL_EXECUTION_HOST_ID
+  )
 }
 
 export function resolveNativeChatAttachmentOwnerForWorktree(

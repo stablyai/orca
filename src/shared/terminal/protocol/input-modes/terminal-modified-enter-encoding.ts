@@ -1,4 +1,5 @@
 export const TERMINAL_KITTY_SHIFT_ENTER_INPUT = '\x1b[13;2u'
+export const TERMINAL_KITTY_ALT_ENTER_INPUT = '\x1b[13;3u'
 export const TERMINAL_CSI_U_CTRL_ENTER_INPUT = '\x1b[13;5u'
 
 /** Ctrl+Backspace deletes the previous word, like readline's Ctrl+W. */

@@ -12,6 +12,7 @@ import { launchPreparationFailure } from '../../../native-chat/agent-session-wir
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
+  codexAcquisitionOutcomeLost,
   stopSupersededCodexAcquisition
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -206,6 +207,7 @@ export async function acquireCodexStructuredSession(input: {
                     ? 'requested-close'
                     : 'unexpected-exit',
                 failure: codexAcquisitionExitFailure(error, attempt.cancelled),
+                ...codexAcquisitionOutcomeLost(error, acquisition.connection),
                 observedAt: deps.now?.() ?? Date.now()
               })
             }

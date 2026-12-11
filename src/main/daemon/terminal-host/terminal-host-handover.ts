@@ -5,8 +5,6 @@ import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   adoptSharedRustPtyHostClient,
-  commitDetachedRustPtyHostOwnership,
-  detachSharedRustPtyHostClient,
   getActiveRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
@@ -289,21 +287,20 @@ export async function importTerminalHostHandover(
       })
       importedCount += 1
     }
-    access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
-    // Drain every byte and exit event buffered by orca-terminal-host during the handover window.
-    await rustClient.resumeStream()
-    await commitDetachedRustPtyHostOwnership()
   } catch (error) {
     for (const { sessionId } of adoptedForGate) {
       access.sessions.get(sessionId)?.detachForHandover()
       access.sessions.delete(sessionId)
     }
-    await detachSharedRustPtyHostClient().catch(() => {})
     throw error
   } finally {
     lines.close()
     input.destroy()
   }
+
+  access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
+  // Drain every byte and exit event buffered by orca-terminal-host during the handover window.
+  await rustClient.resumeStream()
   await rm(bundlePath, { force: true }).catch(() => {})
   return { importedCount }
 }

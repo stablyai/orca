@@ -3,7 +3,10 @@
 // that can't be read counts toward telling; at worst the asker hears once and the answer still lands
 // later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
+import {
+  selectOrchestrationPointerMessageIds,
+  selectOrchestrationPointerSequence
+} from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
@@ -44,16 +47,45 @@ export type QuestionNoticeWriter = (
 // Takers that never run again: a caller with no agent behind it, or a drop.
 const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
+const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
+
+/** True when any mailbox holds deliverable follow-up mail (and none holds a queued incoming bot
+ *  request that would start a new request turn instead of re-settling the prior acting turn). */
+export function hasDeliverableFollowUpMail(
+  db: OrchestrationDb,
+  mailboxes: readonly string[],
+  ignoreIds?: readonly string[]
+): boolean {
+  let hasFollowUp = false
+  for (const mailboxHandle of mailboxes) {
+    const ids = selectOrchestrationPointerMessageIds({
+      db,
+      mailboxHandle,
+      waiters: undefined,
+      reservedTypes: RESERVED_WAKE_TYPES,
+      excludeIds: ignoreIds
+    })
+    if (ids.length === 0) {
+      continue
+    }
+    if (ids.some((id) => db.getBotRequest(id) !== undefined)) {
+      return false
+    }
+    hasFollowUp = true
+  }
+  return hasFollowUp
+}
+
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
   return facts.mailboxes(party).some(
     (mailboxHandle) =>
       facts.handingOver(party, mailboxHandle) ||
-      selectOrchestrationPointerBatch({
+      selectOrchestrationPointerSequence({
         db,
         mailboxHandle,
         waiters: undefined,
-        reservedTypes: new Set(['heartbeat'])
-      }).messages.length > 0
+        reservedTypes: RESERVED_WAKE_TYPES
+      }) !== undefined
   )
 }
 

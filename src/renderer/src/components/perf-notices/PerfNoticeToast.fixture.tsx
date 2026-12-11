@@ -18,9 +18,37 @@ function OrcaChatHistoryTip(): React.JSX.Element {
   )
 }
 
+function DiskAlmostFullTip(): React.JSX.Element {
+  useEffect(() => {
+    showPerfNotice({ id: 'disk-almost-full', freeBytes: Math.round(6.2 * 1024 ** 3) }, Date.now())
+    return () => {
+      toast.dismiss('perf-notice-disk-almost-full')
+    }
+  }, [])
+  return (
+    <div className="h-[180px]">
+      <Toaster position="top-left" closeButton toastOptions={{ className: 'font-sans text-sm' }} />
+    </div>
+  )
+}
+
 export const orcaChatHistory = defineFixture({
   width: 520,
   render: () => <OrcaChatHistoryTip />,
+  interact: async () => {
+    const deadline = performance.now() + 3000
+    while (
+      document.querySelector('[data-sonner-toast]')?.getAttribute('data-mounted') !== 'true' &&
+      performance.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+})
+
+export const diskAlmostFull = defineFixture({
+  width: 520,
+  render: () => <DiskAlmostFullTip />,
   interact: async () => {
     const deadline = performance.now() + 3000
     while (

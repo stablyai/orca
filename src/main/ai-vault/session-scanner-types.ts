@@ -82,6 +82,8 @@ export type AiVaultScanOptions = {
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
   statCache?: SessionDiscoveryStatCache
+  /** Receives admitted sessions as they are parsed so callers can show results progressively. */
+  onSessionFound?: (session: AiVaultSession) => void
   signal?: AbortSignal
 }
 

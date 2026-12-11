@@ -72,10 +72,9 @@ export async function createLiveProfileStateStore(
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
-        assignOnboardingAgentSurfaceCohort:
-          prepared.classification === 'neither'
-            ? options.assignOnboardingAgentSurfaceCohort
-            : undefined,
+        // The loader enrolls only a profile with no stored document, minting its identity on this
+        // launch; a first boot that published its empty database but never committed counts.
+        assignOnboardingAgentSurfaceCohort: options.assignOnboardingAgentSurfaceCohort,
         profileStateAuthority: authority,
         protectedSecrets,
         skipLayoutOwnerLoadRepairs,

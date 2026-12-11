@@ -20,7 +20,13 @@ import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides
+} from '../../../../../shared/keybindings/types'
+
+const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
@@ -71,12 +77,14 @@ export function ShortcutsPane(): React.JSX.Element {
   useShortcutRecorderFocus(recordingActionId !== null)
 
   const { groups, conflictByAction } = catalog
+  const commonOverrides = keybindingSnapshot?.commonOverrides ?? EMPTY_COMMON_OVERRIDES
   const { filterCounts, shortcutRows, visibleShortcutCount, visibleShortcutGroups } = useMemo(
     () =>
       buildShortcutRowVisibility(
         {
           groups,
           keybindings,
+          commonOverrides,
           conflictByAction,
           terminalShortcutPolicy,
           platform,
@@ -91,6 +99,7 @@ export function ShortcutsPane(): React.JSX.Element {
       ),
     [
       agentDashboardEnabled,
+      commonOverrides,
       conflictByAction,
       groups,
       keybindings,

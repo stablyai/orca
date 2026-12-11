@@ -132,6 +132,8 @@ export function createRichMarkdownExtensions({
           // Undo preflight's block, middle-aligned images so text keeps flowing around them as before.
           img.style.display = 'inline-block'
           img.style.verticalAlign = 'baseline'
+          // Why: the wrapper's line-height: 0 would clip a broken image's alt text.
+          img.style.lineHeight = 'normal'
           let renderedAttributeNames = new Set<string>()
           const syncImageAttributes = (attributes: Record<string, unknown>): void => {
             const nextNames = new Set<string>()

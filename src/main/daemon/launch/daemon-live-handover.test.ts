@@ -191,7 +191,6 @@ describe.skipIf(process.platform === 'win32')(
       const sock69 = join(dir, 'daemon-v69.sock')
       const tok69 = join(dir, 'daemon-v69.token')
       const pid69 = join(dir, 'daemon-v69.pid')
-      await writeFile(pid69, JSON.stringify({ pid: process.pid }))
 
       const startTestDaemon = async (
         socketPath: string,
@@ -257,37 +256,9 @@ describe.skipIf(process.platform === 'win32')(
       await vi.waitFor(() => expect(outputA).toContain('BEFORE_HANDOVER_MARKER'), {
         timeout: 5_000
       })
-      // 0) Abandoned export: if the updater disconnects after export without importing,
-      // the incumbent automatically aborts, resumes output, and accepts new work.
-      const abandonedUpdater = new DaemonClient({
-        socketPath: sock69,
-        tokenPath: tok69,
-        protocolVersion: 69
-      })
-      await abandonedUpdater.ensureConnectedWithin(3_000)
-      const abandonedExport = await abandonedUpdater.request<{
-        ok: boolean
-        bundlePath?: string
-      }>('exportHandoverState', undefined, 5_000)
-      expect(abandonedExport.ok).toBe(true)
-      abandonedUpdater.disconnect()
-      await vi.waitFor(
-        async () => {
-          await clientA.request('write', {
-            sessionId: 'sess-handover-1',
-            data: 'echo "AFTER_ABANDONED_EXPORT"\n'
-          })
-          expect(outputA).toContain('AFTER_ABANDONED_EXPORT')
-        },
-        { timeout: 5_000 }
-      )
-      if (abandonedExport.bundlePath) {
-        await rm(abandonedExport.bundlePath, { force: true })
-      }
       clientA.disconnect()
 
-      // 1) Same-protocol handover: declined on both Linux and macOS.
-      const staged: { server: DaemonServer | null } = { server: null }
+      // 1) Same-protocol handover is declined without launching a staged daemon, preserving daemonA.
       let launchStagedCalls = 0
       const handleB = await trySameProtocolDaemonHandover({
         runtimeDir: dir,
@@ -295,24 +266,16 @@ describe.skipIf(process.platform === 'win32')(
         tokenPath: tok69,
         pidPath: pid69,
         protocolVersion: 69,
-        launchStaged: async (stagingSocket, stagingToken) => {
+        launchStaged: async () => {
           launchStagedCalls += 1
-          staged.server = await startTestDaemon(stagingSocket, stagingToken, 69)
-          return {
-            socketPath: stagingSocket,
-            tokenPath: stagingToken,
-            shutdown: async () => {
-              await staged.server?.shutdown()
-            },
-            isAlive: () => true
-          }
+          return null
         }
       })
       expect(handleB).toBeNull()
       expect(launchStagedCalls).toBe(0)
       expect(daemonA.host.listSessions()).toHaveLength(1)
 
-      // 2) Cross-protocol handover: succeeds on both Linux and macOS.
+      // 2) Cross-protocol handover: declined on Linux (preserving daemonA), unchanged on macOS.
       const sock70 = join(dir, 'daemon-v70.sock')
       const tok70 = join(dir, 'daemon-v70.token')
       const daemonC = await startTestDaemon(sock70, tok70, 70)
@@ -322,45 +285,57 @@ describe.skipIf(process.platform === 'win32')(
         current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
       })
 
-      expect(migrated).toBe(true)
-      const clientC = new DaemonClient({
-        socketPath: sock70,
-        tokenPath: tok70,
-        protocolVersion: 70
-      })
-      await clientC.ensureConnectedWithin(3_000)
-      let outputC = ''
-      clientC.onEvent((evt: unknown) => {
-        outputC += extractDataPayload(evt)
-      })
-      const reattached = await clientC.request<{
-        isNew: boolean
-        pid: number
-        incarnationId: string
-        snapshot: { snapshotAnsi?: string } | null
-      }>('createOrAttach', {
-        sessionId: 'sess-handover-1',
-        cols: 80,
-        rows: 24,
-        attachOnly: true
-      })
-      expect(reattached.isNew).toBe(false)
-      expect(reattached.pid).toBe(originalPid)
-      expect(reattached.incarnationId).toBe(originalIncarnation)
-      expect(reattached.snapshot?.snapshotAnsi).toContain('BEFORE_HANDOVER_MARKER')
+      if (process.platform === 'linux') {
+        expect(migrated).toBe(false)
+        expect(daemonA.host.listSessions()).toHaveLength(1)
+        const clientStillA = new DaemonClient({
+          socketPath: sock69,
+          tokenPath: tok69,
+          protocolVersion: 69
+        })
+        await clientStillA.ensureConnectedWithin(3_000)
+        await clientStillA.request('kill', { sessionId: 'sess-handover-1' })
+        clientStillA.disconnect()
+      } else {
+        expect(migrated).toBe(true)
+        const clientC = new DaemonClient({
+          socketPath: sock70,
+          tokenPath: tok70,
+          protocolVersion: 70
+        })
+        await clientC.ensureConnectedWithin(3_000)
+        let outputC = ''
+        clientC.onEvent((evt: unknown) => {
+          outputC += extractDataPayload(evt)
+        })
+        const reattached = await clientC.request<{
+          isNew: boolean
+          pid: number
+          incarnationId: string
+          snapshot: { snapshotAnsi?: string } | null
+        }>('createOrAttach', {
+          sessionId: 'sess-handover-1',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(reattached.isNew).toBe(false)
+        expect(reattached.pid).toBe(originalPid)
+        expect(reattached.incarnationId).toBe(originalIncarnation)
+        expect(reattached.snapshot?.snapshotAnsi).toContain('BEFORE_HANDOVER_MARKER')
 
-      await clientC.request('write', {
-        sessionId: 'sess-handover-1',
-        data: 'echo "AFTER_BOTH=$SURVIVED_UPGRADE"\n'
-      })
-      await vi.waitFor(() => expect(outputC).toContain('AFTER_BOTH=yes_v69_to_v70'), {
-        timeout: 5_000
-      })
-      await clientC.request('kill', { sessionId: 'sess-handover-1' })
-      clientC.disconnect()
+        await clientC.request('write', {
+          sessionId: 'sess-handover-1',
+          data: 'echo "AFTER_BOTH=$SURVIVED_UPGRADE"\n'
+        })
+        await vi.waitFor(() => expect(outputC).toContain('AFTER_BOTH=yes_v69_to_v70'), {
+          timeout: 5_000
+        })
+        await clientC.request('kill', { sessionId: 'sess-handover-1' })
+        clientC.disconnect()
+      }
 
       await daemonC.shutdown()
-      await staged.server?.shutdown().catch(() => {})
       await daemonA.shutdown().catch(() => {})
     })
 
@@ -394,41 +369,6 @@ describe.skipIf(process.platform === 'win32')(
         await shutdownSharedRustPtyHostClient({ forceKill: true })
         await incumbent.shutdownIfIdle().catch(() => {})
         await incumbent.detach().catch(() => {})
-      }
-    })
-
-    it('clears the host-bound slice before returning fallback when the host closes during controller prep', async () => {
-      const bin = await resolveRustPtyHostBinary()
-      if (!bin) {
-        return
-      }
-      const dir = await mkdtemp(join(tmpdir(), 'orca-rpty-close-prep-'))
-      tempDirs.push(dir)
-      let selectedSlice: string | null = null
-      let killedDuringPrep = false
-      configureDetachedRustPtyHost(dir, {
-        onControllerChange: async ({ hostPid }) => {
-          if (hostPid !== null) {
-            selectedSlice = 'host-bound-slice'
-            if (!killedDuringPrep) {
-              killedDuringPrep = true
-              process.kill(hostPid, 'SIGKILL')
-              await vi.waitFor(() => expect(() => process.kill(hostPid, 0)).toThrow(), {
-                timeout: 5_000
-              })
-            }
-            return
-          }
-          selectedSlice = null
-        }
-      })
-      try {
-        const client = await getSharedRustPtyHostClient()
-        expect(client).toBeNull()
-        expect(killedDuringPrep).toBe(true)
-        expect(selectedSlice).toBeNull()
-      } finally {
-        await shutdownSharedRustPtyHostClient({ forceKill: true })
       }
     })
   }

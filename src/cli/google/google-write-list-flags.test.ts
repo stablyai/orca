@@ -68,3 +68,29 @@ it('keeps a colon in a label name', async () => {
     expect.objectContaining({ add: ['Work: Urgent'], remove: ['Status: Done'] })
   )
 })
+
+it.each([
+  { name: 'add', args: ['--add', ''] },
+  { name: 'remove', args: ['--remove', ''] },
+  { name: 'add', args: ['--add', '', '--remove', 'inbox'] },
+  { name: 'add', args: ['--add', 'Work', '--add', ''] }
+])('rejects an empty --$name in $args before calling Google', async ({ name, args }) => {
+  const { done, call } = run('label', ['gmail:thread:t-1', ...args])
+  await expect(done).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: `--${name} "" doesn't list anything.`
+  })
+  expect(call).not.toHaveBeenCalled()
+})
+
+it.each(['draft', 'reply-to', 'forward'])(
+  'rejects an empty --%s before calling Google',
+  async (name) => {
+    const { done, call } = run('draft', [`--${name}`, '', '--body', 'Shorter version'])
+    await expect(done).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: `Missing value for --${name}`
+    })
+    expect(call).not.toHaveBeenCalled()
+  }
+)

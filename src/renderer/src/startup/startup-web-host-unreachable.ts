@@ -6,6 +6,7 @@ import {
   toRemoteRuntimeClientErrorLike
 } from '../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { relaunchFromStartupNotice } from './startup-relaunch'
 
 // Web transport messages the shared classifier doesn't list: the connection waiter's deadline and
 // a socket that dropped mid-request.
@@ -42,9 +43,6 @@ export async function isWebHostUnreachableAtStartup(error: unknown): Promise<boo
 
 /** Report unreachable host and reload cleanly when its independently reconnecting transport becomes ready. */
 export function announceWebHostUnreachableAtStartup(signal: AbortSignal): void {
-  const reload = (): void => {
-    void window.api.app.relaunch()
-  }
   toast.error(translate('auto.startup.webHostUnreachable.title', "Couldn't reach your Orca host"), {
     description: translate(
       'auto.startup.webHostUnreachable.description',
@@ -54,7 +52,7 @@ export function announceWebHostUnreachableAtStartup(signal: AbortSignal): void {
     dismissible: true,
     action: {
       label: translate('auto.startup.webHostUnreachable.retry', 'Retry now'),
-      onClick: reload
+      onClick: relaunchFromStartupNotice
     }
   })
   let reloading = false
@@ -63,7 +61,7 @@ export function announceWebHostUnreachableAtStartup(signal: AbortSignal): void {
     if (!reloading && hasReadyTransport(snapshots)) {
       reloading = true
       unsubscribe?.()
-      reload()
+      relaunchFromStartupNotice()
     }
   }
   const statusApi = window.api.runtimeEnvironments

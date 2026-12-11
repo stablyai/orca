@@ -537,9 +537,24 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
           command: "orca orchestration worker-start --worktree new-child --spec 'check'"
         },
         {
+          toolUseId: 'toolu_ws_wrapped',
+          taskId: 'bg_ws_wrapped',
+          command: "timeout 30 orca orchestration worker-start --worktree new-child --spec 'wrap'"
+        },
+        {
           toolUseId: 'toolu_ws_restart',
           taskId: 'bg_ws_restart',
           command: `${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start --item 9 --spec 'review'`
+        },
+        {
+          toolUseId: 'toolu_cw_plain',
+          taskId: 'bg_cw_plain',
+          command: 'orca orchestration check --wait'
+        },
+        {
+          toolUseId: 'toolu_cw_wrapped',
+          taskId: 'bg_cw_wrapped',
+          command: 'timeout 600 orca orchestration check --wait --timeout-ms 600000'
         },
         {
           toolUseId: 'toolu_echo_ws',
@@ -552,11 +567,28 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
 
     for (const [wakeUuid, taskId, toolUseId, at] of [
       ['wake-ws-launcher', 'bg_ws_launcher', 'toolu_ws_launcher', NOW + 5_000],
-      ['wake-ws-plain', 'bg_ws_plain', 'toolu_ws_plain', NOW + 5_500]
+      ['wake-ws-plain', 'bg_ws_plain', 'toolu_ws_plain', NOW + 5_500],
+      ['wake-ws-wrapped', 'bg_ws_wrapped', 'toolu_ws_wrapped', NOW + 5_750]
     ] as const) {
       await h.runFollowupTurn({ wakeUuid, taskId, toolUseId, text: 'Worker launched.', at })
       expect(await h.turnOrigin(wakeUuid)).toBeUndefined()
       expect(h.postedReplies()).toEqual([])
+    }
+
+    for (const [wakeUuid, taskId, toolUseId, text, at] of [
+      [
+        'wake-cw-plain',
+        'bg_cw_plain',
+        'toolu_cw_plain',
+        'Workers finished: all green.',
+        NOW + 5_800
+      ],
+      ['wake-cw-wrapped', 'bg_cw_wrapped', 'toolu_cw_wrapped', 'Wrapped wait done.', NOW + 5_900]
+    ] as const) {
+      await h.wake(wakeUuid, taskId, toolUseId, text, at)
+      expect(await h.turnOrigin(wakeUuid)).toBe(turn1ItemId)
+      expect(h.postedReplies()).toEqual(posted(text))
+      h.clearEvents()
     }
 
     await h.wake('wake-echo-ws', 'bg_echo_ws', 'toolu_echo_ws', 'Echo finished.', NOW + 6_000)

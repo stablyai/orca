@@ -35,6 +35,7 @@ import {
   type MobilePreviewMode
 } from '../preview/documents/MobilePreviewSourceTabs'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
+import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
@@ -232,7 +233,13 @@ export function MobileChatAttachmentMarkdownPreview({
     )
   } else {
     body = (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.markdownContent}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.markdownContent,
+          { paddingBottom: insets.bottom + spacing.xl }
+        ]}
+      >
         {state.truncated ? (
           <Text style={styles.truncatedNote}>
             {t(

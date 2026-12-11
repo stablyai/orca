@@ -1,7 +1,12 @@
 /**
  * This run's Stage 2 switch, from the remote WSL hosts policy. The cached policy read at launch
- * decides it; a download can only narrow it mid-run, never widen it, and once off it stays off
- * until the next launch, so a flip-flopping policy never restarts moves mid-run.
+ * caps it; nothing moves on its own until a download this run confirms it, so a cache that went
+ * stale while Orca was closed, or a launch racing a kill switch publish, never starts a move. A
+ * failed download proves nothing: the run waits for the next one (every few hours) and stays off
+ * meanwhile, which is stricter than trusting a cache younger than some age. The cache can't date
+ * itself anyway: an equal revision never rewrites it. A download can only narrow the switch
+ * mid-run, never widen it, and an unreadable download narrows it to off: a kill switch published
+ * with a typo still stops moves. Once off it stays off until the next launch.
  */
 import { createHash } from 'node:crypto'
 import type { WslHostsAutoMove } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
@@ -13,6 +18,8 @@ let atLaunch: WslHostsAutoMove = false
 // The narrowest percent any download allowed this run (a latch: a later "on" never widens it).
 // Not reset at launch, so a download that lands before the gate config still counts.
 let liveCap: number | null = null
+// Whether a download this run succeeded; like the cap, never reset at launch.
+let confirmed = false
 const listeners = new Set<() => void>()
 
 function percentOf(rollout: WslHostsAutoMove): number {
@@ -23,9 +30,11 @@ export function noteWslMoveAutoMoveAtLaunch(rollout: WslHostsAutoMove): void {
   atLaunch = rollout
 }
 
-export function noteWslMoveAutoMoveLive(rollout: WslHostsAutoMove): void {
-  const cap = Math.min(liveCap ?? 100, percentOf(rollout))
-  if (cap === liveCap) {
+function narrowTo(percent: number): void {
+  const cap = Math.min(liveCap ?? 100, percent)
+  const wasConfirmed = confirmed
+  confirmed = true
+  if (cap === liveCap && wasConfirmed) {
     return
   }
   liveCap = cap
@@ -34,9 +43,22 @@ export function noteWslMoveAutoMoveLive(rollout: WslHostsAutoMove): void {
   }
 }
 
+/** A download this run succeeded, with the policy now in force (the newer of it and the cache). */
+export function noteWslMoveAutoMoveLive(rollout: WslHostsAutoMove): void {
+  narrowTo(percentOf(rollout))
+}
+
+/** A download failed: an unreadable one turns this run off; an unreachable one changes nothing. */
+export function noteWslMoveAutoMoveDownloadFailed(reason: 'unavailable' | 'rejected'): void {
+  if (reason === 'rejected') {
+    narrowTo(0)
+  }
+}
+
 export function resetWslMoveAutoMoveForTests(): void {
   atLaunch = false
   liveCap = null
+  confirmed = false
 }
 
 export function onWslMoveAutoMoveChanged(listener: () => void): () => void {
@@ -57,14 +79,15 @@ export function wslMoveAutoMoveBucket(installId: string | undefined): number | n
 export function wslMoveAutoMovesBridgeProjectsForInstall(installId: string | undefined): boolean {
   const bucket = wslMoveAutoMoveBucket(installId)
   return (
+    confirmed &&
     wslMoveAutoMovesBridgeProjects(atLaunch, bucket) &&
     (liveCap === null || wslMoveAutoMovesBridgeProjects(liveCap, bucket))
   )
 }
 
-/** The percent this run allows after any live narrowing: 0 is off, 100 everyone. */
+/** The percent this run allows after any live narrowing: 0 is off (or unconfirmed), 100 everyone. */
 export function wslMoveAutoMoveEffectivePercent(): number {
-  return Math.min(percentOf(atLaunch), liveCap ?? 100)
+  return confirmed ? Math.min(percentOf(atLaunch), liveCap ?? 100) : 0
 }
 
 /** This install's answer; a percent rollout buckets by the anonymous telemetry install id. */

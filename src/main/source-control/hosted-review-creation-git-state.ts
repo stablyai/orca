@@ -21,6 +21,7 @@ import {
 import { resolveDefaultBaseRefViaExec } from '../../shared/git/refs/git-default-base-ref'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
 import { findExistingWorktreeSymlinkPaths } from '../git/worktrees/content-paths/worktree-symlink-detection'
+import { isAtOrInsideLink } from '../../shared/git/paths/git-shared-link-rows'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
@@ -296,12 +297,10 @@ async function anyRecordIsUserDirt(
     return true
   }
   // Exclude configured real symlinks only; translate guest paths before lstat or Orca-owned WSL links look like user dirt.
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
-      wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
-    })
-  )
-  return records.some((record) => record.xy !== '??' || !sharedLinks.has(record.path))
+  const sharedLinks = await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
+    wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
+  })
+  return records.some((record) => record.xy !== '??' || !isAtOrInsideLink(record.path, sharedLinks))
 }
 
 export async function getHostedReviewUpstreamStatus(

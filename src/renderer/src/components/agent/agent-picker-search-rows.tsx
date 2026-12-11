@@ -112,7 +112,7 @@ export function AgentPickerSearchResults({
   current,
   disabled,
   query,
-  showLegacyTag = false,
+  showLegacyTag = true,
   onPick,
   onPickAgent
 }: {

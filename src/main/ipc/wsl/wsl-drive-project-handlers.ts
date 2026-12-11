@@ -22,6 +22,7 @@ import {
   classifyDriveLetters,
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
+import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
@@ -83,7 +84,13 @@ function registerWindowsTargetHandlers(store: Store): void {
     ]
     const unknown = (Array.isArray(letters) ? letters : [])
       .filter((letter): letter is string => typeof letter === 'string')
-      .filter((letter) => !known.some((answer) => answer.letter === letter.toUpperCase()))
+      .map((letter) => letter.toUpperCase())
+      .filter((letter) => !known.some((answer) => answer.letter === letter))
+    // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
+    // drive (the open-time ask can offer "Use Windows") and nothing is classified.
+    if (noWslForMappedDrives()) {
+      return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+    }
     return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
   })
 }

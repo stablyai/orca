@@ -46,7 +46,7 @@ export function GroupedPoolUsage({
   visibleBuckets: readonly GroupedUsagePool[]
   allBuckets: readonly RateLimitBucket[]
   display: UsagePercentageDisplay
-  now: number
+  now?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const poolLabels = createPoolGroupLabelIndex(allBuckets)

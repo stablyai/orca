@@ -13,6 +13,7 @@ import type {
   MRComment
 } from '../../../../shared/gitlab/gitlab-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { gitLabEmojiMarkdown } from './gitlab-emoji-shortcodes'
 
 export type JobTraceState = {
   loading: boolean
@@ -184,6 +185,7 @@ export function CommentCard({
       ) : null}
       <CommentMarkdown
         content={comment.body}
+        extension={gitLabEmojiMarkdown}
         variant="document"
         className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
       />

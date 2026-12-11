@@ -50,7 +50,8 @@ const exchangeSupported =
 let root: string
 
 beforeEach(async () => {
-  vi.stubEnv('ORCA_DISABLE_MACOS_LOGIN_SHELL', '1')
+  // Match the fixture's file-backed login on hosts with a keyring.
+  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
@@ -115,6 +116,8 @@ async function createAgyHarness(
     keychainReadbackTimeout?: boolean
     onVaultRead?: () => void
     onSwitched?: () => void
+    onFlushState?: () => void
+    now?: () => number
   } = {}
 ) {
   const home = antigravityHostAccountHome(root)
@@ -237,9 +240,9 @@ async function createAgyHarness(
         saveState: (patch) => {
           settings = { ...settings, ...patch }
         },
-        flushState: async () => {},
+        flushState: async () => options.onFlushState?.(),
         launchEnvironment: async () => ({ HOME: root }),
-        now: () => now,
+        now: options.now ?? (() => now),
         service
       }
     )
@@ -498,4 +501,106 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
     handled: [moving3p],
     skippedReasons: [{ cut: blockedGemini, reason: 'all-cooling-down' }]
   })
+})
+
+function makeTerminalCut(
+  id: string,
+  accountId: string,
+  model?: string,
+  resetsAt: number | null = RESET
+): HostAutomaticAccountSwitchRequest['cuts'][number] {
+  return {
+    id: `terminal:${id}`,
+    subject: {
+      kind: 'terminal',
+      paneKey: id,
+      ptyId: `pty-${id}`,
+      ...(model ? { model } : {}),
+      resumes: true
+    },
+    home: antigravityHostAccountHome(root),
+    launchedAccountId: accountId,
+    cut: {
+      chain: 0,
+      turnItemId: String(NOW - 1),
+      turnEndedAt: NOW - 1,
+      ...(resetsAt !== null ? { resetsAt } : {})
+    }
+  }
+}
+
+it('switches once for concurrent chat and terminal cuts and preserves every quota group reset', async () => {
+  const onSwitched = vi.fn<() => void>()
+  const h = await createAgyHarness({ onSwitched })
+  const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
+  const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'claude-opus-5-5-high', RESET + 60_000)
+  let cooldownsAtSwitch: ReturnType<typeof h.settings>['accountCooldowns']
+  let lateCut: ReturnType<typeof h.runSwitch> | undefined
+  onSwitched.mockImplementationOnce(() => {
+    cooldownsAtSwitch = h.settings().accountCooldowns
+    lateCut = h.runSwitch([
+      makeTerminalCut('tab-1:leaf-3', 'a', 'claude-opus-5-5-high', RESET + 120_000)
+    ])
+  })
+  const [chatOutcome, paneOutcome] = await Promise.all([
+    h.runSwitch([chatCutOnA]),
+    h.runSwitch([paneCutOnA])
+  ])
+  await expect(lateCut).resolves.toBeUndefined()
+  expect(onSwitched).toHaveBeenCalledTimes(1)
+  const movedOutcomes = [chatOutcome, paneOutcome].filter(
+    (entry) => entry && 'movedTo' in entry && entry.movedTo !== undefined
+  )
+  expect(movedOutcomes).toHaveLength(1)
+  expect(
+    movedOutcomes[0] && 'movedTo' in movedOutcomes[0] ? movedOutcomes[0].movedTo : undefined
+  ).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+  expect(cooldownsAtSwitch?.antigravity).toEqual({ 'a:gemini': RESET, 'a:3p': RESET + 60_000 })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000
+  })
+
+  h.setPaused(['c'])
+  const thirdPartyCutOnB = makeTerminalCut('tab-1:leaf-4', 'b', 'claude-opus-5-5-high')
+  expect(await h.runSwitch([thirdPartyCutOnB])).toEqual({
+    reasons: [{ cut: thirdPartyCutOnB, reason: 'all-cooling-down' }]
+  })
+  h.setPaused([])
+
+  // A standalone terminal cut on b with unknown model cools b:all and switches b -> c (no chat transcript required).
+  const paneCutOnB = makeTerminalCut('tab-1:leaf-2', 'b', undefined, RESET)
+  const second = await h.runSwitch([paneCutOnB])
+  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000,
+    'b:all': RESET
+  })
+})
+
+it('rechecks a waiting terminal cut after an expired chat selection rolls back', async () => {
+  let now = NOW
+  const onFlushState = vi.fn<() => void>()
+  const h = await createAgyHarness({ now: () => now, onFlushState })
+  const chatCut = await h.makeCut('chat-expiring', 'a', 'gemini-4-neon-high')
+  const paneCut = makeTerminalCut(
+    'tab-rollback:leaf-1',
+    'a',
+    'claude-opus-5-5-high',
+    RESET + 60_000
+  )
+  let waiting: ReturnType<typeof h.runSwitch> | undefined
+  onFlushState.mockImplementationOnce(() => {
+    waiting = h.runSwitch([paneCut])
+    now = RESET
+  })
+
+  await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
+  await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
 })

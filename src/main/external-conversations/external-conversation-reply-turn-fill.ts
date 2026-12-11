@@ -55,7 +55,7 @@ export async function fillRecoveredTurn(
       ...(opener ? { openerItemId: opener.itemId } : {}),
       outcome,
       ...(record?.steered ? { steered: true as const } : {}),
-      ...(record?.startedAt ? { postsSince: record.startedAt } : {}),
+      postsSince: record?.startedAt ?? turn.observedAt,
       ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
       ...turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId)),
       links: [],

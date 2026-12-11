@@ -151,7 +151,7 @@ export function useMobileStructuredAgentSession(
     hostStopping,
     stopPressed: stopPress.pressed,
     queueCapable,
-    queueFollowUps,
+    queueFollowUps: queueFollowUps || options.steering === 'queue',
     queueSendsNext
   })
   const goal = useMobileStructuredThreadGoal(args, state, {
@@ -170,7 +170,7 @@ export function useMobileStructuredAgentSession(
     sessionId,
     enabled,
     queueCapable,
-    queueFollowUps,
+    queueFollowUps: queueFollowUps || options.steering === 'queue',
     commandsWait: queueCapable && hostSupport?.queuedCommands === true,
     stateRef,
     stopping: turnIndicator.stopping,

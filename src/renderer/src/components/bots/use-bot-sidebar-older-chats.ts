@@ -42,8 +42,8 @@ export function tabOfBotHost(tab: Tab, hostId: string): boolean {
   )
 }
 
-/** The chat tab in front of the bot's home, read once for the whole list: its rows' current marker and
- *  the fold's hold both use it, so no row scans the tabs itself. */
+/** The chat tab in front of the bot's home, read once for the whole list. The list hands each row its
+ *  current marker from it (by chat id, any host), and the fold holds its chat (this host or none). */
 export type BotHomeFrontTab = Pick<Tab, 'id' | 'entityId' | 'executionHostId'>
 
 export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab | null {

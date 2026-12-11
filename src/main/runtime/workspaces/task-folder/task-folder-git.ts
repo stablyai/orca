@@ -3,6 +3,7 @@ import path from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 export type TaskFolderRollbackItem = {
   kind: 'git' | 'folder'
@@ -48,6 +49,11 @@ export async function rollbackTaskFolderItems(
 }
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
+  // Every member worktree (plain-folder and Git-anchored) is added here; a WSL host's Windows
+  // drive never gets one, whatever the catalog says.
+  if (args[0] === 'worktree' && args[1] === 'add') {
+    await refuseWslHostWindowsDrivePath(cwd)
+  }
   const wslDistro = parseWslUncPath(cwd)?.distro
   const result = await gitExecFileAsync([...args], {
     cwd,

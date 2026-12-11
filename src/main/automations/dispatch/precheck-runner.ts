@@ -11,7 +11,10 @@ import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
+import {
+  decodeShellOutputTail,
+  decodeWindowsShellOutput
+} from '../../windows/windows-shell-output-decoding'
 
 type AutomationPrecheckExecutionTarget =
   | {
@@ -48,14 +51,11 @@ function decodeByteTail(
   sink: ReturnType<typeof createOutputSink>,
   decode: (bytes: Buffer) => string
 ): TailBuffer {
-  const bytes = sink.buffer()
   const truncated = sink.truncated()
-  let start = 0
-  // Drop the rest of a UTF-8 character the cut split, or its whole line would fail UTF-8 and decode as OEM.
-  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start++
-  }
-  return appendTail({ content: '', truncated }, decode(bytes.subarray(start)))
+  return appendTail(
+    { content: '', truncated },
+    decodeShellOutputTail(sink.buffer(), truncated, decode)
+  )
 }
 
 function createPrecheckResult(args: {
@@ -280,7 +280,8 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
+    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {
