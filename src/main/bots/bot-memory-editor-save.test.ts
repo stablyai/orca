@@ -7,15 +7,23 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it, vi } from 'vitest'
 import type { BotMemoryChange } from '../../shared/bot-memory-lines'
 import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
 import { localBotHomeFilesystem } from './bot-home'
-import { botMemoryEditorSave } from './bot-memory-editor-save'
+import { botMemoryEditorSave, heldBotMemorySaves } from './bot-memory-editor-save'
 import { NO_BOT_MEMORY_HISTORY } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
+
+const { realpath } = vi.hoisted(() => ({ realpath: vi.fn() }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  realpath.mockImplementation(actual.realpath)
+  return { ...actual, realpath }
+})
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bots-root-')))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -169,4 +177,38 @@ it('keeps an owner removal that a later save kept when a turn end put the line b
   await record.after('bot-1', async () => undefined)
 
   expect(readFileSync(path, 'utf8')).toBe('- a\n- c\n')
+})
+
+it('resolves no bot home to match a bot MEMORY.md, or any other one, when no home is a symlink', async () => {
+  mkdirSync(join(dir, 'plain', 'scout'), { recursive: true })
+  writeFileSync(join(dir, 'plain', 'scout', 'MEMORY.md'), '- old\n')
+  const homes = ['scout', 'atlas', 'pilot'].map((folder) => join(dir, 'plain', folder))
+  const bots = ['scout', 'atlas', 'pilot'].map((folder, index) => ({ id: `bot-${index}`, folder }))
+  const plain = { ...host(join(dir, 'plain')).host, bots: () => bots }
+  realpath.mockClear()
+
+  expect(await botMemoryEditorSave(join(dir, 'plain', 'scout', 'MEMORY.md'), plain)).not.toBeNull()
+  expect(realpath).not.toHaveBeenCalled()
+  expect(await botMemoryEditorSave(join(dir, 'notes', 'MEMORY.md'), plain)).toBeNull()
+  expect(realpath).toHaveBeenCalledTimes(1)
+  for (const home of homes) {
+    expect(realpath).not.toHaveBeenCalledWith(home)
+  }
+})
+
+it('holds no saved text once the latest save of a MEMORY.md is recorded', async () => {
+  mkdirSync(join(dir, 'held', 'scout'), { recursive: true })
+  const path = join(dir, 'held', 'scout', 'MEMORY.md')
+  writeFileSync(path, '- a\n- b\n')
+  const record = createBotMemoryRecord(localBotHomeFilesystem)
+  const save = () => botMemoryEditorSave(path, { ...host(join(dir, 'held')).host, record })
+
+  const [first, second] = [await save(), await save()]
+  writeFileSync(path, '- a\n')
+  first?.('- a\n')
+  second?.('- a\n')
+  expect(heldBotMemorySaves()).toBe(1)
+  await record.after('bot-1', async () => undefined)
+
+  expect(heldBotMemorySaves()).toBe(0)
 })

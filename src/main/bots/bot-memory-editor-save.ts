@@ -1,6 +1,6 @@
 // An owner's save of a bot's MEMORY.md from an editor tab (Open as file, the file explorer) is a
 // change like a Settings edit: recorded as theirs, so no turn end puts back a line it took out.
-import { realpath } from 'node:fs/promises'
+import { readdir, realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   botMemoryChange,
@@ -12,9 +12,38 @@ import type { Bot } from '../../shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 
-/** Per MEMORY.md path, the editor save that landed last, and the text it wrote. */
+/** Per MEMORY.md path, the editor save that landed last and the text it wrote, until it is recorded. */
 const landed = new Map<string, { order: number; text: string }>()
 let saves = 0
+
+/** How many saves' texts are held; for tests. */
+export const heldBotMemorySaves = (): number => landed.size
+
+/** The bot whose home holds `path`: by name, then under the resolved bots root, and only then
+ *  through a bot home that is itself a symlink, resolving just those. */
+async function botForMemoryFile<T extends Pick<Bot, 'folder'>>(
+  path: string,
+  bots: readonly T[],
+  botsRoot: string
+): Promise<T | undefined> {
+  const under = (root: string) =>
+    bots.find((entry) => join(botHomeFolder(entry, root), 'MEMORY.md') === path)
+  const found = under(botsRoot) ?? under(await realpath(botsRoot).catch(() => botsRoot))
+  if (found) {
+    return found
+  }
+  const entries = await readdir(botsRoot, { withFileTypes: true }).catch(() => [])
+  const linked = new Set(entries.filter((entry) => entry.isSymbolicLink()).map(({ name }) => name))
+  const homes = await Promise.all(
+    bots
+      .filter((entry) => linked.has(entry.folder))
+      .map(async (entry) => {
+        const home = await realpath(botHomeFolder(entry, botsRoot)).catch(() => null)
+        return home !== null && join(home, 'MEMORY.md') === path ? entry : undefined
+      })
+  )
+  return homes.find((entry) => entry !== undefined)
+}
 
 /** What records a local editor write of `path` (as given, or with symlinks resolved) once it lands:
  *  for a bot's MEMORY.md, what the save changed from the file it replaces, as the owner's change.
@@ -34,14 +63,7 @@ export async function botMemoryEditorSave(
   const { fs, record } = host
   const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
-  const matched = await Promise.all(
-    host.bots().map(async (entry) => {
-      const folder = botHomeFolder(entry, botsRoot)
-      const folders = [folder, await realpath(folder).catch(() => folder)]
-      return folders.some((home) => join(home, 'MEMORY.md') === path) ? entry : null
-    })
-  )
-  const bot = matched.find((entry) => entry !== null)
+  const bot = await botForMemoryFile(path, host.bots(), botsRoot)
   const replaced = bot ? await fs.readText(path).catch(() => null) : null
   if (!bot || replaced === null) {
     return null
@@ -69,6 +91,12 @@ export async function botMemoryEditorSave(
       })
       .catch((error: unknown) => {
         console.warn('[bots] MEMORY.md save not recorded', error)
+      })
+      .finally(() => {
+        // Only steps of earlier saves read the latest save's text; once it is recorded, drop it.
+        if (landed.get(path)?.order === order) {
+          landed.delete(path)
+        }
       })
   }
 }
