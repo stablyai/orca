@@ -4,6 +4,7 @@ import type {
   AiVaultScanIssue
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from './session-scanner-discovery'
+import type { SessionRootChildLinks } from './session-root-child-links'
 import { opencodeDiscoveries } from '../scanners/opencode/session-scanner-opencode-sources'
 import { zcodeDiscoveries } from '../scanners/zcode/session-scanner-zcode-sources'
 import { devinDatabaseDiscoveries } from '../scanners/devin/session-scanner-devin-sources'
@@ -78,6 +79,12 @@ async function agentDiscoveries(
   ) {
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
+  let rootChildLinks: SessionRootChildLinks | undefined
+  if (source.followRootChildLinks) {
+    // Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
+    const { SessionRootChildLinks } = await import('./session-root-child-links')
+    rootChildLinks = new SessionRootChildLinks(rootDirs, options.signal)
+  }
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
     const discovery = await discoverFiles({
       rootDir,
@@ -91,6 +98,7 @@ async function agentDiscoveries(
       directoryPredicate: source.directoryPredicate,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       statCache: options.statCache,
+      rootChildLinks,
       signal: options.signal
     })
     const aliasRootDirs = aliases?.get(rootDir)

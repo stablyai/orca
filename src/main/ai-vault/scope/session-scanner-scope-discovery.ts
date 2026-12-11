@@ -22,6 +22,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
+import type { SessionRootChildLinks } from '../discovery/session-root-child-links'
 import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progress'
 
 // Limit representative probing when a bucket contains transcripts without cwd records.
@@ -110,7 +111,8 @@ export async function listProjectDirs(
   scopeProjectPrefixes: ReadonlySet<string>,
   issues: IssueSink,
   signal?: AbortSignal,
-  listed?: () => void
+  listed?: () => void,
+  rootChildLinks?: SessionRootChildLinks
 ): Promise<string[]> {
   let entries
   try {
@@ -122,13 +124,29 @@ export async function listProjectDirs(
     recordRefusal(issues, rootDir, err, layout.agent)
     return []
   }
-  // Case-folded: Windows cwds differ in case, and each bucket's cwd is still checked afterwards.
-  return entries
-    .filter(
-      (entry) =>
-        entry.isDirectory() && layout.isDirInScope(entry.name.toLowerCase(), scopeProjectPrefixes)
-    )
-    .map((entry) => join(rootDir, entry.name))
+  const projectDirs: string[] = []
+  for (const entry of entries) {
+    const bucket = entry.isDirectory() || (rootChildLinks !== undefined && entry.isSymbolicLink())
+    // Case-folded: Windows cwds differ in case, and each bucket's cwd is still checked afterwards.
+    if (!bucket || !layout.isDirInScope(entry.name.toLowerCase(), scopeProjectPrefixes)) {
+      continue
+    }
+    const projectDir = join(rootDir, entry.name)
+    if (!rootChildLinks || entry.isDirectory()) {
+      projectDirs.push(projectDir)
+      continue
+    }
+    const linked = await rootChildLinks.resolve(entry, projectDir)
+    throwIfAiVaultScanCancelled(signal)
+    if (linked.kind === 'list') {
+      // May name another root child or the folder's first link, so the full scan and this pass
+      // list the folder alike.
+      projectDirs.push(linked.path)
+    } else if (linked.kind === 'unreadable') {
+      recordRefusal(issues, projectDir, linked.error, layout.agent)
+    }
+  }
+  return projectDirs
 }
 
 async function readProjectDirCwd(

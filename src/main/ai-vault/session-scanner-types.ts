@@ -6,6 +6,7 @@ import type {
   AiVaultSessionPreviewMessage
 } from '../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { SessionRootChildLinks } from './discovery/session-root-child-links'
 import type {
   TranscriptMessageSink,
   TranscriptSessionIdentity
@@ -223,5 +224,7 @@ export type SessionFileWalkOptions = {
   directoryPredicate?: (name: string, depth: number) => boolean
   strictErrors?: boolean
   readDirectory?: (dirPath: string) => Promise<Dirent[]>
+  // Follow directory links directly under the root.
+  rootChildLinks?: SessionRootChildLinks
   signal?: AbortSignal
 }

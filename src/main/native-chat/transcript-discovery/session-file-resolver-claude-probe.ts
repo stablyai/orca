@@ -22,10 +22,10 @@ function isAbsentForUserError(error: unknown): boolean {
 
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
-// lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
+// lstat, like the discovery walk's Dirent checks: symlinked files and deeper links can point outside this account.
 async function isEntry(
   path: string,
-  kind: 'file' | 'directory',
+  kind: 'file' | 'directory' | 'link',
   options: ProbeOptions
 ): Promise<boolean> {
   options.signal?.throwIfAborted()
@@ -34,7 +34,11 @@ async function isEntry(
     const info = await lstat(path)
     options.signal?.throwIfAborted()
     options.assertCurrent?.()
-    return kind === 'file' ? info.isFile() : info.isDirectory()
+    return kind === 'file'
+      ? info.isFile()
+      : kind === 'link'
+        ? info.isSymbolicLink()
+        : info.isDirectory()
   } catch (error) {
     options.signal?.throwIfAborted()
     if (options.strictErrors && !isAbsentForUserError(error)) {
@@ -42,6 +46,19 @@ async function isEntry(
     }
     return false
   }
+}
+
+// The scan lists linked project folders, so resume looks in them too. Like the scan, it skips a
+// linked folder it can't read, so a dead link never stops the lookup in other folders or accounts.
+async function isLinkedBucket(path: string, options: ProbeOptions): Promise<boolean> {
+  options.assertCurrent?.()
+  // Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
+  const { resolveLinkedSessionFolder } =
+    await import('../../ai-vault/discovery/session-root-child-links')
+  const linked = await resolveLinkedSessionFolder(path, options.signal)
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  return linked.kind === 'folder'
 }
 
 /**
@@ -63,7 +80,9 @@ export async function findClaudeSessionFile(
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
     if (
-      (await isEntry(bucketDir, 'directory', hintOptions)) &&
+      ((await isEntry(bucketDir, 'directory', hintOptions)) ||
+        ((await isEntry(bucketDir, 'link', hintOptions)) &&
+          (await isLinkedBucket(bucketDir, hintOptions)))) &&
       (await isEntry(join(bucketDir, fileName), 'file', hintOptions))
     ) {
       return join(bucketDir, fileName)
@@ -84,12 +103,18 @@ export async function findClaudeSessionFile(
   }
   for (const bucket of buckets) {
     options.assertCurrent?.()
+    const bucketDir = join(projectsDir, bucket.name)
+    const candidate = join(bucketDir, fileName)
     // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
-    if (!bucket.isDirectory()) {
-      continue
+    if (bucket.isDirectory() && (await isEntry(candidate, 'file', options))) {
+      return candidate
     }
-    const candidate = join(projectsDir, bucket.name, fileName)
-    if (await isEntry(candidate, 'file', options)) {
+    // A linked folder is read without strictErrors, like the hinted buckets above.
+    if (
+      bucket.isSymbolicLink() &&
+      (await isLinkedBucket(bucketDir, options)) &&
+      (await isEntry(candidate, 'file', hintOptions))
+    ) {
       return candidate
     }
   }
