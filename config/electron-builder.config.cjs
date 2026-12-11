@@ -1016,18 +1016,17 @@ module.exports = {
     format: 'ULFO'
   },
   linux: {
-    // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
-    // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
-    mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
+    // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
+    // makes Orca the double-click default because GLib picks the first registered handler before parent-type defaults (#33916).
+    // The orca:// scheme still registers via `protocols`.
     // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
     executableName: 'orca-ide',
+    // Keep the desktop filename aligned with Electron's Wayland app_id and X11 WM_CLASS (#29171).
+    syncDesktopName: true,
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
       entry: {
-        // Why: Electron reports WM_CLASS=orca for the visible Linux window;
-        // GNOME docks need an exact match to group it with orca-ide.desktop.
-        StartupWMClass: 'orca',
         // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Orca,
         // and the bare name collides with the GNOME screen reader.
         GenericName: 'IDE',
