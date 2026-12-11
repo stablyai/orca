@@ -1,8 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import {
-  PLUGIN_APP_THEME_TOKENS,
-  type PluginThemeRegistration
-} from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import { PLUGIN_APP_THEME_TOKENS } from '../../../../shared/plugins/artifacts/plugin-app-theme-tokens'
+import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import {
   browserColorProbe,
   HOST_PILL_OUTLINE_MIX_TOKEN,

@@ -5,7 +5,7 @@ import {
 } from '@/app-shell/chrome/desktop-window-chrome'
 
 export const isMac = navigator.userAgent.includes('Mac')
-const isWindows = !isMac && navigator.userAgent.includes('Windows')
+export const isWindows = !isMac && navigator.userAgent.includes('Windows')
 export const shortcutPlatform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
 // Custom chrome belongs to Windows/Linux desktops; paired browser tabs need no window controls.
 const windowChrome = {

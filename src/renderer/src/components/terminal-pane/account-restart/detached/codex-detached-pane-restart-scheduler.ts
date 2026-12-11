@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { subscribeMountedTerminalTabChanges } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
-import { sweepUnclaimedCodexPaneRestarts } from './codex-detached-pane-restart'
 
 let executorInstalled = false
 let executorGeneration = 0
@@ -63,8 +62,15 @@ function scheduleClaimSweep(): void {
       return
     }
     sweepQueued = false
-    void sweepUnclaimedCodexPaneRestarts(scheduleClaimSweep).catch((err) => {
-      console.warn('[codex-restart] detached restart sweep failed:', err)
-    })
+    if (Object.keys(useAppStore.getState().pendingPaneAccountRestarts).length === 0) {
+      return
+    }
+    void import('./codex-detached-pane-restart')
+      .then(({ sweepUnclaimedCodexPaneRestarts }) =>
+        sweepUnclaimedCodexPaneRestarts(scheduleClaimSweep)
+      )
+      .catch((err) => {
+        console.warn('[codex-restart] detached restart sweep failed:', err)
+      })
   })
 }

@@ -25,6 +25,7 @@ import {
   WINDOW_CONTROLS_WIDTH,
   hasCustomTitleBar,
   isMac,
+  isWindows,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
@@ -32,8 +33,6 @@ import { useAppSessionPersistence } from './app-shell/storage/use-app-session-pe
 import { useAppShellServices } from './app-shell/use-app-shell-services'
 import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
-import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
-import { runWslDriveUncRendererStoreRewrites } from './lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites'
 import { useDocumentAppearance } from './app-shell/appearance/use-document-appearance'
 import {
   useFloatingWorkspacePanel,
@@ -55,6 +54,18 @@ import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
+
+function runWindowsWslRendererStoreRewrites(): void {
+  if (!isWindows) {
+    return
+  }
+  void import('./lib/workspace/persistence/wsl-move-renderer-store-rewrites')
+    .then(({ runWslMoveRendererStoreRewrites }) => runWslMoveRendererStoreRewrites())
+    .catch(() => {})
+  void import('./lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites')
+    .then(({ runWslDriveUncRendererStoreRewrites }) => runWslDriveUncRendererStoreRewrites())
+    .catch(() => {})
+}
 
 function AppGlobalKeybindings({
   layout,
@@ -92,10 +103,8 @@ function App(): React.JSX.Element {
   useAppShellServices()
   // Load drafts before the startup chain so no failed step can skip them.
   useEffect(startNativeChatDraftLoad, [])
-  // Committed WSL moves only: the list is empty otherwise, and always with the internal gate closed.
-  useEffect(() => void runWslMoveRendererStoreRewrites(), [])
-  // A Windows-drive conversion's own stores, after the restart that converted the project.
-  useEffect(() => void runWslDriveUncRendererStoreRewrites(), [])
+  // Committed WSL moves & Windows-drive conversions only apply on Windows.
+  useEffect(runWindowsWslRendererStoreRewrites, [])
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
   useAppSessionPersistence()
   useRuntimeGraphSync()

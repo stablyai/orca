@@ -4,12 +4,11 @@ import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { applyCodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
 import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-code-font'
 import { useSplitDividerSetting } from '@/hooks/theme/use-split-divider-setting'
-import { rebuildAllTerminalWebglRenderers } from '@/lib/pane-manager/pane-manager-registry'
 import { applyThemeBackground } from './theme-background'
 import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { useWindowActive } from '../../lib/window-activity/use-window-active'
-import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
+import { parseTolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-app-theme-tokens'
 import {
   findCodeEditorTheme,
   paintCodeEditorColors,
@@ -31,6 +30,14 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+
+function rebuildTerminalWebglRenderersForFontSmoothing(): void {
+  void import('@/lib/pane-manager/pane-manager-registry')
+    .then(({ rebuildAllTerminalWebglRenderers }) => {
+      rebuildAllTerminalWebglRenderers('code-font-smoothing')
+    })
+    .catch(() => {})
+}
 
 export function useDocumentAppearance(): void {
   const {
@@ -68,7 +75,7 @@ export function useDocumentAppearance(): void {
   // a background this build cannot paint; it must drop to no image, never reach CSS.
   const registeredBackground = pluginTheme?.background
   const themeBackground = useMemo(
-    () => tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
+    () => parseTolerantPluginThemeBackgroundRegistration(registeredBackground),
     [registeredBackground]
   )
 
@@ -168,7 +175,7 @@ export function useDocumentAppearance(): void {
   useEffect(() => {
     // WebGL glyph atlases keep the smoothing they were created with; rebuild only on a real change.
     if (applyCodeFontSmoothing(codeFontSmoothing)) {
-      rebuildAllTerminalWebglRenderers('code-font-smoothing')
+      rebuildTerminalWebglRenderersForFontSmoothing()
     }
   }, [codeFontSmoothing])
 }
