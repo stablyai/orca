@@ -22,7 +22,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Answers "what can I target and what do I pass" in one place: this machine, the SSH targets registered on it, and the Orca servers paired with it.',
       'The three kinds are reached differently. A paired Orca server is a connection, selected with --environment <name>. An SSH target is a machine the connected Orca host reaches, selected with --host ssh:<id>. Passing one where the other belongs is the most common way to get an empty or missing-host answer.',
-      'Commands that take --host also accept any name this list prints, such as --host "this machine" or --host <ssh-target-name> (except `orca host rm`, which takes only the ssh:<target-id> form, and `orca host add`, whose --host is the ssh destination to save). A name two hosts share is refused with the exact flag for each.',
+      'Commands that take --host also accept any name this list prints, such as --host "this machine" or --host <ssh-target-name>, and a name two hosts share is refused with the exact flag for each. Three host commands differ: `orca host rm` takes only the ssh:<target-id> form; `orca host add` takes the ssh destination to save; `orca host connect` takes only SSH targets, by ssh:<target-id> or SSH target name, so it refuses "this machine" and paired servers, and a name an SSH target shares with a paired server resolves to the SSH target (a name two SSH targets share is still refused).',
       'SSH rows include the detected remote platform after that target has connected (linux, darwin, or win32); disconnected or older targets report platform unknown.',
       'SSH rows also include whether the target is currently connected and its lifecycle status when known.',
       'Paired-server rows come from the pairing store and report platform unknown; ask one server directly with `orca host name --environment <name>`.',
@@ -74,7 +74,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host'],
     notes: [
       'Connects the same way Settings does, deploying the Orca relay to the remote machine on first connect.',
-      'Takes the --host ssh:<target-id> form or the unique name that `orca host list` prints. This machine and paired Orca servers are refused.',
+      'Takes the --host ssh:<target-id> form or an SSH target name that `orca host list` prints. Only SSH targets are matched: this machine and paired Orca servers are refused, a name shared with a paired server resolves to the SSH target, and a name two SSH targets share is refused with the id for each.',
       'Needs the Orca desktop app running on this machine: SSH targets are managed by the desktop app, not by a headless Orca server.',
       '--environment and --pairing-code are rejected rather than ignored: the SSH connection is opened by this machine’s own Orca runtime.'
     ],
