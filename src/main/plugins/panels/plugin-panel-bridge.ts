@@ -58,6 +58,8 @@ export type PluginPanelRequest = {
   name: string
   input: unknown
   timeoutMs?: number
+  /** Throws to refuse; runs on the exact plugin this request reaches, before its worker starts. */
+  authorize?: (plugin: ValidDiscoveredPlugin) => void
   /** Replaces the panel session's lifetime for callers that are not an open panel. */
   signal?: AbortSignal
 }
@@ -152,6 +154,7 @@ export class PluginPanelBridge {
     if (!plugin?.manifest.main) {
       throw new PluginHostCallError('unavailable', 'this plugin has no worker to answer requests')
     }
+    request.authorize?.(plugin)
     let worker: PluginWorkerHandle
     try {
       worker = await this.deps.ensureWorker(plugin)

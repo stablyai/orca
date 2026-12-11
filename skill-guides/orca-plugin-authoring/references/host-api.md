@@ -101,7 +101,7 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
   `(params: { url: string }) => { opened: boolean; reason?: "cancelled" | "consent-unavailable" }`
 - `files.saveAs` (no capability; panel, editor; since 1.1; needs a user gesture): Offers data (a string or ArrayBuffer, up to 64 MiB) in Orca's save dialog; the plugin never learns the path. Needs a click or key press in the frame; desktop app only.
   `(params: { suggestedName?: string; mimeType?: string; data: string | ArrayBuffer }) => { status: "saved" | "cancelled" }`
-- `plugin.request` (no capability; panel, editor; since 1.2): Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name.
+- `plugin.request` (no capability; panel, editor; since 1.2): Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. When its deadline passes, the host answers `timeout`, cancels the request and aborts the handler's `signal`; a handler that ignores the signal may keep running, so its outcome is unknown. A `timeout` the handler throws itself aborts nothing.
   `(params: { name: string; input?: JSON; timeoutMs?: number }) => { output: JSON }`
 - `agents.list` (capability `agent:read`; worker, panel, editor; since 1.2): The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.
   `(params?: { workspaceId?: string }) => { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null }[] }`
@@ -194,6 +194,7 @@ List each in `contributes.hooks` (`{ "event", "onError"? }`; `main` and `trusted
 - `automation:read` (since 1.4.259): Read your automations: their names, prompts, agents, projects, workspaces and schedules
 - `automation:write` (since 1.4.259): Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)
 - `history:read` (since 1.4.259): Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself
+- `cli:request` (since 1.4.296): Let scripts and agents run this handler through the Orca CLI
 
 ## Errors
 

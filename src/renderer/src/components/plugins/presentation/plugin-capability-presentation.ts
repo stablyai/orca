@@ -95,6 +95,15 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'cli:request': {
+      // Why from the fallback: a grant row carries its handler only in main's description.
+      const handler = fallback.includes(': ') ? fallback.slice(fallback.lastIndexOf(': ') + 2) : ''
+      const line = t(
+        'auto.components.settings.PluginConsentDialog.capability.cliRequest',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['cli:request']
+      )
+      return handler ? `${line}: ${handler}` : line
+    }
     default:
       return fallback
   }
