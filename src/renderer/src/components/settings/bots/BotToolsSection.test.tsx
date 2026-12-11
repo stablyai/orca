@@ -12,9 +12,10 @@ const retryMock = vi.fn()
 vi.mock('@/components/bots/bot-tool-checks', () => ({
   useBotTools: () => ({ view: currentView })
 }))
-vi.mock('@/components/bots/bot-tools-revision', () => ({
-  retryBotToolCheck: () => retryMock()
-}))
+vi.mock('@/components/bots/bot-tools-revision', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/bots/bot-tools-revision')>()
+  return { ...actual, retryBotToolCheck: () => retryMock() }
+})
 vi.mock('@/components/bots/composio/ComposioToolRow', () => ({
   ComposioToolRow: () => null
 }))
