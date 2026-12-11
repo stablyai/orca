@@ -62,12 +62,18 @@ pnpm test --changed=origin/main --maxWorkers=2      # also commits since the mer
 
 Affected tests follow Vitest's static import graph, so run suites explicitly for dynamic imports, fixtures, or subprocess inputs. Local affected tests do not replace CI. If a file passes alone but fails after others, add `// @orca-isolated-worker` to it.
 
-The cross-version wire tests load source from older Orca releases. Fetch Orca's upstream tags and history before running them:
+The cross-version wire tests load source from older Orca releases. If your clone is shallow, fetch its history from the remote you cloned, usually `origin`.
 
-- Shallow clone: `git fetch --unshallow --tags https://github.com/stablyai/orca.git`
-- Full clone: `git fetch --tags https://github.com/stablyai/orca.git`
+```bash
+git fetch --unshallow origin
+```
 
-Then run `pnpm test tests/e2e/cross-version-wire`.
+Fetch Orca's upstream tags before running the tests.
+
+```bash
+git fetch --tags https://github.com/stablyai/orca.git
+pnpm test tests/e2e/cross-version-wire
+```
 
 ## Pull Requests
 
