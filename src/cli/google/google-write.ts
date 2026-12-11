@@ -68,10 +68,14 @@ function labelList(flags: Flags, name: string): string[] {
   )
 }
 
-function optional(flags: Flags, names: string[]): Record<string, string> {
+function optional(
+  flags: Flags,
+  names: string[],
+  read: (flags: Flags, name: string) => string | undefined = getOptionalStringFlag
+): Record<string, string> {
   return Object.fromEntries(
     names.flatMap((name) => {
-      const value = getOptionalStringFlag(flags, name)
+      const value = read(flags, name)
       return value === undefined ? [] : [[name, value]]
     })
   )
@@ -91,7 +95,8 @@ async function eventFields(flags: Flags, cwd: string) {
   return {
     ...googleCallParams(flags),
     ...calendarTarget(flags),
-    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz']),
+    // A blank value (an unset shell variable) must fail, not read as omitted: an update would keep the old time.
+    ...optional(flags, ['title', 'start', 'end', 'duration', 'tz'], getPresentNonBlankStringFlag),
     ...(body === undefined ? {} : { body }),
     with: addressList(flags, 'with'),
     ...(on(flags, 'all-day') ? { allDay: true } : {}),
