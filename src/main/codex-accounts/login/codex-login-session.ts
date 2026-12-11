@@ -16,59 +16,20 @@ import {
   buildWslCodexLoginArgs,
   WSL_CODEX_AVAILABILITY_TIMEOUT_MS
 } from '../../codex-cli/wsl-codex-command'
+import type {
+  CodexLoginChild,
+  CodexLoginSessionDependencies,
+  CodexLoginSpawnRequest,
+  LoginCancellation
+} from './codex-login-types'
+
+export type { CodexLoginChild, CodexLoginSpawnRequest }
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000
 const MAX_LOGIN_OUTPUT_CHARS = 4_000
 const WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS = 500
 const WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS = 5_000
-
-type LoginOutputStream = {
-  on(event: 'data', listener: (chunk: Buffer) => void): unknown
-  off(event: 'data', listener: (chunk: Buffer) => void): unknown
-}
-
-export type CodexLoginChild = {
-  stdout: LoginOutputStream | null
-  stderr: LoginOutputStream | null
-  pid?: number
-  exitCode: number | null
-  signalCode: string | null
-  kill(): boolean
-  on(event: 'error', listener: (error: Error) => void): unknown
-  on(event: 'close', listener: (code: number | null) => void): unknown
-  off(event: 'error', listener: (error: Error) => void): unknown
-  off(event: 'close', listener: (code: number | null) => void): unknown
-}
-
-export type CodexLoginSpawnRequest = {
-  command: string
-  args: string[]
-  env: NodeJS.ProcessEnv
-  stdio: WindowsHostInteractiveLoginSpawn['stdio'] | ['ignore', 'pipe', 'pipe']
-}
-
-type CodexLoginSessionDependencies = {
-  wslCommand: string
-  spawn: (request: CodexLoginSpawnRequest) => CodexLoginChild
-  killProcessTree: (
-    child: CodexLoginChild,
-    interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
-  ) => void
-  /** Registers the handle that abandons this login; the caller clears it. */
-  setCancel: (cancel: () => boolean) => void
-  /** The browser link codex printed, published as soon as it is complete. */
-  onAuthUrl: (url: string) => void
-  /** Opens a WSL login's link on this computer; absent where Orca cannot open one. */
-  openWslAuthUrl?: ((url: string) => void) | null
-  /** Runs `codex login --device-auth` on a Linux/macOS host for a person on another device. */
-  deviceAuth?: { onPrompt: (prompt: { url: string; userCode: string }) => void }
-}
-
-type LoginCancellation = {
-  isCancelled: () => boolean
-  setSpawnedCancel: (cancel: () => boolean) => void
-}
 
 export async function runCodexLoginSession(
   managedHomePath: string,
@@ -179,7 +140,7 @@ async function runCodexLoginProcess(
     let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
     let loginTreeKilledAfterAuth = false
     const authJsonPath = join(managedHomePath, 'auth.json')
-    const cleanupListeners = (): void => {
+    const detachTimersAndListeners = (): void => {
       if (timeout) {
         clearTimeout(timeout)
         timeout = null
@@ -196,6 +157,10 @@ async function runCodexLoginProcess(
       child.stderr?.off('data', readStderr)
       child.off('error', onError)
       child.off('close', onClose)
+    }
+
+    const cleanupListeners = (): void => {
+      detachTimersAndListeners()
       void spawnConfig.interactiveLogin?.cleanup()
     }
 
@@ -208,6 +173,28 @@ async function runCodexLoginProcess(
       callback()
     }
 
+    const invokeKillProcessTree = (): Promise<void> => {
+      try {
+        return Promise.resolve(
+          dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+        ).catch(() => {})
+      } catch {
+        return Promise.resolve()
+      }
+    }
+
+    const settleAfterTreeKill = (error: Error): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      detachTimersAndListeners()
+      void invokeKillProcessTree().finally(() => {
+        void spawnConfig.interactiveLogin?.cleanup()
+        rejectPromise(error)
+      })
+    }
+
     cancellation.setSpawnedCancel(() => {
       // Rejecting after credential changes would roll back an authenticated home.
       // Without a baseline, an existing WSL credential cannot justify refusing cancellation.
@@ -217,15 +204,13 @@ async function runCodexLoginProcess(
       if (settled || alreadyAuthenticated) {
         return false
       }
-      dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-      settle(() => rejectPromise(new Error(CODEX_LOGIN_CANCELLED_MESSAGE)))
+      settleAfterTreeKill(new Error(CODEX_LOGIN_CANCELLED_MESSAGE))
       return true
     })
 
     const timeoutError = new Error('Codex sign-in took too long to finish. Please try again.')
     timeout = setTimeout(() => {
-      dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-      settle(() => rejectPromise(timeoutError))
+      settleAfterTreeKill(timeoutError)
     }, loginTimeoutMs)
 
     // After credentials change, stop lingering Windows login processes that hold home files open.
@@ -240,7 +225,7 @@ async function runCodexLoginProcess(
         }
         postAuthExitTimeout = setTimeout(() => {
           loginTreeKilledAfterAuth = true
-          dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+          void invokeKillProcessTree()
         }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
       }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
     }
