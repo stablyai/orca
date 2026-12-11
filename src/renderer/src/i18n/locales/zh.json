@@ -1727,8 +1727,8 @@
     "pairedServerAccess": {
       "thisServer": "此服务器",
       "sectionTitle": "来自其他电脑的消息",
-      "tooltip": "已允许电脑上的智能体可以向这里的机器人发送消息和请求。",
-      "switchLabel": "允许 {{server}} 上的智能体向这里的机器人发送消息",
+      "tooltip": "开启后始终允许该电脑上的智能体直接向这里的机器人发送消息，不再询问。关闭时，Orca 每次都会询问。",
+      "switchLabel": "始终允许 {{server}} 上的智能体向这里的机器人发送消息",
       "updateServer": "请更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共享）"
     },
@@ -23331,15 +23331,17 @@
         "always": "始终允许 {{server}}",
         "deny": "拒绝",
         "once": "允许一次",
+        "alwaysAllow": "始终允许",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "allow": "允许",
         "notNow": "暂不",
         "serverTitle": "允许 {{server}} 上的智能体向这里的机器人发送消息？",
         "serverTitlePills": "允许 <server>{{server}}</server> 上的智能体向这里的机器人发送消息？"
       },
       "clientAsk": {
         "declined": "已拒绝",
+        "delivered": "已送达",
+        "notAnswered": "未回复",
         "notConnected": "未连接",
         "pairedComputer": "已配对的计算机",
         "waitingForYou": "等待你处理",

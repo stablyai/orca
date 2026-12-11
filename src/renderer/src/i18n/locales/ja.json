@@ -1730,8 +1730,8 @@
     "pairedServerAccess": {
       "thisServer": "このサーバー",
       "sectionTitle": "他のコンピューターからのメッセージ",
-      "tooltip": "許可したコンピューターの Agent は、ここのボットにメッセージやリクエストを送れます。",
-      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを許可",
+      "tooltip": "オンにすると、確認なしでそのコンピューターの Agent からここのボットへのメッセージを常に許可します。オフの場合、Orca は毎回確認します。",
+      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを常に許可",
       "updateServer": "{{server}} の Orca を更新してください",
       "sharedAgent": "{{agent}}（共有）"
     },
@@ -23384,15 +23384,17 @@
         "always": "{{server}} を常に許可",
         "deny": "拒否",
         "once": "1 回だけ許可",
+        "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "allow": "許可",
         "notNow": "今はしない",
         "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
         "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
+        "delivered": "配信済み",
+        "notAnswered": "未回答",
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",

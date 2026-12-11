@@ -1775,8 +1775,8 @@
     "pairedServerAccess": {
       "thisServer": "este servidor",
       "sectionTitle": "Mensajes de otros equipos",
-      "tooltip": "Los agentes de los equipos permitidos pueden enviar mensajes y solicitudes a los bots de aquí.",
-      "switchLabel": "Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí",
+      "tooltip": "Permite siempre que los agentes de un equipo envíen mensajes a los bots de aquí sin preguntar. Si está desactivado, Orca pregunta cada vez.",
+      "switchLabel": "Permitir siempre que los agentes de {{server}} envíen mensajes a los bots de aquí",
       "updateServer": "Actualiza Orca en {{server}}",
       "sharedAgent": "{{agent}} (compartido)"
     },
@@ -23544,15 +23544,17 @@
         "always": "Permitir siempre {{server}}",
         "deny": "Denegar",
         "once": "Permitir una vez",
+        "alwaysAllow": "Permitir siempre",
         "thisServer": "este servidor",
         "title": "{{from}} quiere enviar un mensaje a {{to}} en este equipo",
-        "allow": "Permitir",
         "notNow": "Ahora no",
         "serverTitle": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
         "serverTitlePills": "¿Permitir que los agentes de <server>{{server}}</server> envíen mensajes a los bots de aquí?"
       },
       "clientAsk": {
         "declined": "Rechazada",
+        "delivered": "Entregada",
+        "notAnswered": "Sin respuesta",
         "notConnected": "No estaba conectado",
         "pairedComputer": "Equipo emparejado",
         "waitingForYou": "Esperándote",

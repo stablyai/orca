@@ -1478,12 +1478,12 @@
     "pairedServerAsk": {
       "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
       "once": "Bir kez izin ver",
+      "alwaysAllow": "Her zaman izin ver",
       "always": "{{server}} için her zaman izin ver",
       "deny": "Reddet",
       "thisServer": "bu sunucu",
       "onThisServer": "bu sunucu",
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
-      "allow": "İzin ver",
       "notNow": "Şimdi değil"
     },
     "tidyUpOff": {
