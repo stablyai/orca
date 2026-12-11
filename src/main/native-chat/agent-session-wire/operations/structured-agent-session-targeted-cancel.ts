@@ -35,14 +35,17 @@ export async function runTargetedCancel(
   const { clientOperationId, prompt } = params
   if (params.scope && params.dismiss) {
     // A stale command cannot be stopped or seen by its provider; settle only Orca's record of it.
-    const settled = params.taskId
-      ? await ctx.adapter.stopBackgroundTasks?.({
-          sessionId: ctx.sessionId,
-          fence: ctx.fence,
-          taskIds: [params.taskId],
-          dismiss: true
-        })
-      : undefined
+    // Adapters without local dismissal would treat the request as a real Stop.
+    const supported = ctx.adapter.backgroundTaskStops?.(ctx.sessionId)?.supportsDismiss === true
+    const settled =
+      supported && params.taskId
+        ? await ctx.adapter.stopBackgroundTasks?.({
+            sessionId: ctx.sessionId,
+            fence: ctx.fence,
+            taskIds: [params.taskId],
+            dismiss: true
+          })
+        : undefined
     return { ok: true, value: { ...named, cancelled: settled?.cancelled ?? false } }
   }
   if (params.scope) {

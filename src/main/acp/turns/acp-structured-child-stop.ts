@@ -194,8 +194,10 @@ export function dismissAcpBackgroundTasks(
   }
   const { translator } = session.lane
   let dismissed = false
-  for (const taskId of input.taskIds) {
-    if (!translator.backgroundTasks.runningIds.includes(taskId)) {
+  for (const id of input.taskIds) {
+    // The renderer names a task by its published child-work handle, as Stop does.
+    const taskId = acpBackgroundTaskStopId(id)
+    if (taskId === undefined || !translator.backgroundTasks.runningIds.includes(taskId)) {
       continue
     }
     session.lane.apply(translator.backgroundTasks.reconcile(taskId, translator.providerSessionId))

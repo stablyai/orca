@@ -69,7 +69,8 @@ export function WorkerDockRowAction({
   // Settling a command its provider cannot report on is clearing the record, not stopping anything.
   const canDismiss = owner && row.dismissible === true && !canClear
   const action = focusedAction ?? (canClear ? 'clear' : canDismiss ? 'dismiss' : 'stop')
-  const unavailable = (action === 'stop' && !canStop) || pending
+  const unavailable =
+    (action === 'stop' && !canStop) || (action === 'dismiss' && !canDismiss) || pending
   const startPress = (): Press => ({
     row,
     action,
