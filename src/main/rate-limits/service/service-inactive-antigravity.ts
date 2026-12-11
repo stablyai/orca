@@ -3,7 +3,6 @@ import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type {
   AntigravityAccountUsage,
-  InactiveAntigravityRead,
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -21,6 +20,7 @@ import { antigravityCommandName } from '../providers/antigravity/antigravity-usa
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
 import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
 import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
+import { createReadStatusPass } from './inactive-antigravity-read-status'
 
 export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 const INACTIVE_FLUSH_BATCH_SIZE = 5
@@ -56,16 +56,6 @@ const canRunPass = (
   h.target().runtime === 'host' &&
   h.isEnabled() &&
   Boolean(r?.readInactiveCandidates && r?.recordInactiveReadings)
-
-/** Inactive reads run on the host target only, so its statuses are published only there. */
-export function publishedInactiveAntigravityReads(
-  readStatus: ReadonlyMap<string, InactiveAntigravityReadStatus>,
-  target: RateLimitRuntimeTarget
-): InactiveAntigravityRead[] {
-  return target.runtime === 'host'
-    ? [...readStatus].map(([accountId, status]) => ({ accountId, status }))
-    : []
-}
 
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
@@ -122,17 +112,7 @@ async function runInactiveAntigravityPass(
     host.antigravityGeneration() !== startGeneration ||
     localAccountRuntimeTargetKey(host.target()) !== targetKey
 
-  const readStatus = host.state.readStatus
-  const setStatus = (ids: Iterable<string>, status: InactiveAntigravityReadStatus | null): void => {
-    for (const id of ids) {
-      if (status) {
-        readStatus.set(id, status)
-      } else {
-        readStatus.delete(id)
-      }
-    }
-    host.publishReadStatus()
-  }
+  const reads = createReadStatusPass(host.state.readStatus, host.publishReadStatus)
   const pendingUpdates: InactiveAntigravityUsageRecordInput[] = []
   let lastFlushAt = Date.now()
   const flushPending = async (): Promise<void> => {
@@ -147,7 +127,7 @@ async function runInactiveAntigravityPass(
     }
     // Why: an ok read stays "reading" until its row has the reading, so it never flashes unavailable.
     const read = flushed.filter((u) => u.limits).map((u) => u.accountId)
-    setStatus(read, updated ? null : 'failed')
+    reads.set(read, updated ? null : 'failed')
   }
   const waitActiveIdle = async (): Promise<boolean> => {
     while (host.isActiveLaneFetching() && !isCancelled()) {
@@ -165,7 +145,7 @@ async function runInactiveAntigravityPass(
       return
     }
     const currentIds = new Set(snapshot.accounts.map((a) => a.id))
-    for (const map of [host.state.signInHolds, host.state.lastReadAt, readStatus]) {
+    for (const map of [host.state.signInHolds, host.state.lastReadAt]) {
       map.forEach((_, key) => {
         if (!currentIds.has(key)) {
           map.delete(key)
@@ -191,6 +171,9 @@ async function runInactiveAntigravityPass(
         }
         if (held !== undefined) {
           host.state.signInHolds.delete(account.id)
+          if (reads.get(account.id) === 'sign-in-hold') {
+            reads.put(account.id, null)
+          }
         }
       }
       const stored = account.storedReadingUpdatedAt
@@ -203,13 +186,8 @@ async function runInactiveAntigravityPass(
       return elapsed < 0 || elapsed >= (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
     })
     const eligibleIds = eligible.map((account) => account.id)
-    readStatus.forEach((status, id) => {
-      if (status === 'unsupported-sign-in') {
-        readStatus.delete(id)
-      }
-    })
-    unsupportedSignIns.forEach((id) => readStatus.set(id, 'unsupported-sign-in'))
-    setStatus(eligibleIds, 'reading')
+    reads.keepOnly(currentIds, unsupportedSignIns)
+    reads.markReading(eligibleIds)
     const runner =
       eligible.length === 0
         ? null
@@ -225,7 +203,7 @@ async function runInactiveAntigravityPass(
       !version?.supported ||
       !hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION)
     ) {
-      setStatus(eligibleIds, version ? 'old-agy' : 'failed')
+      reads.set(eligibleIds, version?.version ? 'old-agy' : 'failed')
       return
     }
 
@@ -235,7 +213,7 @@ async function runInactiveAntigravityPass(
         if (isCancelled()) {
           break
         }
-        setStatus([account.id], null)
+        reads.set([account.id], null)
         continue
       }
       if (staggerNext) {
@@ -245,15 +223,15 @@ async function runInactiveAntigravityPass(
         break
       }
       if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
-        setStatus([account.id], null)
+        reads.set([account.id], null)
         continue
       }
       staggerNext = true
       try {
         const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal })
         if (outcome.kind === 'unsupported-runtime') {
-          setStatus(
-            eligibleIds.filter((id) => readStatus.get(id) === 'reading'),
+          reads.set(
+            eligibleIds.filter((id) => reads.get(id) === 'reading'),
             'old-agy'
           )
           break
@@ -262,11 +240,11 @@ async function runInactiveAntigravityPass(
           break
         }
         if (outcome.kind === 'skipped') {
-          setStatus([account.id], 'failed')
+          reads.set([account.id], 'failed')
           continue
         }
         if (outcome.kind !== 'ok') {
-          setStatus([account.id], outcome.kind === 'sign-in-hold' ? 'sign-in-hold' : 'failed')
+          reads.set([account.id], outcome.kind === 'sign-in-hold' ? 'sign-in-hold' : 'failed')
         }
         host.state.lastReadAt.set(account.id, Date.now())
         if (outcome.kind === 'sign-in-hold') {
@@ -284,7 +262,7 @@ async function runInactiveAntigravityPass(
         }
       } catch {
         // Isolate each account's failure so sibling accounts continue.
-        setStatus([account.id], 'failed')
+        reads.set([account.id], 'failed')
       }
       if (
         pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||
@@ -295,11 +273,7 @@ async function runInactiveAntigravityPass(
     }
   } finally {
     await flushPending()
-    // A cancelled pass leaves its unread accounts as they were before it, not stuck reading.
-    setStatus(
-      [...readStatus].filter(([, status]) => status === 'reading').map(([id]) => id),
-      null
-    )
+    reads.finish()
     host.finishCycle(controller)
   }
 }

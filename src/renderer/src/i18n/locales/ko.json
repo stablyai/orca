@@ -25955,7 +25955,8 @@
       "failed": "Orca가 이 계정의 사용량을 읽지 못했습니다",
       "signInHold": "사용량을 읽으려면 이 계정에 다시 로그인하세요",
       "unsupportedSignIn": "사용량은 Google 로그인에서만 표시됩니다",
-      "oldAgy": "이 계정의 사용량을 읽으려면 agy를 업데이트하세요"
+      "oldAgy": "이 계정의 사용량을 읽으려면 agy를 업데이트하세요",
+      "notReadInactive": "이 계정이 활성화되면 업데이트됩니다"
     }
   },
   "osDocumentOpen": {

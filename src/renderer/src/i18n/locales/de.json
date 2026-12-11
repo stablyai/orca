@@ -26183,7 +26183,8 @@
       "failed": "Orca konnte die Nutzung dieses Kontos nicht lesen",
       "signInHold": "Melde dich erneut bei diesem Konto an, um die Nutzung zu lesen",
       "unsupportedSignIn": "Nutzung wird nur für Google-Anmeldungen angezeigt",
-      "oldAgy": "Aktualisiere agy, um die Nutzung dieses Kontos zu lesen"
+      "oldAgy": "Aktualisiere agy, um die Nutzung dieses Kontos zu lesen",
+      "notReadInactive": "Wird aktualisiert, wenn dieses Konto aktiv ist"
     }
   },
   "fileSearch": {

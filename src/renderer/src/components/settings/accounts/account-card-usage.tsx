@@ -8,7 +8,8 @@ import { useAppStore } from '../../../store/index'
 import {
   AccountUsageGauge,
   AccountUsageReading,
-  AccountUsageUnavailable
+  AccountUsageUnavailable,
+  isClaudeAccountNotChecked
 } from '../../status-bar/accounts/AccountUsageGauge'
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
@@ -113,7 +114,7 @@ export function AccountCardUsage({
 }): React.JSX.Element | null {
   const [now, setNow] = useState(() => Date.now())
   const accountReadInFlight = useAppStore((s) =>
-    unreadAccountId === undefined
+    unreadAccountId === undefined || (reading && !isClaudeAccountNotChecked(reading))
       ? false
       : s.rateLimits.inactiveClaudeAccounts.some(
           (account) => account.accountId === unreadAccountId && account.isFetching
@@ -137,16 +138,20 @@ export function AccountCardUsage({
     }
   }, [nextResetAt])
 
-  const gauge = reading ? (
-    <AccountUsageGauge
-      limits={reading}
-      isFetching={isRefreshing || reading.status === 'fetching'}
-    />
-  ) : unreadAccountId === undefined ? null : isRefreshing || accountReadInFlight ? (
-    <AccountUsageReading />
-  ) : (
-    <AccountUsageUnavailable />
-  )
+  const readInFlight = isRefreshing || accountReadInFlight
+  const lapsedWhileReading =
+    unreadAccountId !== undefined && readInFlight && isClaudeAccountNotChecked(reading)
+  const gauge =
+    reading && !lapsedWhileReading ? (
+      <AccountUsageGauge
+        limits={reading}
+        isFetching={isRefreshing || reading.status === 'fetching'}
+      />
+    ) : unreadAccountId === undefined ? null : readInFlight ? (
+      <AccountUsageReading />
+    ) : (
+      <AccountUsageUnavailable />
+    )
 
   if (!showReset && !showRefresh && !gauge) {
     return null

@@ -34,7 +34,7 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
-import { AntigravityUnreadUsage } from './AntigravityUnreadUsage'
+import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
 import { getAccountOwnerKey } from './owner-account-rows'
 
@@ -241,8 +241,14 @@ function AntigravitySwitcherForOwner({
     ? []
     : (ownerUsage.rateLimits.antigravityAccounts ?? [])
   const cachedById = new Map(streamAccounts.map((account) => [account.accountId, account]))
-  const reads = ownerUsage.rateLimits.inactiveAntigravityReads ?? []
-  const readStatusById = new Map(reads.map((read) => [read.accountId, read.status]))
+  // Why: only a local host off Windows reads inactive accounts; an older or unreachable host can't say.
+  const unreadStatusFor = antigravityUnreadStatusResolver(
+    owner.target.kind === 'local',
+    targetRuntime === 'host' && !navigator.userAgent.includes('Windows'),
+    antigravity.usageMetadata?.unverifiableOwner
+      ? undefined
+      : ownerUsage.rateLimits.inactiveAntigravityReads
+  )
   const { launchesUse, changed } = antigravityDriftNotes(listedState)
 
   const streamActiveId = streamAccounts.find((account) => account.active)?.accountId ?? null
@@ -331,7 +337,8 @@ function AntigravitySwitcherForOwner({
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
     }
-    return <AntigravityUnreadUsage status={readStatusById.get(row.id)} />
+    const unread = unreadStatusFor(row.id)
+    return unread === null ? null : <AntigravityUnreadUsage status={unread} />
   }
 
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0

@@ -25754,7 +25754,8 @@
       "failed": "Orca 无法读取此账号的用量",
       "signInHold": "请重新登录此账号以读取其用量",
       "unsupportedSignIn": "仅 Google 登录会显示用量",
-      "oldAgy": "请更新 agy 以读取此账号的用量"
+      "oldAgy": "请更新 agy 以读取此账号的用量",
+      "notReadInactive": "此账号处于活跃状态时更新"
     }
   },
   "osDocumentOpen": {

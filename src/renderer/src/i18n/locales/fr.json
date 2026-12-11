@@ -26423,7 +26423,8 @@
       "failed": "Orca n'a pas pu lire l'utilisation de ce compte",
       "signInHold": "Reconnectez-vous à ce compte pour lire son utilisation",
       "unsupportedSignIn": "L'utilisation ne s'affiche que pour les connexions Google",
-      "oldAgy": "Mettez à jour agy pour lire l'utilisation de ce compte"
+      "oldAgy": "Mettez à jour agy pour lire l'utilisation de ce compte",
+      "notReadInactive": "Se met à jour lorsque ce compte est actif"
     }
   },
   "osDocumentOpen": {

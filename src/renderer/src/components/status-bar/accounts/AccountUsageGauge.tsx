@@ -235,12 +235,13 @@ export function renderClaudeRowUsage(
     liveActive &&
     matchesClaudeReadingAccount(target, liveActive)
   const limits = active ? liveActive : inactive?.rateLimits
+  // A lapsed-token reading says nothing new while a fresh read is in flight.
+  if (!active && inactive?.isFetching && (!limits || isClaudeAccountNotChecked(limits))) {
+    return <AccountUsageReading />
+  }
   if (limits) {
     const fetching = active ? liveActive.status === 'fetching' : Boolean(inactive?.isFetching)
     return <AccountUsageGauge limits={limits} isFetching={fetching} detailed />
-  }
-  if (inactive?.isFetching) {
-    return <AccountUsageReading />
   }
   // Why local only: an older host publishes no per-account readings, so "unavailable" could be false.
   return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageUnavailable /> : null

@@ -17,7 +17,10 @@ import { parseAntigravityNativeCredential } from '../../antigravity/native-crede
 import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
 import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
-import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
+import {
+  prepareHostAntigravityRunner,
+  type AntigravityVersionCheck
+} from '../providers/antigravity/antigravity-usage-host-program'
 import { RateLimitService } from './rate-limit-service'
 import { INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS } from './service-inactive-antigravity'
 import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
@@ -145,7 +148,10 @@ const dummyRunner = {
   env: {},
   platform: 'linux' as const,
   run: vi.fn(),
-  verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
+  verifyVersion: vi.fn(async (): Promise<AntigravityVersionCheck> => ({
+    supported: true,
+    version: '1.5.26'
+  }))
 }
 
 beforeEach(() => {
@@ -202,10 +208,15 @@ describe.skipIf(process.platform === 'win32')(
             ?.usedPercent
         expect([pct('bob'), pct('carol')]).toEqual([25, 40])
 
-        // Hard 60 s minimum per account holds even when force=true.
+        // Hard 60 s minimum per account holds even when force=true; a no-change pass publishes nothing.
         vi.mocked(fetchInactiveAntigravityAccountUsage).mockClear()
+        const pushes = vi.fn()
+        const unsubscribe = harness.rateLimits.onStateChange(pushes)
         await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+        await vi.advanceTimersByTimeAsync(0)
+        unsubscribe()
         expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+        expect(pushes).not.toHaveBeenCalled()
 
         // Past 60 s but within 5 min: non-forced open still skips; forced refresh reads.
         vi.advanceTimersByTime(INACTIVE_FETCH_DEBOUNCE_MS + 1_000)
@@ -330,6 +341,13 @@ describe.skipIf(process.platform === 'win32')(
       expect(await readStatuses(harness.rateLimits)).toEqual([
         { accountId: 'bob', status: 'old-agy' },
         { accountId: 'carol', status: 'old-agy' }
+      ])
+      // A failed `agy --version` is a failed read, not an old agy.
+      dummyRunner.verifyVersion.mockResolvedValueOnce({ supported: false, version: null })
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'failed' },
+        { accountId: 'carol', status: 'failed' }
       ])
 
       // Account switch aborts in-flight probe and prevents probing newly-active carol.

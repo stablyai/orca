@@ -27555,7 +27555,8 @@
       "failed": "Orca couldn't read this account's usage",
       "signInHold": "Sign in to this account again to read its usage",
       "unsupportedSignIn": "Usage shows only for Google sign-ins",
-      "oldAgy": "Update agy to read this account's usage"
+      "oldAgy": "Update agy to read this account's usage",
+      "notReadInactive": "Updates when this account is active"
     }
   },
   "fileSearch": {

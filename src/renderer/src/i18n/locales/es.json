@@ -25702,7 +25702,8 @@
       "failed": "Orca no pudo leer el uso de esta cuenta",
       "signInHold": "Vuelve a iniciar sesión en esta cuenta para leer su uso",
       "unsupportedSignIn": "El uso solo se muestra para inicios de sesión de Google",
-      "oldAgy": "Actualiza agy para leer el uso de esta cuenta"
+      "oldAgy": "Actualiza agy para leer el uso de esta cuenta",
+      "notReadInactive": "Se actualiza cuando esta cuenta está activa"
     }
   },
   "osDocumentOpen": {
