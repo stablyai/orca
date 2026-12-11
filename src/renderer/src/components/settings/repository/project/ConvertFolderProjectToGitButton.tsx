@@ -2,28 +2,27 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import type { RepositoryPaneRepoUpdate } from '../repository-pane-repo-update'
 
-/** Switches a paired host's Folder project to Git; the host refuses unless its folder is a Git root. */
+/** Switches a Folder project to Git; the host refuses, with a reason, unless its folder can become a Git project. */
 export function ConvertFolderProjectToGitButton({
-  repoId,
-  updateRepo
+  onOpen
 }: {
-  repoId: string
-  updateRepo: (repoId: string, updates: RepositoryPaneRepoUpdate) => void | Promise<boolean>
+  /** Resolves null on success, or the host's reason (possibly empty) on failure. */
+  onOpen: () => Promise<string | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [converting, setConverting] = useState(false)
-  const convert = async (): Promise<void> => {
-    setConverting(true)
-    const converted = await updateRepo(repoId, { kind: 'git' })
-    setConverting(false)
-    if (converted === false) {
+  const [opening, setOpening] = useState(false)
+  const open = async (): Promise<void> => {
+    setOpening(true)
+    const failure = await onOpen()
+    setOpening(false)
+    if (failure !== null) {
       toast.error(
-        t(
-          'settings.repository.convertToGit.failed',
-          "Couldn't open this project as Git. Check that its folder is the top folder of a Git repository and that its host is reachable."
-        )
+        failure ||
+          t(
+            'settings.repository.convertToGit.failed',
+            "Couldn't open this project as Git. Check that its folder is the top folder of a Git repository and that its host is reachable."
+          )
       )
     }
   }
@@ -32,8 +31,8 @@ export function ConvertFolderProjectToGitButton({
       variant="outline"
       size="xs"
       className="mt-1.5"
-      disabled={converting}
-      onClick={() => void convert()}
+      disabled={opening}
+      onClick={() => void open()}
     >
       {t('settings.repository.convertToGit.action', 'Open as Git repository')}
     </Button>
