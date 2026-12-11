@@ -1,0 +1,690 @@
+From 9cd91ade206a6294c3c2f719f7bdd0638109fe2a Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 15:10:44 -0800
+Subject: [PATCH] ci: run x64 rehearsal dry-run build and verify on separate
+ clean root-checkout runners
+
+---
+ .github/workflows/win-update-e2e-bridge.yml | 597 +++++++++++---------
+ 1 file changed, 344 insertions(+), 253 deletions(-)
+
+diff --git a/.github/workflows/win-update-e2e-bridge.yml b/.github/workflows/win-update-e2e-bridge.yml
+index dd39f443ef6..c2c5a856138 100644
+--- a/.github/workflows/win-update-e2e-bridge.yml
++++ b/.github/workflows/win-update-e2e-bridge.yml
+@@ -269,38 +269,13 @@ jobs:
+       matrix:
+         arch: ${{ fromJson(needs.resolve-config.outputs.arches_json) }}
+     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
+-    timeout-minutes: 45
++    timeout-minutes: 30
+     steps:
+       - name: Checkout E2E harness branch
+         uses: actions/checkout@v6
+         with:
+           persist-credentials: false
+ 
+-      - name: Checkout exact PR #63803 source commit
+-        uses: actions/checkout@v6
+-        with:
+-          ref: ${{ needs.resolve-config.outputs.bridge_ref }}
+-          path: pr-63803-src
+-          persist-credentials: false
+-
+-      - name: Checkout trusted main for x64 rehearsal reconstruction dry-run
+-        if: matrix.arch == 'x64'
+-        uses: actions/checkout@v6
+-        with:
+-          ref: main
+-          path: main-src
+-          persist-credentials: false
+-
+-      - name: Ensure Rust toolchain for x64 rehearsal build dry-run
+-        if: matrix.arch == 'x64'
+-        shell: bash
+-        run: |
+-          if ! command -v cargo >/dev/null 2>&1; then
+-            rustup toolchain install stable --profile minimal
+-            rustup default stable
+-          fi
+-          cargo --version
+-
+       - name: Setup pnpm
+         uses: pnpm/setup@v2
+         with:
+@@ -388,50 +363,86 @@ jobs:
+           node tests/tools/win-update-e2e-bridge/cert-and-proxy.mjs --selftest
+           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-      - name: Dry-run x64 unsigned rehearsal build, staging, trusted pre-spend audit, and prepackaged reconstruction (no SignPath spend)
+-        if: matrix.arch == 'x64'
++  # Secretless rehearsal dry-run Job 1: mirrors windows-signing-rehearsal.yml build-unsigned on a clean
++  # windows-2022 root checkout (no SignPath credentials or spend).
++  secretless-rehearsal-build-dry-run:
++    needs: resolve-config
++    if: needs.resolve-config.outputs.action == 'dry-run' && contains(fromJson(needs.resolve-config.outputs.arches_json), 'x64')
++    runs-on: windows-2022
++    timeout-minutes: 45
++    outputs:
++      inner_artifact_id: ${{ steps.upload-inner.outputs.artifact-id }}
++      unpacked_artifact_id: ${{ steps.upload-unpacked.outputs.artifact-id }}
++      unpacked_digests_sha256: ${{ steps.stage-and-hash.outputs.unpacked_digests_sha256 }}
++      checked_out_sha: ${{ steps.verify-checkout.outputs.checked_out_sha }}
++    steps:
++      - name: Checkout exact PR #63803 source commit at workspace root
++        uses: actions/checkout@v6
++        with:
++          ref: ${{ needs.resolve-config.outputs.bridge_ref }}
++          persist-credentials: false
++
++      - name: Verify checked-out commit matches bridge_ref
++        id: verify-checkout
+         shell: pwsh
+         env:
+-          BRIDGE_REF: ${{ needs.resolve-config.outputs.bridge_ref }}
++          EXPECTED_SHA: ${{ needs.resolve-config.outputs.bridge_ref }}
++        run: |
++          $actual = (git rev-parse HEAD).Trim()
++          if ($actual -ne $env:EXPECTED_SHA) {
++            throw "Checked out HEAD '$actual' !== bridge_ref '$($env:EXPECTED_SHA)'."
++          }
++          "checked_out_sha=$actual" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
++
++      - name: Ensure Rust toolchain
++        shell: bash
++        run: |
++          if ! command -v cargo >/dev/null 2>&1; then
++            rustup toolchain install stable --profile minimal
++            rustup default stable
++          fi
++          cargo --version
++
++      - name: Setup pnpm
++        uses: pnpm/setup@v2
++        with:
++          install: false
++
++      - name: Setup Node.js
++        uses: actions/setup-node@v6
++        with:
++          node-version-file: package.json
++          package-manager-cache: false
++
++      - name: Install dependencies (mirrors rehearsal build-unsigned)
++        uses: nick-fields/retry@v4
++        with:
++          timeout_minutes: 15
++          max_attempts: 3
++          retry_wait_seconds: 30
++          command: pnpm install --frozen-lockfile
++
++      - uses: ./.github/actions/install-mobile-dependencies
++
++      - name: Build app bundle
++        run: pnpm build:release
++        env:
+           NODE_OPTIONS: --max-old-space-size=4096
++
++      - name: Package unsigned 1.4.902+e2etest app and export NSIS uninstaller
++        shell: pwsh
++        env:
++          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
++          ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\dry-uninstaller\unsigned\orca-uninstaller.exe
++          ORCA_LOCAL_BUILD_VERSION: '1.4.902+e2etest'
+         run: |
+           $ErrorActionPreference = 'Stop'
+-          $prRoot = (Resolve-Path 'pr-63803-src').Path
+-          $mainRoot = (Resolve-Path 'main-src').Path
+-          $dryRoot = Join-Path $env:RUNNER_TEMP 'dry-run-rehearsal'
+-          if (Test-Path -LiteralPath $dryRoot) { Remove-Item -LiteralPath $dryRoot -Recurse -Force }
+-          New-Item -ItemType Directory -Force -Path $dryRoot | Out-Null
+-
+-          $checkedOutSha = (git -C $prRoot rev-parse HEAD).Trim()
+-          if ($checkedOutSha -ne $env:BRIDGE_REF) {
+-            throw "pr-63803-src HEAD '$checkedOutSha' !== BRIDGE_REF '$($env:BRIDGE_REF)'"
+-          }
+-          $mainHeadSha = (git -C $mainRoot rev-parse HEAD).Trim()
+-
+-          # Step A: Build unsigned PR #63803 app + export NSIS uninstaller (mirrors rehearsal build-unsigned).
+-          Push-Location $prRoot
+-          try {
+-            pnpm install --frozen-lockfile --ignore-scripts
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            if (Test-Path 'node_modules/bun') {
+-              pnpm rebuild bun
+-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            }
+-            pnpm run --if-present build:packages
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            pnpm --dir mobile install --frozen-lockfile
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            pnpm run build:release
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-
+-            $env:ORCA_REUSE_PREPARED_NATIVE_RUNTIME = '1'
+-            $env:ORCA_LOCAL_BUILD_VERSION = '1.4.902+e2etest'
+-            $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH = Join-Path $dryRoot 'uninstaller-unsigned\orca-uninstaller.exe'
+-            $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
+-            $wrapperConfig = Join-Path $dryRoot 'rehearsal-e2etest-builder.config.cjs'
+-            @'
++          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++          $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
++          $wrapperConfig = Join-Path $env:RUNNER_TEMP 'dry-rehearsal-e2etest-builder.config.cjs'
++          @'
+           const base = require(process.env.ORCA_BASE_EB_CONFIG);
+           const ver = process.env.ORCA_LOCAL_BUILD_VERSION;
+           module.exports = {
+@@ -452,49 +463,58 @@ jobs:
+           };
+           '@ | Set-Content -LiteralPath $wrapperConfig -Encoding utf8
+ 
+-            pnpm exec electron-builder --config $wrapperConfig --win --publish never
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            if (-not (Test-Path 'dist/win-unpacked/Orca.exe')) { throw 'Missing dist/win-unpacked/Orca.exe' }
+-            if (-not (Test-Path -LiteralPath $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH)) {
+-              throw "Sign hook did not export unsigned uninstaller to $($env:ORCA_WIN_UNINSTALLER_EXPORT_PATH)"
+-            }
++          pnpm exec electron-builder --config $wrapperConfig --win --publish never
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++          if (-not (Test-Path 'dist/win-unpacked/Orca.exe')) { throw 'Missing dist/win-unpacked/Orca.exe' }
++          if (-not (Test-Path -LiteralPath $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH)) {
++            throw "Sign hook did not export unsigned uninstaller to $($env:ORCA_WIN_UNINSTALLER_EXPORT_PATH)"
++          }
+ 
+-            # Step B: Stage inner PEs + unpacked app + build-provenance.json and hash both trees (including dotfiles).
+-            $winUnpackedSrc = (Resolve-Path 'dist/win-unpacked').Path
+-            $innerStage = Join-Path $dryRoot 'inner-stage'
+-            $unpackedStage = Join-Path $dryRoot 'unpacked-stage'
+-            New-Item -ItemType Directory -Force -Path $innerStage, $unpackedStage | Out-Null
+-
+-            $list = New-Object System.Collections.Generic.List[string]
+-            Get-ChildItem -Path $winUnpackedSrc -Recurse -File |
+-              Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
+-              ForEach-Object {
+-                $relative = [System.IO.Path]::GetRelativePath($winUnpackedSrc, $_.FullName)
+-                if ($relative -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') { return }
+-                $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
+-                if ($signature.Status -eq 'Valid') { return }
+-                $destination = Join-Path $innerStage $relative
+-                New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+-                Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+-                $list.Add($relative)
+-              }
+-            $uninstallerStagePath = Join-Path $innerStage 'uninstaller\orca-uninstaller.exe'
+-            New-Item -ItemType Directory -Force -Path (Split-Path $uninstallerStagePath) | Out-Null
+-            Copy-Item -LiteralPath $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH -Destination $uninstallerStagePath -Force
+-            Copy-Item -Path 'dist\win-unpacked' -Destination (Join-Path $unpackedStage 'win-unpacked') -Recurse -Force
+-            Set-Content -LiteralPath (Join-Path $unpackedStage 'inner-signing-list.txt') -Value ($list -join "`n") -Encoding utf8
+-            Copy-Item -LiteralPath 'dist\latest.yml' -Destination (Join-Path $unpackedStage 'latest.yml') -Force
+-
+-            $env:DRY_CHECKED_OUT_SHA = $checkedOutSha
+-            $stageHashScript = Join-Path $dryRoot 'dry-stage-and-hash.cjs'
+-            @'
++      - name: Stage unsigned inner/unpacked sets under runner.temp and hash every file
++        id: stage-and-hash
++        shell: pwsh
++        env:
++          CHECKED_OUT_SHA: ${{ steps.verify-checkout.outputs.checked_out_sha }}
++          ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\dry-uninstaller\unsigned\orca-uninstaller.exe
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $root = (Resolve-Path 'dist/win-unpacked').Path
++          $innerStage = Join-Path $env:RUNNER_TEMP 'dry-rehearsal-inner-stage'
++          $unpackedStage = Join-Path $env:RUNNER_TEMP 'dry-rehearsal-unpacked-stage'
++          foreach ($d in @($innerStage, $unpackedStage)) {
++            if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
++            New-Item -ItemType Directory -Force -Path $d | Out-Null
++          }
++
++          $list = New-Object System.Collections.Generic.List[string]
++          Get-ChildItem -Path $root -Recurse -File |
++            Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
++            ForEach-Object {
++              $relative = [System.IO.Path]::GetRelativePath($root, $_.FullName)
++              if ($relative -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') { return }
++              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
++              if ($signature.Status -eq 'Valid') { return }
++              $destination = Join-Path $innerStage $relative
++              New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
++              Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
++              $list.Add($relative)
++            }
++          $uninstallerStagePath = Join-Path $innerStage 'uninstaller\orca-uninstaller.exe'
++          New-Item -ItemType Directory -Force -Path (Split-Path $uninstallerStagePath) | Out-Null
++          Copy-Item -LiteralPath $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH -Destination $uninstallerStagePath -Force
++          Copy-Item -Path 'dist\win-unpacked' -Destination (Join-Path $unpackedStage 'win-unpacked') -Recurse -Force
++          Set-Content -LiteralPath (Join-Path $unpackedStage 'inner-signing-list.txt') -Value ($list -join "`n") -Encoding utf8
++          Copy-Item -LiteralPath 'dist\latest.yml' -Destination (Join-Path $unpackedStage 'latest.yml') -Force
++
++          $hashScript = Join-Path $env:RUNNER_TEMP 'dry-stage-and-hash.cjs'
++          @'
+           const crypto = require('node:crypto');
+           const fs = require('node:fs');
+           const { createRequire } = require('node:module');
+           const path = require('node:path');
+           const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
+           const { parse: parseYaml } = wsRequire('yaml');
+-          const [innerStage, unpackedStage, outDigestFile] = process.argv.slice(2);
++          const [innerStage, unpackedStage] = process.argv.slice(2);
+           function hashTree(dir, ignoreRel = new Set()) {
+             const rels = [];
+             function walk(cur) {
+@@ -519,77 +539,151 @@ jobs:
+           const mf = parseYaml(fs.readFileSync(path.join(unpackedStage, 'latest.yml'), 'utf8'));
+           const protocol = Number(mf?.vendor?.daemonProtocolVersion || 0);
+           if (protocol !== 74) throw new Error(`Expected protocol 74, got ${protocol}`);
+-          fs.writeFileSync(path.join(unpackedStage, 'inner-digests.json'), JSON.stringify({ files: hashTree(innerStage) }, null, 2) + '\n');
++          const innerFiles = hashTree(innerStage);
++          fs.writeFileSync(path.join(unpackedStage, 'inner-digests.json'), JSON.stringify({ files: innerFiles }, null, 2) + '\n');
+           fs.writeFileSync(
+             path.join(unpackedStage, 'build-provenance.json'),
+-            JSON.stringify({ checkedOutSha: process.env.DRY_CHECKED_OUT_SHA, builtVersion: '1.4.902+e2etest', daemonProtocolVersion: protocol, signingPolicy: 'release-signing' }, null, 2) + '\n'
++            JSON.stringify({ checkedOutSha: process.env.CHECKED_OUT_SHA, builtVersion: '1.4.902+e2etest', daemonProtocolVersion: protocol, signingPolicy: 'release-signing' }, null, 2) + '\n'
+           );
+-          const unpackedBytes = Buffer.from(JSON.stringify({ files: hashTree(unpackedStage, new Set(['unpacked-digests.json'])) }, null, 2) + '\n', 'utf8');
++          const unpackedFiles = hashTree(unpackedStage, new Set(['unpacked-digests.json']));
++          const unpackedBytes = Buffer.from(JSON.stringify({ files: unpackedFiles }, null, 2) + '\n', 'utf8');
+           fs.writeFileSync(path.join(unpackedStage, 'unpacked-digests.json'), unpackedBytes);
+-          fs.writeFileSync(outDigestFile, crypto.createHash('sha256').update(unpackedBytes).digest('hex'), 'utf8');
+-          '@ | Set-Content -LiteralPath $stageHashScript -Encoding utf8
+-            $rootDigestFile = Join-Path $dryRoot 'unpacked-root.sha256'
+-            node $stageHashScript $innerStage $unpackedStage $rootDigestFile
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-            $expectedRootHash = (Get-Content -LiteralPath $rootDigestFile -Raw).Trim()
+-
+-            # Simulate artifact zip round-trip (preserving hidden dotfiles).
+-            $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+-            Push-Location $innerStage
+-            & $sevenZip a -tzip -y (Join-Path $dryRoot 'inner.zip') '*' | Out-Null
+-            Pop-Location
+-            if ($LASTEXITCODE -ne 0) { throw '7z failed archiving inner-stage' }
+-            Push-Location $unpackedStage
+-            & $sevenZip a -tzip -y (Join-Path $dryRoot 'unpacked.zip') '*' | Out-Null
+-            Pop-Location
+-            if ($LASTEXITCODE -ne 0) { throw '7z failed archiving unpacked-stage' }
+-          } finally {
+-            Pop-Location
+-          }
++          const rootHash = crypto.createHash('sha256').update(unpackedBytes).digest('hex');
++          fs.appendFileSync(process.env.GITHUB_OUTPUT, `unpacked_digests_sha256=${rootHash}\n`);
++          console.log(`Dry-run staged ${innerFiles.length} inner files + ${unpackedFiles.length} unpacked files | root=${rootHash}`);
++          '@ | Set-Content -LiteralPath $hashScript -Encoding utf8
++          node $hashScript $innerStage $unpackedStage
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++
++      - name: Upload unsigned inner dry-run artifact (including dotfiles)
++        id: upload-inner
++        uses: actions/upload-artifact@v7
++        with:
++          name: dry-rehearsal-inner-${{ github.run_id }}
++          path: ${{ runner.temp }}/dry-rehearsal-inner-stage/**
++          include-hidden-files: true
++          retention-days: 1
++          if-no-files-found: error
++          overwrite: false
++
++      - name: Upload unsigned unpacked dry-run artifact (including dotfiles)
++        id: upload-unpacked
++        uses: actions/upload-artifact@v7
++        with:
++          name: dry-rehearsal-unpacked-${{ github.run_id }}
++          path: ${{ runner.temp }}/dry-rehearsal-unpacked-stage/**
++          include-hidden-files: true
++          compression-level: 1
++          retention-days: 1
++          if-no-files-found: error
++          overwrite: false
++
++  # Secretless rehearsal dry-run Job 2: checks out trusted main on a fresh windows-2022 runner,
++  # downloads both artifacts by exact ID, runs independent pre-spend verification, and exercises
++  # main-side --prepackaged NSIS reconstruction + pre-2nd-submission static metadata checks (zero SignPath spend).
++  secretless-rehearsal-verify-dry-run:
++    needs:
++      - resolve-config
++      - secretless-rehearsal-build-dry-run
++    if: needs.resolve-config.outputs.action == 'dry-run' && contains(fromJson(needs.resolve-config.outputs.arches_json), 'x64')
++    runs-on: windows-2022
++    timeout-minutes: 30
++    steps:
++      - name: Checkout trusted main at workspace root
++        uses: actions/checkout@v6
++        with:
++          ref: main
++          persist-credentials: false
++
++      - name: Setup pnpm
++        uses: pnpm/setup@v2
++        with:
++          install: false
++
++      - name: Setup Node.js
++        uses: actions/setup-node@v6
++        with:
++          node-version-file: package.json
++          package-manager-cache: false
+ 
+-          # Step C: In trusted main-src, run the independent pre-spend verification + --prepackaged reconstruction + pre-submit metadata checks.
+-          Push-Location $mainRoot
+-          try {
+-            pnpm install --frozen-lockfile --ignore-scripts
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++      - name: Install trusted main dependencies (no scripts, mirrors sign-and-verify)
++        uses: nick-fields/retry@v4
++        with:
++          timeout_minutes: 10
++          max_attempts: 3
++          retry_wait_seconds: 30
++          command: pnpm install --frozen-lockfile --ignore-scripts
+ 
+-            $actualMainHead = (git rev-parse HEAD).Trim()
+-            if ($actualMainHead -ne $mainHeadSha) {
+-              throw "Trusted main HEAD mismatch: $actualMainHead !== $mainHeadSha"
++      - name: Download dry-run artifacts by exact ID from this run
++        shell: bash
++        env:
++          GH_TOKEN: ${{ github.token }}
++          INNER_ARTIFACT_ID: ${{ needs.secretless-rehearsal-build-dry-run.outputs.inner_artifact_id }}
++          UNPACKED_ARTIFACT_ID: ${{ needs.secretless-rehearsal-build-dry-run.outputs.unpacked_artifact_id }}
++          RUN_ID: ${{ github.run_id }}
++        run: |
++          set -euo pipefail
++          for ART_ID in "$INNER_ARTIFACT_ID" "$UNPACKED_ARTIFACT_ID"; do
++            if ! [[ "$ART_ID" =~ ^[0-9]+$ ]]; then
++              echo "::error::Invalid artifact ID '$ART_ID'."
++              exit 1
++            fi
++            META="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ART_ID}")"
++            ART_RUN_ID="$(echo "$META" | jq -r '.workflow_run.id')"
++            ART_EXPIRED="$(echo "$META" | jq -r '.expired')"
++            if [ "$ART_RUN_ID" != "$RUN_ID" ] || [ "$ART_EXPIRED" != "false" ]; then
++              echo "::error::Artifact $ART_ID does not belong to active run $RUN_ID (run=$ART_RUN_ID, expired=$ART_EXPIRED)."
++              exit 1
++            fi
++          done
++          WORK="${RUNNER_TEMP}/dry-rehearsal-download"
++          rm -rf "$WORK"
++          mkdir -p "$WORK"
++          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${INNER_ARTIFACT_ID}/zip" > "${WORK}/inner.zip"
++          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${UNPACKED_ARTIFACT_ID}/zip" > "${WORK}/unpacked.zip"
++
++      - name: Verify digests, revisions, ASAR, manifests, independent PE set, and run prepackaged reconstruction checks
++        shell: pwsh
++        env:
++          UNPACKED_DIGESTS_SHA256: ${{ needs.secretless-rehearsal-build-dry-run.outputs.unpacked_digests_sha256 }}
++          BUILD_CHECKED_OUT_SHA: ${{ needs.secretless-rehearsal-build-dry-run.outputs.checked_out_sha }}
++          SOURCE_SHA: ${{ needs.resolve-config.outputs.bridge_ref }}
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $mainHead = (git rev-parse HEAD).Trim()
++          if ($env:BUILD_CHECKED_OUT_SHA -ne $env:SOURCE_SHA) {
++            throw "Build checked_out_sha '$($env:BUILD_CHECKED_OUT_SHA)' !== SOURCE_SHA '$($env:SOURCE_SHA)'."
++          }
++
++          $work = Join-Path $env:RUNNER_TEMP 'dry-rehearsal-download'
++          $innerDir = Join-Path $work 'inner'
++          $unpackedDir = Join-Path $work 'unpacked'
++          New-Item -ItemType Directory -Force -Path $innerDir, $unpackedDir | Out-Null
++          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
++          & $sevenZip x -y "-o$innerDir" (Join-Path $work 'inner.zip') | Out-Null
++          if ($LASTEXITCODE -ne 0) { throw '7z failed extracting inner.zip' }
++          & $sevenZip x -y "-o$unpackedDir" (Join-Path $work 'unpacked.zip') | Out-Null
++          if ($LASTEXITCODE -ne 0) { throw '7z failed extracting unpacked.zip' }
++
++          # Independently enumerate eligible unsigned PE files in win-unpacked with exact same exclusions.
++          $winUnpackedVerify = (Resolve-Path (Join-Path $unpackedDir 'win-unpacked')).Path
++          $indList = New-Object System.Collections.Generic.List[string]
++          Get-ChildItem -Path $winUnpackedVerify -Recurse -File |
++            Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
++            ForEach-Object {
++              $rel = [System.IO.Path]::GetRelativePath($winUnpackedVerify, $_.FullName)
++              if ($rel -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') { return }
++              $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName
++              if ($sig.Status -eq 'Valid') { return }
++              $indList.Add($rel.Replace('\', '/'))
+             }
++          $indListPath = Join-Path $work 'independent-inner-list.txt'
++          Set-Content -LiteralPath $indListPath -Value (($indList | Sort-Object) -join "`n") -Encoding utf8
+ 
+-            $verifyRoot = Join-Path $dryRoot 'verify'
+-            $innerDir = Join-Path $verifyRoot 'inner'
+-            $unpackedDir = Join-Path $verifyRoot 'unpacked'
+-            New-Item -ItemType Directory -Force -Path $innerDir, $unpackedDir | Out-Null
+-            $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+-            & $sevenZip x -y "-o$innerDir" (Join-Path $dryRoot 'inner.zip') | Out-Null
+-            if ($LASTEXITCODE -ne 0) { throw '7z failed extracting inner.zip' }
+-            & $sevenZip x -y "-o$unpackedDir" (Join-Path $dryRoot 'unpacked.zip') | Out-Null
+-            if ($LASTEXITCODE -ne 0) { throw '7z failed extracting unpacked.zip' }
+-
+-            # Independently enumerate eligible unpacked PE files with the exact same exclusions.
+-            $winUnpackedVerify = (Resolve-Path (Join-Path $unpackedDir 'win-unpacked')).Path
+-            $indList = New-Object System.Collections.Generic.List[string]
+-            Get-ChildItem -Path $winUnpackedVerify -Recurse -File |
+-              Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
+-              ForEach-Object {
+-                $rel = [System.IO.Path]::GetRelativePath($winUnpackedVerify, $_.FullName)
+-                if ($rel -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') { return }
+-                $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName
+-                if ($sig.Status -eq 'Valid') { return }
+-                $indList.Add($rel.Replace('\', '/'))
+-              }
+-            $indListPath = Join-Path $verifyRoot 'independent-inner-list.txt'
+-            Set-Content -LiteralPath $indListPath -Value (($indList | Sort-Object) -join "`n") -Encoding utf8
+-
+-            $env:UNPACKED_DIGESTS_SHA256 = $expectedRootHash
+-            $env:SOURCE_SHA = $env:BRIDGE_REF
+-            $env:WORKFLOW_SHA = $mainHeadSha
+-            $env:BUILT_VERSION = '1.4.902+e2etest'
+-            $env:EXPECTED_PROTOCOL = '74'
+-            $verifyScript = Join-Path $verifyRoot 'dry-verify-prespend.cjs'
+-            @'
++          $env:BUILT_VERSION = '1.4.902+e2etest'
++          $env:EXPECTED_PROTOCOL = '74'
++          $verifyScript = Join-Path $work 'dry-verify-prespend.cjs'
++          @'
+           const crypto = require('node:crypto');
+           const fs = require('node:fs');
+           const { createRequire } = require('node:module');
+@@ -690,32 +784,31 @@ jobs:
+           const dotfiles = [...unpackedHashes.keys()].filter((k) => k.split('/').some((seg) => seg.startsWith('.')));
+           console.log(`Dry-run trusted pre-spend audit OK: inner=${innerHashes.size} independentPEs=${indList.length} unpacked=${unpackedHashes.size} dotfiles=${dotfiles.length} version=${builtVersion} protocol=${expectedProtocol}`);
+           '@ | Set-Content -LiteralPath $verifyScript -Encoding utf8
+-            node $verifyScript $innerDir $unpackedDir $indListPath
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++          node $verifyScript $innerDir $unpackedDir $indListPath
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-            foreach ($f in (Get-ChildItem -LiteralPath $innerDir -Recurse -File)) {
+-              $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
+-              if ($sig.Status -ne 'NotSigned') {
+-                throw "Expected NotSigned in unsigned inner artifact: $($f.FullName) ($($sig.Status))"
+-              }
++          foreach ($f in (Get-ChildItem -LiteralPath $innerDir -Recurse -File)) {
++            $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
++            if ($sig.Status -ne 'NotSigned') {
++              throw "Expected NotSigned in unsigned inner artifact: $($f.FullName) ($($sig.Status))"
+             }
++          }
++
++          # Main-side --prepackaged NSIS reconstruction + pre-2nd-submission static metadata checks (zero SignPath calls).
++          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
++          Copy-Item -Path (Join-Path $unpackedDir 'win-unpacked') -Destination 'dist\win-unpacked' -Recurse -Force
++          Copy-Item -LiteralPath (Join-Path $unpackedDir 'inner-signing-list.txt') -Destination 'inner-signing-list.txt' -Force
++
++          $relayedDir = Join-Path $work 'uninstaller-relayed'
++          New-Item -ItemType Directory -Force -Path $relayedDir | Out-Null
++          $relayedUninstaller = Join-Path $relayedDir 'orca-uninstaller.exe'
++          Copy-Item -LiteralPath (Join-Path $innerDir 'uninstaller\orca-uninstaller.exe') -Destination $relayedUninstaller -Force
+ 
+-            # Step D: Run main-side --prepackaged NSIS reconstruction + pre-2nd-submission static metadata checks (zero SignPath calls).
+-            New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+-            Copy-Item -Path (Join-Path $unpackedDir 'win-unpacked') -Destination 'dist\win-unpacked' -Recurse -Force
+-            Copy-Item -LiteralPath (Join-Path $unpackedDir 'inner-signing-list.txt') -Destination 'inner-signing-list.txt' -Force
+-
+-            $relayedUninstallerDir = Join-Path $dryRoot 'uninstaller-relayed'
+-            New-Item -ItemType Directory -Force -Path $relayedUninstallerDir | Out-Null
+-            $relayedUninstaller = Join-Path $relayedUninstallerDir 'orca-uninstaller.exe'
+-            Copy-Item -LiteralPath (Join-Path $innerDir 'uninstaller\orca-uninstaller.exe') -Destination $relayedUninstaller -Force
+-
+-            $env:ORCA_WIN_UNINSTALLER_EXPORT_PATH = ''
+-            $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $relayedUninstaller
+-            $env:ORCA_LOCAL_BUILD_VERSION = '1.4.902+e2etest'
+-            $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
+-            $mainWrapper = Join-Path $dryRoot 'main-prepackaged-wrapper.config.cjs'
+-            @'
++          $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $relayedUninstaller
++          $env:ORCA_LOCAL_BUILD_VERSION = '1.4.902+e2etest'
++          $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
++          $mainWrapper = Join-Path $work 'main-prepackaged-wrapper.config.cjs'
++          @'
+           const base = require(process.env.ORCA_BASE_EB_CONFIG);
+           const ver = process.env.ORCA_LOCAL_BUILD_VERSION;
+           module.exports = {
+@@ -736,77 +829,75 @@ jobs:
+           };
+           '@ | Set-Content -LiteralPath $mainWrapper -Encoding utf8
+ 
+-            pnpm exec electron-builder --config $mainWrapper --win --publish never --prepackaged "$mainRoot\dist\win-unpacked"
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++          pnpm exec electron-builder --config $mainWrapper --win --publish never --prepackaged "$env:GITHUB_WORKSPACE\dist\win-unpacked"
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+ 
+-            $rebuilt = Get-Item -LiteralPath 'dist/orca-windows-setup.exe'
+-            if ((Get-AuthenticodeSignature -LiteralPath $rebuilt.FullName).Status -ne 'NotSigned') {
+-              throw 'Expected rebuilt dry-run installer to be NotSigned'
++          $rebuilt = Get-Item -LiteralPath 'dist/orca-windows-setup.exe'
++          if ((Get-AuthenticodeSignature -LiteralPath $rebuilt.FullName).Status -ne 'NotSigned') {
++            throw 'Expected rebuilt dry-run installer to be NotSigned'
++          }
++          $tm = ([string]$rebuilt.VersionInfo.LegalTrademarks).Trim()
++          if ($tm -ne 'E2E TEST BUILD - NOT FOR PRODUCTION') {
++            throw "Rebuilt installer LegalTrademarks mismatch: '$tm'"
++          }
++          $receiptPath = "$relayedUninstaller.embedded-sha256"
++          if (-not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
++            throw "Missing embedded uninstaller receipt at $receiptPath"
++          }
++          $expectedUSha = (Get-FileHash -LiteralPath $relayedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
++          $actualUSha = (Get-Content -LiteralPath $receiptPath -Raw).Trim().ToLowerInvariant()
++          if ($actualUSha -ne $expectedUSha) {
++            throw "Embedded uninstaller receipt mismatch: $actualUSha !== $expectedUSha"
++          }
++
++          $7za = (node config/scripts/desktop-distribution/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
++          $extractDir = Join-Path $work 'pre-submit-extracted'
++          New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
++          & $7za x 'dist/orca-windows-setup.exe' "-o$extractDir" -y | Out-Null
++          if ($LASTEXITCODE -ne 0) { throw "7za extract failed on rebuilt installer ($LASTEXITCODE)" }
++
++          $env:DRY_EXTRACT_DIR = $extractDir
++          $env:DRY_INSTALLER_PATH = $rebuilt.FullName
++          node -e '
++            const crypto = require("node:crypto");
++            const fs = require("node:fs");
++            const path = require("node:path");
++            const { parse: parseYaml } = require("yaml");
++            const extractDir = process.env.DRY_EXTRACT_DIR;
++            const installerPath = process.env.DRY_INSTALLER_PATH;
++            const bytes = fs.readFileSync(installerPath);
++            const sha512 = crypto.createHash("sha512").update(bytes).digest("base64");
++            const mf = parseYaml(fs.readFileSync("dist/latest.yml", "utf8"));
++            if (mf.version !== "1.4.902+e2etest" || mf.sha512 !== sha512 || mf.files[0].sha512 !== sha512 || mf.files[0].size !== bytes.length) {
++              throw new Error("Rebuilt latest.yml metadata mismatch");
+             }
+-            $tm = ([string]$rebuilt.VersionInfo.LegalTrademarks).Trim()
+-            if ($tm -ne 'E2E TEST BUILD - NOT FOR PRODUCTION') {
+-              throw "Rebuilt installer LegalTrademarks mismatch: '$tm'"
++            if (Number(mf.vendor?.daemonProtocolVersion) !== 74) throw new Error("Rebuilt latest.yml protocol !== 74");
++            const bmSize = fs.statSync("dist/orca-windows-setup.exe.blockmap").size;
++            if (mf.files[0].blockMapSize !== undefined && mf.files[0].blockMapSize !== bmSize) {
++              throw new Error(`Rebuilt blockMapSize ${mf.files[0].blockMapSize} !== ${bmSize}`);
+             }
+-            $receiptPath = "$relayedUninstaller.embedded-sha256"
+-            if (-not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
+-              throw "Missing embedded uninstaller receipt at $receiptPath"
++            const appUpdate = parseYaml(fs.readFileSync(path.join(extractDir, "resources", "app-update.yml"), "utf8"));
++            const expPub = ["SignPath Foundation", "Lovecast Inc. d/b/a Stably AI"];
++            if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expPub)) {
++              throw new Error(`Rebuilt extracted app-update.yml lost bridge publisherName: ${JSON.stringify(appUpdate?.publisherName)}`);
+             }
+-            $expectedUSha = (Get-FileHash -LiteralPath $relayedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+-            $actualUSha = (Get-Content -LiteralPath $receiptPath -Raw).Trim().ToLowerInvariant()
+-            if ($actualUSha -ne $expectedUSha) {
+-              throw "Embedded uninstaller receipt mismatch: $actualUSha !== $expectedUSha"
++            const unpackedPkg = JSON.parse(fs.readFileSync(path.join(extractDir, "resources", "app.asar.unpacked", "out", "package.json"), "utf8"));
++            if (unpackedPkg.version !== "1.4.902+e2etest") throw new Error("Rebuilt unpacked package.json version mismatch");
++            const fd = fs.openSync(path.join(extractDir, "Orca.exe"), "r");
++            try {
++              const d = Buffer.alloc(64);
++              fs.readSync(fd, d, 0, 64, 0);
++              const pe = Buffer.alloc(6);
++              fs.readSync(fd, pe, 0, 6, d.readUInt32LE(60));
++              if (pe.readUInt16LE(4) !== 0x8664) throw new Error("Rebuilt Orca.exe PE !== 0x8664");
++            } finally { fs.closeSync(fd); }
++            for (const rel of fs.readFileSync("inner-signing-list.txt", "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
++              if (!fs.existsSync(path.join(extractDir, rel))) throw new Error(`Rebuilt installer missing inner target: ${rel}`);
+             }
+-
+-            $7za = (node config/scripts/desktop-distribution/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+-            $extractDir = Join-Path $dryRoot 'pre-submit-extracted'
+-            New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+-            & $7za x 'dist/orca-windows-setup.exe' "-o$extractDir" -y | Out-Null
+-            if ($LASTEXITCODE -ne 0) { throw "7za extract failed on rebuilt installer ($LASTEXITCODE)" }
+-
+-            $env:DRY_EXTRACT_DIR = $extractDir
+-            $env:DRY_INSTALLER_PATH = $rebuilt.FullName
+-            node -e '
+-              const crypto = require("node:crypto");
+-              const fs = require("node:fs");
+-              const path = require("node:path");
+-              const { parse: parseYaml } = require("yaml");
+-              const extractDir = process.env.DRY_EXTRACT_DIR;
+-              const installerPath = process.env.DRY_INSTALLER_PATH;
+-              const bytes = fs.readFileSync(installerPath);
+-              const sha512 = crypto.createHash("sha512").update(bytes).digest("base64");
+-              const mf = parseYaml(fs.readFileSync("dist/latest.yml", "utf8"));
+-              if (mf.version !== "1.4.902+e2etest" || mf.sha512 !== sha512 || mf.files[0].sha512 !== sha512 || mf.files[0].size !== bytes.length) {
+-                throw new Error("Rebuilt latest.yml metadata mismatch");
+-              }
+-              if (Number(mf.vendor?.daemonProtocolVersion) !== 74) throw new Error("Rebuilt latest.yml protocol !== 74");
+-              const bmSize = fs.statSync("dist/orca-windows-setup.exe.blockmap").size;
+-              if (mf.files[0].blockMapSize !== undefined && mf.files[0].blockMapSize !== bmSize) {
+-                throw new Error(`Rebuilt blockMapSize ${mf.files[0].blockMapSize} !== ${bmSize}`);
+-              }
+-              const appUpdate = parseYaml(fs.readFileSync(path.join(extractDir, "resources", "app-update.yml"), "utf8"));
+-              const expPub = ["SignPath Foundation", "Lovecast Inc. d/b/a Stably AI"];
+-              if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expPub)) {
+-                throw new Error(`Rebuilt extracted app-update.yml lost bridge publisherName: ${JSON.stringify(appUpdate?.publisherName)}`);
+-              }
+-              const unpackedPkg = JSON.parse(fs.readFileSync(path.join(extractDir, "resources", "app.asar.unpacked", "out", "package.json"), "utf8"));
+-              if (unpackedPkg.version !== "1.4.902+e2etest") throw new Error("Rebuilt unpacked package.json version mismatch");
+-              const fd = fs.openSync(path.join(extractDir, "Orca.exe"), "r");
+-              try {
+-                const d = Buffer.alloc(64);
+-                fs.readSync(fd, d, 0, 64, 0);
+-                const pe = Buffer.alloc(6);
+-                fs.readSync(fd, pe, 0, 6, d.readUInt32LE(60));
+-                if (pe.readUInt16LE(4) !== 0x8664) throw new Error("Rebuilt Orca.exe PE !== 0x8664");
+-              } finally { fs.closeSync(fd); }
+-              for (const rel of fs.readFileSync("inner-signing-list.txt", "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+-                if (!fs.existsSync(path.join(extractDir, rel))) throw new Error(`Rebuilt installer missing inner target: ${rel}`);
+-              }
+-              console.log(`Dry-run prepackaged reconstruction + static metadata audit OK: version=1.4.902+e2etest size=${bytes.length} blockMapSize=${bmSize} protocol=74`);
+-            '
+-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+-          } finally {
+-            Pop-Location
+-          }
++            console.log(`Dry-run prepackaged reconstruction + static metadata audit OK: mainHead=${process.env.GITHUB_SHA} version=1.4.902+e2etest size=${bytes.length} blockMapSize=${bmSize} protocol=74`);
++          '
++          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++          Write-Host "Full secretless rehearsal dry-run PASSED (mainHead=$mainHead, sourceSha=$($env:SOURCE_SHA))."
+ 
+   e2e-part-a:
+     needs: resolve-config
+-- 
+2.55.0.windows.3
+
