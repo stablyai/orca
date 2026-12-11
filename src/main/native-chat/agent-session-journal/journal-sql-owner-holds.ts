@@ -1,8 +1,8 @@
 import type { Worker } from 'node:worker_threads'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 
-/** Retire the idle writer worker after 2m (matching the reader pool) so steady-state RSS drops to zero. */
-export const JOURNAL_SQL_WRITER_IDLE_STOP_MS = 2 * 60_000
+/** Retire the idle writer worker after 15s so steady-state RSS drops to zero (~22ms reopen). */
+export const JOURNAL_SQL_WRITER_IDLE_STOP_MS = 15_000
 
 export type JournalSqlOwnerOptions = {
   /** Override idle-stop TTL in ms; <= 0 disables idle-stop. */

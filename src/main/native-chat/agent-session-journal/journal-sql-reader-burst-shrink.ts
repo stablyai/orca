@@ -2,8 +2,8 @@ import type { ReaderSlot } from './journal-sql-reader-slot'
 
 /** Keep one reader warm during active chat reads; retire burst readers after 30s and the last idle warm reader after 2m so the hosted UtilityProcess can exit. */
 export const MIN_WARM_JOURNAL_SQL_READERS = 1
-export const IDLE_BURST_READER_TTL_MS = 30_000
-export const IDLE_WARM_READER_TTL_MS = 2 * 60_000
+export const IDLE_BURST_READER_TTL_MS = 10_000
+export const IDLE_WARM_READER_TTL_MS = 20_000
 
 /** Schedules one-shot retirement of excess idle burst reader slots while preserving one warm reader. */
 export class JournalSqlReaderBurstShrink {
