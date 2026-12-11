@@ -213,7 +213,7 @@ export async function openCodexStructuredSession(
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const freshThread = launch.resumeThreadId === null || opened.supersededThreadId !== undefined
-  const fileLinkContext = codexFileLinkContextForThread(launch, freshThread)
+  const fileLinkContext = codexFileLinkContextForThread(launch, freshThread, keptRunning || rebuilt)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),

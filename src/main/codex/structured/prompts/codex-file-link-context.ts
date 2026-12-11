@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 
@@ -17,11 +18,17 @@ export class CodexFileLinkContext {
   private lastCompactionId: string | undefined
   private revision = 0
   private readonly refreshAfterCompaction: boolean
+  private readonly key: string
 
-  constructor(version: string | undefined) {
+  constructor(version: string | undefined, reusedServer = false) {
     // Codex 0.171 started retaining active additional context through compaction (codex#61390).
     this.refreshAfterCompaction =
-      version !== undefined && compareAppVersions(version, '0.171.0') < 0
+      version === undefined || compareAppVersions(version, '0.171.0') < 0
+    // A kept server may still deduplicate keys from a prior acquisition, even after compaction.
+    this.key =
+      this.refreshAfterCompaction && reusedServer
+        ? `orca_file_links_${randomUUID()}`
+        : 'orca_file_links'
   }
 
   compacted(itemId: string): void {
@@ -33,9 +40,8 @@ export class CodexFileLinkContext {
 
   entries(): Readonly<Record<string, (typeof CODEX_FILE_LINK_CONTEXT)['orca_file_links']>> {
     // Older servers drop the message but keep deduplicating its old key.
-    return this.revision === 0
-      ? CODEX_FILE_LINK_CONTEXT
-      : { [`orca_file_links_${this.revision}`]: CODEX_FILE_LINK_CONTEXT.orca_file_links }
+    const key = this.revision === 0 ? this.key : `${this.key}_${this.revision}`
+    return { [key]: CODEX_FILE_LINK_CONTEXT.orca_file_links }
   }
 }
 
@@ -44,11 +50,12 @@ export function codexFileLinkContextForThread(
     CodexStructuredLaunch,
     'resumeFileLinkGuidance' | 'developerInstructions' | 'readOnly' | 'codexVersion'
   >,
-  freshThread: boolean
+  freshThread: boolean,
+  reusedServer: boolean
 ): CodexFileLinkContext | undefined {
   return (freshThread || launch.resumeFileLinkGuidance) &&
     !launch.developerInstructions &&
     !launch.readOnly
-    ? new CodexFileLinkContext(launch.codexVersion)
+    ? new CodexFileLinkContext(launch.codexVersion, !freshThread && reusedServer)
     : undefined
 }
