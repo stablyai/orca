@@ -6,6 +6,7 @@ import {
   toInactiveAntigravityRecordInput
 } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
+import { savedReadingIds } from './inactive-antigravity-read-status'
 import {
   canRunPass,
   isWithinReadFloor,
@@ -130,12 +131,13 @@ export async function verifySingleInactiveAntigravityAccount(
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }
-    // A background pass that reached this account mid-read left it "reading" for this save to settle.
-    if (probe.outcome?.kind === 'ok' && host.state.readStatus.get(account.id) === 'reading') {
-      if (updated) {
-        host.state.readStatus.delete(account.id)
-      } else {
+    // Why: a saved ok read settles the row whether a pass left it reading or an earlier read failed.
+    const status = host.state.readStatus.get(account.id)
+    if (probe.outcome?.kind === 'ok' && status && !isCancelled()) {
+      if (!updated) {
         host.state.readStatus.set(account.id, 'failed')
+      } else if (status === 'reading' || savedReadingIds(updated, [recordInput]).length > 0) {
+        host.state.readStatus.delete(account.id)
       }
       host.publishReadStatus()
     }

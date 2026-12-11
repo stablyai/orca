@@ -445,6 +445,24 @@ describe.skipIf(process.platform === 'win32')(
       expect(events).toEqual(['active:1', 'active:2', 'inactive:bob', 'inactive:carol'])
     })
 
+    it('clears a failed read once a later switch check saves a good reading', async () => {
+      const active = makeAccount('active')
+      const harness = createHarness([active, makeAccount('bob')], active.credentials)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
+        kind: 'error',
+        refreshedCredentials: null
+      })
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'failed' }
+      ])
+
+      vi.advanceTimersByTime(MIN_REFETCH_MS + 1_000)
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(okRead(30))
+      await harness.rateLimits.verifyAccountForSwitch('antigravity', 'bob')
+      expect(await readStatuses(harness.rateLimits)).toEqual([])
+    })
+
     it('keeps a row reading while a switch check owns its read, until that read is saved', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
