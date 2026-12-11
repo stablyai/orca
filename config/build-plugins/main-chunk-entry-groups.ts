@@ -86,6 +86,11 @@ export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
   {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}updater`,
+    pattern:
+      /\/(?:src\/(?:main|shared)\/updater\/|node_modules\/(?:electron-updater|builder-util-runtime|js-yaml|sax|semver)\/)/
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
       /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//

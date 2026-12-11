@@ -1,9 +1,6 @@
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
-import {
-  mainProcessConnectorCloud,
-  refreshSharedBotHosts
-} from './cloud-startup/main-process-connector-startup'
+import { refreshSharedBotHostsIfLoaded } from './cloud-startup/shared-bot-hosts-refresh-slot'
 import { mainProcessState as state } from './main-process-state'
 import { redeclarePairedDesktopAccounts } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { broadcastOrcaProfileAuthStatusChanged } from '../ipc/profiles/orca-profile-auth-status-broadcast'
@@ -22,22 +19,22 @@ export function createDesktopOrcaAccountService(
       onAuthMutation: () => {
         // An auth change retries relay installation after launch-time failure.
         state.core.relayHost?.accountChanged()
-        mainProcessConnectorCloud()?.accountChanged()
-        refreshSharedBotHosts()
+        state.core.runtime?.getConnectorCloud()?.accountChanged()
+        refreshSharedBotHostsIfLoaded()
         redeclarePairedDesktopAccounts()
         broadcastOrcaProfileAuthStatusChanged()
       },
-      onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
+      onSignedIn: () => state.core.runtime?.getConnectorCloud()?.signedIn(),
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
       onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()
-        mainProcessConnectorCloud()?.signOutStarted()
+        state.core.runtime?.getConnectorCloud()?.signOutStarted()
         // Sharing hides now, not once the logout request returns.
-        refreshSharedBotHosts()
+        refreshSharedBotHostsIfLoaded()
       },
       onAfterSignOut: () => {
-        mainProcessConnectorCloud()?.signOutFinished()
-        refreshSharedBotHosts()
+        state.core.runtime?.getConnectorCloud()?.signOutFinished()
+        refreshSharedBotHostsIfLoaded()
         redeclarePairedDesktopAccounts()
       }
     }

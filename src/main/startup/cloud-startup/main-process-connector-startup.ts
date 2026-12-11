@@ -13,6 +13,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import type { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
+import { setRefreshSharedBotHostsHandler } from './shared-bot-hosts-refresh-slot'
 import { stopQuitService } from '../quit/quit-service-stop'
 
 let sharedBotHosts: SharedBotHosts | null = null
@@ -70,6 +71,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     },
     phoneSharesChanged: () => runtime.notifySharedBotsChanged()
   })
+  setRefreshSharedBotHostsHandler(refreshSharedBotHosts)
   onSystemResume(() => {
     host.refreshLinearLogins()
     refreshSharedBotHosts()

@@ -29,7 +29,6 @@ import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from '../startup/runtime-startup/main-process-runtime-service'
-import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { initializeMainProcessPlugins } from '../startup/plugin-startup/main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
@@ -242,6 +241,8 @@ export async function composeDesktopCore(
       ? (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
       : undefined
   )
+  const { createRuntimeAutomationService } =
+    await import('../automations/runtime-automation-service')
   core.automations = createRuntimeAutomationService({
     store,
     runtime,
