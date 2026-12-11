@@ -21348,7 +21348,7 @@
         }
       },
       "yoloPermissions": {
-        "overrideDescription": "Diese Agenten können weiterhin ohne Nachfrage Befehle ausführen und Dateien bearbeiten. Ihre individuellen Einstellungen haben Vorrang vor dem Yolo-Modus.",
+        "overrideDescription": "Diese Agenten können weiterhin ohne Rückfrage Befehle ausführen und Dateien bearbeiten. Ihre individuellen Einstellungen haben Vorrang vor dem Yolo-Modus.",
         "fullAccessOverride": "{{agent}} hat weiterhin Vollzugriff",
         "useAgentOwnSettings": "Eigene Einstellungen von {{agent}} verwenden",
         "useOwnSettings": "Eigene Einstellungen verwenden",
