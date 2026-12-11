@@ -1,5 +1,12 @@
 import { botGroupDisplayParent, sameBotGroupRoom } from './bot-group-display-placement'
-import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
+import {
+  botGroupTurnReplyText,
+  type BotGroupMessage,
+  type BotGroupPostedReply,
+  type BotGroupTurn
+} from './bot-group-schema'
+
+export const DEFAULT_BOT_GROUP_MAX_VISUAL_DEPTH = 3
 
 type TreePosition = {
   id: string
@@ -218,4 +225,47 @@ function withPostedReply(turn: BotGroupTurn, posted: BotGroupTurn): BotGroupTurn
     outcome: turn.outcome ?? posted.outcome,
     durationMs: turn.durationMs ?? posted.durationMs
   }
+}
+
+export function botGroupThreadTextPreview(raw: string, maxLength = 88): string {
+  const collapsed = raw.replaceAll('`', '').replaceAll(/\s+/g, ' ').trim()
+  if (collapsed.length <= maxLength) {
+    return collapsed
+  }
+  return `${collapsed.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`
+}
+
+export function botGroupThreadNodePreview(node: BotGroupThreadNode): string {
+  if (node.kind === 'turn') {
+    return botGroupThreadTextPreview(botGroupTurnReplyText(node.turn.reply, node.turn.answer) ?? '')
+  }
+  if (node.kind === 'missing-parent') {
+    return ''
+  }
+  const text =
+    node.message.text.trim() ||
+    (node.message.turns[0]
+      ? (botGroupTurnReplyText(node.message.turns[0].reply, node.message.turns[0].answer) ?? '')
+      : '')
+  return botGroupThreadTextPreview(text)
+}
+
+/** Returns ancestor branch IDs from root down to the direct parent of `targetId`. */
+export function findBotGroupThreadAncestorIds(
+  forest: readonly BotGroupThreadRoot[],
+  targetId: string
+): string[] {
+  const search = (nodes: readonly BotGroupThreadNode[], path: string[]): string[] | null => {
+    for (const node of nodes) {
+      if (node.id === targetId || (node.kind === 'turn' && node.turn.operationId === targetId)) {
+        return path
+      }
+      const found = search(node.children, [...path, node.id])
+      if (found) {
+        return found
+      }
+    }
+    return null
+  }
+  return search(forest, []) ?? []
 }

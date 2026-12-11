@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
-import { botGroupAudience, botGroupReplyMentions } from './bot-group-mentions'
+import { botGroupAudience, botGroupReplyDraft, botGroupReplyMentions } from './bot-group-mentions'
 import type { BotGroup } from './bot-group-schema'
 
 const bots = [
@@ -58,5 +58,23 @@ describe('file references beside quoted prose', () => {
     expect(botGroupReplyMentions(reply, group, bots, 'bot-bob')).toEqual([
       { id: 'bot-alice', start: reply.indexOf('@Alice') }
     ])
+  })
+})
+
+describe('botGroupReplyDraft', () => {
+  it('prefills @Bot for plain drafts without duplicating or clobbering explicit mentions', () => {
+    expect(botGroupReplyDraft('bot-bob', '', group, bots)).toBe('@Bob ')
+    expect(botGroupReplyDraft('bot-bob', 'check rollback path', group, bots)).toBe(
+      '@Bob check rollback path'
+    )
+    expect(botGroupReplyDraft('bot-bob', '@Bob check rollback path', group, bots)).toBe(
+      '@Bob check rollback path'
+    )
+    expect(botGroupReplyDraft('bot-bob', '@Alice @Bob compare both', group, bots)).toBe(
+      '@Alice @Bob compare both'
+    )
+    expect(botGroupReplyDraft('bot-bob', '@Alice check this', group, bots)).toBe(
+      '@Alice check this'
+    )
   })
 })
