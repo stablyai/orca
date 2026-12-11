@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
@@ -6,12 +6,6 @@ import {
   consumeQuitAndStopAllSessionsRequest,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import { areHostBotsEnabled } from '../bots/bot-team-policy'
-import {
-  onStructuredAgentSessionsHeldChanged,
-  structuredAgentSessionsHeld
-} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
@@ -32,19 +26,33 @@ export function registerMainProcessIpcHandlers(): void {
     await state.core.runtime?.prepareStructuredAgentSessionStartupRestoration()
   })
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
-  ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
-  onStructuredAgentSessionsHeldChanged((held) => {
-    const window = state.mainWindow
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('app:structuredAgentSessionsHeldChanged', held)
-    }
+  ipcMain.handle('app:holdsStructuredAgentSessions', async () => {
+    const { structuredAgentSessionsHeld } =
+      await import('../native-chat/agent-session-wire/host/structured-agent-session-registry')
+    return structuredAgentSessionsHeld()
   })
-  // Draft restore checks pastes only once; notify when a later sweep removes them.
-  subscribeAgentSessionUploadRemoval((uploadDir) => {
-    const window = state.mainWindow
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('app:agentSessionUploadRemoved', uploadDir)
-    }
+  void app.whenReady().then(() => {
+    void import('../native-chat/agent-session-wire/host/structured-agent-session-registry').then(
+      ({ onStructuredAgentSessionsHeldChanged }) => {
+        onStructuredAgentSessionsHeldChanged((held) => {
+          const window = state.mainWindow
+          if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+            window.webContents.send('app:structuredAgentSessionsHeldChanged', held)
+          }
+        })
+      }
+    )
+    // Draft restore checks pastes only once; notify when a later sweep removes them.
+    void import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry').then(
+      ({ subscribeAgentSessionUploadRemoval }) => {
+        subscribeAgentSessionUploadRemoval((uploadDir) => {
+          const window = state.mainWindow
+          if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+            window.webContents.send('app:agentSessionUploadRemoved', uploadDir)
+          }
+        })
+      }
+    )
   })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
     const { recoverLegacyWorkerTerminalsForRendererStartup } =
@@ -85,6 +93,7 @@ export function registerMainProcessIpcHandlers(): void {
   )
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
+    const { areHostBotsEnabled } = await import('../bots/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
