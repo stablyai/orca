@@ -136,13 +136,50 @@ async function readSelectedKeyboardInputSource(): Promise<SelectedKeyboardInputS
   }
 }
 
-export async function readKeyboardInputSourceId(): Promise<string | null> {
-  const selectedInputSource = await readSelectedKeyboardInputSource()
-  if (selectedInputSource?.kind === 'inputSource') {
-    return selectedInputSource.id
+let inputSourceCacheEnabled = false
+let cachedInputSourceId: string | null | undefined
+let inputSourceCacheEpoch = 0
+let inputSourceReadInFlight: Promise<string | null> | null = null
+
+export function setMacKeyboardInputSourceCacheEnabled(enabled: boolean): void {
+  inputSourceCacheEnabled = enabled
+  if (!enabled) {
+    invalidateMacKeyboardInputSourceCache()
   }
-  // An IME can use ABC underneath; the backing layout alone cannot identify the selected source.
-  return selectedInputSource?.kind === 'keyboardLayout' ? readCurrentKeyboardLayoutSourceId() : null
+}
+
+export function invalidateMacKeyboardInputSourceCache(): void {
+  inputSourceCacheEpoch += 1
+  cachedInputSourceId = undefined
+}
+
+export function readKeyboardInputSourceId(): Promise<string | null> {
+  if (inputSourceCacheEnabled && cachedInputSourceId !== undefined) {
+    return Promise.resolve(cachedInputSourceId)
+  }
+  if (!inputSourceReadInFlight) {
+    const epoch = inputSourceCacheEpoch
+    inputSourceReadInFlight = (async (): Promise<string | null> => {
+      const selectedInputSource = await readSelectedKeyboardInputSource()
+      if (selectedInputSource?.kind === 'inputSource') {
+        return selectedInputSource.id
+      }
+      // An IME can use ABC underneath; the backing layout alone cannot identify the selected source.
+      return selectedInputSource?.kind === 'keyboardLayout'
+        ? readCurrentKeyboardLayoutSourceId()
+        : null
+    })()
+      .then((result) => {
+        if (inputSourceCacheEnabled && epoch === inputSourceCacheEpoch) {
+          cachedInputSourceId = result
+        }
+        return result
+      })
+      .finally(() => {
+        inputSourceReadInFlight = null
+      })
+  }
+  return inputSourceReadInFlight
 }
 
 /** The layout physical keys map through, which is an IME's backing layout while an IME is selected. */

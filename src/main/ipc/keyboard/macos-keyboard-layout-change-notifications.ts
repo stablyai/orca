@@ -3,7 +3,15 @@ import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
 } from '../../../shared/keybindings/keyboard-layout-events'
-import { waitForMacKeyboardLayoutSnapshotIdle } from './macos-keyboard-layout-snapshot'
+import {
+  invalidateMacKeyboardInputSourceCache,
+  setMacKeyboardInputSourceCacheEnabled
+} from './macos-keyboard-input-source'
+import {
+  invalidateMacKeyboardLayoutSnapshotCache,
+  setMacKeyboardLayoutSnapshotCacheEnabled,
+  waitForMacKeyboardLayoutSnapshotIdle
+} from './macos-keyboard-layout-snapshot'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =
   'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
@@ -41,11 +49,15 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         if (disposed) {
           return
         }
+        invalidateMacKeyboardLayoutSnapshotCache()
+        invalidateMacKeyboardInputSourceCache()
         const nextGeneration = ++generation
         broadcast({ phase: 'invalidated', generation: nextGeneration })
         void refreshAfterCurrentRead(nextGeneration)
       }
     )
+    setMacKeyboardLayoutSnapshotCacheEnabled(true)
+    setMacKeyboardInputSourceCacheEnabled(true)
   } catch {
     return () => undefined
   }
@@ -55,6 +67,8 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       return
     }
     disposed = true
+    setMacKeyboardLayoutSnapshotCacheEnabled(false)
+    setMacKeyboardInputSourceCacheEnabled(false)
     app.removeListener('will-quit', dispose)
     try {
       systemPreferences.unsubscribeNotification(subscriptionId)
