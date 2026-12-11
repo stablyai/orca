@@ -38,19 +38,40 @@ it("gives a bot's own account to its home and the worktrees under it, and the co
     capture: { source: 'orchestration-context', confidence: 'explicit' },
     createdAt: 0
   }
+  // A worker's own worker, and a lineage loop that reaches no home.
+  const nested: WorkspaceLineage = {
+    ...underHome,
+    childWorkspaceKey: 'worktree:repo::/work/nested',
+    parentWorkspaceKey: 'worktree:repo::/work/task'
+  }
+  const loopA: WorkspaceLineage = {
+    ...underHome,
+    childWorkspaceKey: 'worktree:repo::/loop/a',
+    parentWorkspaceKey: 'worktree:repo::/loop/b'
+  }
+  const loopB: WorkspaceLineage = {
+    ...underHome,
+    childWorkspaceKey: 'worktree:repo::/loop/b',
+    parentWorkspaceKey: 'worktree:repo::/loop/a'
+  }
   const settings = { claudeManagedAccounts: [savedAccount('work'), savedAccount('personal')] }
   const sources = {
     bots: () => [
       { id: 'b1', name: 'Work', folderWorkspaceId: 'work-home', accounts: { claude: 'work' } },
       { id: 'b2', name: 'Plain', folderWorkspaceId: 'plain-home' }
     ],
-    lineage: () => ({ [underHome.childWorkspaceKey]: underHome }),
+    lineage: () =>
+      Object.fromEntries(
+        [underHome, nested, loopA, loopB].map((record) => [record.childWorkspaceKey, record])
+      ),
     settings: () => settings
   }
   const account = (workspaceId: string) => botSessionAccountId(sources, 'claude', workspaceId)
 
   expect(account('folder:work-home')).toBe('work')
   expect(account('repo::/work/task')).toBe('work')
+  expect(account('repo::/work/nested')).toBe('work')
+  expect(account('repo::/loop/a')).toBeNull()
   expect(account('folder:plain-home')).toBeNull()
   expect(account('repo::/someone/else')).toBeNull()
 

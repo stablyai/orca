@@ -32,6 +32,13 @@ function useBotHostClaudeAccounts(bot: Bot): readonly ClaudeManagedAccountSummar
     accounts: readonly ClaudeManagedAccountSummary[]
   }>()
   const { hostId } = bot
+  // An account removed elsewhere while this page stays open shows once the window is back.
+  const [reads, setReads] = useState(0)
+  useEffect(() => {
+    const reread = (): void => setReads((count) => count + 1)
+    window.addEventListener('focus', reread)
+    return () => window.removeEventListener('focus', reread)
+  }, [])
   useEffect(() => {
     let current = true
     void callBotRpc<{ claude: ClaudeRateLimitAccountsState }>({ hostId }, 'accounts.list', {
@@ -48,7 +55,7 @@ function useBotHostClaudeAccounts(bot: Bot): readonly ClaudeManagedAccountSummar
     return () => {
       current = false
     }
-  }, [hostId])
+  }, [hostId, reads])
   return answer?.hostId === hostId ? answer.accounts : undefined
 }
 
