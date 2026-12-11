@@ -19,6 +19,7 @@ const PLAIN_FIELDS = [
   'statusStartedAt',
   'latestPrompt',
   'model',
+  'reportedModel',
   'fallbackModel',
   'steering',
   'permissionMode',
