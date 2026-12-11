@@ -85,6 +85,12 @@ export function applyRemoveWorktreeSuccessState(
       // Why: closeTab deletes these per-tab maps but removeWorktree missed them, leaking a split pane's expand flags.
       expandedPaneByTabId: omitByTabId(s.expandedPaneByTabId),
       canExpandPaneByTabId: omitByTabId(s.canExpandPaneByTabId),
+      cacheTimerByKey: Object.fromEntries(
+        Object.entries(s.cacheTimerByKey).filter(([key]) => {
+          const sep = key.indexOf(':')
+          return !tabIds.has(sep !== -1 ? key.slice(0, sep) : key)
+        })
+      ),
       deleteStateByWorktreeId: removeDeleteStatesForWorktreeIds(
         s.deleteStateByWorktreeId,
         new Set(worktreeIds)

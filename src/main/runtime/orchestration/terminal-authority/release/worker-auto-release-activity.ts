@@ -30,19 +30,24 @@ export class WorkerAutoReleaseActivity {
   }
 
   observeChat(summary: Pick<AgentSessionStatusSummary, 'sessionId' | 'status'>): void {
+    const db = this.getDb()
+    if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
+      if (this.chatWorking.size > 0) {
+        this.chatWorking.clear()
+      }
+      return
+    }
     const working = chatStatusInTurn(summary.status)
     if (this.chatWorking.get(summary.sessionId) === working) {
       return
     }
-    this.chatWorking.set(summary.sessionId, working)
-    const db = this.getDb()
-    if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
+    const paneKey = resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
+    if (!paneKey || !db.hasArmedWorkerTerminalAutoReleaseForPane(paneKey)) {
+      this.chatWorking.delete(summary.sessionId)
       return
     }
-    const paneKey = resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
-    if (paneKey) {
-      this.apply(paneKey, working)
-    }
+    this.chatWorking.set(summary.sessionId, working)
+    this.apply(paneKey, working)
   }
 
   private apply(paneKey: string, working: boolean): void {

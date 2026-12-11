@@ -81,6 +81,8 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
           this.viewportScrollStateByTabId.delete(browserPageId)
           return this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId)
         }).catch(() => false)
+      } else {
+        this.screencastHostViewportGenByTabId.delete(browserPageId)
       }
       return true
     }

@@ -18,6 +18,7 @@ import {
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
+import { forgetRemoteMuteGenerations } from '../audio/browser-audio-actions'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -71,18 +72,8 @@ export function createBrowserCloseActions(
           for (const page of closedPages) {
             discardKagiPrivateInitialNavigation(page.id)
           }
-          const nextBrowserPagesByWorkspace = { ...s.browserPagesByWorkspace }
-          delete nextBrowserPagesByWorkspace[tabId]
-          const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
-          const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }
-          const nextBrowserCertificateFailuresByPageId = {
-            ...s.browserCertificateFailuresByPageId
-          }
-          for (const page of closedPages) {
-            delete nextBrowserAnnotationsByPageId[page.id]
-            delete nextBrowserAnnotationMarkerIdsByPageId[page.id]
-            delete nextBrowserCertificateFailuresByPageId[page.id]
-          }
+          const closedPageIdList = closedPages.map((page) => page.id)
+          const nextBrowserPagesByWorkspace = omitRecordKeys(s.browserPagesByWorkspace, [tabId])
           docPageIdsToRelease = closedPages
             .filter((page) => page.docLocation)
             .map((page) => page.id)
@@ -92,13 +83,10 @@ export function createBrowserCloseActions(
                 const handle = s.remoteBrowserPageHandlesByPageId[page.id]
                 return handle ? [{ worktreeId: page.worktreeId, handle }] : []
               })
-          const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
-            s.remoteBrowserPageHandlesByPageId,
-            closedPages.map((page) => page.id)
+          const nextRemoteBrowserPageHandlesByPageId = omitRecordKeys(
+            copyBrowserPageHandles(s.remoteBrowserPageHandlesByPageId, closedPageIdList),
+            closedPageIdList
           )
-          for (const page of closedPages) {
-            delete nextRemoteBrowserPageHandlesByPageId[page.id]
-          }
 
           const remainingBrowserTabs = nextBrowserTabsByWorktree[owningWorktreeId] ?? []
           const nextActiveBrowserTabIdByWorktree = { ...s.activeBrowserTabIdByWorktree }
@@ -195,13 +183,24 @@ export function createBrowserCloseActions(
             recentlyClosedTabKindsByWorktree: nextRecentlyClosedTabKindsByWorktree,
             recentlyClosedBrowserPagesByWorkspace: nextRecentlyClosedBrowserPagesByWorkspace,
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
-            browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserCertificateFailuresByPageId: omitRecordKeys(
+              s.browserCertificateFailuresByPageId,
+              closedPageIdList
+            ),
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, closedPageIdList),
             browserAudioMutedTabIds: omitRecordKeys(s.browserAudioMutedTabIds, [tabId]),
-            browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
-            browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
+            browserAnnotationsByPageId: omitRecordKeys(
+              s.browserAnnotationsByPageId,
+              closedPageIdList
+            ),
+            browserAnnotationMarkerIdsByPageId: omitRecordKeys(
+              s.browserAnnotationMarkerIdsByPageId,
+              closedPageIdList
+            )
           }
         })
 
+        forgetRemoteMuteGenerations([tabId])
         for (const remotePage of remotePagesToClose) {
           closeRemoteBrowserPageInOwningEnvironment(
             remotePage.worktreeId,

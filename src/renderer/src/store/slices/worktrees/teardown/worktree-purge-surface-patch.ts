@@ -1,4 +1,5 @@
 import type { AppState } from '../../../types'
+import { forgetRemoteMuteGenerations } from '../../browser/audio/browser-audio-actions'
 import type { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 
 type WorktreePurgeOmitters = ReturnType<typeof createWorktreePurgeOmitters>
@@ -61,6 +62,9 @@ export function buildWorktreePurgeSurfacePatch(
     migrationUnsupportedByPtyId: omitByPtyId(s.migrationUnsupportedByPtyId),
     suppressedPtyExitIds: omitByPtyId(s.suppressedPtyExitIds),
     pendingPaneAccountRestarts: omitByPtyId(s.pendingPaneAccountRestarts),
+    pendingSnapshotByPtyId: omitByPtyId(s.pendingSnapshotByPtyId),
+    pendingColdRestoreByPtyId: omitByPtyId(s.pendingColdRestoreByPtyId),
+    cacheTimerByKey: omitByPaneKey(s.cacheTimerByKey),
     // Bulk purges skip pane teardown, so evict its agent identity and activity state here.
     agentStatusByPaneKey: nextAgentStatusByPaneKey,
     agentConversationsByPaneKey: omitByPaneKey(s.agentConversationsByPaneKey),
@@ -77,9 +81,24 @@ export function buildWorktreePurgeSurfacePatch(
     unreadTerminalTabs: omitByTabId(s.unreadTerminalTabs),
     unreadAgentCompletionPanes: omitByPaneKey(s.unreadAgentCompletionPanes),
     lastTerminalInputAtByPaneKey: omitByPaneKey(s.lastTerminalInputAtByPaneKey),
-    browserPagesByWorkspace: omitByBrowserWorkspaceId(s.browserPagesByWorkspace),
+    browserPagesByWorkspace: (() => {
+      const nextPages = omitByBrowserWorkspaceId(s.browserPagesByWorkspace)
+      if (nextPages !== s.browserPagesByWorkspace) {
+        const removedTabIds: string[] = []
+        for (const tabId of Object.keys(s.browserPagesByWorkspace)) {
+          if (!(tabId in nextPages)) {
+            removedTabIds.push(tabId)
+          }
+        }
+        forgetRemoteMuteGenerations(removedTabIds)
+      }
+      return nextPages
+    })(),
     browserAnnotationsByPageId: omitByPageId(s.browserAnnotationsByPageId),
     browserAnnotationMarkerIdsByPageId: omitByPageId(s.browserAnnotationMarkerIdsByPageId),
+    browserAudiblePageIds: omitByPageId(s.browserAudiblePageIds),
+    browserCertificateFailuresByPageId: omitByPageId(s.browserCertificateFailuresByPageId),
+    browserAudioMutedTabIds: omitByBrowserWorkspaceId(s.browserAudioMutedTabIds),
     remoteBrowserPageHandlesByPageId: omitters.omitBrowserPageHandles(),
     pendingAddressBarFocusByPageId: omitByPageId(s.pendingAddressBarFocusByPageId),
     // createBrowserTab writes both the workspace id and the page id into this map.

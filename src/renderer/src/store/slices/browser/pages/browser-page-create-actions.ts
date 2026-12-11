@@ -182,6 +182,13 @@ export function createBrowserPageCreateActions(
             ...s.browserCertificateFailuresByPageId
           }
           delete nextBrowserCertificateFailuresByPageId[pageId]
+          const nextBrowserAudiblePageIds =
+            pageId in s.browserAudiblePageIds
+              ? { ...s.browserAudiblePageIds }
+              : s.browserAudiblePageIds
+          if (nextBrowserAudiblePageIds !== s.browserAudiblePageIds) {
+            delete nextBrowserAudiblePageIds[pageId]
+          }
 
           return {
             browserPagesByWorkspace: {
@@ -215,6 +222,7 @@ export function createBrowserPageCreateActions(
             ),
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
             browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserAudiblePageIds: nextBrowserAudiblePageIds,
             browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
             browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
           }

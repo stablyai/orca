@@ -40,6 +40,13 @@ export class TerminalUseProducer {
     }
     // Throttled even when nothing is written, so a fenced or recordless workspace stays cheap.
     this.writtenAt.set(key, now)
+    if (this.writtenAt.size > 256) {
+      for (const [entryKey, timestamp] of this.writtenAt) {
+        if (now - timestamp >= TERMINAL_USE_THROTTLE_MS) {
+          this.writtenAt.delete(entryKey)
+        }
+      }
+    }
     // A WSL move only takes this machine's projects.
     if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
       return
