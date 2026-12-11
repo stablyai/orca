@@ -159,8 +159,8 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
       // Back on the row or on the card: the HoverCard's own hover handling takes over again.
       onPointerEnter: settle,
       onPointerLeave,
-      // Only focus the user moves with Tab previews: focus put back by code must not, or the card covers
-      // what the user reaches for next.
+      // Only focus the user moves with Tab or row navigation keys previews: focus put back by code must not,
+      // or the card covers what the user reaches for next.
       onFocus: useCallback((event: React.FocusEvent<HTMLElement>) => {
         if (!isKeyboardNavigationFocus()) {
           event.preventDefault()
@@ -178,7 +178,10 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
         measure()
         const observer = new ResizeObserver(measure)
         observer.observe(node)
-        return () => observer.disconnect()
+        return () => {
+          observer.disconnect()
+          cardNode.current = null
+        }
       }, []),
       onPointerEnter: settle,
       onPointerDownOutside: settle,
