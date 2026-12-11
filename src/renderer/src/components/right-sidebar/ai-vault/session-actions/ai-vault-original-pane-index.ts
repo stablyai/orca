@@ -9,6 +9,8 @@ import {
   type OriginalPaneState,
   type AiVaultOriginalPaneTarget
 } from './ai-vault-original-pane'
+import { sweepTreatsAsFinished } from '@/lib/agent-session/resume/swept-sleep-record-settlement'
+import { aiVaultPaneMatchesSessionHost } from './ai-vault-original-pane-tabs'
 
 type LiveEntry = NonNullable<NonNullable<ReturnType<AcceptedAgentStatuses['get']>>>
 type ConversationEntry = NonNullable<OriginalPaneState['agentConversationsByPaneKey'][string]>
@@ -29,6 +31,11 @@ export type AiVaultOriginalPaneIndex = {
 function providerKey(agent: string, sessionId: string): string {
   // NUL cannot collide with agent/session text, keeping identity pairs distinct.
   return `${agent}\u0000${sessionId}`
+}
+
+/** One OpenCode store holds both versions' sessions, so both labels share an index key. */
+function historyAgentKey(agent: string): string {
+  return agent === 'opencode2' ? 'opencode' : agent
 }
 
 function appendToIndex<T>(index: Map<string, T[]>, key: string, value: T): void {
@@ -52,9 +59,13 @@ export function buildAiVaultOriginalPaneIndex(state: OriginalPaneState): AiVault
       continue
     }
     if (entry.providerSession) {
-      appendToIndex(liveByProvider, providerKey(entry.agentType, entry.providerSession.id), entry)
+      appendToIndex(
+        liveByProvider,
+        providerKey(historyAgentKey(entry.agentType), entry.providerSession.id),
+        entry
+      )
     } else if (entry.providerSession === undefined) {
-      appendToIndex(liveWithoutProviderByAgent, entry.agentType, entry)
+      appendToIndex(liveWithoutProviderByAgent, historyAgentKey(entry.agentType), entry)
     }
   }
   for (const conversation of Object.values(state.agentConversationsByPaneKey)) {
@@ -67,18 +78,22 @@ export function buildAiVaultOriginalPaneIndex(state: OriginalPaneState): AiVault
     if (conversation.providerSession) {
       appendToIndex(
         conversationsByProvider,
-        providerKey(conversation.agent, conversation.providerSession.id),
+        providerKey(historyAgentKey(conversation.agent), conversation.providerSession.id),
         conversation
       )
     } else {
-      appendToIndex(conversationsWithoutProviderByAgent, conversation.agent, conversation)
+      appendToIndex(
+        conversationsWithoutProviderByAgent,
+        historyAgentKey(conversation.agent),
+        conversation
+      )
     }
   }
   for (const record of Object.values(state.sleepingAgentSessionsByPaneKey)) {
     if (record) {
       appendToIndex(
         sleepingByProvider,
-        providerKey(record.agent, record.providerSession.id),
+        providerKey(historyAgentKey(record.agent), record.providerSession.id),
         record
       )
     }
@@ -108,7 +123,8 @@ export function findOriginalAiVaultSessionPaneInIndex(
   index: AiVaultOriginalPaneIndex,
   session: AiVaultSession
 ): AiVaultOriginalPaneTarget | null {
-  const key = providerKey(session.agent, session.sessionId)
+  const agentKey = historyAgentKey(session.agent)
+  const key = providerKey(agentKey, session.sessionId)
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
 
   for (const entry of index.liveByProvider.get(key) ?? []) {
@@ -122,7 +138,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
       return target
     }
   }
-  for (const entry of index.liveWithoutProviderByAgent.get(session.agent) ?? []) {
+  for (const entry of index.liveWithoutProviderByAgent.get(agentKey) ?? []) {
     if (!promptsMatchSession(session, entry)) {
       continue
     }
@@ -147,7 +163,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
       return target
     }
   }
-  for (const conversation of index.conversationsWithoutProviderByAgent.get(session.agent) ?? []) {
+  for (const conversation of index.conversationsWithoutProviderByAgent.get(agentKey) ?? []) {
     if (!promptsMatchSession(session, conversation)) {
       continue
     }
@@ -180,15 +196,58 @@ export function findAiVaultSessionLiveStateInIndex(
   index: AiVaultOriginalPaneIndex,
   session: AiVaultSession
 ): AgentDotState | null {
-  const direct = index.liveByProvider.get(providerKey(session.agent, session.sessionId))
+  const agentKey = historyAgentKey(session.agent)
+  const direct = index.liveByProvider.get(providerKey(agentKey, session.sessionId))
   if (direct?.[0]) {
     return agentRowDisplayDotState({ state: direct[0].state, entry: direct[0] })
   }
   const promptMatchedStates: AgentDotState[] = []
-  for (const entry of index.liveWithoutProviderByAgent.get(session.agent) ?? []) {
+  for (const entry of index.liveWithoutProviderByAgent.get(agentKey) ?? []) {
     if (promptsMatchSession(session, entry)) {
       promptMatchedStates.push(agentRowDisplayDotState({ state: entry.state, entry }))
     }
   }
   return promptMatchedStates.length === 1 ? promptMatchedStates[0] : null
+}
+
+/** A pane already holding this exact provider session, live or waking on focus; never passive history or a prompt guess. */
+export function findResumableAiVaultSessionPaneInIndex(
+  index: AiVaultOriginalPaneIndex,
+  session: AiVaultSession
+): AiVaultOriginalPaneTarget | null {
+  const key = providerKey(historyAgentKey(session.agent), session.sessionId)
+  for (const entry of index.liveByProvider.get(key) ?? []) {
+    const target = resolveOriginalPaneTarget({
+      state: index.state,
+      paneKey: entry.paneKey,
+      worktreeIdHint: entry.worktreeId,
+      tabIdHint: entry.tabId
+    })
+    if (target && aiVaultPaneMatchesSessionHost(index.state, target, session)) {
+      return target
+    }
+  }
+  // Finished sleep notes are display history; focusing them would swallow a legitimate resume.
+  for (const record of index.sleepingByProvider.get(key) ?? []) {
+    if (sweepTreatsAsFinished(record)) {
+      continue
+    }
+    const target = resolveOriginalPaneTarget({
+      state: index.state,
+      paneKey: record.paneKey,
+      worktreeIdHint: record.worktreeId,
+      tabIdHint: record.tabId
+    })
+    if (target && aiVaultPaneMatchesSessionHost(index.state, target, session)) {
+      return target
+    }
+  }
+  return null
+}
+
+export function findResumableAiVaultSessionPane(
+  state: OriginalPaneState,
+  session: AiVaultSession
+): AiVaultOriginalPaneTarget | null {
+  return findResumableAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), session)
 }

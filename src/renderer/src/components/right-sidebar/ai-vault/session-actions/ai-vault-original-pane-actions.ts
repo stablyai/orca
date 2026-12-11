@@ -19,21 +19,30 @@ import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-ag
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { findOriginalAiVaultSessionPane } from './ai-vault-original-pane'
+import {
+  findOriginalAiVaultSessionPane,
+  type AiVaultOriginalPaneTarget
+} from './ai-vault-original-pane'
 import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
-  findOriginalAiVaultSessionPaneInIndex
+  findOriginalAiVaultSessionPaneInIndex,
+  findResumableAiVaultSessionPane,
+  findResumableAiVaultSessionPaneInIndex
 } from './ai-vault-original-pane-index'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 export function useAiVaultOriginalPaneActions(): {
   getOriginalPaneTarget: (
-    session: AiVaultSession
+    session: AiVaultSession,
+    /** Only a pane already holding or waking this session, not finished history or a prompt guess. */
+    resumable?: boolean
   ) => ReturnType<typeof findOriginalAiVaultSessionPane>
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
+  /** Settles true when an already-open pane owns the session, so Resume must not launch a duplicate. */
+  resumeOpenSession: (session: AiVaultSession) => boolean
   /** Settles false when the pane is gone and nothing was switched. */
   jumpToOriginalPane: (session: AiVaultSession) => Promise<boolean>
   jumpToWorktree: (worktreeId: string) => void
@@ -82,8 +91,10 @@ export function useAiVaultOriginalPaneActions(): {
   )
 
   const getOriginalPaneTarget = useCallback(
-    (session: AiVaultSession) =>
-      findOriginalAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session),
+    (session: AiVaultSession, resumable = false) =>
+      resumable
+        ? findResumableAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session)
+        : findOriginalAiVaultSessionPaneInIndex(getOriginalPaneIndex(), session),
     [getOriginalPaneIndex]
   )
 
@@ -123,19 +134,20 @@ export function useAiVaultOriginalPaneActions(): {
         return false
       }
 
-      if (!revealSessionWorkspace(target.worktreeId)) {
-        return false
-      }
-      const state = useAppStore.getState()
-      state.setActiveTabType('terminal', target.worktreeId)
-      activateTabAndFocusPane(target.tabId, target.leafId, {
-        flashFocusedPane: true,
-        scrollToBottomIfOutputSinceLastView: true
-      })
-      return true
+      return focusOriginalPaneTarget(target)
     },
     [isStructuredSessionOpen]
   )
+
+  const resumeOpenSession = useCallback((session: AiVaultSession): boolean => {
+    const target = findResumableAiVaultSessionPane(useAppStore.getState(), session)
+    if (!target) {
+      return false
+    }
+    // A proven pane wins even if focusing it fails; launching would duplicate its transcript.
+    focusOriginalPaneTarget(target)
+    return true
+  }, [])
 
   const jumpToWorktree = useCallback((worktreeId: string): void => {
     revealSessionWorkspace(worktreeId)
@@ -145,9 +157,23 @@ export function useAiVaultOriginalPaneActions(): {
     getOriginalPaneTarget,
     getSessionLiveState,
     isStructuredSessionOpen,
+    resumeOpenSession,
     jumpToOriginalPane,
     jumpToWorktree
   }
+}
+
+function focusOriginalPaneTarget(target: AiVaultOriginalPaneTarget): boolean {
+  if (!revealSessionWorkspace(target.worktreeId)) {
+    return false
+  }
+  const state = useAppStore.getState()
+  state.setActiveTabType('terminal', target.worktreeId)
+  activateTabAndFocusPane(target.tabId, target.leafId, {
+    flashFocusedPane: true,
+    scrollToBottomIfOutputSinceLastView: true
+  })
+  return true
 }
 
 function revealSessionWorkspace(workspaceId: string): boolean {
