@@ -209,11 +209,13 @@ export function registerFilesystemReadHandlers(
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
+          const isHomeRelative = args.filePath.startsWith('~/') || args.filePath.startsWith('~\\')
           return {
             size: stats.size,
             isDirectory: stats.isDirectory(),
             mtime: stats.mtimeMs,
-            mode: stats.mode & 0o777
+            mode: stats.mode & 0o777,
+            ...(isHomeRelative ? { resolvedPath: filePath } : {})
           }
         },
         { wake: args.wakeWslDistro === true }

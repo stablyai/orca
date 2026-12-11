@@ -5,4 +5,6 @@ export type PathStat = {
   mtime: number
   /** Permission bits (`mode & 0o777`); hosts that predate it omit it. */
   mode?: number
+  /** Expanded absolute path when the caller passed a home-relative `~/` path. */
+  resolvedPath?: string
 }
