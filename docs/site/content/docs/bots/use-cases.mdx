@@ -104,7 +104,7 @@ A schedule runs only while the bot's computer is awake. See [Put it on a schedul
 - **What comes back.** The findings in the bot's chat, for example: "#4121: the retry counter is never reset, so a second outage stops retries."
 - **Where you step in.** It doesn't comment on GitHub until you say it can. Tell it which findings to post, and it posts them as you. Its rules say approve, request changes or merge only when you ask; see [what Orca enforces](/docs/bots/security#what-orca-enforces-and-what-the-bot-is-told).
 
-Merging a pull request doesn't archive the Codex conversation that reviewed it. Closing the Orca review chat or stopping a review run also leaves the conversation in Codex history. If you still need its context, keep it there. Otherwise, archive the conversation in Codex when you're done. Archiving there is separate from closing the chat in Orca.
+If your review bot uses Codex, merging a pull request, closing its Orca chat, or stopping the review doesn't archive that conversation in Codex history. Once you no longer need the conversation for reviews, you can archive it manually in Codex. Resuming it in Orca can unarchive it.
 
 ## Draft release notes
 
