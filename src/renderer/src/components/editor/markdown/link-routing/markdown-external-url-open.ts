@@ -25,12 +25,16 @@ export function openMarkdownExternalUrl(
   if (sourceOwner.kind === 'unknown') {
     return
   }
+  // The modifier is the person's request to skip Orca's own handling of the link (a connected Jira
+  // issue opening in Tasks), so every route below carries it, including the system-browser fallbacks.
+  const modifier = modifierHeld ? { modifierHeld: true } : {}
   if (destination === 'system' || !worktreeId) {
     openOwnedHttpLink(url, {
       worktreeId,
       sourceOwner,
       forceSystemBrowser: true,
-      ...(destination === 'system' ? { explicitBrowser: true } : {})
+      ...(destination === 'system' ? { explicitBrowser: true } : {}),
+      ...modifier
     })
     return
   }
@@ -43,7 +47,8 @@ export function openMarkdownExternalUrl(
     openOwnedHttpLink(url, {
       worktreeId,
       sourceOwner,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      ...modifier
     })
     return
   }
@@ -51,6 +56,6 @@ export function openMarkdownExternalUrl(
     allowRemoteInApp: true,
     worktreeId,
     sourceOwner,
-    ...(modifierHeld ? { modifierHeld: true } : {})
+    ...modifier
   })
 }

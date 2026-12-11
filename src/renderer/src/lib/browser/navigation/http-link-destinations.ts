@@ -61,7 +61,12 @@ export type HttpLinkActionDestinations = {
 export type HttpLinkAction = {
   external?: boolean
   label: string
+  /** Runs the action as a choice the person made from the action list. */
   run: () => void | Promise<void>
+  /** Runs the action when a click opens the primary destination without the list (the click behavior
+   *  is "open"). Nobody picked a browser then, so the link still follows the routing setting, and a
+   *  connected Jira issue goes to Tasks. Absent means `run` already behaves that way. */
+  runUnprompted?: () => void | Promise<void>
 }
 
 export function canSourceOwnerOpenInOrca(
@@ -109,7 +114,12 @@ export function httpLinkDestinationLabel(
 
 export function buildHttpLinkActions(
   destinations: HttpLinkActionDestinations | undefined,
-  open: (destination: HttpLinkDestination | undefined) => void | Promise<void>,
+  /** `explicitBrowser` is true for a destination picked from the list and false for the unprompted
+   *  primary open, so the opener can tell a person's browser choice from the setting's default. */
+  open: (
+    destination: HttpLinkDestination | undefined,
+    explicitBrowser?: boolean
+  ) => void | Promise<void>,
   source?: {
     worktreeId: string
     url?: string
@@ -125,7 +135,8 @@ export function buildHttpLinkActions(
     label: primaryDestination
       ? httpLinkDestinationLabel(primaryDestination, t)
       : t('auto.components.terminal.pane.TerminalLinkActionPopover.openLink', 'Open link'),
-    run: () => open(primaryDestination)
+    run: () => open(primaryDestination),
+    runUnprompted: () => open(primaryDestination, false)
   }
   const secondaryActions =
     source &&

@@ -142,7 +142,7 @@ export function dashboardPreviewHttpActions(
     open,
     ...buildHttpLinkActions(
       destinations,
-      open,
+      (destination, explicitBrowser) => open(destination, false, explicitBrowser),
       canOpen
         ? {
             worktreeId: source.worktreeId,
