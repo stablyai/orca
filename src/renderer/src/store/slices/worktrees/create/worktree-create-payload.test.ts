@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SHIPPED_HOOK_SCRIPT_LENGTH, pickClientHookSettings } from './worktree-create-payload'
+import { MAX_SHIPPED_HOOK_SCRIPT_LENGTH, pickClientHookSettings } from './client-hook-settings'
 import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { getIntlLocale } from '../../../../i18n/i18n'
 
