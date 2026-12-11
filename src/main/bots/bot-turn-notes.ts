@@ -9,6 +9,7 @@ import {
   joinedTurnSections,
   type TurnSectionsMemo
 } from './bot-active-work'
+import { isBotAutomationRunMessage } from './bot-run-message-body'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
@@ -92,7 +93,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     turnNote: async (sessionId, botId, message, clientMessageId) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
-      const automationRun = Boolean(message?.automationRun)
+      const automationRun = isBotAutomationRunMessage(message)
       const [unanswered, work] = await Promise.all([
         scope.ownerAsks && !automationRun
           ? withTimeout(
@@ -101,7 +102,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               null
             )
           : null,
-        activeWorkSlot(botId, audience)
+        automationRun ? undefined : activeWorkSlot(botId, audience)
       ])
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
