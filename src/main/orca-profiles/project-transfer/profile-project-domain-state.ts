@@ -10,7 +10,6 @@ import { writeProfileStateDomains } from '../../persistence/profile-state/docume
 import { withProfileStateReadSnapshot } from '../../persistence/profile-state/database/profile-state-read-snapshot'
 import { getOrcaProfileStateDatabaseFile } from '../profile-storage-paths'
 import { ensureProfileStateAuthorityMarker } from '../../persistence/profile-state/database/profile-state-authority-marker'
-import { newProfileSeededState } from '../../persistence/loading-store/profile-loading/new-profile-cohort-seeds'
 import {
   normalizeProfileProjectState,
   profileStateStorage,
@@ -48,12 +47,9 @@ export function readProfileProjectTransferState(
       return {
         revision,
         documents,
-        state:
-          revision === 0 && documents.length === 0
-            ? structuredClone(newProfileSeededState())
-            : normalizeProfileProjectState(
-                Object.fromEntries(documents.map(({ domain, value }) => [domain, value]))
-              )
+        state: normalizeProfileProjectState(
+          Object.fromEntries(documents.map(({ domain, value }) => [domain, value]))
+        )
       }
     })
   } finally {

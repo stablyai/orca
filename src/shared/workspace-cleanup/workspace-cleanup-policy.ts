@@ -84,14 +84,6 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     inactive: { enabled: false, afterDays: 30, action: 'delete' },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
-    keepWhen: 'any-local-files'
-  }
-}
-
-/** New profiles protect uncommitted/unpushed work without keeping ignored files; existing profiles keep 'any-local-files'. */
-export function getNewProfileWorkspaceCleanupRules(): WorkspaceCleanupRules {
-  return {
-    ...getDefaultWorkspaceCleanupRules(),
     keepWhen: 'uncommitted'
   }
 }
@@ -145,9 +137,11 @@ export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanup
     inactive: {
       enabled: normalizeEnabled(inactive.enabled, defaults.inactive.enabled),
       afterDays: normalizeDays(inactive.afterDays, defaults.inactive.afterDays),
-      action: includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, inactive.action)
-        ? inactive.action
-        : defaults.inactive.action
+      action:
+        includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, inactive.action) &&
+        (inactive.action !== 'archive' || WORKSPACE_ARCHIVE_SUPPORTED)
+          ? inactive.action
+          : defaults.inactive.action
     },
     automationRuns: {
       enabled: normalizeEnabled(automationRuns.enabled, defaults.automationRuns.enabled)

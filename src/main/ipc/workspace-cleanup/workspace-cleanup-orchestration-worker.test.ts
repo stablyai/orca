@@ -24,7 +24,8 @@ const POLICY = {
   rules: {
     ...getDefaultWorkspaceCleanupRules(),
     botWorkspaces: { enabled: false },
-    orchestrationWorkers: { enabled: true }
+    orchestrationWorkers: { enabled: true },
+    keepWhen: 'any-local-files' as const
   }
 }
 const BASE_WT: Omit<Worktree, 'id' | 'repoId' | 'path' | 'head' | 'branch' | 'baseRef'> = {
