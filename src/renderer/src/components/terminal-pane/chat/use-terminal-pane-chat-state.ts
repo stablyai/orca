@@ -4,9 +4,9 @@ import { useAppStore } from '../../../store/index'
 import { resolveNativeChatLeafTitleAgent } from './native-chat-leaf-title-agent'
 import { useTerminalPaneStoreActions } from '../controller/use-terminal-pane-store-actions'
 import { selectUnifiedTerminalTabFields } from '../controller/tab-state/terminal-unified-tab-lookup'
-import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
 import {
-  nativeChatLaunchAgentForLeaf,
+  applyNativeChatLeafRouteEffects,
+  nativeChatLeafCanToggle,
   resolveNativeChatLeafRoute,
   type NativeChatLeafRoute
 } from '../../native-chat/pane/routing/native-chat-leaf-routing'
@@ -101,22 +101,16 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     ]
   )
   const isChatEligibleForLeaf = useCallback(
-    (leafId: string | null): boolean => {
-      const detectedAgent = leafId ? (tabAgentTypeByLeaf[leafId] ?? null) : null
-      const launchAgent = nativeChatLaunchAgentForLeaf({
+    (leafId: string | null): boolean =>
+      nativeChatLeafCanToggle({
+        leafId,
+        detectedAgent: leafId ? (tabAgentTypeByLeaf[leafId] ?? null) : null,
         launchAgent: terminalTab?.launchAgent,
         launchAgentLeafId: getTabWideAgentHintLeafId(),
-        leafId,
-        leafIds: getNativeChatLeafIds()
-      })
-      return canToggleNativeChat({
-        contentType: 'terminal',
-        launchAgent: detectedAgent ? null : launchAgent,
-        detectedAgent,
-        resolvedAgent: detectedAgent ? null : resolveTitleAgentForLeaf(leafId),
+        leafIds: getNativeChatLeafIds(),
+        resolveTitleAgentForLeaf,
         nativeChatTranscriptIsLocalReadable
-      })
-    },
+      }),
     [
       tabAgentTypeByLeaf,
       nativeChatTranscriptIsLocalReadable,
@@ -129,39 +123,30 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
   const isChatEligibleForLeafRef = useRef(isChatEligibleForLeaf)
   const pendingConfirmedExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const applyNativeChatLeafRoute = useCallback(
-    (route: NativeChatLeafRoute): void => {
-      const state = useAppStore.getState()
-      const currentMode = selectUnifiedTerminalTabFields(
-        state.unifiedTabsByWorktree,
-        worktreeId,
-        tabId
-      ).isChatViewMode
-      if (!isChatViewMode && currentMode && chatLeafId && route.chatLeafId === null) {
-        // Keep the owner through the batched toggle that turns chat mode on.
-        return
-      }
-      if (route.chatLeafId !== chatLeafId) {
-        setChatLeafId(route.chatLeafId)
-      }
-      const existingLayout = useAppStore.getState().terminalLayoutsByTabId[tabId]
-      if (existingLayout && existingLayout.chatLeafId !== (route.chatLeafId ?? undefined)) {
-        if (route.chatLeafId) {
-          setTabLayout(tabId, { ...existingLayout, chatLeafId: route.chatLeafId })
-        } else if (existingLayout?.chatLeafId) {
-          const nextLayout = { ...existingLayout }
-          delete nextLayout.chatLeafId
-          setTabLayout(tabId, nextLayout)
+    (route: NativeChatLeafRoute): void =>
+      applyNativeChatLeafRouteEffects({
+        route,
+        chatLeafId,
+        isChatViewMode,
+        currentMode: selectUnifiedTerminalTabFields(
+          useAppStore.getState().unifiedTabsByWorktree,
+          worktreeId,
+          tabId
+        ).isChatViewMode,
+        existingLayout: useAppStore.getState().terminalLayoutsByTabId[tabId],
+        tabId,
+        unifiedTabId,
+        setChatLeafId,
+        setTabLayout,
+        setTabViewMode,
+        onChatExit: (preRouteChatLeafId) => {
+          // Why: exit routes null the leaf — record the pre-route owner for triage (#10098).
+          recordRendererCrashBreadcrumb('native_chat_exit_to_terminal', {
+            reason: 'leaf_route',
+            chatLeafId: preRouteChatLeafId
+          })
         }
-      }
-      if (route.exitChat && unifiedTabId) {
-        // Why: exit routes null the leaf — record the pre-route owner for triage (#10098).
-        recordRendererCrashBreadcrumb('native_chat_exit_to_terminal', {
-          reason: 'leaf_route',
-          chatLeafId
-        })
-        setTabViewMode(unifiedTabId, 'terminal')
-      }
-    },
+      }),
     [
       chatLeafId,
       isChatViewMode,
