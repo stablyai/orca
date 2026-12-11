@@ -5,6 +5,7 @@ import type { BrowserShortcutPlatform } from './routing/browser-terminal-link-ac
 import { getBrowserUsePaneSearchEntries } from './use/browser-use-search'
 import { getBrowserPasswordsSearchEntry } from './passwords/browser-passwords-copy'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
+import { getBrowserAnnotateStartToolSearchEntry } from './browser-annotate-start-tool-search'
 import { getBrowserExtensionsSearchEntry } from './extensions/browser-extensions-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
@@ -47,6 +48,7 @@ export const getBrowserPaneCombinedSearchEntries = createLocalizedCatalog(
     ...getBrowserUsePaneSearchEntries(),
     ...getCachedBrowserPaneSearchEntries(),
     getBrowserMemorySaverSearchEntry(),
+    getBrowserAnnotateStartToolSearchEntry(),
     getBrowserPasswordsSearchEntry(),
     getBrowserExtensionsSearchEntry()
   ]

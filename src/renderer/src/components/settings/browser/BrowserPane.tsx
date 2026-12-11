@@ -11,6 +11,8 @@ import { BrowserHomePageSetting } from './BrowserHomePageSetting'
 import { BrowserDefaultZoomSetting } from './BrowserDefaultZoomSetting'
 import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
+import { BrowserAnnotateStartToolSetting } from './BrowserAnnotateStartToolSetting'
+import { matchesBrowserAnnotateStartToolSearch } from './browser-annotate-start-tool-search'
 import { BrowserUseSetup } from './use/BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
 import { BrowserLinkRoutingSetting } from './routing/BrowserLinkRoutingSetting'
@@ -135,6 +137,7 @@ export function BrowserPane({
   const showMemorySaver =
     !isWebClientLocation() &&
     matchesSettingsSearch(searchQuery, [getBrowserMemorySaverSearchEntry()])
+  const showAnnotateStartTool = matchesBrowserAnnotateStartToolSearch(searchQuery)
   const showBrowserUse = matchesSettingsSearch(searchQuery, getBrowserUsePaneSearchEntries())
   const isMac = isMacUserAgent()
   const linkRoutingDescription = getBrowserLinkRoutingDescription(
@@ -255,6 +258,7 @@ export function BrowserPane({
       {showHomePage ||
       showSearchEngine ||
       showDefaultZoom ||
+      showAnnotateStartTool ||
       showMemorySaver ||
       showUserAgent ||
       showSitePermissions ||
@@ -288,6 +292,10 @@ export function BrowserPane({
               value={browserDefaultZoomLevel}
               onChange={appStoreActions.setBrowserDefaultZoomLevel}
             />
+          ) : null}
+
+          {showAnnotateStartTool ? (
+            <BrowserAnnotateStartToolSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
 
           {showMemorySaver ? (
