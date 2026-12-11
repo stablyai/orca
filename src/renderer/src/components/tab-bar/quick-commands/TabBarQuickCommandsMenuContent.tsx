@@ -154,6 +154,7 @@ export function TabBarQuickCommandsMenuContent({
       entry={entry}
       showHostLabel={addHosts.length > 1}
       selected={entry.key === commandValue}
+      menuItem={!showSearch}
       position={filteredVisibleCommands.indexOf(entry) + 1}
       totalCount={filteredVisibleCommands.length}
       onHighlight={() => setCommandValueOverride(entry.key)}
@@ -205,11 +206,18 @@ export function TabBarQuickCommandsMenuContent({
           menuImeEnter.setComposing(false)
         }
       }}
-      onKeyDown={(event) => {
+      onKeyDownCapture={(event) => {
         if (!showSearch && menuImeEnter.ownsKeyDown(event)) {
-          return
+          event.stopPropagation()
         }
-        if (event.key !== 'Enter' || showSearch || filteredVisibleCommands.length !== 1) {
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key !== 'Enter' ||
+          event.target !== event.currentTarget ||
+          showSearch ||
+          filteredVisibleCommands.length !== 1
+        ) {
           return
         }
         event.preventDefault()
@@ -238,21 +246,26 @@ export function TabBarQuickCommandsMenuContent({
             iconClassName="h-3.5 w-3.5"
           />
         ) : null}
-        <TabBarQuickCommandsList
-          commands={filteredVisibleCommands}
-          firstGlobalCommand={
-            filteredRepoCommands.length > 0 ? filteredGlobalCommands[0] : undefined
-          }
-          selectedKey={commandValue}
-          query={query}
-          commandListRef={commandListRef}
-          renderCommand={renderCommand}
-        />
+        {showSearch || filteredVisibleCommands.length === 0 ? (
+          <TabBarQuickCommandsList
+            commands={filteredVisibleCommands}
+            firstGlobalCommand={
+              filteredRepoCommands.length > 0 ? filteredGlobalCommands[0] : undefined
+            }
+            selectedKey={commandValue}
+            query={query}
+            commandListRef={commandListRef}
+            renderCommand={renderCommand}
+          />
+        ) : (
+          <div className="py-1">{renderCommand(filteredVisibleCommands[0])}</div>
+        )}
         {hostOwnershipPending ? (
           <TabBarQuickCommandHostLoadStatus failed={hostLoadFailed} />
         ) : (
           <TabBarQuickCommandAddActions
             hosts={addHosts}
+            menuItems={!showSearch}
             onAdd={(hostId) => {
               onCloseMenu()
               onAddCommand(hostId)
