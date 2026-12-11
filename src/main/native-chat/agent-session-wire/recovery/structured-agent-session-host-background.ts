@@ -24,6 +24,7 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
@@ -61,14 +62,19 @@ function createAccountSwitchController(
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
   const verdicts = createAccountSwitchVerdicts(context.deps, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
-  const begin = (isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean) => {
+  const begin = (
+    isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
+    scopedSessionIds?: ReadonlySet<string>
+  ) => {
     const active = verdicts.active
     const fallback = () =>
-      verdicts.hasPending() ? { collect: () => {}, apply: verdicts.releasePending } : undefined
-    if (!auto?.automaticSwitchAdapters?.size || !active()) {
+      verdicts.hasPending()
+        ? { collect: () => {}, apply: () => verdicts.releasePending(scopedSessionIds) }
+        : undefined
+    const adapters = auto?.automaticSwitchAdapters
+    if (!adapters?.size || !active()) {
       return fallback()
     }
-    const adapters = auto.automaticSwitchAdapters
     const after = new Map<AutomaticSwitchProvider, number>()
     for (const [provider, adapter] of adapters) {
       const floor = adapter.after()
@@ -110,7 +116,7 @@ function createAccountSwitchController(
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&
-        !auto.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
+        !auto?.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
       )
     }
     return {
@@ -208,7 +214,7 @@ function createAccountSwitchController(
               : true
           if (moved) {
             const movedList = moved.handled?.length ? moved.handled : [moved]
-            movedAny ||= movedList.some((c) => !verdicts.isMoved(c.id, c.cut))
+            movedAny ||= movedList.some((c) => !verdicts.wasSwitched(c.id, c.cut))
             skipped.delete(provider)
             record(moved)
             if (active()) {
@@ -224,7 +230,9 @@ function createAccountSwitchController(
             record()
           }
         }
-        await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released)
+        await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {
+          scopedSessionIds
+        })
         return movedAny
       }
     }
@@ -234,7 +242,7 @@ function createAccountSwitchController(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
+  host: Parameters<typeof usageLimitContinueHostCalls>[0],
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
     'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
@@ -258,7 +266,7 @@ export function start(
       const work = retainedStructuredAgentSessionWork(context, id)
       return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
+    ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
     accountSwitch: createAccountSwitchController(
       context,
@@ -272,7 +280,6 @@ export function start(
   return limit
 }
 
-/** A reopened chat re-reads its cut from the loaded journal. */
 export function opened(
   limit: Pick<StructuredAgentSessionUsageLimitContinue, 'forget'> | undefined,
   queued: { onOpened: (id: string) => void },
@@ -282,28 +289,20 @@ export function opened(
   queued.onOpened(id)
 }
 
-/** What the status feed says of a cut: a republish of a chat that isn't open (a bot's replaced Home
- *  Chat, loaded again to move its queue) carries no usage-limit stop; reopened, it says its state. */
-export function published(
-  host: Pick<StructuredAgentSessionHost, 'deps'> & {
-    usageLimitContinue?: Pick<StructuredAgentSessionUsageLimitContinue, 'readState'>
-  },
-  id: string,
-  cut: HostUsageLimitCut | null
-): AgentSessionStatusSummary['usageLimitContinue'] {
+type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
+  usageLimitContinue?: Pick<
+    StructuredAgentSessionUsageLimitContinue,
+    'readState' | 'switchHoldsEnd'
+  >
+}
+
+export function published(host: PublishedHost, id: string, cut: HostUsageLimitCut | null) {
   return cut && isUsageLimitChatOpen(host.deps.store, id)
     ? host.usageLimitContinue?.readState(id, cut)
     : undefined
 }
 
-export function deliveryHooks(
-  host: Pick<StructuredAgentSessionHost, 'deps'> & {
-    usageLimitContinue?: Pick<
-      StructuredAgentSessionUsageLimitContinue,
-      'readState' | 'switchHoldsEnd'
-    >
-  }
-): UsageLimitDeliveryHooks {
+export function deliveryHooks(host: PublishedHost): UsageLimitDeliveryHooks {
   return {
     read: (id, cut) => published(host, id, cut),
     holdsEnd: (id, cut) => host.usageLimitContinue?.switchHoldsEnd(id, cut) ?? false

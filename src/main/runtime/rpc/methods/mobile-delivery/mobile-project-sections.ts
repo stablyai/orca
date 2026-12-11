@@ -30,6 +30,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       const snapshot = readMobileProjectSectionsWithWindow()
       // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
       if (isLiveSnapshot(snapshot)) {
+        mobileRelayHosts?.pauseProjectCatalogs?.()
         return { catalog: snapshot.catalog }
       }
       // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
@@ -47,10 +48,11 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       // If the renderer published while server catalogs were in flight, prefer its authoritative snapshot.
       const latest = readMobileProjectSectionsWithWindow()
       if (isLiveSnapshot(latest)) {
+        mobileRelayHosts?.pauseProjectCatalogs?.()
         return { catalog: latest.catalog }
       }
       if (servers.length === 0 && latest.catalog !== null) {
-        // Retain the last renderer catalog if paired servers are offline or timed out while windowless.
+        // Retain the last renderer catalog if paired servers are offline or warming while windowless.
         return { catalog: latest.catalog }
       }
       return {

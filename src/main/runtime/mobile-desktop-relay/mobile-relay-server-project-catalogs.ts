@@ -1,274 +1,317 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { fetchPairedServerCatalog } from '../../../shared/sidebar-list/catalog/paired-server-catalog'
-import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import type {
-  MobileDesktopRelayHosts,
-  MobileDesktopRelayListing
-} from './mobile-desktop-relay-hosts'
+import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
+import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
 import {
-  describeRelayHostListing,
-  relayHostFence,
-  type DescribedRelayHost
-} from './mobile-relay-host-descriptions'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+  fetchPairedServerCatalog,
+  PairedServerCatalogCache,
+  type PairedServerCatalog,
+  type ProjectCatalogRelayHosts
+} from './mobile-relay-server-catalog-cache'
+import { RelayServerCatalogHostTracker } from './mobile-relay-server-catalog-listing'
 
-type CachedCatalog = {
-  fence: string
-  catalog: PairedServerCatalog | null
-  attemptedAt: number
-  seq: number
-}
+export { withinFetchBound } from './server-worktree-fetch'
+export type { ProjectCatalogRelayHosts } from './mobile-relay-server-catalog-cache'
+
 type FetchTarget = { host: DescribedRelayHost; fence: string; previous: PairedServerCatalog | null }
-type InFlightFetch = {
-  environmentId: string
-  fence: string
-  previous: PairedServerCatalog | null
-  seq: number
-  promise: Promise<void>
-  fetched: PairedServerCatalog | null
-  settled: boolean
-  committed: boolean
-  changed: boolean
-}
 
-const CATALOG_CACHE_TTL_MS = 15_000
-const COLD_CATALOG_WAIT_MS = 1_500
+// Fallback TTL below the 60 s phone poll for pre-ready/unwatched/failed retries; watch-covered servers skip TTL.
+const CATALOG_CACHE_TTL_MS = 45_000
 const MAX_CONCURRENT_SERVER_FETCHES = 4
-const LATE_FLUSH_COALESCE_MS = 50
+const DRAINED_NOTIFY_COALESCE_MS = 50
+const BATCH_NOTIFY_COALESCE_MS = 300
+// Matches RelayHostListAnnouncer: three missed 60 s phone reads tear down watches and listeners.
+const IDLE_TEARDOWN_MS = 3 * 60_000
 
-/** Fetches and caches paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
+/**
+ * Fetches and caches paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads.
+ * Reads return cached catalogs immediately without awaiting remote RPCs, while bounded, cancellable
+ * background fetches warm/refresh and push coalesced notifications when catalogs populate or change.
+ */
 export class MobileRelayServerProjectCatalogs {
-  private readonly cache = new Map<string, CachedCatalog>()
-  private readonly refreshing = new Map<string, InFlightFetch>()
-  private readonly pendingLate = new Set<InFlightFetch>()
-  private pendingLateCallback: (() => void) | null = null
-  private lateFlushTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly cache = new PairedServerCatalogCache()
+  private readonly refreshing = new Map<string, number>()
+  private readonly inFlightAborts = new Set<AbortController>()
+  private readonly pendingQueue: FetchTarget[] = []
+  private readonly queuedKeys = new Set<string>()
+  private readonly tracker: RelayServerCatalogHostTracker
+  private onCatalogsChanged: (() => void) | null = null
+  private notifyTimer: ReturnType<typeof setTimeout> | null = null
+  private notifyDeadline: number | null = null
+  private notifyPending = false
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
+  private activeWorkers = 0
+  private disposed = false
   private nextSeq = 0
 
   constructor(
-    private readonly hosts: Pick<MobileDesktopRelayHosts, 'list' | 'call'>,
-    private readonly hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>,
+    private readonly hosts: ProjectCatalogRelayHosts,
+    hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>,
     private readonly now: () => number = Date.now,
     private readonly ttlMs: number = CATALOG_CACHE_TTL_MS
-  ) {}
+  ) {
+    this.tracker = new RelayServerCatalogHostTracker(hosts, hostLabelOverrides, {
+      onServerReturned: (environmentId) => {
+        this.cache.bumpDirty(environmentId)
+        void this.refreshReturnedServer(environmentId).catch(() => {})
+      },
+      onEnvironmentRetired: (environmentId) => {
+        if (this.cache.retire(environmentId)) {
+          this.markNotifyPending()
+        }
+      },
+      onFencesPruned: (fences) => this.cache.pruneFences(fences),
+      onCatalogChanged: (environmentId, host, fence) => {
+        this.cache.bumpDirty(environmentId)
+        if (host) {
+          this.enqueueForHost(host, fence)
+        }
+      },
+      onWatchDropped: (environmentId) => this.cache.bumpDirty(environmentId)
+    })
+  }
 
-  async read(onLateCatalogPopulated?: () => void): Promise<PairedServerCatalog[]> {
-    const listing = await this.listSafely()
-    if (!listing) {
+  async read(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
+    if (this.disposed) {
       return []
     }
-    const initialFences = fencesOf(listing)
-    this.pruneStaleFences(initialFences)
-    const described = describeRelayHostListing(listing, this.hostLabelOverrides())
-    const now = this.now()
-    const toFetch = described.flatMap<FetchTarget>((host) => {
-      const fence = relayHostFence(host.identity)
-      const cached = this.cache.get(host.environmentId)
-      const valid = cached?.fence === fence ? cached : null
-      return host.health === 'available' && (!valid || now - valid.attemptedAt >= this.ttlMs)
-        ? [{ host, fence, previous: valid?.catalog ?? null }]
-        : []
-    })
-    if (toFetch.length === 0) {
-      return this.collectCatalogs(described, initialFences)
+    this.activate(onCatalogsChanged)
+    const snapshot = await this.tracker.ensureListing()
+    if (!snapshot || !this.tracker.isActive || this.disposed) {
+      return []
     }
-
-    const active: InFlightFetch[] = []
-    let onLateStart: ((entry: InFlightFetch) => void) | null = null
-    let cursor = 0
-    const worker = async (): Promise<void> => {
-      while (cursor < toFetch.length) {
-        const entry = this.startOrJoinFetch(toFetch[cursor++]!)
-        active.push(entry)
-        onLateStart?.(entry)
-        await entry.promise
+    const now = this.now()
+    for (const host of snapshot.described) {
+      const fence = relayHostFence(host.identity)
+      if (host.health !== 'available') {
+        if (this.tracker.closeWatch(host.environmentId)) {
+          this.cache.bumpDirty(host.environmentId)
+        }
+        continue
+      }
+      const readyWatch = this.tracker.readyWatch(host.environmentId, fence)
+      if (this.cache.needsFetch(host.environmentId, fence, readyWatch, now, this.ttlMs)) {
+        this.enqueueForHost(host, fence)
       }
     }
-    const pool = Math.min(MAX_CONCURRENT_SERVER_FETCHES, toFetch.length)
-    const batch = Promise.all(Array.from({ length: pool }, worker))
-    const finished = await withinFetchBound(batch, COLD_CATALOG_WAIT_MS)
-    const postListing = await this.listSafely()
-    const committedHere = new Set<InFlightFetch>()
-    let result: PairedServerCatalog[] = []
-    if (postListing) {
-      const postFences = fencesOf(postListing)
-      this.pruneStaleFences(postFences)
-      active
-        .filter((entry) => entry.settled)
-        .forEach((entry) => {
-          this.commitFetch(entry, postFences)
-          committedHere.add(entry)
-        })
-      result = this.collectCatalogs(described, postFences)
-    }
-    if (finished === undefined) {
-      onLateStart = this.watchLateFetches(batch, active, committedHere, onLateCatalogPopulated)
-    }
-    return result
+    return this.cache.collect(snapshot.described, snapshot.fences)
   }
 
-  private startOrJoinFetch({ host, fence, previous }: FetchTarget): InFlightFetch {
+  /** Pause background watches/listeners while a live desktop window owns project sections. */
+  pause(): void {
+    if (this.tracker.isActive) {
+      // Clear cached server catalogs so the window's fresher snapshot is preferred if the window later closes.
+      this.deactivate(true)
+    } else {
+      this.cache.clear()
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.deactivate(true)
+  }
+
+  private activate(onCatalogsChanged?: () => void): void {
+    this.onCatalogsChanged = onCatalogsChanged ?? this.onCatalogsChanged
+    clearTimeout(this.idleTimer ?? undefined)
+    this.idleTimer = setTimeout(() => this.deactivate(false), IDLE_TEARDOWN_MS)
+    this.idleTimer.unref?.()
+    this.tracker.activate()
+  }
+
+  private deactivate(clearCache: boolean): void {
+    this.tracker.deactivate()
+    this.onCatalogsChanged = null
+    this.refreshing.clear()
+    this.pendingQueue.length = 0
+    this.queuedKeys.clear()
+    for (const controller of this.inFlightAborts) {
+      controller.abort()
+    }
+    this.inFlightAborts.clear()
+    clearTimeout(this.idleTimer ?? undefined)
+    clearTimeout(this.notifyTimer ?? undefined)
+    this.idleTimer = null
+    this.notifyTimer = null
+    this.notifyDeadline = null
+    this.notifyPending = false
+    if (clearCache) {
+      this.cache.clear()
+    } else {
+      // Retain cached catalogs across idle/pause so a resuming phone does not lose server groups while refreshing.
+      this.cache.markAllStale()
+    }
+  }
+
+  private async refreshReturnedServer(environmentId: string): Promise<void> {
+    const snapshot = await this.tracker.ensureListing()
+    const host = snapshot?.byId.get(environmentId)
+    if (!snapshot || !this.tracker.isActive || this.disposed || host?.health !== 'available') {
+      return
+    }
+    const fence = relayHostFence(host.identity)
+    const readyWatch = this.tracker.readyWatch(environmentId, fence)
+    if (this.cache.needsFetch(environmentId, fence, readyWatch, this.now(), this.ttlMs)) {
+      this.enqueueForHost(host, fence)
+    }
+  }
+
+  private enqueueForHost(host: DescribedRelayHost, fence: string): void {
     const key = `${host.environmentId}\0${fence}`
-    const existing = this.refreshing.get(key)
-    if (existing) {
-      return existing
+    if (this.refreshing.has(key) || this.queuedKeys.has(key)) {
+      return
     }
-    const entry: InFlightFetch = {
-      environmentId: host.environmentId,
-      fence,
-      previous,
-      seq: ++this.nextSeq,
-      promise: Promise.resolve(),
-      fetched: null,
-      settled: false,
-      committed: false,
-      changed: false
-    }
-    const opts = { timeoutMs: SERVER_FETCH_TIMEOUT_MS, expected: host.identity }
-    entry.promise = fetchPairedServerCatalog(
-      host.environmentId,
-      (m) => this.hosts.call(host, m, undefined, opts),
-      previous
-    )
-      .then(
-        (c) => void (entry.fetched = c),
-        () => void (entry.fetched = null)
-      )
-      .finally(() => {
-        entry.settled = true
-        if (this.refreshing.get(key) === entry) {
-          this.refreshing.delete(key)
-        }
-      })
-    this.refreshing.set(key, entry)
-    return entry
+    const previous = this.cache.get(host.environmentId, fence)?.catalog ?? null
+    this.queuedKeys.add(key)
+    this.pendingQueue.push({ host, fence, previous })
+    this.pumpQueue()
   }
 
-  private watchLateFetches(
-    batch: Promise<unknown>,
-    active: readonly InFlightFetch[],
-    committedHere: ReadonlySet<InFlightFetch>,
-    onLate?: () => void
-  ): (entry: InFlightFetch) => void {
-    const queued = new Set<InFlightFetch>(committedHere)
-    const queue = (entry: InFlightFetch): void => {
-      if (queued.has(entry) || (entry.committed && !entry.changed)) {
+  private pumpQueue(): void {
+    while (
+      this.activeWorkers < MAX_CONCURRENT_SERVER_FETCHES &&
+      this.pendingQueue.length > 0 &&
+      this.tracker.isActive &&
+      !this.disposed
+    ) {
+      const target = this.pendingQueue.shift()!
+      const key = `${target.host.environmentId}\0${target.fence}`
+      this.queuedKeys.delete(key)
+      if (
+        this.refreshing.has(key) ||
+        !this.tracker.fenceMatchesCached(target.host.environmentId, target.fence)
+      ) {
+        continue
+      }
+      this.activeWorkers += 1
+      void this.runFetch(target, key)
+        .catch(() => {})
+        .finally(() => {
+          this.activeWorkers -= 1
+          this.pumpQueue()
+          if (this.notifyPending && this.activeWorkers === 0 && this.pendingQueue.length === 0) {
+            this.armNotify(DRAINED_NOTIFY_COALESCE_MS, true)
+          }
+        })
+    }
+  }
+
+  private async runFetch(target: FetchTarget, key: string): Promise<void> {
+    const epoch = this.tracker.epoch
+    const { host, fence } = target
+    const environmentId = host.environmentId
+    const previous = this.cache.get(environmentId, fence)?.catalog ?? target.previous
+    const seq = ++this.nextSeq
+    const abortController = new AbortController()
+    this.refreshing.set(key, seq)
+    this.inFlightAborts.add(abortController)
+    const release = (): void => {
+      this.inFlightAborts.delete(abortController)
+      if (this.refreshing.get(key) === seq) {
+        this.refreshing.delete(key)
+      }
+    }
+    try {
+      // Open watches inside the bounded worker pool so cold reads do not fan out concurrently.
+      const watchOpening = this.tracker.ensureWatch(host, fence)
+      if (watchOpening) {
+        const opened = await withinFetchBound(
+          watchOpening.opening.then(() => true),
+          SERVER_FETCH_TIMEOUT_MS,
+          abortController.signal
+        )
+        if (!opened && !abortController.signal.aborted) {
+          watchOpening.cancel()
+        }
+      }
+      if (!this.isEpochActive(epoch)) {
         return
       }
-      queued.add(entry)
-      this.pendingLate.add(entry)
-      this.pendingLateCallback = onLate ?? this.pendingLateCallback
-      if (!this.lateFlushTimer) {
-        this.lateFlushTimer = setTimeout(() => void this.flushLate(), LATE_FLUSH_COALESCE_MS)
-        this.lateFlushTimer.unref?.()
+      const startedAt = this.now()
+      const startedWatch = this.tracker.readyWatch(environmentId, fence)
+      const startedDirtyVersion = this.cache.dirtyVersionOf(environmentId)
+      const { fetched, partialFailure } = await fetchPairedServerCatalog(
+        this.hosts,
+        host,
+        previous,
+        abortController
+      )
+      if (!this.isEpochActive(epoch)) {
+        return
       }
-    }
-    const watch = (entry: InFlightFetch): void => {
-      if (!queued.has(entry)) {
-        void (entry.settled ? queue(entry) : entry.promise.then(() => queue(entry)))
+      const postSnapshot = await this.tracker.ensureListing()
+      if (!postSnapshot || !this.isEpochActive(epoch)) {
+        return
       }
+      if (
+        this.cache.commit({
+          environmentId,
+          fence,
+          fallbackPrevious: previous,
+          seq,
+          startedDirtyVersion,
+          startedWatch: partialFailure ? null : startedWatch,
+          fetched,
+          postFences: postSnapshot.fences,
+          now: startedAt
+        })
+      ) {
+        this.markNotifyPending()
+      }
+      const currentHost =
+        fetched !== null &&
+        this.cache.dirtyVersionOf(environmentId) !== startedDirtyVersion &&
+        postSnapshot.fences.get(environmentId) === fence
+          ? postSnapshot.byId.get(environmentId)
+          : undefined
+      release()
+      if (currentHost?.health === 'available') {
+        this.enqueueForHost(currentHost, fence)
+      }
+    } finally {
+      release()
     }
-    active.forEach(watch)
-    void batch.then(() => active.forEach(queue))
-    return watch
   }
 
-  private async flushLate(): Promise<void> {
-    this.lateFlushTimer = null
-    const entries = [...this.pendingLate]
-    const callback = this.pendingLateCallback
-    this.pendingLate.clear()
-    this.pendingLateCallback = null
-    const uncommitted = entries.filter((entry) => !entry.committed)
-    const postListing = uncommitted.length > 0 ? await this.listSafely() : undefined
-    if (postListing) {
-      const postFences = fencesOf(postListing)
-      this.pruneStaleFences(postFences)
-      uncommitted.forEach((entry) => this.commitFetch(entry, postFences))
+  private isEpochActive(epoch: number): boolean {
+    return this.tracker.epoch === epoch && this.tracker.isActive && !this.disposed
+  }
+
+  private markNotifyPending(): void {
+    if (!this.tracker.isActive || this.disposed || !this.onCatalogsChanged) {
+      return
     }
-    if (callback && entries.some((entry) => entry.committed && entry.changed)) {
+    this.notifyPending = true
+    const idle = this.activeWorkers <= 1 && this.pendingQueue.length === 0
+    this.armNotify(idle ? DRAINED_NOTIFY_COALESCE_MS : BATCH_NOTIFY_COALESCE_MS, false)
+  }
+
+  private armNotify(delayMs: number, shorten: boolean): void {
+    if (!this.tracker.isActive || this.disposed || !this.onCatalogsChanged) {
+      return
+    }
+    const deadline = this.now() + delayMs
+    if (
+      this.notifyTimer &&
+      (!shorten || (this.notifyDeadline !== null && this.notifyDeadline <= deadline))
+    ) {
+      return
+    }
+    clearTimeout(this.notifyTimer ?? undefined)
+    this.notifyDeadline = deadline
+    this.notifyTimer = setTimeout(() => {
+      this.notifyTimer = null
+      this.notifyDeadline = null
+      this.notifyPending = false
+      if (!this.tracker.isActive || this.disposed) {
+        return
+      }
       try {
-        callback()
+        this.onCatalogsChanged?.()
       } catch {
-        // Best-effort refresh signal after a timed-out read.
+        // Best-effort refresh signal after a background catalog update.
       }
-    }
-  }
-
-  private commitFetch(entry: InFlightFetch, postFences: ReadonlyMap<string, string>): void {
-    if (entry.committed) {
-      return
-    }
-    entry.committed = true
-    const existing = this.cache.get(entry.environmentId)
-    if (postFences.get(entry.environmentId) !== entry.fence) {
-      if (existing?.fence === entry.fence) {
-        this.cache.delete(entry.environmentId)
-      }
-      return
-    }
-    const sameFenceExisting = existing?.fence === entry.fence ? existing : null
-    if (entry.fetched !== null && sameFenceExisting && sameFenceExisting.seq > entry.seq) {
-      return
-    }
-    const previous = sameFenceExisting?.catalog ?? entry.previous
-    entry.changed = entry.fetched !== null && !isDeepStrictEqual(entry.fetched, previous)
-    // Preserve previous reference when unchanged or failed; failed attempts never advance seq.
-    const catalog = entry.changed ? entry.fetched : (previous ?? entry.fetched)
-    const seq = entry.fetched !== null ? entry.seq : (sameFenceExisting?.seq ?? 0)
-    this.cache.set(entry.environmentId, {
-      fence: entry.fence,
-      catalog,
-      attemptedAt: this.now(),
-      seq
-    })
-  }
-
-  private collectCatalogs(
-    described: readonly DescribedRelayHost[],
-    fences: ReadonlyMap<string, string>
-  ): PairedServerCatalog[] {
-    return described.flatMap((host) => {
-      const fence = relayHostFence(host.identity)
-      const cached = this.cache.get(host.environmentId)
-      return fences.get(host.environmentId) === fence && cached?.fence === fence && cached.catalog
-        ? [cached.catalog]
-        : []
-    })
-  }
-
-  private listSafely(): Promise<MobileDesktopRelayListing | undefined> {
-    const listed = Promise.resolve()
-      .then(() => this.hosts.list())
-      .catch(() => undefined)
-    return withinFetchBound(listed, SERVER_FETCH_TIMEOUT_MS)
-  }
-
-  private pruneStaleFences(fences: ReadonlyMap<string, string>): void {
-    this.cache.forEach((cached, id) => {
-      if (fences.get(id) !== cached.fence) {
-        this.cache.delete(id)
-      }
-    })
-  }
-}
-
-const fencesOf = (listing: MobileDesktopRelayListing): Map<string, string> =>
-  new Map(listing.environments.map((env) => [env.id, relayHostFence(env)]))
-
-/** Bound waiting even while a call sits in the desktop queue, before its own timeout starts. */
-export async function withinFetchBound<T>(
-  promise: Promise<T>,
-  timeoutMs: number
-): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([promise, bound])
-  } finally {
-    clearTimeout(timer)
+    }, delayMs)
+    this.notifyTimer.unref?.()
   }
 }

@@ -1,26 +1,19 @@
-import {
-  request as httpRequest,
-  type ClientRequest,
-  type IncomingMessage,
-  type OutgoingHttpHeaders
-} from 'node:http'
-import { request as httpsRequest } from 'node:https'
-import { isIP } from 'node:net'
+import type { ClientRequest, IncomingMessage } from 'node:http'
 import { PassThrough, type Readable, type Transform } from 'node:stream'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
-import {
-  buildProxyAuthorizationHeader,
-  HttpConnectProxyAgent,
-  unbracketHost
-} from '../../shared/network/websocket/env-proxy-websocket-agent'
+import { dropIdleProxySockets, openProxiedRequest } from './node-env-proxy-agent-pool'
 import { NULL_BODY_STATUSES } from './readable-web-body'
 
-const DEFAULT_USER_AGENT = 'node'
 const DEFAULT_IDLE_TIMEOUT_MS = 300_000
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'])
 export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
 export const abortReason = (signal: AbortSignal): unknown =>
   signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+
+const isStaleSocketError = (error: Error): boolean =>
+  'code' in error &&
+  (error.code === 'ECONNRESET' || error.code === 'EPIPE' || error.code === 'ECONNABORTED')
 
 function wrapDecodedStream(
   response: IncomingMessage,
@@ -64,16 +57,14 @@ function wrapDecodedStream(
   })
   response.on('end', () => {
     if (!out.destroyed) {
-      if (decoder) {
-        decoder.end()
-      } else {
-        out.end()
-      }
+      ;(decoder ?? out).end()
     }
   })
   out.on('close', () => {
     decoder?.destroy()
-    response.destroy()
+    if (!response.readableEnded) {
+      response.destroy()
+    }
   })
   return { stream: out, decoded: true }
 }
@@ -114,49 +105,41 @@ function toManagedWebBody(
   })
 }
 
-function openProxiedRequest(proxyUrl: URL, targetUrl: URL, method: string, headers: Headers) {
-  const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
-  outgoingHeaders['accept-encoding'] ??= 'identity'
-  outgoingHeaders['user-agent'] ??= DEFAULT_USER_AGENT
-  if (targetUrl.protocol === 'https:') {
-    // Proxy credentials belong only on the CONNECT handshake, never inside the tunneled request.
-    delete outgoingHeaders['proxy-authorization']
-    const agent = new HttpConnectProxyAgent(proxyUrl, targetUrl)
-    const port = targetUrl.port ? Number(targetUrl.port) : 443
-    return {
-      req: httpsRequest(targetUrl, { agent, port, method, headers: outgoingHeaders }),
-      agent
+function buildWebResponse(
+  response: IncomingMessage,
+  method: string,
+  req: ClientRequest,
+  cleanup: () => void,
+  onStream: (stream: Readable) => void
+): Response {
+  const status = response.statusCode ?? 0
+  const responseHeaders = new Headers()
+  for (let i = 0; i < response.rawHeaders.length; i += 2) {
+    responseHeaders.append(response.rawHeaders[i]!, response.rawHeaders[i + 1]!)
+  }
+  const bodyless = NULL_BODY_STATUSES.has(status) || method === 'HEAD'
+  let webBody: ReadableStream<Uint8Array> | null = null
+  if (!bodyless) {
+    const { stream, decoded } = wrapDecodedStream(response, response.headers['content-encoding'])
+    onStream(stream)
+    if (decoded) {
+      responseHeaders.delete('content-encoding')
+      responseHeaders.delete('content-length')
     }
+    webBody = toManagedWebBody(stream, response, req, cleanup)
   }
-  const proxyHost = unbracketHost(proxyUrl.hostname)
-  const proxyPort = proxyUrl.port
-    ? Number(proxyUrl.port)
-    : proxyUrl.protocol === 'https:'
-      ? 443
-      : 80
-  const absoluteTarget = new URL(targetUrl.href)
-  absoluteTarget.hash = ''
-  outgoingHeaders.host ??= targetUrl.host
-  const proxyAuth = buildProxyAuthorizationHeader(proxyUrl)
-  if (proxyAuth) {
-    outgoingHeaders['proxy-authorization'] = proxyAuth
-  } else {
-    delete outgoingHeaders['proxy-authorization']
+  const webResponse = new Response(webBody, {
+    headers: responseHeaders,
+    status,
+    statusText: response.statusMessage
+  })
+  if (bodyless) {
+    response.once('end', cleanup)
+    response.once('close', cleanup)
+    response.once('error', cleanup)
+    response.resume()
   }
-  // agent: false prevents recursive proxying under NODE_USE_ENV_PROXY=1.
-  const opts = {
-    host: proxyHost,
-    port: proxyPort,
-    method,
-    path: absoluteTarget.href,
-    headers: outgoingHeaders,
-    agent: false as const
-  }
-  const req =
-    proxyUrl.protocol === 'https:'
-      ? httpsRequest({ ...opts, servername: isIP(proxyHost) ? '' : proxyHost })
-      : httpRequest(opts)
-  return { req, agent: null }
+  return webResponse
 }
 
 export function sendProxiedHttpRequest(
@@ -174,10 +157,11 @@ export function sendProxiedHttpRequest(
   if (signal?.aborted) {
     return Promise.reject(abortReason(signal))
   }
-  const { req, agent } = openProxiedRequest(proxyUrl, targetUrl, method, headers)
   return new Promise<Response>((resolve, reject) => {
     let settled = false
     let cleaned = false
+    let activeReq: ClientRequest | null = null
+    let activeConnectAbort: AbortController | null = null
     let activeResponse: IncomingMessage | null = null
     let activeStream: Readable | null = null
 
@@ -185,15 +169,15 @@ export function sendProxiedHttpRequest(
       if (!cleaned) {
         cleaned = true
         signal?.removeEventListener('abort', onAbort)
-        agent?.destroy()
       }
     }
     const destroyActive = (error?: Error): void => {
+      activeConnectAbort?.abort(error)
       if (activeStream && activeStream !== activeResponse) {
         activeStream.destroy(error)
       }
       activeResponse?.destroy(error)
-      req.destroy(error)
+      activeReq?.destroy(error)
     }
     const fail = (error: unknown): void => {
       cleanup()
@@ -209,65 +193,92 @@ export function sendProxiedHttpRequest(
     }
 
     signal?.addEventListener('abort', onAbort, { once: true })
-    // Matches undici's default headers/body idle timeout so callers without a signal cannot hang forever.
-    req.setTimeout(DEFAULT_IDLE_TIMEOUT_MS, () => {
-      const error = new Error(`Proxied request timed out after ${DEFAULT_IDLE_TIMEOUT_MS}ms`)
-      destroyActive(error)
-      fail(error)
-    })
-    req.on('error', (error) => {
-      destroyActive(error)
-      fail(error)
-    })
-    req.once('response', (response) => {
-      if (settled) {
-        response.destroy()
-        return
-      }
-      activeResponse = response
-      const status = response.statusCode ?? 0
-      if (rejectRedirect && REDIRECT_STATUSES.has(status)) {
-        destroyActive()
-        fail(new TypeError(`Unexpected redirect (${status})`))
-        return
-      }
+
+    const send = (mayResend: boolean): void => {
+      let attemptAnswered = false
+      let attemptInformed = false
+      let attemptTimedOut = false
+      const connectAbort = new AbortController()
+      let req: ClientRequest
       try {
-        const responseHeaders = new Headers()
-        for (let i = 0; i < response.rawHeaders.length; i += 2) {
-          responseHeaders.append(response.rawHeaders[i]!, response.rawHeaders[i + 1]!)
+        req = openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal)
+      } catch (error) {
+        destroyActive()
+        fail(error)
+        return
+      }
+      activeReq = req
+      activeConnectAbort = connectAbort
+
+      // 1xx responses mean the server received the call; a reset after that cannot safely be resent.
+      req.on('information', () => {
+        attemptInformed = true
+      })
+      // Matches undici's default headers/body idle timeout so callers without a signal cannot hang forever.
+      req.setTimeout(DEFAULT_IDLE_TIMEOUT_MS, () => {
+        if (cleaned || req !== activeReq) {
+          return
         }
-        const bodyless = NULL_BODY_STATUSES.has(status) || method === 'HEAD'
-        let webBody: ReadableStream<Uint8Array> | null = null
-        if (!bodyless) {
-          const { stream, decoded } = wrapDecodedStream(
-            response,
-            response.headers['content-encoding']
-          )
-          activeStream = stream
-          if (decoded) {
-            responseHeaders.delete('content-encoding')
-            responseHeaders.delete('content-length')
-          }
-          webBody = toManagedWebBody(stream, response, req, cleanup)
+        attemptTimedOut = true
+        const error = new Error(`Proxied request timed out after ${DEFAULT_IDLE_TIMEOUT_MS}ms`)
+        destroyActive(error)
+        fail(error)
+      })
+      req.on('error', (error) => {
+        if (req !== activeReq) {
+          return
         }
-        const webResponse = new Response(webBody, {
-          headers: responseHeaders,
-          status,
-          statusText: response.statusMessage
-        })
-        if (bodyless) {
-          response.once('end', cleanup)
-          response.once('close', cleanup)
-          response.once('error', cleanup)
-          response.resume()
+        // Retry idempotent methods once on a fresh socket when an idle keep-alive socket drops before headers.
+        if (
+          mayResend &&
+          !settled &&
+          !attemptAnswered &&
+          !attemptInformed &&
+          !attemptTimedOut &&
+          !signal?.aborted &&
+          req.reusedSocket &&
+          IDEMPOTENT_METHODS.has(method) &&
+          isStaleSocketError(error)
+        ) {
+          dropIdleProxySockets(proxyUrl, targetUrl)
+          send(false)
+          return
         }
-        settled = true
-        resolve(webResponse)
+        destroyActive(error)
+        fail(error)
+      })
+      req.once('response', (response) => {
+        if (settled || req !== activeReq) {
+          response.destroy()
+          return
+        }
+        attemptAnswered = true
+        activeResponse = response
+        const status = response.statusCode ?? 0
+        if (rejectRedirect && REDIRECT_STATUSES.has(status)) {
+          destroyActive()
+          fail(new TypeError(`Unexpected redirect (${status})`))
+          return
+        }
+        try {
+          const webResponse = buildWebResponse(response, method, req, cleanup, (stream) => {
+            activeStream = stream
+          })
+          settled = true
+          resolve(webResponse)
+        } catch (error) {
+          destroyActive()
+          fail(error)
+        }
+      })
+      try {
+        req.end(body)
       } catch (error) {
         destroyActive()
         fail(error)
       }
-    })
-    req.end(body)
+    }
+
+    send(true)
   })
 }

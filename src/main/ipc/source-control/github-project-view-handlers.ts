@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { runAsDefaultWslCliUserAct } from '../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import type {
@@ -49,7 +48,7 @@ function wakeOnClick<T>(args: WakeWslDistroArg | undefined, act: () => Promise<T
   return args?.wakeWslDistro === true ? runAsDefaultWslCliUserAct(act) : act()
 }
 
-export function registerGitHubProjectViewHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerGitHubProjectViewHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('gh:listAccessibleProjects', (_event, args?: ListAccessibleProjectsArgs) =>
     wakeOnClick(args, () => listAccessibleProjects(args))
   )

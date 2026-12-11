@@ -2,15 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const dispatchWorkspaceTabCommand = vi.hoisted(() => vi.fn())
-const dispatchFloatingWorkspaceGuestClose = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/workspace/tabs/workspace-tab-commands', () => ({ dispatchWorkspaceTabCommand }))
-vi.mock('@/components/floating-terminal/workspace/floating-workspace-terminal-actions', () => ({
-  resolveFloatingWorkspaceBrowserWorkspaceId: () => 'floating-browser-workspace'
-}))
-vi.mock('@/components/floating-terminal/workspace/floating-workspace-guest-bridge', () => ({
-  dispatchFloatingWorkspaceGuestClose,
-  dispatchFloatingWorkspaceGuestSelectIndex: vi.fn()
-}))
 
 import { registerTabLifecycleIpcBridge } from './tab-lifecycle-ipc-bridge'
 
@@ -52,26 +44,22 @@ describe('tab commands main forwards from a focused browser page', () => {
     listeners.clear()
     document.body.replaceChildren()
     dispatchWorkspaceTabCommand.mockClear()
-    dispatchFloatingWorkspaceGuestClose.mockClear()
     vi.unstubAllGlobals()
   })
 
   function emitTabCommands(): void {
     emit('onCloseActiveTab', { sourceId: 'page-1' })
-    emit('onCloseFloatingItem', { sourceId: 'page-1' })
     emit('onSwitchRecentTab')
   }
 
   it('run without a modal', () => {
     emitTabCommands()
     expect(dispatchWorkspaceTabCommand).toHaveBeenCalledTimes(2)
-    expect(dispatchFloatingWorkspaceGuestClose).toHaveBeenCalledTimes(1)
   })
 
   it('leave the tabs behind a modal alone', () => {
     openModal()
     emitTabCommands()
     expect(dispatchWorkspaceTabCommand).not.toHaveBeenCalled()
-    expect(dispatchFloatingWorkspaceGuestClose).not.toHaveBeenCalled()
   })
 })

@@ -51,6 +51,9 @@ export class AcpToolBackgroundHandoff {
   private readonly active = new Map<string, ActiveBackgroundedCall>()
   // Kept after settlement: the row is still Orca's inference, and settled verdicts latch.
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
+  /** Maps external background ids (e.g. OpenCode shellID) to handed-off call ids; active never evict. */
+  private readonly aliases = new Map<string, string>()
+  private readonly settledAliases = new BoundedMap<string, string>({ maxEntries: 128 })
 
   /** Close a running call as launched and record its matching background task. */
   handoff(
@@ -75,6 +78,12 @@ export class AcpToolBackgroundHandoff {
       fallbackKind,
       ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
     }
+    const event: ProviderTimelineEvent = {
+      type: 'item.close',
+      item: `tool:${callId}`,
+      body: { ...body, input, state: 'completed' },
+      join: { ...join, scopeItems: [`tool:${callId}`] }
+    }
     if (options?.unverifiable === true) {
       const now = options.at ?? Date.now()
       this.pruneExpiredUnverified(now)
@@ -91,15 +100,7 @@ export class AcpToolBackgroundHandoff {
         liveInTurn: false,
         holdUntil: now + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
-      return {
-        event: {
-          type: 'item.close',
-          item: `tool:${callId}`,
-          body: { ...body, input, state: 'completed' },
-          join: { ...join, scopeItems: [`tool:${callId}`] }
-        },
-        task
-      }
+      return { event, task }
     }
     const liveInTurn = options?.liveInTurn === true
     this.active.set(callId, {
@@ -108,28 +109,17 @@ export class AcpToolBackgroundHandoff {
         ? { turn: options.turn, liveInTurn: true }
         : { liveInTurn: false })
     })
-    return {
-      event: {
-        type: 'item.close',
-        item: `tool:${callId}`,
-        body: { ...body, input, state: 'completed' },
-        join: { ...join, scopeItems: [`tool:${callId}`] }
-      },
-      task: {
-        ...baseTask,
-        state: 'working'
-      }
-    }
+    return { event, task: { ...baseTask, state: 'working' } }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restate(task: { taskId: string; parentToolUseId?: string }): void {
+  restate(task: { taskId: string; parentToolUseId?: string }, liveInTurn = false): void {
     if (
       task.parentToolUseId === task.taskId &&
       !this.active.has(task.taskId) &&
       !this.settled.has(task.taskId)
     ) {
-      this.active.set(task.taskId, { state: 'running', liveInTurn: false })
+      this.active.set(task.taskId, { state: 'running', liveInTurn })
     }
   }
 
@@ -142,6 +132,21 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
+  private retireAliases(taskId: string): void {
+    for (const [ext, target] of this.aliases) {
+      if (target === taskId) {
+        this.aliases.delete(ext)
+        this.settledAliases.set(ext, target)
+      }
+    }
+  }
+
+  private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
+    this.active.delete(taskId)
+    this.retireAliases(taskId)
+    this.settled.set(taskId, { state: 'settled', update, liveInTurn })
+  }
+
   private pruneExpiredUnverified(now: number): boolean {
     let found = false
     for (const [taskId, entry] of this.active) {
@@ -151,14 +156,7 @@ export class AcpToolBackgroundHandoff {
       if (now < entry.holdUntil) {
         found = true
       } else {
-        // Demote expired holds to bounded settled history so active never grows unboundedly
-        // while late terminal updates can still revise the task row.
-        this.active.delete(taskId)
-        this.settled.set(taskId, {
-          state: 'settled',
-          update: entry.update,
-          liveInTurn: entry.liveInTurn
-        })
+        this.settleTask(taskId, entry.update, entry.liveInTurn)
       }
     }
     return found
@@ -168,13 +166,25 @@ export class AcpToolBackgroundHandoff {
   releaseUnverifiableHold(taskId: string): void {
     const entry = this.active.get(taskId)
     if (entry?.state === 'unverifiable') {
-      this.active.delete(taskId)
-      this.settled.set(taskId, {
-        state: 'settled',
-        update: entry.update,
-        liveInTurn: entry.liveInTurn
-      })
+      this.settleTask(taskId, entry.update, entry.liveInTurn)
     }
+  }
+
+  alias = (externalId: string): string | undefined =>
+    this.aliases.get(externalId) ?? this.settledAliases.peek(externalId)
+
+  /** Record external settlement (e.g. reactive wake or shell receipt) so late call frames stay consistent. */
+  settleExternal(update: AcpBackgroundTaskUpdate): void {
+    const latched = this.settled.get(update.taskId)
+    const active = this.active.get(update.taskId)
+    if (
+      (!active && !latched) ||
+      (latched && latched.update.state !== 'unverifiable') ||
+      (update.state === 'unverifiable' && active?.state === 'unverifiable')
+    ) {
+      return
+    }
+    this.settleTask(update.taskId, update, false)
   }
 
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work so they never pin an idle session busy. */
@@ -188,7 +198,8 @@ export class AcpToolBackgroundHandoff {
     raw: ToolCallUpdate,
     dialect: AcpDialect,
     at: number,
-    readOutput: (update: ToolCallUpdate) => string | undefined
+    readOutput: (update: ToolCallUpdate) => string | undefined,
+    isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
     const latched = this.settled.get(raw.toolCallId)
     if (latched && latched.update.state !== 'unverifiable') {
@@ -199,7 +210,24 @@ export class AcpToolBackgroundHandoff {
       return undefined
     }
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
-    if (normalized.status !== 'completed' && normalized.status !== 'failed') {
+    const rawRunningId = dialect.toolReceiptRunning?.(normalized)
+    const aliasedTo = rawRunningId ? this.alias(rawRunningId) : undefined
+    const runningId =
+      rawRunningId &&
+      (aliasedTo === undefined || aliasedTo === normalized.toolCallId) &&
+      !(rawRunningId !== normalized.toolCallId && isKnownTask?.(rawRunningId))
+        ? rawRunningId
+        : false
+    if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
+      if (latched && runningId) {
+        return latched.update
+      }
+      if (runningId) {
+        this.aliases.set(runningId, normalized.toolCallId)
+        if (held?.state === 'running' && !held.liveInTurn) {
+          this.active.set(normalized.toolCallId, { ...held, liveInTurn: true })
+        }
+      }
       if (held?.state === 'unverifiable') {
         held.holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
         return held.update
@@ -216,7 +244,11 @@ export class AcpToolBackgroundHandoff {
         })
         return latched.update
       }
-      return { taskId: normalized.toolCallId, state: 'working' }
+      return {
+        taskId: normalized.toolCallId,
+        state: 'working',
+        ...(runningId ? { wakePinned: true as const } : {})
+      }
     }
     const exitCode = rawExitCodeSchema.safeParse(normalized.rawOutput).data?.exitCode
     const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
@@ -228,9 +260,7 @@ export class AcpToolBackgroundHandoff {
       ...(report ? (failed ? { error: report } : { summary: report }) : {})
     }
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
-    const liveInTurn = held?.state === 'running' && held.liveInTurn
-    this.active.delete(normalized.toolCallId)
-    this.settled.set(normalized.toolCallId, { state: 'settled', update: settled, liveInTurn })
+    this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
     return settled
   }
 
@@ -263,8 +293,7 @@ export class AcpToolBackgroundHandoff {
           holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
         })
       } else {
-        this.active.delete(taskId)
-        this.settled.set(taskId, { state: 'settled', update, liveInTurn: true })
+        this.settleTask(taskId, update, true)
       }
       updates.push(update)
     }
@@ -298,6 +327,8 @@ export class AcpToolBackgroundHandoff {
   clear(): void {
     this.active.clear()
     this.settled.clear()
+    this.aliases.clear()
+    this.settledAliases.clear()
   }
 }
 

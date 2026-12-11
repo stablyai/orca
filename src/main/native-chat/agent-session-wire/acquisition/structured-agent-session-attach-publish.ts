@@ -118,7 +118,7 @@ export async function publishAttachedChild(
     )
   }
   if (input.fenceBefore !== null && fence !== input.fenceBefore) {
-    context.subscribers.snapshot(sessionId, attached.journal, fence)
+    context.subscribers.rebaseFence(sessionId, attached.journal, fence)
   } else {
     context.subscribers.publish(sessionId, attached.journal)
   }
