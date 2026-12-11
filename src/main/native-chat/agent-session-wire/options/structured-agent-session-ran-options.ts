@@ -34,6 +34,7 @@ const childRuns = new WeakMap<
     owed?: StructuredAgentSessionHandedOptions
     permission?: string | null
     fallbackModel?: string
+    reportedModel?: string
   }
 >()
 
@@ -47,6 +48,13 @@ export function structuredAgentSessionRuntimeFallbackModel(
   child: StructuredAgentSessionProviderChild
 ): string | undefined {
   return child.phase === 'ready' ? childRuns.get(child)?.fallbackModel : undefined
+}
+
+/** The model the ready child reports now; display-only, never saved intent or send authority. */
+export function structuredAgentSessionRuntimeReportedModel(
+  child: StructuredAgentSessionProviderChild
+): string | undefined {
+  return child.phase === 'ready' ? childRuns.get(child)?.reportedModel : undefined
 }
 
 /** The current child's startup report or applied evidence; never saved intent or send authority. */
@@ -63,6 +71,9 @@ export function noteStructuredAgentSessionRuntimeOptions(
   initial = false
 ): void {
   const previous = childRuns.get(child)
+  if (reported.model && reported.model !== 'default') {
+    childRuns.set(child, { ...previous, reportedModel: reported.model })
+  }
   if ('fallbackModel' in reported) {
     childRuns.set(child, { ...previous, fallbackModel: reported.fallbackModel })
   }

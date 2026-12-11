@@ -237,7 +237,7 @@ export type AgentSessionStatusSummary = {
   latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
-  /** Legacy host execution report; clients use the saved model for option invalidation. */
+  /** Model the running child reports when no saved selection exists; display-only, never a saved pick. */
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
