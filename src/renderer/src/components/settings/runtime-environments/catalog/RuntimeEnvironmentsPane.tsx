@@ -119,6 +119,18 @@ export function RuntimeEnvironmentsPane({
   useEffect(() => {
     void refreshRemoteServerUpdates()
   }, [environmentIdsKey, refreshRemoteServerUpdates])
+  // A managed update leaves the server's update entry describing the old build. Its re-check waits
+  // out a running check or update, which would otherwise drop it.
+  const [updateCheckOwed, setUpdateCheckOwed] = useState(false)
+  const updatesBusy = useAppStore(
+    (state) => state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning
+  )
+  useEffect(() => {
+    if (updateCheckOwed && !updatesBusy) {
+      setUpdateCheckOwed(false)
+      void refreshRemoteServerUpdates()
+    }
+  }, [updateCheckOwed, updatesBusy, refreshRemoteServerUpdates])
   useEffect(() => {
     if (
       !addServerIntentSignal ||
@@ -228,7 +240,10 @@ export function RuntimeEnvironmentsPane({
           }
           onRecheck={() => void loadEnvironments()}
           rechecking={isLoading}
-          onChanged={reloadAll}
+          onChanged={() => {
+            reloadAll()
+            setUpdateCheckOwed(true)
+          }}
         />
         <RuntimeDefaultHostFallback
           allowLocalRuntime={allowLocalRuntime}
