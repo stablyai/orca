@@ -14,6 +14,7 @@ import { formatTimeAgo, ProviderIcon } from './provider-usage-panel'
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageDetailsViewPicker, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
+import { UsageEmptyChart } from './UsageTrendChart'
 import type { UsageDetailsAgentSection } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -69,15 +70,24 @@ function AgentRingsRow({
       <div className="flex flex-wrap justify-center gap-x-6 gap-y-2.5 pb-2 pt-2.5">
         <Tooltip>
           <TooltipTrigger asChild>
-            <div className="flex cursor-default flex-col items-center gap-1.5">
-              <PooledUsageRing
-                pool={null}
-                display={display}
-                size={120}
-                failed={failed}
-                pulse={loading}
-                ariaLabel={`${section.name}: ${tip}`}
-              />
+            <div
+              className={cn(
+                'flex cursor-default flex-col items-center gap-1.5',
+                view !== 'ring' && 'w-full'
+              )}
+            >
+              {view === 'ring' ? (
+                <PooledUsageRing
+                  pool={null}
+                  display={display}
+                  size={120}
+                  failed={failed}
+                  pulse={loading}
+                  ariaLabel={`${section.name}: ${tip}`}
+                />
+              ) : (
+                <UsageEmptyChart wide pulse={loading} ariaLabel={`${section.name}: ${tip}`} />
+              )}
               <span className="flex flex-col gap-0.5 whitespace-nowrap text-xs text-muted-foreground">
                 {loading ? (
                   <span className="inline-block h-[9px] w-[92px] animate-pulse rounded bg-foreground/10 motion-reduce:animate-none" />
