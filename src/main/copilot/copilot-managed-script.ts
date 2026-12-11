@@ -40,7 +40,8 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '#!/bin/sh',
     "printf '{}\\n'",
     ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('copilot'),
+    // Native payloads carry no event name, so replay needs it recorded out of band.
+    ...buildPosixHookSpoolLines('copilot', 'ORCA_COPILOT_HOOK_EVENT'),
     // Answer Copilot before endpoint refresh, stdin parsing or posting can fail.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',

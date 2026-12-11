@@ -49,6 +49,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     edit: ['path', 'file_path'],
     view: ['path', 'file_path'],
     grep: ['pattern'],
+    rg: ['pattern'],
+    str_replace_editor: ['path', 'file_path'],
     web_search: ['query'],
     fetch_content: ['url'],
     terminal: ['command'],

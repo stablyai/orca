@@ -4,22 +4,21 @@ import type { HookDefinition } from '../agent-hooks/installation/configuration/h
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 
-// VS Code-compatible PascalCase names reuse the hook server's event normalization.
+// Native Copilot names avoid the deprecated Local hook compatibility path.
 export const COPILOT_EVENTS = [
-  'SessionStart',
-  'SessionEnd',
-  'UserPromptSubmit',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  // This event is documented only in camelCase; the wrapper supplies its name for normalization.
+  'sessionStart',
+  'sessionEnd',
+  'userPromptSubmitted',
+  'preToolUse',
+  'postToolUse',
+  'postToolUseFailure',
   'subagentStart',
-  'SubagentStop',
-  'PreCompact',
-  'Stop',
-  'ErrorOccurred',
-  'PermissionRequest',
-  'Notification'
+  'subagentStop',
+  'preCompact',
+  'agentStop',
+  'errorOccurred',
+  'permissionRequest',
+  'notification'
 ] as const
 
 // The script answers {} before any guard, so the skipped-script path answers the same.

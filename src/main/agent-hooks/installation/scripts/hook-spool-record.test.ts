@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { runProcess } from '@orca/process-host'
 
 import { buildPosixHookSpoolLines } from './hook-stdin-contract'
+import { getManagedScript } from '../../../copilot/copilot-managed-script'
 import { readSpoolFile } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
 
 describe('POSIX hook spool record', () => {
@@ -50,6 +51,41 @@ describe('POSIX hook spool record', () => {
           source: 'claude',
           payload: { hook_event_name: 'Stop', msg: 'a\nb' }
         })
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps the out-of-band event name and skips native tool events',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'orca-spool-event-'))
+      try {
+        const endpoint = join(dir, 'endpoint.env')
+        await writeFile(endpoint, '')
+        const scriptPath = join(dir, 'hook.sh')
+        await writeFile(scriptPath, getManagedScript('posix'))
+        const run = (event: string) =>
+          runProcess({
+            program: '/bin/sh',
+            args: [scriptPath],
+            env: {
+              PATH: '/usr/bin:/bin',
+              ORCA_PANE_KEY: 'tab1:pane',
+              ORCA_WORKTREE_ID: 'w',
+              ORCA_AGENT_HOOK_ENDPOINT: endpoint,
+              ORCA_COPILOT_HOOK_EVENT: event
+            },
+            input: '{"sessionId":"s"}\n',
+            timeoutMs: 5000
+          })
+        await run('preToolUse')
+        await run('sessionEnd')
+        const [file] = await readdir(join(dir, 'spool'))
+        const { records } = readSpoolFile(join(dir, 'spool', file))
+        expect(records).toHaveLength(1)
+        expect(records[0]).toMatchObject({ source: 'copilot', hookEventName: 'sessionEnd' })
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
