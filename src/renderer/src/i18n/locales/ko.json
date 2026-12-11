@@ -289,6 +289,10 @@
       "uiZoom": {
         "zoomOut": "축소",
         "zoomIn": "확대"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR 중심",
+        "minimal": "미니멀"
       }
     },
     "browser": {
@@ -7276,7 +7280,8 @@
           "optionsActiveFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
           "optionsActiveFilters_other": "워크스페이스 옵션(필터 {{count}}개 활성)",
           "optionsFilterCount_one": "워크스페이스 옵션 (필터 {{count}}개)",
-          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)"
+          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)",
+          "clearProjectFilter": "프로젝트 필터 해제"
         },
         "SshTargetRow": {
           "4677394048": "연결 중…",
@@ -24821,10 +24826,38 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
+      "classicTitle": "미니멀 카드 사용해 보기",
+      "v1Title": "미니멀 카드 소개",
+      "minimalTitle": "카드에 표시할 항목 선택",
       "dismiss": "나중에",
+      "classicBody": "사이드바에서 미리 보고, 클래식과 비교하거나 카드에 표시할 항목을 고를 수 있습니다.",
+      "v1Body": "PR 중심 카드보다 단순한 스타일입니다. 사이드바에서 미리 보고 스타일이나 표시 항목을 고를 수 있습니다.",
+      "minimalBodyGit": "워크스페이스 카드에 표시할 에이전트 상태, PR, 브랜치 이름 등의 항목을 고를 수 있습니다.",
+      "minimalBodyFolder": "워크스페이스 카드에 표시할 에이전트 상태, 폴더 경로, 포트, 메모 등의 항목을 고를 수 있습니다.",
+      "minimalBodyMixed": "워크스페이스 카드에 표시할 에이전트 상태, PR, 경로 등의 항목을 고를 수 있습니다.",
+      "showOnCards": "카드 표시 항목",
+      "elements": {
+        "agents": "에이전트 상태",
+        "pr": "PR / MR",
+        "branch": "브랜치",
+        "folderPath": "폴더 경로",
+        "branchOrPath": "브랜치 / 경로",
+        "issues": "이슈",
+        "ports": "포트",
+        "notes": "메모"
+      },
       "switchLabel": "카드 스타일",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
+      "keepMinimal": "미니멀 유지",
+      "keepClassic": "클래식 유지",
+      "keepPrFocused": "PR 중심 유지",
+      "gotIt": "확인",
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 미니멀 카드를 사용해 볼 수 있습니다.",
+      "minimalLaterToast": "워크스페이스 옵션 › 카드 표시에서 언제든지 표시 항목을 바꿀 수 있습니다.",
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
+      "keptTitleMinimal": "미니멀 카드가 적용되었습니다",
+      "keptTitleDisplay": "언제든지 카드 표시 항목 변경 가능",
+      "keptBodyWithStyle": "여기에서 언제든지 카드 스타일이나 카드 표시 항목을 바꿀 수 있습니다.",
+      "keptBodyDisplayOnly": "이 메뉴의 카드 표시에서 표시 항목을 고를 수 있습니다."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",
