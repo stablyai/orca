@@ -177,14 +177,23 @@ function makeConnectionPage<TNode>(
   initial: RawConnection<TNode>,
   loadNext: (after: string) => Promise<RawConnection<TNode>>
 ): LinearConnectionPage<TNode> {
+  const seenCursors = new Set<string>()
   const page: LinearConnectionPage<TNode> = {
     nodes: [...initial.nodes],
     pageInfo: { ...initial.pageInfo },
     async fetchNext() {
-      if (!page.pageInfo.hasNextPage || !page.pageInfo.endCursor) {
+      if (!page.pageInfo.hasNextPage) {
         return page
       }
-      const next = await loadNext(page.pageInfo.endCursor)
+      const cursor = page.pageInfo.endCursor
+      // Why: readers page until this advances; a missing or repeated cursor would spin them.
+      if (!cursor || seenCursors.has(cursor)) {
+        throw new LinearError(
+          'Linear reported another page but did not advance its cursor, so the read cannot be completed.'
+        )
+      }
+      seenCursors.add(cursor)
+      const next = await loadNext(cursor)
       page.nodes.push(...next.nodes)
       page.pageInfo = { ...next.pageInfo }
       return page
