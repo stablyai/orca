@@ -24634,7 +24634,7 @@
         "protection": {
           "title": "保護",
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
-          "keepIgnoredFilesDescription": "通常のワークスペースに適用され、ボットのワークスペースには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
+          "keepIgnoredFilesDescription": "「完了したボットのワークスペースを削除」ルールには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
           "alwaysKeptLabel": "常に保持",
           "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。"
         },
