@@ -1,4 +1,8 @@
 import {
+  isChatAttachmentStorePath,
+  nativeChatAttachmentSpans
+} from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
@@ -179,6 +183,22 @@ function isExportItem(item: AgentJournalRenderItem): boolean {
   )
 }
 
+/** Replace attachment cards without changing literal prose, source references or code. */
+function exportMessageText(text: string): string {
+  const spans = nativeChatAttachmentSpans(text, isChatAttachmentStorePath)
+  if (!spans.length) {
+    return text
+  }
+  const parts: string[] = []
+  let cursor = 0
+  for (const span of spans) {
+    parts.push(text.slice(cursor, span.start), '[File attachment; bytes not exported]')
+    cursor = span.end
+  }
+  parts.push(text.slice(cursor))
+  return parts.join('')
+}
+
 function exportEntry(item: AgentJournalRenderItem): ChatExportEntry | null {
   if (!isRootAgentJournalItem(item)) {
     return null
@@ -196,7 +216,7 @@ function exportEntry(item: AgentJournalRenderItem): ChatExportEntry | null {
   }
   const blocks: ChatExportBlock[] = body.blocks.flatMap((block): ChatExportBlock[] => {
     if (block.type === 'text') {
-      return [{ kind: 'text', text: block.text }]
+      return [{ kind: 'text', text: exportMessageText(block.text) }]
     }
     if (block.type === 'tool-call') {
       return [{ kind: 'tool', name: block.name }]

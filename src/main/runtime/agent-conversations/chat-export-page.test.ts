@@ -111,9 +111,25 @@ it('exports every retained message in order and refuses a changed snapshot witho
       role: 'user',
       blocks: [{ type: 'image-ref', path: '/fixture/never-read.png' }]
     })
+    const posixAttachment =
+      '/fixture/agent-session-attachments/12345678-1234-1234-1234-123456789abc/notes.txt'
+    const windowsAttachment = String.raw`C:\Users\owner\Orca\agent-session-attachments\12345678-1234-1234-1234-123456789abc\draft notes.txt`
+    const uncAttachment = String.raw`\\server\share\agent-session-attachments\12345678-1234-1234-1234-123456789abc\report.txt`
+    const literalReferences =
+      'Keep @/project/file.ts and `@/fixture/agent-session-attachments/12345678-1234-1234-1234-123456789abc/example.txt`.\n```text\n@/project/example.ts\n```'
+    append({
+      kind: 'message',
+      role: 'user',
+      blocks: [
+        {
+          type: 'text',
+          text: `Before @${posixAttachment}\nBetween @"${windowsAttachment}"\nAfter @'${uncAttachment}'\n${literalReferences}`
+        }
+      ]
+    })
     const destination = join(directory, 'chat.md')
     const result = await writeChatExport(readPage, target.sessionId, destination)
-    expect(result.entries).toBe(232)
+    expect(result.entries).toBe(233)
     const markdown = await readFile(destination, 'utf8')
     let previous = -1
     for (let index = 0; index < 230; index++) {
@@ -127,6 +143,14 @@ it('exports every retained message in order and refuses a changed snapshot witho
     expect(markdown).toContain('[Image attachment; bytes not exported]')
     expect(markdown).not.toContain('DO-NOT-EXPORT-')
     expect(markdown).not.toContain('/fixture/never-read.png')
+    expect(
+      markdown.includes(
+        `Before [File attachment; bytes not exported]\nBetween [File attachment; bytes not exported]\nAfter [File attachment; bytes not exported]\n${literalReferences}`
+      )
+    ).toBe(true)
+    for (const attachment of [posixAttachment, windowsAttachment, uncAttachment]) {
+      expect(markdown.includes(attachment)).toBe(false)
+    }
     if (process.platform !== 'win32') {
       expect((await stat(destination)).mode & 0o777).toBe(0o600)
     }
