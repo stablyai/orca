@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect } from 'react'
 import type React from 'react'
 import { elementScroll, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -30,23 +30,35 @@ export function useCombinedDiffVirtualizer({
   sections: DiffSection[]
   sideBySide: boolean
 }): Virtualizer<HTMLDivElement, Element> {
-  const estimateSize = (index: number): number => {
-    const section = sections[index]
-    return section ? getDiffSectionRowEstimatedHeight(section, sectionHeights[index]) : 88
-  }
-  const virtualizer = useVirtualizer({
-    count: sections.length,
-    getScrollElement: () => scrollContainerRef.current,
-    estimateSize,
-    // Retain visible heights while hidden rows measure zero so anchors survive reopening.
-    measureElement: measureVirtualRowRetainingHiddenSize,
-    // Offscreen Monaco sections render their full height; bound that work by pixels, too.
-    rangeExtractor: (range) =>
+  const estimateSize = useCallback(
+    (index: number): number => {
+      const section = sections[index]
+      return section ? getDiffSectionRowEstimatedHeight(section, sectionHeights[index]) : 88
+    },
+    [sectionHeights, sections]
+  )
+  const getScrollElement = useCallback(() => scrollContainerRef.current, [scrollContainerRef])
+  const rangeExtractor = useCallback(
+    (range: Parameters<typeof getCombinedDiffRenderRange>[0]) =>
       getCombinedDiffRenderRange(
         range,
         estimateSize,
         scrollContainerRef.current?.clientHeight ?? 0
       ),
+    [estimateSize, scrollContainerRef]
+  )
+  const getItemKey = useCallback(
+    (index: number) => rowKeys[index] ?? `${index}:${generation}`,
+    [generation, rowKeys]
+  )
+  const virtualizer = useVirtualizer({
+    count: sections.length,
+    getScrollElement,
+    estimateSize,
+    // Retain visible heights while hidden rows measure zero so anchors survive reopening.
+    measureElement: measureVirtualRowRetainingHiddenSize,
+    // Offscreen Monaco sections render their full height; bound that work by pixels, too.
+    rangeExtractor,
     overscan: COMBINED_DIFF_OVERSCAN,
     initialOffset: () => scrollOffsetRef.current,
     // Mark virtualizer scrolls so their events cannot be mistaken for user intent.
@@ -59,7 +71,7 @@ export function useCombinedDiffVirtualizer({
       elementScroll(offset, options, instance)
     },
     // Prebuild keys per section change because TanStack requests every key on each measurement pass.
-    getItemKey: (index) => rowKeys[index] ?? `${index}:${generation}`
+    getItemKey
   })
 
   // Publish onscreen indices after commit so retry can read them without making render impure or depending on the virtualizer.
