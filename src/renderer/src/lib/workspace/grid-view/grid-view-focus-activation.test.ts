@@ -60,3 +60,16 @@ it('only a press or Tab authorises focus into another cell; typing does not', ()
   expect(isCellNavigationInput({ type: 'keydown', isTrusted: true, key: 'a' })).toBe(false)
   expect(isCellNavigationInput({ type: 'keydown', isTrusted: false, key: 'Tab' })).toBe(false)
 })
+
+it('a press in one cell does not let another cell’s late focus take over; Tab still may', () => {
+  // A press in cell a (already active), then b's pending editor focus arrives within the second.
+  noteGridUserInput(5000, { cell: 'a' })
+  expect(activateGridCellFromFocus('b', 5300)).toBe(false)
+  expect(activated).toEqual([])
+  // A press in b itself, or Tab, is a move into b.
+  noteGridUserInput(5000, { cell: 'b' })
+  expect(activateGridCellFromFocus('b', 5300)).toBe(true)
+  noteGridUserInput(6000)
+  expect(activateGridCellFromFocus('b', 6300)).toBe(true)
+  expect(activated).toEqual(['b', 'b'])
+})
