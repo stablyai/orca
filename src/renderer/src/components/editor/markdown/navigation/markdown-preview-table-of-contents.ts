@@ -9,36 +9,9 @@ import {
 import {
   appendTocItem,
   isMarkdownTocLevel,
-  markdownAstNodeToText,
-  normalizeMarkdownTocTitle,
-  type MarkdownAstNode,
+  markdownOutlineHeadingTitles,
   type MarkdownTocItem
 } from './markdown-table-of-contents'
-
-const MATH_FENCE = /\$+/y
-
-// Why: titles show math as typed, as the rich outline shows it.
-function mathAsTyped(node: MarkdownAstNode, markdown: string): string | undefined {
-  MATH_FENCE.lastIndex = node.position?.start.offset ?? -1
-  const fence = node.type === 'inlineMath' ? MATH_FENCE.exec(markdown)?.[0] : undefined
-  return fence ? `${fence}${node.value ?? ''}${fence}` : undefined
-}
-
-/** Rich-outline titles of the Markdown headings, by source offset. */
-function headingTitles(node: MarkdownAstNode, markdown: string, titles: Map<number, string>): void {
-  const offset = node.position?.start.offset
-  if (node.type === 'heading' && offset !== undefined) {
-    titles.set(
-      offset,
-      normalizeMarkdownTocTitle(
-        markdownAstNodeToText(node, (child) => mathAsTyped(child, markdown))
-      )
-    )
-  }
-  for (const child of node.children ?? []) {
-    headingTitles(child, markdown, titles)
-  }
-}
 
 /**
  * The preview's outline. Ids are the ones rehype-slug gave the rendered headings, so footnote
@@ -51,8 +24,8 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
   if (!isMarkdownRoot(transformed)) {
     return []
   }
-  const titles = new Map<number, string>()
-  headingTitles(transformed, markdown, titles)
+  // Why: titles come from the rich outline's own parse, so they stay exactly as main shows them.
+  const titles = markdownOutlineHeadingTitles(markdown)
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
 

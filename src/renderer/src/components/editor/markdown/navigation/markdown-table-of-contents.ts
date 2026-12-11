@@ -49,22 +49,43 @@ export type MarkdownAstNode = {
 
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
 // line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
-export function markdownAstNodeToText(
-  node: MarkdownAstNode,
-  /** A node's text where a caller renders it differently; undefined keeps the default. */
-  textOf: (node: MarkdownAstNode) => string | undefined = () => undefined
-): string {
-  const text = textOf(node)
-  if (text !== undefined) {
-    return text
-  }
+function markdownAstNodeToText(node: MarkdownAstNode): string {
   if (typeof node.value === 'string') {
     return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map((child) => markdownAstNodeToText(child, textOf)).join('')
+  return (node.children ?? []).map((child) => markdownAstNodeToText(child)).join('')
+}
+
+// Use the parser so TOC headings match rendered setext/GFM/entity behavior.
+function parseMarkdownOutlineTree(markdown: string): MarkdownAstNode {
+  return unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkCjkFriendly)
+    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+    .parse(markdown)
+}
+
+/**
+ * The rich outline's heading titles, keyed by each heading's source offset. The preview outline
+ * uses them so its visible titles are exactly what the rich outline shows.
+ */
+export function markdownOutlineHeadingTitles(markdown: string): Map<number, string> {
+  const titles = new Map<number, string>()
+  const visit = (node: MarkdownAstNode): void => {
+    const offset = node.position?.start.offset
+    if (node.type === 'heading' && offset !== undefined) {
+      titles.set(offset, normalizeMarkdownTocTitle(markdownAstNodeToText(node)))
+    }
+    for (const child of node.children ?? []) {
+      visit(child)
+    }
+  }
+  visit(parseMarkdownOutlineTree(markdown))
+  return titles
 }
 
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
@@ -73,12 +94,7 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
   const stack: MarkdownTocItem[] = [root]
 
   // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
-  const tree = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkCjkFriendly)
-    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
-    .parse(markdown)
+  const tree = parseMarkdownOutlineTree(markdown)
 
   function visit(node: MarkdownAstNode): void {
     if (node.type === 'heading' && typeof node.depth === 'number') {

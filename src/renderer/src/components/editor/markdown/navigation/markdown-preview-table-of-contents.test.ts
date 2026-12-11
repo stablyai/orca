@@ -88,3 +88,12 @@ it('keeps the rich outline titles: math as typed, no footnote numbers', () => {
     buildMarkdownTableOfContents(markdown).map(({ title }) => title)
   )
 })
+
+it('shows a character reference inside math decoded, as the rich outline does', () => {
+  const markdown = '## $a &amp; b$\n\n## Next\n'
+
+  expect(buildMarkdownPreviewTableOfContents(markdown).map(({ title }) => title)).toEqual(
+    buildMarkdownTableOfContents(markdown).map(({ title }) => title)
+  )
+  expect(buildMarkdownPreviewTableOfContents(markdown)[0]?.title).toBe('$a & b$')
+})
