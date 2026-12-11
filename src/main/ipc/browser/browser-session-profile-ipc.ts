@@ -7,6 +7,7 @@ import { registerCookieClearHandlers } from './browser-cookie-clear-ipc'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { ensureBrowserExtensionSupportInitialized } from '../../browser/extensions/browser-extension-support'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
@@ -161,26 +162,27 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   ipc.handle(
     'browser:session:resolvePartition',
-    (event, args: { profileId: string | null }): string | null => {
+    async (event, args: { profileId: string | null }) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return null
       }
+      await Promise.all([
+        browserSessionRegistry.ensureProfileSessionReady(args.profileId ?? 'default'),
+        ensureBrowserExtensionSupportInitialized()
+      ])
       return browserSessionRegistry.resolvePartition(args.profileId)
     }
   )
 
-  ipc.handle(
-    'browser:sitePermissions:list',
-    (event, args: { profileId: string }): BrowserSitePermissionEntry[] => {
-      if (
-        !isTrustedBrowserRenderer(event.sender) ||
-        !browserSessionRegistry.getProfile(args.profileId)
-      ) {
-        return []
-      }
-      return listBrowserSitePermissions(args.profileId)
+  ipc.handle('browser:sitePermissions:list', (event, args: { profileId: string }) => {
+    if (
+      !isTrustedBrowserRenderer(event.sender) ||
+      !browserSessionRegistry.getProfile(args.profileId)
+    ) {
+      return []
     }
-  )
+    return listBrowserSitePermissions(args.profileId)
+  })
 
   ipc.handle(
     'browser:sitePermissions:set',

@@ -1,3 +1,4 @@
+import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
 // Initialize route registries and ownership probes before profile startup.
@@ -22,9 +23,44 @@ import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-w
 let initialized = false
 let profilesRead = false
 
+/** Whether any persisted workspace session has saved browser tabs to restore at startup. */
+export function hasSavedBrowserTabs(store: SavedBrowserTabsSource): boolean {
+  return store
+    .getWorkspaceSessionHostIds()
+    .some((hostId) =>
+      Object.values(store.getWorkspaceSession(hostId).browserTabsByWorktree ?? {}).some(
+        (tabs) => tabs.length > 0
+      )
+    )
+}
+
+export async function initializeDesktopBrowserSubsystems(options: {
+  enabled: boolean
+  store: SavedBrowserTabsSource
+  orcaProfileId: string
+  profileDirectory: string
+  listLocalSshTargetIds: () => string[]
+}): Promise<void> {
+  const { initializeBrowserExtensionSupportIfEnabled } =
+    await import('../extensions/browser-extension-support')
+  const hasSavedTabs = hasSavedBrowserTabs(options.store)
+  await initializeBrowserExtensionSupportIfEnabled({
+    enabled: options.enabled,
+    savedBrowserTabs: options.store,
+    deferWhenIdle: !hasSavedTabs
+  })
+  await initializeBrowserSessionsForApp({
+    orcaProfileId: options.orcaProfileId,
+    profileDirectory: options.profileDirectory,
+    hasSavedBrowserTabs: hasSavedTabs,
+    listLocalSshTargetIds: options.listLocalSshTargetIds
+  })
+}
+
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
     listLocalSshTargetIds?: () => string[]
+    hasSavedBrowserTabs?: boolean
   }
 ): Promise<void> {
   if (initialized) {
@@ -63,7 +99,9 @@ export async function initializeBrowserSessionsForApp(
 
   // Replay cookies before Chromium opens the live DB via session.fromPartition.
   await browserSessionRegistry.applyPendingCookieImport()
-  profilesRead = browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  profilesRead = browserSessionRegistry.initializeBrowserSessionsFromPersistedState({
+    eagerMaterialize: activeProfile?.hasSavedBrowserTabs !== false
+  })
   setBrowserSessionClassifier(
     (candidate) =>
       browserSessionRegistry.profileIdForSession(candidate) !== null ||
@@ -85,7 +123,10 @@ export function browserSessionProfilesReadAtStartup(): boolean {
 
 /** Restored tabs must load through their proxy and signed in. Extensions start with each profile's first page. */
 export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
-  const profiles = browserSessionRegistry.listProfiles()
+  const profiles = browserSessionRegistry.listMaterializedProfiles()
+  if (profiles.length === 0) {
+    return
+  }
   const [{ restoreBrowserSessionCookies }, { awaitBrowserSessionProxies }] = await Promise.all([
     import('../cookies/session-restore/browser-session-cookie-restore'),
     import('./proxy/browser-session-proxy')

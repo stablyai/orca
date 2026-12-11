@@ -26,8 +26,10 @@ import {
 import { registerLazyBrowserSessionProfileHandlers } from './lazy-browser-session-profile-ipc'
 import type { BrowserCertificateProceedResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/browser-webauthn-account-picker'
-import { recordActiveBrowserPage } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-model'
-import { announceRegisteredBrowserExtensionTab } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
+import {
+  ensureBrowserExtensionSupportInitialized,
+  isBrowserExtensionSupportEnabled
+} from '../../browser/extensions/browser-extension-support'
 import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
 import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
@@ -104,7 +106,16 @@ export function registerBrowserHandlers(
       agentBrowserBridgeRef.onProcessSwap(args.browserPageId, args.webContentsId, previousWcId)
     }
     resolveTabRegistrationWaiters(args.browserPageId, args.worktreeId)
-    announceRegisteredBrowserExtensionTab(args.browserPageId, args.webContentsId)
+    if (isBrowserExtensionSupportEnabled()) {
+      void ensureBrowserExtensionSupportInitialized()
+        .then(
+          () => import('../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle')
+        )
+        .then(({ announceRegisteredBrowserExtensionTab }) => {
+          announceRegisteredBrowserExtensionTab(args.browserPageId, args.webContentsId)
+        })
+        .catch(() => {})
+    }
     return true
   }
 
@@ -260,7 +271,13 @@ export function registerBrowserHandlers(
       return false
     }
     // Why before the bridge check: extensions need the active tab even when no agent bridge exists.
-    recordActiveBrowserPage(args.browserPageId)
+    if (isBrowserExtensionSupportEnabled()) {
+      void import('../../browser/extensions/tabs-and-windows/browser-extension-tab-model')
+        .then(({ recordActiveBrowserPage }) => {
+          recordActiveBrowserPage(args.browserPageId)
+        })
+        .catch(() => {})
+    }
     if (!agentBrowserBridgeRef) {
       return false
     }

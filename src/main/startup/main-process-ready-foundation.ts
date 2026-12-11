@@ -34,10 +34,9 @@ import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/prox
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
-  initializeBrowserSessionsForApp,
+  initializeDesktopBrowserSubsystems,
   whenBrowserSessionsReadyForRestoredTabs
 } from '../browser/sessions/browser-session-startup'
-import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { mainProcessState as state } from './main-process-state'
@@ -291,35 +290,28 @@ export async function initializeReadyFoundation(): Promise<void> {
       }
     }
   })
-  applyAppIcon(nativeSettings.getSettings().appIcon)
+  const settings = nativeSettings.getSettings()
+  applyAppIcon(settings.appIcon)
   if (!app.isPackaged) {
-    const { shouldSuppressDevEducation, suppressDevEducationForStore } =
-      await import('./profile-startup/dev-education-suppression')
-    if (shouldSuppressDevEducation({ isDev: true })) {
-      suppressDevEducationForStore(store)
+    const devEducation = await import('./profile-startup/dev-education-suppression')
+    if (devEducation.shouldSuppressDevEducation({ isDev: true })) {
+      devEducation.suppressDevEducationForStore(store)
     }
   }
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
-  // Session setup needs the extension support decision before loading profiles.
-  await initializeBrowserExtensionSupportIfEnabled({
-    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
-    savedBrowserTabs: store
-  })
-  // Desktop webviews and runtime commands share sessions; initialize without waiting for renderer IPC.
-  await initializeBrowserSessionsForApp({
+  await initializeDesktopBrowserSubsystems({
+    enabled: settings.browserExtensionsEnabled !== false,
+    store,
     orcaProfileId: profile.profile.id,
     profileDirectory: profile.profileDirectory,
-    // Sweep against current SSH targets or live target cookie jars look orphaned.
     listLocalSshTargetIds: () => {
-      const currentStore = state.store
-      if (!currentStore) {
-        // An empty list would delete every SSH jar; throw to skip sweeping when the store is unavailable.
+      if (!state.store) {
         throw new Error('ssh target store unavailable at partition sweep')
       }
-      return currentStore.getSshTargets().map((target) => target.id)
+      return state.store.getSshTargets().map((target) => target.id)
     }
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)

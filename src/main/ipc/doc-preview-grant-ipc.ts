@@ -9,6 +9,7 @@ import {
 } from '../../shared/document-preview/doc-preview-scheme'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import { reportDocPreviewLinkClick } from '../browser/document-preview/doc-preview-guest-policy'
+import { installDocPreviewProtocolHandler } from '../browser/document-preview/doc-preview-protocol'
 import {
   authorizeDocPreviewDirectory,
   mintDocPreviewGrant,
@@ -48,6 +49,7 @@ function isValidGrantRequest(request: DocPreviewGrantRequest): boolean {
 
 /** Grants read through the owning server's worktree-scoped files.read or its file grants. */
 export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  installDocPreviewProtocolHandler()
   ipc.handle(
     DOC_PREVIEW_MINT_GRANT_CHANNEL,
     (event, request: DocPreviewGrantRequest): DocPreviewGrantResult => {

@@ -56,7 +56,12 @@ export async function applySettingsUpdateSideEffects(args: {
     // Start every authority before yielding so requests cannot enter between their barriers.
     const [defaultSessionResult, browserSessionsResult] = await Promise.allSettled([
       applyElectronProxySettings(result),
-      applyBrowserSessionProxies(browserSessionRegistry.listProfiles(), result),
+      applyBrowserSessionProxies(
+        typeof browserSessionRegistry.listMaterializedProfiles === 'function'
+          ? browserSessionRegistry.listMaterializedProfiles()
+          : browserSessionRegistry.listProfiles(),
+        result
+      ),
       applyProxyToElectronUpdaterSession(result)
     ])
     if (defaultSessionResult.status === 'rejected') {

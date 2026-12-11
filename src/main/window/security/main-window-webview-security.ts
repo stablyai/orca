@@ -36,13 +36,19 @@ import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
 } from '../../browser/document-preview/doc-preview-grant-registry'
-import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
+import {
+  installDocPreviewProtocolHandler,
+  isDocPreviewSession
+} from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { getBrowserExtensionSessionForProfile } from '../../browser/extensions/profile-sessions/browser-extension-session-loader'
 import { isBrowserExtensionEnabledInProfile } from '../../browser/extensions/web-store/browser-extension-webstore-service'
-import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
+import {
+  ensureBrowserExtensionSupportInitialized,
+  isBrowserExtensionSupportEnabled
+} from '../../browser/extensions/browser-extension-support'
 import { holdWebviewFirstLoadForExtensions } from '../../browser/extensions/profile-sessions/browser-extension-page-start'
 import { linkBrowserExtensionsToRouteSession } from '../../browser/extensions/profile-sessions/browser-extension-route-sessions'
 import { installBrowserJavaScriptDialogs } from '../../browser/guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -194,6 +200,13 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     ) {
       event.preventDefault()
       return
+    }
+
+    if (isDocPreviewAttach) {
+      installDocPreviewProtocolHandler()
+    } else if (profileId !== null) {
+      browserSessionRegistry.ensureProfileSessionMaterialized(profileId)
+      void ensureBrowserExtensionSupportInitialized()
     }
 
     delete params.preload
