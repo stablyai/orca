@@ -7,6 +7,13 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
+import {
+  getClaudeAccountErrorDescription,
+  isClaudeAccountNeedsSignIn
+} from '@/lib/provider-accounts/provider-account-action-errors'
 
 /** Runs one account's hidden re-authentication at a time and reloads the rows after it lands. */
 export function useClaudeAccountSignIn(
@@ -133,5 +140,25 @@ function ClaudeAccountCardSignedOut({
         filled
       />
     </div>
+  )
+}
+
+/** A failed switch's toast; a refusal for a signed-out account offers Sign in for that account. */
+export function toastClaudeSwitchFailure(error: unknown, signIn: () => void): void {
+  toast.error(
+    translate('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
+    {
+      description: getClaudeAccountErrorDescription(error),
+      ...(isClaudeAccountNeedsSignIn(error)
+        ? {
+            duration: 10_000,
+            classNames: INLINE_ACTION_CLASS_NAMES,
+            action: {
+              label: translate('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in'),
+              onClick: signIn
+            }
+          }
+        : {})
+    }
   )
 }

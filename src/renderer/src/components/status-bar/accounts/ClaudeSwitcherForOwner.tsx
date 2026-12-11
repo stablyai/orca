@@ -15,7 +15,6 @@ import {
   selectClaudeProviderAccount
 } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
-import { getClaudeAccountErrorDescription } from '../../../lib/provider-accounts/provider-account-action-errors'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getWindowsTerminalCapabilityOwnerKey,
@@ -49,6 +48,7 @@ import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows } from './owner-account-rows'
 import {
   claudeAccountCardSignIn,
+  toastClaudeSwitchFailure,
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
@@ -184,9 +184,11 @@ export function ClaudeSwitcherForOwner({
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)
-          toast.error(
-            t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-            { description: getClaudeAccountErrorDescription(error) }
+          // Why Settings for a server: hidden sign-in runs on this device; the server's login prompt lives there.
+          toastClaudeSwitchFailure(error, () =>
+            hasActiveRuntimeEnvironment || !accountId
+              ? openAccountSettings()
+              : void handleSignIn(accountId)
           )
         }
       },

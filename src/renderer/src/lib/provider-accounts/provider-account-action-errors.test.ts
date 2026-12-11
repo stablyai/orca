@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { i18n } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
+  CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE,
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
   CLAUDE_SIGN_IN_FAILED_MESSAGE
 } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
   getClaudeAccountErrorDescription,
-  getClaudeOnboardingSignInErrorDescription
+  getClaudeOnboardingSignInErrorDescription,
+  isClaudeAccountNeedsSignIn
 } from './provider-account-action-errors'
 
 const PSEUDO_LOCALE = 'x-pseudo'
@@ -118,5 +120,16 @@ describe('getClaudeOnboardingSignInErrorDescription', () => {
       )
     ).toBeUndefined()
     expect(getClaudeOnboardingSignInErrorDescription('not an Error')).toBeUndefined()
+  })
+})
+
+describe('isClaudeAccountNeedsSignIn', () => {
+  it('matches the select refusal through every IPC wrapper and only that refusal', () => {
+    for (const error of viaIpc(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)) {
+      expect(isClaudeAccountNeedsSignIn(error)).toBe(true)
+    }
+    for (const message of [...Object.values(UNRELATED_ERRORS), CLAUDE_SIGN_IN_FAILED_MESSAGE]) {
+      expect(isClaudeAccountNeedsSignIn(new Error(message))).toBe(false)
+    }
   })
 })
