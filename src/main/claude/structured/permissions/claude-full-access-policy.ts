@@ -72,11 +72,12 @@ export function createClaudeFullAccessPolicy(
   }
 
   const observeLine = (line: string): void => {
-    // Each relevant key appears literally in its frame; anything else skips the parse.
+    // Each relevant key appears literally in its frame; anything else skips the parse. The opened
+    // mode matters only until Claude's first report, so later lines skip that scan.
     if (
       !line.includes('"permissionMode"') &&
       !line.includes('"can_use_tool"') &&
-      !line.includes('"current_permission_mode"')
+      (mode !== undefined || !line.includes('"current_permission_mode"'))
     ) {
       return
     }
@@ -98,7 +99,7 @@ export function createClaudeFullAccessPolicy(
       const response = isRecord(frame.response) ? frame.response : null
       // Initialize's reply also names the mode Claude opened in, ahead of any Plan Orca restores.
       const opened = readClaudeOpenedPermissionMode(response?.response)
-      if (opened !== null && opened !== 'plan') {
+      if (mode === undefined && opened !== null && opened !== 'plan') {
         beforePlan = readClaudePermissionMode(opened)
       }
       const pending = response?.pending_permission_requests
