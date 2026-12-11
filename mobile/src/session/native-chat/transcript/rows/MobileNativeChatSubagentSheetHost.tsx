@@ -46,6 +46,8 @@ export type MobileNativeChatSubagentPrompts = {
   actionablePromptIds: readonly string[] | undefined
   permission?: MobileChatPermission | null
   question?: MobileChatQuestion | null
+  /** The shown child's own prompt card, drawn at the bottom of the drawer while it is open. */
+  promptCard?: React.ReactNode
 }
 
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
@@ -94,7 +96,7 @@ export function MobileNativeChatSubagentSheetHost({
       available={sheet.available}
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
-      waitingPrompt={mobileNativeChatSubagentWaitingPrompt(sheet.agentId, prompts)}
+      promptCard={prompts.promptCard}
       visible={openId !== null}
       onClose={subagents.onClose}
       onAfterClose={() => setShownId(null)}
