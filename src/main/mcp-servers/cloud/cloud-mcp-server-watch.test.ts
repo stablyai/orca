@@ -40,7 +40,8 @@ it('syncs at start and again when orca-sandbox-env replaces the list, telling cl
   })
   const changed = vi.fn()
   const stop = startCloudMcpServerSync({ path, sync, changed })
-  await vi.waitFor(() => expect(synced).toEqual([['docs']]))
+  // A watch event for the file written just before can arrive late: a second sync of the same list.
+  await vi.waitFor(() => expect(synced[0]).toEqual(['docs']))
   expect(changed).toHaveBeenCalledTimes(1)
   // As the VM script does: a temp file renamed over the list.
   writeFileSync(join(dir, '.mcp-servers.json.tmp'), listText('docs2'))
