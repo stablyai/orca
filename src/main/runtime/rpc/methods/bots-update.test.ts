@@ -130,7 +130,7 @@ describe('bots.update agent switch', () => {
       workspaceId,
       timezone: 'UTC',
       rrule: 'FREQ=DAILY',
-      dtstart: Date.now(),
+      dtstart: Date.UTC(2026, 0, 5, 9),
       enabled: options?.enabled ?? true,
       bot: {
         botId,
