@@ -54,13 +54,11 @@ describe('scanCopilotUsageDatabases', () => {
     ])
   })
 
-  it('counts every null event_id row, even when another store repeats its row ids', async () => {
+  it('counts identical null event_id rows within a store once across mirrored stores', async () => {
     const copilotHome = join(root, 'copilot-home')
     const wslHome = join(root, 'wsl-home')
-    const rows = [
-      { sessionId: 'session-1', inputTokens: 10, outputTokens: 1 },
-      { sessionId: 'session-1', inputTokens: 20, outputTokens: 2 }
-    ]
+    const repeated = { sessionId: 'session-1', inputTokens: 10, outputTokens: 1 }
+    const rows = [repeated, repeated, { sessionId: 'session-1', inputTokens: 20, outputTokens: 2 }]
     writeCopilotUsageDatabase(join(copilotHome, 'session-store.db'), rows)
     writeCopilotUsageDatabase(join(wslHome, '.copilot', 'session-store.db'), rows)
 
@@ -72,17 +70,32 @@ describe('scanCopilotUsageDatabases', () => {
       [wslHome]
     )
 
-    // Row-id fallbacks are local to one database: never claimed, deferred or persisted.
-    expect(
-      result.processedDatabases.map((database) => [
-        database.ownedEventKeys,
-        database.hasDeferredClaims
-      ])
-    ).toEqual([
-      [[], false],
-      [[], false]
+    expect(result.processedDatabases.map((database) => database.hasDeferredClaims)).toEqual([
+      false,
+      true
     ])
-    expect(result.sessions[0]).toMatchObject({ eventCount: 4, totalTokens: 66 })
+    expect(result.sessions[0]).toMatchObject({ eventCount: 3, totalTokens: 44 })
+  })
+
+  it('keeps distinct null event_id rows from different stores even when row ids match', async () => {
+    const copilotHome = join(root, 'copilot-home')
+    const wslHome = join(root, 'wsl-home')
+    writeCopilotUsageDatabase(join(copilotHome, 'session-store.db'), [
+      { sessionId: 'session-1', inputTokens: 10, outputTokens: 1 }
+    ])
+    writeCopilotUsageDatabase(join(wslHome, '.copilot', 'session-store.db'), [
+      { sessionId: 'session-1', inputTokens: 20, outputTokens: 2 }
+    ])
+
+    const result = await scanCopilotUsageDatabases(
+      [],
+      [],
+      undefined,
+      { COPILOT_HOME: copilotHome },
+      [wslHome]
+    )
+
+    expect(result.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 33 })
   })
 
   it('returns empty when the store is missing', async () => {

@@ -26,6 +26,12 @@ function emptyTotals(): TokenTotals {
   }
 }
 
+/** Integer micro-USD so the summary and model breakdown sum identically in any order. */
+function estimateCostMicros(row: CopilotUsageDailyAggregate): number | null {
+  const cost = estimateCostUsd(row.model, row)
+  return cost === null ? null : Math.round(cost * 1_000_000)
+}
+
 function addTotals(target: TokenTotals, row: CopilotUsageDailyAggregate): void {
   target.inputTokens += row.inputTokens
   target.cachedInputTokens += row.cachedInputTokens
@@ -42,7 +48,7 @@ export function buildCopilotUsageSummary(
 ): CopilotUsageSummary {
   const totals = emptyTotals()
   let events = 0
-  let estimatedCostUsd = 0
+  let estimatedCostMicros = 0
   let hasAnyBillableCost = false
   let hasUnpricedModels = false
   const byModel = new Map<string, number>()
@@ -53,10 +59,10 @@ export function buildCopilotUsageSummary(
     const model = row.model ?? 'Unknown model'
     byModel.set(model, (byModel.get(model) ?? 0) + row.totalTokens)
     byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
+    const costMicros = estimateCostMicros(row)
+    if (costMicros !== null) {
       hasAnyBillableCost = true
-      estimatedCostUsd += cost
+      estimatedCostMicros += costMicros
     } else if (row.totalTokens > 0) {
       hasUnpricedModels = true
     }
@@ -67,7 +73,7 @@ export function buildCopilotUsageSummary(
     sessions: filteredSessions.length,
     events,
     ...totals,
-    estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null,
+    estimatedCostUsd: hasAnyBillableCost ? estimatedCostMicros / 1_000_000 : null,
     hasUnpricedModels,
     topModel: highestUsageKey(byModel),
     topProject: highestUsageKey(byProject),
@@ -94,6 +100,7 @@ export function buildCopilotUsageBreakdownRows(
   filteredSessions: CopilotUsageSession[]
 ): CopilotUsageBreakdownRow[] {
   const rows = new Map<string, CopilotUsageBreakdownRow>()
+  const costMicrosByKey = new Map<string, number>()
   for (const daily of filteredDaily) {
     const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
     const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
@@ -108,9 +115,9 @@ export function buildCopilotUsageBreakdownRows(
     existing.events += daily.eventCount
     addTotals(existing, daily)
     // Price each daily row like the summary does so model costs always sum to the summary.
-    const cost = kind === 'model' ? estimateCostUsd(daily.model, daily) : null
-    if (cost !== null) {
-      existing.estimatedCostUsd = (existing.estimatedCostUsd ?? 0) + cost
+    const costMicros = kind === 'model' ? estimateCostMicros(daily) : null
+    if (costMicros !== null) {
+      costMicrosByKey.set(key, (costMicrosByKey.get(key) ?? 0) + costMicros)
     }
     rows.set(key, existing)
   }
@@ -129,6 +136,13 @@ export function buildCopilotUsageBreakdownRows(
       if (row) {
         row.sessions++
       }
+    }
+  }
+
+  for (const [key, costMicros] of costMicrosByKey) {
+    const row = rows.get(key)
+    if (row) {
+      row.estimatedCostUsd = costMicros / 1_000_000
     }
   }
 

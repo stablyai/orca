@@ -1,4 +1,4 @@
-import type { Stats } from 'node:fs'
+import type { BigIntStats, Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -52,8 +52,8 @@ export function listCopilotSessionStoreCandidates(
 }
 
 /** WSL UNC paths go through the transcript gate so a stalled distro cannot hang the scan. */
-function statSessionStoreFile(path: string): Promise<Stats> {
-  return isWslUncPath(path) ? wslGatedStat(path, 'scan') : stat(path)
+function statSessionStoreFile(path: string): Promise<Stats | BigIntStats> {
+  return isWslUncPath(path) ? wslGatedStat(path, 'scan') : stat(path, { bigint: true })
 }
 
 export function isMissingFileError(error: unknown): boolean {
@@ -63,25 +63,31 @@ export function isMissingFileError(error: unknown): boolean {
   return error.code === 'ENOENT' || error.code === 'ENOTDIR'
 }
 
+/** dev:ino plus size and ns times (BigInt on the host); ctime catches rewrites that restore size and mtime. */
+function fileStatToken(stats: Stats | BigIntStats): string | null {
+  if (stats.ino === 0 || stats.ino === 0n) {
+    return null
+  }
+  const times =
+    'mtimeNs' in stats ? `${stats.mtimeNs}:${stats.ctimeNs}` : `${stats.mtimeMs}:${stats.ctimeMs}`
+  return `${stats.dev}:${stats.ino}:${stats.size}:${times}`
+}
+
 export async function getProcessedCopilotDatabaseInfo(
   dbPath: string
 ): Promise<CopilotUsageProcessedDatabase> {
-  const dbStat = await statSessionStoreFile(dbPath)
-  let walMtimeMs = 0
+  const dbToken = fileStatToken(await statSessionStoreFile(dbPath))
+  let walToken: string | null = 'no-wal'
   try {
-    const walStat = await statSessionStoreFile(`${dbPath}-wal`)
-    walMtimeMs = walStat.mtimeMs
-  } catch {
-    // WAL absent is normal for a quiescent database.
+    walToken = fileStatToken(await statSessionStoreFile(`${dbPath}-wal`))
+  } catch (error) {
+    // WAL absent is normal for a quiescent database; any other failure must not look quiescent.
+    if (!isMissingFileError(error)) {
+      walToken = null
+    }
   }
   return {
     path: dbPath,
-    mtimeMs: dbStat.mtimeMs,
-    walMtimeMs,
-    size: dbStat.size
+    fingerprint: dbToken === null || walToken === null ? null : `${dbToken}|${walToken}`
   }
-}
-
-export function copilotDatabaseFingerprint(database: CopilotUsageProcessedDatabase): string {
-  return `${database.mtimeMs}:${database.walMtimeMs}:${database.size}`
 }

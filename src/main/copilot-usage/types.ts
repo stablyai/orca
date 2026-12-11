@@ -24,9 +24,8 @@ export type CopilotUsageDailyAggregate = UsageDailyAggregate<CopilotUsageMetric>
 
 export type CopilotUsageProcessedDatabase = {
   path: string
-  mtimeMs: number
-  walMtimeMs: number
-  size: number
+  /** Database and WAL file identity + size + times; null (no stable identity) never reuses. */
+  fingerprint: string | null
 }
 
 export type CopilotUsagePersistedDatabase = CopilotUsageProcessedDatabase & {

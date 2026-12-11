@@ -5,7 +5,6 @@ import {
 } from '../usage/worktree-attribution/usage-worktree-resolver'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import {
-  copilotDatabaseFingerprint,
   getProcessedCopilotDatabaseInfo,
   isMissingFileError,
   listCopilotSessionStoreCandidates,
@@ -50,20 +49,25 @@ export async function parseCopilotUsageDatabase(
   const events: CopilotUsageAttributedEvent[] = []
   const ownedEventKeys: string[] = []
   const seenEventKeys = new Set<string>()
+  // Identical content rows inside one store are distinct requests; mirrored stores repeat the ordinals.
+  const contentOccurrences = new Map<string, number>()
   let hasDeferredClaims = false
   for (const parsed of parsedEvents) {
-    if (seenEventKeys.has(parsed.eventKey)) {
+    let eventKey = parsed.eventKey
+    if (eventKey.startsWith('content:')) {
+      const ordinal = contentOccurrences.get(eventKey) ?? 0
+      contentOccurrences.set(eventKey, ordinal + 1)
+      eventKey = `${eventKey}#${ordinal}`
+    } else if (seenEventKeys.has(eventKey)) {
+      continue
+    } else {
+      seenEventKeys.add(eventKey)
+    }
+    if (options.claimEventKey && !options.claimEventKey(eventKey)) {
+      hasDeferredClaims = true
       continue
     }
-    seenEventKeys.add(parsed.eventKey)
-    // Only stable event_ids can repeat across stores; row-id fallback keys are local to this database.
-    if (parsed.eventKey.startsWith('event:')) {
-      if (options.claimEventKey && !options.claimEventKey(parsed.eventKey)) {
-        hasDeferredClaims = true
-        continue
-      }
-      ownedEventKeys.push(parsed.eventKey)
-    }
+    ownedEventKeys.push(eventKey)
     const attributed = attributeUsageEvent(parsed, resolveWorktree)
     if (attributed) {
       events.push(attributed)
@@ -85,7 +89,8 @@ function canReusePersistedDatabase(
     previous !== undefined &&
     // A store that deferred events must reparse: their owner may have changed or vanished.
     previous.hasDeferredClaims === false &&
-    copilotDatabaseFingerprint(previous) === copilotDatabaseFingerprint(current)
+    current.fingerprint !== null &&
+    previous.fingerprint === current.fingerprint
   )
 }
 

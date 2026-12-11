@@ -37,16 +37,6 @@ describe('parseCopilotUsageRow', () => {
     })
   })
 
-  it('keys null or blank event_id rows by row id so they stay distinct', () => {
-    const first = parseCopilotUsageRow(row({ id: 7, event_id: null }))
-    const second = parseCopilotUsageRow(row({ id: 8, event_id: null }))
-    const blank = parseCopilotUsageRow(row({ id: 9, event_id: '   ' }))
-    expect(first?.eventKey).toBe('id:session-1:7')
-    expect(second?.eventKey).toBe('id:session-1:8')
-    expect(blank?.eventKey).toBe('id:session-1:9')
-    expect(new Set([first?.eventKey, second?.eventKey, blank?.eventKey]).size).toBe(3)
-  })
-
   it('tolerates a missing model column', () => {
     expect(parseCopilotUsageRow(row({ model: null }))?.model).toBeNull()
   })
