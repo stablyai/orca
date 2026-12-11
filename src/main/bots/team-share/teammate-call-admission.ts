@@ -98,6 +98,17 @@ function namesAnotherAgent(
   return named.hookId !== undefined && webhookAgentOf(context.runtime, named.hookId) !== scope.botId
 }
 
+const SwitchTarget = lazyZodSchema(() => z.looseObject({ targetSelection: z.unknown().optional() }))
+
+/** A teammate's message never moves a chat onto another of the owner's agents, which would run on
+ *  the owner's other accounts; only the owner switches. */
+function switchesAgent(methodName: string, params: unknown): boolean {
+  return (
+    methodName === 'agentSession.send' &&
+    SwitchTarget.safeParse(params).data?.targetSelection !== undefined
+  )
+}
+
 /** Rule 4: in their own Home a teammate's tab writes land in their own workspace; the host's list
  *  methods still refuse it there. Rule 3: a teammate never opens a tab in whatever workspace the host's
  *  window shows, so a tab-list write naming none is refused. */
@@ -130,6 +141,7 @@ export function teammateAgentRefusal(
   params: unknown
 ): BotShareRefusal | null {
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
+    switchesAgent(methodName, params) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
     : null
