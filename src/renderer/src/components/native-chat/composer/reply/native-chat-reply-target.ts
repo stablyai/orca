@@ -26,6 +26,7 @@ export type NativeChatReplyTarget = {
 export const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
 
 const targets = new Map<string, NativeChatReplyTarget>()
+const scopeCancellers = new Map<string, () => boolean>()
 const listeners = new Map<string, Set<() => void>>()
 /** Scopes whose last reply the user cancelled, so the strip can say so; a send clears silently. */
 const cancelled = new Set<string>()
@@ -115,6 +116,19 @@ export function nativeChatReplyWasCancelled(scopeKey: string): boolean {
   return cancelled.has(scopeKey)
 }
 
+/** Registers a scope-local reply canceller (e.g. Bot Group replies) for composer Escape-first handling. */
+export function registerNativeChatReplyCanceller(
+  scopeKey: string,
+  cancel: () => boolean
+): () => void {
+  scopeCancellers.set(scopeKey, cancel)
+  return () => {
+    if (scopeCancellers.get(scopeKey) === cancel) {
+      scopeCancellers.delete(scopeKey)
+    }
+  }
+}
+
 /** Esc in a message box: drops that box's reply, if it has one, before anything else Esc does there. */
 export function cancelNativeChatReplyFrom(target: EventTarget | null): boolean {
   const scopeKey =
@@ -122,7 +136,10 @@ export function cancelNativeChatReplyFrom(target: EventTarget | null): boolean {
       ? target.closest<HTMLElement>('[data-native-chat-composer-scope]')?.dataset
           .nativeChatComposerScope
       : undefined
-  return scopeKey ? cancelNativeChatReplyTarget(scopeKey) : false
+  if (!scopeKey) {
+    return false
+  }
+  return cancelNativeChatReplyTarget(scopeKey) || (scopeCancellers.get(scopeKey)?.() ?? false)
 }
 
 /** Puts back a reply a refused send had taken, unless its reply was decided since `takenAt`
@@ -264,6 +281,7 @@ export function nativeChatReplyTargetFromSentText(text: string): {
 /** Test-only: forget all targets, as a fresh window starts. */
 export function resetNativeChatReplyTargetsForTests(): void {
   targets.clear()
+  scopeCancellers.clear()
   custody.clear()
   custodyOwners.clear()
   ephemeral.clear()

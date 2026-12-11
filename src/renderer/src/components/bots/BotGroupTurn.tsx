@@ -55,6 +55,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   turn,
   line,
   detached,
+  allowQuietWake,
   session,
   onStop,
   onReply,
@@ -74,6 +75,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   turn: Turn
   line?: BotGroupMessage
   detached?: true
+  allowQuietWake?: boolean
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -118,7 +120,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const canHide = Boolean(line || detached)
+  const canHide = Boolean(line || detached || allowQuietWake)
   const quiet = useMemo(
     () => canHide && isQuietBotGroupWake(turn, items, detached),
     [canHide, turn, items, detached]

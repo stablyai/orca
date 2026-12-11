@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
-import { botGroupAudience, botGroupReplyDraft, botGroupReplyMentions } from './bot-group-mentions'
+import {
+  botGroupAudience,
+  botGroupReplyDraft,
+  botGroupReplyDraftWithPrefix,
+  botGroupReplyMentions,
+  stripUneditedBotGroupReplyPrefix
+} from './bot-group-mentions'
 import type { BotGroup } from './bot-group-schema'
 
 const bots = [
@@ -75,6 +81,51 @@ describe('botGroupReplyDraft', () => {
     )
     expect(botGroupReplyDraft('bot-bob', '@Alice check this', group, bots)).toBe(
       '@Alice check this'
+    )
+  })
+
+  it('replaces an unedited automatic prefix when switching targets while preserving user text and mentions', () => {
+    const first = botGroupReplyDraftWithPrefix('bot-alice', 'please check', group, bots)
+    expect(first).toEqual({ draft: '@Alice please check', automaticPrefix: '@Alice ' })
+
+    const switched = botGroupReplyDraftWithPrefix(
+      'bot-bob',
+      first.draft,
+      group,
+      bots,
+      first.automaticPrefix
+    )
+    expect(switched).toEqual({ draft: '@Bob please check', automaticPrefix: '@Bob ' })
+
+    // Appending a user-authored mention after the automatic prefix keeps it when switching targets.
+    const switchedWithUserMention = botGroupReplyDraftWithPrefix(
+      'bot-bob',
+      '@Alice please check cc @Alice',
+      group,
+      bots,
+      '@Alice '
+    )
+    expect(switchedWithUserMention).toEqual({
+      draft: '@Bob please check cc @Alice',
+      automaticPrefix: '@Bob '
+    })
+
+    // Once the prefix itself is edited, it is treated as user-authored and not replaced.
+    const edited = botGroupReplyDraftWithPrefix(
+      'bot-bob',
+      '@Alice, please check',
+      group,
+      bots,
+      '@Alice '
+    )
+    expect(edited).toEqual({ draft: '@Alice, please check', automaticPrefix: null })
+
+    // Stripping unedited automatic prefix restores the user draft cleanly.
+    expect(stripUneditedBotGroupReplyPrefix('@Alice please check', '@Alice ', group, bots)).toBe(
+      'please check'
+    )
+    expect(stripUneditedBotGroupReplyPrefix('@Alice, please check', '@Alice ', group, bots)).toBe(
+      null
     )
   })
 })

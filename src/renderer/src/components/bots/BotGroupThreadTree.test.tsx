@@ -298,11 +298,10 @@ describe('BotGroupReplyBanner and BotGroupNewReplyPill', () => {
       />
     )
 
+    const bannerGroup = screen.getByRole('group', { name: /Replying to Code Reviewer/i })
     expect(screen.getByText(/Replying to Code Reviewer:/i)).toBeTruthy()
-    expect(
-      screen.getByRole('group', { name: /Replying to Code Reviewer/i }).textContent
-    ).not.toContain('Replying to Code Reviewer :')
-    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(bannerGroup.textContent).not.toContain('Replying to Code Reviewer :')
+    fireEvent.keyDown(bannerGroup, { key: 'Escape' })
     expect(onCancel).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Cancel reply/i }))
     expect(onCancel).toHaveBeenCalledTimes(2)

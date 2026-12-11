@@ -32158,7 +32158,11 @@
       "deliveryUnconfirmed": "Zustellung unbestätigt",
       "starting": "Wird gestartet…",
       "notStarted": "Nicht gestartet",
-      "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen."
+      "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
+      "thread": {
+        "replyCount_one": "{{count}} Antwort",
+        "replyCount_other": "{{count}} Antworten"
+      }
     },
     "googleSetup": {
       "receipt": {

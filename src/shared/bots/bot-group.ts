@@ -68,6 +68,7 @@ export {
   botGroupThreadTextPreview,
   DEFAULT_BOT_GROUP_MAX_VISUAL_DEPTH,
   findBotGroupThreadAncestorIds,
+  findBotGroupThreadAncestorPath,
   type BotGroupThreadMessageNode,
   type BotGroupThreadMissingParentNode,
   type BotGroupThreadNode,
