@@ -23,6 +23,7 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { resolveSpawnWorkspaceRoot, type SpawnWorkspaceRootLookup } from './spawn-workspace-root'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -65,7 +66,7 @@ export type PtySpawnLaunchOptionsInput = {
   historyIsolationEnabled?: boolean
   headlessHost?: boolean
   getSettings?: () => GlobalSettings | undefined
-  store: TrustInput['store']
+  store: (NonNullable<TrustInput['store']> & SpawnWorkspaceRootLookup) | undefined
   claudeAuth: TrustInput['claudeAuth']
 }
 
@@ -224,6 +225,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   if (input.sessionId !== undefined) {
     spawnOptions.sessionId = input.sessionId
+  }
+  if (!connectionId && command !== undefined) {
+    const workspaceRoot = resolveSpawnWorkspaceRoot(args.worktreeId, input.store)
+    if (workspaceRoot) {
+      spawnOptions.workspaceRoot = workspaceRoot
+    }
   }
   if (!connectionId) {
     await injectTerminalProjectEnv({

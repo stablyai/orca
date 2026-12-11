@@ -18,6 +18,7 @@ import {
 } from '../../../pty/shell-startup/powershell-osc133-bootstrap'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-guest-root-marker'
+import { recognizeAgentProcessFromCommandLine } from '../../../../shared/agent-status/process/agent-process-recognition'
 
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
@@ -108,10 +109,14 @@ function getPowerShellEncodedCommand(
   }
 }
 
-function buildWslShellArgs(cwd: string | null, distro?: string): string[] {
+function buildWslShellArgs(
+  cwd: string | null,
+  distro?: string,
+  refuseCdFallback = false
+): string[] {
   ensureShellReadyWrappersAt()
   const setupCommand = [
-    buildWslPaneCdCommand(cwd),
+    buildWslPaneCdCommand(cwd, { refuseFallback: refuseCdFallback }),
     'export PATH="$HOME/.local/bin:$PATH"',
     // Before any user startup file: the PTY owner binds this guest root to its live terminal.
     WSL_GUEST_ROOT_MARKER_COMMAND,
@@ -186,10 +191,17 @@ export function resolveWindowsShellLaunchArgs(
       }
     }
     const driveMatch = nativeCwd.replace(/\\/g, '/').match(/^([A-Za-z]):\/?(.*)$/)
+    // The root check let this agent start at the drive root; it must not land anywhere else.
+    const isAgentAtDriveRoot = Boolean(
+      driveMatch?.[2] === '' &&
+      startupCommand &&
+      recognizeAgentProcessFromCommandLine(startupCommand)
+    )
     return {
       shellArgs: buildWslShellArgs(
         driveMatch ? `${driveMatch[1]}:\\${driveMatch[2]}` : null,
-        wslContext?.distro
+        wslContext?.distro,
+        isAgentAtDriveRoot
       ),
       effectiveCwd: defaultCwd,
       validationCwd: nativeCwd
