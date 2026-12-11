@@ -618,6 +618,22 @@
         "noUsername": "（沒有使用者名稱）",
         "title": "已儲存的登入資料",
         "otherLogins": "此網站的其他登入資料"
+      },
+      "import": {
+        "copyFailed": "無法複製 {{browser}} 已儲存的密碼。請先嘗試關閉 {{browser}}。",
+        "invalidProfile": "{{browser}} 設定檔無效。",
+        "notFound": "在 {{browser}} 中找不到已儲存的密碼。",
+        "readFailed": "無法讀取 {{browser}} 已儲存的密碼。",
+        "unsupportedBrowser": "此平台不支援此瀏覽器。"
+      },
+      "vault": {
+        "deleteFailed": "無法刪除已儲存的密碼：{{detail}}",
+        "deleted": "此密碼保險庫已刪除。",
+        "encryptionUnavailable": "無法使用作業系統支援的加密功能。",
+        "saveFailed": "無法儲存密碼：{{detail}}",
+        "storageNotReady": "安全儲存空間尚未就緒。",
+        "unreadable": "有已儲存的密碼，但無法讀取。",
+        "unsealable": "有已儲存的密碼，但無法在此裝置上解密。"
       }
     },
     "toolbar": {
@@ -791,7 +807,31 @@
         "warning": "已匯入，但有警告",
         "error": "失敗"
       },
-      "cookiesHost": "匯入至 {{host}}"
+      "cookiesHost": "匯入至 {{host}}",
+      "canceled": "匯入已取消。",
+      "closeBrowserFirst": "請確認 {{browser}} 已完全關閉",
+      "cookiesAppBound": "有 {{count}} 個 Cookie 使用應用程式繫結加密，無法解密。",
+      "cookiesKeyringUnavailable": "系統鑰匙圈無法使用，因此有 {{count}} 個 Cookie 無法解密。",
+      "cookiesPartitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取，已略過。",
+      "cookiesUndecryptable": "有 {{count}} 個 Cookie 無法解密。請確認瀏覽器已完全關閉。",
+      "extensions": {
+        "cantImportFromBrowser": "無法從 {{browser}} 匯入擴充功能。",
+        "couldNotReadList": "無法讀取 {{browser}} 的擴充功能清單。",
+        "importCanceled": "匯入已取消",
+        "importFailed": "無法從 {{browser}} 匯入擴充功能。",
+        "installCanceled": "安裝已取消",
+        "manifestV2Unsupported": "已不再支援 Manifest V2 擴充功能",
+        "onlyChromeWebStore": "僅能匯入 Chrome Web Store 的擴充功能",
+        "turnedOff": "瀏覽器擴充功能已在「設定」中關閉。"
+      },
+      "historyNotFound": "在 {{browser}} 中找不到瀏覽紀錄。",
+      "historyPermissionDenied": "macOS 拒絕存取 {{browser}} 的瀏覽紀錄。請在「系統設定」中授予 Orca「完全取用磁碟」權限。",
+      "historyReadFailed": "無法讀取 {{browser}} 的瀏覽紀錄。",
+      "historyUnsupported": "不支援從 {{browser}} 匯入瀏覽紀錄。",
+      "passwordsFailed": "無法匯入密碼。",
+      "passwordsFailedShort": "無法匯入密碼",
+      "passwordsUndecryptableCsvHint": "有 {{count}} 筆已儲存的密碼無法解密。請從 {{browser}} 匯出 CSV 後再匯入。",
+      "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。"
     },
     "passkey": {
       "notice": {
@@ -821,6 +861,12 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} 個元素"
+    },
+    "docPreview": {
+      "permissionRequired": "預覽程式需要先取得權限才能讀取此檔案。"
+    },
+    "popup": {
+      "unknownOrigin": "未知"
     }
   },
   "editor": {
@@ -879,6 +925,15 @@
         "reloadFromDisk": "從磁碟重新載入",
         "refreshFile": "重新整理檔案",
         "revertFile": "還原檔案"
+      }
+    },
+    "notebook": {
+      "errors": {
+        "closedBeforeKernelStart": "筆記本在核心啟動前已關閉。",
+        "exitedWithCode": "已結束，結束碼為 {{code}}。",
+        "interpreterDidNotRun": "建立環境後無法執行 {{interpreter}}。",
+        "stoppedBySignal": "已由 {{signal}} 停止。",
+        "timedOut": "逾時。"
       }
     }
   },
@@ -1150,6 +1205,22 @@
       "worktreeCardStyle": {
         "prFocused": "PR 優先",
         "minimal": "極簡"
+      },
+      "warpThemes": {
+        "couldNotReadFile": "無法讀取檔案。",
+        "couldNotReadFolder": "無法讀取資料夾。",
+        "depthLimitReached": "已達巢狀資料夾深度上限。",
+        "fileLimitHit": "僅掃描了前 {{max}} 個主題檔案。",
+        "fileTooLarge": "檔案過大，無法匯入（{{size}} 位元組，上限 {{limit}}）。",
+        "folderEntryLimitHit": "僅掃描了前 {{max}} 個資料夾項目。",
+        "folderLimitHit": "僅掃描了前 {{max}} 個資料夾。",
+        "invalidSource": "無效的 Warp 主題匯入來源。",
+        "notAFile": "不是檔案。",
+        "previewBudgetExpired": "本機 Warp 主題資料夾尚未掃描完成，預覽時間已用盡。",
+        "previewBudgetScanExpired": "所有主題檔案尚未掃描完成，預覽時間已用盡。",
+        "selectedSource": "已選取的 Warp 主題",
+        "singleTheme": "Warp 主題",
+        "themesLabel": "Warp 主題"
       }
     },
     "browser": {
@@ -2120,6 +2191,15 @@
       "backgroundService": {
         "unitsNotFound": "無法再次找到預計移除的服務單元；不會回報為已移除",
         "directoryChanged": "服務單元目錄自規劃以來已變更（{{expectedDirectory}} -> {{actualDirectory}}）；未移除任何項目"
+      },
+      "detail": {
+        "commandStillRegistered": "此指令仍已註冊。",
+        "disableHooksFailed": "無法關閉代理程式狀態鉤子：{{detail}}",
+        "hooksStillPresent": "此檔案中仍有 Orca 鉤子。",
+        "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
+        "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
+        "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
+        "stillUsedByAgents": "{{names}} 仍在使用。"
       }
     },
     "notifications": {
@@ -2988,7 +3068,23 @@
         "terminalCountStale": "在停止前終端機計數已過期。請再次重新啟動。",
         "daemonKeptRunning": "此主機上的 Orca 伺服器已重新啟動，但停止時仍有終端機開啟，因此其終端機常駐程式持續執行，終端機可能仍無法存取區域網路。",
         "stoppedButDidNotStart": "此主機上的 Orca 伺服器已停止但未能重新啟動（{{outcome}}）；請重新連線以啟動。",
-        "restartedEndedSshSession": "此主機上的 Orca 伺服器已重新啟動，但其終端機仍屬於已結束的 SSH 工作階段：其終端機常駐程式仍在執行，或此連線每次執行命令都會開啟新的 SSH 工作階段。如果此主機的 SSH 連線重複使用已關閉，請將其開啟後再重新啟動。"
+        "restartedEndedSshSession": "此主機上的 Orca 伺服器已重新啟動，但其終端機仍屬於已結束的 SSH 工作階段：其終端機常駐程式仍在執行，或此連線每次執行命令都會開啟新的 SSH 工作階段。如果此主機的 SSH 連線重複使用已關閉，請將其開啟後再重新啟動。",
+        "clearedButDidNotStartDetail": "已清除鎖定，但此主機上的 Orca 伺服器未能啟動：{{detail}}",
+        "clearedButDidNotStartOutcome": "已清除鎖定，但此主機上的 Orca 伺服器未能啟動（{{outcome}}）；請重新連線以啟動。",
+        "noStaleLockRecovery": "此主機上的 Orca 伺服器不支援過期鎖定復原功能。",
+        "predatesRecovery": "此主機上的 Orca 伺服器版本早於過期鎖定復原功能。",
+        "serverTooOld": "此主機上的 Orca 伺服器版本過舊，Orca 無法從這裡清除鎖定。",
+        "unreadableAnswer": "此主機上的 Orca 伺服器對過期鎖定檢查回傳了 Orca 無法辨識的回應。"
+      }
+    },
+    "terminalImport": {
+      "errors": {
+        "fileTooLarge": "設定檔過大，無法匯入（{{size}} 位元組，上限 {{limit}}）。",
+        "invalidSource": "無效的 {{appName}} 匯入來源。",
+        "notRegularFile": "設定路徑不是一般檔案。",
+        "readConfigFallback": "無法讀取設定",
+        "readFailed": "無法讀取設定：{{message}}",
+        "readFileFallback": "無法讀取設定檔"
       }
     }
   },
@@ -29193,6 +29289,9 @@
       "move": "移到 {{distro}} 主機…",
       "remove": "從 Orca 中移除…",
       "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。"
+    },
+    "undo": {
+      "spawnFenced": "此專案正在移回這部電腦；其終端機將在此處啟動。"
     }
   },
   "automations": {
@@ -34191,12 +34290,20 @@
       "tryAgainWithError": "請返回 Orca 再試一次。（{{error}}）",
       "invalidOrcaResponse": "Orca 登入回應無效。",
       "orcaCancelledMessage": "Orca 登入已取消。",
-      "orcaFailedTryAgain": "Orca 登入失敗。請返回 Orca 再試一次。"
+      "orcaFailedTryAgain": "Orca 登入失敗。請返回 Orca 再試一次。",
+      "checkInOrca": "請返回 Orca 確認登入是否已完成。",
+      "finishingInOrca": "正在 Orca 中完成登入"
     }
   },
   "connectors": {
     "callback": {
       "signedInToSource": "已登入 {{source}}"
+    }
+  },
+  "crashReporting": {
+    "errors": {
+      "diagnosticsTooLargeToCopy": "當機診斷資訊過大，無法安全複製。",
+      "submissionInProgress": "當機回報正在傳送中。"
     }
   }
 }

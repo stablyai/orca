@@ -632,6 +632,22 @@
         "noUsername": "(no username)",
         "title": "Saved logins",
         "otherLogins": "Other logins on this site"
+      },
+      "import": {
+        "copyFailed": "Could not copy {{browser}} saved passwords. Try closing {{browser}} first.",
+        "invalidProfile": "Invalid {{browser}} profile.",
+        "notFound": "No saved passwords found in {{browser}}.",
+        "readFailed": "Could not read {{browser}} saved passwords.",
+        "unsupportedBrowser": "This browser is not supported on this platform."
+      },
+      "vault": {
+        "deleteFailed": "Could not delete saved passwords: {{detail}}",
+        "deleted": "This password vault was deleted.",
+        "encryptionUnavailable": "OS-backed encryption is unavailable.",
+        "saveFailed": "Could not save passwords: {{detail}}",
+        "storageNotReady": "Secure storage is not ready.",
+        "unreadable": "Saved passwords exist but could not be read.",
+        "unsealable": "Saved passwords exist but could not be decrypted on this device."
       }
     },
     "toolbar": {
@@ -834,7 +850,37 @@
         "success": "Imported",
         "warning": "Imported with warnings",
         "error": "Failed"
-      }
+      },
+      "canceled": "Import was canceled.",
+      "closeBrowserFirst": "Make sure {{browser}} is fully closed",
+      "cookiesAppBound": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesKeyringUnavailable": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesPartitionSkipped": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "extensions": {
+        "cantImportFromBrowser": "Extensions can't be imported from {{browser}}.",
+        "couldNotReadList": "Could not read {{browser}}'s extension list.",
+        "importCanceled": "Import was canceled",
+        "importFailed": "Extensions couldn't be imported from {{browser}}.",
+        "installCanceled": "Installation was canceled",
+        "manifestV2Unsupported": "Manifest V2 extensions are no longer supported",
+        "onlyChromeWebStore": "Only Chrome Web Store extensions can be imported",
+        "turnedOff": "Browser extensions are turned off in Settings."
+      },
+      "historyNotFound": "No browsing history found in {{browser}}.",
+      "historyPermissionDenied": "macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.",
+      "historyReadFailed": "Could not read {{browser}} browsing history.",
+      "historyUnsupported": "Browsing history import is not supported for {{browser}}.",
+      "passwordsFailed": "Passwords couldn't be imported.",
+      "passwordsFailedShort": "Passwords couldn't be imported",
+      "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}."
+    },
+    "docPreview": {
+      "permissionRequired": "This file needs permission before the preview can read it."
+    },
+    "popup": {
+      "unknownOrigin": "unknown"
     }
   },
   "editor": {
@@ -893,6 +939,15 @@
         "reloadFromDisk": "reload from disk",
         "refreshFile": "refresh file",
         "revertFile": "revert file"
+      }
+    },
+    "notebook": {
+      "errors": {
+        "closedBeforeKernelStart": "The notebook closed before its kernel started.",
+        "exitedWithCode": "Exited with code {{code}}.",
+        "interpreterDidNotRun": "{{interpreter}} did not run after the environment was created.",
+        "stoppedBySignal": "Stopped by {{signal}}.",
+        "timedOut": "Timed out."
       }
     }
   },
@@ -1164,6 +1219,22 @@
       "worktreeCardStyle": {
         "prFocused": "PR focused",
         "minimal": "Minimal"
+      },
+      "warpThemes": {
+        "couldNotReadFile": "Could not read file.",
+        "couldNotReadFolder": "Could not read folder.",
+        "depthLimitReached": "Nested folder depth limit reached.",
+        "fileLimitHit": "Only the first {{max}} theme files were scanned.",
+        "fileTooLarge": "File is too large to import ({{size}} bytes, limit {{limit}}).",
+        "folderEntryLimitHit": "Only the first {{max}} folder entries were scanned.",
+        "folderLimitHit": "Only the first {{max}} folders were scanned.",
+        "invalidSource": "Invalid Warp theme import source.",
+        "notAFile": "Not a file.",
+        "previewBudgetExpired": "Preview budget expired before local Warp theme folders could be scanned.",
+        "previewBudgetScanExpired": "Preview budget expired before all theme files were scanned.",
+        "selectedSource": "Selected Warp themes",
+        "singleTheme": "Warp theme",
+        "themesLabel": "Warp themes"
       }
     },
     "browser": {
@@ -2289,7 +2360,16 @@
         "kept": "Kept"
       },
       "stepFailed": "Orca could not finish this step.",
-      "finishFailed": "Orca could not do that."
+      "finishFailed": "Orca could not do that.",
+      "detail": {
+        "commandStillRegistered": "The command is still registered.",
+        "disableHooksFailed": "Could not turn off agent status hooks: {{detail}}",
+        "hooksStillPresent": "Orca hooks are still in this file.",
+        "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
+        "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
+        "stillInstalledUnits": "Still installed: {{units}}",
+        "stillUsedByAgents": "Still used by {{names}}."
+      }
     },
     "notifications": {
       "dockUnreadBadge": {
@@ -3002,7 +3082,23 @@
         "terminalCountStale": "The terminal count went stale before the stop. Restart again.",
         "daemonKeptRunning": "This host’s Orca server restarted, but its terminal daemon kept running because a terminal was open at the stop, so terminals may still lack local network access.",
         "stoppedButDidNotStart": "This host’s Orca server stopped but did not start again ({{outcome}}); reconnect to start it.",
-        "restartedEndedSshSession": "This host’s Orca server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again."
+        "restartedEndedSshSession": "This host’s Orca server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again.",
+        "clearedButDidNotStartDetail": "The lock was cleared, but this host’s Orca server did not start: {{detail}}",
+        "clearedButDidNotStartOutcome": "The lock was cleared, but this host’s Orca server did not start ({{outcome}}); reconnect to start it.",
+        "noStaleLockRecovery": "This host’s Orca server has no stale-lock recovery.",
+        "predatesRecovery": "This host’s Orca server predates the stale-lock recovery.",
+        "serverTooOld": "This host’s Orca server is too old for Orca to clear the lock from here.",
+        "unreadableAnswer": "This host’s Orca server gave no answer Orca understands to the stale-lock check."
+      }
+    },
+    "terminalImport": {
+      "errors": {
+        "fileTooLarge": "Config file is too large to import ({{size}} bytes, limit {{limit}}).",
+        "invalidSource": "Invalid {{appName}} import source.",
+        "notRegularFile": "Config path is not a regular file.",
+        "readConfigFallback": "Could not read config",
+        "readFailed": "Could not read config: {{message}}",
+        "readFileFallback": "Could not read config file"
       }
     }
   },
@@ -28497,6 +28593,9 @@
       "move": "Move to {{distro}} host…",
       "remove": "Remove from Orca…",
       "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca."
+    },
+    "undo": {
+      "spawnFenced": "This project is moving back to this computer; its terminals start here."
     }
   },
   "onboarding": {
@@ -34254,12 +34353,20 @@
       "tryAgainWithError": "Return to Orca and try again. ({{error}})",
       "invalidOrcaResponse": "Invalid Orca sign-in response.",
       "orcaCancelledMessage": "Orca sign-in was cancelled.",
-      "orcaFailedTryAgain": "Orca sign-in failed. Return to Orca and try again."
+      "orcaFailedTryAgain": "Orca sign-in failed. Return to Orca and try again.",
+      "checkInOrca": "Return to Orca to check whether sign-in completed.",
+      "finishingInOrca": "Finishing in Orca"
     }
   },
   "connectors": {
     "callback": {
       "signedInToSource": "Signed in to {{source}}"
+    }
+  },
+  "crashReporting": {
+    "errors": {
+      "diagnosticsTooLargeToCopy": "Crash diagnostics are too large to copy safely.",
+      "submissionInProgress": "Crash report submission already in progress."
     }
   }
 }
