@@ -71,7 +71,10 @@ export function prepareStructuredLaunchCreateMessage(
     intent.beforeCreate = () =>
       beforeCreate?.() !== false && issueStructuredLaunchPromptForCreate(intent.sessionId)
   }
-  const { options: requested, selection } = structuredLaunchCreateOptions(state)
+  const { options: requested, selection } = structuredLaunchCreateOptions(
+    state,
+    firstMessage !== undefined
+  )
   const options =
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
@@ -112,7 +115,10 @@ function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void 
 }
 
 /** The first turn uses held picks over the action's choices over the chat's shown selection. */
-function structuredLaunchCreateOptions(state: StructuredLaunchState): {
+function structuredLaunchCreateOptions(
+  state: StructuredLaunchState,
+  firstMessage: boolean
+): {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
 } {
@@ -162,22 +168,23 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
     })
   )
   holdStructuredLaunchCreatePicks(state)
-  // The level the view holds for an Antigravity model set with none is the chat's own.
-  const effort =
-    intent.agent === 'antigravity'
-      ? structuredAgentSessionOwnValue(view.record, 'effort')
-      : undefined
-  const options =
+  const shown =
     requested?.model !== undefined
-      ? {
-          ...(effort ? { effort } : {}),
-          ...(requested.model === overlay.model ? { ...requested, ...held } : requested)
-        }
+      ? requested.model === overlay.model
+        ? { ...requested, ...held }
+        : requested
       : {
           ...structuredAgentSessionSendSelection(view),
           ...requested,
           ...held
         }
+  // The level the view holds for an Antigravity model set with none starts with the first message;
+  // a chat created empty keeps none until it sends one.
+  const effort =
+    firstMessage && intent.agent === 'antigravity'
+      ? structuredAgentSessionOwnValue(view.record, 'effort')
+      : undefined
+  const options = effort ? { effort, ...shown } : shown
   const hasLaunchBase =
     state.selection.seedPending !== true &&
     (intent.seedOptions !== undefined || state.selection.explicit?.model !== undefined)

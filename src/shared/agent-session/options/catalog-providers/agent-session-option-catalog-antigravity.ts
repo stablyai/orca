@@ -101,12 +101,16 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
 }
 
 /** The level agy runs after a model switch (probed on agy 1.5.28): the current one where the new
- *  model offers it, else the nearest lower offered level, else the lowest offered. */
+ *  model offers it, else the nearest lower offered level, else the lowest offered. None for a level
+ *  spelled another way. */
 export function antigravityCarriedLevel(
   level: string,
   offered: readonly string[]
 ): string | undefined {
   const order: readonly string[] = ANTIGRAVITY_EFFORT_LEVELS
+  if (!order.includes(level)) {
+    return undefined
+  }
   const ranked = order.filter((entry) => offered.includes(entry))
   const below = ranked.filter((entry) => order.indexOf(entry) <= order.indexOf(level))
   return below.at(-1) ?? ranked[0]

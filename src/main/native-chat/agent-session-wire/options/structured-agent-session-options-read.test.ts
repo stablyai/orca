@@ -11,6 +11,7 @@ import {
   createStructuredAgentSessionOptionState,
   type StructuredAgentSessionOptionState
 } from '../../../../shared/agent-session/options/structured-agent-session-options'
+import { antigravityCarriedLevel } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredAgentSessionFirstFrameOptionState } from '../../../../shared/agent-session/options/view/structured-agent-session-first-frame'
 import { structuredAgentSessionOptionSnapshot } from '../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
@@ -261,7 +262,7 @@ it("shows the settings level only for an Antigravity chat that starts on the set
 it('holds the settings level, carried to its model, for an unstarted Antigravity chat', async () => {
   // Settings: Carbon at Medium. No options answer yet, as before a new chat's first message.
   const seed = getAgentSessionOptionCatalog('antigravity')!
-  const firstFrame = (agent: 'antigravity' | 'opencode') =>
+  const firstFrame = (agent: 'antigravity' | 'opencode', newLaunch = true) =>
     structuredAgentSessionFirstFrameOptionState(
       agent,
       { ...seed, models: [] },
@@ -284,7 +285,7 @@ it('holds the settings level, carried to its model, for an unstarted Antigravity
             : model
         )
       },
-      { newLaunch: true }
+      { newLaunch }
     )
   const state = firstFrame('antigravity')
   const chat = (view: StructuredAgentSessionOptionState) => ({
@@ -308,17 +309,27 @@ it('holds the settings level, carried to its model, for an unstarted Antigravity
     chat(structuredAgentSessionOptionView(state, undefined, { model: 'gemini-pro-orchestrator' }))
       .sent
   ).toEqual({ model: 'gemini-pro-orchestrator' })
-  // The person's own level, a started chat and another agent are left alone.
+  // The person's own level, a started chat, a resumed one before its answer and another agent
+  // are left alone.
   expect(
     chat(
       structuredAgentSessionOptionView(state, undefined, { model: 'gemini-4-neon', effort: 'low' })
     ).sent
   ).toEqual({ model: 'gemini-4-neon', effort: 'low' })
-  for (const other of [{ ...state, sessionNeverStarted: false }, firstFrame('opencode')]) {
+  for (const other of [
+    { ...state, optionsAnswerPresent: true as const, sessionNeverStarted: false },
+    firstFrame('antigravity', false),
+    firstFrame('opencode')
+  ]) {
     expect(
       chat(structuredAgentSessionOptionView(other, undefined, { model: 'gemini-4-neon' })).sent
     ).toEqual({ model: 'gemini-4-neon' })
   }
+  // Held as the model is: a remembered model's level is no pick.
+  expect(
+    structuredAgentSessionOptionView(state, { model: 'gemini-4-neon' }, {}).acceptedInputSources
+  ).toMatchObject({ model: 'seeded', effort: 'seeded' })
+  expect(antigravityCarriedLevel('ultra', ['low', 'high'])).toBeUndefined()
   // An answered, unstarted chat whose model is saved holds it too.
   expect(shownEffort(await agySettingsState({ model: 'gemini-4-carbon' }))?.value).toBe('high')
 })

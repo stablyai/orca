@@ -1,5 +1,6 @@
 import { structuredLaunchRequestedOptions } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import {
+  commitStructuredAgentSessionOption,
   commitStructuredAgentSessionOptionValues,
   type StructuredAgentSessionOptionState
 } from '../structured-agent-session-options'
@@ -101,10 +102,13 @@ function withCarriedEffort(
     settings.defaultValue,
     catalogEffortLevels(structuredAgentSessionDescribedModel(view, model)?.options ?? []) ?? []
   )
+  // Held as the model is, so a send that carries only picks carries both or neither.
   return effort
-    ? commitStructuredAgentSessionOptionValues(
+    ? commitStructuredAgentSessionOption(
         { ...view, record: cloneStructuredAgentSessionOptionRecord(view.record) },
-        { effort }
+        'effort',
+        effort,
+        view.acceptedInputSources?.model === 'picked' ? 'picked' : 'seeded'
       )
     : view
 }
@@ -163,9 +167,10 @@ export function structuredAgentSessionShownSnapshot(
   )
 }
 
-/** An older host's answer omits the start flag, so its chats count as started. */
+/** The host's answer says so; before it, only a view that opened the chat as new. An older host's
+ *  answer omits the flag, so its chats count as started. */
 function notStarted(view: StructuredAgentSessionOptionState): boolean {
-  return view.sessionNeverStarted ?? !view.optionsAnswerPresent
+  return view.optionsAnswerPresent ? view.sessionNeverStarted === true : view.newChat === true
 }
 
 function modelOptionView(
