@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf
@@ -12,6 +13,13 @@ import { windowViewPatchForMain } from '../../persistence/window-save-view'
 import { projectWindowSessionForRead } from './window-view-session-read-projection'
 import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import { fenceWindowSessionPatch, fenceWindowSessionStateSave } from './window-view-save-fence'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('projectWindowSessionForRead', () => {
   it('projects session:get reads to only the requesting window’s owned workspaces and tabs', () => {

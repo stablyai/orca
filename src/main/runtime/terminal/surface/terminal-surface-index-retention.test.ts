@@ -2,9 +2,10 @@
 // only { key, workspace, partitionIndex } and resolve current desktopView/facts at read time from
 // projectedFrom so old shallow-copied partition maps are never retained across incremental updates.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -22,14 +23,11 @@ import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { assembleWorkspaceSurfaces, WorkspaceSurfaceCache } from './terminal-surface-workspaces'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
 
-const PREV_ORACLE = process.env.ORCA_LAYOUT_CACHE_ORACLE
-
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
 afterEach(() => {
-  if (PREV_ORACLE === undefined) {
-    delete process.env.ORCA_LAYOUT_CACHE_ORACLE
-  } else {
-    process.env.ORCA_LAYOUT_CACHE_ORACLE = PREV_ORACLE
-  }
+  vi.unstubAllEnvs()
 })
 
 function seedSession(): WorkspaceSessionState {
@@ -157,7 +155,6 @@ describe('TerminalSurfaceIndex partition map retention (terminal #1)', () => {
     }
 
     // End-to-end TerminalSurfaceIndex resolves current v2 desktopView/facts at read time under the full-recompute oracle.
-    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
     let partition = v0
     const index = new TerminalSurfaceIndex({
       reads: () => ({

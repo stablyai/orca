@@ -11,9 +11,12 @@ import {
 let oracleEnv: boolean | undefined
 
 /** Active only in e2e/test builds when explicitly enabled in the env on the main-owned path.
- *  The env is read once: hot loops ask per row, and an env read costs more than the check. */
+ *  Read live in unit tests so focused suites can opt in; latched once in e2e hot loops. */
 export function isMainLayoutCacheOracleEnabled(): boolean {
-  if (!(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')) {
+  if (import.meta.env.MODE === 'test') {
+    return process.env[LAYOUT_CACHE_ORACLE_ENV] === '1'
+  }
+  if (import.meta.env.MODE !== 'e2e') {
     return false
   }
   oracleEnv ??= process.env[LAYOUT_CACHE_ORACLE_ENV] === '1'

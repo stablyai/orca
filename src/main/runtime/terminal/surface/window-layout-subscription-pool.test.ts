@@ -1,5 +1,6 @@
 // Stage 2 §11 file 2: windows that draw some groups of one workspace get only their part, gaplessly.
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
@@ -14,6 +15,13 @@ import {
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS = key(1)

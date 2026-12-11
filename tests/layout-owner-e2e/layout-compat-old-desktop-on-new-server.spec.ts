@@ -22,8 +22,8 @@ import {
   publishedLayoutBaseline,
   readPublishedLayout,
   readSessionTabs,
-  readSettled,
   readTerminals,
+  readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
@@ -93,20 +93,28 @@ test.describe('layout compat: released desktop and CLI on the current server', (
         try {
           const labels = new IdLabels()
           const steps: unknown[] = []
-          const record = async (step: string): Promise<void> => {
-            const observed = await readSettled(async () => ({
-              server: sessionTabsBaseline(await readSessionTabs(host.client, worktree), labels),
-              serverTerminals: await readTerminals(host.client, worktree, labels),
-              published: publishedLayoutBaseline(
-                await readPublishedLayout(host.offer.pairingUrl, worktreeId),
-                labels
-              ),
-              // A count: a tab's label follows its focused pane's shell title, which differs per machine.
-              oldDesktopTabs: await client.page.locator(TAB).count(),
-              oldDesktopPanes: (await drawnLeaves(client.page)).map((id) =>
-                labels.label('leaf', id)
-              )
-            }))
+          const readObserved = async () => ({
+            server: sessionTabsBaseline(await readSessionTabs(host.client, worktree), labels),
+            serverTerminals: await readTerminals(host.client, worktree, labels),
+            published: publishedLayoutBaseline(
+              await readPublishedLayout(host.offer.pairingUrl, worktreeId),
+              labels
+            ),
+            // A count: a tab's label follows its focused pane's shell title, which differs per machine.
+            oldDesktopTabs: await client.page.locator(TAB).count(),
+            oldDesktopPanes: (await drawnLeaves(client.page)).map((id) => labels.label('leaf', id))
+          })
+          type Observed = Awaited<ReturnType<typeof readObserved>>
+          const publishedPanes = (published: Observed['published']) =>
+            (published?.tabs ?? []).reduce(
+              (sum, tab) => sum + ('panes' in tab ? (tab.panes?.length ?? 0) : 0),
+              0
+            )
+          const record = async (
+            step: string,
+            ready?: (value: Observed) => boolean
+          ): Promise<void> => {
+            const observed = ready ? await readUntil(readObserved, ready) : await readObserved()
             steps.push({ step, ...observed })
           }
 
@@ -117,13 +125,27 @@ test.describe('layout compat: released desktop and CLI on the current server', (
             .click()
           await expect(client.page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
           // Old server: the released desktop opens a tab of its own and draws it. New: it draws the server's.
-          await record('old desktop opens the server workspace')
+          await record(
+            'old desktop opens the server workspace',
+            (value) => value.oldDesktopTabs > 0 && value.oldDesktopPanes.length > 0
+          )
 
           const [firstLeaf] = await drawnLeaves(client.page)
           await focusPane(client.page, firstLeaf!)
           await client.page.keyboard.press(SPLIT_RIGHT)
           await expect(client.page.locator(PANE)).toHaveCount(2, { timeout: 30_000 })
-          await record('old desktop splits right')
+          await record(
+            'old desktop splits right',
+            (value) =>
+              value.server.rows.length >= 2 &&
+              value.server.rows.every(
+                (row) =>
+                  row.type !== 'terminal' || (row.pty !== null && typeof row.tree === 'object')
+              ) &&
+              value.serverTerminals.length >= 2 &&
+              publishedPanes(value.published) >= 2 &&
+              value.oldDesktopPanes.length >= 2
+          )
 
           const secondLeaf = (await drawnLeaves(client.page)).find((leaf) => leaf !== firstLeaf)!
           await focusPane(client.page, secondLeaf)
@@ -137,7 +159,14 @@ test.describe('layout compat: released desktop and CLI on the current server', (
               return client.page.locator(PANE).count()
             })
             .toBe(1)
-          await record('old desktop closes the new pane')
+          await record(
+            'old desktop closes the new pane',
+            (value) =>
+              value.server.rows.length <= 1 &&
+              value.serverTerminals.length <= 1 &&
+              publishedPanes(value.published) <= 1 &&
+              value.oldDesktopPanes.length <= 1
+          )
 
           await host.restartServeProcess()
           await expectReconnectedPaneEcho({
@@ -151,7 +180,14 @@ test.describe('layout compat: released desktop and CLI on the current server', (
               client.page.locator(`${PANE}[data-leaf-id="${firstLeaf}"] .xterm-rows`).textContent()
           })
           await expect(client.page.locator(PANE)).toHaveCount(1)
-          await record('after server restart')
+          await record(
+            'after server restart',
+            (value) =>
+              value.server.rows.length > 0 &&
+              value.serverTerminals.length > 0 &&
+              publishedPanes(value.published) > 0 &&
+              value.oldDesktopPanes.length > 0
+          )
 
           await expectLayoutCompatBaseline(
             testInfo,
@@ -251,7 +287,7 @@ test.describe('layout compat: released desktop and CLI on the current server', (
         .locator(`[data-worktree-id="${worktreeId}"] [data-worktree-card-surface]`)
         .click()
       await expect(client.page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
-      const opened = await readSettled(serverPanes)
+      const opened = await readUntil(serverPanes, (value) => value.tabs > 0 && value.panes > 0)
       expect(opened.tabs, 'the server lists a terminal tab').toBeGreaterThan(0)
 
       const [firstLeaf] = await drawnLeaves(client.page)

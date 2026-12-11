@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
@@ -10,6 +11,13 @@ import {
 } from '../layout/bind-first-pane.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const TAB_A = '11111111-1111-4111-8111-111111111111'
 const TAB_B = '33333333-3333-4333-8333-333333333333'

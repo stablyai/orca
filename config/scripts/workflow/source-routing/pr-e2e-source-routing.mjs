@@ -5,10 +5,11 @@ import { pathToFileURL } from 'node:url'
 import {
   DAEMON_INIT_TEST_SUPPORT,
   isDaemonInitTestSupportChange,
-  isUnitTestSupportSource
+  isTestFile
 } from './pr-code-change-scope.mjs'
 
-const isProductSource = (file) => !/\.test\.tsx?$/.test(file) && !isUnitTestSupportSource(file)
+const E2E_SPEC_RE = /^tests\/(?:e2e|layout-owner-e2e)\/.+\.spec\.ts$/
+const isProductSource = (file) => E2E_SPEC_RE.test(file) || !isTestFile(file)
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
@@ -27,7 +28,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers multi-window ownership, window-list restore, session read projection, per-window PTY delivery, and window chrome.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/(?:main|shared)\/(?:window|runtime\/window-ownership|window-ownership)\/|src\/main\/ipc\/(?:session\.ts|pty\/delivery\/pty-window-holder)|src\/renderer\/src\/(?:lib\/workspace\/ownership|runtime\/window-ownership|components\/window-ownership|app-shell\/chrome\/WorkspaceWindowHeader|components\/sidebar\/chrome\/ProjectWindowHeader)|tests\/e2e\/golden-journeys\/(?:golden-multi-window\.spec\.ts|helpers\/multi-window-golden-assertions\.ts))/.test(
+      /^(?:src\/(?:main|shared)\/(?:window|runtime\/window-ownership|window-ownership)\/|src\/main\/runtime\/rpc\/methods\/window-ownership\/|src\/shared\/rpc-contract\/window-ownership\/|src\/main\/ipc\/(?:session\.ts|pty\/delivery\/pty-window-holder)|src\/renderer\/src\/(?:lib\/workspace\/ownership|runtime\/window-ownership|components\/window-ownership|app-shell\/chrome\/WorkspaceWindowHeader|components\/sidebar\/chrome\/ProjectWindowHeader)|tests\/e2e\/golden-journeys\/(?:golden-multi-window\.spec\.ts|multi-window\/))/.test(
         file
       )
   },
@@ -37,7 +38,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers keys typed into a new local terminal before main's start binds its PTY.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/main\/(?:runtime\/terminal\/surface|pty|ipc\/pty)\/|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|store\/terminals\/tabs\/creation)\/|tests\/layout-owner-e2e\/helpers\/|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/main\/(?:pty|ipc\/pty|runtime\/terminal\/layout)\/|src\/main\/runtime\/terminal\/surface\/(?:pane-start-statuses|restored-handle-pane-start)\.ts$|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|store\/terminals\/tabs\/creation)\/|tests\/layout-owner-e2e\/helpers\/window-tab-main-start-harness\.ts$)/.test(
         file
       )
   },
@@ -47,7 +48,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers held empty split groups across reloads, relaunches, sleep/wake, and downgrade reads.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/workspace-layout\/(?:tab-groups|commands|persistence)\/|src\/main\/persistence\/terminal-topology\/|src\/main\/runtime\/terminal\/surface\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|store\/slices\/tabs)\/|tests\/layout-owner-e2e\/(?:empty-split-group-lifecycle\.spec\.ts|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/shared\/workspace-layout\/(?:tab-groups\/|commands\/workspace-layout-(?:empty-group|group)-commands\.ts$)|src\/renderer\/src\/runtime\/workspace-layout\/(?:commands\/(?:empty-group-layout-owner|layout-owner-new-group-split|tab-group-layout-owner-commands)\.ts$|intents\/held-tab-group-follow\.ts$|server\/empty-group-holders\.ts$)|src\/renderer\/src\/store\/workspace-layout\/frames\/(?:held-empty-group-tree|workspace-layout-frame-held-tab-groups)\.ts$|src\/renderer\/src\/store\/slices\/tabs\/(?:collapse-emptied-kept-groups|split-landing-groups|tab-group-reference-repair|tab-group-state|tabs-group-actions)\.ts$|tests\/layout-owner-e2e\/empty-split-group-lifecycle\.spec\.ts$)/.test(
         file
       )
   },
@@ -57,25 +58,54 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers user, CLI, paired-client, and restart workspace-layout invariants; sharded in e2e.yml.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|store\/slices\/tabs)\/|tests\/layout-owner-e2e\/helpers\/|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/shared\/workspace-layout\/(?:workspace-layout-(?:commands|model|command-types|tab-placement)\.ts$|commands\/|invariants\/|terminal-topology\/|terminal-surfaces\/)|src\/main\/runtime\/rpc\/methods\/workspace-layout\/|src\/main\/runtime\/session-lifecycle\/close\/close-mobile-session-tab\.ts$|src\/main\/runtime\/terminal\/surface\/(?:main-terminal-surfaces|main-surfaces-runtime|main-terminal-surface-|incremental-main-surface-|workspace-layout-|saved-partition-layout-cache|projected-layout-partition|terminal-surface-)|src\/renderer\/src\/runtime\/workspace-layout\/(?:commands|frames|intents|sleep-records)\/|src\/renderer\/src\/store\/workspace-layout\/|tests\/layout-owner-e2e\/helpers\/(?:workspace-layout-oracle|host-created-terminal-retention-oracle|main-started-pane-spawn-oracle|host-split-and-sleep-journeys))/.test(
         file
       )
   },
   {
-    id: 'workspace-layout.paired-compat',
+    id: 'workspace-layout.persistence-downgrade',
+    specs: ['tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts'],
+    // Covers saved profile/session persistence compatibility across alternating current and released builds.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/shared\/workspace-layout\/persistence\/|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-sav|window-session-|profile-state\/(?:backup|startup|database|documents|document-parts)\/|loading-store\/(?:profile-writing\/workspace-session-save-|workspace-sessions\/|profile-loading\/))|src\/renderer\/src\/lib\/workspace\/persistence\/|tests\/layout-owner-e2e\/helpers\/persisted-profile-state\.ts$)/.test(
+        file
+      )
+  },
+  {
+    id: 'workspace-layout.serve-restart',
+    specs: ['tests/layout-owner-e2e/layout-compat-serve-restart-keeps-at-at-terminals.spec.ts'],
+    // Covers retaining desktop/CLI daemon @@ PTYs beside serve-minted PTYs across serve restart.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/main\/persistence\/(?:terminal-topology\/|profile-state\/database\/)|src\/main\/runtime\/session-tabs\/restoration\/|src\/main\/runtime\/terminal\/surface\/(?:pty-recorded-surface-topology|workspace-layout-runtime-overlay|workspace-session-terminal-membership-authority)|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|headless-paired-runtime-host|headless-paired-runtime-serve-readiness)\.ts$))/.test(
+        file
+      )
+  },
+  {
+    id: 'workspace-layout.old-clients-on-new-server',
+    specs: [
+      'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts'
+    ],
+    // Covers released desktop/CLI and older phone compatibility against current serve and orcad.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/shared\/workspace-layout\/(?:old-client|published-layout)\/|src\/shared\/rpc-contract\/workspace-layout\/|src\/main\/runtime\/rpc\/methods\/(?:workspace-layout|session-tabs)\/|src\/main\/runtime\/session-lifecycle\/close\/close-mobile-session-tab\.ts$|src\/main\/runtime\/session-tabs\/(?:layout|publication)\/|src\/main\/runtime\/terminal\/surface\/mobile-session-|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|headless-layout-oracle-hosts)\.ts$))/.test(
+        file
+      )
+  },
+  {
+    id: 'workspace-layout.remote-paired-server',
     specs: [
       'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
-      'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
-      'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts',
-      'tests/layout-owner-e2e/layout-compat-serve-restart-keeps-at-at-terminals.spec.ts',
-      'tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts',
       'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
       'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
     ],
-    // Covers paired-server layout frames, serve restart retention, downgrade alternation, upgrade handover, cold reboot recovery, and older client compatibility.
+    // Covers current desktop paired to released or upgrading/rebooting remote servers.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-sav|window-session-|profile-state\/(?:backup|startup|database|documents|document-parts)\/|loading-store\/(?:profile-writing\/workspace-session-save-|workspace-sessions\/|profile-loading\/))|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|lib\/workspace\/persistence)\/|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/main\/runtime\/workspace-layout\/|src\/renderer\/src\/runtime\/workspace-layout\/server\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/runtime\/terminal\/surface\/(?:remote-layout-subscription-pool|remote-pane-handles)\.ts$|src\/shared\/workspace-layout\/published-layout\/(?:layout-intents-capability|server-layout-ids)\.ts$|src\/shared\/workspace-session\/pure-client-desktop-overlay\.ts$|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/(?:layout-compat-baseline|packaged-old-orca|paired-desktop-server|paired-server-new-path-probes|headless-paired-runtime)))/.test(
         file
       )
   }

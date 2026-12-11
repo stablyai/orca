@@ -1,7 +1,7 @@
 // Invariant + full-recompute oracle tests for incremental single-worktree additions, deletions,
 // multi-partition slot insertion, mixed replace+add, twin-repo listing diffs, and scoped metadata/repo writes.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -12,7 +12,8 @@ import {
 } from '../../../../shared/orca-profiles/constants'
 import {
   diffJsonValues,
-  diffStringSets
+  diffStringSets,
+  LAYOUT_CACHE_ORACLE_ENV
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { createLayoutFallbackDeltaReader } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -44,6 +45,13 @@ import { createMainRowExternalChangeReader, MainOwnedSessionRows } from './main-
 import { surfaceDeltaBetween } from './terminal-surface-splice'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const SSH_HOST: ExecutionHostId = 'ssh:dev-box'
 const sshKey = (n: number): string => `repo-ssh::/remote/w${n}`

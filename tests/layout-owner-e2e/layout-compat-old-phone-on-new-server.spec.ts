@@ -12,7 +12,6 @@ import {
   expectLayoutCompatBaseline,
   IdLabels,
   readSessionTabs,
-  readSettled,
   readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
@@ -130,13 +129,13 @@ for (const server of SERVERS) {
       const labels = new IdLabels()
       const steps: unknown[] = []
       const record = async (step: string, sent?: unknown): Promise<void> => {
-        const observed = await readSettled(async () => ({
+        const observed = {
           phone: sessionTabsBaseline(
             await phone.call<RuntimeMobileSessionTabsResult>('session.tabs.list', { worktree }),
             labels
           ),
           server: sessionTabsBaseline(await readSessionTabs(host.client, worktree), labels)
-        }))
+        }
         steps.push({ step, ...(sent ? { reply: sent } : {}), ...observed })
       }
       const create = (n: number) =>
