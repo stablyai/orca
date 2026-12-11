@@ -2,6 +2,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { getLocalGitOptionsForRegisteredWorktree } from '../ipc/worktrees/local-worktree-runtime-options'
 import {
   blockedWslDistroForPath,
+  WslBridgeOfflineError,
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../wsl/filesystem/wsl-unc-access-gate'
@@ -26,6 +27,10 @@ export async function assertBundledRipgrepRootDistroRunning(
     options
   )
   const blocked = await blockedWslDistroForPath(rootPath, routedDistro)
+  if (blocked?.state === 'offline') {
+    // Quick open and search in an offline bridge project: Move or Remove, never "retry".
+    throw new WslBridgeOfflineError(blocked.distro)
+  }
   if (blocked?.state === 'stopped') {
     // Retrying the listing is background too, so the hint names the act that starts it.
     throw new WslDistroStoppedError(blocked.distro, { retryStartsIt: false })

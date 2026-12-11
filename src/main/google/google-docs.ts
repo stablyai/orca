@@ -176,6 +176,11 @@ export async function appendDoc(
   const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
     withTab(request, tabId)
   )
+  if (requests.length === 0) {
+    throw new GoogleToolError(
+      'That Markdown has no text to add. Give text with --body or --body-file.'
+    )
+  }
   await batchUpdate(api, doc, requests)
   return written(api, doc, 'Added to the end')
 }

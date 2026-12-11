@@ -12,6 +12,7 @@ import {
   normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
+  STT_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
@@ -38,7 +39,7 @@ export {
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 24
 export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 44
+export const MAX_TOTAL_MAIN_CHUNKS = 45
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -122,6 +123,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
       const watchdogWorkerIds = reachableFor(WATCHDOG_WORKER_ENTRY_NAMES)
+      const sttWorkerIds = reachableFor(STT_WORKER_ENTRY_NAMES)
       const sessionScannerIds = reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES)
       const zodFreeWorkerIds = reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES)
       const zodLightWorkerIds = reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES)
@@ -256,6 +258,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, 'packed-worker-light')
         } else if (watchdogWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-watchdog')
+        } else if (sttWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, 'packed-worker-stt')
         } else if (zodFreeWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-zodfree')
         } else if (packedWorkerIds.has(id)) {
