@@ -203,7 +203,7 @@ function WorktreeListRowComponent({
                 ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
                 : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
               icon: item.unread ? Eye : EyeOff,
-              background: colors.accentBlue,
+              background: colors.accentFill,
               foreground: colors.onAccent,
               onPress: () => onToggleRead(item)
             }

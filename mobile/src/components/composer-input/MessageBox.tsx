@@ -93,7 +93,7 @@ export function MessageBox({
           editable={editable}
           multiline={multiline}
           textAlignVertical="top"
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.textFaint}
           selectionColor={colors.accentBlue}
           style={[
             styles.messageText,

@@ -195,7 +195,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: DOT,
     borderRadius: radii.pill,
     borderWidth: 2,
-    borderColor: colors.accentBlue
+    borderColor: colors.accentFill
   },
   dotBase: {
     width: DOT,

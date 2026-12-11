@@ -128,7 +128,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     right: 0,
     bottom: 0,
     height: 2,
-    backgroundColor: colors.accentBlue,
+    backgroundColor: colors.accentFill,
     transformOrigin: 'left'
   }
 }))

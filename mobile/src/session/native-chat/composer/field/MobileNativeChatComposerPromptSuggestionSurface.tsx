@@ -93,7 +93,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
                 ? t('chat.composer.promptSuggestionHint', 'Swipe right to accept suggestion')
                 : undefined
             }
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.textFaint}
             selectionColor={colors.accentBlue}
             multiline
             // Why: never revoke `editable` — iOS resigns first responder on a focused

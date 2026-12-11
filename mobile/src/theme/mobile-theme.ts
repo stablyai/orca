@@ -1,26 +1,18 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
+import {
+  darkColors as paperDark,
+  lightColors as paperLight,
+  type UiColors
+} from '../ui/theme/tokens'
 
-// Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
+// One palette per scheme; keep mobile on these instead of introducing inline colors.
 
 export type MobileColorScheme = 'light' | 'dark'
 
-const darkColors = {
-  // --background, --sidebar, --secondary, --border
-  bgBase: '#0a0a0a',
-  bgPanel: '#171717',
-  bgRaised: '#262626',
-  borderSubtle: 'rgba(255, 255, 255, 0.07)',
-  // Hairlines between rows; borderSubtle stays for card edges.
-  separator: 'rgba(255, 255, 255, 0.07)',
+// Chat's own surfaces, the composer and the answer card keep their tuned values until chat moves to Paper.
+const darkChatColors = {
   editorSurface: '#1e1e1e',
-  // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
-  sheetSurface: '#171717',
-  sheetGroup: '#262626',
-  // A page of grouped rows (Settings): the screen's own black in dark.
-  groupedPage: '#0a0a0a',
-  // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
-  translucentFill: 'rgba(120, 120, 128, 0.36)',
   // --chat-composer-surface painted over --chat-canvas, and --chat-composer-border.
   composerSurface: '#1f1f1f',
   composerBorder: 'rgba(250, 250, 250, 0.09)',
@@ -40,8 +32,6 @@ const darkColors = {
   choiceSelectedFill: 'rgba(134, 239, 172, 0.08)',
   // A small filled pill on a card (a queued row's Steer): light needs more than bgRaised to read on white.
   cardPillFill: '#262626',
-  // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
-  inputBorder: '#737373',
   skillToken: '#8ab4f8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
   // Your own message: --chat-user-surface and --chat-user-border over --chat-canvas, text in --chat-foreground-strong.
@@ -51,29 +41,12 @@ const darkColors = {
   // --chat-canvas: the chat's one ground, under its header, tabs, transcript and composer.
   chatCanvas: '#161616',
   // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
-  chatPanel: '#262626',
+  chatPanel: '#262626'
+}
 
-  // --foreground, --muted-foreground, --chat-foreground-faint
-  textPrimary: '#fafafa',
-  textSecondary: '#acacac',
-  // 4.5:1 on sheetGroup, bgRaised and chatPanel.
-  textMuted: '#8f8f8f',
-
-  // --primary: the filled primary-action surface.
-  surfaceBright: '#e5e5e5',
-  // A list screen's floating create (+) button: the accent, as on Home, since a pale disc glares on the dark page.
-  createActionFill: '#3276f2',
-  onCreateActionFill: '#ffffff',
-
-  accentBlue: '#3276f2',
-  // White text preserves contrast on saturated accent fills.
-  onAccent: '#ffffff',
-
-  // --status-success, --status-warning, --destructive
-  statusGreen: '#86efac',
-  statusAmber: '#eab308',
-  // Amber as words: the fill colour is under 4.5:1 on white.
-  statusAmberText: '#eab308',
+// Content colours that mean something outside the app's chrome keep their sources: desktop's agent states and
+// PR colours, GitHub's diff and syntax palettes (Kelvin's choice for every phone diff), and the terminal.
+const darkContentColors = {
   // Desktop's --agent-working and its emerald done dot; light steps each down to 3:1 or better on white.
   agentWorking: '#eab308',
   agentDone: '#10b981',
@@ -84,9 +57,6 @@ const darkColors = {
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
   // Text on an agentQuestion fill (a count badge): 4.5:1 in both schemes, which white is not.
   onAgentQuestion: '#0a0a0a',
-  statusRed: '#ff6568',
-  // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
-  onStatusRed: '#450a0a',
   // Match desktop’s merge CTA fill and text.
   mergeGreen: '#16a34a',
   onMergeGreen: '#ffffff',
@@ -95,8 +65,8 @@ const darkColors = {
   gitDecorationAdded: '#81b88b',
   gitDecorationDeleted: '#c74e39',
   gitDecorationModified: '#e2c08d',
-  // GitHub's (Primer) diff colours, Kelvin's choice for every phone diff: row ground, line-number cell over it,
-  // the +/− sign, unchanged line numbers, and the blue "unchanged lines" fold band.
+  // GitHub's (Primer) diff colours: row ground, line-number cell over it, the +/− sign, unchanged line numbers,
+  // and the blue "unchanged lines" fold band.
   diffAddedBg: 'rgba(46, 160, 67, 0.15)',
   diffDeletedBg: 'rgba(248, 81, 73, 0.13)',
   diffAddedGutter: 'rgba(63, 185, 80, 0.3)',
@@ -126,21 +96,60 @@ const darkColors = {
   terminalBg: '#1a1b26'
 }
 
+// The app's chrome on Paper's Orca Mobile tokens (src/ui/theme/tokens.ts), so screens and the kit share one palette.
+function chromeColors(paper: UiColors, dark: boolean) {
+  return {
+    bgBase: paper.background,
+    // A panel or raised box on the screen: Paper's card and popover steps in dark, its grouped grey in light.
+    bgPanel: dark ? paper.card : paper.backgroundGrouped,
+    bgRaised: dark ? paper.popover : paper.backgroundGrouped,
+    borderSubtle: paper.separator,
+    separator: paper.separator,
+    // Sheets sit a step above the screen and their groups a step above the sheet; light inverts it, as iOS does.
+    sheetSurface: dark ? paper.card : paper.backgroundGrouped,
+    sheetGroup: dark ? paper.popover : paper.card,
+    groupedPage: paper.backgroundGrouped,
+    // Off switches, chips and picked segments, and press fills.
+    translucentFill: paper.fillPressed,
+    inputBorder: paper.input,
+
+    textPrimary: paper.foreground,
+    // Secondary and meta text share Paper's muted grey; its faint grey is under 4.5:1, so it only marks placeholders.
+    textSecondary: paper.mutedForeground,
+    textMuted: paper.mutedForeground,
+    textFaint: paper.faintForeground,
+
+    // The filled primary action.
+    surfaceBright: paper.primary,
+    // A list screen's floating create (+) button: the brand in dark, since a pale disc glares on the dark page.
+    createActionFill: dark ? paper.brand : paper.primary,
+    onCreateActionFill: dark ? paper.brandForeground : paper.primaryForeground,
+
+    // Links, selected marks and tinted labels; fills take accentFill, which white text reads on.
+    accentBlue: paper.brandText,
+    accentFill: paper.brand,
+    onAccent: paper.brandForeground,
+
+    statusGreen: paper.successText,
+    statusAmber: paper.warningText,
+    statusAmberText: paper.warningText,
+    statusRed: paper.dangerText,
+    // Dark ink on dark mode's light-red, white on light mode's deeper red.
+    onStatusRed: dark ? '#450a0a' : '#ffffff'
+  }
+}
+
+const darkColors = {
+  ...chromeColors(paperDark, true),
+  ...darkChatColors,
+  ...darkContentColors
+}
+
 export type MobilePalette = { readonly [K in keyof typeof darkColors]: string }
 
 const lightColors: MobilePalette = {
-  bgBase: '#ffffff',
-  bgPanel: '#fafafa',
-  bgRaised: '#f5f5f5',
-  borderSubtle: '#e5e5e5',
-  separator: '#d4d4d4',
+  ...chromeColors(paperLight, false),
   editorSurface: '#ffffff',
-  // Light inverts it: a grey sheet under white groups, as iOS does.
-  sheetSurface: '#f5f5f5',
-  sheetGroup: '#ffffff',
-  // Grey under white groups, as iOS does; on white the groups vanish.
-  groupedPage: '#f5f5f5',
-  translucentFill: 'rgba(120, 120, 128, 0.16)',
   composerSurface: '#ffffff',
   composerBorder: 'rgba(10, 10, 10, 0.11)',
   composerControl: '#f5f5f5',
@@ -154,8 +163,6 @@ const lightColors: MobilePalette = {
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
   cardPillFill: 'rgba(120, 120, 128, 0.16)',
-  // Desktop's light --ring (#a1a1a1) is under 3:1 on white, so both schemes share the dark one.
-  inputBorder: '#737373',
   skillToken: '#1d4ed8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
   chatUserSurface: '#f5f5f5',
@@ -164,28 +171,12 @@ const lightColors: MobilePalette = {
   chatCanvas: '#ffffff',
   chatPanel: '#fafafa',
 
-  textPrimary: '#0a0a0a',
-  textSecondary: '#525252',
-  textMuted: '#696969',
-
-  surfaceBright: '#171717',
-  createActionFill: '#171717',
-  onCreateActionFill: '#ffffff',
-
-  accentBlue: '#225be3',
-  onAccent: '#ffffff',
-
-  statusGreen: '#147638',
-  statusAmber: '#ca8a04',
-  statusAmberText: '#a16207',
   agentWorking: '#a16207',
   agentDone: '#147638',
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
   onAgentQuestion: '#0a0a0a',
-  statusRed: '#e40014',
-  onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
   onMergeGreen: '#ffffff',
   statusPurple: '#9333ea',

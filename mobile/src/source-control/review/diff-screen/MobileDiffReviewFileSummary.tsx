@@ -193,7 +193,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   boxChecked: {
-    backgroundColor: colors.accentBlue,
-    borderColor: colors.accentBlue
+    backgroundColor: colors.accentFill,
+    borderColor: colors.accentFill
   }
 }))
