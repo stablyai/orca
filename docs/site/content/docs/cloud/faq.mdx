@@ -1,0 +1,80 @@
+---
+title: Orca Cloud FAQ and troubleshooting
+description: 'Answers to common Orca Cloud questions, and fixes for the messages you may see: Orca Cloud missing under Run on, GitHub access, agent sign-in, limits, stuck sandboxes and secrets.'
+keywords:
+  [
+    'orca cloud faq',
+    'orca cloud troubleshooting',
+    'cloud workspace not starting',
+    'github app access',
+    'sandbox not responding'
+  ]
+---
+
+## Questions
+
+### Does the agent keep working when I close my laptop?
+
+Yes. The agent runs in the sandbox, not on your computer. Check on it from your phone, or open Orca again later. The sandbox goes to sleep once the work is done and it has been idle for a while. See [Sleep, wake and usage](/docs/cloud/sleep-and-usage).
+
+### Where is my code?
+
+On the sandbox's disk, cloned from GitHub. It's kept through sleep and restarts. Archive keeps a read-only snapshot for 30 days; delete removes it for good. Push your branch to keep work beyond that.
+
+### Can I pick a bigger machine?
+
+No. Every sandbox is 8 vCPU · 16 GB.
+
+### Which operating system does the sandbox run?
+
+Ubuntu, with passwordless `sudo`. Install what you need with `apt-get`, in a terminal or in your [environment's install script](/docs/cloud/environments).
+
+### Can teammates see my workspace?
+
+Other members can't open it. Owners and admins can see and manage every cloud workspace on the team. See [Security](/docs/cloud/security#one-sandbox-per-workspace).
+
+### Can agents read my secrets?
+
+They see the names. Model API keys and agent sign-ins never enter the sandbox. Other secrets are real environment variables, so a command an agent runs can read them. See [What reaches the sandbox](/docs/cloud/secrets#what-reaches-the-sandbox).
+
+### Can I bring a cloud workspace back to my computer?
+
+Yes: **Move to this computer** from its menu copies the branch, uncommitted changes and chats into a local workspace.
+
+### Can I open a cloud workspace in my own editor?
+
+`orca ssh <workspace>` opens a shell in the sandbox. Editors with Remote-SSH can use `orca ssh-proxy <workspace>` as their ProxyCommand.
+
+### Does Orca Cloud use my local secrets, AWS Secrets Manager or 1Password?
+
+No. Orca Cloud only uses [Cloud secrets](/docs/cloud/secrets). Set the values cloud workspaces need there.
+
+## Troubleshooting
+
+| You see                                                             | What to do                                                                                                                                           |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No **Orca Cloud** under **Run on**                                  | Sign in to Orca, and update to the latest version. If it's still missing, Orca Cloud isn't on for your team yet; ask the Orca team.                  |
+| _Orca Cloud isn't turned on for your team yet_                      | Ask the Orca team to turn it on.                                                                                                                     |
+| _Orca Cloud starts from a GitHub repository._                       | The project is a folder on this computer, or has no GitHub remote. Pick a GitHub repository under the **GitHub** heading instead.                    |
+| _Orca Cloud can't run multi-repo projects yet_                      | Start the workspace from one of the project's repositories.                                                                                          |
+| _Orca's GitHub app doesn't have access to acme/web._                | Select **Give Orca access**. If only an owner of the GitHub account can approve it, Orca asks them, and pulls and pushes start working once they do. |
+| _Orca Cloud can read acme/web but can't push yet._                  | Select **Install on _owner_** to install the Orca GitHub App there, or **Copy request for an owner**.                                                |
+| _Restart the workspace to use the new access._                      | Select **Restart**. Your files are kept.                                                                                                             |
+| The agent asks you to sign in in every workspace                    | Set up Claude or Codex once in **Settings → Orca Cloud → Cloud agent sign-ins**. See [Agents on Orca Cloud](/docs/cloud/agents).                     |
+| _Your Claude sign-in expired_                                       | Select **Renew** on that row. Workspaces use a key, if one is set, until you do.                                                                     |
+| _Device code sign-in is off for this ChatGPT account_               | Turn it on in ChatGPT → **Settings → Security**. On a work or team account, a ChatGPT admin may need to.                                             |
+| _You're at your team's limit of running sandboxes._                 | Put a workspace to sleep or delete one, then try again.                                                                                              |
+| **Out of sandbox hours**, **Spend cap reached**, **Payment failed** | Ask an owner or admin of your team. Nothing is deleted, and your files are safe.                                                                     |
+| **Not responding**                                                  | Select **Restart** from the workspace's menu. Your files are kept.                                                                                   |
+| **Couldn't wake**                                                   | Select **Try waking again**. Your files are safe.                                                                                                    |
+| **Couldn't start your cloud workspace**                             | Read the step that failed on the start sheet. Fix it, and **Try again**. Nothing was created for a sandbox that never started.                       |
+| _Setup script hasn't run yet_                                       | Select **Run setup script**.                                                                                                                         |
+| _jq isn't installed in this sandbox_                                | Install it from a terminal, or add it to your environment's install script so new workspaces have it.                                                |
+| _Only 2 GB of disk space is free in this sandbox._                  | Delete caches or build output you don't need.                                                                                                        |
+| A new secret isn't in your shell                                    | Run `eval "$(orca-env)"` in that shell, or open a new one. Restart the agent to give it the value.                                                   |
+| The workspace never goes to sleep                                   | Something keeps it busy, often a dev server or file watcher. Stop it, or put the workspace to sleep from its menu.                                   |
+| A Cloud bot shows **Paused: needs an agent login**                  | Under **Agent login** in its settings, an admin selects **Ask a member**. The bot turns back on once that member accepts with **Use my login**.      |
+
+## Still stuck?
+
+Copy the log from the error (**Copy log** where offered) and send it to the Orca team. It has the details that don't show in the message.

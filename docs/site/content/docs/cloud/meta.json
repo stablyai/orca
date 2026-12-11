@@ -1,0 +1,17 @@
+{
+  "title": "Orca Cloud",
+  "defaultOpen": true,
+  "pages": [
+    "index",
+    "quickstart",
+    "workspaces",
+    "environments",
+    "agents",
+    "secrets",
+    "sleep-and-usage",
+    "bots",
+    "mobile-and-cli",
+    "security",
+    "faq"
+  ]
+}

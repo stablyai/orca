@@ -1,0 +1,131 @@
+---
+title: Orca Cloud bots
+description: 'Team bots that run on Orca Cloud while everyone’s computer is off. Create one, ask it from Orca, Slack or your phone, share it with teammates, answer what needs you, and review its pull requests.'
+keywords:
+  ['orca cloud bots', 'cloud bot', 'team bot', 'slack bot', 'needs you', 'bot pull requests']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+An Orca Cloud bot is a team bot that works on one repository. Each request starts a run on Orca Cloud: the bot plans the work, does it on its own machine, and opens a pull request. It doesn't need anyone's computer to be on.
+
+It's different from a [bot on your computer](/docs/bots), which lives in a folder on one computer and pauses while that computer is off.
+
+|                | Bot on your computer              | Orca Cloud bot                               |
+| -------------- | --------------------------------- | -------------------------------------------- |
+| Where it works | Your computer, or a paired one    | Its own machine on Orca Cloud                |
+| When it's off  | Pauses while that computer is off | Works while your computer is off             |
+| Who sets it up | Anyone, for themselves            | Team owners and admins                       |
+| Who can ask it | You, plus people you add          | Teammates you share it with                  |
+| Agent          | Your choice of supported agents   | Claude Code, on a team member's Claude login |
+
+<Callout title="Availability">
+  Orca Cloud bots are turned on per team. When they're on, the sidebar has an **Orca Cloud bots**
+  group. If it's missing, ask the Orca team.
+</Callout>
+
+## Create a bot
+
+Team owners and admins create Orca Cloud bots. A member who tries sees _Team owners and admins create Orca Cloud bots_, with the admins to ask.
+
+1. Start a **New bot** and pick **Orca Cloud** as its host (_Its own machine, while your computer is off_).
+2. **Repository**: the GitHub repository it works in. If the list is empty, select **Install on GitHub** to install the Orca GitHub App on it.
+3. **Base branch**: where its work starts from.
+4. **Project**: the [cloud environment](/docs/cloud/environments) its machines start from. If it isn't built yet, the first run builds it.
+5. **Pull requests**: how it publishes. See [Pull requests](#pull-requests).
+6. **Runs on your Claude login**: check **Use my Claude login for this bot**. Every request to this bot, from you or a teammate, uses that Claude account. Orca never shows the login to the bot or its machine. If you haven't linked Claude to Orca Cloud yet, select **Link Claude** first (see [Agents on Orca Cloud](/docs/cloud/agents)).
+7. Select **Create**. The bot opens on its **Settings**, where it runs its setup checks. Finish them before you use it.
+
+### Whose login it runs on
+
+The bot's **Agent login** shows whose Claude account it uses. Someone who can change its settings can **Ask a member** to run it on their login instead; the bot keeps the current login until they accept with **Use my login**. The person whose login it is can **Stop using mine** at any time.
+
+With no login, the bot pauses: **Paused: needs an agent login**. It turns back on by itself when a member lets it use theirs.
+
+## Ask it
+
+Select the bot under **Orca Cloud bots** to open its page. It has three tabs: **Runs**, **Needs you** and **Settings**.
+
+Type in the box at the top, **Ask scout to…**, and select **Send**. Check **Don't open a PR; leave the work on its branch** when you only want the work, not a pull request.
+
+Each request starts a run. The bot plans the work as tasks and hands them to workers, each on its own machine.
+
+| Run state                             | Meaning                                         |
+| ------------------------------------- | ----------------------------------------------- |
+| **Queued**, **Starting**              | Waiting for, or starting, a machine.            |
+| **Working**                           | Tasks are running.                              |
+| **Waiting**                           | Waiting on something else; the reason is shown. |
+| **Needs you**                         | Waiting for a person. See below.                |
+| **Opening PR**                        | Publishing its work.                            |
+| **PR open, waiting for review**       | The pull request is up.                         |
+| **Waiting to merge**                  | Set to merge once checks pass.                  |
+| **Finished**, **Failed**, **Stopped** | Done.                                           |
+
+In a run:
+
+- **Stop run** stops it. Work already pushed is kept.
+- **Continue in my own workspace** takes the work into a workspace of yours.
+- **Take over** a single task to finish it yourself, or **Retry** it.
+- The header shows whose login it runs on and how many minutes of cloud time it used.
+
+## Needs you
+
+When a run needs a person, the item lands under **Needs you**, grouped as **Questions**, **Approvals**, **Needs a fix** and **Updates**. The sidebar shows a dot and _2 items need you_.
+
+To answer a question, type in **Answer** and select **Answer**. Anyone who can ask the bot can answer. You can also answer from your phone.
+
+## Share it with your team
+
+In the bot's **Settings → Teammates**:
+
+| Who                        | What they can do                                               |
+| -------------------------- | -------------------------------------------------------------- |
+| **Everyone on the team**   | When on: everyone can ask the bot and see its runs.            |
+| People you **Add**         | Ask the bot and see its runs.                                  |
+| **Team owners and admins** | All of the above, plus change its settings and who can use it. |
+
+Only people on your Orca team can be added. Orca checks again on every request, so someone who leaves the team loses access at once.
+
+Someone who can see a bot but not ask it gets a note in place of the ask box: _You can see this bot but not ask it. A team admin can add you under its Settings › Teammates._
+
+## Slack
+
+In the bot's **Settings → Slack**, select **Connect Slack**. The bot becomes its own Slack app:
+
+1. Select **Get config token** and generate a configuration token for your Slack workspace in Slack's app settings. Copy the **Refresh Token** and paste it into Orca.
+2. Select **Install in Slack** and approve the app. Your Slack workspace may need an admin to approve it.
+3. In Slack, add the bot to the channels it should listen in, then pick them under **Channels** and **Save channels**.
+
+Mention the bot in a listening channel to start a run. It replies in the thread, and a reply in that thread is a follow-up to the same run.
+
+Today, a Cloud bot in Slack answers the person who installed its Slack app. Letting every teammate ask it as themselves from Slack is rolling out; see below.
+
+## Pull requests
+
+By default, a bot opens a **draft** pull request itself when its work is done. Under **Pull requests** in its settings:
+
+- **Open as a draft**: on by default.
+- **Merge when checks pass**: Orca merges once the base branch's required checks and reviews pass, with the **Merge method** you pick (**Squash**, **Merge commit** or **Rebase**). Changes to workflow or policy files always wait for a person.
+- **Teammates can ask it to merge**: someone with merge permission can ask for a merge in the thread.
+
+A change that edits GitHub workflow files is never published by the bot: _a person has to publish it. The changes are saved._
+
+Review the bot's pull requests on GitHub like any other. An owner or admin can turn on **Block bot merges** for the team: bots still open pull requests, but none merges one.
+
+## From your phone and the CLI
+
+- **Phone:** the Orca app's **Cloud bots** row lists what needs you. Ask a bot, follow up in a run, answer its questions, open its pull request, or stop a run. Set up and change bots in the Orca app on your computer.
+- **CLI:** `orca cloud bots list`, `runs --needs-me`, `ask scout --text "…"`, `stop`, and more. See [Mobile and CLI](/docs/cloud/mobile-and-cli#cloud-bots).
+
+## Limits today
+
+- One repository per bot.
+- Claude Code only.
+- A project whose environment uses secret variables can't be picked for a bot yet: _Environments with secret env vars can't be used by bots._
+
+## Rolling out
+
+These are built, and are being turned on for teams in stages:
+
+- **Ask from Slack as yourself.** Each teammate links their Slack account once under **Settings → Orca account → Linked accounts**. From then on they can mention a Cloud bot in Slack as themselves, and the bot's **Teammates** list decides what each person may do. When someone the bot can't help asks, the reply is shown only to them and says what to do next.
+- **Project secrets for bots.** An admin turns on, one by one, which of the project's shared secret values the bot's workers get. Off by default. Anyone who can message the bot can get those values, so grant only what it needs.

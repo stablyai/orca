@@ -1,0 +1,70 @@
+---
+title: Agents on Orca Cloud
+description: 'Set up Claude and Codex once for every cloud workspace with your own account, or use an API key or a team key. Which agents run on Orca Cloud and how each signs in.'
+keywords:
+  [
+    'orca cloud agents',
+    'claude setup-token',
+    'codex chatgpt sign-in',
+    'team key',
+    'cloud agent sign-ins'
+  ]
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Every sandbox has Claude, Codex, OpenCode, Cursor and Copilot installed. What each agent needs is a way to sign in. You set that up once, and every cloud workspace uses it, including new, cloned and restarted ones.
+
+## Claude and Codex: set up once
+
+Open **Settings → Orca Cloud → Cloud agent sign-ins**.
+
+- **Claude:** Orca runs `claude setup-token` on this computer and saves the result to your Orca account. If `claude` isn't installed here, run `claude setup-token` anywhere and paste the token instead.
+- **Codex:** you sign in with ChatGPT once, using a device code. Orca keeps the sign-in in your Orca account. If OpenAI says device code sign-in is off, turn it on in ChatGPT → **Settings → Security**. On a work or team ChatGPT account, an admin may need to turn it on.
+
+Once set up, the row reads **you@example.com · from your Orca account**, and the agent picker in **Create workspace** shows **Claude · from your Orca account**.
+
+Your sign-ins are:
+
+- **Kept in your Orca account, never in a sandbox.**
+- **Used only in your own workspaces. Teammates never use them.**
+
+When a sign-in expires, the row says so and offers **Renew**. Until you renew, workspaces use a key if one is set, or ask you to sign in.
+
+## Use an API key instead
+
+You can run agents on an API key, billed by usage by the provider. Add it in [Cloud secrets](/docs/cloud/secrets) under its usual name, for example `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+
+| Where you add the key | Who it covers                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Personal**          | Your own cloud workspaces.                                                                                 |
+| **Project**           | Cloud workspaces for that repository, whoever starts them.                                                 |
+| **Team**              | Everyone on the team. An owner or admin adds it, and every teammate's Claude or Codex works with no setup. |
+
+For agent keys, a team key wins over a project or personal key, so one team key covers everyone. If you have both a key and your own account set up, Orca asks which one your workspaces should use: **Use my account** or **Keep the team key**. You can change it at any time.
+
+Agent keys are never written into the sandbox. The sandbox holds a stand-in, and Orca's network edge swaps in the real key on the way out. In Cloud secrets these keys carry the tag **Kept out of sandbox**.
+
+<Callout title="Subscription tokens don't go in secrets">
+  Cloud secrets refuse Claude and ChatGPT subscription tokens. Set those up under **Cloud agent
+  sign-ins** instead.
+</Callout>
+
+## Other agents
+
+| Agent    | How it signs in                                                                   |
+| -------- | --------------------------------------------------------------------------------- |
+| Claude   | Your Orca account, or an Anthropic key.                                           |
+| Codex    | Your Orca account, or an OpenAI key.                                              |
+| Cursor   | `CURSOR_API_KEY` in Cloud secrets.                                                |
+| Copilot  | `COPILOT_GITHUB_TOKEN` in Cloud secrets.                                          |
+| OpenCode | A provider key in Cloud secrets, such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. |
+
+The agent picker tells you where each one stands: **Not set up**, **Signs in per workspace**, or **Not available in cloud**.
+
+You can also choose **Sign in inside each workspace instead**. Orca then doesn't store that sign-in, and you sign in again in each new cloud workspace.
+
+## Next steps
+
+- [Cloud secrets](/docs/cloud/secrets)
+- [Security](/docs/cloud/security)

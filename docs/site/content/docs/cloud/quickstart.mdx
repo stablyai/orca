@@ -1,0 +1,76 @@
+---
+title: Orca Cloud quickstart
+description: 'Start your first cloud workspace from the Create workspace dialog, let an agent work while your laptop is closed, and open a pull request from the sandbox.'
+keywords: ['orca cloud quickstart', 'run on orca cloud', 'cloud workspace', 'start in cloud']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+This page takes you from nothing to a cloud workspace with an agent working in it, and then to a pull request.
+
+## Before you start
+
+- Orca on your computer, on the latest version, signed in to your Orca account.
+- Orca Cloud turned on for your team.
+- A repository on GitHub. Orca Cloud clones from GitHub, so a folder that only exists on this computer can't run there.
+- A Claude or ChatGPT account for the agent, or an Anthropic or OpenAI API key. See [Agents on Orca Cloud](/docs/cloud/agents).
+
+## 1. Create a cloud workspace
+
+1. Open **Create workspace** the way you normally start a workspace.
+2. Under **Run on**, pick **Orca Cloud**. Its row reads **Sandbox · 8 vCPU · 16 GB**.
+3. Pick the project. A repository that isn't on this computer can still run on Orca Cloud: under the **GitHub** heading, pick it from the list. These rows carry a cloud badge, _Cloud only. Orca Cloud clones it, so no copy on this computer is needed._
+4. Pick the agent and type what you want it to do.
+5. Select **Create**.
+
+To make Orca Cloud the default for a project, open its Project Settings and set **Default run on** to **Orca Cloud**. Orca still starts on this computer when Orca Cloud can't start.
+
+## 2. Finish setup, once
+
+The first time, Orca opens **Setting up Orca Cloud**. It walks you through these steps, some of them in your browser:
+
+| Step        | What happens                                                                          |
+| ----------- | ------------------------------------------------------------------------------------- |
+| **Account** | Sign in to Orca, or create an account.                                                |
+| **Team**    | Pick the team the workspace belongs to. Orca makes one for you if you have none.      |
+| **GitHub**  | **Give Orca Cloud access on GitHub**: install the Orca GitHub App on your repository. |
+| **Agent**   | Set up Claude or Codex once for every cloud workspace.                                |
+
+Your prompt waits while you finish. When a step needs an owner or admin of your team, or an owner of the GitHub organization, Orca says so and shows who to ask. While a GitHub organization owner approves the app, Orca shows **Waiting for approval on GitHub**.
+
+## 3. Watch it start
+
+Orca shows **Starting your cloud workspace** with four steps: **Start sandbox**, **Clone repository**, **Prepare environment**, **Open workspace**. It also shows how long starting usually takes.
+
+You don't have to wait. Your first message is queued as **First prompt for Claude · Sends when the workspace is ready** (or Codex, or the agent you picked).
+
+If Orca Cloud can read the repository but can't push to it yet, the start sheet offers **Let Orca push to _repository_**. Select **Install GitHub App**, or **Skip for now** and set it up later.
+
+## 4. Work in it
+
+The workspace opens like any other: chat, terminals, files, diff and the browser. The sidebar marks it as a cloud workspace and shows its state.
+
+Close your laptop if you like. The agent keeps working in the sandbox. When it has been idle for a while, the sandbox goes to sleep, and it wakes when you open the workspace again. See [Sleep, wake and usage](/docs/cloud/sleep-and-usage).
+
+## 5. Open a pull request
+
+Commit, push and open the pull request from the Source Control panel, the same as on this computer. See [Commit & push](/docs/review/commit-push).
+
+The commit area says who the push goes out as:
+
+- **Pushes and PRs go out as @your-login** once you select **Connect GitHub**.
+- **Pushes and PRs go out as Orca bot** until you do.
+
+Approve pull requests on GitHub. A workspace can't approve one.
+
+<Callout title="Start from the CLI">
+  `orca worktree create --on cloud --prompt "Fix the flaky login test"` starts a cloud workspace for
+  the current repository. See [Mobile and CLI](/docs/cloud/mobile-and-cli).
+</Callout>
+
+## Next steps
+
+- [Agents on Orca Cloud](/docs/cloud/agents): set up Claude and Codex once for every workspace.
+- [Cloud secrets](/docs/cloud/secrets): give workspaces the keys and variables your project needs.
+- [Environments and setup](/docs/cloud/environments): install dependencies once, so new workspaces start ready.
+- [Work in a cloud workspace](/docs/cloud/workspaces): ports, share links and remote desktop.

@@ -45,17 +45,21 @@ export const metadata: Metadata = {
       'Product documentation for Orca — the open-source Agent Development Environment (ADE) for AI coding agents.',
     images: ['/docs/og']
   },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-      'max-video-preview': -1
-    }
-  },
+  // Private previews (ORCA_DOCS_NOINDEX=1) are never indexed.
+  robots:
+    process.env.ORCA_DOCS_NOINDEX === '1'
+      ? { index: false, follow: false, nocache: true }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            'max-image-preview': 'large',
+            'max-snippet': -1,
+            'max-video-preview': -1
+          }
+        },
   alternates: {
     canonical: `${siteUrl}/docs`
   }

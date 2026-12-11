@@ -1,0 +1,125 @@
+---
+title: Orca Cloud on mobile and the CLI
+description: 'Start, wake and message cloud workspaces from the Orca phone app with your computer off, and script Orca Cloud with orca cloud commands, API keys and cloud bot commands.'
+keywords:
+  [
+    'orca cloud mobile',
+    'orca cloud cli',
+    'orca cloud login',
+    'orca cloud workspace',
+    'orca cloud bots cli'
+  ]
+---
+
+import { Callout } from '@/components/docs/prose'
+
+## On your phone
+
+The Orca phone app talks to Orca Cloud directly, so you can use cloud workspaces while your computer is off or asleep.
+
+### Connect it once
+
+1. [Pair the phone](/docs/mobile) with Orca on a computer that's signed in to your Orca account.
+2. On the phone's **Home**, under **Cloud**, select **Connect Orca Cloud**. The phone borrows that computer's Orca sign-in once.
+
+From then on the phone signs its own requests with a key that never leaves it. No password or token is stored on it. To remove access, open **Orca Cloud access** and select **Disconnect this phone**. Your cloud workspaces keep running.
+
+### What you can do
+
+| Task                 | How                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| See your workspaces  | **Home → Cloud** lists them with their state. Long-press one to **Pin to top**.                                                                                  |
+| Start one            | **New cloud workspace**: pick a **GitHub repository** and **Branch**, an agent and a first task, then **Start workspace and agent**.                             |
+| Open one             | **Open workspace**, or **Wake and open workspace** if it's asleep.                                                                                               |
+| Message an agent     | **Ask an agent**, then **Send**, or **Wake and send**. A message for a sleeping workspace waits on the phone and is sent, end-to-end encrypted, once it's awake. |
+| Check a sleeping one | **Latest from this workspace** shows a read-only copy: each session's status, the PR and its checks, and changed files.                                          |
+| Sleep or archive     | **Sleep** (_Sandbox hours stop. Files are kept; agents restart when it wakes._) or **Archive**.                                                                  |
+| Cloud bots           | The **Cloud bots** row: what needs you, ask a bot, follow up in a run, answer its questions, open its pull request, stop a run.                                  |
+
+Private repositories need the Orca GitHub App, connected once from Orca on your computer. Delete, unarchive and rename are on your computer only.
+
+## The CLI
+
+The `orca` CLI manages Orca Cloud from a terminal or a script.
+
+### Sign in
+
+`orca cloud` commands call Orca Cloud over HTTPS. They don't need the Orca app running.
+
+1. Create an **Orca API key**: **Settings → Orca Cloud → API keys & connected apps → Manage in browser**. Give it the scopes your script needs.
+2. Save it:
+
+```bash
+printf %s "$ORCA_KEY" | orca cloud login --api-url <your Orca Cloud API URL>
+orca cloud whoami
+```
+
+Piping the key keeps it out of your shell history; `--token` works too. `--api-url` is needed only the first time; ask the Orca team for your team's API URL. The key is saved to `~/.config/orca-cloud/credentials.json` with mode `0600`. In CI, set `ORCA_CLOUD_TOKEN` and `ORCA_CLOUD_API_URL` instead. `orca cloud logout` deletes the saved file.
+
+### Workspaces
+
+A `<workspace>` is a workspace name or its `sbx_…` id.
+
+```bash
+orca cloud workspace list
+orca cloud workspace create --repo https://github.com/acme/web --prompt "Fix the flaky login test" --agent claude
+orca cloud workspace show web-login-fix
+orca cloud workspace sleep web-login-fix
+orca cloud workspace wake web-login-fix
+orca cloud workspace archive web-login-fix
+orca cloud workspace delete web-login-fix     # permanent
+```
+
+`create` waits until the workspace is running. `--progress text|json|none` controls how it reports; `--json` prints machine-readable output on every command.
+
+From inside a checkout, `orca worktree create --on cloud --prompt "…"` creates a cloud workspace for that repository's `origin`.
+
+### Message agents
+
+```bash
+orca cloud message web-login-fix --text "Also add a regression test" --wait
+orca cloud messages web-login-fix
+orca cloud sessions web-login-fix
+```
+
+`message` wakes a sleeping workspace first. Without `--session` it starts a new agent session; `--wait` waits until the message is delivered, not until the agent finishes.
+
+### Cloud bots
+
+These need the `bots:read` scope, and `bots:write` to ask or stop. Creating and changing bots happens in the Orca app.
+
+```bash
+orca cloud bots list
+orca cloud bots runs --needs-me
+orca cloud bots ask scout --text "Why is the nightly build red?" --wait
+orca cloud bots ask --run cbr_123 --text "Use the staging database instead"
+orca cloud bots inspect cbr_123
+orca cloud bots stop cbr_123
+```
+
+A run can also be given as an Orca or Slack run link.
+
+### Environments and SSH
+
+These ask the Orca app on this computer, so it must be running and signed in.
+
+```bash
+orca cloud env show                   # see Environments and setup
+orca ssh web-login-fix                # a shell in the sandbox; wakes it if asleep
+```
+
+`orca ssh-proxy <workspace>` is the ProxyCommand that editors' Remote-SSH uses to open a cloud workspace.
+
+### Inside a cloud workspace
+
+Agents in a cloud workspace have a few commands of their own:
+
+| Command                                 | What it does                                                                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orca secret list`                      | Names of the secrets set in this workspace, never values. See [Cloud secrets](/docs/cloud/secrets).                                           |
+| `orca secret request NAME --reason "…"` | Asks you for a value with a card in Orca.                                                                                                     |
+| `orca local-command run "…"`            | Asks to run a command on your computer, if you allowed it. See [Commands on this computer](/docs/cloud/workspaces#commands-on-this-computer). |
+
+<Callout title="Errors are explicit">
+  When a key lacks a scope, the CLI says which one and where to create a key that has it.
+</Callout>
