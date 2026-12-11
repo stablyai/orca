@@ -39,7 +39,6 @@ import {
   type MutationPlan
 } from './structured-agent-session-mutation-plans'
 import { promptPlan } from './structured-agent-session-prompt-plan'
-import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
   admitStructuredAgentSessionCommandSend,
@@ -144,12 +143,12 @@ export function cancelStructuredAgentSessionTurn(
     turnId?: string
     scope?: 'background-tasks'
     taskId?: string
+    dismiss?: true
     prompt?: { itemId: string; expectedRevision: number }
   }
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
-    noteBackgroundStopRequested(sessionId)
     return mutateStructuredAgentSession(
       context,
       caller,

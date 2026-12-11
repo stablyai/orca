@@ -32,7 +32,9 @@ export function acpChildStopCapabilities(
         supportsTaskStop:
           isAcpReadySession(session) &&
           (session.childStops?.subagents === true || session.childStops?.backgroundTasks === true),
-        supportsStopAll: false
+        supportsStopAll: false,
+        // The timeline settles a listed task locally; the provider need not route a stop.
+        supportsDismiss: true
       }
     : undefined
 }
@@ -180,13 +182,39 @@ async function stopAcpBackgroundTask(
   return { cancelled: true }
 }
 
+/** Settle listed shells on Orca's side only: OpenCode v2 never reports a background shell's exit
+ *  (anomalyco/opencode#67647), so a stale row is cleared by the person who sees it. Anything not
+ *  running, or a session from another fence, is left to its own report. */
+export function dismissAcpBackgroundTasks(
+  session: AcpStructuredChild | undefined,
+  input: { fence: number; taskIds: readonly string[] }
+): boolean {
+  if (!isAcpReadySession(session) || session.fence !== input.fence) {
+    return false
+  }
+  const { translator } = session.lane
+  let dismissed = false
+  for (const taskId of input.taskIds) {
+    if (!translator.backgroundTasks.runningIds.includes(taskId)) {
+      continue
+    }
+    session.lane.apply(translator.backgroundTasks.reconcile(taskId, translator.providerSessionId))
+    dismissed = true
+  }
+  return dismissed
+}
+
 /** Handles come from the host's authoritative stoppable-child records. */
 export async function stopAcpChildren(
   session: AcpStructuredSession,
   fence: number,
   taskIds: readonly string[],
-  acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {}
+  acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {},
+  dismiss = false
 ): Promise<{ cancelled: boolean; stillRunning?: true }> {
+  if (dismiss) {
+    return { cancelled: dismissAcpBackgroundTasks(session, { fence, taskIds }) }
+  }
   const childSessions =
     session.childStops?.subagents === true && !!session.spec.dialect.childSessionStop
   const subagentStop = session.childStops?.subagents ? session.spec.dialect.subagentStop : undefined

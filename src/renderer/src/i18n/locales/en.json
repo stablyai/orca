@@ -24306,6 +24306,7 @@
         "subagentsRegion": "Subagents",
         "workersAndSubagentsRegion": "Workers and subagents",
         "clearName": "Clear {{name}}",
+        "dismissName": "Dismiss {{name}} · {{title}}",
         "stopUnavailable": "Stop {{name}} · {{title}} unavailable · {{reason}}",
         "stopName": "Stop {{name}} · {{title}}",
         "stopping": "Stopping…",

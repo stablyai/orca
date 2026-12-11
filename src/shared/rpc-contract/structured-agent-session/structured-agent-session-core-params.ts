@@ -162,6 +162,8 @@ export const CancelParams = lazyZodSchema(() =>
       turnId: Identifier('Invalid turn id').optional(),
       scope: z.literal('background-tasks').optional(),
       taskId: Identifier('Invalid task id').optional(),
+      /** Settle one command the provider can no longer report on; never asks it to stop anything. */
+      dismiss: z.literal(true).optional(),
       prompt: z
         .object({
           itemId: Identifier('Invalid item id'),
@@ -177,6 +179,12 @@ export const CancelParams = lazyZodSchema(() =>
       }
       if (value.prompt !== undefined && value.scope === 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A prompt cannot use background-task scope' })
+      }
+      if (
+        value.dismiss === true &&
+        (value.scope !== 'background-tasks' || value.taskId === undefined)
+      ) {
+        ctx.addIssue({ code: 'custom', message: 'Dismiss names one background task' })
       }
       // A card with no running turn names only itself; the host routes it.
       if (value.turnId === undefined && value.scope !== undefined) {

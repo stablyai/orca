@@ -30,6 +30,8 @@ import {
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
   providerId?: string
+  /** A provider task the host can settle locally although it cannot stop it. */
+  dismissible?: boolean
   /** A modern command row's exact child invocation, pinned when its dialog opens. */
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
@@ -95,7 +97,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   visible: boolean
   pending: boolean
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
 }) {
   const t = useTranslate()
   const rowId = row?.id ?? id ?? ''
