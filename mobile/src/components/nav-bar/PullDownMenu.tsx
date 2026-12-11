@@ -54,8 +54,12 @@ const MENU_ROW_INSET = 22
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
-type ClosedPullDownMenuItem = Omit<ActionSheetAction, 'onPress' | 'renderIcon'> & {
+type ClosedPullDownMenuItem = Omit<
+  ActionSheetAction,
+  'onPress' | 'renderIcon' | 'renderLeading'
+> & {
   renderedIcon?: ReactNode
+  renderedLeading?: ReactNode
 }
 
 type ClosedPullDownMenuSnapshot = {
@@ -67,9 +71,11 @@ function freezeMenuGroups(
   groups: PullDownMenuGroups
 ): readonly (readonly ClosedPullDownMenuItem[])[] {
   return groups.map((group) =>
-    group.map(({ onPress: _onPress, renderIcon, ...display }) =>
-      renderIcon ? { ...display, renderedIcon: renderIcon() } : display
-    )
+    group.map(({ onPress: _onPress, renderIcon, renderLeading, ...display }) => ({
+      ...display,
+      ...(renderIcon ? { renderedIcon: renderIcon() } : {}),
+      ...(renderLeading ? { renderedLeading: renderLeading() } : {})
+    }))
   )
 }
 
