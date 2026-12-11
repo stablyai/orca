@@ -1,6 +1,6 @@
 // An MCP App's document, tool call and result, kept in the chat's attachment store so it renders after its agent is gone.
 
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   MCP_APP_MAX_SNAPSHOT_BYTES,
@@ -11,6 +11,7 @@ import {
   type McpAppSnapshot,
   type McpAppToolResult
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
@@ -114,7 +115,11 @@ export async function captureMcpAppSnapshot(
   }
   const html = Buffer.from(document.html, 'utf8')
   const bytes = Buffer.from(JSON.stringify(call), 'utf8')
-  if (html.length + bytes.length > MCP_APP_MAX_SNAPSHOT_BYTES) {
+  // The reply carries the HTML as a JSON string, where quotes, backslashes and newlines double.
+  if (
+    Buffer.byteLength(JSON.stringify(document.html)) + bytes.length >
+    MCP_APP_MAX_SNAPSHOT_BYTES
+  ) {
     return null
   }
   const documentPath = await storeMcpAppDocument(store, html)
@@ -133,5 +138,32 @@ export async function captureMcpAppSnapshot(
     ...(typeof document.meta.prefersBorder === 'boolean'
       ? { prefersBorder: document.meta.prefersBorder }
       : {})
+  }
+}
+
+/** Only this app's files inside this host's store; null for any other path or a gone file. */
+export async function readMcpAppSnapshot(
+  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
+): Promise<McpAppSnapshot | null> {
+  const store = getAgentSessionAttachmentStore()
+  const inStore = (path: string, extension: string): boolean =>
+    store !== null &&
+    parseAgentSessionAttachmentStorePath(store.rootDir, path)?.name ===
+      `${SNAPSHOT_FILE}${extension}`
+  if (!store || !inStore(app.snapshotPath, '.json') || !inStore(app.documentPath, '.html')) {
+    return null
+  }
+  await Promise.all([store.whenWritten(app.snapshotPath), store.whenWritten(app.documentPath)])
+  try {
+    const [call, html] = await Promise.all([
+      readFile(app.snapshotPath, 'utf8').then((text): unknown => JSON.parse(text)),
+      readFile(app.documentPath, 'utf8')
+    ])
+    return isRecord(call)
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote it from a checked snapshot.
+        { ...(call as Omit<McpAppSnapshot, 'html'>), html }
+      : null
+  } catch {
+    return null
   }
 }
