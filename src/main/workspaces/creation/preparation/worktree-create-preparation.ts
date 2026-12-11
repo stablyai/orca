@@ -53,6 +53,7 @@ import {
   recordPreparationConsume,
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
+import { preparedCheckoutIdleWindowMs } from '../../../git/worktrees/creation/worktree-preparation-idle-window'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import type { ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
@@ -193,7 +194,9 @@ function deferRearmPreparation(
   baseBranch: string,
   canonicalBase: string
 ): () => void {
-  const continuesBurst = recordPreparationConsume(entry.key)
+  // A replacement that takes minutes to build is worth keeping for creates further apart.
+  const { buildMs } = entry.activity.timesAt(performance.now())
+  const continuesBurst = recordPreparationConsume(entry.key, preparedCheckoutIdleWindowMs(buildMs))
   return () => {
     const { released, pendingPreparations } = releasePreparationClaim(reservation)
     if (!released) {
