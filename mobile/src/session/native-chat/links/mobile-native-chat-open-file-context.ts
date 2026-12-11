@@ -9,3 +9,6 @@ export const MobileNativeChatOpenFileContext = createContext<OpenFile | undefine
 export function useMobileNativeChatOpenFile(): OpenFile | undefined {
   return useContext(MobileNativeChatOpenFileContext)
 }
+
+/** Opens a held file link's actions; undefined where the chat offers none, which leaves a hold to the text. */
+export const MobileNativeChatFileLinkMenuContext = createContext<OpenFile | undefined>(undefined)

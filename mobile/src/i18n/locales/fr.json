@@ -1452,6 +1452,13 @@
         "handedOff": "Transféré",
         "task": "Tâche"
       }
+    },
+    "fileLinkActions": {
+      "download": "Télécharger",
+      "downloadFailed": "Impossible de télécharger {{name}}",
+      "missing": "Ce fichier n’existe plus",
+      "folder": "Les dossiers ne peuvent pas être téléchargés",
+      "saved": "{{name}} enregistré"
     }
   },
   "common": {
@@ -2450,7 +2457,8 @@
       "shareHostOutdated": "Mettez à jour Orca là où ce workspace s’exécute pour partager des fichiers",
       "uploadHere": "Importer ici",
       "uploadFiles": "Importer des fichiers",
-      "noFreeCopyName": "Aucun nom libre pour une copie de {{name}}"
+      "noFreeCopyName": "Aucun nom libre pour une copie de {{name}}",
+      "shareNeedsAppUpdate": "Cette action nécessite une version plus récente d’Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "En attente",

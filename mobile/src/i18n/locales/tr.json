@@ -1409,6 +1409,13 @@
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
       "allow": "İzin ver",
       "notNow": "Şimdi değil"
+    },
+    "fileLinkActions": {
+      "download": "İndir",
+      "downloadFailed": "{{name}} indirilemedi",
+      "missing": "Bu dosya artık mevcut değil",
+      "folder": "Klasörler indirilemez",
+      "saved": "{{name}} kaydedildi"
     }
   },
   "common": {
@@ -2390,7 +2397,8 @@
       "shareHostOutdated": "Dosya paylaşmak için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin",
       "uploadHere": "Buraya yükle",
       "uploadFiles": "Dosya yükle",
-      "noFreeCopyName": "{{name}} kopyası için boş ad yok"
+      "noFreeCopyName": "{{name}} kopyası için boş ad yok",
+      "shareNeedsAppUpdate": "Bunun için Orca Mobile’ın daha yeni bir sürümü gerekiyor"
     },
     "fileExplorerUpload": {
       "waiting": "Bekliyor",

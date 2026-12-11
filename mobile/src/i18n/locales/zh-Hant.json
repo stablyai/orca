@@ -1403,6 +1403,13 @@
       "stillFailing": "重新連線後仍然失敗。",
       "needsNewerOrca": "請更新 {{host}} 上的 Orca，才能在此管理 MCP 伺服器。",
       "pasteHintCopyLink": "瀏覽器無法自動開啟。請點選「複製連結」，在瀏覽器中開啟，然後將最終網址貼回這裡。"
+    },
+    "fileLinkActions": {
+      "download": "下載",
+      "downloadFailed": "無法下載 {{name}}",
+      "missing": "此檔案已不存在",
+      "folder": "資料夾無法下載",
+      "saved": "已儲存 {{name}}"
     }
   },
   "common": {
@@ -2383,7 +2390,8 @@
       "shareHostOutdated": "請更新執行此工作區的 Orca 以分享檔案",
       "uploadHere": "上傳到這裡",
       "uploadFiles": "上傳檔案",
-      "noFreeCopyName": "沒有可用於 {{name}} 副本的名稱"
+      "noFreeCopyName": "沒有可用於 {{name}} 副本的名稱",
+      "shareNeedsAppUpdate": "需要較新版本的 Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "等待中",

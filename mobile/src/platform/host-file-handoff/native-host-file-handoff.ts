@@ -14,6 +14,7 @@ import {
   MOBILE_MEDIA_MAX_BYTES,
   MobileMediaHostOutdatedError,
   MobileMediaTooLargeError,
+  type MobileMediaDownloadTarget,
   type MobileMediaSink,
   type MobileMediaStat
 } from '../../files/media/mobile-file-media-download'
@@ -35,11 +36,21 @@ import {
 
 export type HostFileRequest =
   | { worktreeId: string; relativePath: string; executionHost?: `runtime:${string}` }
+  | {
+      worktreeId: string
+      absolutePath: string
+      grantId: string
+      executionHost?: `runtime:${string}`
+    }
   | { attachmentPath: string; executionHost?: `runtime:${string}` }
 
-/** The host-side name of the requested file: its workspace path or its attachment store path. */
+/** The host-side name of the requested file: its workspace, absolute or attachment store path. */
 export function hostFileRequestPath(request: HostFileRequest): string {
-  return 'attachmentPath' in request ? request.attachmentPath : request.relativePath
+  return 'attachmentPath' in request
+    ? request.attachmentPath
+    : 'absolutePath' in request
+      ? request.absolutePath
+      : request.relativePath
 }
 
 // A chat attachment lives in the host's attachment store, read by range like the page's preview.
@@ -169,13 +180,30 @@ export function createNativeHostFileHandoff(options: {
         await options.present(uri, file)
         return
       }
-      const { worktreeId, relativePath } = request
-      const key = JSON.stringify([worktreeId, relativePath, executionHost ?? ''])
+      const { worktreeId } = request
+      // An outside-workspace file is read under its grant; the cache key leaves the grant out so a renewed one still reuses the copy.
+      const target: MobileMediaDownloadTarget =
+        'absolutePath' in request
+          ? {
+              source: 'terminalArtifact',
+              artifact: {
+                source: 'terminalArtifact',
+                worktreeId,
+                absolutePath: request.absolutePath,
+                grantId: request.grantId
+              }
+            }
+          : { worktreeId, relativePath: request.relativePath }
+      const key = JSON.stringify(
+        'absolutePath' in request
+          ? [worktreeId, 'absolute', request.absolutePath, executionHost ?? '']
+          : [worktreeId, request.relativePath, executionHost ?? '']
+      )
       let stagedFile: FsFile | null = null
       let newlyStagedStat: MobileMediaStat | null = null
       const uri = await downloadMobileFileMedia(
         scoped,
-        { worktreeId, relativePath },
+        target,
         () => {
           clearCachedHandoff(options.folder)
           stagedFile = new FsFile(freshCacheFolder(options.folder), basename)

@@ -1405,6 +1405,13 @@
       "stillFailing": "再接続後も失敗しています。",
       "needsNewerOrca": "ここで MCP サーバーを管理するには、{{host}} の Orca を更新してください。",
       "pasteHintCopyLink": "ブラウザを自動で開けませんでした。「リンクをコピー」をタップしてブラウザで開き、最終的なアドレスをここに貼り付けてください。"
+    },
+    "fileLinkActions": {
+      "download": "ダウンロード",
+      "downloadFailed": "{{name}} をダウンロードできませんでした",
+      "missing": "このファイルはもう存在しません",
+      "folder": "フォルダはダウンロードできません",
+      "saved": "{{name}} を保存しました"
     }
   },
   "common": {
@@ -2385,7 +2392,8 @@
       "shareHostOutdated": "ファイルを共有するには、このワークスペースを実行している Orca を更新してください",
       "uploadHere": "ここにアップロード",
       "uploadFiles": "ファイルをアップロード",
-      "noFreeCopyName": "{{name}} のコピーに使える名前がありません"
+      "noFreeCopyName": "{{name}} のコピーに使える名前がありません",
+      "shareNeedsAppUpdate": "新しいバージョンの Orca Mobile が必要です"
     },
     "fileExplorerUpload": {
       "waiting": "待機中",

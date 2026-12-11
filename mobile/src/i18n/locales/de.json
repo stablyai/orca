@@ -1409,6 +1409,13 @@
       "stillFailing": "Nach dem erneuten Verbinden weiterhin fehlerhaft.",
       "needsNewerOrca": "Orca auf {{host}} aktualisieren, um hier MCP-Server zu verwalten.",
       "pasteHintCopyLink": "Der Browser konnte nicht automatisch geöffnet werden. Tippe auf „Link kopieren“, öffne den Link in deinem Browser und füge dann die endgültige Adresse hier ein."
+    },
+    "fileLinkActions": {
+      "download": "Herunterladen",
+      "downloadFailed": "{{name}} konnte nicht heruntergeladen werden",
+      "missing": "Diese Datei ist nicht mehr vorhanden",
+      "folder": "Ordner können nicht heruntergeladen werden",
+      "saved": "{{name}} gespeichert"
     }
   },
   "common": {
@@ -2390,7 +2397,8 @@
       "shareHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Dateien zu teilen",
       "uploadHere": "Hierher hochladen",
       "uploadFiles": "Dateien hochladen",
-      "noFreeCopyName": "Kein freier Name für eine Kopie von {{name}}"
+      "noFreeCopyName": "Kein freier Name für eine Kopie von {{name}}",
+      "shareNeedsAppUpdate": "Dafür ist eine neuere Version von Orca Mobile erforderlich"
     },
     "fileExplorerUpload": {
       "waiting": "Wartet",

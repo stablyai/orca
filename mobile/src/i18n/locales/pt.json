@@ -1452,6 +1452,13 @@
       "stillFailing": "Continua falhando após reconectar.",
       "needsNewerOrca": "Atualize o Orca em {{host}} para gerenciar os servidores MCP aqui.",
       "pasteHintCopyLink": "Não foi possível abrir o navegador automaticamente. Toque em “Copiar link”, abra-o no navegador e cole o endereço final aqui."
+    },
+    "fileLinkActions": {
+      "download": "Baixar",
+      "downloadFailed": "Não foi possível baixar {{name}}",
+      "missing": "Este arquivo não existe mais",
+      "folder": "Não é possível baixar pastas",
+      "saved": "{{name}} salvo"
     }
   },
   "common": {
@@ -2450,7 +2457,8 @@
       "shareHostOutdated": "Atualize o Orca onde este workspace é executado para compartilhar arquivos",
       "uploadHere": "Enviar para cá",
       "uploadFiles": "Enviar arquivos",
-      "noFreeCopyName": "Nenhum nome livre para uma cópia de {{name}}"
+      "noFreeCopyName": "Nenhum nome livre para uma cópia de {{name}}",
+      "shareNeedsAppUpdate": "Isto requer uma versão mais recente do Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Aguardando",

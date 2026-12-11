@@ -24,25 +24,26 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
     fetchSessionTabs,
     getSendCompletionGeneration
   } = scope
-  const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
-    client,
-    hostId,
-    worktreeId,
-    worktreeName: routeWorktreeName,
-    nativeChatSessionId: resolveMobileNativeChatSessionId(activeSessionTab),
-    structuredAttachments: activeSessionTab?.type === 'agent-session',
-    activeHandleRef,
-    terminalCwdRef,
-    openBrowser: (url) => void handleCreateBrowserRef.current?.(url),
-    fetchSessionTabs,
-    getSessionTabs: () => sessionTabsRef.current,
-    getActiveSessionTabId: () => activeSessionTabIdRef.current,
-    getActiveSessionTabType: () => activeSessionTabTypeRef.current,
-    switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
-    scheduleDelayedAction,
-    reportChatTapFailure: nativeChatSendError.show,
-    getSendCompletionGeneration
-  })
+  const { handleFileTap, handleNativeChatFileTap, resolveNativeChatShareableFile } =
+    useMobileFileTapHandlers<MobileSessionTab>({
+      client,
+      hostId,
+      worktreeId,
+      worktreeName: routeWorktreeName,
+      nativeChatSessionId: resolveMobileNativeChatSessionId(activeSessionTab),
+      structuredAttachments: activeSessionTab?.type === 'agent-session',
+      activeHandleRef,
+      terminalCwdRef,
+      openBrowser: (url) => void handleCreateBrowserRef.current?.(url),
+      fetchSessionTabs,
+      getSessionTabs: () => sessionTabsRef.current,
+      getActiveSessionTabId: () => activeSessionTabIdRef.current,
+      getActiveSessionTabType: () => activeSessionTabTypeRef.current,
+      switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
+      scheduleDelayedAction,
+      reportChatTapFailure: nativeChatSendError.show,
+      getSendCompletionGeneration
+    })
 
   useProvideSessionScreenHandlers(hostId, worktreeId, {
     onResumedTerminal: switchTab
@@ -50,7 +51,8 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
 
   return {
     handleFileTap,
-    handleNativeChatFileTap
+    handleNativeChatFileTap,
+    resolveNativeChatShareableFile
   }
 }
 

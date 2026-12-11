@@ -49,6 +49,7 @@ export type MobileNativeChatOverlayProps = {
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
   onOpenFile: (pathText: string, cwd?: string) => void
+  onResolveShareableFile?: Parameters<typeof useMobileNativeChatFiles>[0]['onResolveShareableFile']
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -91,6 +92,7 @@ export function MobileNativeChatOverlayContent({
   connState,
   activeSessionTabId,
   onOpenFile,
+  onResolveShareableFile,
   images,
   structuredComposer = null,
   onMicPress,
@@ -177,7 +179,8 @@ export function MobileNativeChatOverlayContent({
     worktreeHostId,
     imageSource,
     connState,
-    onOpenFile
+    onOpenFile,
+    onResolveShareableFile
   })
   const queuedComposerContext = useMemo(
     () => ({

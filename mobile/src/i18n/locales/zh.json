@@ -1391,6 +1391,13 @@
       "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
       "allow": "允许",
       "notNow": "暂不"
+    },
+    "fileLinkActions": {
+      "download": "下载",
+      "downloadFailed": "无法下载 {{name}}",
+      "missing": "此文件已不存在",
+      "folder": "文件夹无法下载",
+      "saved": "已保存 {{name}}"
     }
   },
   "common": {
@@ -2372,7 +2379,8 @@
       "shareHostOutdated": "请更新运行此工作区的 Orca 以共享文件",
       "uploadHere": "上传到这里",
       "uploadFiles": "上传文件",
-      "noFreeCopyName": "没有可用于 {{name}} 副本的名称"
+      "noFreeCopyName": "没有可用于 {{name}} 副本的名称",
+      "shareNeedsAppUpdate": "需要更新版本的 Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "等待中",

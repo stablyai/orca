@@ -2626,7 +2626,8 @@
       "shareHostOutdated": "Update Orca where this workspace runs to share files",
       "uploadHere": "Upload here",
       "uploadFiles": "Upload files",
-      "noFreeCopyName": "No free name for a copy of {{name}}"
+      "noFreeCopyName": "No free name for a copy of {{name}}",
+      "shareNeedsAppUpdate": "This needs a newer version of Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Waiting",
@@ -4827,6 +4828,13 @@
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
       "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+    },
+    "fileLinkActions": {
+      "folder": "Folders can’t be downloaded",
+      "missing": "This file is no longer there",
+      "downloadFailed": "Couldn’t download {{name}}",
+      "download": "Download",
+      "saved": "Saved {{name}}"
     }
   },
   "sourceControl": {

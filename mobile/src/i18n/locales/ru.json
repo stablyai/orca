@@ -1495,6 +1495,13 @@
       "youAllowedForSession": "Вы разрешили <tool>{{tool}}</tool> на эту сессию",
       "youDenied": "Вы отклонили <tool>{{tool}}</tool>",
       "youAnswered": "Ваш ответ на <tool>{{tool}}</tool>: <answer>{{answer}}</answer>"
+    },
+    "fileLinkActions": {
+      "download": "Скачать",
+      "downloadFailed": "Не удалось скачать {{name}}",
+      "missing": "Этот файл больше не существует",
+      "folder": "Папки нельзя скачать",
+      "saved": "{{name}} сохранён"
     }
   },
   "common": {
@@ -2510,7 +2517,8 @@
       "shareHostOutdated": "Обновите Orca там, где работает это рабочее пространство, чтобы делиться файлами",
       "uploadHere": "Загрузить сюда",
       "uploadFiles": "Загрузить файлы",
-      "noFreeCopyName": "Нет свободного имени для копии {{name}}"
+      "noFreeCopyName": "Нет свободного имени для копии {{name}}",
+      "shareNeedsAppUpdate": "Требуется более новая версия Orca Mobile"
     },
     "fileExplorerUpload": {
       "waiting": "Ожидание",

@@ -43,6 +43,8 @@ type Props = {
   fontFamily?: string
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string) => void
+  /** A held file target calls this; omit where a file has no other actions. */
+  onLongPressFile?: (pathText: string) => void
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
   renderImage?: (href: string, alt: string, width?: number) => ReactNode
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
@@ -93,6 +95,7 @@ function MobileMarkdownContent({
   lineSpacing = 1,
   fontFamily,
   onOpenFile,
+  onLongPressFile,
   renderVisual,
   renderImage,
   autoLoadRemoteImages = false,
@@ -142,6 +145,7 @@ function MobileMarkdownContent({
     growing,
     chatMath,
     onOpenFile,
+    onLongPressFile,
     onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
     filePathsLinkedInTree: fileLinkExists !== undefined,
