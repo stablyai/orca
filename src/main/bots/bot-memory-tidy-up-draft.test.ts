@@ -80,9 +80,10 @@ describe('nightly memory tidy-up over the line cap', () => {
 })
 
 describe('nightly memory tidy-up that finds nothing to change', () => {
-  const before = memoryOf(range(0, 40))
+  // A repeated fact, which a draft's write would merge into one line.
+  const before = memoryOf([...range(0, 40), 3])
 
-  it('counts the prompt\'s "MEMORY.md unchanged" reply as a run that changed nothing', async () => {
+  it('counts the prompt\'s "MEMORY.md unchanged" reply as a run that wrote nothing', async () => {
     for (const reply of ['MEMORY.md unchanged', 'MEMORY.md unchanged. Nothing new was said.']) {
       const { outcome, file } = await tidy(before, before, reply)
       expect(outcome).not.toHaveProperty('error')
@@ -91,7 +92,7 @@ describe('nightly memory tidy-up that finds nothing to change', () => {
   })
 
   it('still refuses an unchanged reply while MEMORY.md is over the cap', async () => {
-    const over = memoryOf(range(0, 280))
+    const over = memoryOf([...range(0, 150), ...range(0, 150)])
     const { outcome } = await tidy(over, over, 'MEMORY.md unchanged')
     expect(outcome).toEqual({ error: TIDY_UP_FAILURES.tooLong, alerted: false })
   })
