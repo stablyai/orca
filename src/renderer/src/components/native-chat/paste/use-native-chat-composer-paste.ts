@@ -177,9 +177,11 @@ export function useNativeChatComposerPaste({
         return
       }
       const owner = resolveAttachmentOwner()
-      // Rich-text copies often carry an image rendition; a refusal notice beside pasted text reads as a failed paste.
+      // Rich-text copies often carry an image rendition; a refusal notice beside pasted text reads as a
+      // failed paste. A chat that is not ready yet says so, since that image may be the one meant.
       if (
         text &&
+        owner.kind !== 'not-ready' &&
         (!ownerAcceptsClipboardImage(owner) || runtimeHostKnownToLackAttachments(owner))
       ) {
         return
@@ -243,7 +245,9 @@ export function useNativeChatComposerPaste({
     const owner = resolveAttachmentOwner()
     void (async () => {
       // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
-      const probeBesideText = ownerAcceptsClipboardImage(owner) && !isWebClientLocation()
+      // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
+      const probeBesideText =
+        (ownerAcceptsClipboardImage(owner) || owner.kind === 'not-ready') && !isWebClientLocation()
       const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
         imageProbe: probeBesideText ? 'always' : 'without-text'
       }).catch((error) => {

@@ -7,7 +7,12 @@ import type * as journalTypes from '../../../../shared/agent-session/journal/age
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
-import { journalUserStopInForce, type JournalQueuePauseMarks } from './queued-message-pause-marks'
+import {
+  journalQueueReopenBoundary,
+  journalUserStopInForce,
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
+} from './queued-message-pause-marks'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -97,7 +102,7 @@ export type QueuePauseFacts = {
   failedAt?: number
   /** Whether the failed turn stopped at a usage limit; only then does it hold other agents' mail. */
   failedAtUsageLimit?: boolean
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
   pauses: readonly DerivedQueuePause[]
@@ -130,8 +135,7 @@ export function createQueuePauseContext(
   if (cleared && !cleared.lifted) {
     pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence } })
   }
-  const floor = input.reopenFloor?.epoch === epoch ? input.reopenFloor.sequence : 0
-  const sequence = Math.max(marks.reopenedSequence, floor)
+  const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
   if (sequence > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence } })
   }

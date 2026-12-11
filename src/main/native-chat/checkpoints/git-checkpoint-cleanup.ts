@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -114,11 +115,29 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-function isAbsentPathError(error: unknown): boolean {
+/** True only when `dirPath` is definitively absent or not a directory (`ENOENT` / `ENOTDIR` / non-dir); rethrows permission/I/O errors. */
+export async function isLocalDirectoryAbsent(dirPath: string): Promise<boolean> {
+  try {
+    const info = await stat(dirPath)
+    return !info.isDirectory()
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return true
+    }
+    throw error
+  }
+}
+
+/** True when a local workspace and its recorded `gitCommonDir` (if any) are both definitively absent. */
+export async function isAbsentLocalCleanupWorkspace(
+  target: Pick<CheckpointGitTarget, 'cwd' | 'wslDistro'> & { gitCommonDir: string | null }
+): Promise<boolean> {
+  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
+    return false
+  }
   return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+    (await isLocalDirectoryAbsent(target.cwd).catch(() => false)) &&
+    (!target.gitCommonDir || (await isLocalDirectoryAbsent(target.gitCommonDir).catch(() => false)))
   )
 }
 
@@ -134,12 +153,16 @@ export async function isOutsideLocalGitRepository(
   if (current === null) {
     return false
   }
+  const info = await stat(current).catch(() => null)
+  if (!info?.isDirectory()) {
+    return false
+  }
   for (let depth = 0; depth < 64; depth++) {
     try {
       await stat(path.join(current, '.git'))
       return false
     } catch (error) {
-      if (!isAbsentPathError(error)) {
+      if (!isDefinitiveAbsence(error)) {
         return false
       }
     }
@@ -163,30 +186,34 @@ export async function deleteGitCheckpointRefs(
     includeSubmodules?: boolean
   } = {}
 ): Promise<void> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  let gitTarget = target
+  const cleanupTarget: CheckpointGitTarget = {
+    ...target,
+    admissionTier: target.admissionTier ?? 'background'
+  }
+  const wslDistro = checkpointWslDistro(cleanupTarget.cwd, cleanupTarget.wslDistro)
+  let gitTarget = cleanupTarget
   let gitDirArgs: string[] = []
   let resolvedCommonDir = options.gitCommonDir ?? null
   if (!wslDistro) {
-    const cwdExists = await pathExists(target.cwd)
-    if (!cwdExists) {
-      if (!resolvedCommonDir || !(await pathExists(resolvedCommonDir))) {
+    const cwdAbsent = await isLocalDirectoryAbsent(cleanupTarget.cwd)
+    if (cwdAbsent) {
+      if (!resolvedCommonDir || (await isLocalDirectoryAbsent(resolvedCommonDir))) {
         return
       }
-      gitTarget = { ...target, cwd: resolvedCommonDir }
+      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir }
       gitDirArgs = ['--git-dir', resolvedCommonDir]
     } else if (!resolvedCommonDir) {
-      resolvedCommonDir = await resolveLocalGitCommonDir(target.cwd)
+      resolvedCommonDir = await resolveLocalGitCommonDir(cleanupTarget.cwd)
     }
   } else {
-    const probe = await runCheckpointGit(target, ['rev-parse', '--git-common-dir'], {
+    const probe = await runCheckpointGit(cleanupTarget, ['rev-parse', '--git-common-dir'], {
       allowNonZeroExit: true
     })
     if (probe.exitCode !== 0) {
       if (!resolvedCommonDir) {
         return
       }
-      gitTarget = { ...target, cwd: resolvedCommonDir }
+      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir }
       gitDirArgs = ['--git-dir', resolvedCommonDir]
       const commonCheck = await runCheckpointGit(
         gitTarget,
@@ -229,13 +256,13 @@ export async function deleteGitCheckpointRefs(
     return
   }
   if (!wslDistro) {
-    const modulesRoot = (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
+    const modulesRoot = (await resolveLocalGitTopLevel(cleanupTarget.cwd)) ?? cleanupTarget.cwd
     if (!(await pathExists(path.join(modulesRoot, '.gitmodules')))) {
       return
     }
   }
   // Git 2.25+ safe gitlink check (avoids ls-files --format from Git 2.38+).
-  const hasGitlinks = await runCheckpointGit(target, ['ls-files', '--stage', '-z'], {
+  const hasGitlinks = await runCheckpointGit(cleanupTarget, ['ls-files', '--stage', '-z'], {
     allowNonZeroExit: true
   })
     .then(
@@ -247,8 +274,8 @@ export async function deleteGitCheckpointRefs(
   if (!hasGitlinks) {
     return
   }
-  for (const subCwd of await listPopulatedSubmodules(target)) {
-    await deleteGitCheckpointRefs({ ...target, cwd: subCwd }, [...refs], {
+  for (const subCwd of await listPopulatedSubmodules(cleanupTarget)) {
+    await deleteGitCheckpointRefs({ ...cleanupTarget, cwd: subCwd }, [...refs], {
       ...(options.sweepScopePrefix ? { sweepScopePrefix: options.sweepScopePrefix } : {}),
       includeSubmodules: false
     })

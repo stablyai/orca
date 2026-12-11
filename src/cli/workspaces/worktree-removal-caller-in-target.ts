@@ -20,6 +20,11 @@ type CallerTerminal = {
   executionHostId?: ExecutionHostId
 }
 
+/** The caller's own terminal or agent session, when it belongs to the workspace being removed. */
+export type CallerInRemovalTarget =
+  | { kind: 'terminal'; handle: string }
+  | { kind: 'session'; address: string }
+
 type TerminalShowPayload = {
   terminal: Pick<RuntimeTerminalShow, 'worktreeId' | 'executionHostId'>
 }
@@ -69,47 +74,50 @@ const NO_CHAT_CODES = new Set<string>([
 
 /**
  * Removal stops every terminal and agent session the workspace owns before deleting it, so a
- * command issued from one of them is killed before it can report anything (#47665). Refuse instead
- * of stopping the caller.
+ * command issued from one of them would be killed before it could report anything (#47665). Name
+ * the caller so the host can reply before that stop instead (replyBeforeCallerStop).
  */
-export async function refuseRemovalFromOwnTerminal(
+export async function findCallerInRemovalTarget(
   client: CallerTerminalLookupClient,
   target: RemovalTarget,
   env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
+): Promise<CallerInRemovalTarget | undefined> {
   // Another environment or another Orca profile never owns this terminal or session.
   if (
     client.isRemote ||
     (client.userDataPath && isLaunchedByAnotherRuntime(env, client.userDataPath))
   ) {
-    return
+    return undefined
   }
   const terminal = await resolveCallerTerminal(client, env)
   if (terminal) {
-    if (!isSameWorkspace(terminal, target)) {
-      return
-    }
-    throw new RuntimeClientError(
-      'caller_terminal_in_target_workspace',
-      `orca worktree rm would stop the terminal running it (${terminal.handle}): that terminal belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
-      {
-        callerTerminal: terminal.handle,
-        worktreeId: target.id,
-        nextSteps: ['Run the same command from a terminal in another workspace.']
-      }
-    )
+    return isSameWorkspace(terminal, target)
+      ? { kind: 'terminal', handle: terminal.handle }
+      : undefined
   }
   const session = await resolveCallerChatSession(client, env)
-  if (!session || !isSameWorkspace(session, target)) {
-    return
-  }
-  throw new RuntimeClientError(
-    'caller_session_in_target_workspace',
-    `orca worktree rm would stop the agent session running it (${session.address}): that session belongs to the workspace being removed, ${target.path ?? target.id}. Nothing was removed.`,
+  return session && isSameWorkspace(session, target)
+    ? { kind: 'session', address: session.address }
+    : undefined
+}
+
+/** For hosts without replyBeforeCallerStop: they would stop the caller before replying. */
+export function callerStopUnsupportedError(
+  caller: CallerInRemovalTarget,
+  target: string
+): RuntimeClientError {
+  const what =
+    caller.kind === 'terminal'
+      ? `the terminal running it (${caller.handle})`
+      : `the agent session running it (${caller.address})`
+  return new RuntimeClientError(
+    'caller_in_target_workspace_unsupported',
+    `orca worktree rm would stop ${what} before it could report anything: it belongs to ${target}, and the Orca that owns that workspace is too old to answer first. Nothing was removed.`,
     {
-      callerSession: session.address,
-      worktreeId: target.id,
-      nextSteps: ['Run the same command from another workspace.']
+      ...(caller.kind === 'terminal'
+        ? { callerTerminal: caller.handle }
+        : { callerSession: caller.address }),
+      nextSteps: ['Update Orca, or run the same command from another workspace.']
     }
   )
 }
