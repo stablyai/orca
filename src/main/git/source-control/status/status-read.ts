@@ -136,15 +136,24 @@ async function runGetStatus(
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
-  // Resolve conflicts in Git output order so the cap cannot hide early conflicts behind later ordinary rows.
-  for (const record of parser.statusRecords) {
-    if (didHitLimit && entries.length >= limit) {
-      break
+  // Resolve conflicts concurrently while preserving Git output order so the cap cannot hide early conflicts.
+  const cappedRecords = didHitLimit ? parser.statusRecords.slice(0, limit) : parser.statusRecords
+  const unmergedPromises = new Map<number, Promise<GitStatusEntry | null>>()
+  for (let i = 0; i < cappedRecords.length; i += 1) {
+    const record = cappedRecords[i]
+    if (record.type !== 'entry') {
+      unmergedPromises.set(i, parseUnmergedEntry(hostWorktreePath, record.line))
     }
+  }
+  if (unmergedPromises.size > 0) {
+    await Promise.all(unmergedPromises.values())
+  }
+  for (let i = 0; i < cappedRecords.length; i += 1) {
+    const record = cappedRecords[i]
     if (record.type === 'entry') {
       entries.push(record.entry)
     } else {
-      const unmergedEntry = await parseUnmergedEntry(hostWorktreePath, record.line)
+      const unmergedEntry = await unmergedPromises.get(i)
       if (unmergedEntry) {
         entries.push(unmergedEntry)
       }
@@ -166,56 +175,73 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
-  if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
+  const probeUpstreamPromise = (async () => {
+    if (
+      !statusSucceeded ||
+      didHitLimit ||
+      !shouldProbeEffectiveUpstreamStatus(branch, upstreamName)
+    ) {
+      return undefined
+    }
     const branchName = getShortBranchName(branch)
-    if (branchName) {
-      const cacheKey = getEffectiveUpstreamStatusCacheKey(
+    if (!branchName) {
+      return undefined
+    }
+    const cacheKey = getEffectiveUpstreamStatusCacheKey(
+      worktreePath,
+      branchName,
+      upstreamName,
+      options
+    )
+    try {
+      // Shared probes outlive individual callers; one abort must not reject other readers.
+      const { signal: _requestSignal, ...sharedProbeOptions } = options
+      return await readOrProbeEffectiveUpstreamStatus(
+        cacheKey,
         worktreePath,
         branchName,
-        upstreamName,
-        options
+        sharedProbeOptions,
+        options.bypassEffectiveUpstreamNegativeCache === true
       )
-      try {
-        // Shared probes outlive individual callers; one abort must not reject other readers.
-        const { signal: _requestSignal, ...sharedProbeOptions } = options
-        effectiveUpstreamStatus = await readOrProbeEffectiveUpstreamStatus(
-          cacheKey,
-          worktreePath,
-          branchName,
-          sharedProbeOptions,
-          options.bypassEffectiveUpstreamNegativeCache === true
-        )
-      } catch {
-        // Polling tolerates upstream probe failures; explicit upstream actions surface them.
-      }
+    } catch {
+      // Polling tolerates upstream probe failures; explicit upstream actions surface them.
+      return undefined
     }
-  }
+  })()
 
   // Count only populated areas and skip truncated scans to avoid unbounded numstat work.
-  let branchLineTotal: GitBranchLineTotal | undefined
-  let branchLineTotalUnavailable: string | undefined
-  if (!didHitLimit && lineStatsWriteToken !== null) {
-    const branchLineTotalInput = createBranchLineTotalInput(
-      worktreePath,
-      entries,
-      options,
-      statusSucceeded
-    )
-    const lineStats = await reuseOrRecomputeGitStatusLineStats({
-      cacheKey: lineStatsCacheKey,
-      head,
-      entries,
-      writeToken: lineStatsWriteToken,
-      reuse: options.reuseLineStats === true,
-      isAborted: () => options.signal?.aborted === true,
-      recompute: () => attachLineStats(worktreePath, entries, options),
-      ...(branchLineTotalInput ? { branchLineTotal: branchLineTotalInput } : {})
-    })
-    branchLineTotal = lineStats.branchLineTotal
-    branchLineTotalUnavailable = lineStats.branchLineTotalUnavailable
-  } else if (lineStatsWriteToken !== null) {
-    clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
-  }
+  const lineStatsPromise = (async (): Promise<{
+    branchLineTotal?: GitBranchLineTotal
+    branchLineTotalUnavailable?: string
+  }> => {
+    if (!didHitLimit && lineStatsWriteToken !== null) {
+      const branchLineTotalInput = createBranchLineTotalInput(
+        worktreePath,
+        entries,
+        options,
+        statusSucceeded
+      )
+      return await reuseOrRecomputeGitStatusLineStats({
+        cacheKey: lineStatsCacheKey,
+        head,
+        entries,
+        writeToken: lineStatsWriteToken,
+        reuse: options.reuseLineStats === true,
+        isAborted: () => options.signal?.aborted === true,
+        recompute: () => attachLineStats(worktreePath, entries, options),
+        ...(branchLineTotalInput ? { branchLineTotal: branchLineTotalInput } : {})
+      })
+    }
+    if (lineStatsWriteToken !== null) {
+      clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
+    }
+    return {}
+  })()
+
+  const [upstreamResult, lineStats] = await Promise.all([probeUpstreamPromise, lineStatsPromise])
+  effectiveUpstreamStatus = upstreamResult
+  const branchLineTotal = lineStats.branchLineTotal
+  const branchLineTotalUnavailable = lineStats.branchLineTotalUnavailable
 
   // Cancellation during follow-up probes must still reject.
   if (options.signal?.aborted) {
