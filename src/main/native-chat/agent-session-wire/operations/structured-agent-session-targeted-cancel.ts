@@ -14,7 +14,6 @@ import {
   writeStructuredAgentSessionStopNote
 } from '../termination/structured-agent-session-stop-unconfirmed-note'
 import { isMainAgentWorking, performCancel } from './structured-agent-session-turns-cancel'
-import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import {
   stopStructuredAgentSessionBackgroundWork,
   type StructuredAgentSessionBackgroundStopInput
@@ -49,7 +48,6 @@ export async function runTargetedCancel(
     return { ok: true, value: { ...named, cancelled: settled?.cancelled ?? false } }
   }
   if (params.scope) {
-    noteBackgroundStopRequested(ctx.sessionId)
     const children = params.childWork?.()
     const targets = agentChildWorkStopTargets(children, params.taskId)
     const capturedStops = params.captureStops?.(targets)

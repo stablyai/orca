@@ -26,6 +26,7 @@ import {
 import '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING as DISPATCH_DOUBT_SUBMISSION_MISSING } from '../../../../shared/agent-session/requests/structured-agent-session-send-evidence'
 import type { StructuredAgentSessionBackgroundStopInput } from '../termination/structured-agent-session-background-stop'
+import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import {
   agentSessionSendBodyFingerprint,
   agentSessionSendFields,
@@ -249,6 +250,11 @@ export function cancelPlan(params: {
   unlisted?: StructuredAgentSessionBackgroundStopInput['unlisted']
 }): MutationPlan<AgentSessionCancelResult> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
+  // Recorded where the request enters, before its queued Stop runs, so a completion handled while
+  // that Stop waits reads the stop. Dismiss only settles a stale record; it records none.
+  if (params.scope && !params.dismiss) {
+    noteBackgroundStopRequested(params.envelope.sessionId)
+  }
   return {
     method: 'agentSession.cancel',
     // Chat Stop needs only conversation access; background/prompt cancels need the live child.
