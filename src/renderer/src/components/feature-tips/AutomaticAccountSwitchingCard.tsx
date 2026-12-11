@@ -22,9 +22,11 @@ const EXIT_ANIMATION_MS = 150
 
 type Stage = 'prompt' | 'saving' | 'done'
 
-// Many dialogs keep their own state outside activeModal; every one renders an open role=dialog.
-const hasOpenDialog = (): boolean =>
-  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+// Many app-level dialogs keep their own state outside activeModal; open ones portal into body.
+// Only body's own children count, matching the observer and ignoring hidden pane-local overlays.
+const OPEN_APP_DIALOG =
+  'body > [role="dialog"], body > [role="alertdialog"], body > [data-radix-popper-content-wrapper] > [role="dialog"]'
+const hasOpenDialog = (): boolean => document.querySelector(OPEN_APP_DIALOG) !== null
 
 /** Whether any dialog is open, watched only while `watching` (dialogs portal into body). */
 function useOpenDialogWhile(watching: boolean): boolean {
