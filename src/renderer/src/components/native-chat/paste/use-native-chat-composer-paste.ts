@@ -233,78 +233,84 @@ export function useNativeChatComposerPaste({
     ]
   )
 
-  const pasteFromClipboard = useCallback(() => {
-    if (!canPaste()) {
-      showPasteUnavailable()
-      return
-    }
-    setNotice(null)
-    const insertText = insertCapturedText
-    const attachFiles =
-      captureExternalPaths?.() ?? ((paths: string[]) => attachCopiedFiles(paths, { focus: false }))
-    const owner = resolveAttachmentOwner()
-    void (async () => {
-      // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
-      // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
-      const probeBesideText =
-        (ownerAcceptsClipboardImage(owner) || owner.kind === 'not-ready') && !isWebClientLocation()
-      const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
-        imageProbe: probeBesideText ? 'always' : 'without-text'
-      }).catch((error) => {
-        if (canPaste()) {
-          setNativeChatPasteFailure(setNotice, error)
+  const pasteFromClipboard = useCallback(
+    (keepLinks = true) => {
+      if (!canPaste()) {
+        showPasteUnavailable()
+        return
+      }
+      setNotice(null)
+      const insertText = insertCapturedText
+      const attachFiles =
+        captureExternalPaths?.() ??
+        ((paths: string[]) => attachCopiedFiles(paths, { focus: false }))
+      const owner = resolveAttachmentOwner()
+      void (async () => {
+        // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
+        // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
+        const probeBesideText =
+          (ownerAcceptsClipboardImage(owner) || owner.kind === 'not-ready') &&
+          !isWebClientLocation()
+        const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
+          imageProbe: probeBesideText ? 'always' : 'without-text',
+          keepLinks
+        }).catch((error) => {
+          if (canPaste()) {
+            setNativeChatPasteFailure(setNotice, error)
+          }
+          return null
+        })
+        if (read && read.copiedFilePaths.length > 0) {
+          if (canComplete()) {
+            void attachFiles(read.copiedFilePaths)
+          }
+          return
         }
-        return null
-      })
-      if (read && read.copiedFilePaths.length > 0) {
-        if (canComplete()) {
-          void attachFiles(read.copiedFilePaths)
+        // Text belongs to the editor even when the attachment host is unavailable.
+        insertText(read?.text ?? '')
+        if (!ownerAcceptsClipboardImage(owner)) {
+          if (read?.hasImage && canPaste()) {
+            setNotice(
+              owner.kind === 'remote'
+                ? nativeChatLocalAttachmentUnsupportedNotice()
+                : (owner.notice ?? nativeChatWorktreeNotReadyNotice())
+            )
+          }
+          return
         }
-        return
-      }
-      // Text belongs to the editor even when the attachment host is unavailable.
-      insertText(read?.text ?? '')
-      if (!ownerAcceptsClipboardImage(owner)) {
-        if (read?.hasImage && canPaste()) {
-          setNotice(
-            owner.kind === 'remote'
-              ? nativeChatLocalAttachmentUnsupportedNotice()
-              : (owner.notice ?? nativeChatWorktreeNotReadyNotice())
-          )
+        const hasImage = await clipboardPasteHasImage(read, (error) => {
+          if (canPaste()) {
+            setNativeChatPasteFailure(setNotice, error)
+          }
+        })
+        if (!hasImage) {
+          return
         }
-        return
-      }
-      const hasImage = await clipboardPasteHasImage(read, (error) => {
-        if (canPaste()) {
-          setNativeChatPasteFailure(setNotice, error)
+        if (!canComplete()) {
+          return
         }
-      })
-      if (!hasImage) {
-        return
-      }
-      if (!canComplete()) {
-        return
-      }
-      if (read?.text && runtimeHostKnownToLackAttachments(owner)) {
-        return
-      }
-      // Ownership starts before saving; a thumbnail only supplies its preview.
-      const { id: pendingId, reveal } = startClipboardImageChip(owner)
-      reveal()
-      await saveClipboardImage(owner, pendingId, Boolean(read?.text))
-    })()
-  }, [
-    attachCopiedFiles,
-    captureExternalPaths,
-    insertCapturedText,
-    canComplete,
-    canPaste,
-    startClipboardImageChip,
-    saveClipboardImage,
-    showPasteUnavailable,
-    resolveAttachmentOwner,
-    setNotice
-  ])
+        if (read?.text && runtimeHostKnownToLackAttachments(owner)) {
+          return
+        }
+        // Ownership starts before saving; a thumbnail only supplies its preview.
+        const { id: pendingId, reveal } = startClipboardImageChip(owner)
+        reveal()
+        await saveClipboardImage(owner, pendingId, Boolean(read?.text))
+      })()
+    },
+    [
+      attachCopiedFiles,
+      captureExternalPaths,
+      insertCapturedText,
+      canComplete,
+      canPaste,
+      startClipboardImageChip,
+      saveClipboardImage,
+      showPasteUnavailable,
+      resolveAttachmentOwner,
+      setNotice
+    ]
+  )
 
   return { handlePaste, pasteFromClipboard, startImageChip, saveClipboardImage, canPaste }
 }

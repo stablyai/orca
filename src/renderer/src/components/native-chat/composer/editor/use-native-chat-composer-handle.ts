@@ -1,7 +1,8 @@
-import { useCallback, useImperativeHandle, type ForwardedRef } from 'react'
+import { useCallback, useEffect, useImperativeHandle, type ForwardedRef } from 'react'
 import type { ClipboardEventLike } from '../../paste/native-chat-clipboard-payload'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer-paste'
+import { NATIVE_CHAT_PLAIN_PASTE_EVENT } from '../../paste/native-chat-paste-request'
 import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { UseNativeChatComposerPasteArgs } from '../../paste/native-chat-composer-paste-options'
 import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
@@ -80,6 +81,15 @@ export function useNativeChatComposerHandle(
     ...pasteArgs,
     insertTypedText: insertPastedTextOrFile
   })
+  useEffect(() => {
+    const onPlainPaste = (event: Event): void => {
+      if (event.target instanceof Node && contains(event.target)) {
+        pasteFromClipboard(false)
+      }
+    }
+    window.addEventListener(NATIVE_CHAT_PLAIN_PASTE_EVENT, onPlainPaste)
+    return () => window.removeEventListener(NATIVE_CHAT_PLAIN_PASTE_EVENT, onPlainPaste)
+  }, [contains, pasteFromClipboard])
   const editorInput = useCallback(() => textareaRef.current, [textareaRef])
   const attachGeneratedImage = useNativeChatGeneratedImageAttach(
     pasteParts,

@@ -96,12 +96,18 @@ export async function readClipboardPasteText(
   maxBytes: number,
   {
     eventFilePaths,
-    imageProbe = 'without-text'
-  }: { eventFilePaths?: string[]; imageProbe?: ClipboardPasteImageProbe } = {}
+    imageProbe = 'without-text',
+    keepLinks = true
+  }: {
+    eventFilePaths?: string[]
+    imageProbe?: ClipboardPasteImageProbe
+    /** False pastes without formatting: the text as copied, its links dropped. */
+    keepLinks?: boolean
+  } = {}
 ): Promise<ClipboardPasteRead> {
   const read = await window.api.ui.readClipboardPasteContent({
     maxBytes,
-    linkHtml: true,
+    linkHtml: keepLinks,
     imageProbe,
     skipFilePaths: eventFilePaths !== undefined
   })

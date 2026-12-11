@@ -13,6 +13,7 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { NATIVE_CHAT_PLAIN_PASTE_EVENT } from '../../paste/native-chat-paste-request'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import {
@@ -81,6 +82,14 @@ export function useNativeChatComposerKeyDown({
         // IME Enter commits composition; never pick a suggestion or submit a partial draft.
         if (event.key === 'Enter') {
           event.preventDefault()
+        }
+        return
+      }
+      if (isPlainPasteChord(event)) {
+        // Chromium's own chord fires a paste event that cannot be told from Cmd/Ctrl+V.
+        event.preventDefault()
+        if (!event.repeat) {
+          event.target.dispatchEvent(new Event(NATIVE_CHAT_PLAIN_PASTE_EVENT, { bubbles: true }))
         }
         return
       }
@@ -229,6 +238,19 @@ export function useNativeChatComposerKeyDown({
       setCaret,
       setDraft
     ]
+  )
+}
+
+function isPlainPasteChord(event: KeyboardEvent<HTMLElement>): boolean {
+  const primary = isMacPlatform()
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey
+  // Non-Latin layouts produce another letter; the physical key still means paste.
+  return (
+    primary &&
+    event.shiftKey &&
+    !event.altKey &&
+    (event.key.toLowerCase() === 'v' || event.code === 'KeyV')
   )
 }
 
