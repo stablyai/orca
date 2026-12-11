@@ -332,7 +332,8 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
-    }
+    },
+    "lockWidth": "Lock sidebar width"
   },
   "app": {
     "saving": {
