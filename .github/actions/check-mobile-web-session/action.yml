@@ -1,15 +1,32 @@
 name: Check the mobile web session
-description: Opens a workspace in the built out/mobile-web page in WebKit and fails if it faults.
+description: Opens covered routes in the built out/mobile-web page in WebKit and fails if any route faults or hits an unmocked RPC.
+
+inputs:
+  skip-install:
+    description: Skip installing WebKit when the calling job already overlapped it in the background
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
     - name: Install WebKit
+      if: inputs.skip-install != 'true' && env.ORCA_SKIP_WEBKIT_INSTALL != '1'
       uses: nick-fields/retry@v4
       with:
         timeout_minutes: 5
         max_attempts: 3
         command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
-    - name: Open a workspace in the built page
+    - name: Check built mobile web routes
       shell: bash
-      run: node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs
+      env:
+        ARTIFACTS_DIR: ${{ runner.temp }}/mobile-web-session-failures
+      run: node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs --artifacts-dir "$ARTIFACTS_DIR"
+    - name: Upload failure screenshots and logs
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: mobile-web-session-failures-${{ github.job }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/mobile-web-session-failures
+        if-no-files-found: ignore
+        retention-days: 3
