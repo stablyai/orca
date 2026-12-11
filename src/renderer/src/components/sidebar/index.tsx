@@ -28,12 +28,6 @@ import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjec
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { SidebarActivityBody } from './sidebar-activity-body'
-import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
-import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
-import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
-import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
@@ -41,7 +35,6 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sect
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
-import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,
@@ -51,16 +44,16 @@ import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-lis
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
-
-const SidebarBotsSection = lazyWithRetry(() =>
-  import('@/components/bots/SidebarBotsSection').then((module) => ({
-    default: module.SidebarBotsSection
-  }))
-)
-
-const AgentDashboardSidebarHost = lazyWithRetry(
-  () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
-)
+import {
+  AgentDashboardSidebarHost,
+  LocalGitToolchainScanBanner,
+  SeveredTerminalDaemonBanner,
+  SidebarActivityBody,
+  SidebarBotsSection,
+  StalledTerminalDaemonBanner,
+  WorktreeCardsIntroNotice,
+  WslSidebarAskSlot
+} from './sidebar-lazy-surfaces'
 
 const MIN_WIDTH = 220
 const MAX_WIDTH = 500
@@ -247,8 +240,10 @@ function Sidebar({
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
       />
-      <SeveredTerminalDaemonBanner />
-      <StalledTerminalDaemonBanner />
+      <React.Suspense fallback={null}>
+        <SeveredTerminalDaemonBanner />
+        <StalledTerminalDaemonBanner />
+      </React.Suspense>
       <React.Suspense
         fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
       >
@@ -274,10 +269,14 @@ function Sidebar({
         <>
           {projectsCollapsed ? null : (
             <>
-              <LocalGitToolchainScanBanner />
-              <WslSidebarAskSlot />
+              <React.Suspense fallback={null}>
+                <LocalGitToolchainScanBanner />
+                <WslSidebarAskSlot />
+              </React.Suspense>
               <StartupWorktreeRefreshStatus />
-              <WorktreeCardsIntroNotice />
+              <React.Suspense fallback={null}>
+                <WorktreeCardsIntroNotice />
+              </React.Suspense>
             </>
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
