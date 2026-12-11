@@ -6092,6 +6092,11 @@
     }
   },
   "bots": {
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}}’s computer is offline",
+      "unshared": "This agent is no longer shared.",
+      "notSent": "Not sent; try again."
+    },
     "link": {
       "updateOrca": "Update Orca",
       "openRequestFailed": "Couldn’t open request",
