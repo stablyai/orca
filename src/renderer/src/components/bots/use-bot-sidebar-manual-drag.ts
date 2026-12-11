@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
@@ -9,7 +9,7 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
-import { botSidebarManualSlots } from '../../../../shared/bots/bot-sidebar-view'
+import { botSidebarManualDropOrders } from '../../../../shared/bots/bot-sidebar-view'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -29,17 +29,16 @@ export function useBotSidebarManualDrag(
     () => entries.flatMap(({ id }) => (pinnedIds.includes(id) ? [] : [id])),
     [entries, pinnedIds]
   )
-  const slots = useMemo(() => {
+  const savedIds = useMemo(() => {
     const shown = new Set(entries.map(({ id }) => id))
-    const savedIds = savedEntries.flatMap(({ id }) => (shown.has(id) ? [id] : []))
-    return botSidebarManualSlots(savedIds, pinnedIds)
-  }, [entries, savedEntries, pinnedIds])
+    return savedEntries.flatMap(({ id }) => (shown.has(id) ? [id] : []))
+  }, [entries, savedEntries])
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, dragIds]]),
     [dragIds]
   )
-  // No order given, so a drop sends every dragged row to commitOrder, which writes only what moved.
+  // No order given, so a drop sends every dragged row to commitOrder in one pass.
   const dragItemById = useMemo(
     () =>
       new Map<string, ProjectGroupHeaderDragItem>(
@@ -47,18 +46,28 @@ export function useBotSidebarManualDrag(
       ),
     [dragIds]
   )
+  const dropRef = useRef<(string | undefined)[] | null>(null)
   const commitOrder = useCallback(
     (id: string, index: number) => {
-      const byId = new Map(entries.map((entry) => [entry.id, entry]))
-      saveSidebarOrder(byId.get(id), slots.free[index]!)
-      // An entry never placed takes no order, so a drop's first write also saves the pinned rows' slots.
-      if (index === 0) {
-        for (const [pinnedId, slot] of slots.pinned) {
-          saveSidebarOrder(byId.get(pinnedId), slot)
-        }
+      // Gathered, then saved together once the pass ends, so a drop is saved whole or not at all.
+      if (!dropRef.current) {
+        const dropped: (string | undefined)[] = []
+        dropRef.current = dropped
+        queueMicrotask(() => {
+          dropRef.current = null
+          const byId = new Map(entries.map((entry) => [entry.id, entry]))
+          for (const [entryId, sidebarOrder] of botSidebarManualDropOrders(
+            savedIds,
+            pinnedIds,
+            dropped
+          ) ?? []) {
+            saveSidebarOrder(byId.get(entryId), sidebarOrder)
+          }
+        })
       }
+      dropRef.current[index] = id
     },
-    [entries, slots]
+    [entries, savedIds, pinnedIds]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
