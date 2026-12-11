@@ -1,5 +1,8 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type {
+  ConnectorAsker,
+  ConnectorPrompt
+} from '../../shared/connectors/connector-cloud-contract'
 import { buildPromptCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
@@ -18,6 +21,51 @@ export type ActiveLarkTurnUi = LarkDeliveryTarget & {
   statusMessageId?: string
   lastPatchedAt: number
   startedAt: number
+}
+
+export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
+  return {
+    userId: routed.event.senderOpenId,
+    ...(routed.senderName ? { name: routed.senderName } : {}),
+    role: routed.role,
+    text: routed.text,
+    place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
+    context: routed.teammateContext.map((line) => ({
+      kind: 'no_access' as const,
+      userId: line.userId,
+      ...(line.name ? { name: line.name } : {}),
+      text: line.text
+    }))
+  }
+}
+
+export async function releaseTurnSlot(
+  turns: Map<string, ActiveLarkTurnUi[]>,
+  client: LarkRestClient,
+  externalId: string,
+  turn: ActiveLarkTurnUi,
+  mergeIntoRunning: boolean
+): Promise<void> {
+  const queue = turns.get(externalId)
+  const idx = queue ? queue.indexOf(turn) : -1
+  if (queue && idx !== -1) {
+    queue.splice(idx, 1)
+  }
+  const running = mergeIntoRunning ? queue?.at(-1) : undefined
+  if (running) {
+    if (turn.statusMessageId) {
+      running.statusMessageId = turn.statusMessageId
+      running.lastPatchedAt = turn.lastPatchedAt
+    }
+    return
+  }
+  if (queue && queue.length === 0) {
+    turns.delete(externalId)
+  }
+  if (turn.statusMessageId) {
+    await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
+    turn.statusMessageId = undefined
+  }
 }
 
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
