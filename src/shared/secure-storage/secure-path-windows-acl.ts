@@ -1,6 +1,10 @@
 import { writeFileSync } from 'node:fs'
 import { reportSecurePathHardening as report } from './secure-path-hardening-report'
-import { loadWindowsSecurity, type WindowsSecurity } from './windows-security-addon'
+import {
+  loadWindowsSecurity,
+  loadWindowsSecurityAsync,
+  type WindowsSecurity
+} from './windows-security-addon'
 import {
   findPrivateDaclViolation,
   findSecureDaclViolation,
@@ -32,6 +36,12 @@ async function restrictAsync(
     return false
   }
   return verifyAfterApply(security, targetPath, isDirectory)
+}
+
+/** restrictWindowsDirectory for a caller on the main thread: the addon loads without sync fs. */
+export async function restrictWindowsDirectoryAsync(dirPath: string): Promise<boolean> {
+  const security = await loadWindowsSecurityAsync()
+  return 'error' in security ? false : restrictAsync(security, dirPath, true)
 }
 
 /** Restricts one file on the thread pool; never rejects, resolves whether the DACL holds. */

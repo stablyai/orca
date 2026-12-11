@@ -7,7 +7,7 @@ import { test } from './desktop/electron-fixtures/orca-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { launchPairedElectronClient } from './remote/paired-runtime/client-hosts/paired-electron-client'
 import { launchHeadlessPairedRuntimeHost } from './remote/paired-runtime/client-hosts/headless-paired-runtime-host'
-import { writeAgentSignInFakeClaude } from './helpers/agent-sign-in-fake-claude'
+import { writeAgentSignInFakeClaude } from './agent-sign-in-fakes/agent-sign-in-fake-claude'
 
 const CLAUDE_MENU_ITEM = /^Claude(?:\s|$)/i
 

@@ -34,15 +34,13 @@ import { RuntimePortsEmptyText } from '../runtime-ports-empty-text'
 import { remotePortsPanelLayout } from './local-workspace-ports-panel-cloud'
 import { PortsCenteredEmpty } from './ports-centered-empty'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
-import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-
-const NO_FORWARDS: readonly PortForwardEntry[] = []
+import { usePortForwardOwner } from './use-port-forward-owner'
 
 export function LocalWorkspacePortsPanel({
   isVisible,
   runtimeTarget,
   sshForwardTargetId = null,
+  forwardEnvironmentId = null,
   portMenuItems,
   portActions,
   footer,
@@ -53,6 +51,8 @@ export function LocalWorkspacePortsPanel({
   runtimeTarget: RuntimeClientTarget | null
   /** A managed server's SSH host, whose connection carries this client's forwards. */
   sshForwardTargetId?: string | null
+  /** A paired server whose own connection carries this client's forwards. */
+  forwardEnvironmentId?: string | null
   /** Extra row actions for this host's ports (Orca Cloud: Share…); rides the forwarding menu. */
   portMenuItems?: (port: WorkspacePort) => React.ReactNode
   /** The same host actions as hover/focus row buttons (Orca Cloud: Share…), after Open. */
@@ -75,20 +75,8 @@ export function LocalWorkspacePortsPanel({
   const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const [forwardDialog, setForwardDialog] = useState<PortForwardDialogState>({ mode: 'closed' })
-  const forwards = useAppStore((s) =>
-    sshForwardTargetId
-      ? (s.portForwardsByConnection[sshForwardTargetId] ?? NO_FORWARDS)
-      : NO_FORWARDS
-  )
-  const canForward = useAppStore(
-    (s) =>
-      sshForwardTargetId !== null &&
-      s.sshConnectionStates.get(sshForwardTargetId)?.status === 'connected'
-  )
-  const forwardedKeys = useMemo(
-    () => new Set(forwards.map((entry) => portForwardKey(entry.remoteHost, entry.remotePort))),
-    [forwards]
-  )
+  const { forwardOwner, canForward, showForwarded, onForwardPort, isPortForwarded } =
+    usePortForwardOwner({ sshForwardTargetId, forwardEnvironmentId, setForwardDialog })
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     other: true,
     external: true
@@ -253,29 +241,6 @@ export function LocalWorkspacePortsPanel({
     ]
   )
 
-  const handleForwardPort = useCallback(
-    (port: WorkspacePort) => {
-      if (!sshForwardTargetId) {
-        return
-      }
-      setForwardDialog({
-        mode: 'add',
-        defaults: {
-          remotePort: port.port,
-          remoteHost: portForwardRemoteHost(port.connectHost),
-          label: port.processName,
-          targetId: sshForwardTargetId
-        }
-      })
-    },
-    [sshForwardTargetId]
-  )
-  const isPortForwarded = useCallback(
-    (port: WorkspacePort) => forwardedKeys.has(portForwardKey(port.connectHost, port.port)),
-    [forwardedKeys]
-  )
-  const onForwardPort = canForward ? handleForwardPort : undefined
-
   const { activePorts, otherWorkspacePorts, externalPorts } = useMemo(
     () => getLocalWorkspacePortSections(displayScan, activeRepoId, activeWorktree?.id, isSandbox),
     [activeRepoId, activeWorktree?.id, displayScan, isSandbox]
@@ -330,9 +295,10 @@ export function LocalWorkspacePortsPanel({
         </Tooltip>
       </div>
 
-      {sshForwardTargetId && (
+      {forwardOwner && showForwarded && (
         <SshForwardedPortsSection
-          connectionId={sshForwardTargetId}
+          owner={forwardOwner}
+          canAdd={canForward}
           onOpenDialog={setForwardDialog}
         />
       )}
@@ -417,7 +383,6 @@ export function LocalWorkspacePortsPanel({
       {/* Stays mounted across workspace switches; the open dialog keeps its pinned target. */}
       <SshPortForwardDialog
         state={forwardDialog}
-        activeConnectionId={sshForwardTargetId}
         onClose={() => setForwardDialog({ mode: 'closed' })}
       />
     </div>

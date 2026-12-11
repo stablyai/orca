@@ -41,5 +41,5 @@ export type RuntimeFileCommandHost = {
     runtimeEnvironmentId?: string | null,
     navigation?: RuntimeNavigationTarget,
     oldPath?: string
-  ): void
+  ): void | Promise<void>
 }

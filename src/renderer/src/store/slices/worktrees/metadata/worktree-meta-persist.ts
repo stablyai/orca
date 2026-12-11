@@ -40,6 +40,10 @@ function pendingDisplayNameWriteMatches(
   )
 }
 
+export function hasPendingDisplayNamePersistence(): boolean {
+  return pendingDisplayNameWrites.size > 0
+}
+
 export function isDisplayNamePersistencePending(
   worktreeId: string,
   executionHostId?: ExecutionHostId

@@ -17,17 +17,23 @@ export type HostedEnvironmentService = {
   isConfigured(): boolean
   /** Throws HostedEnvironmentRequestError('not_configured') when this build has no control plane. */
   client(): HostedEnvironmentClient
+  /** The same control plane and token for other /v1 routes (Cloud projects); null when not configured. */
+  controlPlane(): HostedSandboxConfig | null
 }
 
 export function createHostedEnvironmentService(
   loadConfig: () => HostedSandboxConfig | null,
   fetchImpl?: typeof fetch
 ): HostedEnvironmentService {
-  let resolved: { client: HostedEnvironmentClient | null } | null = null
+  let resolved: {
+    client: HostedEnvironmentClient | null
+    config: HostedSandboxConfig | null
+  } | null = null
   const resolve = (): HostedEnvironmentClient | null => {
     if (!resolved) {
       const config = loadConfig()
       resolved = {
+        config,
         client: config
           ? createHostedEnvironmentClient({
               baseUrl: config.controlPlaneUrl,
@@ -41,6 +47,7 @@ export function createHostedEnvironmentService(
   }
   return {
     isConfigured: () => resolve() !== null,
+    controlPlane: () => (resolve(), resolved?.config ?? null),
     client: () => {
       const client = resolve()
       if (!client) {

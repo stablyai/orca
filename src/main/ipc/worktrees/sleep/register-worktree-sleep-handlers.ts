@@ -3,6 +3,7 @@ import {
   failQueuedCloudPrompts
 } from '../../../hosted-sandbox/cloud-offline-seam'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { WorkspaceSleepRequest } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import type { RestoredPane } from '../../../runtime/terminal/recovery/restored-pane-start'
@@ -20,8 +21,11 @@ function isRestoredPane(value: unknown): value is RestoredPane {
   )
 }
 
-export function registerWorktreeSleepHandlers(context: WorktreeIpcContext): void {
-  ipcMain.handle('worktrees:sleep', async (_event, request: WorkspaceSleepRequest) => {
+export function registerWorktreeSleepHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  ipc.handle('worktrees:sleep', async (_event, request: WorkspaceSleepRequest) => {
     // Orca Cloud: read terminals, git state and chats into the offline cache while they are up.
     const workspaceIds = request.targets.map((target) => target.worktreeId)
     await captureCloudWorkspacesBeforeSleep(workspaceIds)
@@ -33,11 +37,11 @@ export function registerWorktreeSleepHandlers(context: WorktreeIpcContext): void
     })
   })
   // Reopening during sleep must preserve the running VM.
-  ipcMain.handle('worktrees:sleepReopened', (_event, worktreeId: string) =>
+  ipc.handle('worktrees:sleepReopened', (_event, worktreeId: string) =>
     context.runtime.noteWorkspaceReopened(worktreeId)
   )
   // Main resumes the session before the renderer attaches its spawn.
-  ipcMain.handle('worktrees:resumeSleptPane', (_event, pane: unknown, automatic: unknown) => {
+  ipc.handle('worktrees:resumeSleptPane', (_event, pane: unknown, automatic: unknown) => {
     if (!isRestoredPane(pane)) {
       throw new Error('invalid_pane')
     }
@@ -46,7 +50,7 @@ export function registerWorktreeSleepHandlers(context: WorktreeIpcContext): void
     }
     return context.runtime.resumeSleptPane(pane, automatic)
   })
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:retireStrandedSleepRecord',
     (_event, args: { worktreeId?: unknown; paneKey?: unknown } | undefined) => {
       if (typeof args?.worktreeId !== 'string' || typeof args.paneKey !== 'string') {

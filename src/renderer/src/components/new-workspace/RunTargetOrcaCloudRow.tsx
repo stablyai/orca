@@ -308,7 +308,8 @@ export function RunTargetOrcaCloudRow({
   onArm,
   onSelect,
   onBlockedAction,
-  setupAfterStart = false
+  setupAfterStart = false,
+  unavailableReason = null
 }: {
   recipe: EphemeralVmRecipeOption | null
   access: OrcaCloudRunTargetAccess
@@ -322,8 +323,26 @@ export function RunTargetOrcaCloudRow({
   onBlockedAction: () => void
   /** The composer walks setup on a page after Start: no inline Sign in / Upgrade here. */
   setupAfterStart?: boolean
+  /** Orca Cloud can't run this project (e.g. a multi-repo project): says why, never picks. */
+  unavailableReason?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  if (unavailableReason) {
+    return (
+      <RunTargetRow
+        icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
+        label={recipe?.name ?? ORCA_CLOUD_LABEL}
+        detail={unavailableReason}
+        armed={armed}
+        current={false}
+        disabled
+        optionId={optionId}
+        onArm={onArm}
+        onCommit={() => {}}
+        description={unavailableReason}
+      />
+    )
+  }
   // The composer says nothing about plan, hours or payment; Create checks and the
   // creating sheet shows any blocker. Outside the composer the row still names the fix.
   const shown: OrcaCloudRunTargetAccess =

@@ -8,6 +8,7 @@ import {
   resolveVanishedNewIssueRepoReset,
   isNewIssueDraftContentful
 } from '@/components/task-page/task-page-new-issue-draft'
+import { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconciliationModel) {
   const { settings, repos, selectedRepos } = model
@@ -70,6 +71,7 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
     setNewIssueRepoId(reset.repoId)
   }, [newIssueRepoId, selectedRepos])
 
+  const newIssueSource = effectiveIssueSource(newIssueTargetRepo?.issueSourcePreference)
   // Persist only contentful open drafts so dismissal preserves input without pinning an untouched form.
   useEffect(() => {
     if (!newIssueOpen) {
@@ -88,7 +90,8 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
         body: newIssueBody,
         labels: newIssueLabels,
         assignees: newIssueAssignees,
-        repoId: newIssueRepoId
+        repoId: newIssueRepoId,
+        issueSource: newIssueSource
       })
     } else {
       clearNewIssueDraft()
@@ -100,6 +103,7 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
     newIssueLabels,
     newIssueAssignees,
     newIssueRepoId,
+    newIssueSource,
     setNewIssueDraft,
     clearNewIssueDraft
   ])

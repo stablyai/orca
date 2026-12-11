@@ -1,4 +1,5 @@
 import { readCommandBody } from '../arguments/command-body-input'
+import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import type {
   LinearIssueInclude,
   LinearIssueListRequest,
@@ -16,6 +17,8 @@ import { isLinearUuid } from '../../shared/linear/uuid'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -45,7 +48,8 @@ export function buildAssigneeSetRequest(
 export function getLinearListFilter(
   flags: Map<string, string | boolean>
 ): LinearIssueListRequest['filter'] {
-  const filter = getOptionalStringFlag(flags, 'filter') ?? 'assigned'
+  // Why: `--filter ""` must fail instead of silently listing the assigned issues.
+  const filter = getOptionalStringFlagAllowingEmpty(flags, 'filter') ?? 'assigned'
   if (['assigned', 'created', 'all', 'completed', 'open'].includes(filter)) {
     return filter as LinearIssueListRequest['filter']
   }
@@ -84,13 +88,7 @@ export function getDueDateFlag(flags: Map<string, string | boolean>, name: strin
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new RuntimeClientError('invalid_argument', `--${name} must use YYYY-MM-DD`)
   }
-  const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
+  if (hasImpossibleLeadingDate(value)) {
     throw new RuntimeClientError('invalid_argument', `--${name} must be a real calendar date`)
   }
   return value
@@ -153,7 +151,7 @@ export function buildWriteTargetRequest(
   cwd: string,
   remote: boolean
 ): LinearWriteTargetRequest {
-  rejectAllWorkspaceForWrite(flags)
+  const workspaceId = getWriteWorkspaceId(flags)
   const input = getOptionalStringFlag(flags, 'id')
   const current = flags.get('current') === true
   if (input && current) {
@@ -165,7 +163,7 @@ export function buildWriteTargetRequest(
   return {
     input,
     current,
-    workspaceId: getOptionalStringFlag(flags, 'workspace'),
+    workspaceId,
     context: buildLinearCurrentContext(cwd, remote)
   }
 }
@@ -184,13 +182,16 @@ export function buildLinearCurrentContext(
   }
 }
 
-export function rejectAllWorkspaceForWrite(flags: Map<string, string | boolean>): void {
-  if (getOptionalStringFlag(flags, 'workspace') === 'all') {
+// An empty --workspace fails and `all` is refused, so neither widens a write to every workspace.
+export function getWriteWorkspaceId(flags: Map<string, string | boolean>): string | undefined {
+  const workspaceId = getPresentStringFlag(flags, 'workspace')
+  if (workspaceId === 'all') {
     throw new RuntimeClientError(
       'linear_invalid_workspace',
       '--workspace all is not valid for Linear writes'
     )
   }
+  return workspaceId
 }
 
 export function getOptionalWriteId(flags: Map<string, string | boolean>): string | undefined {

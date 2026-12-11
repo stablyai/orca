@@ -28,6 +28,7 @@ export type BotChatTreeWorkerRead = {
 
 export class BotChatTreeWorkerCache {
   private readonly byBot = new Map<string, Map<string, CachedWorker>>()
+  private readonly byDispatch = new Map<string, Set<Map<string, CachedWorker>>>()
   /** Bumped by every drop; a read only stores what nothing dropped while it ran. */
   private epoch = 0
   private clearedAt = 0
@@ -68,7 +69,7 @@ export class BotChatTreeWorkerCache {
     }
     const started = this.epoch
     const fresh = await readFresh(missing)
-    if (this.clearedAt <= started) {
+    if (this.clearedAt <= started && this.byBot.get(request.botId) === workers) {
       for (const worker of fresh) {
         const id = worker.dispatchId
         if (
@@ -78,9 +79,20 @@ export class BotChatTreeWorkerCache {
         ) {
           // A copy: a clipped summary's slice would otherwise keep its whole report alive while cached.
           workers.set(id, { worker: structuredClone(worker), evidence: evidenceOf(worker) })
+          let owners = this.byDispatch.get(id)
+          if (!owners) {
+            owners = new Set()
+            this.byDispatch.set(id, owners)
+          }
+          owners.add(workers)
         }
       }
-      trim(workers, this.max)
+      for (const id of workers.keys()) {
+        if (workers.size <= this.max) {
+          break
+        }
+        this.remove(workers, id)
+      }
     }
     return [...kept, ...fresh]
   }
@@ -88,8 +100,11 @@ export class BotChatTreeWorkerCache {
   /** Forgets the reads of bots no longer on the host. */
   keepBots(botIds: readonly string[]): void {
     const live = new Set(botIds)
-    for (const botId of this.byBot.keys()) {
+    for (const [botId, workers] of this.byBot) {
       if (!live.has(botId)) {
+        for (const id of workers.keys()) {
+          this.remove(workers, id)
+        }
         this.byBot.delete(botId)
       }
     }
@@ -113,13 +128,15 @@ export class BotChatTreeWorkerCache {
     this.epoch += 1
     if (dispatchId === null) {
       this.byBot.clear()
+      this.byDispatch.clear()
       this.droppedAt.clear()
       this.clearedAt = this.epoch
       return
     }
-    for (const workers of this.byBot.values()) {
+    for (const workers of this.byDispatch.get(dispatchId) ?? []) {
       workers.delete(dispatchId)
     }
+    this.byDispatch.delete(dispatchId)
     this.droppedAt.set(dispatchId, this.epoch)
     if (this.droppedAt.size > this.max) {
       // Older drops only guard reads that started before them; forgetting them all is as safe as a reset.
@@ -127,13 +144,11 @@ export class BotChatTreeWorkerCache {
       this.clearedAt = this.epoch
     }
   }
-}
-
-function trim(workers: Map<string, CachedWorker>, max: number): void {
-  for (const id of workers.keys()) {
-    if (workers.size <= max) {
-      return
-    }
+  private remove(workers: Map<string, CachedWorker>, id: string): void {
     workers.delete(id)
+    const owners = this.byDispatch.get(id)
+    if (owners?.delete(workers) && owners.size === 0) {
+      this.byDispatch.delete(id)
+    }
   }
 }

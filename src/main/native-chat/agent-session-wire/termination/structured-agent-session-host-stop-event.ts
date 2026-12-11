@@ -21,6 +21,9 @@ export type StructuredAgentSessionStopEnding =
       quit?: AgentSessionResumeTrigger
       /** Idle retirement of unanswered sends records no active-work Stop. */
       resting?: true
+      /** Decided at the instant the child would be marked closing: false, or provider work still
+       *  entering the journal, leaves it running. */
+      onlyIf?: () => boolean
     }
 
 const STOP_EVENT_DRAIN_TIMEOUT_MS = 1_000
@@ -31,7 +34,7 @@ export async function stopEndsWork(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   ending: StructuredAgentSessionStopEnding
-): Promise<boolean> {
+): Promise<{ turnId: string | null } | null> {
   const { child, journal } = session
   if (
     'recorded' in ending ||
@@ -40,7 +43,7 @@ export async function stopEndsWork(
     ending.cause === 'context-clear' ||
     !child
   ) {
-    return false
+    return null
   }
   // Failed drains leave current state authoritative; timed-out drains may still owe an accepted turn row.
   const drain = await withTimeout(
@@ -60,6 +63,8 @@ export async function stopEndsWork(
   const working =
     (drain === 'slow' && (await journal.stopMarks.latestAcceptedSendUnopened())) || work.working()
   return working && (ending.cause === 'user-close' || !(await defersToPersonsStop(session, work)))
+    ? { turnId: work.activeTurnId() }
+    : null
 }
 
 /** Host Stops must not overwrite personal cancellation or lift its still-active queue pause. */
@@ -80,23 +85,17 @@ async function defersToPersonsStop(
 }
 
 /** Issue before kill without awaiting persistence; unnamed user-close binds until the caller settles it. */
-export async function recordStopEvent(
+export function recordStopEvent(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession,
-  ending: StructuredAgentSessionStopEnding
+  ending: StructuredAgentSessionStopEnding,
+  turnId: string | null
 ): Promise<JournalStopSettle | null> {
   if ('recorded' in ending) {
-    return null
+    return Promise.resolve(null)
   }
   const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
-  const work = await heldStructuredAgentSessionCurrentWork(
-    context.deps.store,
-    sessionId,
-    session.journal,
-    session
-  )
-  const turnId = work.activeTurnId()
   return session.journal
     .appendStopEvent({ reason: ending.cause, ...(turnId !== null ? { turnId } : {}) }, fence)
     .then(

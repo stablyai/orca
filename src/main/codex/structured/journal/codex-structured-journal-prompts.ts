@@ -1,3 +1,4 @@
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
@@ -6,7 +7,11 @@ import {
   codexQuestionItems
 } from '../prompts/codex-structured-prompt-items'
 import '../prompts/codex-structured-prompt-replies'
-import { CODEX_USER_INPUT_METHOD } from '../prompts/codex-prompt-registry'
+import {
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD
+} from '../prompts/codex-prompt-registry'
+import { codexMcpFormPresentation } from '../prompts/codex-mcp-form-elicitation'
 import type {
   CodexJournalTranslationAdmission,
   CodexJournalTranslatorDeps
@@ -78,11 +83,15 @@ export class CodexJournalPrompts {
       threadId: event.threadId,
       promptKey: event.promptKey
     })
-    const body = codexApprovalItem({
-      method: event.method,
-      params: event.params,
-      detail: this.detailFor(event.threadId, event.codexItemId)
-    })
+    const form =
+      event.method === CODEX_MCP_ELICITATION_METHOD ? codexMcpFormPresentation(event.params) : null
+    const body =
+      form?.body ??
+      codexApprovalItem({
+        method: event.method,
+        params: event.params,
+        detail: this.detailFor(event.threadId, event.codexItemId)
+      })
     const admission = this.admit(event, turnId, [{ identity, body }])
     if (!admission.accepted) {
       return admission
@@ -136,6 +145,17 @@ export class CodexJournalPrompts {
       }
     }
     return admission
+  }
+
+  tombstone(
+    settlementId: string,
+    identities: readonly AgentJournalItemIdentity[]
+  ): CodexJournalTranslationAdmission {
+    return appendCodexLifecycleMutations(
+      this.deps.sink,
+      settlementId,
+      identities.map((identity) => ({ kind: 'tombstone' as const, identity }))
+    )
   }
 
   dispose(): void {

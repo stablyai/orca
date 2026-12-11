@@ -40,7 +40,7 @@ import {
   type ProjectSectionModel
 } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
 import {
   indexHiddenProjects,
   isRepoHidden,
@@ -48,6 +48,8 @@ import {
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
+import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
+import { translateWorkspaceStatusLabel } from './workspace-status-label'
 import { keepHiddenRowsBelowFolders } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import {
@@ -56,6 +58,7 @@ import {
   bindGroupFolderRows,
   type GroupTreePlacement
 } from '../project-sections/project-group-tree-sections'
+import { buildProjectGroupSearchScope, EMPTY_COLLAPSED_GROUPS } from './workspace-list-search'
 
 export type ProjectSectionCatalog = {
   /** Catalog repos of the hosts the list shows; each without rows gets an empty section. */
@@ -67,6 +70,8 @@ export type ProjectSectionCatalog = {
   /** Manual header rank; undefined keeps first-row order. */
   repoOrder: ReadonlyMap<string, number> | undefined
   projectOrderBy: ProjectOrderBy
+  /** Servers whose rows list under the phone's own pairing; a project only they carry opens no empty section. */
+  unlistedHostIds?: readonly string[]
 }
 
 export const NO_PROJECT_SECTION_CATALOG: ProjectSectionCatalog = {
@@ -100,6 +105,7 @@ export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
 }
 
 export function buildMobileWorkspacePlan(
+  t: Translate,
   worktrees: Worktree[],
   sortMode: WorkspaceSortBy,
   filters: FilterState,
@@ -114,13 +120,16 @@ export function buildMobileWorkspacePlan(
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
 ) {
   const groupLabels = {
-    pinned: translate('worktree.workspaceListSections.pinned', 'Pinned'),
-    all: translate('worktree.workspaceListSections.all', 'All'),
-    done: translate('worktree.workspaceListSections.done', 'Done'),
-    'in-review': translate('worktree.workspaceListSections.inReview', 'In review'),
-    'in-progress': translate('worktree.workspaceListSections.inProgress', 'In progress'),
-    closed: translate('worktree.workspaceListSections.closed', 'Closed')
+    pinned: t('worktree.workspaceListSections.pinned', 'Pinned'),
+    all: t('worktree.workspaceListSections.all', 'All'),
+    done: t('worktree.workspaceListSections.done', 'Done'),
+    'in-review': t('worktree.workspaceListSections.inReview', 'In review'),
+    'in-progress': t('worktree.workspaceListSections.inProgress', 'In progress'),
+    closed: t('worktree.workspaceListSections.closed', 'Closed')
   }
+  const query = search.trim().toLowerCase()
+  const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
+  const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
@@ -134,7 +143,8 @@ export function buildMobileWorkspacePlan(
     search,
     repoHostIdByRepoId,
     hiddenProjects,
-    childrenByParentIdentity
+    childrenByParentIdentity,
+    groupSearch.matchesRow
   )
   const isHiddenRow = (w: Worktree) =>
     isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
@@ -145,7 +155,7 @@ export function buildMobileWorkspacePlan(
     identityOf: getWorktreeRowIdentity,
     isHidden: isHiddenRow
   })
-  const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees)
+  const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees, t)
   const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
   let groupTreePlacements = new Map<string, GroupTreePlacement>()
   const occurrencePlan = buildWorktreeOccurrencePlan({
@@ -177,16 +187,22 @@ export function buildMobileWorkspacePlan(
           isHiddenRow
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
-        const query = search.trim().toLowerCase()
-        const placeholderRepoIds = projectCatalog.repos
-          .filter(
+        const placeholderRepoIds = withoutUnlistedHostPlaceholders(
+          projectCatalog.repos.filter(
             (repo) =>
               !representedRepoIds.has(repo.id) &&
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
-              (!query || repo.displayName.toLowerCase().includes(query))
-          )
-          .map((repo) => repo.id)
+              (!query ||
+                repo.displayName.toLowerCase().includes(query) ||
+                (repo.projectGroupId != null &&
+                  groupSearch.matchedGroupIds.has(repo.projectGroupId)))
+          ),
+          folderLane.projectRows,
+          (w) => folderLane.groupingRootOf(w).repoId,
+          projectCatalog.unlistedHostIds,
+          (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
+        ).map((repo) => repo.id)
         const projectSections = buildProjectSections({
           items: folderLane.projectRows,
           repoIdOf: (w) => w.repoId,
@@ -211,7 +227,7 @@ export function buildMobileWorkspacePlan(
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
-          narrowed: query.length > 0,
+          narrowed: query.length > 0 || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))
@@ -223,21 +239,17 @@ export function buildMobileWorkspacePlan(
         const byStatus = new Map<string, Worktree[]>()
         for (const w of canonicalGroupWorktrees) {
           const key = getWorkspaceStatus(w, renderableWorkspaceStatuses)
-          const list = byStatus.get(key)
-          if (list) {
-            list.push(w)
-          } else {
-            byStatus.set(key, [w])
-          }
+          const list = byStatus.get(key) ?? []
+          list.push(w)
+          byStatus.set(key, list)
         }
         for (const status of renderableWorkspaceStatuses) {
           const items = byStatus.get(status.id)
-          if (items && items.length > 0) {
+          if (items?.length) {
             sections.push(
               makeSection(
                 getWorkspaceStatusGroupKey(status.id),
-                // Status names are the host's (user-editable) labels, as on desktop.
-                status.label,
+                translateWorkspaceStatusLabel(status, t),
                 withFolderWorkspacesLast(items)
               )
             )
@@ -279,21 +291,22 @@ export function buildMobileWorkspacePlan(
     render: (
       collapsed: ReadonlySet<string>,
       hostContextOf: WorktreeHostContextOf = NO_WORKTREE_HOST_CONTEXT
-    ): Section[] =>
-      occurrencePlan.sections.flatMap(({ items: _items, placement: _placement, ...section }) => {
+    ): Section[] => {
+      // Search expands collapsed project groups and lineage trees so matching items remain visible.
+      const eff = query ? EMPTY_COLLAPSED_GROUPS : collapsed
+      return occurrencePlan.sections.flatMap(({ items: _i, placement: _p, ...section }) => {
+        const data = getMobileOccurrenceRows(occurrencePlan, section.key, eff, hostContextOf)
         const listed = placeInProjectGroupTree(
-          {
-            ...section,
-            data: getMobileOccurrenceRows(occurrencePlan, section.key, collapsed, hostContextOf)
-          },
+          { ...section, data },
           groupTreePlacements.get(section.key),
-          collapsed
+          eff
         )
         return listed ? [listed] : []
       })
+    }
   }
 }
 
 export function buildSections(...args: Parameters<typeof buildMobileWorkspacePlan>): Section[] {
-  return buildMobileWorkspacePlan(...args).render(args[8] ?? new Set())
+  return buildMobileWorkspacePlan(...args).render(args[9] ?? new Set())
 }

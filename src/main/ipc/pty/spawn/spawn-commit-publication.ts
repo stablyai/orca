@@ -11,8 +11,10 @@ import {
   recordCodexPaneAccountForSpawn
 } from '../host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
+import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
+import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../pane/key-state'
 import {
   pendingByPaneKey,
@@ -54,6 +56,11 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings: deps.getSettings?.()
   })
+  recordTerminalMcpPaneForSpawn({
+    ptyId: result.id,
+    isReattach: result.isReattach === true,
+    pane: state.terminalMcp
+  })
   if (input.hiddenDelivery === 'renderer-scoped' && input.initiallyHidden) {
     markRendererScopedHiddenAtCommit(state)
   }
@@ -65,12 +72,22 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     }
   }
   // Admission must precede reflow: a replaced spawn cannot resize its successor's model.
-  commitAttachedPtySize({
+  const committedSize = commitAttachedPtySize({
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  const start = result.isReattach
+    ? null
+    : startGridToRecord(
+        result.coldRestore,
+        committedSize,
+        state.provisionalPtySize?.startGridUnmeasured ?? true
+      )
+  if (start) {
+    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
+  }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
   }

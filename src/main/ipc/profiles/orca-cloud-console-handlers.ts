@@ -1,5 +1,5 @@
 // "Manage in browser": opens a web console page for the active profile's account.
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import {
   isOrcaCloudConsoleSection,
   parseOrcaCloudConsoleBillingHint,
@@ -26,7 +26,10 @@ export function registerOrcaCloudConsoleHandlers(): void {
         'billingHint' in rawArgs
           ? parseOrcaCloudConsoleBillingHint(rawArgs.billingHint)
           : null
-      return openOrcaCloudConsole(getProfileUserDataPath(), section, { billingHint })
+      return openOrcaCloudConsole(getProfileUserDataPath(), section, {
+        billingHint,
+        openExternal: (url) => shell.openExternal(url)
+      })
     }
   )
 }

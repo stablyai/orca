@@ -141,7 +141,9 @@ export function hostedCreateBody(
     // Named rows: Home shows the workspace's name, never an untitled sandbox.
     ...(spec.workspaceName?.trim() ? { title: spec.workspaceName.trim().slice(0, 120) } : {}),
     ...(spec.region ? { region: spec.region } : {}),
-    ...(spec.repo ? { repo: spec.repo } : {})
+    ...(spec.repo ? { repo: spec.repo } : {}),
+    ...(spec.cloudProjectId ? { cloudProjectId: spec.cloudProjectId } : {}),
+    ...(spec.repos ? { repos: spec.repos } : {})
   }
 }
 
@@ -301,10 +303,7 @@ export async function waitForClone(
 }
 
 function toMachineSize(value: string | undefined): HostedSandboxMachineSize {
-  if (value === undefined) {
-    return 'standard'
-  }
-  const size = HOSTED_SANDBOX_MACHINE_SIZES.find((candidate) => candidate === value)
+  const size = HOSTED_SANDBOX_MACHINE_SIZES.find((candidate) => candidate === (value ?? 'standard'))
   if (!size) {
     throw new EnvironmentProviderError('invalid_request', `Unknown machine size: ${value}`)
   }

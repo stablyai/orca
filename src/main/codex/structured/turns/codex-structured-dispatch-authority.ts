@@ -18,11 +18,12 @@ export function checkDispatchAuthority(
       )
     })
   }
+  // Checked before each request goes out: an abort here proves Codex never got the message.
   if (signal?.aborted) {
     host.dispatchEchoes.disarm(id)
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...codexDispatchRejection(agentSessionFailureFact('cancelled'))
+      ...codexDispatchRejection(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
     })
   }
 }

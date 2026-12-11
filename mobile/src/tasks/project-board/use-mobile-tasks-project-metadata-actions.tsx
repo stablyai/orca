@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectThreadReplyActionsModel } from './use-mobile-tasks-project-thread-reply-actions'
 import { useCallback } from 'react'
 import type {
@@ -130,6 +131,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
             : current
         )
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update item')
       } finally {
         setProjectMutating(false)
@@ -206,6 +208,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
           setProjectFieldDrafts((current) => ({ ...current, [field.id]: '' }))
         }
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(
           err instanceof Error ? err.message : 'Failed to update project field'
         )
@@ -261,6 +264,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
             : table
         )
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update issue type')
       } finally {
         setProjectMutating(false)
@@ -268,11 +272,12 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
     },
     [activeGitHubProjectHost, client, projectMutating]
   )
-  return Object.assign(model, {
+  return {
+    ...model,
     mutateProjectRowMetadata,
     mutateProjectRowField,
     mutateProjectRowIssueType
-  })
+  }
 }
 
 export type ProjectMetadataActionsModel = ReturnType<typeof useMobileTasksProjectMetadataActions>

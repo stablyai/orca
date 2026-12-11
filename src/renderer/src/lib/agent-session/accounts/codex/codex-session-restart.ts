@@ -26,6 +26,7 @@ import type { AppState } from '@/store/types'
 import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export type CodexPaneScanResult = {
   ptyId: string
@@ -83,7 +84,7 @@ async function scanCodexPanes(
     isLaneInScope: (laneKey: string) => boolean
   }
 ): Promise<CodexPaneScanResult[]> {
-  const panes = Object.values(state.tabsByWorktree)
+  const panes = ownWorkspaceValues(state.tabsByWorktree)
     .flat()
     .flatMap((tab) =>
       (state.ptyIdsByTabId[tab.id] ?? [])

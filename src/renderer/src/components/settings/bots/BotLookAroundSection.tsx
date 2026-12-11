@@ -1,3 +1,4 @@
+import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
 import { useBotActivity } from '@/components/bots/use-bot-activity'
 import { lookNow } from '@/components/bots/bot-up-next-actions'
@@ -19,13 +20,13 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
-  LOOK_AROUND_EVERY_LABELS,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   lookAroundSupported,
   type BotLookAround,
   type LookAroundEvery,
   type UpNextState
 } from '../../../../../shared/bots/bot-look-around'
+import { lookAroundEveryLabel } from '../../../../../shared/bots/bot-look-around-every-label'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { lookAroundLine } from '@/components/bots/bot-settings-row-states'
@@ -56,7 +57,12 @@ function lastLookedText(state: UpNextState | undefined, count: number): string {
   return [
     formatAutomationDateTime(state.lastLookedAt),
     translate('settings.bots.lookAround.took', 'took {{value}} min', { value: minutes }),
-    translate('settings.bots.lookAround.suggestions', '{{value}} suggestions', { value: count })
+    translate('settings.bots.lookAround.suggestions', '{{count}} suggestions', {
+      count,
+      // Plugin packs written before the plural keys still fall back to the old `{{value}}` copy.
+      value: count,
+      defaultValue_one: '{{count}} suggestion'
+    })
   ].join(' · ')
 }
 
@@ -140,7 +146,7 @@ export function BotLookAroundSection({
                 <SelectContent>
                   {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {LOOK_AROUND_EVERY_LABELS[choice]}
+                      {lookAroundEveryLabel(choice, t)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -193,7 +199,7 @@ export function BotLookAroundSection({
                 {state?.error ? (
                   <>
                     <br />
-                    {state.error}
+                    {botCodedText(state.error, state.failure, t)}
                   </>
                 ) : null}
                 <br />

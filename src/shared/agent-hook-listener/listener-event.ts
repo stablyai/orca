@@ -39,6 +39,8 @@ export type AgentHookEventPayload = {
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
   hookEventName?: string
+  /** The agent's end hook named a user's quit, so its conversation ended too; in-process only. */
+  endedByUser?: true
   /** Provider-owned turn identity (Claude UUID or opaque Grok prompt id). */
   providerPromptId?: string
   /** This row belongs to an observed Grok prompt boundary even when its opaque id is absent. */
@@ -61,6 +63,8 @@ export type AgentHookEventPayload = {
   statusAdmissionSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean
+  /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */
+  restatesClientRow?: true
   /** True when this event is a relay cache replay rather than a live hook. */
   isReplay?: boolean
   /** Execution host mints this end time; relays forward and result retries restate it. */
@@ -105,9 +109,15 @@ export type ToolSnapshot = {
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
+  /** True when subagentParent came only from a child's parentConversationId without a known root. */
+  subagentParentProvisional?: boolean
   commands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
   /** When a subagent last sent a fully idle Stop after the parent's latest event; agy may then end with no parent Stop. */
   helpersIdleAt?: number
+  /** Parent turn called swarm_wait without error; the Stop it triggers parks the turn rather than finishing it. */
+  swarmWaitParked?: boolean
+  /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
+  swarmWaitParkedChildren?: Set<string>
 }

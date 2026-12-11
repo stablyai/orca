@@ -13,7 +13,9 @@ vi.mock('@/lib/orca-cloud/use-orca-cloud-github-repositories', () => ({
   useOrcaCloudGitHubRepositories: () => ({ repos: listing.repos, showMore: null })
 }))
 vi.mock('@/store', () => ({
-  useAppStore: <T,>(selector: (state: { repos: never[] }) => T): T => selector({ repos: [] })
+  useAppStore: <T,>(
+    selector: (state: { repos: never[]; projects: never[]; projectHostSetups: never[] }) => T
+  ): T => selector({ repos: [], projects: [], projectHostSetups: [] })
 }))
 vi.mock('@/lib/orca-cloud/start-cloud-workspace-from-github', () => ({
   startCloudWorkspaceFromGitHub: async () => true

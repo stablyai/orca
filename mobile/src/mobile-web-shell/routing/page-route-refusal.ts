@@ -1,3 +1,4 @@
+import { maskUserText } from '../diagnostics/shell-log-path-masking'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
 
@@ -8,11 +9,12 @@ export function reportPageRouteRefusal(
     route: BridgeInitRoute
     clear: (param: BridgeClearableRouteParam, value: string) => void
     updateNeeded: () => void
-    documentFailed: () => void
+    documentFailed: (detail?: string) => void
   }
 ): void {
   if (issue !== 'bot-item-links-unsupported') {
-    args.documentFailed()
+    const trimmed = issue.trim()
+    args.documentFailed(trimmed === '' ? undefined : maskUserText(trimmed))
     return
   }
   for (const param of ['paneKey', 'botItem'] as const) {

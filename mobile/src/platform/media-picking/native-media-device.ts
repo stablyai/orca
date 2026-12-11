@@ -54,7 +54,10 @@ export function discardStagedMedia(uri: string): void {
   new FsFile(uri).delete()
 }
 
-export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMediaDeps {
+export function nativeMediaDeviceDeps(
+  registry: MediaHandleRegistry,
+  reportsSkipped: () => boolean
+): NativeMediaDeps {
   return {
     registry,
     // Use remaining capacity, never zero (unlimited), to bound copies before registry admission.
@@ -84,6 +87,7 @@ export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMedi
     openFile: (uri) => new FsFile(uri),
     ownsStagedUri: ownsStagedMediaUri,
     copyIntoCache: copyPickedMediaIntoCache,
-    discard: discardStagedMedia
+    discard: discardStagedMedia,
+    reportsSkipped
   }
 }

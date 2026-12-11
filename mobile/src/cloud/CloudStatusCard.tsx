@@ -1,13 +1,13 @@
 import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
 import { CloudPhaseSteps } from './CloudPhaseSteps'
 import { CloudStatusDot } from './CloudStatusDot'
 import { CloudWakeSlowNote } from './CloudWakeSlowNote'
 import type { CloudWorkspace } from './cloud-control-plane-client'
 import { cloudSpendLine, cloudStatusLabel } from './cloud-workspace-display'
 import { statusSentence } from './cloud-workspace-copy'
-import { cloudWorkspaceScreenStyles as styles } from './cloud-workspace-screen-styles'
+import { cloudWorkspaceScreenStylesSheet } from './cloud-workspace-screen-styles'
 import type { CloudWorkspaceRun } from './use-cloud-workspace-run'
 
 export function CloudStatusCard(props: {
@@ -18,7 +18,7 @@ export function CloudStatusCard(props: {
   /** Shows the "start the agent" step only when a prompt is actually waiting. */
   promptsWaiting: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(cloudWorkspaceScreenStylesSheet)
   const t = useMobileTranslation()
   const { workspace, run } = props
   const active = run.kind === 'attaching' || run.kind === 'delivering'

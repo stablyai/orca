@@ -49,14 +49,22 @@ export function isSilentSetupScriptPromptState(state: { status: string }): boole
 export async function inspectSetupScriptPromptState({
   repo,
   checkHooks,
-  inspectImports
+  inspectImports,
+  signal
 }: {
   repo: Repo
   checkHooks: () => Promise<HookCheckResult>
   inspectImports: () => Promise<SetupScriptImportCandidate[]>
-}): Promise<SetupScriptPromptInspection> {
+  signal?: AbortSignal
+}): Promise<SetupScriptPromptInspection | null> {
+  if (signal?.aborted) {
+    return null
+  }
   try {
     const hooksResult = await checkHooks()
+    if (signal?.aborted) {
+      return null
+    }
     if (hooksResult.status === 'error') {
       return hooksResult.unavailable === 'wsl-distro-stopped'
         ? { status: 'distro-stopped', repoId: repo.id }
@@ -76,6 +84,9 @@ export async function inspectSetupScriptPromptState({
     }
 
     const candidates = await inspectImports()
+    if (signal?.aborted) {
+      return null
+    }
     return {
       status: 'ok',
       repoId: repo.id,
@@ -84,6 +95,9 @@ export async function inspectSetupScriptPromptState({
       candidate: candidates[0] ?? null
     }
   } catch (error) {
+    if (signal?.aborted) {
+      return null
+    }
     if (isRuntimeScopeForbiddenError(error)) {
       return { status: 'forbidden', repoId: repo.id }
     }

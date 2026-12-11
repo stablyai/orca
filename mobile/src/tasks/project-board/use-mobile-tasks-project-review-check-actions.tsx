@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectMetadataActionsModel } from './use-mobile-tasks-project-metadata-actions'
 import { useCallback } from 'react'
 import type { GitHubAssignableUser, GitHubDetailFile } from '../mobile-tasks-provider-detail-types'
@@ -83,6 +84,7 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
           setProjectReviewersDraft('')
         }
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to request reviewers')
       } finally {
         setProjectMutating(false)
@@ -169,6 +171,7 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
         }
         setProjectRowDetailRefreshSeq((current) => current + 1)
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to rerun checks')
       } finally {
         setProjectMutating(false)
@@ -218,6 +221,7 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
             : current
         )
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(
           err instanceof Error ? err.message : 'Failed to update viewed state'
         )
@@ -227,12 +231,13 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
     },
     [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
   )
-  return Object.assign(model, {
+  return {
+    ...model,
     requestProjectGitHubReviewers,
     refreshProjectGitHubChecks,
     rerunProjectGitHubChecks,
     toggleProjectGitHubFileViewed
-  })
+  }
 }
 
 export type ProjectReviewCheckActionsModel = ReturnType<

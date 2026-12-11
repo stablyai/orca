@@ -57,7 +57,10 @@ function isPermissionState(state: AgentStatusEntry['state']): boolean {
 }
 
 // No input reaches a pane while its runtime is down, so a dialog open at shutdown is still open (#35962).
-function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin): boolean {
+export function isHeldRestoredPermission(
+  row: Pick<AgentStatusIpcPayload, 'restoredUnconfirmed' | 'providerSessionOnly' | 'state'>,
+  join: Pick<HookRowJoin, 'screenMayHoldDialog'>
+): boolean {
   return (
     row.restoredUnconfirmed === true &&
     row.providerSessionOnly !== true &&
@@ -117,25 +120,15 @@ export function selectLatestAgentStatusRow(args: {
   return latest
 }
 
-/** The freshest explicit state for a terminal, matched on its handle or its pane key. */
-export function selectFreshExplicitAgentStatus(args: {
-  handle: string
-  paneKey: string | null
-  hookRows: readonly AgentStatusIpcPayload[]
-  screenMayHoldDialog?: () => boolean
-}): {
+/** The freshest explicit state for a terminal, joined on any of its handles or pane keys. */
+export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
 } | null {
-  const row = selectFreshExplicitAgentStatusRow({
-    handles: [args.handle],
-    paneKeys: args.paneKey ? [args.paneKey] : [],
-    hookRows: args.hookRows,
-    screenMayHoldDialog: args.screenMayHoldDialog
-  })
+  const row = selectFreshExplicitAgentStatusRow(args)
   if (!row) {
     return null
   }

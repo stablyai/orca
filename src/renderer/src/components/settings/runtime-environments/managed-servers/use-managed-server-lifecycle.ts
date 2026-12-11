@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  isOrcadUncountedTerminalsDeferral,
+  orcadUpdateAnywayConfirmation,
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
-  ORCAD_UPDATE_TERMINALS_RUNNING_CODE,
-  type OrcadManagedDeferral,
   type OrcadManagedPastLiveTerminals,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -39,19 +37,6 @@ export type ManagedServerLifecycle = {
   setConfirmingRestore: (value: boolean) => void
   loadStatus: () => Promise<void>
   run: (action: ManagedServerAction) => Promise<void>
-}
-
-/** The confirmation an Update anyway needs, or null when force cannot pass this result. */
-function forceableTerminalsDeferral(
-  result: { outcome: string } | OrcadManagedDeferral
-): 'counted' | 'uncounted' | null {
-  if (result.outcome !== 'deferred' || !('code' in result) || result.forceable !== true) {
-    return null
-  }
-  if (result.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE) {
-    return 'counted'
-  }
-  return isOrcadUncountedTerminalsDeferral(result.code) ? 'uncounted' : null
 }
 
 function outcomeMessage(result: Parameters<typeof managedServerOutcomeLabel>[0]): string | null {
@@ -153,7 +138,7 @@ export function useManagedServerLifecycle({
                 : action === 'forget'
                   ? await api.forget(selector)
                   : await api.cancelStop(selector)
-      const forceable = action === 'update' ? forceableTerminalsDeferral(result) : null
+      const forceable = action === 'update' ? orcadUpdateAnywayConfirmation(result) : null
       const message = forceable ? null : outcomeMessage(result)
       if (mountedRef.current) {
         if (forceable) {

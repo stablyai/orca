@@ -52,6 +52,7 @@ export function useRunTargetOrcaCloud({
   open,
   close,
   selectRecipe,
+  unavailable = false,
   onSelectOrcaCloud
 }: {
   recipes: readonly EphemeralVmRecipeOption[]
@@ -61,6 +62,8 @@ export function useRunTargetOrcaCloud({
   open: boolean
   close: () => void
   selectRecipe: (recipeId: string) => void
+  /** Orca Cloud can't run this project: picking it does nothing (the row says why). */
+  unavailable?: boolean
   /** Picks Orca Cloud whatever setup it still needs (the composer walks it after Start). */
   onSelectOrcaCloud?: () => void
 }): {
@@ -121,6 +124,9 @@ export function useRunTargetOrcaCloud({
   const runBlockedAction = useCallback((): void => pickFor(access, null), [access, pickFor])
   const select = useCallback(
     (recipe: EphemeralVmRecipeOption | null): void => {
+      if (unavailable) {
+        return
+      }
       if (access.state !== 'loading') {
         pickFor(access, recipe)
         return
@@ -138,7 +144,7 @@ export function useRunTargetOrcaCloud({
         }
       })
     },
-    [access, pickFor]
+    [access, pickFor, unavailable]
   )
   // A closed picker shows no busy row even while an abandoned wait is still settling.
   return { access, pending: pending && open, runBlockedAction, select }

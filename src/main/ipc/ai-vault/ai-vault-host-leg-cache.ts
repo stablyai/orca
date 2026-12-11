@@ -88,9 +88,12 @@ export async function scanHostLegWithCache(args: {
   if (startGeneration !== cacheGeneration || args.dependency?.isCurrent() === false) {
     return result
   }
-  if (result.issues.some((issue) => issue.kind === 'host')) {
+  const preparingWslReader =
+    result.wslReaderPreparing === true ||
+    result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+  if (result.issues.some((issue) => issue.kind === 'host') || preparingWslReader) {
     const current = cachedHostLegs.get(args.cacheKey)
-    if (!current || current.expiresAt <= Date.now()) {
+    if (args.force || !current || current.expiresAt <= Date.now()) {
       dropEntry(cachedHostLegs, args.cacheKey)
     }
     return result

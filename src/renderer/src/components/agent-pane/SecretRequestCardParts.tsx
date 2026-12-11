@@ -94,6 +94,19 @@ export function UntrustedReason({
   )
 }
 
+/** `repo` and `project` both read Project: one is the project's value stored per repository. */
+export function secretRequestScopeLabel(scope: SecretRequestScope, t: Translate): string {
+  switch (scope) {
+    case 'thread':
+      return t('secretRequest.scope.thread', 'This workspace')
+    case 'project':
+    case 'repo':
+      return cloudSecretScopeLabel('repo', t)
+    case 'personal':
+      return cloudSecretScopeLabel('personal', t)
+  }
+}
+
 export function SecretRequestScopeControl({
   name,
   scopes,
@@ -111,14 +124,19 @@ export function SecretRequestScopeControl({
   if (scopes.length < 2) {
     return (
       <span className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-2.5 text-xs text-muted-foreground">
-        {cloudSecretScopeLabel(scopes[0] ?? 'personal', t)}
+        {secretRequestScopeLabel(scopes[0] ?? 'personal', t)}
       </span>
     )
   }
   return (
     <Select
       value={scope}
-      onValueChange={(next) => onChange(next === 'repo' ? 'repo' : 'personal')}
+      onValueChange={(next) => {
+        const picked = scopes.find((option) => option === next)
+        if (picked) {
+          onChange(picked)
+        }
+      }}
       disabled={disabled}
     >
       <SelectTrigger
@@ -131,7 +149,7 @@ export function SecretRequestScopeControl({
       <SelectContent>
         {scopes.map((option) => (
           <SelectItem key={option} value={option}>
-            {cloudSecretScopeLabel(option, t)}
+            {secretRequestScopeLabel(option, t)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -151,11 +169,19 @@ export function secretRequestDoneTitle(
       { agent: args.agent ?? t('secretRequest.theAgent', 'The agent') }
     )
   }
-  return args.scope === 'repo'
-    ? t('secretRequest.doneRepo', '{{name}} added to this repository’s secrets.', {
+  switch (args.scope) {
+    case 'repo':
+    case 'project':
+      return t('secretRequest.doneProject', '{{name}} added to this project’s secrets.', {
         name: args.name
       })
-    : t('secretRequest.done', '{{name}} added to your personal secrets.', { name: args.name })
+    case 'thread':
+      return t('secretRequest.doneThread', '{{name}} added to this workspace.', { name: args.name })
+    case 'personal':
+      return t('secretRequest.done', '{{name}} added to your personal secrets.', {
+        name: args.name
+      })
+  }
 }
 
 /** Saved: when the value reaches new shells, whether the agent was told, and Restart {{agent}}. */

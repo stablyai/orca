@@ -75,5 +75,5 @@ export function retryFailedLocalWorktreeRemoval(
       },
       publish: (repoId) => runtime.publishWorktreeRemovalChange(repoId)
     })
-  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force ?? false)
+  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force)
 }

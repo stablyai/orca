@@ -32,7 +32,6 @@ describe('composer Agent menu width', () => {
           onCreate={noop}
           advancedOpen={false}
           onToggleAdvanced={noop}
-          visibleQuickAgents={[]}
           defaultTuiAgent="claude"
           handleSetDefaultAgent={noop}
         />

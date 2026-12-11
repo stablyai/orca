@@ -1,82 +1,142 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import {
-  claudeModelWaitLastSeen,
+  claudeCompactingOnScreen,
   claudeReplyScreen,
-  claudeToolRunsOnScreen
+  claudeTurnDoneOnScreen,
+  unwrapTerminalLines
 } from './claude-model-wait-screen'
 
-// Lines as Claude 2.1.330 drew them in a worker pane (rig, 2026-11-21).
-const chrome = (status: string) => [
-  '────────────────────────────────────────',
-  '❯',
-  '────────────────────────────────────────',
-  status,
-  '  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt'
-]
+const FOOTER = '  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt'
 
-describe("terminal Claude's screen while it waits on the model", () => {
-  it('reads a stalled request as unchanged though its spinner moves', () => {
-    const before = [
-      '⏺ Reply PONG',
-      ...chrome('✻ Waiting for API response · will retry in 3m 38s · check your network')
-    ]
-    const after = ['⏺ Reply PONG', ...chrome('✶ Calculating… (5m 25s)')]
-    expect(claudeReplyScreen(before)).toBe(claudeReplyScreen(after))
-    expect(claudeModelWaitLastSeen(before)).toBe(
-      'Waiting for API response · will retry in 3m 38s · check your network'
-    )
-  })
+// Drawn by Claude 2.1.330 on a worker whose turn had ended while a background shell ran on; a
+// subagent hook then reopened model time, and the screen check sent a false waiting notice.
+it('reads a turn Claude shows as done, with a shell still running, as waiting on nothing', () => {
+  const screen = [
+    '⏺ Both PR branches are updated locally. Waiting for the fixed-build 50-pane run.',
+    '✻ Cooked for 8m 52s · done 1:31 AM · 1 shell still running',
+    '❯',
+    FOOTER
+  ]
+  expect(claudeTurnDoneOnScreen(screen)).toBe(true)
+})
 
-  it('reads a streaming reply as changed', () => {
-    const before = ['⏺ 1. Lake Baikal is the deepest lake.', ...chrome('✳ Kneading… (40s)')]
-    const after = [
-      '⏺ 1. Lake Baikal is the deepest lake.',
-      '  2. Lake Superior holds a tenth of the fresh surface water.',
-      ...chrome('✳ Kneading… (44s)')
-    ]
-    expect(claudeReplyScreen(before)).not.toBe(claudeReplyScreen(after))
-  })
+it('reads a stalled request, and a reply that says done, as still waiting', () => {
+  expect(
+    claudeTurnDoneOnScreen([
+      '⏺ The build is done · tests next.',
+      '✻ Waiting for API response · will retry in 3m 32s · check your network',
+      '❯',
+      FOOTER
+    ])
+  ).toBe(false)
+  expect(claudeTurnDoneOnScreen(['· Whirlpooling… (11m 27s)', '❯', FOOTER])).toBe(false)
+})
 
-  it('keeps reply text that uses the words of a retry', () => {
-    const before = ['⏺ attempt 1/3: A', ...chrome('✳ Kneading… (40s)')]
-    const after = ['⏺ attempt 1/3: AB', ...chrome('✳ Kneading… (44s)')]
-    expect(claudeReplyScreen(before)).not.toBe(claudeReplyScreen(after))
-  })
+// A compaction's request writes no api-request row, so only its spinner says one is out.
+it('reads a compaction in progress from its spinner', () => {
+  expect(claudeCompactingOnScreen(['✻ Compacting conversation… (1m 34s)', '❯', FOOTER])).toBe(true)
+  expect(claudeCompactingOnScreen(['· Whirlpooling… (11m 27s)', '❯', FOOTER])).toBe(false)
+  // A 20-column pane wraps the spinner's words onto rows of their own.
+  expect(claudeCompactingOnScreen(['✻ Compacting', 'conversation… (1m', '34s)', '❯'])).toBe(true)
+})
 
-  it("reads a tool call's input streaming, which Claude does not draw, by its received tokens", () => {
-    const tip = '  ⎿  Tip: Use /btw to ask a side question without interrupting Claude'
-    const before = ['  60.', ...chrome('· Zigzagging… (10m 8s · ↓ 1.2k tokens)'), tip]
-    const same = ['  60.', ...chrome('✽ Zigzagging… (10m 23s · ↓ 1.2k tokens)'), tip]
-    const after = ['  60.', ...chrome('✢ Zigzagging… (10m 38s · ↓ 1.4k tokens)'), tip]
-    expect(claudeReplyScreen(before)).toBe(claudeReplyScreen(same))
-    expect(claudeReplyScreen(before)).not.toBe(claudeReplyScreen(after))
-  })
+it('ignores wrapped footer and spinner rows at narrow widths and still detects wrapped done status', () => {
+  const wide = [
+    '⏺ Reading the config',
+    '✻ Waiting for API response · will retry in 3m 32s · check your network',
+    '─'.repeat(80),
+    '❯',
+    '─'.repeat(80),
+    FOOTER
+  ]
+  // Split at 55 columns so "esc to interrupt" wraps onto a continuation row.
+  const narrow = [
+    '⏺ Reading the config',
+    '✻ Waiting for API response · will retry in 3m 32s ·',
+    'check your network',
+    '─'.repeat(55),
+    '❯',
+    '─'.repeat(55),
+    FOOTER.slice(0, 55),
+    FOOTER.slice(55)
+  ]
+  expect(claudeReplyScreen(narrow)).toBe(claudeReplyScreen(wide))
+  expect(
+    claudeTurnDoneOnScreen(['⏺ Reading the config', '✻ Cooked for 8m 52s', '· done 1:31 AM', '❯'])
+  ).toBe(true)
+})
 
-  it("reads a running tool's ticking timer as unchanged, and as a running tool", () => {
-    const before = [
-      '⏺ Bash(python3 longjob.py)',
-      '  ⎿  Running… (3s · timeout 20m)',
-      ...chrome('✳ Smooshing… (7s · ↓ 135 tokens)')
-    ]
-    const after = [
-      '⏺ Bash(python3 longjob.py)',
-      '  ⎿  Running… (7s · timeout 20m)',
-      ...chrome('✳ Smooshing… (11s · ↓ 135 tokens)')
-    ]
-    expect(claudeReplyScreen(before)).toBe(claudeReplyScreen(after))
-    expect(claudeToolRunsOnScreen(after)).toBe(true)
-    expect(claudeToolRunsOnScreen(chrome('✶ Calculating… (5m 25s)'))).toBe(false)
-  })
+it('preserves spinner tokens across 80 -> 32 -> 80 wrap and detects wrapped done lines at 24 and 35 columns', async () => {
+  const spinner = '✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)'
+  const wide = ['⏺ Reading the config', spinner, '❯', FOOTER]
+  // At 32 columns, "tokens)" splits into "t" + "okens)".
+  const narrow32 = [
+    '⏺ Reading the config',
+    spinner.slice(0, 32),
+    spinner.slice(32),
+    '❯',
+    FOOTER.slice(0, 32),
+    FOOTER.slice(32)
+  ]
+  expect(claudeReplyScreen(narrow32)).toBe(claudeReplyScreen(wide))
+  expect(claudeReplyScreen(narrow32)).toContain('↓ 1.2k')
 
-  it("names Claude's retry, else its spinner, else the last line it drew", () => {
-    expect(claudeModelWaitLastSeen(chrome('✻ API error · retrying… · attempt 1/8'))).toBe(
-      'API error · retrying… · attempt 1/8'
-    )
-    expect(
-      claudeModelWaitLastSeen(['⏺ Thinking about the plan', ...chrome('✶ Calculating… (10m 2s)')])
-    ).toBe('Calculating… (10m 2s)')
-    expect(claudeModelWaitLastSeen(['⏺ Thinking about the plan', ...chrome('')])).toBe(
-      '⏺ Thinking about the plan'
-    )
-  })
+  // At 24 columns, "· done" splits into "· do" + "ne".
+  const doneLine = '✻ Cooked for 8m 52s · done 1:31 AM · 1 shell still running'
+  const wrapAt = (text: string, cols: number): string[] => {
+    const out: string[] = []
+    for (let i = 0; i < text.length; i += cols) {
+      out.push(text.slice(i, i + cols).trimEnd())
+    }
+    return out
+  }
+  expect(claudeTurnDoneOnScreen(['⏺ Reply', ...wrapAt(doneLine, 24), '❯'])).toBe(true)
+  // At 35 columns, "· 1 shell still running" starts a wrapped continuation row with "· ".
+  expect(claudeTurnDoneOnScreen(['⏺ Reply', ...wrapAt(doneLine, 35), '❯'])).toBe(true)
+
+  // With a real headless emulator, unwrapped logical lines stay identical across 80 -> 32 -> 80 and 24/35 cols.
+  for (const cols of [24, 32, 35, 80]) {
+    const emulator = new HeadlessEmulator({ cols, rows: 20 })
+    try {
+      await emulator.write(`⏺ Reading the config\r\n${spinner}\r\n❯\r\n${FOOTER}\r\n`)
+      const proj = projectTerminalVisibleLines(emulator)
+      const logical = unwrapTerminalLines(proj.lines, proj.tailRows)
+      expect(claudeReplyScreen(logical)).toBe(claudeReplyScreen(wide))
+    } finally {
+      emulator.dispose()
+    }
+  }
+  for (const cols of [24, 35]) {
+    const emulator = new HeadlessEmulator({ cols, rows: 20 })
+    try {
+      await emulator.write(`⏺ Reply\r\n${doneLine}\r\n❯\r\n${FOOTER}\r\n`)
+      const proj = projectTerminalVisibleLines(emulator)
+      const logical = unwrapTerminalLines(proj.lines, proj.tailRows)
+      expect(claudeTurnDoneOnScreen(logical, { logical: true })).toBe(true)
+    } finally {
+      emulator.dispose()
+    }
+  }
+
+  // A distinct active status row after an earlier turn's done line is never read as done.
+  const activeAfterDone = [
+    '✻ Cooked for 8m 52s · done 1:31 AM',
+    '· Waiting for API response · will retry in 3m 32s',
+    '❯'
+  ]
+  expect(claudeTurnDoneOnScreen(activeAfterDone, { logical: true })).toBe(false)
+  expect(claudeTurnDoneOnScreen(activeAfterDone)).toBe(false)
+
+  // A 3-row hard-wrapped done line without wrap metadata still finds "· done".
+  expect(
+    claudeTurnDoneOnScreen([
+      '⏺ Reply',
+      '✻ Cooked for 8m 52s · done',
+      '1:31 AM',
+      '· 1 shell still running',
+      '❯'
+    ])
+  ).toBe(true)
 })

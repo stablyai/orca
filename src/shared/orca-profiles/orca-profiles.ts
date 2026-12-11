@@ -4,6 +4,8 @@ import type { OrcaOrgMemberMfaFields } from '../orca-account-mfa'
 import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
+import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
@@ -37,14 +39,7 @@ export type OrcaCloudOrgSummary = {
   role?: string
 }
 
-export type OrcaCloudCapabilityFlags = Record<string, boolean>
-
-export type OrcaCloudCapabilities = {
-  flags: OrcaCloudCapabilityFlags
-  refreshedAt: number
-  /** The web console's https origin, as auth advertises it (its ticket URLs land there). */
-  consoleOrigin?: string
-}
+export type { OrcaCloudCapabilities, OrcaCloudCapabilityFlags } from './orca-cloud-capabilities'
 
 export type OrcaCloudSessionPersistence = 'none' | 'encrypted' | 'memory-only' | 'dev-plaintext'
 
@@ -58,6 +53,7 @@ export type OrcaProfileAuthStatus = {
   cloud?: OrcaProfileCloudSummary
   organizations?: OrcaCloudOrgSummary[]
   capabilities?: OrcaCloudCapabilities
+  managedGate?: OrcaManagedAuthGateState
   credentialError?: string
   setupMessage?: string
   reconnectReason?: OrcaProfileReconnectReason
@@ -110,8 +106,11 @@ export type SwitchOrcaProfileArgs = {
   profileId: string
 }
 
+/** A committed switch or move always quits; relaunch-failed means the user must reopen Orca. */
+export type OrcaProfileAppExit = 'relaunching' | 'relaunch-failed'
+
 export type SwitchOrcaProfileResult = {
-  status: 'already-active' | 'relaunching'
+  status: 'already-active' | OrcaProfileAppExit
 }
 
 export type TransferOrcaProfileProjectMode = 'move' | 'copy'
@@ -151,7 +150,7 @@ export type TransferOrcaProfileProjectResult =
       sourceRepoId: string
       targetRepoId: string
       targetProjectId: string | null
-      willRelaunch?: boolean
+      appExit?: OrcaProfileAppExit
     }
   | {
       status: 'duplicate-target'
@@ -190,6 +189,8 @@ export type ConnectCurrentOrcaProfileResult =
       status: 'failed'
       auth: OrcaProfileAuthStatus
       error: string
+      /** The account wasn't changed: links made under the current one (a bot's connectors) hold it. */
+      accountSwitchRefused?: true
     }
 
 export type CreateCloudLinkedOrcaProfileResult =

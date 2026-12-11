@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { needsSetupRowHint } from '../run-target-row-hints'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
 import type { OrcaCloudAvailability } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** The last segment of a checkout path ("/Users/me/code/acme-web" → "acme-web"). */
 function folderName(path: string): string {
@@ -48,6 +49,9 @@ export default function WorkspaceRunTargetCombobox({
    * happens on a page after Start. Without it, a blocked account's pick runs the fix instead.
    */
   onSelectOrcaCloud?: () => void
+  orcaCloudUnavailableReason?: string | null
+  onAddWslDistro?: (distro: WslHostDistro) => void
+  onManageHosts?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [connectingHosts, setConnectingHosts] = useState<ReadonlySet<ExecutionHostId>>(

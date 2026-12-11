@@ -4,8 +4,7 @@ import { readLocalAgentCredentials } from './local-agent-credentials'
 const HOME = '/home/u'
 function files(map: Record<string, string>) {
   return {
-    readText: async (path: string) => map[path] ?? null,
-    exists: async (path: string) => path in map
+    readText: async (path: string) => map[path] ?? null
   }
 }
 
@@ -58,7 +57,7 @@ describe('readLocalAgentCredentials', () => {
     expect(JSON.stringify(found)).not.toMatch(/rt-secret|at-secret|gho_x|sk-or-not-swapped/)
   })
 
-  it('reads Gemini keys from ~/.gemini/.env and Cursor/Gemini keys from the shell env; first source wins', async () => {
+  it('reads Google keys from ~/.gemini/.env and Cursor/Google keys from the shell env; first source wins', async () => {
     const found = await readLocalAgentCredentials({
       home: HOME,
       env: {
@@ -67,8 +66,7 @@ describe('readLocalAgentCredentials', () => {
         ANTHROPIC_API_KEY: ' '
       },
       ...files({
-        '/home/u/.gemini/.env': 'export GEMINI_API_KEY="AIzaSy-file-1111"\nOTHER=x\n',
-        '/home/u/.gemini/oauth_creds.json': '{}'
+        '/home/u/.gemini/.env': 'export GEMINI_API_KEY="AIzaSy-file-1111"\nOTHER=x\n'
       })
     })
     expect(found.keys).toEqual([
@@ -83,7 +81,7 @@ describe('readLocalAgentCredentials', () => {
         source: 'shell-env'
       }
     ])
-    expect(found.signIns).toEqual([{ agent: 'gemini', provider: 'google' }])
+    expect(found.signIns).toEqual([])
   })
 
   it('ignores unreadable files and honours XDG_DATA_HOME', async () => {
