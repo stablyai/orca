@@ -198,7 +198,7 @@ export class SessionSnapshotOperations {
 
   /** Main's retirement of an exited terminal's surface: `retire` only removes from the stored
    *  session, inside `written`, so the whole-session normalization a window snapshot needs is
-   *  skipped (parity with setWorkspaceSession: terminal-surface-retirement-write.test.ts). */
+   *  skipped. */
   retireTerminalSurfaceRows(
     retire: (current: WorkspaceSessionState) => WorkspaceSessionState,
     written: WrittenWorkspaceScope,

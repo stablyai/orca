@@ -79,7 +79,7 @@ function isEmptyPlainRecord(value: unknown): boolean {
 /**
  * Keyed-path skip parity check against the renderer's ownership snapshot (does not reuse production predicates).
  * Guards against keyed-write coding slips; main's session fencer is the authoritative backstop for stale
- * snapshots as well as whole-patch and quit-snapshot skips (see `satellite-partition-skip-oracle.test.ts`).
+ * snapshots as well as whole-patch and quit-snapshot skips.
  */
 function independentSecondaryMaySkipHost(hostId: ExecutionHostId): boolean {
   if (!isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {

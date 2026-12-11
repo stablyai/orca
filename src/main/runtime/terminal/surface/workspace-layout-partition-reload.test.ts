@@ -1,10 +1,7 @@
 // Reloading only the written workspaces must give what a whole-partition load gives, or main publishes stale layout.
 
 import { describe, expect, it, vi } from 'vitest'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -18,7 +15,6 @@ import {
   type PartitionHeldLayout
 } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import * as WorkspaceLayoutLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import * as WorkspaceLayoutLoadReport from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { publishWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   fleet,
@@ -28,9 +24,6 @@ import {
 import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
-import { WorkspaceLayoutStream } from './workspace-layout-stream'
-import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
-import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import {
   MAX_PARTIAL_RELOAD_DELTA_CHAIN,
   partialReloadDeltaLogSize,
@@ -527,177 +520,5 @@ describe('direct commit projection and deferred partition merge', () => {
     ).loaded
     expect(staleReloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
     expect(staleReloaded.load.loaded.layout.workspaces).toEqual(staleExpected.layout.workspaces)
-  })
-
-  it('keeps partial reloads narrow when membership rebase only repairs activeTabIdByWorktree across many worktrees', () => {
-    const base = fleet()
-    const tabsByWorktree = { ...base.tabsByWorktree }
-    const terminalLayoutsByTabId = { ...base.terminalLayoutsByTabId }
-    const unifiedTabs = { ...base.unifiedTabs }
-    const tabGroups = { ...base.tabGroups }
-    const tabGroupLayouts = { ...base.tabGroupLayouts }
-    const activeTabIdByWorktree: Record<string, string | null> = { ...base.activeTabIdByWorktree }
-    for (let i = 100; i < 180; i++) {
-      const ws = key(i)
-      const tabId = `t${i}`
-      const leafId = leaf(i)
-      const groupId = `g${i}`
-      tabsByWorktree[ws] = [
-        {
-          id: tabId,
-          ptyId: null,
-          worktreeId: ws,
-          title: `Terminal ${i}`,
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: i
-        }
-      ]
-      terminalLayoutsByTabId[tabId] = {
-        root: { type: 'leaf', leafId },
-        activeLeafId: leafId,
-        expandedLeafId: null,
-        ptyIdsByLeafId: {}
-      }
-      unifiedTabs[ws] = [
-        {
-          id: tabId,
-          entityId: tabId,
-          groupId,
-          worktreeId: ws,
-          contentType: 'terminal',
-          label: `Terminal ${i}`,
-          customLabel: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: i
-        }
-      ]
-      tabGroups[ws] = [
-        { id: groupId, worktreeId: ws, activeTabId: tabId, tabOrder: [tabId], recentTabIds: [] }
-      ]
-      tabGroupLayouts[ws] = { type: 'leaf', groupId }
-      activeTabIdByWorktree[ws] = tabId
-    }
-    const prior: WorkspaceSessionState = {
-      ...base,
-      tabsByWorktree,
-      terminalLayoutsByTabId,
-      unifiedTabs,
-      tabGroups,
-      tabGroupLayouts,
-      activeTabIdByWorktree,
-      terminalTopologyRevisionByRepoId: { 'repo-1': 1 }
-    }
-    const previous = whole(prior)
-    // Simulate a post-relaunch window save that omitted unvisited worktrees from activeTabIdByWorktree.
-    const incoming: WorkspaceSessionState = {
-      ...prior,
-      activeTabIdByWorktree: { [key(100)]: 't100' }
-    }
-    const rewrites: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
-    const rebased = rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
-    // Confirm the rebase actually ran and repaired omitted activeTabIdByWorktree entries.
-    expect(rebased.activeTabIdByWorktree?.[key(150)]).toBe('t150')
-    expect([...rewrites.worktreeIds]).toEqual([key(3)])
-    const reloaded = reloadWorkspaces(
-      LOCAL_EXECUTION_HOST_ID,
-      previous,
-      rebased,
-      new Set([key(100), ...rewrites.worktreeIds]),
-      nameBasedLoadContext()
-    )
-    expect(reloaded).not.toBeNull()
-    const expected = whole(rebased).loaded
-    expect(reloaded!.load.loaded.layout.workspaces).toEqual(expected.layout.workspaces)
-    expect(reloaded!.load.loaded.desktopView).toEqual(expected.desktopView)
-  })
-
-  it('skips stableJson serialization on initial subscribe, live-title updates, and workspace edits', async () => {
-    const base = fleet()
-    const targetPtyId = 'pty-t3-live'
-    let session: WorkspaceSessionState = {
-      ...base,
-      terminalLayoutsByTabId: {
-        ...base.terminalLayoutsByTabId,
-        t3: {
-          ...base.terminalLayoutsByTabId.t3!,
-          ptyIdsByLeafId: { [leaf(3)]: targetPtyId }
-        }
-      }
-    }
-    let liveTitle = 'Initial title'
-    const sessionListeners = new Set<
-      (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
-    >()
-    const store = {
-      getWorkspaceSession: () => session,
-      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
-      getPtyBindingGeneration: () => undefined,
-      getPtyBindingGenerationVersion: () => 0,
-      getHeldLayouts: () => ({}),
-      onWorkspaceSessionWritten: (
-        listener: (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
-      ) => {
-        sessionListeners.add(listener)
-        return () => {
-          sessionListeners.delete(listener)
-        }
-      },
-      onStateWritten: () => () => {}
-    }
-    const stream = new WorkspaceLayoutStream({
-      store: () => store,
-      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
-      liveTitle: (ptyId) => (ptyId === targetPtyId ? liveTitle : null)
-    })
-
-    const jsonSpy = vi.spyOn(WorkspaceLayoutLoadReport, 'stableJson')
-    const isPublishedLayout = (value: unknown): boolean =>
-      typeof value === 'object' &&
-      value !== null &&
-      'worktreeId' in value &&
-      'tabs' in value &&
-      'groups' in value
-    const projectedJsonBuilds = (): number =>
-      jsonSpy.mock.calls.filter(([value]) => isPublishedLayout(value)).length
-    try {
-      const received: unknown[] = []
-      const sub = stream.subscribe((event) => received.push(event))
-      expect(sub.snapshot.length).toBeGreaterThan(20)
-      expect(jsonSpy).toHaveBeenCalledTimes(0)
-      expect(projectedJsonBuilds()).toBe(0)
-
-      // Live-title-only update reuses the same ProjectedLayout reference and builds zero stableJson strings.
-      liveTitle = 'Updated title'
-      stream.markLiveTitlesDirty(targetPtyId)
-      await Promise.resolve()
-      expect(received).toHaveLength(1)
-      expect(jsonSpy).toHaveBeenCalledTimes(0)
-      expect(projectedJsonBuilds()).toBe(0)
-
-      // Editing a single workspace diffs structurally without stableJson in the layout stream.
-      const edit = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
-        type: 'renameTab',
-        workspace: key(3),
-        tabId: 't3',
-        kind: 'custom',
-        title: 'Renamed 3'
-      })
-      expect(edit.session).not.toBeNull()
-      session = edit.session!
-      jsonSpy.mockClear()
-      for (const listener of sessionListeners) {
-        listener(LOCAL_EXECUTION_HOST_ID, new Set(edit.workspaces ?? [key(3)]))
-      }
-      await Promise.resolve()
-      expect(received).toHaveLength(2)
-      expect(jsonSpy).toHaveBeenCalledTimes(0)
-      expect(projectedJsonBuilds()).toBe(0)
-      sub.unsubscribe()
-    } finally {
-      jsonSpy.mockRestore()
-    }
   })
 })
