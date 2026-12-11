@@ -4,16 +4,17 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
-import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
-import type {
-  MobileNativeChatInFlightSend,
-  MobileNativeChatSavedFile,
-  MobileNativeChatSavedImage
+import {
+  savedMobileNativeChatFiles,
+  type MobileNativeChatInFlightSend
 } from '../drafts/mobile-native-chat-saved-drafts'
-import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
+import {
+  readMobileNativeChatOfflineSends,
+  removeMobileNativeChatOfflineSends
+} from './mobile-native-chat-offline-sends'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -68,6 +69,14 @@ export function beginMobileNativeChatInFlightSend(
   const queued = extra.intent?.queued
   const carried = queued ?? extra.intent?.carried
   const id = queued?.id ?? createUuidV4()
+  const reply = !!queued?.sessionId || extra.intent?.originalReplyDraft !== undefined
+  const priorClientMessageIds =
+    kind === 'structured' && queued?.sessionId
+      ? [
+          ...(queued.priorClientMessageIds ?? []),
+          ...(queued.clientMessageId ? [queued.clientMessageId] : [])
+        ]
+      : []
   inFlightSends.set(id, {
     scope,
     held: true,
@@ -84,9 +93,13 @@ export function beginMobileNativeChatInFlightSend(
       skills: queued?.skills ?? inputs.skills,
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
-      sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
+      sessionId: queued?.sessionId ?? origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
+      ...(priorClientMessageIds.length ? { priorClientMessageIds } : {}),
       ...(extra.command ? { command: true } : {}),
+      ...(reply ? { reply: true, previouslyUnconfirmed: queued?.paused === 'unconfirmed' } : {}),
+      ...(queued?.sessionId && queued.seq !== undefined ? { queueSequence: queued.seq } : {}),
+      ...(extra.intent?.alternate ? { alternate: true } : {}),
       normalizedText: origin.normalizedText,
       baselineTailMessageId: origin.boundary.afterMessageId ?? null,
       ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {})
@@ -99,7 +112,7 @@ export function beginMobileNativeChatInFlightSend(
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */
 export function settleMobileNativeChatInFlightSend(
   id: string | null,
-  outcome: 'sent' | 'kept' = 'kept'
+  outcome: 'sent' | 'kept' | 'returned' | 'observed' = 'kept'
 ): void {
   const entry = id ? inFlightSends.get(id) : undefined
   if (!entry || !id) {
@@ -107,15 +120,45 @@ export function settleMobileNativeChatInFlightSend(
   }
   inFlightSends.delete(id)
   const carried = entry.carriedIds
+  const sent = outcome === 'sent' || entry.send.priorAttemptAccepted
   // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
-  if (outcome === 'sent' && carried && carried.size > 0) {
+  if ((sent || outcome === 'returned') && carried && carried.size > 0) {
     updateMobileNativeChatDraftInputs(entry.scope, (inputs) => ({
       ...inputs,
       images: inputs.images.filter((image) => !carried.has(image.id)),
       files: inputs.files.filter((file) => !carried.has(file.id))
     }))
   }
+  if ((sent || outcome === 'observed') && entry.send.reply) {
+    removeMobileNativeChatOfflineSends(entry.scope, [id])
+  }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
+}
+
+/** Remember an older acceptance while the active retry waits for its own outcome. */
+export function recordMobileNativeChatPriorReplyAcceptance(
+  scope: string,
+  sessionId: string,
+  accepted: (clientMessageId: string) => boolean
+): void {
+  let changed = false
+  for (const entry of inFlightSends.values()) {
+    const { send } = entry
+    if (
+      entry.scope === scope &&
+      send.sessionId === sessionId &&
+      send.kind === 'structured' &&
+      send.reply &&
+      !send.priorAttemptAccepted &&
+      send.priorClientMessageIds?.some(accepted)
+    ) {
+      entry.send = { ...send, priorAttemptAccepted: true }
+      changed = true
+    }
+  }
+  if (changed) {
+    saveMobileNativeChatDraft(scope, 'immediate')
+  }
 }
 
 /** Saved sends nobody is waiting on yet; the caller now holds them until it settles or releases them. */
@@ -150,31 +193,10 @@ export function releaseMobileNativeChatInFlightSends(ids: Iterable<string>): voi
 /** A structured send is known by the id the desktop records it under. */
 export function mobileNativeChatInFlightSendIds(clientMessageIds: ReadonlySet<string>): string[] {
   return [...inFlightSends.values()].flatMap(({ send }) =>
-    send.clientMessageId !== undefined && clientMessageIds.has(send.clientMessageId)
+    send.kind === 'structured' && clientMessageIds.has(send.clientMessageId ?? send.id)
       ? [send.id]
       : []
   )
-}
-
-export function savedMobileNativeChatFiles(
-  files: readonly PendingNativeChatFile[]
-): MobileNativeChatSavedFile[] {
-  return files.flatMap(({ name, mime, byteLength, path }) =>
-    path === null ? [] : [{ name, mime, byteLength, path }]
-  )
-}
-
-// Phone previews die with the page; a restored image chip shows its file name instead.
-export function restoredImages(
-  images: readonly MobileNativeChatSavedImage[]
-): PendingNativeChatImage[] {
-  return images.map(({ path }) => ({ id: createUuidV4(), path, previewUri: '' }))
-}
-
-export function restoredFiles(
-  files: readonly MobileNativeChatSavedFile[]
-): PendingNativeChatFile[] {
-  return files.map((file) => ({ ...file, id: createUuidV4() }))
 }
 
 export function readMobileNativeChatInFlightSend(
@@ -189,7 +211,12 @@ export function readMobileNativeChatInFlightSendsByScope(): Map<
 > {
   const byScope = new Map<string, MobileNativeChatInFlightSend[]>()
   for (const { scope, send } of inFlightSends.values()) {
-    byScope.set(scope, [...(byScope.get(scope) ?? []), send])
+    const placeholder = send.reply
+      ? readMobileNativeChatOfflineSends(scope).find(({ id }) => id === send.id)
+      : undefined
+    // The placeholder and the backlog have been renumbered together on restore.
+    const saved = placeholder ? { ...send, queueSequence: placeholder.seq } : send
+    byScope.set(scope, [...(byScope.get(scope) ?? []), saved])
   }
   return byScope
 }

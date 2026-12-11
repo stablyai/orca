@@ -266,6 +266,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           : {}),
         deadline,
         clientMessageId: send.clientMessageId,
+        reply: !!intent?.queued?.sessionId || intent?.originalReplyDraft !== undefined,
         onAccepted: (cursor) => acknowledge(send.clientMessageId, cursor),
         onError: onSendError,
         hostUpdate

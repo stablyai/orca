@@ -73,7 +73,7 @@ export function useMobileNativeChatDrafts(args: {
   // Retain parked TUI text for sizing pre-clear: one Ctrl+U removes only one logical line.
   readSeededLaunchDraft: () => string | null
   readSeededLaunchDraftSeed: () => MobileNativeChatLaunchDraftSeed | null
-  clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => void
+  clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => boolean
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
     text: string,
@@ -184,7 +184,11 @@ export function useMobileNativeChatDrafts(args: {
 
   // Clear at send time because slow/lost acknowledgements must not leave delivered text in the composer; restore only on rejection.
   const clearDraftForSend = useCallback((origin: MobileNativeChatSendOrigin, text: string) => {
-    clearMobileNativeChatDraftForSend(origin.draftDestination, origin.draftEditGeneration, text)
+    return clearMobileNativeChatDraftForSend(
+      origin.draftDestination,
+      origin.draftEditGeneration,
+      text
+    )
   }, [])
 
   const restoreRejectedDraft = useCallback(

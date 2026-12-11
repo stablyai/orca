@@ -1,14 +1,15 @@
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
-import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
+import { mobileNativeChatSendWithReply } from './quotes/send-mobile-native-chat-reply'
+import { MobileNativeChatReplyPreview } from './quotes/MobileNativeChatReplyPreview'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
 import {
-  pruneMobileNativeChatDraftSkills,
+  mobileNativeChatQueuedDraftChange,
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
-import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
+import { View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
@@ -26,7 +27,10 @@ import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-di
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
-import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
+import {
+  submitMobileNativeChatDraft,
+  useMobileNativeChatComposerSend
+} from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
 import {
@@ -53,13 +57,15 @@ const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
 
-type Props = MobileNativeChatComposerProps
-
 /** What a chat's composer sends through, which the chat view hands down from its route. */
-export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
+export type MobileNativeChatSendProps = Pick<
+  MobileNativeChatComposerProps,
+  'onSend' | 'sendFollowUp'
+>
 
 export function MobileNativeChatComposer({
   roomReplies,
+  reply,
   inputRef,
   draftScopeKey,
   insertDictation,
@@ -101,7 +107,7 @@ export function MobileNativeChatComposer({
   stop = null,
   sendFollowUp = null,
   steerHead
-}: Props): React.JSX.Element {
+}: MobileNativeChatComposerProps): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -134,16 +140,11 @@ export function MobileNativeChatComposer({
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
-    onChangeText: (text) => {
-      if (editSession && draftScopeKey) {
-        pruneMobileNativeChatDraftSkills(
-          draftScopeKey,
-          text,
-          getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
-        )
-      }
-      onChangeText(text)
-    },
+    onChangeText: mobileNativeChatQueuedDraftChange(
+      onChangeText,
+      editSession ? draftScopeKey : undefined,
+      agent
+    ),
     onPickSkill: (skill) => {
       if (onPickSkill && skill.path) {
         onPickSkill({ name: skill.token.slice(1), path: skill.path })
@@ -202,33 +203,19 @@ export function MobileNativeChatComposer({
     !micLive &&
     !sessionOptionDispatching
 
-  const handleSend = async (
-    intent?: MobileNativeChatSendIntent,
-    keepFocus = false
-  ): Promise<void> => {
-    if (
-      !canSend ||
-      delivery.inFlight() ||
-      // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
-      goal.consumeBareGoal(value, () => onChangeText(''))
-    ) {
-      return
-    }
-    // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
-    // to hand the user back exactly what they typed (#14819).
-    await delivery.send(
-      () => goal.send(onSend, value, intent),
-      () => {
-        menu.resetCursor()
-        // Why: the turn is now the agent's — the keyboard would cover the reply.
-        // A rejected send keeps it up so the handed-back draft stays editable.
-        if (!editSession && !keepFocus) {
-          Keyboard.dismiss()
-        }
-      }
+  const send = mobileNativeChatSendWithReply(onSend, reply, menu.commands, {
+    agent,
+    sendSurfaceId,
+    structured,
+    sessionOptions,
+    attachmentCount
+  })
+  const handleSend = (intent?: MobileNativeChatSendIntent, keepFocus = false) =>
+    submitMobileNativeChatDraft(
+      { canSend, delivery, orca, goal },
+      { value, onChangeText, send, intent },
+      { keepFocus, editSession, resetCursor: menu.resetCursor }
     )
-  }
 
   const modes = mobileNativeChatComposerModes({
     options: sessionOptions?.controller,
@@ -254,6 +241,7 @@ export function MobileNativeChatComposer({
   const dictationFailed = useMobileNativeChatDictationFailed()
   const composerIdle =
     !editSession &&
+    !reply &&
     value === '' &&
     attachmentCount === 0 &&
     !isAttaching &&
@@ -288,6 +276,7 @@ export function MobileNativeChatComposer({
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
         {orca.usageSheet}
         {goal.strip}
+        {reply ? <MobileNativeChatReplyPreview {...reply} /> : null}
         <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View

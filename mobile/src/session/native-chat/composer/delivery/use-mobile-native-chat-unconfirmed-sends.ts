@@ -18,6 +18,8 @@ import { createUnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
 
 export const UNCONFIRMED_SEND_MESSAGE = 'Delivery unconfirmed — check chat before retrying'
 export const UNCONFIRMED_SEND_RESTORED_MESSAGE = 'Not confirmed. Restored to the box.'
+export const UNCONFIRMED_REPLY_QUEUED_MESSAGE =
+  'Reply unconfirmed. Check the chat before retrying from the queue.'
 
 type HeldSend = UnconfirmedSend & {
   inFlightId: string | null
@@ -94,7 +96,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
           entry
         ]).has(entry)
       ) {
-        settleMobileNativeChatInFlightSend(entry.inFlightId)
+        settleMobileNativeChatInFlightSend(entry.inFlightId, 'observed')
         return
       }
       unconfirmedRef.current = [...unconfirmedRef.current, entry]
@@ -139,7 +141,10 @@ export function useMobileNativeChatUnconfirmedSends(args: {
       return
     }
     for (const send of claimMobileNativeChatInFlightSends(
-      (scope, saved) => scope === draftKey && saved.kind === 'terminal'
+      (scope, saved) =>
+        scope === draftKey &&
+        saved.kind === 'terminal' &&
+        (!saved.reply || pendingKey === `${scope}\0${saved.sessionId}`)
     )) {
       hold({
         draftKey,
@@ -151,17 +156,22 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         inFlightId: send.id,
         restored: true,
         // A TUI holds a mid-turn send with no transcript row until the turn ends, so its absence proves nothing.
-        onUnconfirmed: send.queuedDuringWork
-          ? () => onSendError(UNCONFIRMED_SEND_MESSAGE)
-          : () => {
-              returnMobileNativeChatInFlightSend(send.id)
-              onSendError(
-                send.command ? UNCONFIRMED_SEND_MESSAGE : UNCONFIRMED_SEND_RESTORED_MESSAGE
-              )
-            }
+        onUnconfirmed:
+          send.queuedDuringWork && !send.reply
+            ? () => onSendError(UNCONFIRMED_SEND_MESSAGE)
+            : () => {
+                returnMobileNativeChatInFlightSend(send.id)
+                onSendError(
+                  send.reply
+                    ? UNCONFIRMED_REPLY_QUEUED_MESSAGE
+                    : send.command
+                      ? UNCONFIRMED_SEND_MESSAGE
+                      : UNCONFIRMED_SEND_RESTORED_MESSAGE
+                )
+              }
       })
     }
-  }, [draftKey, hold, onSendError, savedInFlightVersion, transcriptReady])
+  }, [draftKey, hold, onSendError, pendingKey, savedInFlightVersion, transcriptReady])
 
   useEffect(() => {
     if (!draftKey || unconfirmedRef.current.length === 0) {
@@ -179,7 +189,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
     for (const entry of unconfirmedRef.current) {
       if (landedSet.has(entry)) {
         deadlines.cancel(entry)
-        settleMobileNativeChatInFlightSend(entry.inFlightId)
+        settleMobileNativeChatInFlightSend(entry.inFlightId, 'observed')
       }
     }
     unconfirmedRef.current = unconfirmedRef.current.filter((entry) => !landedSet.has(entry))

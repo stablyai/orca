@@ -18,13 +18,11 @@ import {
   readMobileNativeChatInFlightSendsByScope,
   registerSavedMobileNativeChatInFlightSends,
   retireMobileNativeChatInFlightSends,
-  restoredImages,
-  restoredFiles,
-  savedMobileNativeChatFiles,
   settleMobileNativeChatInFlightSend
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   dropMobileNativeChatOfflineSends,
+  queueReturnedMobileNativeChatReply,
   mobileNativeChatOfflineSendScopes,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
@@ -37,6 +35,9 @@ import {
 } from './mobile-native-chat-draft-persistence'
 import {
   isSavedDraftKept,
+  restoredFiles,
+  restoredImages,
+  savedMobileNativeChatFiles,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
 
@@ -173,16 +174,17 @@ export function clearMobileNativeChatDraftForSend(
   target: string | MobileNativeChatDraftDestination,
   editGeneration: number,
   text: string
-): void {
+): boolean {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
-    return
+    return false
   }
-  const draftKey = destination.scope
-  const current = drafts.get(draftKey)
-  if ((current?.editGeneration ?? 0) === editGeneration && (current?.text ?? '') === text) {
-    setMobileNativeChatDraftText(destination, '')
+  const current = drafts.get(destination.scope)
+  if ((current?.editGeneration ?? 0) !== editGeneration || (current?.text ?? '') !== text) {
+    return false
   }
+  setMobileNativeChatDraftText(destination, '')
+  return true
 }
 
 function retireTabText(scope: string): boolean {
@@ -194,13 +196,21 @@ function retireTabText(scope: string): boolean {
 }
 
 /** Puts an unconfirmed saved send back in its box, chips included, then forgets it. */
-export function returnMobileNativeChatInFlightSend(id: string): void {
+export function returnMobileNativeChatInFlightSend(
+  id: string,
+  paused: 'failed' | 'unconfirmed' = 'unconfirmed'
+): void {
   const entry = readMobileNativeChatInFlightSend(id)
   if (!entry) {
     return
   }
   const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
+  if (send.reply) {
+    queueReturnedMobileNativeChatReply(destination.scope, send, paused)
+    settleMobileNativeChatInFlightSend(id, 'returned')
+    return
+  }
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, send.text, { preserveConversationCommands: send.command })
   )
@@ -284,7 +294,7 @@ setMobileNativeChatDraftSource({
   },
   restore: (scope, saved) => {
     registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
-    restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
+    restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [], saved.inFlight)
     const current = drafts.get(scope)
     const inputs = readMobileNativeChatDraftInputs(scope)
     // Any write before the load finished, a clear or send included, outranks the saved draft; only untouched prefill yields.

@@ -1,16 +1,12 @@
-import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
+import { MobileNativeChatView } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
 import { nativeChatDockedTaskList } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-state'
-import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
-import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
-import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
 import { useMobileNativeChatComposerTray } from './composer/menus/use-mobile-native-chat-composer-tray'
 import { MobileAgentMessageContext } from './transcript/agent-messages/mobile-agent-message-context'
 import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
@@ -25,61 +21,17 @@ import {
   useMobileNativeChatReplyReveals
 } from './transcript/tool-results/mobile-native-chat-reply-reveals'
 import { MobileNativeChatRowOverlaysHost } from './transcript/message-actions/MobileNativeChatRowOverlaysHost'
-import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
 import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
 import { useMobileAntigravityChatAccountSheet } from './transcript/notices/MobileAntigravityChatAccountSheet'
-import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
-import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
-import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useMobileNativeChatReplySelection } from './composer/quotes/use-mobile-native-chat-reply-selection'
 
-export type MobileNativeChatOverlayProps = {
-  controller: MobileNativeChatController
-  imageSource?: MobileNativeChatImageSource
-  hostId?: string
-  executionHost?: string
-  /** The workspace's folder on its host; null until known, which leaves chat paths unchecked. */
-  worktreePath: string | null
-  worktreeHostId?: string | null
-  connState: ConnectionState
-  activeSessionTabId?: string | null
-  /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
-  onOpenFile: (pathText: string, cwd?: string) => void
-  images: MobileNativeChatImageAttachments
-  structuredComposer?: MobileNativeChatStructuredComposer | null
-  onMicPress: (() => void) | undefined
-  micActive: boolean
-  micStarting: boolean
-  micProcessing: boolean
-  dictationMode: string | undefined
-  onMicPressIn: () => void
-  onMicPressOut: () => void
-  inputLockReason: MobileNativeChatInputLockReason | null
-  sendErrorMessage: string | null
-  onClearSendError: () => void
-  /** Stable host/worktree/tab identity for accepted-send completion fencing. */
-  sendSurfaceId: string
-  sessionId: string | null
-  getSendCompletionGeneration: () => number
-  keyboardInset: number
-  /** The Orca host that runs this chat, named for notices; null when unnamed. */
-  hostName: string | null
-  /** Opens the accounts of the host that runs this chat; absent when the phone can't reach them. */
-  onOpenAccounts?: () => void
-  /** Signs the chat's managed account in again on its host; absent where the phone can't. */
-  accountSignIn?: ChatAccountSignIn
-  onToast?: (message: string, durationMs?: number) => void
-  /** Opens tapped links in Orca's browser; absent where the host can't open a browser tab. */
-  onOpenUrlInOrca?: (url: string) => void
-  linkOpenMode: MobileLinkOpenMode
-  /** Opens a host terminal tab in this chat's workspace running `command`. */
-  onRunInTerminal: (command: string) => void
-  hostOutage?: MobileNativeChatHostOutage | null
-}
+import type { MobileNativeChatOverlayProps } from './mobile-native-chat-overlay-props'
+export type { MobileNativeChatOverlayProps } from './mobile-native-chat-overlay-props'
 
 export function MobileNativeChatOverlayContent({
   controller,
@@ -118,6 +70,7 @@ export function MobileNativeChatOverlayContent({
 }: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
+  const conversation = { surfaceId: sendSurfaceId, sessionId }
   const fullContent = useMobileNativeChatMessageDetail(
     session.messages,
     controller.nativeChatItemSource
@@ -165,6 +118,11 @@ export function MobileNativeChatOverlayContent({
     workerDock: controller.nativeChatWorkerDock,
     workerApprovals: controller.nativeChatWorkerApprovals.open
   })
+  const replies = useMobileNativeChatReplySelection(
+    conversation,
+    composerTray.composerInputRef,
+    onToast
+  )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
@@ -269,12 +227,13 @@ export function MobileNativeChatOverlayContent({
   const continueFailed = sendErrorMessage === null && continuation?.failed === true
   const chat = (
     <MobileNativeChatRowOverlaysHost
-      conversation={{ surfaceId: sendSurfaceId, sessionId }}
+      conversation={conversation}
       imageSource={imageSource}
       onOpenUrlInOrca={onOpenUrlInOrca}
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
       rewindUnavailable={controller.nativeChatRewindUnavailable}
+      {...replies.actions}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
@@ -341,6 +300,7 @@ export function MobileNativeChatOverlayContent({
                       onSend={images.sendNativeChat}
                       sendSurfaceId={sendSurfaceId}
                       sessionId={sessionId}
+                      {...replies.composer}
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
                       pending={controller.chatPending}

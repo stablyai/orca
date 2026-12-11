@@ -1849,6 +1849,17 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "reply": {
+        "action": "Reply",
+        "replyingToLabel": "Replying to {{name}}",
+        "replyingToYouLabel": "Replying to your message",
+        "cancel": "Cancel reply",
+        "repliedTo": "Replied to {{name}}",
+        "repliedToYou": "Replied to your message",
+        "showOriginal": "Show the original message",
+        "originalUnavailable": "Message unavailable",
+        "unavailable": "Reply unavailable"
+      },
       "turnDiff": {
         "partial": "Partial diff",
         "changed_one": "Changed {{count}} file",
@@ -3812,6 +3823,7 @@
       "foldNeedsAttention": "{{more}}, a message needs attention"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "Reply may already have been sent. Check the chat before retrying.",
       "failed": "Couldn't send — tap Send to retry",
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",

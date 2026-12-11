@@ -1,0 +1,343 @@
+import { expect, it, vi } from 'vitest'
+import {
+  beginMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSendsByScope,
+  recordMobileNativeChatPriorReplyAcceptance,
+  registerSavedMobileNativeChatInFlightSends,
+  retireMobileNativeChatInFlightSends
+} from '../delivery/mobile-native-chat-in-flight-sends'
+import {
+  beginMobileNativeChatOfflineSend,
+  dropMobileNativeChatOfflineSends,
+  queueMobileNativeChatOfflineSend,
+  queueReturnedMobileNativeChatReply,
+  readMobileNativeChatOfflineSends,
+  restoreMobileNativeChatOfflineSends,
+  resumeMobileNativeChatOfflineSends,
+  savedMobileNativeChatOfflineSends,
+  settleAcceptedMobileNativeChatReplies,
+  settleMobileNativeChatOfflineSend
+} from '../delivery/mobile-native-chat-offline-sends'
+import { mobileNativeChatDraftDestination } from './mobile-native-chat-draft-inputs'
+import {
+  closeMobileNativeChatTabDraft,
+  readMobileNativeChatDraftText,
+  returnMobileNativeChatInFlightSend,
+  setMobileNativeChatDraftText
+} from './mobile-native-chat-draft-store'
+import { parseSavedDrafts } from './mobile-native-chat-saved-drafts'
+
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } =
+    await import('../../../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
+
+it.each(['terminal', 'structured'] as const)(
+  'recovers an unconfirmed %s retry ahead of its backlog',
+  (kind) => {
+    const scope = `host\0worktree\0${kind}`
+    const text = '> Original A\n\nReply A'
+    setMobileNativeChatDraftText(scope, 'Fresh draft')
+    queueReturnedMobileNativeChatReply(
+      scope,
+      {
+        id: 'first-' + kind,
+        kind,
+        text,
+        normalizedText: text,
+        sessionId: 'A',
+        baselineTailMessageId: null,
+        skills: [],
+        images: [],
+        files: [],
+        reply: true
+      },
+      'unconfirmed'
+    )
+    const [queued] = readMobileNativeChatOfflineSends(scope)
+    queueMobileNativeChatOfflineSend(scope, {
+      text: 'Later reply',
+      sessionId: 'A',
+      skills: [],
+      images: [],
+      files: [],
+      skillOrigin: null
+    })
+    expect(beginMobileNativeChatOfflineSend(scope, queued.id)).toBe(true)
+    const retryId = beginMobileNativeChatInFlightSend(
+      {
+        draftKey: scope,
+        draftDestination: mobileNativeChatDraftDestination(scope),
+        draftEditGeneration: 0,
+        pendingKey: scope + '\0A',
+        normalizedText: text,
+        boundary: { afterMessageId: null },
+        sentAt: 1
+      },
+      kind,
+      text,
+      { intent: { queued } }
+    )
+    const attempt = readMobileNativeChatInFlightSend(retryId!)!.send
+    const savedQueue = savedMobileNativeChatOfflineSends(scope, [attempt])
+    expect(savedQueue.map((send) => send.text)).toEqual(['Later reply'])
+    const restored = parseSavedDrafts(
+      JSON.parse(
+        JSON.stringify({
+          chatDrafts: { [kind]: { text: 'Fresh draft', inFlight: [attempt], queued: savedQueue } }
+        })
+      )
+    ).get(kind)!
+    retireMobileNativeChatInFlightSends(scope)
+    dropMobileNativeChatOfflineSends(scope)
+    registerSavedMobileNativeChatInFlightSends(scope, restored.inFlight)
+    restoreMobileNativeChatOfflineSends(scope, restored.queued!, restored.inFlight)
+
+    const [head, tail] = readMobileNativeChatOfflineSends(scope)
+    expect([head, tail]).toMatchObject([{ text, sending: true }, { text: 'Later reply' }])
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+    queueMobileNativeChatOfflineSend(scope, { ...tail, text: 'Reply B', sessionId: 'B' })
+    const [, , other] = readMobileNativeChatOfflineSends(scope)
+    expect(beginMobileNativeChatOfflineSend(scope, other.id)).toBe(true)
+    settleMobileNativeChatOfflineSend(scope, other.id, true)
+    returnMobileNativeChatInFlightSend(head.id, 'failed')
+
+    resumeMobileNativeChatOfflineSends(scope, 'A')
+    expect(readMobileNativeChatDraftText(scope)).toBe('Fresh draft')
+    expect(savedMobileNativeChatOfflineSends(scope, [])).toMatchObject([
+      { text, sessionId: 'A', unconfirmed: true },
+      { text: 'Later reply', sessionId: 'A' }
+    ])
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+    closeMobileNativeChatTabDraft(scope)
+  }
+)
+
+it('keeps a legacy scoped reply whose earlier attempt is unknown paused', () => {
+  const scope = 'host\0worktree\0legacy'
+  const saved = parseSavedDrafts({
+    chatDrafts: {
+      legacy: {
+        text: 'Fresh draft',
+        queued: [{ text: 'Old queued reply', sessionId: 'A' }],
+        inFlight: [
+          {
+            id: 'legacy-retry',
+            kind: 'structured',
+            text: '> Replying to my earlier message:\n> Original A\n\nReply A',
+            normalizedText: 'reply a',
+            sessionId: 'A'
+          }
+        ]
+      }
+    }
+  }).get('legacy')!
+  registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
+  restoreMobileNativeChatOfflineSends(scope, saved.queued!, saved.inFlight)
+  returnMobileNativeChatInFlightSend('legacy-retry', 'failed')
+  resumeMobileNativeChatOfflineSends(scope, 'A')
+
+  expect(readMobileNativeChatOfflineSends(scope).map((send) => send.paused)).toEqual([
+    'unconfirmed',
+    'unconfirmed'
+  ])
+  closeMobileNativeChatTabDraft(scope)
+})
+
+it('settles a restored reply only for its current operation in the original session', () => {
+  const scope = 'host\0worktree\0late'
+  const text = 'Same reply text'
+  const attempt = {
+    id: 'local-queue-entry',
+    kind: 'structured' as const,
+    clientMessageId: 'original-attempt',
+    text,
+    normalizedText: text,
+    sessionId: 'A',
+    baselineTailMessageId: null,
+    skills: [],
+    images: [],
+    files: [],
+    reply: true as const
+  }
+  queueReturnedMobileNativeChatReply(scope, attempt, 'unconfirmed')
+  const [first] = readMobileNativeChatOfflineSends(scope)
+  queueMobileNativeChatOfflineSend(scope, { ...first, sessionId: 'B' })
+  queueMobileNativeChatOfflineSend(scope, {
+    ...first,
+    clientMessageId: 'later-attempt',
+    files: [
+      { id: 'file', path: 'context.txt', name: 'context.txt', mime: 'text/plain', byteLength: 1 }
+    ]
+  })
+
+  const saved = parseSavedDrafts(
+    JSON.parse(
+      JSON.stringify({
+        chatDrafts: {
+          late: { text: 'Fresh draft', queued: savedMobileNativeChatOfflineSends(scope, []) }
+        }
+      })
+    )
+  ).get('late')!
+  dropMobileNativeChatOfflineSends(scope)
+  restoreMobileNativeChatOfflineSends(scope, saved.queued!)
+  const [head] = readMobileNativeChatOfflineSends(scope)
+  expect(head.clientMessageId).toBe('original-attempt')
+  expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+
+  const acceptOriginal = (id: string) => id === 'original-attempt'
+  settleAcceptedMobileNativeChatReplies(scope, 'A', acceptOriginal)
+  expect(readMobileNativeChatOfflineSends(scope)).toHaveLength(3)
+  queueReturnedMobileNativeChatReply(
+    scope,
+    {
+      ...attempt,
+      id: head.id,
+      clientMessageId: 'new-attempt'
+    },
+    'unconfirmed'
+  )
+  settleAcceptedMobileNativeChatReplies(scope, 'A', acceptOriginal)
+  expect(readMobileNativeChatOfflineSends(scope)).toHaveLength(3)
+  for (let count = 0; count < 2; count += 1) {
+    settleAcceptedMobileNativeChatReplies(scope, 'A', (id) => id === 'new-attempt')
+  }
+  expect(readMobileNativeChatOfflineSends(scope)).toMatchObject([
+    { sessionId: 'B', clientMessageId: 'original-attempt' },
+    { sessionId: 'A', clientMessageId: 'later-attempt', files: [{ path: 'context.txt' }] }
+  ])
+  closeMobileNativeChatTabDraft(scope)
+})
+
+it('keeps a proven older acceptance through restart without settling the active retry early', () => {
+  const scope = 'host\0worktree\0attempts'
+  const text = 'Same text'
+  const content = { text, sessionId: 'A', skills: [], images: [], files: [], skillOrigin: null }
+  setMobileNativeChatDraftText(scope, 'Fresh draft')
+  queueMobileNativeChatOfflineSend(scope, {
+    ...content,
+    clientMessageId: 'first-operation',
+    paused: 'unconfirmed'
+  })
+  queueMobileNativeChatOfflineSend(scope, content)
+  const origin = {
+    draftKey: scope,
+    draftDestination: mobileNativeChatDraftDestination(scope),
+    draftEditGeneration: 0,
+    pendingKey: scope + '\0A',
+    normalizedText: text,
+    boundary: { afterMessageId: null },
+    sentAt: 1
+  }
+  for (const clientMessageId of ['second-operation', 'third-operation']) {
+    const [head] = readMobileNativeChatOfflineSends(scope)
+    expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+    const id = beginMobileNativeChatInFlightSend(origin, 'structured', text, {
+      clientMessageId,
+      intent: { queued: head }
+    })!
+    if (clientMessageId === 'second-operation') {
+      returnMobileNativeChatInFlightSend(id)
+    }
+  }
+  const [head, tail] = readMobileNativeChatOfflineSends(scope)
+  const accepted = (id: string) => id === 'first-operation'
+  recordMobileNativeChatPriorReplyAcceptance(scope, 'B', accepted)
+  expect(readMobileNativeChatInFlightSend(head.id)?.send.priorAttemptAccepted).toBeUndefined()
+  recordMobileNativeChatPriorReplyAcceptance(scope, 'A', accepted)
+  recordMobileNativeChatPriorReplyAcceptance(scope, 'A', accepted)
+  const active = readMobileNativeChatInFlightSend(head.id)!.send
+  expect(active).toMatchObject({
+    clientMessageId: 'third-operation',
+    priorClientMessageIds: ['first-operation', 'second-operation'],
+    priorAttemptAccepted: true
+  })
+  expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+  const restored = parseSavedDrafts(
+    JSON.parse(
+      JSON.stringify({
+        chatDrafts: {
+          attempts: {
+            text: 'Fresh draft',
+            inFlight: [active],
+            queued: savedMobileNativeChatOfflineSends(scope, [active])
+          }
+        }
+      })
+    )
+  ).get('attempts')!
+  retireMobileNativeChatInFlightSends(scope)
+  dropMobileNativeChatOfflineSends(scope)
+  registerSavedMobileNativeChatInFlightSends(scope, restored.inFlight)
+  restoreMobileNativeChatOfflineSends(scope, restored.queued!, restored.inFlight)
+  expect(readMobileNativeChatOfflineSends(scope)[0].sending).toBe(true)
+
+  returnMobileNativeChatInFlightSend(head.id, 'failed')
+  resumeMobileNativeChatOfflineSends(scope, 'A')
+  expect(readMobileNativeChatDraftText(scope)).toBe('Fresh draft')
+  expect(savedMobileNativeChatOfflineSends(scope, [])).toMatchObject([content])
+  expect(readMobileNativeChatOfflineSends(scope)[0].paused).toBeUndefined()
+  closeMobileNativeChatTabDraft(scope)
+})
+
+it('keeps an unconfirmed retry ahead of its backlog across consecutive cold restores', () => {
+  const tab = 'cold-restore'
+  const scope = 'host\0worktree\0' + tab
+  const text = '> Original A\n\nReply A'
+  let snapshot: unknown = {
+    chatDrafts: {
+      [tab]: {
+        text: 'Fresh draft',
+        inFlight: [
+          {
+            id: 'retry-A',
+            kind: 'structured',
+            clientMessageId: 'operation-A',
+            sessionId: 'A',
+            text,
+            normalizedText: text,
+            reply: true,
+            queueSequence: 10_000
+          }
+        ],
+        queued: [{ text: 'Reply B', sessionId: 'A', seq: 10_001 }]
+      }
+    }
+  }
+  try {
+    for (let reload = 0; reload < 2; reload += 1) {
+      const restored = parseSavedDrafts(snapshot).get(tab)!
+      registerSavedMobileNativeChatInFlightSends(scope, restored.inFlight)
+      restoreMobileNativeChatOfflineSends(scope, restored.queued!, restored.inFlight)
+      const inFlight = readMobileNativeChatInFlightSendsByScope().get(scope)!
+      snapshot = JSON.parse(
+        JSON.stringify({
+          chatDrafts: {
+            [tab]: {
+              text: restored.text,
+              inFlight,
+              queued: savedMobileNativeChatOfflineSends(scope, inFlight)
+            }
+          }
+        })
+      )
+      if (reload === 0) {
+        retireMobileNativeChatInFlightSends(scope)
+        dropMobileNativeChatOfflineSends(scope)
+      }
+    }
+    returnMobileNativeChatInFlightSend('retry-A')
+    resumeMobileNativeChatOfflineSends(scope, 'A')
+    const [head, tail] = readMobileNativeChatOfflineSends(scope)
+    expect([head.text, tail.text]).toEqual([text, 'Reply B'])
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(false)
+    expect(beginMobileNativeChatOfflineSend(scope, head.id)).toBe(true)
+    settleMobileNativeChatOfflineSend(scope, head.id, true)
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id)).toBe(true)
+  } finally {
+    closeMobileNativeChatTabDraft(scope)
+  }
+})

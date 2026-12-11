@@ -654,6 +654,7 @@
       "sendAll": "Отправить всё"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "Возможно, ответ уже отправлен. Проверьте чат перед повторной отправкой.",
       "failed": "Не отправлено — нажмите «Отправить», чтобы повторить",
       "waitingFor": "Отправится, когда {{host}} снова будет на связи",
       "waiting": "Отправится, когда компьютер снова будет на связи",
@@ -2128,6 +2129,17 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "reply": {
+        "action": "Ответить",
+        "replyingToLabel": "Ответ для {{name}}",
+        "replyingToYouLabel": "Ответ на ваше сообщение",
+        "cancel": "Отменить ответ",
+        "repliedTo": "Ответ для {{name}}",
+        "repliedToYou": "Ответ на ваше сообщение",
+        "showOriginal": "Показать исходное сообщение",
+        "originalUnavailable": "Сообщение недоступно",
+        "unavailable": "Ответ недоступен"
+      },
       "slashCommandDescriptions": {
         "newChat": "Начать новый чат",
         "compactContext": "Сжать контекст переписки",

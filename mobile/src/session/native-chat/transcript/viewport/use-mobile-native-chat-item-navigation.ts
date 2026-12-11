@@ -20,9 +20,14 @@ export function useMobileNativeChatItemNavigation(args: {
   hasMore?: boolean
   olderPages: OlderPagePhase
   loadEarlier: () => void
+  /** undefined searches earlier pages; null rules out the target without loading more. */
+  findRow?: (
+    rows: readonly NativeChatMessage[],
+    hasMore: boolean | undefined
+  ) => NativeChatMessage | null | undefined
   tail: MobileNativeChatTailFollow
 }): MobileNativeChatItemJump | undefined {
-  const { navigation, rows, rowKeys, ready, hasMore, olderPages, loadEarlier, tail } = args
+  const { navigation, rows, rowKeys, ready, hasMore, olderPages, loadEarlier, findRow, tail } = args
   const target = navigation?.target
   const attempt = useRef<{ target: typeof target; pages: number; head?: string } | null>(null)
   const missing = useEffectEvent(() => {
@@ -39,7 +44,11 @@ export function useMobileNativeChatItemNavigation(args: {
       navigation?.complete('aborted')
     }
   }, [target])
-  const row = target ? rows.find((row) => row.id === target.itemId) : undefined
+  const row = target
+    ? findRow
+      ? findRow(rows, hasMore)
+      : rows.find((row) => row.id === target.itemId)
+    : undefined
   useEffect(() => {
     if (!navigation || !ready) {
       return
@@ -53,7 +62,14 @@ export function useMobileNativeChatItemNavigation(args: {
     }
     const search = attempt.current
     const head = rows[0]?.id ?? ''
-    if (!hasMore || olderPages !== 'idle' || !search || search.pages >= 8 || search.head === head) {
+    if (
+      row === null ||
+      !hasMore ||
+      olderPages !== 'idle' ||
+      !search ||
+      search.pages >= 8 ||
+      search.head === head
+    ) {
       missing()
       return
     }

@@ -651,6 +651,7 @@
       "sendAll": "Enviar tudo"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "A resposta pode já ter sido enviada. Confira o chat antes de tentar novamente.",
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
       "waitingFor": "Será enviada quando {{host}} voltar",
       "waiting": "Será enviada quando o computador voltar",
@@ -2074,6 +2075,17 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "reply": {
+        "action": "Responder",
+        "replyingToLabel": "Respondendo a {{name}}",
+        "replyingToYouLabel": "Respondendo à sua mensagem",
+        "cancel": "Cancelar resposta",
+        "repliedTo": "Resposta a {{name}}",
+        "repliedToYou": "Resposta à sua mensagem",
+        "showOriginal": "Mostrar a mensagem original",
+        "originalUnavailable": "Mensagem indisponível",
+        "unavailable": "Resposta indisponível"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar um novo chat",
         "compactContext": "Compactar o contexto da conversa",

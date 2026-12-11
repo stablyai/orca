@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
+import { readMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-chat-input-lease'
 import {
@@ -19,6 +20,7 @@ import {
 import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
 import {
   beginMobileNativeChatOfflineSend,
+  canBeginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
   settleMobileNativeChatOfflineSend,
   readMobileNativeChatOfflineSends,
@@ -35,6 +37,7 @@ export type MobileNativeChatOfflineQueue = {
   sends: readonly MobileNativeChatOfflineSend[]
   /** The chat can take a queued message now. */
   ready: boolean
+  sessionId?: string | null
   /** The lock the composer shows, settled so a blink doesn't flash it. */
   lockReason: MobileNativeChatInputLockReason | null
   /** The composer's lock: a chat waiting on its terminal takes no input; an offline one queues. */
@@ -53,13 +56,14 @@ export type MobileNativeChatOfflineQueue = {
 /** Sends typed while the desktop is out wait here, in order, and go once the chat can send again. */
 export function useMobileNativeChatOfflineQueue(args: {
   scope: string | null
+  sessionId?: string | null
   /** The input lock as the chat reports it; the queue settles it for the composer too. */
   inputLockReason: MobileNativeChatInputLockReason | null
   /** Not yet: a structured chat hasn't loaded its session (no fence to send with), or a terminal agent waits on a prompt, shown or folded away, that queued text would answer. */
   held: boolean
   send: Send
 }): MobileNativeChatOfflineQueue {
-  const { scope, inputLockReason, held, send } = args
+  const { scope, sessionId, inputLockReason, held, send } = args
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
   const offline = inputLockReason === 'disconnected'
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
@@ -74,7 +78,10 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   const dispatch = useCallback(
     async (target: string, queued: MobileNativeChatOfflineSend): Promise<boolean> => {
-      if (!beginMobileNativeChatOfflineSend(target, queued.id)) {
+      if (
+        (queued.sessionId && queued.sessionId !== sessionId) ||
+        !beginMobileNativeChatOfflineSend(target, queued.id)
+      ) {
         return false
       }
       drainingRef.current = true
@@ -98,21 +105,25 @@ export function useMobileNativeChatOfflineQueue(args: {
         })
       } finally {
         // A hand-back during the send (a lost command reply) already returned it paused; keep it.
-        settleMobileNativeChatOfflineSend(target, queued.id, sent && !handedBack)
+        if (!queued.sessionId || !readMobileNativeChatInFlightSend(queued.id)) {
+          settleMobileNativeChatOfflineSend(target, queued.id, sent && !handedBack)
+        }
         drainingRef.current = false
         setDraining(false)
       }
       return sent
     },
-    []
+    [sessionId]
   )
 
-  const head = sends[0]
+  const head = sends.find((send) => !send.sessionId || send.sessionId === sessionId)
+  const readyHead =
+    head && !head.paused && canBeginMobileNativeChatOfflineSend(sends, head) ? head : undefined
   useEffect(() => {
-    if (ready && scope && !draining && head && !head.paused && !head.sending) {
-      void dispatch(scope, head)
+    if (ready && scope && !draining && readyHead) {
+      void dispatch(scope, readyHead)
     }
-  }, [dispatch, draining, head, ready, scope])
+  }, [dispatch, draining, readyHead, ready, scope])
 
   const queueSend = useCallback<Send>(
     async (text, intent) => {
@@ -127,9 +138,12 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
       const own = intent?.queued
+      const replySessionId =
+        own?.sessionId ?? (intent?.originalReplyDraft !== undefined ? sessionId : null)
       const { images, files } = own ?? readMobileNativeChatDraftInputs(scope)
       queueMobileNativeChatOfflineSend(scope, {
         text,
+        ...(replySessionId ? { sessionId: replySessionId } : {}),
         ...(intent?.alternate ? { alternate: true } : {}),
         ...(intent?.goal ? { goal: true } : {}),
         images: [...images],
@@ -143,13 +157,14 @@ export function useMobileNativeChatOfflineQueue(args: {
           images: [],
           files: []
         }))
-        setMobileNativeChatDraftText(scope, (current) => (current === text ? '' : current))
+        const draft = intent?.originalReplyDraft ?? text
+        setMobileNativeChatDraftText(scope, (current) => (current === draft ? '' : current))
       }
       // A queued message is a sent one to the user, so the terminal's History offers it too.
       recordTerminalInputHistory(text, 'chat')
       return true
     },
-    [offline, scope, send]
+    [offline, scope, send, sessionId]
   )
 
   const sendNow = useCallback(
@@ -175,15 +190,15 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   const resume = useCallback(async () => {
     if (scope) {
-      resumeMobileNativeChatOfflineSends(scope)
+      resumeMobileNativeChatOfflineSends(scope, sessionId)
     }
     return true
-  }, [scope])
+  }, [scope, sessionId])
 
   const edit = useCallback(
     async (id: string) => {
       const queued = readMobileNativeChatOfflineSends(scope).find((entry) => entry.id === id)
-      if (!scope || !queued) {
+      if (!scope || !queued || queued.sessionId) {
         return false
       }
       removeMobileNativeChatOfflineSends(scope, [id])
@@ -212,6 +227,7 @@ export function useMobileNativeChatOfflineQueue(args: {
   return {
     sends,
     ready,
+    sessionId,
     lockReason,
     composerLock: {
       disabled: lockReason === 'waiting',

@@ -1,3 +1,4 @@
+import type * as z from 'zod'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // A client that lost a send's reply asks here instead of searching the history pages it loaded.
 
@@ -6,6 +7,7 @@ import {
   SendRecordedParams,
   type EarlierOperationsResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import type { SendRecordedResult } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-result'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -32,10 +34,17 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SendRecordedParams,
-    handler: async (params, ctx): Promise<{ recorded: boolean }> => {
+    handler: async (params, ctx): Promise<z.infer<typeof SendRecordedResult>> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      const answer = await host.sendAnswer(params.sessionId, params.clientMessageId)
       return {
-        recorded: sendRecorded(await host.sendAnswer(params.sessionId, params.clientMessageId))
+        recorded: sendRecorded(answer),
+        disposition:
+          answer.kind === 'refused'
+            ? 'rejected'
+            : answer.kind === 'unreadable'
+              ? 'unknown'
+              : answer.kind
       }
     }
   }),
