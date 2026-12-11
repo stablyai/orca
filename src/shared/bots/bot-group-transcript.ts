@@ -24,7 +24,25 @@ export async function readBotGroupTranscript(
   beforeSequence?: number,
   isCurrent = () => true
 ): Promise<BotGroupTranscript> {
-  const result = await read({ beforeSequence, includeReplies: true })
+  let result = await read({ beforeSequence, includeReplies: true })
+  const oldest = current?.messages[0]
+  const newestPageStart = result.messages[0]
+  if (
+    beforeSequence === undefined &&
+    isCurrent() &&
+    current &&
+    oldest &&
+    newestPageStart &&
+    result.group.hostId === current.group.hostId &&
+    result.group.id === current.group.id &&
+    newestPageStart.threadId === oldest.threadId &&
+    sameMembers(current.group, result.group) &&
+    placementRevision(result.group) > placementRevision(current.group) &&
+    oldest.sequence < newestPageStart.sequence &&
+    newestPageStart.sequence <= (current.messages.at(-1)?.sequence ?? 0)
+  ) {
+    result = await refreshEarlierPlacements(read, result, oldest.sequence, isCurrent)
+  }
   const page = beforeSequence === undefined ? result : { ...result, beforeSequence }
   const { messages, replyCursor: throughId } = page
   const first = messages[0]?.sequence
@@ -56,6 +74,33 @@ export async function readBotGroupTranscript(
     range.after = batch.nextReply
   }
   return replies.length ? { ...page, replies } : page
+}
+
+async function refreshEarlierPlacements(
+  read: ReadRoom,
+  latest: BotGroupTranscript,
+  oldestSequence: number,
+  isCurrent: () => boolean
+): Promise<BotGroupTranscript> {
+  let page = latest
+  const pages = [page.messages]
+  while (page.hasEarlier && page.messages[0].sequence > oldestSequence && isCurrent()) {
+    const earlier = await read({ beforeSequence: page.messages[0].sequence, includeReplies: true })
+    if (
+      earlier.messages.length === 0 ||
+      earlier.group.revision !== latest.group.revision ||
+      placementRevision(earlier.group) !== placementRevision(latest.group)
+    ) {
+      return latest
+    }
+    pages.push(earlier.messages.filter(({ sequence }) => sequence >= oldestSequence))
+    page = earlier
+  }
+  return {
+    ...latest,
+    messages: pages.toReversed().flat(),
+    hasEarlier: page.hasEarlier || page.messages[0].sequence < oldestSequence
+  }
 }
 
 export function earlierBotGroupPage(
@@ -121,6 +166,10 @@ function upsert(
   return [...byId.values()].sort((left, right) => left.sequence - right.sequence)
 }
 
+function placementRevision(group: BotGroup): number {
+  return group.placementRevision ?? 0
+}
+
 function sameMembers(left: BotGroup, right: BotGroup): boolean {
   const sessions = new Set(left.members.map((member) => member.sessionId))
   return (
@@ -150,6 +199,7 @@ export function reduceBotGroupTranscript(
     return { ...current, messages: upsert(current.messages, [action.message]) }
   }
   const group = action.kind === 'group' ? action.group : action.page.group
+  const sameGroup = group.id === current.group.id && group.hostId === current.group.hostId
   const accepted = acceptance(current, group)
   if (accepted === 'stale') {
     return current
@@ -157,15 +207,25 @@ export function reduceBotGroupTranscript(
   switch (action.kind) {
     case 'recent': {
       const { page } = action
+      if (
+        sameGroup &&
+        group.placementRevision !== undefined &&
+        placementRevision(group) < placementRevision(current.group)
+      ) {
+        return current
+      }
       // Older pages stay only while they still join the new page and no member left, since leaving rewrites their turns.
       const joins =
         page.messages.length === 0 ||
         current.messages.some((message) => message.id === page.messages[0].id)
-      return accepted === 'same' && joins
+      const placementsChanged =
+        sameGroup && placementRevision(group) !== placementRevision(current.group)
+      return accepted === 'same' && sameGroup && joins
         ? {
             ...current,
             group,
-            messages: upsert(current.messages, page.messages),
+            messages: placementsChanged ? page.messages : upsert(current.messages, page.messages),
+            hasEarlier: placementsChanged ? page.hasEarlier : current.hasEarlier,
             replies: mergeReplies(current, page),
             replyCursor: page.replyCursor
           }
@@ -173,9 +233,9 @@ export function reduceBotGroupTranscript(
     }
     case 'earlier':
       return accepted === 'same' &&
+        placementRevision(group) >= placementRevision(current.group) &&
         action.page.beforeSequence === current.messages[0]?.sequence &&
-        group.id === current.group.id &&
-        group.hostId === current.group.hostId
+        sameGroup
         ? {
             ...current,
             hasEarlier: action.page.hasEarlier,
@@ -185,6 +245,16 @@ export function reduceBotGroupTranscript(
         : current
     case 'group':
       // A member change waits for the next read, which brings the rows that change rewrote.
-      return accepted === 'same' ? { ...current, group } : current
+      return accepted === 'same'
+        ? {
+            ...current,
+            group: {
+              ...group,
+              placementRevision: sameGroup
+                ? current.group.placementRevision
+                : group.placementRevision
+            }
+          }
+        : current
   }
 }
