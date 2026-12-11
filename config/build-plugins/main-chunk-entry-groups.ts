@@ -105,7 +105,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
-    pattern: /\/src\/(?:main|shared)\/(?:plugins|skills)\//
+    pattern: /\/src\/(?:main|shared)\/(?:plugins|skills|startup\/plugin-startup)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
