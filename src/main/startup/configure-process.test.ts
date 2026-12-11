@@ -65,4 +65,27 @@ describe('patchPackagedProcessPath Windows package-manager bins', () => {
       expect(segments.indexOf(fallback)).toBeGreaterThan(segments.indexOf(system))
     }
   })
+
+  it('keeps the .local/bin seed and runtime shims ahead of the appended npm bins', async () => {
+    const { app } = await import('electron')
+    const { patchPackagedProcessPath } = await import('./configure-process')
+    const home = homedir()
+    const localBin = join(home, '.local', 'bin')
+    const npm = join(home, 'AppData', 'Roaming', 'npm')
+    const volta = join(home, '.volta', 'bin')
+    const system = 'C:\\Windows\\System32'
+
+    setPlatform('win32')
+    Object.defineProperty(app, 'isPackaged', { configurable: true, value: true })
+    delete process.env.Path
+    process.env.PATH = system
+
+    patchPackagedProcessPath()
+
+    const segments = (process.env.PATH ?? '').split(';')
+    expect(segments.indexOf(volta)).toBeGreaterThan(-1)
+    expect(segments.indexOf(volta)).toBeLessThan(segments.indexOf(localBin))
+    expect(segments.indexOf(localBin)).toBeLessThan(segments.indexOf(system))
+    expect(segments.indexOf(npm)).toBeGreaterThan(segments.indexOf(system))
+  })
 })
