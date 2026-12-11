@@ -38,12 +38,14 @@ export function resolveManifestOpen(
   const sameBuild = session.cached?.buildId === manifest.buildId
   const deleteCache = sameBuild && session.redownloadBuildId === manifest.buildId
   if (sameBuild && !deleteCache && session.cached !== null) {
-    return openCachedGeneration(session, session.cached, {
+    const opened = openCachedGeneration(session, session.cached, {
       ...view,
       ...CLEAR_RETRY_FLAGS,
       verdicted: true,
       sameBuildReopened: session.retryingSameBuildId === manifest.buildId
     })
+    // The host confirms the cached build is current, so earlier failed updates are stale.
+    return { ...opened, effects: [...opened.effects, { kind: 'forget-update-failures' }] }
   }
   return step(
     session,

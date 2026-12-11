@@ -364,6 +364,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "记忆已在此聊天之外编辑",
+      "soul": "已应用更新后的灵魂"
+    },
+    "tidyUp": {
+      "tidiedMemory": "已整理记忆",
+      "changes_one": "{{count}} 项更改",
+      "changes_other": "{{count}} 项更改"
+    },
     "ask": {
       "send": "发送",
       "notNow": "暂不",
@@ -1047,13 +1056,13 @@
         "takesOverOne": "将接管 1 个工作区",
         "takesOverMany": "将接管 {{count}} 个工作区",
         "created": "已创建",
-        "createdAskedOne": "已创建 · 已安排接管 1 个工作区",
-        "createdAskedMany": "已创建 · 已安排接管 {{count}} 个工作区",
+        "createdAskedOne": "已创建 · 已请求接管 1 个工作区",
+        "createdAskedMany": "已创建 · 已请求接管 {{count}} 个工作区",
         "createdTookOverSome": "已创建 · 已接管 {{count}} 个工作区中的 {{taken}} 个",
         "createdTookOverOne": "已创建 · 已接管 1 个工作区",
         "createdTookOverMany": "已创建 · 已接管 {{count}} 个工作区",
-        "askedOne": "已安排接管 1 个工作区",
-        "askedMany": "已安排接管 {{count}} 个工作区",
+        "askedOne": "已请求接管 1 个工作区",
+        "askedMany": "已请求接管 {{count}} 个工作区",
         "tookOverSome": "已接管 {{count}} 个工作区中的 {{taken}} 个",
         "tookOverOne": "已接管 1 个工作区",
         "tookOverMany": "已接管 {{count}} 个工作区",
@@ -1391,6 +1400,10 @@
       "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
       "allow": "允许",
       "notNow": "暂不"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "整理已关闭：最近 {{count}} 次整理失败。{{error}}",
+      "turnedOff_other": "整理已关闭：最近 {{count}} 次整理失败。{{error}}"
     }
   },
   "common": {
@@ -1635,7 +1648,8 @@
       "pairingTemporarilyUnavailable": "配对暂时不可用",
       "unlockHint": "解锁手机后，轻点重试",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 个活跃",
-      "tapToPairAgain": "轻点重新配对"
+      "tapToPairAgain": "轻点重新配对",
+      "serverTooLarge": "{{name}}：工作区过多，无法列出"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "正在检查主机兼容性"
@@ -2667,6 +2681,7 @@
       "download": "下载",
       "failedGeneric": "更新在完成前停止了",
       "failedManual": "这台电脑需要手动更新",
+      "failedServerPolicy": "此服务器的管理员策略不允许此次更新。",
       "failedGone": "这台电脑已不再提供此更新",
       "failedDownload": "下载已中断",
       "failedTimeout": "电脑不再响应有关此更新的请求",
@@ -3240,8 +3255,7 @@
       "refreshOrCreate": "刷新以重新检查，或为此分支创建新的 PR"
     },
     "prViewPanel": {
-      "branchUnavailable": "当前分支不可用",
-      "githubRemoteRequired": "此标签页需要 GitHub 远程仓库才能显示拉取请求详情。对于其他受支持的平台，请在“更改”中创建审查，然后在浏览器中打开"
+      "branchUnavailable": "当前分支不可用"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "加载人员失败",
@@ -3427,6 +3441,8 @@
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
+      "antigravityApiKeyUnreadable": "无法在此计算机上读取为 Antigravity 保存的 Gemini API 密钥。请在设置 → 账户 → Antigravity 中重新保存。",
+      "antigravityApiKeyMissing": "尚未为 Antigravity 保存 Gemini API 密钥，也未设置 GEMINI_API_KEY。请在设置 → 账户 → Antigravity 中添加密钥。",
       "agentCommandNotSignedIn": "请在运行此聊天的电脑上使用 `{{loginCommand}}` 登录 {{agent}}",
       "agentNotSignedIn": "请登录 {{agent}}",
       "agentStarting": "智能体仍在启动",
@@ -5664,6 +5680,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "你的电脑",
+      "distroHost": "WSL 发行版 {{distro}}",
+      "stopped": "发行版已停止，无法使用 {{host}} 上的项目。请在 {{computer}} 上打开 Orca 并启动该发行版。",
+      "updateNeeded": "Orca 服务器需要更新，无法使用 {{host}} 上的项目。请在 {{computer}} 上打开 Orca 并更新服务器。",
+      "notConnected": "{{computer}} 尚未连接到主机，无法使用 {{host}} 上的项目。请在 {{computer}} 上打开 Orca 并连接。"
+    },
     "agentRowDisplay": {
       "blocked": "已阻塞",
       "days_one": "{{count}} 天",
@@ -5918,6 +5941,7 @@
         "unsupported": "所选自动化主机不支持此项目"
       },
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "botsOff": "设置中已关闭机器人，因此 Orca 跳过了这次运行",
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
@@ -6573,9 +6597,9 @@
       "unreviewed-work": {
         "name": "未评审的智能体工作",
         "line": "每天列出还没人看过的已完成智能体工作",
-        "firstChat": "列出智能体已完成、但其更改你尚未评审或尚未变成 PR 的工作区。智能体等待你时 Orca 已经会通知你；这里关注的是已完成的工作",
+        "firstChat": "列出智能体已完成、但其更改你既没有评审、也没有变成 PR 的工作区。智能体等待你时 Orca 已经会通知你；这里关注的是已完成的工作",
         "watches": "你的 Orca 工作区",
-        "does": "列出智能体已完成、但其更改无人评审或尚未开 PR 的工作区",
+        "does": "列出智能体已完成、但其更改既无人评审、也无人开 PR 的工作区",
         "reports": "在这里，工作日上午 9 点",
         "example1": "mobile-pairing 昨天完成，差异有 340 行，还没有 PR",
         "example2": "本周另有 2 个已完成",
@@ -7190,7 +7214,8 @@
         "skipped": "已跳过",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张照片。请移除一些后重试",
         "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请移除一些后重试",
-        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试"
+        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试",
+        "sending": "正在发送…"
       },
       "write": {
         "unknown": "发送时连接中断，内容可能已经送达。重新连接后请先查看“活动”，再决定是否重新发送",
@@ -7361,7 +7386,7 @@
         "security-checklist": "在更改中要检查的密钥、注入、鉴权检查和不安全的默认值",
         "issue-triage": "添加标签、查找重复项，并在一条评论中索取缺失的复现细节",
         "feedback-themes": "将反馈按主题归类，附上数量和简短引述；关联已有议题",
-        "status-brief": "变化、受阻、待决策：十行以内的简报",
+        "status-brief": "变化、受阻、待决策：不到十行的简报",
         "spec-format": "一页规格说明：问题、决策、范围、待定问题",
         "incident-timeline": "维护带时间戳的时间线，然后起草不追责的事后报告",
         "workspace-hygiene": "工作区何时算已完成或已废弃，以及移除前要检查什么"
@@ -7695,7 +7720,7 @@
       "hide": "隐藏",
       "nameTaken": "名为 {{name}} 的工具已存在。请换一个名称",
       "useName": "使用 {{name}}",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signedInTo": "已登录 {{app}}",
       "back": "返回工具",
       "problem": "问题",
@@ -8891,7 +8916,29 @@
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
     "headerMissing": "填写 {{header}} 后才能添加此服务器",
-    "servers": "服务器"
+    "servers": "服务器",
+    "headerTokenPlaceholder": "粘贴令牌（自动添加 {{prefix}}）",
+    "headerPrefixHint": "粘贴你的令牌（会自动添加 {{prefix}}）",
+    "envVar": "环境变量",
+    "envName": "名称",
+    "envValue": "值",
+    "commandFailed": "找不到命令",
+    "cantReach": "无法连接到 {{host}}",
+    "credentials": "凭据",
+    "unreadableCommand": "无法读取已保存的环境变量值。请在下方重新输入。",
+    "reenterHeadersNote": "保存后会替换此服务器所有已保存的请求头。保存前请输入它所需的每个请求头。",
+    "reenterEnv": "重新输入环境变量值",
+    "turnAllOff": "全部关闭",
+    "connecting": "正在连接到 {{host}}…",
+    "addedMany": "已添加 {{count}} 个服务器",
+    "workspacesAddedLater": "之后添加的工作区",
+    "appliesBusy_other": "对新会话生效 · {{count}} 个忙碌会话",
+    "appliesWithBusy": "对新会话生效 · {{count}} 个忙碌中",
+    "restartSkippedOnly_other": "无法重启 {{count}} 个会话（忙碌中或已关闭）",
+    "restartNoneLeft": "没有需要重启的会话",
+    "restartedWithSkipped_other": "已重启 {{count}} 个会话 · 已跳过 {{skipped}} 个",
+    "restarted_other": "已重启 {{count}} 个会话",
+    "workspacesCount_other": "{{count}} 个工作区"
   },
   "chats": {
     "delete": {

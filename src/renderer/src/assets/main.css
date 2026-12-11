@@ -62,6 +62,7 @@
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
+  --color-chat-sender: var(--chat-sender);
   --color-chat-hint: var(--chat-hint);
   --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
@@ -108,6 +109,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-quiet-banner-surface: var(--quiet-banner-surface);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -117,9 +119,12 @@
   --color-ring: var(--ring);
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
+  --color-panel-surface: var(--panel-surface);
   --color-dialog-surface: var(--dialog-surface);
   --color-floating-border: var(--floating-border, var(--floating-border-default));
   --color-menu-border: var(--floating-border, var(--menu-border-default));
+  /* Why not --floating-border: a theme may set it near 5%, which loses this opaque panel's edge on a same-color sidebar. */
+  --color-panel-border: var(--panel-border-default);
   --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
@@ -362,8 +367,11 @@
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
   --floating-surface: rgba(255, 255, 255, 0.82);
   --dialog-surface: color-mix(in srgb, var(--background) 96%, transparent);
+  /* Opaque rich-content popovers (Popover tone="panel"); an app theme replaces it with its --popover. */
+  --panel-surface: #fff;
   /* Built-in floating outlines and menu separators; app themes override via --floating-border / --menu-separator. */
   --floating-border-default: rgb(0 0 0 / 0.14);
+  --panel-border-default: rgb(0 0 0 / 0.22);
   --menu-border-default: rgb(0 0 0 / 0.07);
   --menu-separator-default: rgb(0 0 0 / 0.07);
   --primary: #171717;
@@ -372,6 +380,7 @@
   --secondary-foreground: #171717;
   --muted: #f5f5f5;
   --muted-foreground: #696969;
+  --quiet-banner-surface: color-mix(in srgb, var(--muted) 70%, transparent);
   --accent: #f5f5f5;
   --accent-foreground: #171717;
   --border: #e5e5e5;
@@ -552,7 +561,9 @@
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
   --dialog-surface: rgba(23, 23, 23, 0.96);
+  --panel-surface: rgb(31 31 35);
   --floating-border-default: rgb(255 255 255 / 0.14);
+  --panel-border-default: rgb(255 255 255 / 0.22);
   --menu-border-default: rgb(255 255 255 / 0.09);
   --menu-separator-default: rgb(255 255 255 / 0.1);
   --primary: #e5e5e5;
@@ -561,6 +572,7 @@
   --secondary-foreground: #f0f0f0;
   --muted: #262626;
   --muted-foreground: #acacac;
+  --quiet-banner-surface: color-mix(in srgb, var(--muted) 36%, var(--background));
   --accent: #404040;
   --accent-foreground: #f0f0f0;
   --border: rgb(255 255 255 / 0.07);
@@ -1137,6 +1149,12 @@ body[data-modal-overlay-open]
   --chat-foreground-strong: color-mix(
     in srgb,
     var(--chat-source-foreground) var(--chat-strong-mix),
+    var(--chat-canvas)
+  );
+  /* Agent-row sender names, a step under message text (82% at default contrast). */
+  --chat-sender: color-mix(
+    in srgb,
+    var(--chat-source-foreground) calc(var(--chat-foreground-mix) - 6%),
     var(--chat-canvas)
   );
   --chat-foreground-faint: var(
@@ -2469,6 +2487,33 @@ html.native-shell .app-layout {
   opacity: 0;
 }
 
+/* Keyboard focus on a resize handle (role=separator) shows a 2px line on the seam, sidebar edges included. Muted
+   foreground, not --ring: it keeps 3:1 against the surface in both themes (about 5.5:1 light, 8.5:1 dark). */
+.panel-drag-handle:focus-visible,
+.tab-group-split-resize-handle:focus-visible {
+  outline: none;
+}
+
+.panel-drag-handle:is(.is-vertical, .is-horizontal, .is-edge-left):focus-visible
+  > .panel-drag-handle-band::before {
+  background-color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* A plain split handle already shows a line at rest; focus outlines the handle instead. */
+.tab-group-split-resize-handle:not(.is-gutter):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
+
+/* Forced colors drop the themed line; keep a system focus outline. */
+@media (forced-colors: active) {
+  .panel-drag-handle:focus-visible,
+  .tab-group-split-resize-handle:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {
@@ -2945,18 +2990,19 @@ html.native-shell .app-layout {
   color: var(--accent-foreground);
 }
 
-/* Why: the split-pane landing card and the agent picker's pane are flat surfaces, so their highlight
-   is a plain fill on --popover with no ring; these out-rank the palette rules above in both themes. */
+/* Why: the split-pane landing card and the agent picker's pane are flat surfaces (some inside
+   bg-muted/55 cards), so their highlight is a translucent foreground fill with no ring; these
+   out-rank the palette rules above in both themes and stay visible over tinted surfaces. */
 .split-pane-landing [data-slot='command-item'].jump-palette-item[data-selected='true'],
 [data-agent-launch-setup] [data-slot='command-item'].jump-palette-item[data-selected='true'] {
-  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 12%, var(--popover));
+  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 12%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
 }
 
 .dark .split-pane-landing [data-slot='command-item'].jump-palette-item[data-selected='true'],
 .dark [data-agent-launch-setup] [data-slot='command-item'].jump-palette-item[data-selected='true'] {
-  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 8%, var(--popover));
+  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 14%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
 }
@@ -3547,6 +3593,119 @@ html.native-shell .app-layout {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* Working badge dots step at 6 steps/s (every 2nd ring frame) on the shared clock so they add zero extra window redraws. */
+@keyframes agent-working-pulse {
+  0%,
+  2%,
+  4%,
+  6%,
+  8%,
+  10%,
+  12%,
+  14%,
+  16%,
+  18%,
+  20%,
+  22%,
+  24%,
+  26%,
+  28%,
+  30%,
+  32%,
+  34%,
+  36%,
+  38%,
+  40%,
+  42%,
+  44%,
+  46%,
+  48%,
+  50%,
+  52%,
+  54%,
+  56%,
+  58%,
+  60%,
+  62%,
+  64%,
+  66%,
+  68%,
+  70%,
+  72%,
+  74%,
+  76%,
+  78%,
+  80%,
+  82%,
+  84%,
+  86%,
+  88%,
+  90%,
+  92%,
+  94%,
+  96%,
+  98%,
+  100% {
+    opacity: 1;
+  }
+  1%,
+  3%,
+  5%,
+  7%,
+  9%,
+  11%,
+  13%,
+  15%,
+  17%,
+  19%,
+  21%,
+  23%,
+  25%,
+  27%,
+  29%,
+  31%,
+  33%,
+  35%,
+  37%,
+  39%,
+  41%,
+  43%,
+  45%,
+  47%,
+  49%,
+  51%,
+  53%,
+  55%,
+  57%,
+  59%,
+  61%,
+  63%,
+  65%,
+  67%,
+  69%,
+  71%,
+  73%,
+  75%,
+  77%,
+  79%,
+  81%,
+  83%,
+  85%,
+  87%,
+  89%,
+  91%,
+  93%,
+  95%,
+  97%,
+  99% {
+    opacity: 0.5;
+  }
+}
+
+.agent-working-pulse {
+  animation: agent-working-pulse 100s steps(6, end) infinite;
+}
+
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
 [data-animation-offscreen] * {
@@ -3554,6 +3713,7 @@ html.native-shell .app-layout {
 }
 
 .agent-working-spinner[data-animation-offscreen],
+.agent-working-pulse[data-animation-offscreen],
 .loading-spinner[data-animation-offscreen],
 [data-animation-offscreen] .stale-review-shimmer {
   animation: none;
@@ -3591,6 +3751,7 @@ html.native-shell .app-layout {
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner,
+  .agent-working-pulse,
   .loading-spinner,
   .animate-spin,
   .animate-pulse,

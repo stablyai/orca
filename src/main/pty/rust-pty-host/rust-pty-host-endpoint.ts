@@ -16,14 +16,6 @@ export type RustPtyHostEndpoint = {
   pidPath: string
 }
 
-export type RustPtyHostLaunchSpec = {
-  program: string
-  args: string[]
-  env?: NodeJS.ProcessEnv
-}
-
-export type RustPtyHostLaunchWrapper = (program: string, args: string[]) => RustPtyHostLaunchSpec
-
 export type DetachedRustPtySessionSummary = {
   ptyId: number
   pid: number
@@ -34,6 +26,7 @@ export type DetachedRustPtySessionSummary = {
   fgPgid: number
   hasJob: boolean
   usesSystemConpty: boolean
+  meta?: string
 }
 
 export type DetachedRustPtyExitedSummary = {
@@ -136,14 +129,31 @@ async function probeEndpointReachable(socketPath: string): Promise<boolean> {
   }
 }
 
-async function spawnAndAwaitDetachedRustPtyHost(
+export async function ensureDetachedRustPtyHostServer(
   endpoint: RustPtyHostEndpoint,
-  spec: RustPtyHostLaunchSpec
-): Promise<void> {
+  binaryPath: string,
+  options?: { idleTimeoutMs?: number }
+): Promise<string> {
+  if (process.platform !== 'win32') {
+    await mkdir(dirname(endpoint.socketPath), { recursive: true, mode: 0o700 })
+  }
+  const token = await ensureTokenFile(endpoint.tokenPath)
+  if (await probeEndpointReachable(endpoint.socketPath)) {
+    return token
+  }
+
+  const args = [
+    '--listen',
+    endpoint.socketPath,
+    '--token-file',
+    endpoint.tokenPath,
+    '--pid-file',
+    endpoint.pidPath,
+    ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
+  ]
   const child = spawnProcess({
-    program: spec.program,
-    args: spec.args,
-    ...(spec.env ? { env: spec.env } : {}),
+    program: binaryPath,
+    args,
     detached: true,
     stdio: 'ignore'
   })
@@ -163,7 +173,7 @@ async function spawnAndAwaitDetachedRustPtyHost(
       throw spawnError
     }
     if (await probeEndpointReachable(endpoint.socketPath)) {
-      return
+      return token
     }
     // Exit code 2 means another host won the race and already bound the endpoint.
     if (exitedCode !== null && exitedCode !== 2) {
@@ -172,46 +182,6 @@ async function spawnAndAwaitDetachedRustPtyHost(
     await new Promise((resolve) => setTimeout(resolve, HOST_READY_POLL_MS))
   }
   throw new Error(`Timed out waiting for detached orca-terminal-host at ${endpoint.socketPath}`)
-}
-
-export async function ensureDetachedRustPtyHostServer(
-  endpoint: RustPtyHostEndpoint,
-  binaryPath: string,
-  options?: { idleTimeoutMs?: number; wrapLaunch?: RustPtyHostLaunchWrapper }
-): Promise<string> {
-  if (process.platform !== 'win32') {
-    await mkdir(dirname(endpoint.socketPath), { recursive: true, mode: 0o700 })
-  }
-  const token = await ensureTokenFile(endpoint.tokenPath)
-  if (await probeEndpointReachable(endpoint.socketPath)) {
-    return token
-  }
-
-  const args = [
-    '--listen',
-    endpoint.socketPath,
-    '--token-file',
-    endpoint.tokenPath,
-    '--pid-file',
-    endpoint.pidPath,
-    ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
-  ]
-  if (options?.wrapLaunch) {
-    try {
-      await spawnAndAwaitDetachedRustPtyHost(endpoint, options.wrapLaunch(binaryPath, args))
-      return token
-    } catch (error) {
-      if (await probeEndpointReachable(endpoint.socketPath)) {
-        return token
-      }
-      console.warn(
-        '[rust-pty-host] Scoped detached host launch failed; retrying plain:',
-        error instanceof Error ? error.message : String(error)
-      )
-    }
-  }
-  await spawnAndAwaitDetachedRustPtyHost(endpoint, { program: binaryPath, args })
-  return token
 }
 
 export async function connectDetachedRustPtySocket(
@@ -250,7 +220,8 @@ export function parseDetachedHelloResult(raw: unknown): DetachedRustPtyHelloResu
           isAlive: item.isAlive === true,
           fgPgid: typeof item.fgPgid === 'number' ? item.fgPgid : 0,
           hasJob: item.hasJob === true,
-          usesSystemConpty: item.usesSystemConpty === true
+          usesSystemConpty: item.usesSystemConpty === true,
+          ...(typeof item.meta === 'string' ? { meta: item.meta } : {})
         })
       }
     }

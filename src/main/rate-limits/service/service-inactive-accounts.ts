@@ -6,6 +6,7 @@ import {
   type InactiveCodexHome,
   type SwitchAccountCheckResult
 } from './service-types'
+import { startInactiveAntigravityFetch } from './service-inactive-antigravity'
 import { runSwitchAccountCheck } from './service-switch-account-check'
 import { runInactiveClaudeAccountsCoordinator } from './service-inactive-claude-fetch'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
@@ -45,6 +46,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         fetching: this.inactiveClaudeFetching,
         mergeFetch: (fresh, before, current, startedAt) =>
           this.mergeInactiveClaudeFetch(fresh, before, current, startedAt),
+        recordReading: (limits, accountId) => this.recordUsageReading(limits, accountId),
         pushToRenderer: () => this.pushToRenderer(),
         getActivePass: () => this.inactiveClaudeActivePass,
         setActivePass: (pass) => {
@@ -133,6 +135,17 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
+  fetchInactiveAntigravityAccountsOnOpen(force = false): Promise<void> {
+    return startInactiveAntigravityFetch(
+      this.buildInactiveAntigravityHost(
+        () => this.isProviderUsageEnabled('antigravity'),
+        (s) => this.providerUsageFetchSignal('antigravity', s),
+        (a, k) => this.publishReconciledAccounts(a, k)
+      ),
+      force
+    )
+  }
+
   private async fetchCodexForHome(
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
@@ -173,6 +186,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       const cached = this.inactiveCodexCache.get(account.id) ?? null
       const applied = this.applyStalePolicy(fresh, cached)
       this.inactiveCodexCache.set(account.id, applied)
+      this.recordUsageReading(applied, account.id)
     } catch {
       // Isolate per-account failures so sibling previews continue.
     } finally {
@@ -258,18 +272,16 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         applyClaudeReading: (id, fresh, before, startedAt) => {
           if (this.isCurrentInactiveClaudeAccount(id)) {
             const cur = this.inactiveClaudeCache.get(id) ?? null
-            this.inactiveClaudeCache.set(
-              id,
-              this.mergeInactiveClaudeFetch(fresh, before, cur, startedAt)
-            )
+            const applied = this.mergeInactiveClaudeFetch(fresh, before, cur, startedAt)
+            this.inactiveClaudeCache.set(id, applied)
+            this.recordUsageReading(applied, id)
           }
         },
         applyCodexReading: (id, fresh) => {
           if (this.isCurrentInactiveCodexAccount(id)) {
-            this.inactiveCodexCache.set(
-              id,
-              this.applyStalePolicy(fresh, this.inactiveCodexCache.get(id) ?? null)
-            )
+            const applied = this.applyStalePolicy(fresh, this.inactiveCodexCache.get(id) ?? null)
+            this.inactiveCodexCache.set(id, applied)
+            this.recordUsageReading(applied, id)
           }
         },
         fetchCodexForHome: (account, home, signal) => this.fetchCodexForHome(account, home, signal)

@@ -15,6 +15,7 @@ import {
   type PluginHostCallScope
 } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginLinkClick } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginPanelBridgeServices } from '../workers/host-api/plugin-host-panel-method-bindings'
 import type { PluginPanelBridge } from '../panels/plugin-panel-bridge'
 import { pluginStatusBarRevision } from '../status-bar/plugin-status-bar-state'
@@ -64,6 +65,7 @@ function loadPluginHostCallRuntime(): Promise<PluginHostCallRuntime> {
 export type PluginHostCaller = {
   webContentsId?: number
   panel?: PluginPanelCaller
+  click?: PluginLinkClick
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
 }
@@ -83,6 +85,7 @@ export function createPluginHostCallScope(
   const manifestRevision = JSON.stringify(admitted.manifest)
   return {
     callerWebContentsId: caller?.webContentsId,
+    click: caller?.click,
     signal: caller?.signal,
     log,
     panel: caller?.panel,

@@ -9,24 +9,28 @@ import { isRustPtyHostEnabled, resolveRustPtyHostBinaryCandidates } from './rust
 import {
   ensureDetachedRustPtyHostServer,
   resolveDetachedRustPtyHostEndpoint,
-  type RustPtyHostEndpoint,
-  type RustPtyHostLaunchWrapper
+  type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
+import {
+  getLastRustPtyHostLaunchStatus,
+  isRustPtyHostStartupTimeoutError,
+  recordRustPtyHostLaunchStatus,
+  resetRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchReason,
+  type RustPtyHostLaunchStatus
+} from './rust-pty-launch-status'
+
+export {
+  getLastRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchReason,
+  type RustPtyHostLaunchStatus
+}
 
 export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
-  preparedRustHost?: RustPtyHostClient | null
-}
-export type DetachedRustPtyHostOptions = {
-  wrapLaunch?: RustPtyHostLaunchWrapper
-  onControllerChange?: (c: {
-    hostPid: number | null
-    commitOwner?: boolean
-    cleanRelease?: boolean
-  }) => unknown
-  commitHostOwnership?: () => Promise<void>
-  isOwnedByAnotherDaemon?: () => Promise<boolean>
 }
 
 const FAILED_BINARY_CACHE_MS = 60_000
@@ -34,49 +38,17 @@ const FAILED_BINARY_CACHE_MS = 60_000
 let sharedClient: RustPtyHostClient | null = null
 let sharedClientInit: Promise<RustPtyHostClient | null> | null = null
 let detachedRuntimeDir: string | null = null
-let detachedHostOptions: DetachedRustPtyHostOptions = {}
-let reportedHostPid: number | null = null
 let shutdownEpoch = 0
 let failedBinaryUntil = 0
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
-function notifyHostControllerChange(
-  hostPid: number | null,
-  options?: { commitOwner?: boolean; cleanRelease?: boolean }
-) {
-  if (reportedHostPid === hostPid && !options?.commitOwner && !options?.cleanRelease) {
-    return
-  }
-  reportedHostPid = hostPid
-  return detachedHostOptions.onControllerChange?.({ hostPid, ...options })
-}
-
-const closeUnusedClient = (c: RustPtyHostClient | null) =>
-  (c?.isDetachedHost ? c.detach() : c?.shutdown({ skipRpc: true }))?.catch(() => {})
-
-function clearSharedClient(target: RustPtyHostClient | null): void {
-  if (sharedClient === target) {
-    sharedClient = null
-    void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
-  }
-}
-
-export function configureDetachedRustPtyHost(
-  runtimeDir: string | null,
-  options?: DetachedRustPtyHostOptions
-): void {
+export function configureDetachedRustPtyHost(runtimeDir: string | null): void {
   detachedRuntimeDir = runtimeDir
-  detachedHostOptions = options ?? {}
 }
 
-export const commitDetachedRustPtyHostOwnership = async (): Promise<void> =>
-  detachedHostOptions.commitHostOwnership?.()
-export const isDetachedRustPtyHostOwnedByAnotherDaemon = async (): Promise<boolean> =>
-  (await detachedHostOptions.isOwnedByAnotherDaemon?.()) ?? false
-export const getActiveRustPtyHostClient = (): RustPtyHostClient | null =>
-  sharedClient && !sharedClient.isClosed ? sharedClient : null
-export const hasActiveRustPtyHostClient = (): boolean =>
-  sharedClient !== null && !sharedClient.isClosed
+export function getActiveRustPtyHostClient(): RustPtyHostClient | null {
+  return sharedClient && !sharedClient.isClosed ? sharedClient : null
+}
 
 async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
   if (!usesNodePtySpawnHelper(process.platform)) {
@@ -102,8 +74,13 @@ async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
   await ensureSpawnHelperPromise
 }
 
+export function hasActiveRustPtyHostClient(): boolean {
+  return sharedClient !== null && !sharedClient.isClosed
+}
+
 export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | null> {
   if (!isRustPtyHostEnabled()) {
+    recordRustPtyHostLaunchStatus('fallback_node', 'disabled_env')
     return null
   }
   if (sharedClient && !sharedClient.isClosed) {
@@ -113,11 +90,19 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
     return sharedClientInit
   }
   if (Date.now() < failedBinaryUntil) {
+    recordRustPtyHostLaunchStatus('fallback_node', 'disabled_after_failure')
     return null
   }
   const epoch = shutdownEpoch
   sharedClientInit = (async () => {
     const candidates = await resolveRustPtyHostBinaryCandidates()
+    if (candidates.length === 0) {
+      if (epoch === shutdownEpoch) {
+        recordRustPtyHostLaunchStatus('fallback_node', 'binary_missing')
+      }
+      return null
+    }
+    let sawTimeout = false
     for (const binaryPath of candidates) {
       if (epoch !== shutdownEpoch) {
         return null
@@ -126,15 +111,17 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
       try {
         if (detachedRuntimeDir) {
           const endpoint = resolveDetachedRustPtyHostEndpoint(detachedRuntimeDir)
-          await ensureDetachedRustPtyHostServer(endpoint, binaryPath, {
-            wrapLaunch: detachedHostOptions.wrapLaunch
-          })
+          await ensureDetachedRustPtyHostServer(endpoint, binaryPath)
           try {
             client = await RustPtyHostClient.connectDetached({
               endpoint,
               binaryPath,
               claimController: false,
-              onClosed: () => clearSharedClient(client)
+              onClosed: () => {
+                if (sharedClient === client) {
+                  sharedClient = null
+                }
+              }
             })
           } catch (error) {
             if (
@@ -144,40 +131,54 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
               throw error
             }
             // Another daemon generation owns the detached host; use a private host so fresh terminals still work.
-            client = new RustPtyHostClient(binaryPath, () => clearSharedClient(client))
+            client = new RustPtyHostClient(binaryPath, () => {
+              if (sharedClient === client) {
+                sharedClient = null
+              }
+            })
           }
         } else {
-          client = new RustPtyHostClient(binaryPath, () => clearSharedClient(client))
+          client = new RustPtyHostClient(binaryPath, () => {
+            if (sharedClient === client) {
+              sharedClient = null
+            }
+          })
         }
         const ok = await client.ping(3_000)
         if (!ok || epoch !== shutdownEpoch) {
+          if (!ok) {
+            sawTimeout = true
+          }
           await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: !ok }))
           if (epoch !== shutdownEpoch) {
             return null
           }
           continue
         }
-        await notifyHostControllerChange(client.isDetachedHost ? client.hostPid : null, {
-          commitOwner: client.isDetachedHost
-        })
-        if (client.isClosed || epoch !== shutdownEpoch) {
-          await closeUnusedClient(client)
-          await notifyHostControllerChange(null)
-          return null
-        }
         failedBinaryUntil = 0
         sharedClient = client
+        recordRustPtyHostLaunchStatus('launched', 'ok', true)
         return client
-      } catch {
-        reportedHostPid = null
-        if (client?.isDetachedHost) {
-          await client.shutdownIfIdle().catch(() => {})
+      } catch (error) {
+        if (isRustPtyHostStartupTimeoutError(error)) {
+          sawTimeout = true
         }
-        await closeUnusedClient(client)
+        if (client) {
+          await (
+            client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: true })
+          ).catch(() => {})
+        }
       }
     }
-    if (candidates.length > 0 && epoch === shutdownEpoch && !isBunStandaloneRuntime()) {
-      failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
+    if (epoch === shutdownEpoch) {
+      if (!isBunStandaloneRuntime()) {
+        failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
+      }
+      recordRustPtyHostLaunchStatus(
+        'fallback_node',
+        sawTimeout ? 'startup_timeout' : 'spawn_error',
+        true
+      )
     }
     return null
   })().finally(() => {
@@ -204,36 +205,28 @@ export async function adoptSharedRustPtyHostClient(
     onClosed: () => {
       if (sharedClient === client) {
         sharedClient = null
-        void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
       }
     }
   })
   sharedClient = client
   failedBinaryUntil = 0
-  await notifyHostControllerChange(client.hostPid)
   return client
-}
-
-async function teardownSharedClient(close: (target: RustPtyHostClient) => Promise<void>) {
-  const pending = sharedClientInit
-  const client = sharedClient
-  sharedClient = null
-  try {
-    if (client) {
-      await close(client)
-    }
-    const started = pending ? await pending.catch(() => null) : null
-    if (started && !started.isClosed) {
-      await close(started)
-    }
-  } finally {
-    await notifyHostControllerChange(null, { cleanRelease: true })
-  }
 }
 
 export async function detachSharedRustPtyHostClient(): Promise<void> {
   shutdownEpoch += 1
-  await teardownSharedClient((t) => (t.isDetachedHost ? t.detach() : t.shutdown()))
+  const pending = sharedClientInit
+  const client = sharedClient
+  sharedClient = null
+  if (client) {
+    await (client.isDetachedHost ? client.detach() : client.shutdown())
+  }
+  if (pending) {
+    const started = await pending.catch(() => null)
+    if (started && !started.isClosed) {
+      await (started.isDetachedHost ? started.detach() : started.shutdown())
+    }
+  }
 }
 
 export async function shutdownSharedRustPtyHostClient(options?: {
@@ -241,15 +234,29 @@ export async function shutdownSharedRustPtyHostClient(options?: {
 }): Promise<void> {
   shutdownEpoch += 1
   failedBinaryUntil = 0
-  await teardownSharedClient(async (target) => {
+  resetRustPtyHostLaunchStatus()
+  const pending = sharedClientInit
+  const client = sharedClient
+  sharedClient = null
+  const closeClient = async (target: RustPtyHostClient): Promise<void> => {
     if (target.isDetachedHost && !options?.forceKill) {
-      if (!(await target.shutdownIfIdle()) && !target.isClosed) {
+      const retired = await target.shutdownIfIdle()
+      if (!retired && !target.isClosed) {
         await target.detach()
       }
       return
     }
     await target.shutdown()
-  })
+  }
+  if (client) {
+    await closeClient(client)
+  }
+  if (pending) {
+    const started = await pending.catch(() => null)
+    if (started && !started.isClosed) {
+      await closeClient(started)
+    }
+  }
 }
 
 async function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -273,13 +280,6 @@ async function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal)
   }
 }
 
-export async function prepareUnifiedPtyHost(
-  signal?: AbortSignal
-): Promise<RustPtyHostClient | null> {
-  signal?.throwIfAborted()
-  return raceWithAbortSignal(getSharedRustPtyHostClient(), signal)
-}
-
 /**
  * Spawns a PTY through the thin Rust `orca-terminal-host` bridge when available,
  * falling back to `node-pty` only when disabled via `ORCA_USE_RUST_PTY_HOST=0` or absent outside standalone Bun.
@@ -290,10 +290,7 @@ export async function spawnUnifiedPty(
   options: UnifiedPtySpawnOptions = {}
 ): Promise<pty.IPty> {
   options.signal?.throwIfAborted()
-  const rustHost =
-    'preparedRustHost' in options
-      ? options.preparedRustHost
-      : await raceWithAbortSignal(getSharedRustPtyHostClient(), options.signal)
+  const rustHost = await raceWithAbortSignal(getSharedRustPtyHostClient(), options.signal)
   options.signal?.throwIfAborted()
   if (rustHost) {
     return rustHost.spawnPty(file, args, options)

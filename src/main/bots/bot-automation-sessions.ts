@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  dispatchRejectedByTransientStartFailure,
+  wireRefusalIsTransientStartFailure
+} from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { AutomationRetryableStartError } from '../automations/launch/automation-launch'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -73,10 +78,17 @@ export function chatThatTookIt(sent: {
 }): BotRunSend {
   const { outcome } = sent
   if (outcome.kind === 'refused') {
+    if (wireRefusalIsTransientStartFailure(outcome.refusal)) {
+      throw new AutomationRetryableStartError(outcome.refusal.message)
+    }
     throw new Error(outcome.refusal.message)
   }
   if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
-    throw new Error(outcome.submission.reason ?? "The bot's Chat did not take the prompt.")
+    const message = outcome.submission.reason ?? "The bot's Chat did not take the prompt."
+    if (dispatchRejectedByTransientStartFailure(outcome.submission)) {
+      throw new AutomationRetryableStartError(message)
+    }
+    throw new Error(message)
   }
   return {
     sessionId: sent.sessionId,

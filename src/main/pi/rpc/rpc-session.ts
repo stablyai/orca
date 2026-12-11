@@ -9,7 +9,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { ReaderPauseHolds } from '../../jsonl-rpc/reader-pause-holds'
 import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
-import { piExitFailure } from './rpc-exit-classification'
+import { piExitFailure, piExitOutcomeLost } from './rpc-exit-classification'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
@@ -108,7 +108,7 @@ export class PiRpcSession {
         ),
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
-      idle: () => this.dialogs.cancelAll(),
+      idle: () => this.dialogs.cancelAll('turnEnded'),
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
@@ -212,7 +212,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
     if (!piSessionKeptForQuit(this)) {
-      this.dialogs.cancelAll()
+      this.dialogs.cancelAll('agentEnded')
     }
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
@@ -296,6 +296,7 @@ export class PiRpcSession {
       ...(this.connection.lastCloseResult?.killDelivered && this.connection.rootVerdict !== 'exited'
         ? { deathEvidenceKind: 'kill-delivered' as const }
         : {}),
+      ...(piExitOutcomeLost(this.connection, error, cause) ? { outcomeLost: true as const } : {}),
       sessionId: this.input.identity.sessionId,
       fence: this.input.fence,
       acquisitionGeneration: this.generation,

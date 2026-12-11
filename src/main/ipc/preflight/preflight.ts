@@ -20,7 +20,7 @@ import { deferRefusedPreflight } from './preflight-wsl-refusal-retry'
 import { agentCommandOverrideDetectionOptions } from '../../preflight/installed-agent-detection'
 
 type AgentDetectionRequest = PreflightRuntimeContext & { enabledOnly?: boolean }
-/** Set by a user act (window focus, a click, opening a picker): it may start its WSL distro. */
+/** Set by a user act meant to start the distro (a click, a refresh); opening a menu is not one. */
 type PreflightWake = { wakeWslDistro?: boolean }
 
 function runPreflightAct<T>(
@@ -61,7 +61,7 @@ export function registerPreflightHandlers(
     }
   )
 
-  // Mount-time detection must not start a stopped distro; opening an agent picker wakes it.
+  // Background and picker detection must not start a stopped distro (E9); only an explicit refresh wakes it.
   ipc.handle(
     'preflight:detectAgents',
     async (_event, args?: AgentDetectionRequest & PreflightWake) =>
