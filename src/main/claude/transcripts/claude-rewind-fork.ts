@@ -1,6 +1,9 @@
 import { createReadStream } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  isLegacyAgentSessionAccountHome,
+  requireLegacyAgentSessionAccountHome
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandle
@@ -138,14 +141,20 @@ export const claudeForkForRewind: NonNullable<
     return { ok: false, reason: 'invalid-target' }
   }
   const router = getClaudeProfileRouter()
+  const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
+  // Claude launches follow the account selection, so the chat continues where it last ran.
+  const launched = record.launchedAccount?.accountHome
+  const chatHome =
+    launched && isLegacyAgentSessionAccountHome(launched) ? launched.path : recordHome
   const fork = await resolveClaudeRewindFork({
     orcaSessionId: record.sessionId,
     rewindOperationId,
     head,
     prompt: beforeMessage,
-    destinationConfigDir: requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    destinationConfigDir: chatHome,
     claudeConfigDirs: [
-      requireLegacyAgentSessionAccountHome(record.accountHome).path,
+      chatHome,
+      recordHome,
       ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
     ]
   })
