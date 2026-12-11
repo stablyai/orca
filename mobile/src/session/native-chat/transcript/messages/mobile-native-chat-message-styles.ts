@@ -60,7 +60,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   reasoningToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     minHeight: TURN_LINE_HEIGHT
   },
   glyphSlot: {
