@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
@@ -75,10 +76,25 @@ export async function prepareDaemonReplacement(
   let confirmedReplacement = false
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
   let health = await probeHealth()
+  const pidPath = getDaemonPidPath(runtimeDir)
+  // Cold start fast path: when neither socket nor PID file exists on Unix, skip doomed probes and stale-kill checks.
+  if (health === 'unreachable' && process.platform !== 'win32') {
+    const exists = (path: string): Promise<boolean> =>
+      access(path).then(
+        () => true,
+        () => false
+      )
+    const [hasSocket, hasPid] = await Promise.all([exists(socketPath), exists(pidPath)])
+    if (!hasSocket && !hasPid) {
+      releaseAdoptionClient()
+      if (attributedReason) {
+        trackDaemonReplaced(attributedReason, 0)
+      }
+      return null
+    }
+  }
   const pidRecord =
-    health === 'healthy' || health === 'pty-spawn-unhealthy'
-      ? readDaemonPidRecord(getDaemonPidPath(runtimeDir))
-      : null
+    health === 'healthy' || health === 'pty-spawn-unhealthy' ? readDaemonPidRecord(pidPath) : null
   // A daemon whose scope already hit DefaultTasksMax fails the PTY spawn health check; lift its cap and recheck.
   if (pidRecord) {
     health = await recheckHealthAfterTasksMaxRelax(
