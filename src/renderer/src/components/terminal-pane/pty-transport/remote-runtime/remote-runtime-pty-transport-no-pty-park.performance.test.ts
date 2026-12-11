@@ -9,7 +9,7 @@ import {
 } from '../remote/remote-runtime-no-pty-host-fixture'
 import { REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS } from './recovery/remote-runtime-pty-recovery-limits'
 
-// Perf contract (PR #TBD): a pane whose host terminal has no PTY re-attached on every worktree
+// Perf contract (PR #64452): a pane whose host terminal has no PTY re-attached on every worktree
 // republish, holding host PTY-wait slots and starving healthy panes. A parked pane must send the
 // host nothing until the publish carries new evidence; reverting the publish gate fails these.
 
