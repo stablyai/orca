@@ -112,6 +112,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       acquire: (key) => this.terminalMutationLock.acquire(key, 'exclusive', Date.now() + 10_000),
       ensureHost: () => this.ensureStructuredAgentSessionHost(),
       ptys: () => this.ptysById,
+      getPtyLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
       store: () => this.requireStore()
     }),
     accountUserId: () =>

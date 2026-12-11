@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { PtyLivenessVerdict } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -12,7 +13,8 @@ export type BotHomeMoveRelease = {
 export function botHomeMoveQuiescence(deps: {
   acquire: (key: string) => Promise<() => void>
   ensureHost: () => Promise<void>
-  ptys: () => ReadonlyMap<string, { worktreeId: string }>
+  ptys: () => ReadonlyMap<string, { worktreeId: string; incarnationId?: string | null }>
+  getPtyLivenessVerdict: (ptyId: string) => PtyLivenessVerdict | null
   store: () => RuntimeStore
 }) {
   return async (
@@ -66,7 +68,21 @@ export function botHomeMoveQuiescence(deps: {
           'An adopted chat pins its launch folder. Moving this home needs a chat migration first.'
         )
       }
-      if ([...deps.ptys().values()].some((pty) => pty.worktreeId === key)) {
+      if (
+        [...deps.ptys()].some(([ptyId, pty]) => {
+          if (pty.worktreeId !== key) {
+            return false
+          }
+          const verdict = deps.getPtyLivenessVerdict(ptyId)
+          // CLI close retains runtime rows. Only owning-host exit proof for this exact
+          // incarnation clears the gate; disconnection and old receipts cannot do so.
+          return !(
+            verdict?.status === 'exited' &&
+            pty.incarnationId &&
+            verdict.incarnationId === pty.incarnationId
+          )
+        })
+      ) {
         throw new Error('Close this bot home’s terminals before moving it.')
       }
       const store = deps.store()

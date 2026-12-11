@@ -1,3 +1,4 @@
+import type { PtyLivenessVerdict } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { expect, it, vi } from 'vitest'
 import { rebaseAgentSessionRecordBotHome } from '../runtime/agent-session/records/agent-session-record-launch-directory'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -10,10 +11,11 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { Bot } from '../../shared/bot-types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
-const { records, updateRecord, ptys } = vi.hoisted(() => ({
+const { records, updateRecord, ptys, verdicts } = vi.hoisted(() => ({
   records: new Array<AgentSessionRecord>(),
   updateRecord: vi.fn(),
-  ptys: new Map<string, { worktreeId: string }>()
+  ptys: new Map<string, { worktreeId: string; incarnationId?: string }>(),
+  verdicts: new Map<string, PtyLivenessVerdict>()
 }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({
@@ -39,6 +41,7 @@ it('refuses a completed-turn chat whose runtime still owns its lease and identif
     acquire: async () => release,
     ensureHost: async () => {},
     ptys: () => new Map(),
+    getPtyLivenessVerdict: () => null,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The refusal exits before reading the runtime store.
     store: () => ({}) as RuntimeStore
   })
@@ -67,6 +70,7 @@ function moveGuard() {
     acquire: async () => vi.fn<() => void>(),
     ensureHost: async () => {},
     ptys: () => ptys,
+    getPtyLivenessVerdict: (id: string) => verdicts.get(id) ?? null,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Optional open-file accessors suffice for this guard.
     store: () => ({}) as RuntimeStore
   })
@@ -155,4 +159,39 @@ it('refuses an adopted root pin without changing it', async () => {
   expect(updateRecord).not.toHaveBeenCalled()
   expect(records[0]).toEqual(record)
   records.splice(0)
+})
+
+it('allows a retained CLI-closed terminal only after exit proof for its current incarnation', async () => {
+  records.splice(0)
+  ptys.set('terminal', { worktreeId: folderWorkspaceKey('workspace'), incarnationId: 'first' })
+  const guard = moveGuard()
+  try {
+    // A missing verdict, live process, or lost host contact never proves exit.
+    const observations: (PtyLivenessVerdict | null)[] = [
+      null,
+      { status: 'live', ptyIds: ['terminal'] },
+      { status: 'unverifiable', reason: 'host unavailable' }
+    ]
+    for (const verdict of observations) {
+      verdicts.clear()
+      if (verdict) {
+        verdicts.set('terminal', verdict)
+      }
+      await expect(guard(homeBot)).rejects.toThrow('terminals')
+    }
+    verdicts.set('terminal', { status: 'exited', incarnationId: 'first' })
+    const lease = await guard(homeBot)
+    lease.release()
+    // Reusing the PTY id cannot reuse the previous process's exit receipt.
+    ptys.set('terminal', { worktreeId: folderWorkspaceKey('workspace'), incarnationId: 'second' })
+    await expect(guard(homeBot)).rejects.toThrow('terminals')
+    verdicts.set('terminal', { status: 'exited' })
+    await expect(guard(homeBot)).rejects.toThrow('terminals')
+    verdicts.set('terminal', { status: 'exited', incarnationId: 'second' })
+    const reusedLease = await guard(homeBot)
+    reusedLease.release()
+  } finally {
+    ptys.clear()
+    verdicts.clear()
+  }
 })
