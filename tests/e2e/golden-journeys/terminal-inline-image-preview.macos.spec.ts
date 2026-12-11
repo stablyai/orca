@@ -147,6 +147,7 @@ for (const acceleration of ['off', 'on'] as const) {
     await expect(image).toBeVisible()
     const source = await image.getAttribute('src')
     expect(source).toMatch(/^blob:/)
+    expect(await page.evaluate(async (url) => (await fetch(url!)).ok, source)).toBe(true)
     const dimensions = await image.evaluate((img: HTMLImageElement) => ({
       width: img.naturalWidth,
       height: img.naturalHeight
