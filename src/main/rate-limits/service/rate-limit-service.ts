@@ -320,7 +320,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexCache,
           this.inactiveCodexFetching
         ),
-        antigravityAccounts: this.antigravityAccounts
+        antigravityAccounts: this.antigravityAccounts,
+        inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
       }
     }
   }
