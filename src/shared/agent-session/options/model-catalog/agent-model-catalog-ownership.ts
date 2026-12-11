@@ -18,6 +18,12 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+/** OpenCode providers change their advertised models without touching any local config file, so
+ *  its listing expires on a clock. opencode2 is the same CLI under its 2.x alias. */
+export function expiresAgentModelListing(agent: string): boolean {
+  return agent === 'opencode' || agent === 'opencode2'
+}
+
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
   return (
     agent === 'opencode' ||

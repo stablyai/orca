@@ -11,12 +11,17 @@ import { normalizeCookieImportDomain } from '../policy/cookie-domain'
 import { acquireCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import {
   emptyImportWritePhase,
+  isExpiredImportRow,
   planImportWrites,
   writeImportedCookies,
   type ImportWritePhase
 } from '../browser-cookie-import-write'
+import type { ProtectedCookieSlot } from '../browser-cookie-coordinate'
 import { diag } from '../browser-cookie-import-diagnostics'
-import type { ValidatedCookie } from '../sources/browser-cookie-validation'
+import {
+  chromiumRejectsCookiePair,
+  type ValidatedCookie
+} from '../sources/browser-cookie-validation'
 import type { CookieImportTarget, CookieImportOptions } from './cookie-import-contracts'
 
 export async function importValidatedCookies(
@@ -63,19 +68,36 @@ export async function importValidatedCookies(
   // Partition skips are already part of skippedCookies; count them only once.
   const partitionSkipped = plan.skips.length
   let skipped = totalInput - importableCookies.length + partitionSkipped
+  // Rewriting a value would import a different cookie; refuse what Chromium itself refuses.
+  const writable: ValidatedCookie[] = []
+  const protectedSlots: ProtectedCookieSlot[] = []
+  for (const cookie of plan.writes) {
+    if (chromiumRejectsCookiePair(cookie.name, cookie.value)) {
+      if (!isExpiredImportRow(cookie)) {
+        protectedSlots.push({
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path,
+          partition: cookie.partition
+        })
+      }
+      continue
+    }
+    writable.push(cookie)
+  }
+  const invalidPairRejected = plan.writes.length - writable.length
+  skipped += invalidPairRejected
   let phase: ImportWritePhase = emptyImportWritePhase()
-  const cookieClearStore = plan.writes.length > 0 ? target.openWriteStore() : null
+  const cookieClearStore = writable.length > 0 ? target.openWriteStore() : null
 
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
-      const stripNonPrintable = (s: string): string => s.replace(/[^\x20-\x7E]/g, '')
-      phase = await writeImportedCookies(
-        cookieClearStore,
-        plan.writes.map((cookie) => ({ ...cookie, value: stripNonPrintable(cookie.value) })),
-        { log: diag }
-      )
-      skipped += phase.writeRejected + phase.expired
+      phase = await writeImportedCookies(cookieClearStore, writable, {
+        log: diag,
+        protectedSlots
+      })
+      skipped += phase.writeRejected + phase.expired + phase.slotCollisions
     } finally {
       try {
         cookieClearStore.dispose()
@@ -94,14 +116,15 @@ export async function importValidatedCookies(
   }
 
   diag(
-    `importValidatedCookies result: imported=${phase.importedCount} skipped=${skipped} partition-unreadable=${partitionSkipped} domains=${phase.domains.size}`
+    `importValidatedCookies result: imported=${phase.importedCount} skipped=${skipped} partition-unreadable=${partitionSkipped} invalid-name-or-value=${invalidPairRejected} domains=${phase.domains.size}`
   )
 
+  const writeRejected = phase.writeRejected + invalidPairRejected
   const summary: BrowserCookieImportSummary = {
     totalCookies: totalInput,
     importedCookies: phase.importedCount,
     skippedCookies: skipped,
-    ...(phase.writeRejected > 0 ? { writeRejectedCookies: phase.writeRejected } : {}),
+    ...(writeRejected > 0 ? { writeRejectedCookies: writeRejected } : {}),
     ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
     ...summarizePartitionSkips(plan.skips),
     domains: [...phase.domains].sort()
