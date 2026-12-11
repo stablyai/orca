@@ -196,6 +196,7 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
+    showOrchestrationButton: false,
     showPluginsButton: false,
     // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
     showMobileButton: false,

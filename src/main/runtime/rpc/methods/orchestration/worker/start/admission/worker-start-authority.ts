@@ -18,6 +18,10 @@ import { ROOT_DISPATCH_DEPTH } from '../../../../../../../../shared/orchestratio
 import { readCustodyCohort } from '../../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { createHelperStartScope } from './helper-start-scope'
 import { requireOrchestrationAdmission } from '../../../../../../orchestration/addressing/orchestration-admission'
+import {
+  assertHierarchyWorkerStartAllowed,
+  isDeclaredHierarchySubordinateFirstLaunch
+} from '../../../../../../orchestration/charts/chart-worker-start-policy'
 
 export type WorkerStartRunBinding = { run: RunRow; created: boolean }
 
@@ -105,11 +109,18 @@ export function assertHelperStartScope(
         dispatch: (id) => db.getDispatchContextById(id),
         taskDispatch: (id) => db.getDispatchContext(id),
         owned: (id) => db.getWorkerTerminalResourceByOwner(id),
-        cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host)
+        cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host),
+        isChartSubordinateFirstLaunch: (task) =>
+          isDeclaredHierarchySubordinateFirstLaunch(db, creator, task)
       },
       creator
     )(args)
   )
+  assertHierarchyWorkerStartAllowed(db, {
+    runId: creator.run_id,
+    creatorDispatch: creator,
+    targetTaskId: args.task?.id
+  })
 }
 
 function fenced(message: string): OrchestrationError {

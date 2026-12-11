@@ -774,6 +774,20 @@ import {
 } from './orca-account-params'
 import { ApprovalAnswerParams } from './orchestration/orchestration-approval-answer-params'
 import {
+  ChartDeleteParams,
+  ChartDraftParams,
+  ChartGateRejectParams,
+  ChartGetParams,
+  ChartListParams,
+  ChartRunListParams,
+  ChartRunReadParams,
+  ChartRunSubscribeParams,
+  ChartSaveParams,
+  ChartSeatPromoteParams,
+  ChartSeatRebindParams,
+  ChartStartParams
+} from './orchestration/orchestration-charts-params'
+import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
@@ -2200,6 +2214,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.ask': AskParams,
   'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
+  'orchestration.chartDelete': ChartDeleteParams,
+  'orchestration.chartDraft': ChartDraftParams,
+  'orchestration.chartGateReject': ChartGateRejectParams,
+  'orchestration.chartGet': ChartGetParams,
+  'orchestration.chartList': ChartListParams,
+  'orchestration.chartRunList': ChartRunListParams,
+  'orchestration.chartRunRead': ChartRunReadParams,
+  'orchestration.chartRunSubscribe': ChartRunSubscribeParams,
+  'orchestration.chartSave': ChartSaveParams,
+  'orchestration.chartSeatPromote': ChartSeatPromoteParams,
+  'orchestration.chartSeatRebind': ChartSeatRebindParams,
+  'orchestration.chartStart': ChartStartParams,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,

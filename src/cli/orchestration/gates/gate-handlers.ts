@@ -9,6 +9,7 @@ import {
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import {
   resolveCoordinatorTerminalHandle,
+  resolveOrchestrationTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
 
@@ -90,6 +91,25 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
         .map((gate) => `${gate.id} task=${gate.task_id} [${gate.status}] "${gate.question}"`)
         .join('\n')
     })
+  },
+
+  'orchestration gate-reject': async ({ flags, client, cwd, json }) => {
+    const result = await callOrchestrationMutation<{
+      action: 'rejected' | 'escalated'
+      edgeId: string
+      rejectCount: number
+      maxRejectRounds: number
+      gateId?: string
+    }>(client, flags, 'orchestration.chartGateReject', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      reason: getRequiredStringFlag(flags, 'reason'),
+      from: await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    })
+    printResult(result, json, (value) =>
+      value.action === 'escalated'
+        ? `Gate escalated (${value.rejectCount}/${value.maxRejectRounds} rejects): gate ${value.gateId}`
+        : `Gate rejected (${value.rejectCount}/${value.maxRejectRounds} rejects on ${value.edgeId}): upstream re-queued`
+    )
   }
 }
 

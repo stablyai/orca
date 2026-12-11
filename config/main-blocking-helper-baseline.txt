@@ -1355,6 +1355,7 @@
 4 src/main/text-generation/models/commit-message-model-discovery.ts
 1 src/main/text-generation/policies/source-control-read-only-policy.ts
 1 src/main/text-generation/requests/jira-issue-summary-requests.ts
+1 src/main/text-generation/requests/orchestration-chart-draft-request.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup only when an agent config var is unset
 1 src/main/tray/system-tray.ts
 2 src/main/updater/lifecycle/main-window-updater.ts
 1 src/main/updater/lifecycle/updater-check-state.ts

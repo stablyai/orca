@@ -212,6 +212,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration gate-create Create a decision gate blocking a task',
   '  orchestration gate-resolve Resolve a pending decision gate',
   '  orchestration gate-list   List decision gates',
+  '  orchestration gate-reject Reject a pipeline handoff at a quality gate',
   '  orchestration reset       Reset orchestration state',
   '',
   'Computer Use:',

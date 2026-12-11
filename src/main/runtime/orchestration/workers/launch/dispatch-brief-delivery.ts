@@ -19,6 +19,7 @@ import {
   resolveWindowsBriefPointerSandboxHint
 } from './windows-brief-pointer-sandbox-hint'
 import { buildDispatchPreamble } from './worker-dispatch-preamble'
+import { resolveChartPreambleContext } from '../../charts/chart-preamble'
 
 export { buildWindowsDispatchBriefPointer }
 
@@ -130,6 +131,7 @@ export function buildStoredDispatchBriefPreamble(args: {
     devMode: args.devMode,
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
+    chartContext: resolveChartPreambleContext(db, dispatch.run_id, task.id),
     unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble

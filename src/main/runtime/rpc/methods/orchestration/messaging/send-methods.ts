@@ -1,25 +1,15 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
-import {
-  dispatchReportMailbox,
-  isDispatchReportType
-} from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
-import {
-  assertDispatchMailboxDeliverable,
-  resolveBareOrchestrationRecipient,
-  type SendRecipientWarning
-} from './recipient-routing'
+import type { SendRecipientWarning } from './recipient-routing'
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
-import { prepareSessionRecipient } from './session-recipient'
-import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
+import { resolveBareSendRecipient } from './send-bare-recipient'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
@@ -38,6 +28,9 @@ import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-del
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
+import { checkHierarchySend } from '../../../../orchestration/charts/chart-topology-policy'
+import { resolveChartAwareReportMailbox } from '../../../../orchestration/charts/chart-report-mailbox'
+import { assertDispatchMailboxDeliverable } from './recipient-routing'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -58,18 +51,18 @@ export const ORCHESTRATION_SEND_METHODS = [
       const {
         runtime,
         revalidateLegacyCoordinator,
-        orchestrationCompatibilityCallerAuthority,
+        orchestrationCompatibilityCallerAuthority: callerAuthority,
         recordMutationReceipt,
         orchestrationCaller,
-        orchestrationCompatibilityEvidence
+        orchestrationCompatibilityEvidence: compatibilityEvidence
       } = context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
-        authority: orchestrationCompatibilityCallerAuthority,
+        authority: callerAuthority,
         hasSessionCaller: Boolean(orchestrationCaller),
-        evidence: orchestrationCompatibilityEvidence
+        evidence: compatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
@@ -82,7 +75,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
-          evidence: orchestrationCompatibilityEvidence
+          evidence: compatibilityEvidence
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
@@ -119,17 +112,19 @@ export const ORCHESTRATION_SEND_METHODS = [
       ;({ params, routing } = finished ?? { params, routing })
       assertSendParamsDeliverable(params)
 
+      const senderDispatchId = db.getActiveDispatchForIdentity(sender.address, senderPaneKey)?.id
       let to = params.to
       if (
         routing.run &&
         (!to ||
           ((params.type === 'worker_done' || params.type === 'heartbeat') && routing.dispatchId))
       ) {
-        const reporting =
-          routing.dispatchId && isDispatchReportType(params.type)
-            ? db.getDispatchContextById(routing.dispatchId)
-            : undefined
-        to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
+        to = resolveChartAwareReportMailbox({
+          db,
+          runId: routing.run.id,
+          type: params.type,
+          dispatchId: senderDispatchId ?? routing.dispatchId
+        })
       }
       assertSendRecipient(to, routing)
 
@@ -153,34 +148,19 @@ export const ORCHESTRATION_SEND_METHODS = [
       )
       const sentSessionRequest = capture && (await capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
-        const recipient = resolveBareOrchestrationRecipient({
+        ;({ to, messageRunId } = await resolveBareSendRecipient({
           runtime,
           db,
-          handle: to,
+          to,
+          sender,
           senderRunId: routing.run?.id,
-          senderCoordinates: (runId) => db.getCoordinatedRun(sender, runId) !== undefined,
+          messageRunId,
           explicitRunId: params.run,
-          terminalRecipient: await prepareSessionRecipient(runtime, to, revalidateLegacyCoordinator)
-        })
-        if (!recipient.ok) {
-          throw sendRecipientRefusal(db, to, recipient)
-        }
-        // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
-        if (
-          orchestrationCaller?.kind === 'peer' &&
-          recipient.runId !== orchestrationCaller.peerRun.run_id
-        ) {
-          throw new OrchestrationError(
-            'forbidden',
-            `${params.to} now works outside the Run ${orchestrationCaller.peerRun.home_label} coordinates here. No effects were applied.`,
-            { effectsApplied: false }
-          )
-        }
-        to = recipient.to
-        messageRunId = recipient.runId
-        if (recipient.warning) {
-          sendWarnings.push(recipient.warning)
-        }
+          orchestrationCaller,
+          revalidateLegacyCoordinator,
+          rawToParam: params.to,
+          sendWarnings
+        }))
       }
       const withSendWarnings = <T extends object>(
         receipt: T
@@ -188,6 +168,17 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
+        const initialTo = to
+        const initialRunId = messageRunId ?? routing.run?.id
+        checkHierarchySend(
+          db,
+          initialRunId,
+          from,
+          to,
+          params.type,
+          senderDispatchId,
+          sender.orcaSessionId
+        )
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
           { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
           { to, params, forItem, recordMutationReceipt, withSendWarnings }
@@ -227,6 +218,17 @@ export const ORCHESTRATION_SEND_METHODS = [
           messageRunId = deliverable.runId ?? messageRunId
           if (deliverable.warning) {
             sendWarnings.push(deliverable.warning)
+          }
+          if (to !== initialTo || (deliverable.runId && deliverable.runId !== initialRunId)) {
+            checkHierarchySend(
+              db,
+              messageRunId ?? routing.run?.id,
+              from,
+              to,
+              params.type,
+              senderDispatchId,
+              sender.orcaSessionId
+            )
           }
         }
         if (federatedTarget) {

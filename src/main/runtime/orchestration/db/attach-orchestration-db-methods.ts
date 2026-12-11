@@ -70,6 +70,7 @@ import { attachWorkerTerminalRelease } from './worker-terminal/worker-terminal-r
 import { attachWorkerTerminalResourceStore } from './worker-terminal/worker-terminal-resource-store'
 import { attachMailWakeAttemptStore } from './messages/mail-wake-attempt-store'
 import { attachWorkerTerminalTransfer } from './worker-terminal/worker-terminal-transfer'
+import { attachChartStore } from './charts/chart-store'
 
 export function attachOrchestrationDbMethods(ctor: { prototype: object }): void {
   attachAttemptObservationStore(ctor)
@@ -144,4 +145,5 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachCoordinatorRunStore(ctor)
   attachOrchestrationReset(ctor)
   attachCrewMutationNotifications(ctor)
+  attachChartStore(ctor)
 }

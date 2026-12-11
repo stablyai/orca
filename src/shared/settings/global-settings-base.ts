@@ -67,8 +67,16 @@ type DesktopWindowSettings = {
   linuxTilingWindowMode?: boolean
 }
 
+type OrchestrationNavigationSettings = {
+  /** Toggles the AppRail Orchestration button; default-off on fresh profiles. */
+  showOrchestrationButton?: boolean
+  /** Toggles the SidebarNav Orchestration shortcut when AppRail is hidden; default-on. */
+  showOrchestrationSidebarButton?: boolean
+}
+
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  OrchestrationNavigationSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &

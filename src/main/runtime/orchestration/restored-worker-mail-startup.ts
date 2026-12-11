@@ -16,6 +16,13 @@ export function startRestoredWorkerMailLazy(
       }
     })
     .catch((error) => console.warn('[orchestration] Restored worker mail startup failed:', error))
+  if (db.hasAnyRunBlueprints()) {
+    void import('./charts/pipeline-advance-recovery')
+      .then(({ recoverPendingPipelineAdvances }) =>
+        recoverPendingPipelineAdvances(runtime, db, { isCurrent })
+      )
+      .catch((error) => console.warn('[orchestration] Pipeline advance recovery failed:', error))
+  }
 }
 
 export async function notifyAgentQuestionLazy(

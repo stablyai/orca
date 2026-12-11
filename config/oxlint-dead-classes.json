@@ -63,6 +63,8 @@
               "mobile-page-*",
               "mp-*",
               "native-chat-*",
+              "nodrag",
+              "nopan",
               "orca-*",
               "pdfViewer",
               "popover-scroll-content",

@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
+import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone, Workflow } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
@@ -28,6 +28,18 @@ export function shouldShowAutomationsButton(
   settings: Partial<Pick<GlobalSettings, 'showAutomationsButton'>> | null | undefined
 ): boolean {
   return settings?.showAutomationsButton !== false
+}
+
+export function shouldShowOrchestrationButton(
+  settings: Partial<Pick<GlobalSettings, 'showOrchestrationButton'>> | null | undefined
+): boolean {
+  return settings?.showOrchestrationButton === true
+}
+
+export function shouldShowOrchestrationSidebarButton(
+  settings: Partial<Pick<GlobalSettings, 'showOrchestrationSidebarButton'>> | null | undefined
+): boolean {
+  return settings?.showOrchestrationSidebarButton !== false
 }
 
 export function shouldShowArtifactsButton(
@@ -66,6 +78,7 @@ const SidebarNav = React.memo(function SidebarNav() {
   useTranslation()
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
   const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
+  const openOrchestrationPage = useAppStore((s) => s.openOrchestrationPage)
   const openMobilePage = useAppStore((s) => s.openMobilePage)
   const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
   const openSkillsPage = useAppStore((s) => s.openSkillsPage)
@@ -74,10 +87,14 @@ const SidebarNav = React.memo(function SidebarNav() {
   const activeView = useAppStore((s) => s.activeView)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
+  const showOrchestrationButton = useAppStore((s) =>
+    shouldShowOrchestrationSidebarButton(s.settings)
+  )
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
   const automationsActive = activeView === 'automations'
+  const orchestrationActive = activeView === 'orchestration'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = activeView === 'mobile'
@@ -87,6 +104,9 @@ const SidebarNav = React.memo(function SidebarNav() {
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(showMobileButton && !appRailVisible)
   const hideAutomationsButton = React.useCallback(() => {
     void updateSettings({ showAutomationsButton: false })
+  }, [updateSettings])
+  const hideOrchestrationButton = React.useCallback(() => {
+    void updateSettings({ showOrchestrationSidebarButton: false })
   }, [updateSettings])
   const hideMobileButton = React.useCallback(() => {
     void updateSettings({ showMobileButton: false })
@@ -227,6 +247,33 @@ const SidebarNav = React.memo(function SidebarNav() {
             </button>
           </ContextMenuTrigger>
           <HideSidebarMenu onHide={hideAutomationsButton} />
+        </ContextMenu>
+      ) : null}
+      {showOrchestrationButton && !appRailVisible ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              onClick={() => openOrchestrationPage()}
+              aria-current={orchestrationActive ? 'page' : undefined}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
+                orchestrationActive
+                  ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+                  : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
+              )}
+            >
+              <Workflow
+                className={cn(
+                  'size-4 shrink-0',
+                  !orchestrationActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
+                )}
+                strokeWidth={orchestrationActive ? 2.25 : 1.75}
+              />
+              <span className="flex-1">{t('orchestrationCharts.nav.label', 'Orchestration')}</span>
+            </button>
+          </ContextMenuTrigger>
+          <HideSidebarMenu onHide={hideOrchestrationButton} />
         </ContextMenu>
       ) : null}
       {showAgentDashboardButton ? (

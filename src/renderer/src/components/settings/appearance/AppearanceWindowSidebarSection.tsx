@@ -15,6 +15,7 @@ import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearan
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
+  getShowOrchestrationButtonEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
@@ -73,6 +74,11 @@ export function AppearanceWindowSidebarSection({
   const sidebarEntries = getSidebarEntries()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
+  const orchestrationButtonEntry = getShowOrchestrationButtonEntry()
+  const appRailVisible = settings.experimentalAppRail === true
+  const orchestrationButtonVisible = appRailVisible
+    ? settings.showOrchestrationButton === true
+    : settings.showOrchestrationSidebarButton !== false
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
   const statusBarDescription = t(
     'auto.components.settings.AppearancePane.statusBarDescription',
@@ -281,6 +287,25 @@ export function AppearanceWindowSidebarSection({
                     updateSettings({
                       showAutomationsButton: !(settings.showAutomationsButton !== false)
                     })
+                  }
+                />
+              </SearchableSetting>
+
+              <SearchableSetting
+                title={orchestrationButtonEntry.title}
+                description={orchestrationButtonEntry.description}
+                keywords={orchestrationButtonEntry.keywords}
+              >
+                <SettingsSwitchRow
+                  label={orchestrationButtonEntry.title}
+                  description={orchestrationButtonEntry.description}
+                  checked={orchestrationButtonVisible}
+                  onChange={() =>
+                    updateSettings(
+                      appRailVisible
+                        ? { showOrchestrationButton: !orchestrationButtonVisible }
+                        : { showOrchestrationSidebarButton: !orchestrationButtonVisible }
+                    )
                   }
                 />
               </SearchableSetting>

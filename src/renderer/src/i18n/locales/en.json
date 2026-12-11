@@ -34147,5 +34147,226 @@
       "switchedTitle": "Profile switched",
       "movedTitle": "Project moved"
     }
+  },
+  "orchestrationCharts": {
+    "nav": {
+      "label": "Orchestration"
+    },
+    "cmdJ": {
+      "openChartsTitle": "Open Orchestration Charts",
+      "openChartsDescription": "Design visual agent team charts and monitor live orchestration runs.",
+      "verbCharts": "orchestration charts",
+      "verbTeamBuilder": "agent team builder",
+      "verbOrgChart": "org chart",
+      "verbPipeline": "pipeline"
+    },
+    "edge": {
+      "quarantined": "Quarantined",
+      "rejects": "{{count}}/{{max}} rejects",
+      "gateMax": "Gate · max {{max}}",
+      "manages": "manages",
+      "handoff": "handoff",
+      "escalatedRejects": "{{count}}/{{max}} rejects · Gate"
+    },
+    "inspector": {
+      "removeEdge": "Remove connection",
+      "qualityGate": "Quality gate",
+      "qualityGateHint": "Allow downstream seat to reject work back for retries.",
+      "maxRounds": "Max reject rounds",
+      "criteria": "Acceptance criteria",
+      "managesHint": "Hierarchy connections enforce manager-to-direct-report routing in orcad.",
+      "summary": "{{seats}} seats · {{edges}} connections",
+      "activeWorkspace": "Workspace: {{label}} ({{kind}})",
+      "noWorkspace": "Select a workspace to launch a team.",
+      "checks": "Checks",
+      "removeSeat": "Remove seat",
+      "role": "Role",
+      "brief": "Brief",
+      "briefPlaceholder": "Role responsibilities and handoff expectations...",
+      "agent": "Agent",
+      "autoAgent": "Auto (default agent)",
+      "model": "Model",
+      "effort": "Effort",
+      "host": "Execution host",
+      "localHost": "This computer (Local)",
+      "workspaceMode": "Workspace mode",
+      "modeCurrent": "Current workspace",
+      "modeExisting": "Existing workspace",
+      "modeNewChild": "New child worktree",
+      "modeNewTop": "New top-level worktree",
+      "folderGuard": "Folder workspaces cannot spawn git worktrees. Use \"Current workspace\".",
+      "existingWorkspaceId": "Existing worktree ref",
+      "chainEndsHere": "Chain ends here",
+      "chainEndsHint": "Prevent this seat from forwarding or delegating further.",
+      "keepOpen": "Keep terminal pane open",
+      "reportsTo": "Reports to: {{target}}",
+      "topLevel": "Top level",
+      "upstreamCount": "Incoming: {{count}}",
+      "downstreamCount": "Outgoing links: {{count}}",
+      "defaultPlaceholder": "default",
+      "existingWorkspacePlaceholder": "id:<worktree-id>",
+      "localShort": "local"
+    },
+    "live": {
+      "runLabel": "Live run",
+      "selectRun": "Select an orchestration run",
+      "refreshRuns": "Refresh live runs",
+      "refusalsButton": "Refusals",
+      "attentionNeeded": "Needs your decision:",
+      "openApprovals": "Open ({{count}})",
+      "readOnlyHint": "Live telemetry overlays status, routing refusals, and quality gates."
+    },
+    "gate": {
+      "accept": "Accept",
+      "stop": "Stop",
+      "retryCompact": "Retry"
+    },
+    "rebind": {
+      "title": "Rebind vacant seat",
+      "description": "Attach a replacement agent or running terminal handle to seat \"{{seatId}}\".",
+      "agent": "Spawn replacement agent",
+      "terminalOptional": "Or existing terminal handle",
+      "terminalPlaceholder": "term_...",
+      "failed": "Failed to rebind seat."
+    },
+    "seat": {
+      "rebind": "Rebind",
+      "chainEnds": "ends here",
+      "orphanedBranch": "Manager down (quarantined)",
+      "gateEscalated": "Quality gate waiting on you",
+      "pendingApprovals": "{{count}} approval",
+      "openSession": "Open",
+      "promote": "Promote"
+    },
+    "pageTitle": "Orchestration Charts",
+    "close": "Close Orchestration Charts",
+    "chartNameLabel": "Chart name",
+    "status": {
+      "unsaved": "Unsaved",
+      "saved": "Saved"
+    },
+    "shape": {
+      "hierarchy": "Hierarchy",
+      "pipeline": "Pipeline",
+      "orgShort": "Org",
+      "pipeShort": "Pipe"
+    },
+    "actions": {
+      "convert": "Convert",
+      "toggleYaml": "Toggle YAML pane",
+      "undo": "Undo",
+      "redo": "Redo",
+      "autoLayout": "Auto-layout",
+      "save": "Save",
+      "saveProfile": "Save to Profile",
+      "saveProject": "Save to Project (.orca YAML)",
+      "describeAi": "AI Draft",
+      "startTeam": "Start team",
+      "layoutButton": "Layout",
+      "yaml": "YAML"
+    },
+    "mode": {
+      "edit": "Edit",
+      "live": "Live Map"
+    },
+    "rail": {
+      "noneSaved": "None saved yet",
+      "deleteChart": "Delete chart",
+      "newChart": "New chart",
+      "ai": "AI",
+      "projectCharts": "Project (.orca)",
+      "profileCharts": "Profile presets",
+      "roles": "Add roles (drag or click)"
+    },
+    "refusals": {
+      "title": "Hierarchy routing refusals",
+      "description": "Attempts by agents to bypass hierarchy manager/report channels are blocked and logged here.",
+      "empty": "No routing refusals recorded for this run.",
+      "expected": "Route: {{route}}"
+    },
+    "yaml": {
+      "title": "YAML definition",
+      "heading": "Chart YAML",
+      "synced": "Synced",
+      "reset": "Reset",
+      "hide": "Hide",
+      "linePrefix": "Line {{line}}: ",
+      "fixErrorsBeforeSave": "Fix YAML errors before saving this chart."
+    },
+    "ai": {
+      "title": "Describe team with AI",
+      "steps": "1. Describe it → 2. Draft on canvas → 3. Review & start team.",
+      "promptLabel": "Team description ({{shape}})",
+      "placeholder": "Describe the roles, which agents to use, worktree isolation, and review gates...",
+      "cliLabel": "Generator CLI",
+      "stop": "Cancel request",
+      "drafting": "Drafting chart…",
+      "generate": "Draft on canvas",
+      "cliAuto": "Orca default CLI"
+    },
+    "setup": {
+      "pillActive": "Setting up · {{ready}}/{{total}}",
+      "pillDone": "Team started · {{ready}}/{{total}}",
+      "inProgress": "Setting up · {{ready}}/{{total}}",
+      "complete": "Launched · {{ready}}/{{total}} ready",
+      "stop": "Stop",
+      "openLiveMap": "Open Live Map",
+      "pillFailed": "Setup failed · {{ready}}/{{total}}",
+      "failed": "Setup failed · {{ready}}/{{total}} ready",
+      "minimize": "Minimize setup",
+      "dismiss": "Dismiss setup"
+    },
+    "new": {
+      "title": "New orchestration chart",
+      "description": "Choose how your agents coordinate, then draft manually or describe it with AI.",
+      "nameLabel": "Chart name",
+      "hierarchyPlaceholder": "Feature Engineering Team",
+      "pipelinePlaceholder": "Build & Review Pipeline",
+      "shapeLabel": "Coordination shape",
+      "hierarchyHelp": "Manager tree. Specialists report through managers.",
+      "pipelineHelp": "Ordered stages with automatic handoffs and quality gates.",
+      "methodLabel": "Starting point",
+      "doItYourself": "Do it yourself",
+      "useAi": "Use AI",
+      "continueAi": "Continue with AI",
+      "create": "Create chart"
+    },
+    "openConfirm": {
+      "title": "Unsaved chart edits",
+      "description": "\"{{current}}\" has unsaved changes. Save them before opening \"{{target}}\"?",
+      "preview": "{{name}} · {{shape}} · {{count}} seats",
+      "discard": "Discard and load",
+      "saveFirst": "Save edits first"
+    },
+    "savedToast": "Chart saved.",
+    "deletedToast": "Chart deleted.",
+    "start": {
+      "title": "Start agent team",
+      "description": "Review every agent, workspace isolation mode, and execution host before launching processes.",
+      "objectiveLabel": "Run objective",
+      "noWorkspace": "Open or select a workspace first.",
+      "confirm": "Start {{count}} seats"
+    },
+    "settings": {
+      "showButtonTitle": "Show orchestration button",
+      "showButtonDescription": "Show the Orchestration button in navigation. Charts remain available from Settings and the command palette.",
+      "keywordOrchestration": "orchestration",
+      "keywordCharts": "charts",
+      "openCharts": "Open Orchestration Charts",
+      "openChartsDescription": "Design hierarchy or pipeline agent teams visually, sync YAML, and watch live runs.",
+      "keywordHierarchy": "hierarchy",
+      "keywordPipeline": "pipeline"
+    },
+    "agent": {
+      "codex": "Codex",
+      "claude": "Claude",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "dsh": "DSH"
+    },
+    "workspace": {
+      "gitRepo": "Git repository",
+      "folder": "Folder workspace"
+    }
   }
 }

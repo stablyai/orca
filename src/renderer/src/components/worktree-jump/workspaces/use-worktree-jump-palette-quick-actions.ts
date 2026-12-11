@@ -23,6 +23,7 @@ import type { WorktreeJumpPaletteOpenTabs } from '../tabs/use-worktree-jump-pale
 import type { WorktreeJumpPaletteProjectTargets } from './use-worktree-jump-palette-project-targets'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 import type { WorktreeJumpPaletteWorktrees } from './use-worktree-jump-palette-worktrees'
+import { activateRailDestination } from '@/components/app-rail/app-rail-destinations'
 import { recomputeOn } from '@/lib/recompute-on'
 
 /** Prefetch the repo New workspace will seed, mapping a per-workspace VM repo to its visible checkout. */
@@ -142,6 +143,9 @@ export function useWorktreeJumpPaletteQuickActions({
     openSettingsTarget({ pane: 'quick-commands', repoId: null, intent: 'add-quick-command' })
     openSettingsPage()
   }, [openSettingsPage, openSettingsTarget])
+  const openOrchestrationPageAction = useCallback(() => {
+    activateRailDestination('orchestration')
+  }, [])
   const buildQuickActionContext = useCallback(
     () =>
       buildCmdJQuickActionContext({
@@ -153,7 +157,8 @@ export function useWorktreeJumpPaletteQuickActions({
         openNewTerminalTab: openNewTerminalTabInActiveWorkspace,
         openCreateWorkspace: openCreateWorkspaceAction,
         deleteActiveWorkspace: deleteActiveWorkspaceAction,
-        openAddQuickCommand: openAddQuickCommandAction
+        openAddQuickCommand: openAddQuickCommandAction,
+        openOrchestrationPage: openOrchestrationPageAction
       }),
     [
       activeGroupSnapshotRef,
@@ -163,7 +168,8 @@ export function useWorktreeJumpPaletteQuickActions({
       openCreateWorkspaceAction,
       openNewBrowserTabInActiveWorkspace,
       openNewMarkdownInActiveWorkspace,
-      openNewTerminalTabInActiveWorkspace
+      openNewTerminalTabInActiveWorkspace,
+      openOrchestrationPageAction
     ]
   )
   // Availability reads store state imperatively; these values supply its real memo dependencies, including managed-browser runtime status.

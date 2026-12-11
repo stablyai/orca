@@ -44,6 +44,15 @@ export type PulledRemoteOwnedItem = {
 /** Mail to wake its mailbox for once the import commits. */
 export type ImportedRemoteOwnedMail = { to: string; type: MessageType }
 
+/** Terminal remote worker attempt settled during import, emitted after the write transaction commits. */
+export type ImportedRemoteAttemptSettlement = {
+  runId: string
+  dispatchId: string
+  taskId: string
+  outcome: 'succeeded' | 'failed'
+  summary: string
+}
+
 /**
  * Imports one item of a link's queue, with everything it implies, in one transaction that also
  * advances the link's import position; an item at or below it was already imported and does
@@ -59,9 +68,11 @@ export function importRemoteOwnedItem(
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
     deletedChat?: (run: RunRow) => string | undefined
+    onAttemptSettled?: (settlement: ImportedRemoteAttemptSettlement) => void
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
+  let settledAttempt: ImportedRemoteAttemptSettlement | undefined
   let crewChanged = false
   const imported = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
@@ -71,7 +82,9 @@ export function importRemoteOwnedItem(
     if (item.sequence <= link.last_imported_sequence) {
       return undefined
     }
-    advanceImportPosition(db, link, item.sequence)
+    db.db
+      .prepare('UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?')
+      .run(item.sequence, link.conversation_id)
     // A reset or re-pair since then: the item is read and acknowledged, and records nothing.
     if (link.state === 'open' && !remoteRunLinkPinMatches(link, server)) {
       closeRemoteRunLink(
@@ -103,10 +116,15 @@ export function importRemoteOwnedItem(
       return importWorkerMail(db, link, parsed.value, options.deletedChat)
     }
     crewChanged = !parsed.value.progress
-    return importWorkerState(db, link, parsed.value)
+    return importWorkerState(db, link, parsed.value, (settlement) => {
+      settledAttempt = settlement
+    })
   })
   if (crewChanged) {
     db.crewChanges.notify()
+  }
+  if (settledAttempt) {
+    options.onAttemptSettled?.(settledAttempt)
   }
   return imported
 }
@@ -161,16 +179,6 @@ function unreadable(item: PulledRemoteOwnedItem, why: string): OrchestrationErro
   )
 }
 
-function advanceImportPosition(
-  db: OrchestrationDb,
-  link: RemoteRunLinkRow,
-  sequence: number
-): void {
-  db.db
-    .prepare(`UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?`)
-    .run(sequence, link.conversation_id)
-}
-
 function importWorkerMail(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
@@ -185,9 +193,7 @@ function importWorkerMail(
     if (mail.message.type === 'question') {
       db.db
         .prepare(
-          `INSERT OR IGNORE INTO remote_owned_questions (
-             message_id, conversation_id, run_id, environment_id, dispatch_id
-           ) VALUES (?, ?, ?, ?, ?)`
+          'INSERT OR IGNORE INTO remote_owned_questions (message_id, conversation_id, run_id, environment_id, dispatch_id) VALUES (?, ?, ?, ?, ?)'
         )
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
@@ -234,7 +240,8 @@ function importWorkerMail(
 function importWorkerState(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  state: RemoteOwnedWorkerState
+  state: RemoteOwnedWorkerState,
+  onSettled?: (settlement: ImportedRemoteAttemptSettlement) => void
 ): undefined {
   const { dispatch, task } = state
   if (state.progress) {
@@ -248,24 +255,13 @@ function importWorkerState(
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
-  const record = recordRemoteDispatchState(
-    db,
-    dispatch.id,
-    state.removed
-      ? // The server deleted it without a stop, as any reset does; nothing there answers for it now.
-        {
-          status: 'failed',
-          worker_state: 'abandoned',
-          last_failure: state.removed.reason,
-          agent: dispatch.agent
-        }
-      : {
-          status: dispatch.status,
-          worker_state: dispatch.workerState,
-          last_failure: dispatch.lastFailure,
-          agent: dispatch.agent
-        }
-  )
+  const record = recordRemoteDispatchState(db, dispatch.id, {
+    // The server deleted it without a stop, as any reset does; nothing there answers for it now.
+    status: state.removed ? 'failed' : dispatch.status,
+    worker_state: state.removed ? 'abandoned' : dispatch.workerState,
+    last_failure: state.removed ? state.removed.reason : dispatch.lastFailure,
+    agent: dispatch.agent
+  })
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
@@ -286,22 +282,32 @@ function importWorkerState(
   if (record.task_settled_here) {
     return undefined
   }
+  const settle = (outcome: 'failed' | 'succeeded', summary: string, corrected: boolean) => {
+    const settlement = db.settleRemoteAttemptResult({
+      taskId: dispatch.taskId,
+      dispatchId: dispatch.id,
+      outcome,
+      result: summary,
+      correctedUnobservedPrompt: corrected
+    })
+    if (settlement.action === 'settled' && !settlement.duplicate) {
+      onSettled?.({
+        runId: link.run_id,
+        dispatchId: dispatch.id,
+        taskId: dispatch.taskId,
+        outcome: settlement.outcome,
+        summary
+      })
+    }
+  }
   if (state.removed || task.status === 'failed') {
-    db.settleRemoteAttemptResult({
-      taskId: dispatch.taskId,
-      dispatchId: dispatch.id,
-      outcome: 'failed',
-      result: state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
-      correctedUnobservedPrompt: !state.removed && state.correctedUnobservedPrompt
-    })
+    settle(
+      'failed',
+      state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
+      !state.removed && state.correctedUnobservedPrompt
+    )
   } else if (task.status === 'completed') {
-    db.settleRemoteAttemptResult({
-      taskId: dispatch.taskId,
-      dispatchId: dispatch.id,
-      outcome: 'succeeded',
-      result: task.result ?? '',
-      correctedUnobservedPrompt: state.correctedUnobservedPrompt
-    })
+    settle('succeeded', task.result ?? '', state.correctedUnobservedPrompt)
   } else if (
     task.status === 'blocked' &&
     currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id

@@ -4,6 +4,7 @@ import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/age
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import { buildChartPreambleSection, type ChartPreambleContext } from '../../charts/chart-preamble'
 
 export type PreambleParams = {
   taskId: string
@@ -36,6 +37,7 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  chartContext?: ChartPreambleContext
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -74,7 +76,7 @@ function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefi
   if (!runsInAntigravity) {
     return ''
   }
-  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
+  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`, \`gate-reject\`)
 with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
 
 `
@@ -166,7 +168,11 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  const chartSection = params.chartContext
+    ? buildChartPreambleSection(params.chartContext, cli, params.dispatchId)
+    : ''
+
+  return `${header}${drift}${subDispatch}${chartSection}
 
 === TASK ===
 ${params.taskSpec}`

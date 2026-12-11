@@ -26,5 +26,13 @@ export const ORCHESTRATION_GATE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'task', 'status', 'run', 'from'],
     identityFlagRoles: { from: 'caller' },
     notes: ['--run inspects a named Run without binding; otherwise gates are scoped to the caller.']
+  },
+  {
+    path: ['orchestration', 'gate-reject'],
+    summary: 'Reject an upstream pipeline handoff at a quality gate',
+    usage:
+      'orca orchestration gate-reject --dispatch <dispatch_id> --reason <text> [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'reason', 'from', 'retry-request'],
+    identityFlagRoles: { from: 'caller' }
   }
 ]

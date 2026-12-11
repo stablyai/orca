@@ -7,7 +7,8 @@ import {
   Layers,
   List,
   PanelLeftDashed,
-  Smartphone
+  Smartphone,
+  Workflow
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
@@ -237,6 +238,8 @@ export function AppRail({
         return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
       case 'automations':
         return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
+      case 'orchestration':
+        return t('orchestrationCharts.nav.label', 'Orchestration')
       case 'artifacts':
         return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
       case 'skills':
@@ -259,6 +262,8 @@ export function AppRail({
         return <List {...props} />
       case 'automations':
         return <CalendarClock {...props} />
+      case 'orchestration':
+        return <Workflow {...props} />
       case 'artifacts':
         return <Files {...props} />
       case 'skills':

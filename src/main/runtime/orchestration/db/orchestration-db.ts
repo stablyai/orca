@@ -47,6 +47,8 @@ class OrchestrationDbCore {
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
+  // Cache chart-backed runs emptiness to skip SQL queries when no run uses an orchestration chart.
+  hasAnyRunBlueprintsCache: boolean | undefined
   // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
   armedAutoReleasePaneKeys: Set<string> | null = null
   localMutationCallerFingerprint: string | undefined
@@ -116,7 +118,8 @@ class OrchestrationDbCore {
       // reply_to: the message a reply answers, when its sender named one.
       ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
       ['federation_relay_items', ['answer_sender_report']],
-      ['message_dispatch_provenance', ['sender_snapshot']]
+      ['message_dispatch_provenance', ['sender_snapshot']],
+      ['orchestration_run_blueprints', ['launch_worktree_id']]
     ] as const) {
       const existing = new Set(
         this.db
@@ -159,10 +162,8 @@ class OrchestrationDbCore {
         ON worker_terminal_resources(origin_dispatch_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_sweepable_minted
         ON worker_terminal_resources(owner_dispatch_id) WHERE ${UNRELEASED_MINTED_WORKER_TERMINAL_SQL};
-      CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_task
-        ON attempt_observation_facts(task_id);
-      CREATE INDEX IF NOT EXISTS idx_message_dispatch_provenance_dispatch
-        ON message_dispatch_provenance(dispatch_id);
+      CREATE INDEX IF NOT EXISTS idx_attempt_observation_facts_task ON attempt_observation_facts(task_id);
+      CREATE INDEX IF NOT EXISTS idx_message_dispatch_provenance_dispatch ON message_dispatch_provenance(dispatch_id);
       CREATE INDEX IF NOT EXISTS idx_peer_questions_out_thread
         ON peer_questions_out(conversation_id, COALESCE(thread_id, message_id), awaiting);
       CREATE INDEX IF NOT EXISTS idx_remote_run_links_run ON remote_run_links(run_id);

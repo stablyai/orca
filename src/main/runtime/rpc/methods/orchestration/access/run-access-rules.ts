@@ -11,6 +11,7 @@ import { parseOrchestrationTaskDepsFlag } from '../../../../orchestration/coordi
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertLifecycleCallerIsNotAnotherParty } from '../messaging/lifecycle-caller-fence'
+import { isPersonCaller } from './worker-approval-access'
 import type { OrchestrationAccessRuleInput } from './orchestration-method-access'
 
 /** The Run a Run-scoped method acts in, under the one Run-binding rule tasks and gates share. */
@@ -222,9 +223,22 @@ function parseGateOptions(raw: string): string[] {
 export function gateResolveAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { id: string }>
 ): RunAccess {
-  const existing = input.ctx.runtime.getOrchestrationDb().getGate(input.params.id)
+  const db = input.ctx.runtime.getOrchestrationDb()
+  const existing = db.getGate(input.params.id)
   if (!existing) {
     throw new Error(`Gate not found: ${input.params.id}`)
+  }
+  if (
+    !input.caller &&
+    !input.ctx.orchestrationCaller &&
+    isPersonCaller(input.ctx) &&
+    (!input.params.run || input.params.run === existing.run_id) &&
+    db.getRunBlueprint(existing.run_id) !== null
+  ) {
+    const run = db.getRun(existing.run_id)
+    if (run) {
+      return { run }
+    }
   }
   const { run } = coordinatedRunAccess(input)
   // Hide foreign gates as missing so probes cannot map other Runs.

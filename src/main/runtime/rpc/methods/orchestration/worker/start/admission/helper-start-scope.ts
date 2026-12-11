@@ -21,6 +21,9 @@ export type HelperDispatch = Pick<
 export type HelperReaders<D extends HelperDispatch> = CustodyReaders & {
   dispatch: (id: string) => D | undefined
   taskDispatch: (id: string) => Pick<DispatchContextRow, 'creator_dispatch_id'> | undefined
+  isChartSubordinateFirstLaunch?: (
+    task: Pick<TaskRow, 'id'> & Partial<Pick<TaskRow, 'status' | 'run_id'>>
+  ) => boolean
 }
 
 /** Incremental reach and completed roots are scratch for one caller/Run invocation. */
@@ -90,7 +93,7 @@ export function createHelperStartScope<D extends HelperDispatch>(
     return false
   }
   return (args: {
-    task: Pick<TaskRow, 'id'> | undefined
+    task: (Pick<TaskRow, 'id'> & Partial<Pick<TaskRow, 'status' | 'run_id'>>) | undefined
     params: { on?: string; terminal?: string }
     followUp?: Pick<WorkerFollowUp, 'of' | 'addressed' | 'custodian'>
   }): OrchestrationAdmission<void> => {
@@ -105,7 +108,16 @@ export function createHelperStartScope<D extends HelperDispatch>(
         )
       }
     }
-    if (args.task && read.taskDispatch(args.task.id)?.creator_dispatch_id !== creator.id) {
+    const latestTaskDispatch = args.task ? read.taskDispatch(args.task.id) : undefined
+    const admittedChartFirstLaunch =
+      args.task !== undefined &&
+      latestTaskDispatch === undefined &&
+      Boolean(read.isChartSubordinateFirstLaunch?.(args.task))
+    if (
+      args.task &&
+      !admittedChartFirstLaunch &&
+      latestTaskDispatch?.creator_dispatch_id !== creator.id
+    ) {
       return {
         kind: 'refused',
         error: new OrchestrationError(
