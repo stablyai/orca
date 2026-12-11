@@ -57,12 +57,16 @@ export type UIUpdateOperations = {
   setActiveView: (activeView: PersistedState['ui']['activeView'] | undefined) => boolean
   getUI: () => PersistedState['ui']
   scheduleSave: () => void
-  notifyUIChanged: () => void
+  notifyUIChanged: (originWebContentsId?: number) => void
 }
+
+// Tracks UI snapshots produced by updatePersistedUI so untouched normalized maps/arrays can be reused by reference.
+const normalizedUIStates = new WeakSet<object>()
 
 export function updatePersistedUI(
   operations: UIUpdateOperations,
-  updates: Partial<PersistedState['ui']>
+  updates: Partial<PersistedState['ui']>,
+  options: { originWebContentsId?: number } = {}
 ): void {
   const clearsProtectedSecret =
     'browserKagiSessionLink' in updates && !updates.browserKagiSessionLink
@@ -88,13 +92,15 @@ export function updatePersistedUI(
   const activeViewChanged = operations.setActiveView(activeView)
   if (Object.keys(durableUpdates).length === 0) {
     if (activeViewChanged) {
-      operations.notifyUIChanged()
+      operations.notifyUIChanged(options.originWebContentsId)
     }
     return
   }
+  const existingUI = operations.state.ui
+  const isNormalized = existingUI !== undefined && normalizedUIStates.has(existingUI)
   const currentUI = {
     ...getDefaultUIState(),
-    ...stripMainOwnedTelemetryMarkerFromUI(operations.state.ui)
+    ...stripMainOwnedTelemetryMarkerFromUI(existingUI)
   }
   const previousUI = {
     ...operations.getUI(),
@@ -117,42 +123,49 @@ export function updatePersistedUI(
             operations.state.ui?.rightSidebarExplorerView,
             nextRightSidebarTab
           )
-  const nextVisibleWorkspaceHostIds = normalizeVisibleExecutionHostIds(
+  const nextVisibleWorkspaceHostIds =
     sanitizedUpdates.visibleWorkspaceHostIds !== undefined
-      ? sanitizedUpdates.visibleWorkspaceHostIds
-      : operations.state.ui?.visibleWorkspaceHostIds
-  )
+      ? normalizeVisibleExecutionHostIds(sanitizedUpdates.visibleWorkspaceHostIds)
+      : isNormalized
+        ? (existingUI.visibleWorkspaceHostIds ?? null)
+        : normalizeVisibleExecutionHostIds(existingUI?.visibleWorkspaceHostIds)
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
-    workspaceCleanup: mergeWorkspaceCleanupUIState(
-      currentUI.workspaceCleanup,
-      durableUpdates.workspaceCleanup
-    ),
+    workspaceCleanup:
+      durableUpdates.workspaceCleanup !== undefined
+        ? mergeWorkspaceCleanupUIState(currentUI.workspaceCleanup, durableUpdates.workspaceCleanup)
+        : isNormalized
+          ? existingUI.workspaceCleanup
+          : mergeWorkspaceCleanupUIState(currentUI.workspaceCleanup, undefined),
     groupBy: durableUpdates.groupBy
       ? normalizeGroupBy(durableUpdates.groupBy)
-      : normalizeGroupBy(operations.state.ui?.groupBy),
+      : normalizeGroupBy(existingUI?.groupBy),
     sortBy: durableUpdates.sortBy
       ? normalizeSortBy(durableUpdates.sortBy)
-      : normalizeSortBy(operations.state.ui?.sortBy),
+      : normalizeSortBy(existingUI?.sortBy),
     projectOrderBy: sanitizedUpdates.projectOrderBy
       ? normalizeProjectOrderBy(sanitizedUpdates.projectOrderBy)
-      : normalizeProjectOrderBy(operations.state.ui?.projectOrderBy),
+      : normalizeProjectOrderBy(existingUI?.projectOrderBy),
     activeView: currentUI.activeView,
     rightSidebarTab: nextRightSidebarTab,
     rightSidebarExplorerView: nextRightSidebarExplorerView,
     worktreeCardProperties:
       sanitizedUpdates.worktreeCardProperties !== undefined
         ? normalizeWorktreeCardProperties(sanitizedUpdates.worktreeCardProperties)
-        : normalizeWorktreeCardProperties(operations.state.ui?.worktreeCardProperties),
+        : isNormalized
+          ? existingUI.worktreeCardProperties
+          : normalizeWorktreeCardProperties(existingUI?.worktreeCardProperties),
     agentActivityDisplayMode:
       sanitizedUpdates.agentActivityDisplayMode !== undefined
         ? normalizeAgentActivityDisplayMode(sanitizedUpdates.agentActivityDisplayMode)
-        : normalizeAgentActivityDisplayMode(operations.state.ui?.agentActivityDisplayMode),
+        : normalizeAgentActivityDisplayMode(existingUI?.agentActivityDisplayMode),
     workspaceStatuses:
       sanitizedUpdates.workspaceStatuses !== undefined
         ? normalizeWorkspaceStatuses(sanitizedUpdates.workspaceStatuses)
-        : normalizeWorkspaceStatuses(operations.state.ui?.workspaceStatuses),
+        : isNormalized
+          ? existingUI.workspaceStatuses
+          : normalizeWorkspaceStatuses(existingUI?.workspaceStatuses),
     workspaceBoardOpacity: clampWorkspaceBoardOpacity(
       sanitizedUpdates.workspaceBoardOpacity ?? operations.state.ui?.workspaceBoardOpacity
     ),
@@ -201,73 +214,92 @@ export function updatePersistedUI(
     agentsVisibleHostIds:
       sanitizedUpdates.agentsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.agentsVisibleHostIds)
-        : normalizeVisibleExecutionHostIds(operations.state.ui?.agentsVisibleHostIds),
+        : isNormalized
+          ? existingUI.agentsVisibleHostIds
+          : normalizeVisibleExecutionHostIds(existingUI?.agentsVisibleHostIds),
     botsVisibleHostIds:
       sanitizedUpdates.botsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
-        : normalizeVisibleExecutionHostIds(operations.state.ui?.botsVisibleHostIds),
+        : isNormalized
+          ? existingUI.botsVisibleHostIds
+          : normalizeVisibleExecutionHostIds(existingUI?.botsVisibleHostIds),
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)
-        : normalizeExecutionHostOrder(operations.state.ui?.workspaceHostOrder),
+        : isNormalized
+          ? existingUI.workspaceHostOrder
+          : normalizeExecutionHostOrder(existingUI?.workspaceHostOrder),
     manualRepoOrder:
       sanitizedUpdates.manualRepoOrder !== undefined
         ? normalizeManualRepoOrder(sanitizedUpdates.manualRepoOrder)
-        : normalizeManualRepoOrder(operations.state.ui?.manualRepoOrder),
+        : isNormalized
+          ? existingUI.manualRepoOrder
+          : normalizeManualRepoOrder(existingUI?.manualRepoOrder),
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(
-      sanitizedUpdates.browserDefaultZoomLevel ?? operations.state.ui?.browserDefaultZoomLevel
+      sanitizedUpdates.browserDefaultZoomLevel ?? existingUI?.browserDefaultZoomLevel
     ),
     explorerDisplayRootByWorktree:
       sanitizedUpdates.explorerDisplayRootByWorktree !== undefined
         ? normalizeExplorerDisplayRootByWorktree(sanitizedUpdates.explorerDisplayRootByWorktree)
-        : normalizeExplorerDisplayRootByWorktree(
-            operations.state.ui?.explorerDisplayRootByWorktree
-          ),
+        : isNormalized
+          ? existingUI.explorerDisplayRootByWorktree
+          : normalizeExplorerDisplayRootByWorktree(existingUI?.explorerDisplayRootByWorktree),
     gitGraphFiltersByWorktree:
       sanitizedUpdates.gitGraphFiltersByWorktree !== undefined
         ? normalizeGitGraphFilters(sanitizedUpdates.gitGraphFiltersByWorktree)
-        : operations.state.ui?.gitGraphFiltersByWorktree,
+        : existingUI?.gitGraphFiltersByWorktree,
     showDotfilesByWorktree:
       sanitizedUpdates.showDotfilesByWorktree !== undefined
         ? normalizeShowDotfilesByWorktree(sanitizedUpdates.showDotfilesByWorktree)
-        : normalizeShowDotfilesByWorktree(operations.state.ui?.showDotfilesByWorktree),
+        : isNormalized
+          ? existingUI.showDotfilesByWorktree
+          : normalizeShowDotfilesByWorktree(existingUI?.showDotfilesByWorktree),
     notificationsMutedByWorktree:
       sanitizedUpdates.notificationsMutedByWorktree !== undefined
         ? normalizeNotificationsMutedByWorktree(sanitizedUpdates.notificationsMutedByWorktree)
-        : normalizeNotificationsMutedByWorktree(operations.state.ui?.notificationsMutedByWorktree),
+        : isNormalized
+          ? existingUI.notificationsMutedByWorktree
+          : normalizeNotificationsMutedByWorktree(existingUI?.notificationsMutedByWorktree),
     // Union dismissals so stale clients cannot revive one-time tips.
     featureTipsSeenIds:
       sanitizedUpdates.featureTipsSeenIds !== undefined
         ? mergeFeatureTipSeenIds(
-            operations.state.ui?.featureTipsSeenIds,
+            existingUI?.featureTipsSeenIds,
             sanitizedUpdates.featureTipsSeenIds
           )
-        : normalizeFeatureTipIds(operations.state.ui?.featureTipsSeenIds),
+        : isNormalized
+          ? existingUI.featureTipsSeenIds
+          : normalizeFeatureTipIds(existingUI?.featureTipsSeenIds),
     // Union seen tours across stale renderer and paired-client snapshots.
     contextualToursSeenIds:
       sanitizedUpdates.contextualToursSeenIds !== undefined
         ? mergeContextualTourSeenIds(
-            operations.state.ui?.contextualToursSeenIds,
+            existingUI?.contextualToursSeenIds,
             sanitizedUpdates.contextualToursSeenIds
           )
-        : normalizeContextualTourIds(operations.state.ui?.contextualToursSeenIds),
+        : isNormalized
+          ? existingUI.contextualToursSeenIds
+          : normalizeContextualTourIds(existingUI?.contextualToursSeenIds),
     // Merge runtime interactions so stale renderer saves cannot erase them.
     featureInteractions:
       sanitizedUpdates.featureInteractions !== undefined
         ? mergeFeatureInteractions(
-            operations.state.ui?.featureInteractions,
+            existingUI?.featureInteractions,
             sanitizedUpdates.featureInteractions
           )
-        : normalizeFeatureInteractions(operations.state.ui?.featureInteractions)
+        : isNormalized
+          ? existingUI.featureInteractions
+          : normalizeFeatureInteractions(existingUI?.featureInteractions)
   }
   // A sealed secret looks empty in memory; an explicit clear must still reach disk.
   if (!clearsProtectedSecret && persistedUIValuesEqual(previousUI, nextUI)) {
     if (activeViewChanged) {
-      operations.notifyUIChanged()
+      operations.notifyUIChanged(options.originWebContentsId)
     }
     return
   }
+  normalizedUIStates.add(nextUI)
   operations.state.ui = nextUI
   operations.scheduleSave()
-  operations.notifyUIChanged()
+  operations.notifyUIChanged(options.originWebContentsId)
 }

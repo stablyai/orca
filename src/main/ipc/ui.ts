@@ -64,7 +64,9 @@ export function registerUIHandlers(
   store: Store,
   options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
 ): void {
-  store.onUIChanged((ui) => sendToTrustedUIRenderer('ui:stateChanged', ui))
+  store.onUIChanged((ui, originWebContentsId) =>
+    sendToTrustedUIRenderer('ui:stateChanged', ui, originWebContentsId)
+  )
 
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
@@ -74,19 +76,21 @@ export function registerUIHandlers(
     return store.getUI()
   })
 
-  ipcMain.handle('ui:set', (_event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
-      store.updateUI(args)
+      store.updateUI(args, { originWebContentsId: event.sender.id })
     }
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
-  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
+  ipcMain.handle('ui:patchActivityMarks', (event, patch: ActivityMarkPatch, live?: unknown) => {
     if (!isWslMoveWindowWriteHeld()) {
       const liveKeys =
         Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
-      activityMarkRegistryFor(store).apply(patch, liveKeys)
+      activityMarkRegistryFor(store).apply(patch, liveKeys, {
+        originWebContentsId: event.sender.id
+      })
     }
   })
 

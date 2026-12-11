@@ -83,17 +83,16 @@ export class ProfilePreferences {
       originWebContentsId?: number
     ) => void
   ): () => void {
-    this[profilePreferencesContext].runtime.settingsChangeListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.settingsChangeListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.settingsChangeListeners
+    listeners.add(listener)
+    return () => void listeners.delete(listener)
   }
 
-  onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
+  onUIChanged(
+    listener: (ui: PersistedState['ui'], originWebContentsId?: number) => void
+  ): () => void {
     this[profilePreferencesContext].runtime.uiChangeListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.uiChangeListeners.delete(listener)
-    }
+    return () => void this[profilePreferencesContext].runtime.uiChangeListeners.delete(listener)
   }
 
   updateSettings(
@@ -211,8 +210,11 @@ export class ProfilePreferences {
     )
   }
 
-  updateUI(updates: Partial<PersistedState['ui']>): void {
-    updatePersistedUI(getUIUpdateOperations(this), updates)
+  updateUI(
+    updates: Partial<PersistedState['ui']>,
+    options?: { originWebContentsId?: number }
+  ): void {
+    updatePersistedUI(getUIUpdateOperations(this), updates, options)
   }
 
   recordFeatureInteraction(id: FeatureInteractionId): PersistedState['ui'] {
@@ -240,10 +242,7 @@ export class ProfilePreferences {
     this[profilePreferencesContext].runtime.state.onboarding = {
       ...current,
       ...updates,
-      checklist: {
-        ...current.checklist,
-        ...updates.checklist
-      }
+      checklist: { ...current.checklist, ...updates.checklist }
     }
     scheduleSave(this[profilePreferencesContext].scheduling, ['onboarding'])
     return this.getOnboarding()
@@ -273,9 +272,8 @@ export class ProfilePreferences {
 
   onGitHubCacheWritten(listener: () => void): () => void {
     this[profilePreferencesContext].runtime.githubCacheWriteListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.githubCacheWriteListeners.delete(listener)
-    }
+    return () =>
+      void this[profilePreferencesContext].runtime.githubCacheWriteListeners.delete(listener)
   }
 }
 
@@ -289,7 +287,7 @@ export function notifySettingsChanged(
   }
 }
 
-export function notifyUIChanged(owner: ProfilePreferences): void {
+export function notifyUIChanged(owner: ProfilePreferences, originWebContentsId?: number): void {
   if (owner[profilePreferencesContext].runtime.uiChangeListeners.size === 0) {
     return
   }
@@ -297,7 +295,7 @@ export function notifyUIChanged(owner: ProfilePreferences): void {
   for (const listener of owner[profilePreferencesContext].runtime.uiChangeListeners) {
     // State is already applied; a broadcast failure must not fail the update (e.g. the shutdown checkpoint).
     try {
-      listener(ui)
+      listener(ui, originWebContentsId)
     } catch (error) {
       console.error('[preferences] UI change listener failed:', error)
     }
@@ -313,7 +311,7 @@ export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperat
       owner[profilePreferencesContext].runtime.activeViewPreference.set(activeView),
     getUI: () => owner.getUI(),
     scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling, ['ui']),
-    notifyUIChanged: () => notifyUIChanged(owner)
+    notifyUIChanged: (originWebContentsId) => notifyUIChanged(owner, originWebContentsId)
   }
 }
 
