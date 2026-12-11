@@ -19,6 +19,7 @@ import {
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
 
 import { translate } from '@/i18n/i18n'
+import { registerActiveWebEnvironmentReaders } from './web-active-environment-ref'
 
 export const webRuntimeState: {
   activeEnvironment: StoredWebRuntimeEnvironment | null
@@ -207,6 +208,11 @@ export function requireActiveEnvironmentOrNull(): StoredWebRuntimeEnvironment | 
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   return webRuntimeState.activeEnvironment
 }
+
+registerActiveWebEnvironmentReaders({
+  getActiveEnvironmentId: () => requireActiveEnvironmentOrNull()?.id ?? null,
+  getLoadedActiveEnvironmentId: () => webRuntimeState.activeEnvironment?.id ?? null
+})
 
 const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
 
