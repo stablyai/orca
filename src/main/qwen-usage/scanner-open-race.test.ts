@@ -11,13 +11,20 @@ import {
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resetQwenSessionCwdIndexCacheForTests } from './qwen-session-cwd-index'
+import {
+  buildQwenSessionCwdIndex,
+  resetQwenSessionCwdIndexCacheForTests
+} from './qwen-session-cwd-index'
 import { scanQwenUsageFiles } from './scanner'
 
 type OpenHook = (path: string, handle: FsPromises.FileHandle) => void
 
 const openHook = vi.hoisted(() => {
   const hook: { current: OpenHook | null } = { current: null }
+  return hook
+})
+const statHook = vi.hoisted(() => {
+  const hook: { current: ((path: string) => void) | null } = { current: null }
   return hook
 })
 
@@ -28,7 +35,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     openHook.current?.(String(path), handle)
     return handle
   }
-  return { ...actual, default: { ...actual, open }, open }
+  const stat = (async (path: Parameters<typeof actual.stat>[0], options?: { bigint?: boolean }) => {
+    const stats = await actual.stat(path, options)
+    statHook.current?.(String(path))
+    return stats
+  }) satisfies (...args: Parameters<typeof actual.stat>) => Promise<unknown>
+  return { ...actual, default: { ...actual, open, stat }, open, stat }
 })
 
 let root: string
@@ -69,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   openHook.current = null
+  statHook.current = null
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -120,3 +133,37 @@ it('fails the scan instead of omitting a shard rewritten during every read', asy
   writeDuringEveryRead(() => writeFileSync(shard, `${row('base', 40 + ++rewrites)}${row('x', 1)}`))
   await expect(scan(null)).rejects.toThrow(/kept changing/)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'does not memoize a cwd hint that was swapped between its stat and its read',
+  async () => {
+    const usageRecord = join(qwenHome, 'usage_record.jsonl')
+    const hintFor = (name: string): string => {
+      const target = join(root, `${name}-record.jsonl`)
+      writeFileSync(target, `${JSON.stringify({ sessionId: 's', cwd: `/repo/${name}` })}\n`)
+      return target
+    }
+    const hintA = hintFor('a')
+    const hintB = hintFor('b')
+    const pointAt = (target: string) => {
+      rmSync(usageRecord, { force: true })
+      symlinkSync(target, usageRecord)
+    }
+    pointAt(hintA)
+    // Stat sees A, the read sees B, and the path points back at A afterwards.
+    statHook.current = (path) => {
+      if (path === usageRecord) {
+        statHook.current = null
+        pointAt(hintB)
+      }
+    }
+    openHook.current = (path) => {
+      if (path === usageRecord) {
+        openHook.current = null
+        pointAt(hintA)
+      }
+    }
+    expect((await buildQwenSessionCwdIndex([qwenHome])).cwdBySession.get('s')).toBe('/repo/b')
+    expect((await buildQwenSessionCwdIndex([qwenHome])).cwdBySession.get('s')).toBe('/repo/a')
+  }
+)

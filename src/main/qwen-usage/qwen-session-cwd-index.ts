@@ -1,10 +1,12 @@
-import { open, readdir, stat } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
+import { open, readdir, stat, type FileHandle } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   record,
   type JsonRecord
 } from '../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { normalizeJsonlFileSnapshot } from '../usage/source-input/jsonl/jsonl-file-snapshot'
 import { extractString } from '../../shared/text/trimmed-string'
 
 const CHAT_HEAD_BYTES = 16 * 1024
@@ -91,39 +93,47 @@ async function listHintSources(
   return { sources, complete }
 }
 
-async function readChatHead(path: string): Promise<string> {
-  const handle = await open(path, 'r')
-  try {
-    const buffer = Buffer.alloc(CHAT_HEAD_BYTES)
-    const { bytesRead } = await handle.read(buffer, 0, CHAT_HEAD_BYTES, 0)
-    const text = buffer.toString('utf8', 0, bytesRead)
-    const newline = text.indexOf('\n')
-    return newline === -1 ? text : text.slice(0, newline)
-  } finally {
-    await handle.close()
-  }
+async function readChatHead(handle: FileHandle): Promise<string> {
+  const buffer = Buffer.alloc(CHAT_HEAD_BYTES)
+  const { bytesRead } = await handle.read(buffer, 0, CHAT_HEAD_BYTES, 0)
+  const text = buffer.toString('utf8', 0, bytesRead)
+  const newline = text.indexOf('\n')
+  return newline === -1 ? text : text.slice(0, newline)
 }
 
+function fingerprintPart(path: string, info: BigIntStats): string {
+  return `${path}\0${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+}
+
+/** Reads one hint through a single descriptor; false when it is no longer the file fingerprinted. */
 async function indexHintSource(
-  source: HintSource,
+  source: HintSource & { fingerprint: string },
   cwdBySession: Map<string, string | null>
-): Promise<void> {
-  if (source.kind === 'chat') {
-    const parsed = parseRecord(await readChatHead(source.path))
-    rememberCwd(
-      cwdBySession,
-      basename(source.path, '.jsonl'),
-      parsed ? extractString(parsed.cwd) : null
-    )
-    return
-  }
-  for await (const { line } of readJsonlLinesFromOffset(source.path, 0)) {
-    const parsed = line.trim() ? parseRecord(line) : undefined
-    const sessionId = parsed ? extractString(parsed.sessionId) : null
-    // Rollup rows may repeat; last path wins. Token totals in this file are never read.
-    if (parsed && sessionId) {
-      rememberCwd(cwdBySession, sessionId, pickCwd(parsed))
+): Promise<boolean> {
+  const handle = await open(source.path, 'r')
+  try {
+    const info = await handle.stat({ bigint: true })
+    if (source.kind === 'chat') {
+      const parsed = parseRecord(await readChatHead(handle))
+      rememberCwd(
+        cwdBySession,
+        basename(source.path, '.jsonl'),
+        parsed ? extractString(parsed.cwd) : null
+      )
+    } else {
+      const reader = { handle, stats: normalizeJsonlFileSnapshot(info) }
+      for await (const { line } of readJsonlLinesFromOffset(source.path, 0, reader)) {
+        const parsed = line.trim() ? parseRecord(line) : undefined
+        const sessionId = parsed ? extractString(parsed.sessionId) : null
+        // Rollup rows may repeat; last path wins. Token totals in this file are never read.
+        if (parsed && sessionId) {
+          rememberCwd(cwdBySession, sessionId, pickCwd(parsed))
+        }
+      }
     }
+    return fingerprintPart(source.path, info) === source.fingerprint
+  } finally {
+    await handle.close()
   }
 }
 
@@ -136,17 +146,16 @@ export async function buildQwenSessionCwdIndex(
 ): Promise<QwenSessionCwdIndex> {
   const { sources, complete: listed } = await listHintSources(qwenHomes)
   let complete = listed
-  const readable: HintSource[] = []
+  const readable: (HintSource & { fingerprint: string })[] = []
   // Parts stay in merge order (never sorted): the merge is last-root-wins.
   const fingerprintParts: string[] = []
   for (const source of sources) {
     try {
       const info = await stat(source.path, { bigint: true })
       if (info.isFile()) {
-        readable.push(source)
-        fingerprintParts.push(
-          `${source.path}\0${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
-        )
+        const fingerprint = fingerprintPart(source.path, info)
+        readable.push({ ...source, fingerprint })
+        fingerprintParts.push(fingerprint)
       }
     } catch (error) {
       complete &&= isMissingPathError(error)
@@ -161,7 +170,9 @@ export async function buildQwenSessionCwdIndex(
   const cwdBySession = new Map<string, string | null>()
   for (const source of readable) {
     try {
-      await indexHintSource(source, cwdBySession)
+      // A hint swapped after its stat still serves this scan but must not seed the memo.
+      const unchanged = await indexHintSource(source, cwdBySession)
+      complete &&= unchanged
     } catch (error) {
       // Hints are best-effort; a bad source must not abort token-shard scans.
       complete = false

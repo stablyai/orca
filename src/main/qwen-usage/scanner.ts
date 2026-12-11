@@ -77,17 +77,18 @@ async function scanShard(
     if (isMissingPathError(error)) {
       return null
     }
-    // Readable but never stable: fail the scan (keeping the last report) instead of omitting it.
+    // Only a projection that is still exact may stand in for an unreadable shard; otherwise fail the
+    // scan so the store keeps the last good report and surfaces the error.
+    const previousStillExact =
+      previous !== undefined &&
+      previous.mtimeMs >= 0 &&
+      attributionUnchanged(previous, context.cwdBySession) &&
+      ownershipUnchanged(previous, context.earlierKeys)
     if (error instanceof QwenShardUnstableError) {
       throw error
     }
-    if (!previous) {
-      console.warn('[qwen-usage] Skipping unreadable shard with no prior projection:', path, error)
-      return null
-    }
-    // Keeping it whole is exact only while every shard still agrees on who owns its keys.
-    if (!ownershipUnchanged(previous, context.earlierKeys)) {
-      throw new Error(`Qwen usage shard is unreadable and its event ownership changed: ${path}`)
+    if (!previousStillExact) {
+      throw new Error(`Qwen usage shard could not be read: ${path}`, { cause: error })
     }
     console.warn('[qwen-usage] Keeping previous projection for unreadable shard:', path, error)
     return previous

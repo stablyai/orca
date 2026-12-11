@@ -526,9 +526,55 @@ describe('scanQwenUsageFiles', () => {
         chmodSync(shardPath('10'), 0o000)
         try {
           // Its saved total lacks the shared event; keeping it would drop 10 tokens.
-          await expect(scan(first)).rejects.toThrow(/ownership changed/)
+          await expect(scan(first)).rejects.toThrow(/could not be read/)
         } finally {
           chmodSync(shardPath('10'), 0o644)
+        }
+      }
+    )
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'fails the scan instead of omitting an unreadable shard it cannot stand in for',
+      async () => {
+        const worktreeA = join(root, 'wt-a')
+        const worktreeB = join(root, 'wt-b')
+        mkdirSync(worktreeA, { recursive: true })
+        mkdirSync(worktreeB, { recursive: true })
+        const worktrees = worktreesFor({ a: worktreeA, b: worktreeB })
+        writeFileSync(
+          join(qwenHome, 'usage_record.jsonl'),
+          `${JSON.stringify({ sessionId: 'sess', project: worktreeA })}\n`
+        )
+        writeFileSync(shardPath('09'), row('e1', 10))
+        const first = await scan(null, worktrees)
+        writeFileSync(shardPath('10'), row('new', 5))
+        const lock = (month: string) => chmodSync(shardPath(month), 0o000)
+        const unlock = (month: string) => chmodSync(shardPath(month), 0o644)
+
+        // No cached projection to fall back on.
+        lock('10')
+        try {
+          await expect(scan(first, worktrees)).rejects.toThrow(/could not be read/)
+        } finally {
+          unlock('10')
+        }
+        rmSync(shardPath('10'))
+
+        // The cached projection uses an attribution that is no longer current.
+        lock('09')
+        try {
+          const markedForReread = first.processedFiles.map((file) => ({ ...file, mtimeMs: -1 }))
+          await expect(
+            scanQwenUsageFiles(worktrees, markedForReread, undefined, [qwenHome])
+          ).rejects.toThrow(/could not be read/)
+          mkdirSync(join(qwenHome, 'projects', 'p', 'chats'), { recursive: true })
+          writeFileSync(
+            join(qwenHome, 'projects', 'p', 'chats', 'sess.jsonl'),
+            `${JSON.stringify({ cwd: worktreeB })}\n`
+          )
+          await expect(scan(first, worktrees)).rejects.toThrow(/could not be read/)
+        } finally {
+          unlock('09')
         }
       }
     )
