@@ -56,3 +56,12 @@ it('rejects a blank --calendar before calling Google, and sends a named one', as
     expect.objectContaining({ calendar: 'team@x.com' })
   )
 })
+
+it('rejects an empty --without before calling Google', async () => {
+  const { done, call } = runCalendarWrite('update', ['e1', '--without', ''])
+  await expect(done).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: `--without "" doesn't list anything.`
+  })
+  expect(call).not.toHaveBeenCalled()
+})
