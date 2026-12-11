@@ -5,12 +5,11 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '../../../store/index'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
   clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
-import { usageBarClass } from './usage-health-tone'
+import { getUsagePacePercentage, UsageBar } from './usage-meter'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
@@ -25,7 +24,13 @@ const RESET_UNIT_FORMATS: Record<'minute' | 'hour' | 'day', Intl.NumberFormatOpt
   day: { style: 'unit', unit: 'day', unitDisplay: 'short' }
 }
 
-type InlineUsageWindow = { key: string; used: number; label: string; resetsAt: number | null }
+type InlineUsageWindow = {
+  key: string
+  used: number
+  label: string
+  windowMinutes: number
+  resetsAt: number | null
+}
 
 export function InlineUsageBars({
   limits,
@@ -52,6 +57,7 @@ export function InlineUsageBars({
           key: 'session',
           used: clampUsedPercent(limits.session.usedPercent),
           label: formatWindowLabel(limits.session.windowMinutes),
+          windowMinutes: limits.session.windowMinutes,
           resetsAt: limits.session.resetsAt
         }
       : null,
@@ -60,6 +66,7 @@ export function InlineUsageBars({
           key: 'weekly',
           used: clampUsedPercent(limits.weekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk'),
+          windowMinutes: limits.weekly.windowMinutes,
           resetsAt: limits.weekly.resetsAt
         }
       : null,
@@ -68,6 +75,7 @@ export function InlineUsageBars({
           key: 'fableWeekly',
           used: clampUsedPercent(limits.fableWeekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.54e8d6bb2d', 'Fable'),
+          windowMinutes: limits.fableWeekly.windowMinutes,
           resetsAt: limits.fableWeekly.resetsAt
         }
       : null,
@@ -77,6 +85,7 @@ export function InlineUsageBars({
           key: 'monthly',
           used: clampUsedPercent(limits.monthly.usedPercent),
           label: formatWindowLabel(limits.monthly.windowMinutes),
+          windowMinutes: limits.monthly.windowMinutes,
           resetsAt: limits.monthly.resetsAt
         }
       : null
@@ -120,12 +129,13 @@ export function InlineUsageBars({
             }`}
           >
             <span className="w-8 shrink-0 truncate">{window.label}</span>
-            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-              <div
-                className={`h-full rounded-full ${usageBarClass(window.used)}`}
-                style={{ width: `${getDisplayedUsagePercentage(window.used, display)}%` }}
-              />
-            </div>
+            <UsageBar
+              usedPercent={window.used}
+              display={display}
+              tone="health"
+              pacePercent={getUsagePacePercentage(window, display, now)}
+              className="h-1 min-w-0 flex-1"
+            />
             <span className="w-8 shrink-0 text-right tabular-nums">
               {formatBareUsagePercentage(window.used, display, t)}
             </span>
