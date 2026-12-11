@@ -49,7 +49,6 @@
 2 src/main/persistence/profile-state/document-parts/profile-state-document-parts-reader.ts
 25 src/main/persistence/profile-state/document-parts/profile-state-document-parts-storage.ts
 3 src/main/persistence/profile-state/document-parts/profile-state-document-parts.ts
-4 src/main/persistence/profile-state/document-parts/profile-state-legacy-document-refresh.ts
 2 src/main/persistence/profile-state/documents/profile-state-document-reader.ts
 7 src/main/persistence/profile-state/documents/profile-state-documents.ts
 8 src/main/persistence/profile-state/documents/profile-state-domain-writes.ts

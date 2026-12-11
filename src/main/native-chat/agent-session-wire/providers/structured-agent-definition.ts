@@ -32,6 +32,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
     effortDefaultsToModel: boolean
     /** Saved options as the chat's listing names them; null when it names them as saved. */
     listedSelection?: StructuredAgentListedSelection
+    /** The model a resume cursor names; cold resume restores it. */
+    recordedModel?: (cursor: string | undefined) => string | undefined
   }
 }
 

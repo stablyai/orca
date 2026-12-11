@@ -43,7 +43,9 @@ export function TabGroupPaneActionsMenu({
 }: TabGroupPaneActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
-  const open = controlledOpen ?? uncontrolledOpen
+  const requestedOpen = controlledOpen ?? uncontrolledOpen
+  // Why: the strip stays mounted when focus or the workspace moves away; never show it for a stale group.
+  const open = requestedOpen && isFocused
   const setOpen = onControlledOpenChange ?? setUncontrolledOpen
   const [offerQuickCommandsSubmenu, setOfferQuickCommandsSubmenu] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -67,12 +69,14 @@ export function TabGroupPaneActionsMenu({
     setOfferQuickCommandsSubmenu(next ? isSlotHidden(quickCommandsSlotRef.current) : false)
     setOpen(next)
   }
-  // Why: the strip stays mounted when focus or the workspace moves away; close so it can't act on a stale group.
-  if (!isFocused && open) {
-    setOpen(false)
-  }
+  useEffect(() => {
+    if (!isFocused && requestedOpen) {
+      setOpen(false)
+    }
+  }, [isFocused, requestedOpen, setOpen])
 
-  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane).
+  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane),
+  // and offer quick commands once they arrive in the slot a narrow strip hides.
   useEffect(() => {
     if (!open || typeof ResizeObserver === 'undefined') {
       return
@@ -81,16 +85,22 @@ export function TabGroupPaneActionsMenu({
     if (!trigger) {
       return
     }
-    const closeIfHidden = (): void => {
+    const slot = quickCommandsSlotRef.current
+    const sync = (): void => {
       if (trigger.checkVisibility?.() === false) {
         setOpen(false)
+        return
       }
+      setOfferQuickCommandsSubmenu(isSlotHidden(slot))
     }
-    closeIfHidden()
-    const observer = new ResizeObserver(closeIfHidden)
+    sync()
+    const observer = new ResizeObserver(sync)
     observer.observe(trigger)
+    if (slot) {
+      observer.observe(slot)
+    }
     return () => observer.disconnect()
-  }, [open, setOpen])
+  }, [open, setOpen, quickCommandsSlotRef])
 
   return (
     <>

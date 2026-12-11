@@ -1,3 +1,5 @@
+import type { AgentStatusSubscriptions } from '../../agent-status-events/agent-status-subscriptions'
+import { forwardCliTitleStatus } from '../../agent-status-events/cli-agent-status-projection'
 import { OrcaRuntimeWithEmitDaemonPtyTransientFact } from './terminal-transient-facts'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
@@ -23,17 +25,26 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     normalizedTitle: string,
     meta?: TerminalTitleFactMeta
   ): boolean
-  protected abstract onLiveTitleAgentStatusChanged(
-    pty: RuntimePtyWorktreeRecord,
-    status: AgentStatus,
-    observedAt: number
-  ): void
   protected abstract confirmPtyAgentExit(ptyId: string, recoverCompletedHook?: boolean): void
   protected abstract classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
   protected abstract applyPtyProgramActivity(ptyId: string, activity: AgentStatus | null): void
   protected abstract createTerminalSideEffectCommandCodeDetector(
     ptyId: string
   ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']>
+
+  protected abstract readonly agentStatusEvents: AgentStatusSubscriptions
+
+  protected onLiveTitleAgentStatusChanged(
+    pty: RuntimePtyWorktreeRecord,
+    status: AgentStatus,
+    observedAt: number
+  ): void {
+    forwardCliTitleStatus(this.agentStatusEvents, pty, status, observedAt, () => {
+      const handle =
+        this.handleByPtyId.get(pty.ptyId) ?? this.handleByPtyIncarnation.get(pty.ptyId)?.handle
+      return handle && this.handles.get(handle)?.ptyId === pty.ptyId ? handle : undefined
+    })
+  }
 
   protected getUnpersistedTrackedTitleForPty(ptyId: string | null): string | null {
     if (!ptyId || this.getTrackedRawTitleForPty(ptyId) !== null) {

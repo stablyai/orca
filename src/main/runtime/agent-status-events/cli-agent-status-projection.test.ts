@@ -70,7 +70,7 @@ it('matches WSL relay events to the local workspace without mixing SSH events', 
     connectionId: null,
     receivedAt: 20,
     stateStartedAt: 20,
-    payload: { state: 'waiting' }
+    payload: { state: 'waiting', prompt: 'fixture prompt' }
   }
   try {
     forwardCliAgentStatus(runtime, { ...row, connectionId: 'wsl:Ubuntu', receivedAt: 21 })
