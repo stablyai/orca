@@ -56,6 +56,8 @@ function actionLabel(action: string, t: Translate, kind?: NeedsYouItem['kind']):
       return t('cloudBots.merge.reverify', 'Merge the new head')
     case 'open_settings':
       return t('cloudBots.needs.openSettings', 'Settings')
+    case 'open_saved_work':
+      return t('cloudBots.needs.openSavedWork', 'Open old workspace')
     case 'link_github':
       return t('cloudBots.needs.linkGithub', 'Link GitHub')
     default:
@@ -179,7 +181,11 @@ function Item({
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
             {openRun}
             {item.actions.map((action) => {
-              const label = actionLabel(action, t, item.kind)
+              // A kept disk that's gone has no sandbox left to open.
+              const label =
+                action === 'open_saved_work' && !item.saved?.sandboxId
+                  ? null
+                  : actionLabel(action, t, item.kind)
               return label ? (
                 <Button
                   key={action}
