@@ -53,8 +53,7 @@ export function retireNativeChatDraftPosition(
 export function installNativeChatDraftRecord(
   scope: string,
   draft?: DraftRecord,
-  position?: NativeChatDraftPosition,
-  includeCaptured = false
+  position?: NativeChatDraftPosition
 ): void {
   const previous = records.get(scope)
   if (
@@ -76,7 +75,7 @@ export function installNativeChatDraftRecord(
   } else {
     records.delete(scope)
   }
-  reconcileNativeChatStagedDraft(scope, draft, includeCaptured)
+  reconcileNativeChatStagedDraft(scope, draft)
 }
 
 // Changed in memory with no write issued yet; a refused write comes back here for the next flush.

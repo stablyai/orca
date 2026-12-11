@@ -163,10 +163,7 @@ export function returnMessageToComposer(
       images,
       ...(document ? { document } : {})
     },
-    owner,
-    undefined,
-    false,
-    true
+    owner
   )
 }
 
