@@ -3,7 +3,10 @@ import type {
   AgentJournalItemIdentity
 } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalQueueReopenCause } from './queued-messages/queued-message-pause-marks'
+import type {
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
 import type {
   JournalStopAcceptance,
   JournalAppendResult,
@@ -53,7 +56,7 @@ import type { JournalCurrentWorkAuthority } from './journal-observer-read'
  */
 export abstract class SqlJournalAppends {
   abstract readonly reads: JournalSqlReads
-  abstract reopenFloor(): AgentJournalCursor | null
+  abstract reopenFloor(): JournalReopenFloor | null
 
   abstract write(
     operation: JournalSqlStoreOperation,

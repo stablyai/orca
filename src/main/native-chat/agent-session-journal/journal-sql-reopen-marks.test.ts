@@ -39,4 +39,26 @@ describe('SqlJournalReopenMarks', () => {
     marks.adopt({ epoch: 'e', sequence: 20 })
     expect(marks.floor()).toEqual({ epoch: 'e', sequence: 20 })
   })
+
+  it('keeps a failed close floor over a stale restart floor from an older epoch', async () => {
+    const marks = new SqlJournalReopenMarks()
+    marks.adopt({ epoch: 'old', sequence: 20 })
+    await expect(marks.mark(owed(8), failing, undefined, 'close')).rejects.toThrow()
+    expect(marks.floor()).toEqual({ epoch: 'e', sequence: 8, held: 8 })
+  })
+
+  it('drops both floors when the epoch is replaced', async () => {
+    const marks = new SqlJournalReopenMarks()
+    marks.adopt({ epoch: 'e', sequence: 20 })
+    await expect(marks.mark(owed(8), failing, undefined, 'close')).rejects.toThrow()
+    marks.clear()
+    expect(marks.floor()).toBeNull()
+  })
+
+  it('does not let a later, smaller close mark retire a higher failed one', async () => {
+    const marks = new SqlJournalReopenMarks()
+    await expect(marks.mark(owed(20), failing, undefined, 'close')).rejects.toThrow()
+    await marks.mark(owed(8), async () => 8, undefined, 'close')
+    expect(marks.floor()).toEqual({ epoch: 'e', sequence: 20, held: 20 })
+  })
 })

@@ -106,4 +106,9 @@ describe('the restart pause boundary', () => {
     expect(restartedSince({ epoch: 'e', sequence: 30, held: 8 })).toBe(30)
     expect(restartedSince({ epoch: 'older', sequence: 30, held: 25 })).toBe(5)
   })
+
+  it('ignores a held boundary above the reopen boundary that an older build left', () => {
+    setHead({ reopened: 0, held: 9, released: 0 })
+    expect(restartedSince()).toBeUndefined()
+  })
 })

@@ -4,10 +4,13 @@ import type {
   JournalReopenFloor
 } from './queued-messages/queued-message-pause-marks'
 
+type Slot = 'restart' | 'held'
+
 /**
  * This handle's fallback reopen boundaries, held only until their queue-reopen marks commit. It
  * is not the physical opening cursor: that one never changes, while these floors are usually
- * null. A restart floor and a close floor stand apart, so neither write retires the other.
+ * null. A restart floor and a close floor stand apart, so neither write retires the other; both
+ * always belong to one epoch, the newest one a floor was set for.
  */
 export class SqlJournalReopenMarks {
   private restart: AgentJournalCursor | null = null
@@ -15,9 +18,8 @@ export class SqlJournalReopenMarks {
 
   /** Both floors as one boundary; `held` is the close part, which a restart release never lifts. */
   floor = (): JournalReopenFloor | null => {
-    const held = this.held
-    const restart = this.restart
-    if (!held || (restart && restart.epoch !== held.epoch)) {
+    const { held, restart } = this
+    if (!held) {
       return restart && { ...restart }
     }
     return {
@@ -29,7 +31,16 @@ export class SqlJournalReopenMarks {
 
   /** Open recovery's restart floor. */
   adopt(floor: AgentJournalCursor | null): void {
-    this.restart = floor && { ...floor }
+    this.restart = null
+    if (floor) {
+      this.set('restart', { ...floor })
+    }
+  }
+
+  /** An epoch replacement or installed fork leaves no card these floors could hold. */
+  clear(): void {
+    this.restart = null
+    this.held = null
   }
 
   /**
@@ -46,12 +57,27 @@ export class SqlJournalReopenMarks {
     if (!answer.awaits) {
       return
     }
-    const floor = { epoch: answer.epoch, sequence: since ?? answer.since }
     const slot = cause === 'restart' ? 'restart' : 'held'
-    this[slot] = floor
+    const standing = this[slot]
+    const sequence = since ?? answer.since
+    // A later, smaller mark must not narrow a floor whose own mark has not committed.
+    const floor = {
+      epoch: answer.epoch,
+      sequence: standing?.epoch === answer.epoch ? Math.max(standing.sequence, sequence) : sequence
+    }
+    this.set(slot, floor)
     const written = await write()
     if (this[slot] === floor && (written === null || written >= floor.sequence)) {
       this[slot] = null
     }
+  }
+
+  /** A floor for another epoch replaces the other slot too: that epoch's cards are gone. */
+  private set(slot: Slot, floor: AgentJournalCursor): void {
+    const other = slot === 'restart' ? 'held' : 'restart'
+    if (this[other] && this[other].epoch !== floor.epoch) {
+      this[other] = null
+    }
+    this[slot] = floor
   }
 }

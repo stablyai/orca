@@ -152,7 +152,7 @@ export class LegacyQueueCardIndex {
     }
   }
 
-  ensure(state: JournalReducerState, floor?: { epoch: string; sequence: number } | null): void {
+  ensure(state: JournalReducerState, floor?: JournalReopenFloor | null): void {
     if (floor !== undefined) {
       this.facts.floor = floor
     }

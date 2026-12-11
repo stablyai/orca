@@ -119,7 +119,10 @@ export function journalQueueReopenBoundary(
   floor: JournalReopenFloor | null
 ): number {
   const current = floor?.epoch === epoch ? floor : null
-  const held = Math.max(marks.heldSequence ?? 0, current?.held ?? 0)
+  // Every mark raises the reopen boundary too, so a held one above it is stale: an older build's
+  // fork or import reset only the column it knows.
+  const saved = Math.min(marks.heldSequence ?? 0, marks.reopenedSequence)
+  const held = Math.max(saved, current?.held ?? 0)
   const restart = Math.max(marks.reopenedSequence, current?.sequence ?? 0)
   return Math.max(held, restart > (marks.restartReleasedSequence ?? 0) ? restart : 0)
 }
