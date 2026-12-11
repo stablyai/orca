@@ -13,9 +13,9 @@ export type BrowserHistoryReadResult =
   | { ok: true; entries: BrowserHistoryEntry[]; skippedCount: number }
   | { ok: false; error: string }
 
-function resolveHistorySource(
+async function resolveHistorySource(
   browser: DetectedBrowser
-): { dbPath: string; format: BrowserHistorySqliteFormat } | null {
+): Promise<{ dbPath: string; format: BrowserHistorySqliteFormat } | null> {
   if (browser.family === 'firefox') {
     const folder = browser.profileFolders?.get(browser.selectedProfile)
     return folder ? { dbPath: join(folder, 'places.sqlite'), format: 'firefox' } : null
@@ -25,7 +25,7 @@ function resolveHistorySource(
     return home ? { dbPath: join(home, 'Library', 'Safari', 'History.db'), format: 'safari' } : null
   }
   const def = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
-  const root = def ? browserRootPath(def) : null
+  const root = def ? (browser.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root || !isSafeBrowserProfileDirectory(browser.selectedProfile)) {
     return null
   }
@@ -35,7 +35,7 @@ function resolveHistorySource(
 export async function readBrowserHistory(
   browser: DetectedBrowser
 ): Promise<BrowserHistoryReadResult> {
-  const source = resolveHistorySource(browser)
+  const source = await resolveHistorySource(browser)
   if (!source) {
     return { ok: false, error: `Browsing history import is not supported for ${browser.label}.` }
   }

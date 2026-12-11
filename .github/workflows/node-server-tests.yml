@@ -89,7 +89,7 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft != true)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       should_run: ${{ steps.scope.outputs.should_run || steps.graph.outputs.should_run }}
@@ -101,11 +101,6 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          check-latest: true
-          package-manager-cache: false
       - name: Detect headless-server build and test inputs
         id: scope
         shell: bash
@@ -274,7 +269,7 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 10_000
+            const pollIntervalMs = 3_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -533,8 +528,23 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Restore cached mobile web bundle
+        id: mobile-web-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: out/mobile-web
+          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
       - uses: ./.github/actions/install-node-dependencies
+        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
+        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
+      - name: Save mobile web bundle cache on non-PR runs
+        if: github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: out/mobile-web
+          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle

@@ -118,7 +118,7 @@ export type AiVaultServiceParentMessage =
     }
   | { type: 'shutdown' }
   // Main's WSL stop and wake notes, so the child's transcript gate never trusts a stale running read.
-  | { type: 'wslDistroNote'; kind: 'stopped' | 'woken'; distro: string }
+  | { type: 'wslDistroNote'; kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 
 export type AiVaultServiceResultValue =
   | {

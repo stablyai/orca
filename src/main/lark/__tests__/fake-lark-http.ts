@@ -9,6 +9,7 @@ export type FakeLarkAppConfig = {
   activateStatus?: number
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
+  recalledMessageIds?: string[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
 
@@ -22,6 +23,17 @@ export type RecordedMessageOp = {
   uuid?: string
 }
 
+export type FakeLarkWsClientConfig = {
+  PingInterval: number
+  ReconnectCount: number
+  ReconnectInterval: number
+  ReconnectNonce: number
+}
+
+export type FakeLarkEndpointOverride =
+  | { httpStatus: number; body?: unknown }
+  | { code: number; msg?: string }
+
 export type FakeLarkHttpState = {
   baseUrl: string
   port: number
@@ -31,6 +43,9 @@ export type FakeLarkHttpState = {
   reactions: { messageId: string; emojiType: string }[]
   uploads: { fileName: string; fileKey: string }[]
   nextMessageId: (prefix: string) => string
+  wsClientConfig: FakeLarkWsClientConfig
+  endpointOverrides: FakeLarkEndpointOverride[]
+  endpointCalls: { appId: string; locale?: string }[]
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -61,6 +76,20 @@ export function handleFakeLarkHttp(
   if (path === '/callback/ws/endpoint' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const appId = str(data.AppID) ?? ''
+    const localeHeader = req.headers.locale
+    state.endpointCalls.push({
+      appId,
+      ...(typeof localeHeader === 'string' ? { locale: localeHeader } : {})
+    })
+    const override = state.endpointOverrides.shift()
+    if (override) {
+      if ('httpStatus' in override) {
+        sendJson(res, override.httpStatus, override.body ?? { error: 'injected' })
+      } else {
+        sendJson(res, 200, { code: override.code, msg: override.msg ?? '' })
+      }
+      return
+    }
     const app = state.apps.get(appId)
     if (!app || app.appSecret !== str(data.AppSecret)) {
       sendJson(res, 200, { code: 10014, msg: 'invalid credentials' })
@@ -70,12 +99,7 @@ export function handleFakeLarkHttp(
       code: 0,
       data: {
         URL: `ws://127.0.0.1:${state.port}/ws?device_id=dev_${appId}&service_id=1&app_id=${encodeURIComponent(appId)}`,
-        ClientConfig: {
-          PingInterval: 30,
-          ReconnectCount: -1,
-          ReconnectInterval: 0.1,
-          ReconnectNonce: 0.02
-        }
+        ClientConfig: state.wsClientConfig
       }
     })
     return
@@ -127,6 +151,10 @@ export function handleFakeLarkHttp(
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
     const data = readFakeRecord(body)
+    if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
+      sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
+      return
+    }
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
       sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
       return

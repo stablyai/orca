@@ -15,6 +15,7 @@ import type { LocalFileAccess } from '../../../../../shared/file-access/local-fi
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import {
   FILE_WRITE_OK,
+  FileWriteRefusedError,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
@@ -153,7 +154,7 @@ export async function renameRuntimePath(
   const newRelativePath = getRelativePathInsideWorktree(context.worktreePath, newPath)
   if (!oldRemoteArgs || newRelativePath === null) {
     assertLocalFilesystemFallbackAllowed(context)
-    await window.api.fs.rename(
+    const result = await window.api.fs.rename(
       withSshMutationExpectation(context, {
         oldPath,
         newPath,
@@ -161,6 +162,9 @@ export async function renameRuntimePath(
         ...localAccess(context.connectionId, access)
       })
     )
+    if (result?.ok === false) {
+      throw new FileWriteRefusedError(result.message)
+    }
     return
   }
   await callRuntimeFileMutation(

@@ -94,7 +94,8 @@ function relayedServer(first: Answer) {
       watches.push(callbacks)
       return { close: () => {}, current: () => true }
     },
-    onStatusChanged: () => () => {}
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const serverRows = new OnDemandServerWorktreeRows(hosts)
   const catalog = new MobileRelayHostCatalog({
@@ -182,9 +183,10 @@ describe('a relayed server too large for one reply', () => {
       await Promise.resolve()
     }
     server.upgrade()
-    await server.serverRows.refresh('env-1', undefined, 'exact')
+    // Reads of one server go one at a time: the newer read is sent once the held one lands.
+    const newer = server.serverRows.refresh('env-1', undefined, 'exact')
     server.releaseHeldRead()
-    await older
+    await Promise.all([older, newer])
     expect(server.serverRows.tooLarge('env-1', server.listing())).toBe(true)
     const host = describeRelayHost(server.listing(), 'env-1')!
     expect(server.serverRows.rows('env-1', relayHostFence(host.identity), 'coarse')).toBeNull()

@@ -123,6 +123,14 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityTargetUsageReads.abortAll()
   }
 
+  protected clearSwitchAccountChecks(prefix: string): void {
+    for (const key of this.switchAccountChecks.keys()) {
+      if (key.startsWith(prefix)) {
+        this.switchAccountChecks.delete(key)
+      }
+    }
+  }
+
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
@@ -130,6 +138,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.inactiveAntigravityQueue.signInHolds.clear()
     this.inactiveAntigravityQueue.lastReadAt.clear()
     this.inactiveAntigravityQueue.readStatus.clear()
+    this.inactiveAntigravityQueue.inFlightProbes.clear()
     this.inactiveClaudeQueuedForce?.deferred.resolve()
     this.inactiveClaudeQueuedForce = null
   }
@@ -182,7 +191,14 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),
       publishAccounts,
-      publishReadStatus: () => this.pushToRenderer()
+      publishReadStatus: () => this.pushToRenderer(),
+      clearSwitchCheck: (id) => {
+        const key = `antigravity:${id}`
+        const existing = this.switchAccountChecks.get(key)
+        if (existing?.status === 'settled' && existing.result.kind === 'rejected') {
+          this.switchAccountChecks.delete(key)
+        }
+      }
     }
   }
 

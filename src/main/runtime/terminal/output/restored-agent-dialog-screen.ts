@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
+import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -218,7 +218,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   private ruleOutRestoredAgentDialog(ptyId: string, lines: readonly string[] | null | undefined) {
     if (
       lines?.some((line) => line.trim() !== '') &&
-      !showsClaudeDialog(lines) &&
+      !showsAgentDialog(lines) &&
       detectTerminalWaitBlockedReason(lines.join('\n')) === null
     ) {
       this.restoredAgentDialogRuledOutPtys.add(ptyId)
