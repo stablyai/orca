@@ -84,4 +84,7 @@ it('ends a title where raw HTML pulled later blocks into the heading', () => {
     'Sub',
     'Another'
   ])
+  expect(
+    titles(buildMarkdownPreviewTableOfContents('Body[^1]\n\n## A <table>\n\n[^1]: The note.\n'))
+  ).toEqual(['A'])
 })
