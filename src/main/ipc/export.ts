@@ -56,7 +56,7 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         lifetime.dispose()
         const written = await replaceLocalFileBytesIfUnchanged(
           filePath,
-          (tempPath) => writeFile(tempPath, pdfBuffer),
+          (tempPath) => writeFile(tempPath, pdfBuffer, { flag: 'wx', mode: 0o600 }),
           {}
         )
         if (!written.ok) {

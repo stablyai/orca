@@ -9,7 +9,8 @@ import { registerExportHandlers } from './export'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: IpcMainInvokeEvent, args: unknown) => Promise<unknown>>(),
   savePath: '',
-  failNextWrite: false
+  failNextWrite: false,
+  stagedModes: [] as number[]
 }))
 
 vi.mock('electron', () => ({
@@ -35,13 +36,20 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>()
   return {
     ...actual,
-    writeFile: async (path: Parameters<typeof actual.writeFile>[0], data: string | Buffer) => {
+    writeFile: async (
+      path: Parameters<typeof actual.writeFile>[0],
+      data: string | Buffer,
+      options?: Parameters<typeof actual.writeFile>[2]
+    ) => {
       if (mocks.failNextWrite) {
         mocks.failNextWrite = false
-        await actual.writeFile(path, Buffer.from(data).subarray(0, 5))
+        await actual.writeFile(path, Buffer.from(data).subarray(0, 5), options)
+        mocks.stagedModes.push((await actual.stat(path)).mode & 0o777)
         throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
       }
-      return actual.writeFile(path, data)
+      const result = await actual.writeFile(path, data, options)
+      mocks.stagedModes.push((await actual.stat(path)).mode & 0o777)
+      return result
     }
   }
 })
@@ -50,6 +58,7 @@ let dir: string
 
 beforeEach(async () => {
   mocks.handlers.clear()
+  mocks.stagedModes.length = 0
   dir = await mkdtemp(join(tmpdir(), 'export-pdf-'))
   mocks.savePath = join(dir, 'report.pdf')
   await realWriteFile(mocks.savePath, '%PDF-original')
@@ -64,6 +73,18 @@ afterEach(async () => {
 const event = {
   sender: { on: () => {}, removeListener: () => {}, once: () => {} }
 } as unknown as IpcMainInvokeEvent
+
+it.skipIf(process.platform === 'win32')('creates the staged PDF with owner-only permissions', async () => {
+  const handler = mocks.handlers.get('export:html-to-pdf')
+  if (!handler) {
+    throw new Error('handler missing')
+  }
+
+  const result = await handler(event, { html: '<p>x</p>', title: 'report' })
+
+  expect(result).toMatchObject({ success: true })
+  expect(mocks.stagedModes).toEqual([0o600])
+})
 
 it('keeps the existing PDF when a replacement write fails partway', async () => {
   const handler = mocks.handlers.get('export:html-to-pdf')
