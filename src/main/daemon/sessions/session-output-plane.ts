@@ -127,6 +127,7 @@ export class SessionOutputPlane {
 
   getEmulatorDiagnostics = (): EmulatorSuspendDiagnostics => this.emulatorSlot.diagnostics
   noteActivity = (): void => this.emulatorSlot.noteActivity()
+  setBackground = (background: boolean): void => this.emulatorSlot.setBackground(background)
   noteSessionExited = (): void => this.emulatorSlot.noteSessionExited()
   suspendEmulatorIfIdle = (): boolean => this.emulatorSlot.suspendNow()
 

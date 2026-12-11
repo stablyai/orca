@@ -2,6 +2,27 @@ const PACER_YIELD_MS = 25
 const JITTER_MIN_DELAY_MS = 10_000
 const MAX_TIMEOUT_MS = 2_147_483_647
 
+export const BACKGROUND_SESSION_IDLE_SUSPEND_MS = 5_000
+
+export function computeEffectiveIdleSuspendDelayMs(
+  baseDelayMs: number | null,
+  exited: boolean,
+  backgrounded: boolean,
+  exitedDelayMs: number
+): number | null {
+  if (baseDelayMs === null) {
+    return null
+  }
+  let delay = baseDelayMs
+  if (exited) {
+    delay = Math.min(delay, exitedDelayMs)
+  }
+  if (backgrounded) {
+    delay = Math.min(delay, BACKGROUND_SESSION_IDLE_SUSPEND_MS)
+  }
+  return delay
+}
+
 export function computeSuspendTimerDelayMs(
   currentDelayMs: number,
   delayOverrideMs?: number

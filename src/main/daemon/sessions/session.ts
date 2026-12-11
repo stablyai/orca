@@ -235,6 +235,7 @@ export class Session extends SessionProcessInspection {
           () => this.getSnapshot()
         )
   getCwd = (): string | null => this.output.getCwd()
+  setBackground = (background: boolean): void => this.output.setBackground(background)
   getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()
   settleShellOwnershipConfirmation = async (): Promise<void> => {
     await this.recoveryBarrier.awaitProofSettled()
