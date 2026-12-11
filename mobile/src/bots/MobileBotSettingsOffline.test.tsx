@@ -28,12 +28,18 @@ afterEach(() => {
 })
 
 // A relayed server's client: it rides the paired desktop's connection, which stays up.
-const relayedClient = {
+// Its last connect was long before this test, so the calm grace does not hold the line back.
+const relayedClient: RpcClient = {
+  sendRequest: async () => ({ id: 'request', ok: true as const, result: {} }),
+  subscribe: () => () => {},
   getState: () => 'connected',
+  getReconnectAttempt: () => 0,
+  getLastConnectedAt: () => 0,
+  updateTerminalSubscriptionViewport: () => {},
   onStateChange: () => () => {},
-  getLastConnectedAt: () => Date.now() - 60_000,
-  notifyForeground: () => {}
-} as unknown as RpcClient
+  notifyForeground: () => {},
+  close: () => {}
+}
 
 function shownText(online?: boolean): string {
   const last = tree
