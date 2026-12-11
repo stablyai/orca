@@ -22254,6 +22254,12 @@
       "copyCode": "复制代码",
       "wrapLines": "自动换行",
       "disableLineWrap": "关闭自动换行",
+      "codeRun": "在浮动面板中运行",
+      "codeRunAgain": "在浮动面板中重新运行",
+      "codeRunRunning": "正在浮动面板中运行",
+      "codeRunStopWaiting": "停止等待输出",
+      "codeRunAddOutput": "将输出添加到聊天",
+      "codeRunExit": "退出码 {{code}}",
       "context": {
         "unavailable": "上下文用量暂时未知，将在智能体下次响应后提供",
         "summary": "上下文：{{used}}/{{window}} token（{{percent}}%），根据上一次响应的估算值",

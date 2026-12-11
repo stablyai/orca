@@ -18,16 +18,21 @@ import {
   NativeChatWaitingAgentMailRowsContext,
   type NativeChatWaitingAgentMail
 } from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
+import { NativeChatCodeRunTargetContext } from '@/components/native-chat/markdown/code/native-chat-code-run-target'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { useAppStore } from '@/store'
+import { canOfferWorktreeFloatingPanel } from '@/components/worktree-floating-panel/worktree-floating-panel-availability'
 
 /** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
- *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
+ *  "Forked from" divider opens, Steer and Delete on other agents' waiting mail, and running a
+ *  reply's shell blocks in the workspace's floating panel. */
 export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'sessionId' | 'agent' | 'target'>
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -38,7 +43,21 @@ export function NativeChatRowActionsProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
-  const { agent, target } = pane
+  const { agent, target, tabId, sessionId } = pane
+  const panelOffered = useAppStore(
+    (state) => worktreeId !== null && canOfferWorktreeFloatingPanel(state, worktreeId)
+  )
+  const runTarget = useMemo(
+    () =>
+      worktreeId && panelOffered
+        ? {
+            worktreeId,
+            draftScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
+            composerTabId: tabId
+          }
+        : null,
+    [worktreeId, panelOffered, sessionId, tabId]
+  )
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
   const sourceOpenable = useAppStoreWithHostStatuses(
     (state, statuses) =>
@@ -67,7 +86,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <NativeChatCodeRunTargetContext.Provider value={runTarget}>
+                  {children}
+                </NativeChatCodeRunTargetContext.Provider>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>
